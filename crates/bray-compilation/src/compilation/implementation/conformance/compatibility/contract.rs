@@ -227,45 +227,13 @@ fn trusted_predicates_are_compatible(
         None => required,
     };
 
-    let required = bray_checker::execution_condition_from_type_term(values, required, input_count)?;
-
-    let required = bray_checker::map_execution_condition_references(
-        &required,
-        &|substitution| {
-            values.substitute_contextual_self_in_substitution(
-                substitution,
-                bray_symbols::SelfTypeContext::Trait(application.definition()),
-                subject,
-            )
-        },
-        &|place| {
-            Ok(bray_checker::ExecutionCondition::new(
-                bray_checker::ExecutionConditionKind::Input(place.clone()),
-            ))
-        },
-        &|value| Ok(std::sync::Arc::clone(value)),
-        &mut |callable, implementation, witnesses, operands, returned| {
-            Ok(bray_checker::ExecutionCondition::new(
-                bray_checker::ExecutionConditionKind::Call(
-                    callable,
-                    implementation,
-                    witnesses.into(),
-                    operands.into(),
-                    returned
-                        .map(|returned| {
-                            returned.map(values, |ty| {
-                                values.substitute_contextual_self(
-                                    ty,
-                                    bray_symbols::SelfTypeContext::Trait(application.definition()),
-                                    subject,
-                                )
-                            })
-                        })
-                        .transpose()?,
-                ),
-            ))
-        },
+    let required = values.substitute_contextual_self_in_constant_term(
+        required,
+        bray_symbols::SelfTypeContext::Trait(application.definition()),
+        subject,
     )?;
+
+    let required = bray_checker::execution_condition_from_type_term(values, required, input_count)?;
 
     let provided = bray_checker::execution_condition_from_type_term(values, provided, input_count)?;
 

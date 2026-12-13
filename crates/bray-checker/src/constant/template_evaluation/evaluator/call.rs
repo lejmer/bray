@@ -99,8 +99,6 @@ where
 
         let arguments = ordered.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
 
-        let values = self.context.semantic_values();
-
         let substitution = self.substitute_arguments(substitution);
 
         let implementation = match dispatch {
@@ -193,18 +191,10 @@ where
         let mut implementation = implementation;
 
         if let Some(requirement) = requirement {
-            let abstract_callable = values
-                .intern_callable_instance(callable)
-                .expect("checked abstract invocation retains valid arguments");
+            let (selected, witness) = self.select_callable(callable, requirement, &witnesses)?;
 
-            let selected = self
-                .context
-                .witness_callable(abstract_callable, requirement, &witnesses)
-                .map_err(|error| self.record_query_failure(error))?
-                .expect("admitted concrete call retains its selected implementation");
-
-            callable = selected.0;
-            implementation = Some(selected.2);
+            callable = selected;
+            implementation = Some(witness);
         }
 
         let request = ConstantCallRequest::new(
@@ -220,6 +210,28 @@ where
             .with_observation(state_inputs.is_some());
 
         self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
+    }
+
+    /// Returns the function of the implementation that a type and a trait select, with that implementation.
+    pub(in crate::constant::template_evaluation) fn select_callable(
+        &mut self,
+        callable: CallableInstanceData,
+        requirement: bray_symbols::ImplementationRequirementKey,
+        witnesses: &[bray_symbols::ImplementationInstanceId],
+    ) -> Result<(CallableInstanceData, bray_symbols::ImplementationInstanceId), TemplateEvaluationFailure> {
+        let declared = self
+            .context
+            .semantic_values()
+            .intern_callable_instance(callable)
+            .expect("checked abstract invocation retains valid arguments");
+
+        let (callable, _, witness) = self
+            .context
+            .witness_callable(declared, requirement, witnesses)
+            .map_err(|error| self.record_query_failure(error))?
+            .expect("admitted concrete call retains its selected implementation");
+
+        Ok((callable, witness))
     }
 
     fn instantiate_dispatch_requirement(

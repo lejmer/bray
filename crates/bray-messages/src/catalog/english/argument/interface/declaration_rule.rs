@@ -24,6 +24,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::TraitConstantMemberKind => {
             "names a trait constant member through a symbol that is not a trait constant member"
         }
+        Rule::TraitCallableMemberKind => "names a trait function through a symbol that is not a function of a trait",
         Rule::ParameterOwner => "names a parameter that its declaration does not own",
         Rule::TraitMemberOwner => "names a trait member that the applied trait does not own",
         Rule::TraitApplicationNotTrait => "applies a symbol that is not a trait as a trait",

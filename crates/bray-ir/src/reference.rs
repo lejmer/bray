@@ -291,7 +291,7 @@ pub struct MirCall {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirConstantCall {
     callable: CallableInstanceData,
-    implementation: Option<ImplementationInstanceId>,
+    implementation: Option<bray_symbols::CallImplementation>,
     witnesses: Arc<[ImplementationInstanceId]>,
 }
 
@@ -299,7 +299,7 @@ impl MirConstantCall {
     /// Keeps the selected declaration, the implementation that supplies its body and those of its constraints.
     pub fn new(
         callable: CallableInstanceData,
-        implementation: Option<ImplementationInstanceId>,
+        implementation: Option<bray_symbols::CallImplementation>,
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
     ) -> Self {
         Self {
@@ -315,7 +315,7 @@ impl MirConstantCall {
     }
 
     /// Returns the implementation that supplies the body of a trait's function.
-    pub const fn implementation(&self) -> Option<ImplementationInstanceId> {
+    pub const fn implementation(&self) -> Option<bray_symbols::CallImplementation> {
         self.implementation
     }
 

@@ -158,7 +158,7 @@ where
             return Err(EvaluationFailure::invalid_expression(expression));
         };
 
-        self.evaluate_call_terms(expression, callable, selected_implementation, witnesses, arguments, ty)
+        self.evaluate_call_terms(expression, callable, call.implementation(), witnesses, arguments, ty)
     }
 
     fn evaluate_selected_conversion(
@@ -242,7 +242,7 @@ where
         self.evaluate_call_terms(
             expression,
             callable,
-            selected_implementation,
+            selected_implementation.map(bray_symbols::CallImplementation::Selected),
             selected_implementation.as_slice(),
             arguments,
             result_type,
@@ -253,7 +253,7 @@ where
         &mut self,
         expression: BoundExpressionId,
         callable: CallableInstanceData,
-        selected_implementation: Option<ImplementationInstanceId>,
+        implementation: Option<bray_symbols::CallImplementation>,
         implementation_witnesses: &[ImplementationInstanceId],
         arguments: impl IntoIterator<Item = (ConstantTermId, TypeId)>,
         result_type: TypeId,
@@ -295,12 +295,7 @@ where
 
             return self.intern_typed_term(
                 result_type,
-                ConstantTermData::call(
-                    callable,
-                    selected_implementation,
-                    implementation_witnesses.iter().copied(),
-                    arguments,
-                ),
+                ConstantTermData::call(callable, implementation, implementation_witnesses.iter().copied(), arguments),
             );
         }
 
@@ -313,7 +308,7 @@ where
         let value = self.evaluate_call_values(
             expression,
             callable,
-            selected_implementation,
+            implementation.and_then(bray_symbols::CallImplementation::selected),
             implementation_witnesses,
             values,
             result_type,

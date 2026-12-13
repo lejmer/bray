@@ -330,6 +330,13 @@ impl SelectedCall {
         self.dispatch_implementation
     }
 
+    /// Returns which implementation supplies the body, when the callable belongs to a trait.
+    pub fn implementation(&self) -> Option<bray_symbols::CallImplementation> {
+        self.dispatch_implementation
+            .map(bray_symbols::CallImplementation::Selected)
+            .or_else(|| self.resolution.trait_dispatch().map(bray_symbols::CallImplementation::Required))
+    }
+
     /// Returns exact implementation requirements and witnesses in canonical order.
     pub fn witnesses(&self) -> &[SelectedImplementationWitness] {
         &self.witnesses

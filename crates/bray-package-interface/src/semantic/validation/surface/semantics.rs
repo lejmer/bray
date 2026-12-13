@@ -44,8 +44,33 @@ impl InterfaceSemantics {
         }
 
         for term in &*self.constant_terms {
-            if let crate::InterfaceConstantTerm::TraitConstant { requirement: (_, application), member } = term {
-                self.validate_trait_member_reference(*application, member, SymbolKind::TraitConstantMember, surface)?;
+            match term {
+                crate::InterfaceConstantTerm::TraitConstant { requirement: (_, application), member } => {
+                    self.validate_trait_member_reference(
+                        *application,
+                        member,
+                        SymbolKind::TraitConstantMember,
+                        surface,
+                    )?;
+                }
+                crate::InterfaceConstantTerm::Call {
+                    callable,
+                    implementation: Some(bray_symbols::CallImplementation::Required((_, application))),
+                    ..
+                } => {
+                    let callable = callable
+                        .to_index()
+                        .and_then(|index| self.callable_instances.get(index))
+                        .expect("value-graph validation establishes callable instance indices");
+
+                    self.validate_trait_member_reference(
+                        *application,
+                        &callable.definition(),
+                        SymbolKind::TraitCallableMember,
+                        surface,
+                    )?;
+                }
+                _ => {}
             }
         }
 
@@ -510,11 +535,11 @@ fn has_relationship(
 #[cfg(test)]
 mod tests {
     use crate::{
-        InterfaceConstantTerm, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceProductIdentity,
-        InterfaceSemantics, InterfaceSymbolReference, InterfaceTraitApplication, InterfaceTraitApplicationId,
-        InterfaceType, InterfaceTypeId,
+        InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceGenericSubstitution,
+        InterfaceGenericSubstitutionId, InterfaceProductIdentity, InterfaceSemantics, InterfaceSymbolReference,
+        InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
     };
-    use bray_symbols::{PackageIdentity, SymbolKind};
+    use bray_symbols::{CallImplementation, PackageIdentity, SymbolKind};
 
     use super::{Rule, Subject, broken_declaration_rule};
 
@@ -526,14 +551,18 @@ mod tests {
         let first = crate::test_support::named_key(module.clone(), SymbolKind::Trait, "First");
         let second = crate::test_support::named_key(module, SymbolKind::Trait, "Second");
 
-        let constant = crate::test_support::named_key(first.clone(), SymbolKind::TraitConstantMember, "VALUE");
+        let kinds = [
+            (SymbolKind::TraitConstantMember, Rule::TraitConstantMemberKind),
+            (SymbolKind::TraitTypeMember, Rule::TraitTypeMemberKind),
+            (SymbolKind::TraitCallableMember, Rule::TraitCallableMemberKind),
+        ];
 
-        let ty = crate::test_support::named_key(first.clone(), SymbolKind::TraitTypeMember, "Item");
+        let members = kinds.map(|(kind, _)| crate::test_support::named_key(first.clone(), kind, "member"));
 
         let surface = crate::test_support::identity_surface(
             package,
             InterfaceProductIdentity::try_new("library").expect("fixture product is valid"),
-            [first.clone(), second.clone(), constant.clone(), ty.clone()],
+            [first.clone(), second.clone()].into_iter().chain(members.clone()),
             [],
         );
 
@@ -543,24 +572,15 @@ mod tests {
 
         let first = reference(&first);
         let second = reference(&second);
-        let constant = reference(&constant);
-        let ty = reference(&ty);
+        let members = members.each_ref().map(reference);
 
-        for (type_projection, wrong_owner, wrong_kind) in [
-            (false, false, false),
-            (false, true, false),
-            (false, false, true),
-            (true, false, false),
-            (true, true, false),
-            (true, false, true),
-        ] {
+        for (position, (wrong_owner, wrong_kind)) in (0..kinds.len())
+            .flat_map(|position| [(false, false), (true, false), (false, true)].map(|case| (position, case)))
+        {
+            let (kind, rule) = kinds[position];
+
             let application = InterfaceTraitApplicationId::new(u32::from(wrong_owner));
-
-            let member = if type_projection != wrong_kind {
-                ty.clone()
-            } else {
-                constant.clone()
-            };
+            let member = members[(position + usize::from(wrong_kind)) % members.len()].clone();
 
             let InterfaceSymbolReference::Local(member_symbol) = &member else {
                 panic!("fixture member is local");
@@ -570,18 +590,28 @@ mod tests {
 
             let mut types = vec![InterfaceType::Tuple([].into())];
             let mut terms = Vec::new();
+            let mut callables = Vec::new();
 
-            if type_projection {
-                types.push(InterfaceType::TypeValuedMemberProjection {
+            match kind {
+                SymbolKind::TraitTypeMember => types.push(InterfaceType::TypeValuedMemberProjection {
                     subject: InterfaceTypeId::new(0),
                     application,
                     member,
-                });
-            } else {
-                terms.push(InterfaceConstantTerm::TraitConstant {
+                }),
+                SymbolKind::TraitConstantMember => terms.push(InterfaceConstantTerm::TraitConstant {
                     requirement: (InterfaceTypeId::new(0), application),
                     member,
-                });
+                }),
+                _ => {
+                    callables.push(InterfaceCallableInstance::new(member, InterfaceGenericSubstitutionId::new(0)));
+
+                    terms.push(InterfaceConstantTerm::Call {
+                        callable: InterfaceCallableInstanceId::new(0),
+                        implementation: Some(CallImplementation::Required((InterfaceTypeId::new(0), application))),
+                        implementation_witnesses: [].into(),
+                        arguments: [].into(),
+                    });
+                }
             }
 
             let semantics = InterfaceSemantics::new()
@@ -594,16 +624,15 @@ mod tests {
                         InterfaceTraitApplication::new(first.clone(), InterfaceGenericSubstitutionId::new(0)),
                         InterfaceTraitApplication::new(second.clone(), InterfaceGenericSubstitutionId::new(1)),
                     ],
-                    [],
+                    callables,
                     [],
                 )
                 .with_values([], types, [], terms);
 
-            let broken = match (wrong_kind, type_projection) {
-                (true, true) => Some(Rule::TraitTypeMemberKind),
-                (true, false) => Some(Rule::TraitConstantMemberKind),
-                (false, _) if wrong_owner => Some(Rule::TraitMemberOwner),
-                (false, _) => None,
+            let broken = match (wrong_kind, wrong_owner) {
+                (true, _) => Some(rule),
+                (false, true) => Some(Rule::TraitMemberOwner),
+                (false, false) => None,
             };
 
             assert_eq!(

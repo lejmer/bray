@@ -4,15 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::ConstantCallTarget;
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, called_constants, declared_facts,
+    selection_facts,
 };
+use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableContractClauseKind, CallableDefinitionId, CallableSymbolId, ConstantTermId,
-    SymbolKind, TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
+    CallableSymbolId, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind, TargetDependency,
+    TargetInput, TargetInputs, TypeData, TypeId,
 };
 use bray_target::TargetPropertyKind;
 
@@ -345,7 +347,8 @@ impl Compilation {
         let body = callable.definition();
 
         // An implementation can replace the default body of a trait member, so only the declaration is known without one.
-        let is_known = implementation.is_some() || body.symbol().kind() != SymbolKind::TraitCallableMember;
+        let selected = implementation.and_then(CallImplementation::selected);
+        let is_known = selected.is_some() || body.symbol().kind() != SymbolKind::TraitCallableMember;
 
         let facts = if is_known {
             self.known_call_facts(body.symbol(), cancellation)?
@@ -358,32 +361,94 @@ impl Compilation {
             None => self.declared_call_facts(body.callable_symbol(), cancellation)?,
         };
 
-        let Some(facts) = facts else {
-            return Ok(None);
+        let contextual_self = match implementation {
+            Some(CallImplementation::Required(requirement)) => {
+                let application = constants.trait_application_data(requirement.trait_application());
+
+                Some((SelfTypeContext::Trait(application.definition()), requirement.subject()))
+            }
+            _ => {
+                let target = ConstantCallTarget::Declaration(callable);
+
+                self.constant_invocation_self_context(&target, selected, cancellation)?
+            }
         };
 
-        let implementation = implementation
-            .map(|implementation| constants.intern_implementation_instance(implementation))
+        let facts = facts
+            .map(|facts| {
+                facts.map_conditions(|condition| {
+                    let condition = constants.substitute_constant_term(condition, callable.substitution())?;
+
+                    match contextual_self {
+                        Some((context, subject)) => {
+                            constants.substitute_contextual_self_in_constant_term(condition, context, subject)
+                        }
+                        None => Ok(condition),
+                    }
+                })
+            })
             .transpose()
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let target = ConstantCallTarget::Declaration(callable);
-        let contextual_self = self.constant_invocation_self_context(&target, implementation, cancellation)?;
+        if let Some(CallImplementation::Required(requirement)) = implementation
+            && let Some(selection) = self.selected_constant(callable, requirement, facts.as_ref(), cancellation)?
+        {
+            return Ok(Some(selection));
+        }
 
-        let facts = facts
-            .map_conditions(|condition| {
-                let condition = constants.substitute_constant_term(condition, callable.substitution())?;
+        Ok(facts.map(|facts| CalledBody { body, facts, is_selection: false }))
+    }
 
-                match contextual_self {
-                    Some((context, subject)) => {
-                        constants.substitute_contextual_self_in_constant_term(condition, context, subject)
-                    }
-                    None => Ok(condition),
-                }
-            })
-            .map_err(FactQueryError::SemanticValueStore)?;
+    /// Returns that a call to a trait's function is one to the function of the implementation that a type and the trait
+    /// select, or `None` when the type doesn't tell yet. `declared` has what the trait says about every implementation.
+    fn selected_constant(
+        &self,
+        callable: CallableInstanceData,
+        requirement: ImplementationRequirementKey,
+        declared: Option<&CallFacts>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<CalledBody>, FactQueryError> {
+        let constants = self.semantic_value_store()?;
+        let context = self.checker_context(cancellation)?;
+        let mut normalizer = TypeNormalizer::new(&context, None);
 
-        Ok(Some(CalledBody { body, facts }))
+        let requirement = ImplementationRequirementKey::new(
+            normalizer.normalize_type(requirement.subject())?,
+            normalizer.normalize_trait_application(requirement.trait_application())?,
+        );
+
+        let callable = constants.intern_callable_instance(callable)?;
+
+        let Some((function, _, implementation)) = context.witness_callable(callable, requirement, &[])? else {
+            return Ok(None);
+        };
+
+        let contract = self.constant_call_contract(
+            &ConstantCallTarget::Declaration(function),
+            Some(implementation),
+            &[implementation],
+            cancellation,
+        )?;
+
+        // The check of the implementation reports what is wrong with its function.
+        let Some(contract) = contract.value() else {
+            return Ok(None);
+        };
+
+        let facts = selection_facts(
+            constants,
+            (function, implementation),
+            contract.inputs().len(),
+            contract.result(),
+            declared,
+        )
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(CalledBody {
+            body: function.definition(),
+            facts,
+            is_selection: true,
+        }))
     }
 
     /// Returns what the declaration of a `const` function says whose body isn't known, or `None` when it promises

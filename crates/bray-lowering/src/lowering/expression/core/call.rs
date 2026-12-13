@@ -351,7 +351,7 @@ fn constant_call(selection: &SelectedCall) -> Option<MirConstantCall> {
         .map(|callable| {
             MirConstantCall::new(
                 callable,
-                selection.dispatch_implementation(),
+                selection.implementation(),
                 selection.resolution().implementation_witnesses().iter().copied(),
             )
         })

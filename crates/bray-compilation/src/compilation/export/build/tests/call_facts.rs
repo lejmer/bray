@@ -41,6 +41,18 @@ const PROVIDER: &str = r#"
         return right;
     }
 
+    trait Limit { static const func cap() -> u32 { return 4; } }
+    struct Low {}
+    struct High {}
+    impl LowLimit = Low(Limit) { static const func cap() -> u32 { return 5; } }
+    impl HighLimit = High(Limit) { static const func cap() -> u32 { return 400; } }
+
+    const func cap_of<T>() -> u32
+        with(T: Limit)
+    {
+        return T.cap();
+    }
+
     func small(pos value: u32) requires(value <= 10) {}
     func earlier(value: u32, limit: u32 = value, cap: u32 = CAP) requires(limit <= cap) {}
 "#;
@@ -53,6 +65,7 @@ const CONSUMER: &str = r#"
         {api}small({api}twice(value));
         {api}small({api}pick(flag, left = value, right = 8));
         {api}small(gauge.current());
+        {api}small({api}cap_of<{api}Low>());
         {api}earlier(value = value);
 
         let options = {api}Options {};
@@ -61,6 +74,7 @@ const CONSUMER: &str = r#"
 
     func high(value: u32) requires(value < 50) { {api}small({api}twice(value)); }
     func fixed(gauge: &{api}Gauge) { {api}small(gauge.fixed()); }
+    func selected() { {api}small({api}cap_of<{api}High>()); }
     func omitted(value: u32) { {api}earlier(value = value); }
     func field() { let options = {api}Options {}; {api}small(options.limit); }
 "#;
@@ -99,6 +113,7 @@ fn an_importing_package_knows_const_bodies_and_default_values() {
     let calls = [
         "{api}small({api}twice(value))",
         "{api}small(gauge.fixed())",
+        "{api}small({api}cap_of<{api}High>())",
         "{api}earlier(value = value)",
         "{api}small(options.limit)",
     ];
@@ -106,7 +121,7 @@ fn an_importing_package_knows_const_bodies_and_default_values() {
     let local = format!("{PROVIDER}{}", CONSUMER.replace("{api}", ""));
 
     let importing = format!(
-        "module app;\nusing example.package.api;\n{}",
+        "module app;\nusing example.package.api;\nusing example.package.api.LowLimit;\nusing example.package.api.HighLimit;\n{}",
         CONSUMER.replace("{api}", "example.package.api.")
     );
 

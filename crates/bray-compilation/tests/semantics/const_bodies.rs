@@ -242,6 +242,111 @@ fn a_member_means_the_body_that_its_type_selects() {
 }
 
 #[test]
+fn a_generic_call_means_what_the_type_of_its_caller_selects() {
+    assert_unproven(
+        r#"
+            trait Limit
+            {
+                static const func cap() -> u32;
+                static const func half() -> u32 { return 4; }
+                static const func promised() -> u32 ensures(result <= 10);
+                const func limit() -> u32;
+            }
+
+            struct Low { size: u32; }
+            struct High { size: u32; }
+            struct Wrapper<T> { value: T; }
+
+            impl Low(Limit)
+            {
+                static const func cap() -> u32 { return 5; }
+                static const func promised() -> u32 ensures(result <= 10) { return 6; }
+                const func limit() -> u32 { return self.size; }
+            }
+
+            impl High(Limit)
+            {
+                static const func cap() -> u32 { return 500; }
+                static const func half() -> u32 { return 250; }
+                static const func promised() -> u32 ensures(result <= 10) { return 7; }
+                const func limit() -> u32 { return self.size; }
+            }
+
+            impl Wrapper<T>(Limit)
+                with(T: Limit)
+            {
+                static const func cap() -> u32 { return T.cap(); }
+                static const func promised() -> u32 ensures(result <= 10) { return 8; }
+                const func limit() -> u32 { return self.value.limit(); }
+            }
+
+            func equal(pos left: u32, pos right: u32) requires(left == right) {}
+
+            func one_type<T>() with(T: Limit) { equal(T.cap(), T.cap()); }
+            func two_types<T, U>() with(T: Limit, U: Limit) { equal(T.cap(), U.cap()); }
+            func one_value<T>(value: &T) with(T: Limit) { equal(value.limit(), value.limit()); }
+            func promised<T>() with(T: Limit) { small(T.promised()); }
+            func default_body<T>() with(T: Limit) { small(T.half()); }
+
+            const func cap_of<T>() -> u32 with(T: Limit) { return T.cap(); }
+            const func half_of<T>() -> u32 with(T: Limit) { return T.half(); }
+            const func limit_of<T>(pos value: &T) -> u32 with(T: Limit) { return value.limit(); }
+
+            func selected(low: &Low, wrapper: &Wrapper<Low>)
+                requires(low.size < 5, wrapper.value.size < 5)
+            {
+                small(cap_of<Low>());
+                small(half_of<Low>());
+                small(limit_of(low));
+                equal(limit_of(low), low.limit());
+                small(cap_of<Wrapper<Low>>());
+                small(limit_of(wrapper));
+            }
+
+            func high() { small(cap_of<High>()); }
+            func replaced() { small(half_of<High>()); }
+            func wrapped() { small(cap_of<Wrapper<High>>()); }
+            func unknown(high: &High) { small(limit_of(high)); }
+        "#,
+        &[
+            "equal(T.cap(), U.cap())",
+            "small(T.half())",
+            "small(cap_of<High>())",
+            "small(half_of<High>())",
+            "small(cap_of<Wrapper<High>>())",
+            "small(limit_of(high))",
+        ],
+    );
+}
+
+#[test]
+fn a_requirement_with_a_trait_call_means_what_the_arguments_select() {
+    assert_unproven(
+        r#"
+            trait Limit { static const func cap() -> u32; }
+            struct Low {}
+            struct High {}
+            impl Low(Limit) { static const func cap() -> u32 { return 5; } }
+            impl High(Limit) { static const func cap() -> u32 { return 500; } }
+
+            func fits<T>(pos value: u32) requires(value <= T.cap()) with(T: Limit) {}
+
+            func concrete() { fits<Low>(4); fits<High>(400); }
+            func large() { fits<Low>(6); }
+            func passes_on<T>(pos value: u32) requires(value <= T.cap()) with(T: Limit) { fits<T>(value); }
+
+            func mixes<T, U>(pos value: u32)
+                requires(value <= T.cap())
+                with(T: Limit, U: Limit)
+            {
+                fits<U>(value);
+            }
+        "#,
+        &["fits<Low>(6)", "fits<U>(value)"],
+    );
+}
+
+#[test]
 fn a_body_that_calls_itself_again_is_read_once() {
     let source = format!(
         r#"{DECLARATIONS}

@@ -486,7 +486,7 @@ where
                 self.evaluate_call_terms(
                     expression,
                     callable,
-                    Some(witness),
+                    Some(bray_symbols::CallImplementation::Selected(witness)),
                     std::slice::from_ref(&witness),
                     inputs.into_iter().map(|(_, value, ty)| (value, ty)),
                     ty,

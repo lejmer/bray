@@ -32,13 +32,7 @@ impl Compilation {
             &mut |callable, dispatch, witnesses, operands, returned| {
                 let values = self.semantic_value_store()?;
 
-                let captured = witnesses
-                    .iter()
-                    .copied()
-                    .map(|witness| values.intern_implementation_instance(witness))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                let available = captured.iter().copied().chain(available.iter().copied()).collect::<Vec<_>>();
+                let available = witnesses.iter().copied().chain(available.iter().copied()).collect::<Vec<_>>();
 
                 let context = self
                     .checker_context(cancellation)?
@@ -53,7 +47,7 @@ impl Compilation {
 
                 diagnostics.add_range(normalizer.take_diagnostics().iter().cloned());
 
-                let mut witnesses = captured.into_iter().collect::<BTreeSet<_>>();
+                let mut witnesses = witnesses.iter().copied().collect::<BTreeSet<_>>();
 
                 self.execution_condition_constraint_witnesses(
                     callable,
@@ -66,11 +60,7 @@ impl Compilation {
                 Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Call(
                     callable,
                     dispatch,
-                    witnesses
-                        .into_iter()
-                        .map(|witness| *values.implementation_instance_data(witness))
-                        .collect::<Vec<_>>()
-                        .into(),
+                    witnesses.into_iter().collect(),
                     operands.into(),
                     returned
                         .map(|returned| returned.map(values, |ty| normalizer.normalize_type(ty)))

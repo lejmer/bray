@@ -108,6 +108,35 @@ impl<I: SemanticIds> PredicateInstanceData<I> {
     }
 }
 
+/// Says which implementation supplies the body of a trait's function.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum CallImplementation<I: SemanticIds = SymbolIds> {
+    /// An implementation that is already selected.
+    #[semantic(tag = 1)]
+    Selected(I::ImplementationInstance),
+    /// The implementation that a type and a trait select once the generic arguments are known.
+    #[semantic(tag = 2)]
+    Required(I::ImplementationRequirement),
+}
+
+impl CallImplementation {
+    /// Returns the implementation when it is already selected.
+    pub const fn selected(self) -> Option<crate::ImplementationInstanceId> {
+        match self {
+            Self::Selected(implementation) => Some(implementation),
+            Self::Required(_) => None,
+        }
+    }
+
+    /// Returns the type and the trait when they still have to select the implementation.
+    pub const fn required(self) -> Option<crate::ImplementationRequirementKey> {
+        match self {
+            Self::Selected(_) => None,
+            Self::Required(requirement) => Some(requirement),
+        }
+    }
+}
+
 /// The immutable structural key for one selected implementation witness.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct ImplementationInstanceData<I: SemanticIds = SymbolIds> {

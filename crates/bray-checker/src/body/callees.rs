@@ -3,9 +3,9 @@ use std::rc::Rc;
 
 use bray_ir::{MirOperationId, MirUnit};
 use bray_symbols::{
-    CallFacts, CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
-    ConstantUnaryOperation, ImplementationInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
-    TypeId,
+    CallFacts, CallImplementation, CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation,
+    ConstantTermData, ConstantTermId, ConstantUnaryOperation, ImplementationInstanceId, SemanticValueStore,
+    SemanticValueStoreError, SymbolOrdinal, TypeId,
 };
 
 use super::known::{ContractCall, Established};
@@ -14,8 +14,8 @@ use super::terms::PredicateCondition;
 use crate::execution_guarantees::{ConditionEncoder, ValueName, before_call, decode_body_facts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// The `const` function that a call selects, with the implementation that supplies its body.
-pub type ConstantCallee = (CallableInstanceData, Option<ImplementationInstanceData>);
+/// The `const` function that a call selects, with what says which implementation supplies its body.
+pub type ConstantCallee = (CallableInstanceData, Option<CallImplementation>);
 
 /// What is known about the `const` functions that a body's proofs speak of, and about the default values of the arguments
 /// that its calls omit.
@@ -41,6 +41,8 @@ pub struct CalledBody {
     pub body: CallableDefinitionId,
     /// What holds after a call, for the arguments of the function's generic parameters.
     pub facts: CallFacts,
+    /// Whether the facts only say that the call is one to the function of an implementation, which has the body.
+    pub is_selection: bool,
 }
 
 /// The bodies from a proof to a call that it reads. Each one calls the next.
@@ -64,6 +66,44 @@ pub fn declared_facts(
         clauses,
         Established { conditions: Vec::new(), changes_inputs },
     )
+}
+
+/// Returns that a call with a number of inputs is one to the function of an implementation, besides what is `declared`
+/// about the function that the call names.
+pub fn selection_facts(
+    values: &SemanticValueStore,
+    (function, implementation): (CallableInstanceData, ImplementationInstanceId),
+    inputs: usize,
+    result: TypeId,
+    declared: Option<&CallFacts>,
+) -> Result<CallFacts, SemanticValueStoreError> {
+    let count = u32::try_from(inputs).expect("the inputs of a callable fit in u32");
+    let value = |ordinal| values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)));
+
+    let arguments = (0..count)
+        .map(|input| before_call(values, value(input)?))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let call = values.intern_constant_term(ConstantTermData::call(
+        values.intern_callable_instance(function)?,
+        Some(CallImplementation::Selected(implementation)),
+        [implementation],
+        arguments,
+    ))?;
+
+    let is_same = values.intern_constant_term(ConstantTermData::Binary {
+        operation: ConstantBinaryOperation::Same,
+        left: value(count)?,
+        right: values.intern_constant_term(ConstantTermData::typed(call, result))?,
+    })?;
+
+    let conditions = declared.map(CallFacts::conditions).unwrap_or_default();
+
+    Ok(CallFacts::new(
+        conditions.iter().copied().chain([is_same]),
+        inputs,
+        declared.is_some_and(CallFacts::changes_inputs),
+    ))
 }
 
 /// Returns what the body and the declaration of a function say where its `requires` hold. A condition can name a call
@@ -177,15 +217,27 @@ impl KnownCallees {
         while let Some((callee, chain)) = pending.pop_front() {
             let body = if let Some(known) = found.get(&callee) {
                 known.as_ref().map(|known| known.body)
-            } else if let Some(CalledBody { body, facts }) = find(&callee)? {
+            } else if let Some(CalledBody { body, facts, is_selection }) = find(&callee)? {
                 // Types can grow with each call back, so a body that is being read isn't read for other types.
                 if !chain.as_deref().is_some_and(|chain| chain.contains(body)) {
                     let callees = called_by(&facts, values)?;
-                    let chain = Rc::new(Chain { body, from: chain.clone() });
 
-                    pending.extend(callees.iter().map(|callee| (*callee, Some(Rc::clone(&chain)))));
+                    let chain = if is_selection {
+                        chain.clone()
+                    } else {
+                        Some(Rc::new(Chain { body, from: chain.clone() }))
+                    };
 
-                    found.insert(callee, Some(KnownCallee { body, facts, recursive: callees }));
+                    pending.extend(callees.iter().map(|callee| (*callee, chain.clone())));
+
+                    // Naming the function of the implementation doesn't read its body.
+                    let recursive = if is_selection {
+                        BTreeSet::new()
+                    } else {
+                        callees
+                    };
+
+                    found.insert(callee, Some(KnownCallee { body, facts, recursive }));
                 }
 
                 Some(body)
@@ -285,11 +337,7 @@ pub fn called_constants<'a>(
 
     for call in unit.operations().iter().filter_map(ContractCall::of) {
         if let Some(constant) = call.constant() {
-            let implementation = constant
-                .implementation()
-                .map(|implementation| *values.implementation_instance_data(implementation));
-
-            callees.insert((constant.callable(), implementation));
+            callees.insert((constant.callable(), constant.implementation()));
         }
     }
 

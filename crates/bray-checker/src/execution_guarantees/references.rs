@@ -23,7 +23,7 @@ impl ExecutionCondition {
             &|name| Ok(Self::new(K::Input(name.clone()))),
             &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, returned| {
-                let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), returned));
+                let call = Self::new(K::Call(callable, dispatch, Arc::clone(witnesses), operands.into(), returned));
 
                 let selected =
                     call.reference_origins(values, dependencies, Some(ordinary))

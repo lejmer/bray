@@ -56,8 +56,8 @@ pub fn map_execution_condition_references<E>(
     ) -> Result<std::sync::Arc<bray_symbols::ConstantValueData>, E>,
     call: &mut impl FnMut(
         bray_symbols::CallableInstanceData,
-        Option<bray_symbols::ImplementationInstanceData>,
-        Vec<bray_symbols::ImplementationInstanceData>,
+        Option<bray_symbols::CallImplementation>,
+        &std::sync::Arc<[bray_symbols::ImplementationInstanceId]>,
         Vec<ExecutionCondition>,
         Option<super::ExecutionCallResult>,
     ) -> Result<ExecutionCondition, E>,
@@ -126,31 +126,12 @@ pub fn map_execution_condition_references<E>(
             let callable =
                 bray_symbols::CallableInstanceData::new(callable.definition(), map(callable.substitution())?);
 
-            let implementation = implementation
-                .map(|witness| {
-                    Ok::<_, E>(bray_symbols::ImplementationInstanceData::new(
-                        witness.definition(),
-                        map(witness.substitution())?,
-                    ))
-                })
-                .transpose()?;
-
-            let witnesses = witnesses
-                .iter()
-                .map(|witness| {
-                    Ok(bray_symbols::ImplementationInstanceData::new(
-                        witness.definition(),
-                        map(witness.substitution())?,
-                    ))
-                })
-                .collect::<Result<Vec<_>, E>>()?;
-
             let operands = operands
                 .iter()
                 .map(|operand| map_execution_condition_references(operand, map, input, literal, call))
                 .collect::<Result<Vec<_>, E>>()?;
 
-            call(callable, implementation, witnesses, operands, *returned)?
+            call(callable, *implementation, witnesses, operands, *returned)?
         }
         crate::ExecutionConditionKind::Projection(field, value) => {
             map_execution_condition_references(value, map, input, literal, call)?.project(*field)
@@ -242,8 +223,13 @@ pub fn substitute_execution_condition(
         &mut |callable, implementation, witnesses, operands, returned| {
             Ok(ExecutionCondition::call(
                 callable,
-                implementation,
-                witnesses,
+                implementation
+                    .map(|implementation| values.substitute_value(&implementation, substitution))
+                    .transpose()?,
+                witnesses
+                    .iter()
+                    .map(|witness| values.substitute_implementation_instance(*witness, substitution))
+                    .collect::<Result<Vec<_>, _>>()?,
                 operands,
                 returned
                     .map(|returned| returned.map(values, |ty| values.substitute_type(ty, substitution)))

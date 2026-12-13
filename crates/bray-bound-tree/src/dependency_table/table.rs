@@ -6,8 +6,8 @@ use std::sync::Arc;
 pub type ConditionCallReferences = BTreeMap<
     (
         bray_symbols::CallableInstanceData,
-        Option<bray_symbols::ImplementationInstanceData>,
-        Arc<[bray_symbols::ImplementationInstanceData]>,
+        Option<bray_symbols::CallImplementation>,
+        Arc<[bray_symbols::ImplementationInstanceId]>,
     ),
     (bool, Arc<[bray_symbols::DependencyBorrowRelation]>),
 >;

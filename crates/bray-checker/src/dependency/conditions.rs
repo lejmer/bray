@@ -38,10 +38,8 @@ where
             &|name| Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Input(name.clone()))),
             &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, reference_type| {
-                let witnesses: Arc<[_]> = witnesses.into();
-
                 if reference_type.is_some() {
-                    let key = (callable, dispatch, Arc::clone(&witnesses));
+                    let key = (callable, dispatch, Arc::clone(witnesses));
 
                     if let std::collections::btree_map::Entry::Vacant(entry) = references.entry(key) {
                         let template = request.callable_result_dependencies(callable.definition().callable_symbol())?;
@@ -58,7 +56,7 @@ where
                 Ok(ExecutionCondition::new(crate::ExecutionConditionKind::Call(
                     callable,
                     dispatch,
-                    witnesses,
+                    Arc::clone(witnesses),
                     operands.into(),
                     reference_type,
                 )))

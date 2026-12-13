@@ -176,18 +176,17 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             })
             .transpose()?;
 
-        let (mut call, parameters) = self.predicate_instance_call(
+        let implementation = match dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement) {
+            Some(requirement) => Some(bray_symbols::CallImplementation::Required(requirement)),
+            None => implementation.map(bray_symbols::CallImplementation::Selected),
+        };
+
+        self.predicate_instance_call(
             CallableInstanceData::new(definition, substitution),
             implementation,
             &witnesses,
             inputs,
-        )?;
-
-        if let Some(requirement) = dispatch.and_then(bray_bound_tree::CheckedTemplateDispatch::requirement) {
-            call = call.with_trait_dispatch(requirement);
-        }
-
-        Ok((call, parameters))
+        )
     }
     fn predicate_application(
         &self,
@@ -230,7 +229,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
     fn predicate_instance_call(
         &self,
         callable: CallableInstanceData,
-        implementation: Option<ImplementationInstanceId>,
+        implementation: Option<bray_symbols::CallImplementation>,
         implementation_witnesses: &[ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error> {
@@ -264,21 +263,29 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             )
         });
 
+        let requirement = implementation.and_then(bray_symbols::CallImplementation::required);
+
         // The emitted call retains the declaration's checked immutable phase behavior.
-        Ok((
-            MirCall::selected(
-                target,
-                bray_bound_tree::BoundCallResult::Immediate(result),
-                arguments,
-                contracts.value().phase_behaviors().clone(),
-                None,
-                implementation_witnesses.iter().copied().chain(implementation),
-                None,
-                [],
-            )
-            .with_invocation(signature.invocation()),
-            parameters,
-        ))
+        let mut call = MirCall::selected(
+            target,
+            bray_bound_tree::BoundCallResult::Immediate(result),
+            arguments,
+            contracts.value().phase_behaviors().clone(),
+            None,
+            implementation_witnesses
+                .iter()
+                .copied()
+                .chain(implementation.and_then(bray_symbols::CallImplementation::selected)),
+            None,
+            [],
+        )
+        .with_invocation(signature.invocation());
+
+        if let Some(requirement) = requirement {
+            call = call.with_trait_dispatch(requirement);
+        }
+
+        Ok((call, parameters))
     }
     fn predicate_index_bound_type(&self, selected: &CheckedTemplateIndexCall) -> Result<TypeId, Self::Error> {
         let definition =

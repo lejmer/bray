@@ -332,13 +332,8 @@ impl<'a> ConditionEncoder<'a> {
 
                 let call = ConstantTermData::call(
                     values.intern_callable_instance(*callable)?,
-                    implementation
-                        .map(|witness| values.intern_implementation_instance(witness))
-                        .transpose()?,
-                    witnesses
-                        .iter()
-                        .map(|witness| values.intern_implementation_instance(*witness))
-                        .collect::<Result<Vec<_>, _>>()?,
+                    *implementation,
+                    witnesses.iter().copied(),
                     arguments,
                 );
 
@@ -668,14 +663,12 @@ fn decode_term(
         ConstantTermData::Call {
             callable,
             arguments,
-            selected_implementation,
+            implementation,
             implementation_witnesses,
         } => ExecutionCondition::call(
             *values.callable_instance_data(*callable),
-            selected_implementation.map(|witness| *values.implementation_instance_data(witness)),
-            implementation_witnesses
-                .iter()
-                .map(|witness| *values.implementation_instance_data(*witness)),
+            *implementation,
+            implementation_witnesses.iter().copied(),
             arguments
                 .iter()
                 .map(|argument| decode_part(values, *argument, inputs, parts))
@@ -707,8 +700,8 @@ mod tests {
     use crate::test_support::{TestCheckerContext, callable_instance, empty_substitution, semantic_values};
     use bray_bound_tree::BoundReferenceTarget;
     use bray_symbols::{
-        CallableParameterSymbolId, FunctionSymbolId, ImplementationInstanceData, ImplementationSymbolId, SymbolId,
-        UnnamedTraitImplementationSymbolId,
+        CallImplementation, CallableParameterSymbolId, FunctionSymbolId, ImplementationInstanceData,
+        ImplementationSymbolId, SymbolId, UnnamedTraitImplementationSymbolId,
     };
 
     #[test]
@@ -799,18 +792,24 @@ mod tests {
                 SymbolId::new(ordinal),
             ));
 
-            ImplementationInstanceData::new(definition, empty_substitution(definition.into_any()))
+            values
+                .intern_implementation_instance(ImplementationInstanceData::new(
+                    definition,
+                    empty_substitution(definition.into_any()),
+                ))
+                .expect("checked implementation belongs to this semantic store")
         });
+
+        let selected = Some(CallImplementation::Selected(witnesses[0]));
 
         let parameter =
             BoundReferenceTarget::Surface(CallableParameterSymbolId::from_symbol_id(SymbolId::new(903)).into());
 
         let argument = ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()));
 
-        let condition =
-            ExecutionCondition::call(callable, Some(witnesses[0]), [witnesses[1]], vec![argument.clone()], None);
+        let condition = ExecutionCondition::call(callable, selected, [witnesses[1]], vec![argument.clone()], None);
 
-        let other = ExecutionCondition::call(callable, Some(witnesses[0]), [witnesses[0]], vec![argument], None);
+        let other = ExecutionCondition::call(callable, selected, [witnesses[0]], vec![argument], None);
 
         assert_ne!(condition, other);
 
@@ -826,7 +825,7 @@ mod tests {
 
         let expected = ExecutionCondition::call(
             callable,
-            Some(witnesses[0]),
+            selected,
             [witnesses[1]],
             vec![ExecutionCondition::boolean(true)],
             None,
@@ -843,7 +842,7 @@ mod tests {
 
         let borrowed = ExecutionCondition::call(
             callable,
-            Some(witnesses[0]),
+            selected,
             [witnesses[1]],
             vec![ExecutionCondition::new(
                 crate::ExecutionConditionKind::Input(parameter.into()),
