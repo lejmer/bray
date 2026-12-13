@@ -84,7 +84,7 @@ impl Lowerer<'_> {
         };
 
         let exhausted = match expression.blocks().get(1).copied() {
-            _ if !self.is_reachable(header, exhausted) => {
+            _ if !self.builder.is_reachable(header, exhausted) => {
                 self.finish_unreachable_blocks(&[exhausted], &source)?;
 
                 LoweredExpression::terminated(Self::retained_source(&source))

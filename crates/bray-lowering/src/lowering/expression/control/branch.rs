@@ -92,7 +92,7 @@ impl Lowerer<'_> {
         let (join, result, ty) = self.push_result_join(id, expression.origin())?;
 
         for (index, then_block) in blocks.iter().take(conditions.len()).enumerate() {
-            if !self.is_reachable(entry, current) {
+            if !self.builder.is_reachable(entry, current) {
                 break;
             }
 
@@ -143,7 +143,7 @@ impl Lowerer<'_> {
         }
 
         let else_completion = match blocks.get(conditions.len()).copied() {
-            _ if !self.is_reachable(entry, current) => {
+            _ if !self.builder.is_reachable(entry, current) => {
                 self.finish_unreachable_blocks(&[current], &source)?;
 
                 LoweredExpression::terminated(Self::retained_source(&source))
