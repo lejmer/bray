@@ -449,13 +449,8 @@ fn nullable_aggregate_elements_keep_their_outer_discriminant() {
             "#
             );
 
-            let compilation = compilation(&source);
-
-            let checked = compilation
-                .execution_properties(source_function_body_key(&compilation, "caller"))
-                .expect("fixture callable must resolve its execution properties");
-
-            let diagnostics = checked.diagnostics();
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
 
             bray_testing::assert_error_free(diagnostics, valid, &source);
         }
@@ -578,12 +573,9 @@ fn constructed_union_variants_establish_only_their_actual_tag() {
         );
 
         let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
 
-        let checked = application
-            .execution_properties(source_function_body_key(&application, "create"))
-            .expect("fixture callable must resolve its execution properties");
-
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &source);
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }
 
@@ -801,18 +793,15 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
 
 #[test]
 fn pattern_tests_state_facts_about_nullable_payloads() {
-    // The caller learns the payload fact once it knows that the result is present. It only uses the
-    // contract, so it is checked with a body that can return either alternative.
-    for (body, valid, caller) in [
-        ("return none;", true, false),
+    // The caller learns the payload fact once it knows that the result is present.
+    for (body, valid) in [
+        ("return none;", true),
         (
             "if flag { return none; } let slot: Slot = { initialized = 1, other = 7 }; return slot;",
-            true,
             true,
         ),
         (
             "if flag { return none; } let slot: Slot = { initialized = 2, other = 7 }; return slot;",
-            false,
             false,
         ),
     ] {
@@ -836,7 +825,6 @@ fn pattern_tests_state_facts_about_nullable_payloads() {
                 {body}
             }}
             func caller(pos flag: bool)
-                executes(total)
             {{
                 let slot: Slot? = produce(flag);
 
@@ -848,25 +836,7 @@ fn pattern_tests_state_facts_about_nullable_payloads() {
         "#
         );
 
-        let application = compilation(&source);
-
-        let functions: &[_] = if caller {
-            &["produce", "caller"]
-        } else {
-            &["produce"]
-        };
-
-        for function in functions {
-            let checked = application
-                .execution_properties(source_function_body_key(&application, function))
-                .expect("fixture callable must resolve its execution properties");
-
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{function} in {source}: {checked:?}"
-            );
-        }
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -899,11 +869,8 @@ fn pattern_test_alternatives_state_tuple_and_union_payload_literals() {
         );
 
         let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
 
-        let checked = application
-            .execution_properties(source_function_body_key(&application, "produce"))
-            .expect("fixture callable must resolve its execution properties");
-
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }

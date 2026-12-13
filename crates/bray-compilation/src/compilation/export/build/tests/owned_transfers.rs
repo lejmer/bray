@@ -803,7 +803,7 @@ fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
         trusted predicate held(owner: &Marker);
         trusted func make() -> Marker ensures(trusted held(&result)) executes(total) { return Marker {}; }
         func inspect(pos value: &Marker) requires(trusted held(value)) {}
-        func empty(pos mut value: Choice<Marker>) -> Choice<Marker> executes(total)
+        func empty(pos mut value: Choice<Marker>) -> Choice<Marker> ensures(result matches .Empty) executes(total)
         { value = .Empty; return value; }
         func replace(pos mut value: Choice<Marker>) -> Choice<Marker> requires(value matches .Empty)
         { value = .Value(Marker {}); return value; }

@@ -166,6 +166,15 @@ impl MirRuntimeReference {
     pub const fn abi_version(self) -> RuntimeAbiVersion {
         self.abi_version
     }
+
+    /// Whether the reference starts or ends a cleanup shield, which delays when the current run learns that it was
+    /// cancelled.
+    pub const fn is_cleanup_shield(self) -> bool {
+        matches!(
+            self.role,
+            RuntimeAbiRole::CleanupShieldEnter | RuntimeAbiRole::CleanupShieldLeave
+        )
+    }
 }
 
 /// Declaration context selecting a default provider's specialization and witnesses.

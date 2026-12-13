@@ -221,9 +221,8 @@ impl Compilation {
                     |property,
                      assumptions: &[bray_checker::ExecutionCondition],
                      postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
-                     references: &[bray_checker::PostconditionInputReference],
                      diagnostics: &mut DiagnosticBag| {
-                        let candidate = checker_result(check(property, assumptions, postconditions, references))?;
+                        let candidate = checker_result(check(property, assumptions, postconditions))?;
 
                         diagnostics.add_range(candidate.diagnostics().iter().cloned());
 
@@ -246,7 +245,6 @@ impl Compilation {
                     let candidate = evaluate(
                         Some(bray_checker::ExecutionObligation::Property(property, None)),
                         &requirements,
-                        &[],
                         &[],
                         &mut diagnostics,
                     )?;
@@ -272,7 +270,6 @@ impl Compilation {
                         evaluate(
                             Some(bray_checker::ExecutionObligation::Termination),
                             &requirements,
-                            &[],
                             &[],
                             &mut diagnostics,
                         )?
@@ -301,7 +298,6 @@ impl Compilation {
                                 Some(bray_checker::ExecutionObligation::Property(property.property, None)),
                                 &assumptions,
                                 &[],
-                                &[],
                                 &mut diagnostics,
                             )?;
 
@@ -315,9 +311,8 @@ impl Compilation {
                         }
                     }
 
-                    for clause in self.postcondition_clauses(key, &domain.postconditions, &posts, cancellation)? {
-                        let candidate =
-                            evaluate(None, &assumptions, &clause.conditions, &clause.references, &mut diagnostics)?;
+                    for clause in postcondition_clauses(&domain.postconditions, &posts) {
+                        let candidate = evaluate(None, &assumptions, &clause.conditions, &mut diagnostics)?;
 
                         candidates.insert(
                             bray_checker::ExecutionObligation::Postcondition(clause.source.into()),
@@ -335,9 +330,7 @@ impl Compilation {
                     &totals,
                     &asserted,
                     &mut candidates,
-                    |assumptions, clause| {
-                        evaluate(None, assumptions, &clause.conditions, &clause.references, &mut diagnostics)
-                    },
+                    |assumptions, clause| evaluate(None, assumptions, &clause.conditions, &mut diagnostics),
                 )?;
 
                 Ok(DiagnosticResult::new(candidates, diagnostics))
@@ -345,7 +338,8 @@ impl Compilation {
         )
     }
 
-    /// Normalizes the guards and postconditions of one execution domain.
+    /// Normalizes the guards of one execution domain, and its asserted and trusted postconditions. The body check proves
+    /// the others.
     fn domain_condition_inputs(
         &self,
         key: &BoundUnitKey,
@@ -361,12 +355,17 @@ impl Compilation {
 
         let trusted_producer = self.trusted_predicate_producer(key)?;
 
+        let clauses = domain.postconditions.iter().map(|anchor| super::failure::source_span(*anchor));
+
         // Trusted predicate guarantees are declared sources of authority. Execution
         // properties and ordinary postconditions still require their independent proofs.
         let posts = posts
             .into_parts()
             .0
             .into_iter()
+            .filter(|(_, domain, span)| {
+                *domain != bray_symbols::PredicateDomain::Value || !clauses.clone().any(|clause| clause == *span)
+            })
             .map(|(condition, domain, span)| {
                 (
                     if domain == bray_symbols::PredicateDomain::Trusted && trusted_producer {
@@ -383,57 +382,6 @@ impl Compilation {
 
         Ok((guards, posts))
     }
-
-    /// Groups normalized postcondition entries by clause, with the clause's mentions of owner
-    /// inputs. Each asserted entry forms its own group, after the group of its clause.
-    fn postcondition_clauses(
-        &self,
-        owner: &BoundUnitKey,
-        anchors: &[SyntaxAnchor],
-        posts: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<PostconditionClause>, FactQueryError> {
-        let mut clauses = Vec::new();
-
-        for anchor in anchors {
-            let source = super::failure::source_span(*anchor);
-            let references = self.postcondition_input_references(owner, *anchor, cancellation)?;
-
-            // Each clause proof owns shared immutable condition terms from this normalized domain.
-            let group = |span: bray_source::SourceSpan| {
-                posts
-                    .iter()
-                    .filter(move |(_, entry)| *entry == span)
-                    .cloned()
-                    .collect::<Vec<_>>()
-            };
-
-            // The clause stays certifiable when all of its entries are asserted.
-            clauses.push(PostconditionClause {
-                source,
-                conditions: group(source),
-                references: references.clone(),
-                asserted: false,
-            });
-
-            let entries = posts
-                .iter()
-                .map(|(_, span)| *span)
-                .filter(|span| *span != source && source.range().contains_range(span.range()))
-                .collect::<std::collections::BTreeSet<_>>();
-
-            for entry in entries {
-                clauses.push(PostconditionClause {
-                    source: entry,
-                    conditions: group(entry),
-                    references: references.clone(),
-                    asserted: true,
-                });
-            }
-        }
-
-        Ok(clauses)
-    }
 }
 
 /// The normalized guards and postconditions of one execution domain.
@@ -444,6 +392,46 @@ type DomainConditions = (
 
 /// A `total` promise or an asserted entry, with the guard anchors and conditions of its domain.
 type GuardedDomain<'a, T> = (T, &'a [SyntaxAnchor], Vec<bray_checker::ExecutionCondition>);
+
+/// Groups normalized postcondition entries by clause. Each asserted entry forms its own group, after the group of its clause.
+fn postcondition_clauses(
+    anchors: &[SyntaxAnchor],
+    posts: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
+) -> Vec<PostconditionClause> {
+    let mut clauses = Vec::new();
+
+    for anchor in anchors {
+        let source = super::failure::source_span(*anchor);
+
+        // Each clause proof owns shared immutable condition terms from this normalized domain.
+        let group = |span: bray_source::SourceSpan| {
+            posts
+                .iter()
+                .filter(move |(_, entry)| *entry == span)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+
+        // The clause stays certifiable when all of its entries are asserted.
+        clauses.push(PostconditionClause { source, conditions: group(source), asserted: false });
+
+        let entries = posts
+            .iter()
+            .map(|(_, span)| *span)
+            .filter(|span| *span != source && source.range().contains_range(span.range()))
+            .collect::<std::collections::BTreeSet<_>>();
+
+        for entry in entries {
+            clauses.push(PostconditionClause {
+                source: entry,
+                conditions: group(entry),
+                asserted: true,
+            });
+        }
+    }
+
+    clauses
+}
 
 /// Adds the candidate that proves each asserted entry under the guards of each `total` promise
 /// that doesn't already apply to it. A total body can't fail an asserted check.
@@ -488,7 +476,6 @@ fn insert_total_entry_candidates(
 struct PostconditionClause {
     source: bray_source::SourceSpan,
     conditions: Vec<(bray_checker::ExecutionCondition, bray_source::SourceSpan)>,
-    references: Vec<bray_checker::PostconditionInputReference>,
     asserted: bool,
 }
 

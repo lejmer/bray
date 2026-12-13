@@ -186,15 +186,7 @@ fn completion_after_opaque_execution_requires_a_terminal_state() {
             "#
         );
 
-        let compilation = compilation(&source);
-
-        let checked = compilation
-            .execution_properties(crate::test_support::source_function_body_key(&compilation, "close"))
-            .expect("fixture callable must resolve its execution properties");
-
-        let diagnostics = checked.diagnostics();
-
-        bray_testing::assert_error_free(diagnostics, valid, &source);
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -790,13 +782,7 @@ fn returned_owned_fields_use_the_latest_mutation() {
             "#
         );
 
-        let compilation = compilation(&source);
-
-        let checked = compilation
-            .execution_properties(crate::test_support::source_function_body_key(&compilation, "root"))
-            .expect("fixture callable must resolve its execution properties");
-
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 
@@ -1258,16 +1244,7 @@ fn requirements_use_the_types_of_values_that_only_contracts_mention() {
 
 #[test]
 fn contracts_report_calls_that_are_not_const() {
-    for (clause, expected) in [
-        ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),
-        (
-            "ensures",
-            &[
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                DiagnosticKind::CheckingPostconditionNotProven,
-            ],
-        ),
-    ] {
+    for clause in ["requires", "ensures"] {
         let source = format!(
             r#"
                 module app;
@@ -1293,7 +1270,7 @@ fn contracts_report_calls_that_are_not_const() {
                 .iter()
                 .map(bray_diagnostics::Diagnostic::kind)
                 .collect::<Vec<_>>(),
-            expected,
+            [DiagnosticKind::CheckingExecutionGuaranteeNotProven],
             "{source}",
         );
     }

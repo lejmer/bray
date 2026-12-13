@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{
-    MirBlockId, MirOperand, MirPatternPredicate, MirPlace, MirStorageKind, MirSwitchCase, MirTerminatorKind,
-};
+use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirSwitchCase, MirTerminatorKind};
 use bray_symbols::{ConstantTermData, ConstantValueData, ConstantValueKind, SemanticValueStoreError};
 
 use hashbrown::HashMap;
@@ -25,29 +23,7 @@ impl BodyPremises<'_> {
     /// Returns what held when the body started: its own `requires`, whether the caller proved them or they were
     /// asserted.
     pub(super) fn entry_facts(&self) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        if self.clauses.requires.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        // A body has no storage for a parameter it never uses.
-        let mut inputs = vec![ExecutionCondition::unknown(); self.clauses.inputs];
-
-        for (storage, data) in self.unit.storages_with_ids() {
-            let (MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position)) = data.kind()
-            else {
-                continue;
-            };
-
-            let input = usize::try_from(*position)
-                .ok()
-                .and_then(|position| inputs.get_mut(position))
-                .unwrap_or_else(|| panic!("parameter {position} of {:?} is an input it declares", self.unit.key()));
-
-            let place = MirPlace::new(storage, [], data.ty());
-
-            *input = self.terms.operand_at_entry(&MirOperand::Copy(place));
-        }
-
+        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
         let mut facts = Vec::new();
 
         for condition in self.clauses.requires {

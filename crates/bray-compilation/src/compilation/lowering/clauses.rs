@@ -1,0 +1,472 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
+use bray_checker::body::{
+    BodyClauses, PredicateCondition, UnprovenPostcondition, changed_input_diagnostic,
+    unproven_postcondition_diagnostics,
+};
+use bray_checker::contract_argument_names;
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticName, DiagnosticOwnedInputChange};
+use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
+use bray_source::SourceSpan;
+use bray_symbols::{
+    CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
+    CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
+    ConstantTermId, GenericOwnerId, PredicateDomain, PredicateSemanticSummary, SymbolQueryRequest, TypeData, TypeId,
+};
+
+use super::super::Compilation;
+use crate::compilation::binder::{
+    binding_query_error, callable_clause_conditions, callable_postcondition_sources, visible_generic_parameters,
+};
+use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::substitution::identity_substitution;
+use crate::compilation::template::parameter_names;
+use crate::fact::{CancellationToken, FactQueryError};
+
+/// What the declaration or the lambda of a body states about it.
+#[derive(Default)]
+pub(super) struct OwnClauses {
+    inputs: Vec<TypeId>,
+    requires: Vec<ConstantTermId>,
+    ensures: Vec<Option<ConstantTermId>>,
+    /// Whether there is any postcondition, also one that isn't for the body to prove.
+    pub(super) has_postconditions: bool,
+}
+
+impl OwnClauses {
+    /// Whether the body has to prove something about the points where it completes.
+    pub(super) fn needs_proofs(&self) -> bool {
+        !self.ensures.is_empty()
+    }
+
+    pub(super) fn as_body_clauses(&self, compile_time: bool) -> BodyClauses<'_> {
+        BodyClauses {
+            inputs: &self.inputs,
+            requires: &self.requires,
+            ensures: &self.ensures,
+            compile_time,
+        }
+    }
+}
+
+impl Compilation {
+    /// Returns what the declaration or the lambda of a body states about it, without the types of its inputs.
+    pub(super) fn own_clauses(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<OwnClauses, FactQueryError> {
+        let mut own = OwnClauses::default();
+
+        if key.kind() == BoundUnitKind::AnonymousCallable {
+            let phases = self.lambda_type(key, cancellation)?.phase_behaviors();
+            let guarantees = phases.body().predicate_guarantees();
+
+            own.requires = phases
+                .invocation()
+                .predicate_requirements()
+                .iter()
+                .filter_map(observed_condition)
+                .collect();
+
+            own.ensures = own_promises(guarantees.iter().copied()).collect();
+            own.has_postconditions = !guarantees.is_empty();
+        } else if let Some(callable) = self.body_callable(key)? {
+            let clauses = self.predicate_clauses(callable, cancellation)?;
+
+            own.requires = predicates(&clauses, CallableContractClauseKind::Requires)
+                .filter_map(|(_, predicate)| observed_condition(&predicate))
+                .collect();
+
+            let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
+
+            own.ensures = own_promises(promises.clone()).collect();
+            own.has_postconditions = promises.count() > 0;
+        }
+
+        Ok(own)
+    }
+
+    /// Adds the types of the inputs that the clauses of a body speak of, from a receiver on.
+    pub(super) fn with_input_types(
+        &self,
+        mut own: OwnClauses,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<OwnClauses, FactQueryError> {
+        if own.requires.is_empty() && own.ensures.is_empty() {
+            return Ok(own);
+        }
+
+        if key.kind() == BoundUnitKind::AnonymousCallable {
+            let parameters = self.lambda_type(key, cancellation)?.parameters();
+
+            own.inputs = parameters.iter().map(|parameter| parameter.ty()).collect();
+
+            return Ok(own);
+        }
+
+        let symbols = self.symbol_graph()?;
+        let callable = self.body_callable(key)?.expect("only a lambda or a declaration has clauses");
+        let owner = callable.into_any();
+
+        let substitution = identity_substitution(
+            self.semantic_value_store()?,
+            GenericOwnerId::try_new(owner).expect("a callable is a generic owner"),
+            &visible_generic_parameters(symbols, owner),
+        )?;
+
+        let definition = CallableDefinitionId::try_new(owner).expect("a body belongs to a callable definition");
+        let context = self.binding_context(cancellation)?;
+
+        // The check of the declaration reports what is wrong with its signature.
+        let signature = self
+            .resolve_callable_signature_types(
+                &context,
+                CallableInstanceData::new(definition, substitution),
+                &CompilationCheckerContext::new(context),
+                &mut DiagnosticBag::new(),
+            )?
+            .expect("a lowered body has a checked signature");
+
+        let receiver = signature.receiver().map(|receiver| receiver.ty());
+
+        own.inputs = receiver
+            .into_iter()
+            .chain(signature.parameters().iter().map(|parameter| parameter.ty()))
+            .collect();
+
+        Ok(own)
+    }
+
+    fn lambda_type(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<&CallableTypeData, FactQueryError> {
+        let ty = self.anonymous_callable_type(key, cancellation)?;
+
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+            panic!("a lambda has a callable type: {ty:?}");
+        };
+
+        Ok(callable)
+    }
+
+    /// Returns the errors for what the declaration of a body promises and the body doesn't establish.
+    pub(super) fn postcondition_errors(
+        &self,
+        key: &BoundUnitKey,
+        own: &OwnClauses,
+        unproven: &[UnprovenPostcondition],
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let sources = self.promise_sources(key, own, cancellation)?;
+        let clauses = own.ensures.iter().copied().zip(sources).collect::<Vec<_>>();
+        let names = self.input_names(key, cancellation)?;
+
+        self.check_unit(key, cancellation, |request| {
+            unproven_postcondition_diagnostics(request, unproven, &names, &clauses)
+        })
+    }
+
+    /// Returns an error for each place where a postcondition of a body mentions an input that the body changes or moves.
+    /// Callers put their argument in its place, so the postcondition would describe a value that no longer exists.
+    pub(super) fn changed_input_errors(
+        &self,
+        key: &BoundUnitKey,
+        changes: &std::collections::BTreeMap<u32, DiagnosticOwnedInputChange>,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let names = self.input_names(key, cancellation)?;
+        let mut diagnostics = DiagnosticBag::new();
+
+        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
+            for (input, mention) in self.postcondition_mentions(key, clause.clause, cancellation)? {
+                if let Some(change) = u32::try_from(input).ok().and_then(|input| changes.get(&input)) {
+                    let name = names[input].clone().expect("an input that a clause mentions has a name");
+                    let id = DiagnosticId::from_index(diagnostics.len());
+
+                    diagnostics.add(changed_input_diagnostic(id, mention, name, *change));
+                }
+            }
+        }
+
+        Ok(diagnostics)
+    }
+
+    /// Returns the names of a body's inputs, from a receiver on.
+    fn input_names(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[Option<DiagnosticName>]>, FactQueryError> {
+        let Some(callable) = self.body_callable(key)? else {
+            let ty = self.anonymous_callable_type(key, cancellation)?;
+
+            return Ok(contract_argument_names(
+                false,
+                &parameter_names(self.semantic_value_store()?, ty),
+            ));
+        };
+
+        let (receiver, parameters) = self.declared_condition_parameters(callable, cancellation)?;
+
+        Ok(contract_argument_names(receiver, &parameters))
+    }
+
+    /// Returns where the source states each promise in `ensures`.
+    fn promise_sources(
+        &self,
+        key: &BoundUnitKey,
+        own: &OwnClauses,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<SourceSpan>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        if let Some(callable) = self.body_callable(key)? {
+            let template = context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(callable))
+                .map_err(binding_query_error)?;
+
+            let CallableContractTemplate::Source(source) = template.value() else {
+                panic!("the declaration of a checked body has source");
+            };
+
+            let clauses = self.predicate_clauses(callable, cancellation)?;
+
+            return Ok(predicates(&clauses, CallableContractClauseKind::Ensures)
+                .filter(|(_, predicate)| is_own_promise(predicate))
+                .map(|(clause, _)| {
+                    let expression = source
+                        .expressions()
+                        .iter()
+                        .find(|expression| expression.ordinal() == clause.ordinal())
+                        .expect("a bound clause comes from the template of its declaration");
+
+                    source_span(expression.expression().syntax())
+                })
+                .collect());
+        }
+
+        // The type of a lambda doesn't keep the order of its promises.
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let mut stated = Vec::new();
+
+        for source in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
+            let clause_key = self.callable_clause_key(key, source.clause)?;
+            let bound = self.bound_unit_with_cancellation(clause_key.clone(), cancellation)?;
+            let clause = self.contract_clause_entries(clause_key, cancellation)?;
+
+            let conditions =
+                callable_clause_conditions(&context, clause.result().value(), boolean).map_err(binding_query_error)?;
+
+            for (entry, condition, domain) in conditions {
+                if domain == PredicateDomain::Value && entry.message.is_none() {
+                    let expression = bound.result().value().view().expression(entry.expression);
+                    let origin = expression.expect("a clause entry belongs to its clause").origin();
+
+                    stated.push((condition, source_span(origin.source_anchor().syntax())));
+                }
+            }
+        }
+
+        Ok(own
+            .ensures
+            .iter()
+            .map(|promise| {
+                stated
+                    .iter()
+                    .find(|(condition, _)| condition == promise)
+                    .map(|(_, source)| *source)
+                    .expect("a promise of a lambda's type comes from its clauses")
+            })
+            .collect())
+    }
+
+    /// Returns the inputs that one postcondition clause of a body mentions, by position, with the places that do.
+    fn postcondition_mentions(
+        &self,
+        owner: &BoundUnitKey,
+        anchor: SyntaxAnchor,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(usize, SourceSpan)>, FactQueryError> {
+        // A lambda binds its clauses over the parameters of its own header.
+        let clause = if owner.kind() == BoundUnitKind::AnonymousCallable {
+            self.callable_clause_key(owner, anchor)?
+        } else {
+            BoundUnitKey::contract_clause(owner.declared_owner().clone(), self.bound_source(anchor)?)
+                .expect("a declared postcondition has a contract clause unit")
+        };
+
+        let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
+        let inputs = self.execution_unit_inputs(&clause, cancellation)?;
+        let syntax = self.syntax_tree();
+
+        let mentions = bound.result().value().tree().expressions().filter_map(|(_, expression)| {
+            let BoundExpression::Name(name) = expression else {
+                return None;
+            };
+
+            let BoundNodeOrigin::Source(origin) = name.origin() else {
+                return None;
+            };
+
+            // The clause of a lambda binds its `when` guards first. They read the inputs at entry, so only mentions
+            // inside the clause itself count.
+            if !anchor.range().contains_range(origin.syntax().range()) {
+                return None;
+            }
+
+            let input = inputs.iter().position(|input| *input == name.target())?;
+            let name = origin.syntax();
+
+            let node = syntax
+                .find_node(name.source_id(), name.syntax_kind(), name.full_range(), name.is_recovered())
+                .expect("a bound source name retains its syntax");
+
+            // A selection path such as `item.count` binds its leading name to the input.
+            let token = node
+                .tokens()
+                .find(bray_syntax::SyntaxToken::is_present)
+                .expect("a bound source name has its name token");
+
+            Some((input, SourceSpan::new(name.source_id(), token.range())))
+        });
+
+        Ok(mentions.collect())
+    }
+
+    /// Returns the declaration that a body belongs to, when it is the body of a declared callable.
+    pub(super) fn body_callable(&self, key: &BoundUnitKey) -> Result<Option<CallableSymbolId>, FactQueryError> {
+        if key.kind() != BoundUnitKind::CallableBody {
+            return Ok(None);
+        }
+
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("callable body retains its declaration");
+
+        Ok(Some(
+            CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable"),
+        ))
+    }
+
+    /// Returns what each predicate that a body evaluates says to a proof.
+    pub(super) fn predicate_conditions(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<HashMap<MirPredicateReference, PredicateCondition>, FactQueryError> {
+        let mut conditions = HashMap::new();
+
+        for operation in mir.operations() {
+            if let MirOperationKind::Call(call) = operation.kind()
+                && let MirCallTarget::Predicate(predicate) = call.target()
+                && !conditions.contains_key(predicate)
+                && let Some(condition) = self.predicate_condition(predicate, cancellation)?
+            {
+                conditions.insert(predicate.clone(), condition);
+            }
+        }
+
+        Ok(conditions)
+    }
+
+    /// Returns the condition that a predicate helper evaluates. A condition without a portable form, such as one that
+    /// iterates a generator, says nothing to a proof.
+    fn predicate_condition(
+        &self,
+        predicate: &MirPredicateReference,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<PredicateCondition>, FactQueryError> {
+        let (callable, ordinal) = match predicate {
+            MirPredicateReference::Clause { callable, ordinal } => (callable.instance(), *ordinal),
+            MirPredicateReference::Condition { condition, input_types } => {
+                return Ok(Some(PredicateCondition {
+                    condition: *condition,
+                    inputs: (0..input_types.len()).map(Some).collect(),
+                }));
+            }
+            MirPredicateReference::Predicate(_) => return Ok(None),
+        };
+
+        let condition = self
+            .predicate_clauses(callable.definition().callable_symbol(), cancellation)?
+            .iter()
+            .find(|clause| clause.ordinal() == ordinal)
+            .and_then(|clause| clause.predicate())
+            .filter(|predicate| predicate.domain() == PredicateDomain::Value)
+            .and_then(|predicate| predicate.condition());
+
+        let template = self.declared_predicate_template(callable.definition(), ordinal, cancellation)?;
+
+        let (Some(condition), Some(template)) = (condition, template.value()) else {
+            return Ok(None);
+        };
+
+        let (mut inputs, result) = crate::compilation::template::clause_helper_positions(&template.template);
+
+        inputs.push(result);
+
+        let condition = self
+            .semantic_value_store()?
+            .substitute_constant_term(condition, callable.substitution())
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
+    }
+
+    fn predicate_clauses(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[CallableContractClause]>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let clauses = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
+            .map_err(crate::compilation::binder::binding_query_error)?;
+
+        Ok(Arc::clone(clauses.value()))
+    }
+}
+
+fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
+    SourceSpan::new(anchor.source_id(), anchor.range())
+}
+
+/// Returns the predicates of one kind among the clauses of a declaration.
+fn predicates(
+    clauses: &[CallableContractClause],
+    kind: CallableContractClauseKind,
+) -> impl Iterator<Item = (&CallableContractClause, PredicateSemanticSummary)> + Clone {
+    clauses
+        .iter()
+        .filter(move |clause| clause.kind() == kind)
+        .filter_map(|clause| Some((clause, clause.predicate()?)))
+}
+
+/// Returns the conditions of the promises that a body has to prove.
+fn own_promises(
+    promises: impl Iterator<Item = PredicateSemanticSummary>,
+) -> impl Iterator<Item = Option<ConstantTermId>> {
+    promises.filter(is_own_promise).map(|promise| promise.condition())
+}
+
+/// Whether the body itself has to prove a promise. A check at run time establishes an asserted one.
+fn is_own_promise(promise: &PredicateSemanticSummary) -> bool {
+    promise.domain() == PredicateDomain::Value && promise.assertion().is_none()
+}
+
+/// Returns the condition of a predicate over values.
+fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
+    (predicate.domain() != PredicateDomain::Execution)
+        .then(|| predicate.condition())
+        .flatten()
+}

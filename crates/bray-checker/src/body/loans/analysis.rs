@@ -8,6 +8,7 @@ use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
 use super::super::dense::DenseSet;
 use super::super::facts::BodyFacts;
+use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::declared::{BorrowRules, InputBorrows};
 use super::places::{LoanId, Loans};
@@ -17,6 +18,8 @@ use super::state::{Held, LoanState, is_behind_reference, reference_depth};
 pub struct BodyLoans<'body> {
     pub(in crate::body) loans: Loans<'body>,
     pub(in crate::body) held: ForwardResults<LoanState>,
+    /// Which storage holds a value at every point of the body. The end of a value that isn't there runs no code.
+    pub(in crate::body) initialized: ForwardResults<InitializationState>,
 }
 
 impl<'body> BodyLoans<'body> {
@@ -31,6 +34,7 @@ impl<'body> BodyLoans<'body> {
 
         Self {
             held: solve_forward(unit, facts, &LoanAnalysis::new(unit, facts, &loans)),
+            initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
             loans,
         }
     }

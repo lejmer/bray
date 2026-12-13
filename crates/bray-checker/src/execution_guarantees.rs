@@ -46,7 +46,6 @@ pub use model::{
     DeclaredExecutionProperty, ExecutionCandidate, ExecutionCandidates, ExecutionCertification, ExecutionCleanup,
     ExecutionCompletionContract, ExecutionCompletionDependency, ExecutionDeclaration, ExecutionDependency,
     ExecutionDependencyTarget, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
-    PostconditionInputReference,
 };
 pub(crate) use normalize::{
     Normalization, PatternMeaning, array_length, condition_literals, construction_condition, expression_condition,

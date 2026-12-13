@@ -53,10 +53,8 @@ fn spare_capacity_bounds_prove_unsigned_sums_without_wrapping_subtraction() {
     "#,
     );
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingPostconditionNotProven,
-    );
+    // A pointer that isn't derived from the header can't write to it while the header is borrowed.
+    bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), true, "unrelated pointer");
 }
 
 #[test]

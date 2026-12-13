@@ -1,6 +1,7 @@
 //! The terms that the proof rules know the values of a body by.
 
 mod analysis;
+mod construction;
 mod names;
 mod reach;
 mod renaming;

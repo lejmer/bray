@@ -29,7 +29,6 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
             Option<crate::ExecutionObligation>,
             &[crate::ExecutionCondition],
             &[(crate::ExecutionCondition, bray_source::SourceSpan)],
-            &[crate::PostconditionInputReference],
         ) -> CandidateOutcome<C>,
     ) -> R,
 ) -> R {
@@ -43,7 +42,7 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
 
     let mut previous = None::<ExecutionFlow<'_, '_, C>>;
 
-    check(&mut |obligation, assumptions, postconditions, references| {
+    check(&mut |obligation, assumptions, postconditions| {
         if request.is_cancelled() {
             return CheckerOutcome::Cancelled;
         }
@@ -101,9 +100,7 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         }
 
         match &previous {
-            Some(flow) => {
-                check_execution_candidate(flow, obligation, property, predicate, internal, postconditions, references)
-            }
+            Some(flow) => check_execution_candidate(flow, obligation, property, predicate, internal, postconditions),
             None => CheckerOutcome::Cancelled,
         }
     })
@@ -116,7 +113,6 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
     predicate: bool,
     internal: bool,
     postconditions: &[(crate::ExecutionCondition, bray_source::SourceSpan)],
-    references: &[crate::PostconditionInputReference],
 ) -> CandidateOutcome<C> {
     let request = reachable.domain.request;
     let graph = reachable.domain.graph;
@@ -186,18 +182,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
         Err(crate::CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),
     }
 
-    // A postcondition that mentions a changed owned input has no entry meaning to prove.
-    let checked = super::postcondition::report_changed_owned_inputs(reachable, references, &mut diagnostics).and_then(
-        |changed| {
-            if changed {
-                Ok(())
-            } else {
-                check_postconditions(reachable, postconditions, &mut candidate)
-            }
-        },
-    );
-
-    match checked {
+    match check_postconditions(reachable, postconditions, &mut candidate) {
         Ok(()) => {}
         Err(crate::CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(crate::CheckerQueryError::Upstream(error)) => return CheckerOutcome::UpstreamFailure(error),

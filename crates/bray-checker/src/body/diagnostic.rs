@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use bray_bound_tree::{
     BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, CheckedSemanticSelections, SemanticSelection,
 };
@@ -5,12 +7,14 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation,
     DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticId,
     DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_symbols::AnySymbolId;
+use bray_source::{SourceSpan, TextRange, TextSize};
+use bray_symbols::{AnySymbolId, ConstantTermId};
+use bray_syntax::SyntaxKind;
 
-use super::obligations::UnprovenRequirement;
-use crate::analysis::condition_over;
+use super::obligations::{UnprovenPostcondition, UnprovenRequirement};
+use crate::analysis::{condition_over, portable_condition};
 use crate::diagnostic::{expression_category, expression_snippet};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
@@ -34,14 +38,19 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let (required, actual) = inputs(request, invocation.map(|(_, selection)| selection))?;
 
+        let described = |inputs: &[DiagnosticCondition]| match requirement.condition {
+            Some(condition) => condition_over(request.context(), condition, inputs),
+            None => Ok(DiagnosticCondition::Unknown),
+        };
+
         let obligation = DiagnosticContractObligation {
             kind: if requirement.cleanup {
                 DiagnosticContractObligationKind::CleanupRequirement
             } else {
                 DiagnosticContractObligationKind::CallRequirement
             },
-            required: condition_over(request.context(), requirement.condition, &required)?,
-            actual: condition_over(request.context(), requirement.condition, &actual)?,
+            required: described(&required)?,
+            actual: described(&actual)?,
         };
 
         let category = invocation.map_or(DiagnosticExpressionCategory::ControlFlow, |(expression, _)| {
@@ -95,6 +104,104 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
+}
+
+/// Creates the errors for what the declaration of a body promises and the body doesn't establish. `inputs` names the
+/// inputs of the body, and `clauses` has each promise with the place that states it.
+pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unproven: &[UnprovenPostcondition],
+    inputs: &[Option<DiagnosticName>],
+    clauses: &[(Option<ConstantTermId>, SourceSpan)],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut completions = BTreeMap::<_, BTreeSet<_>>::new();
+
+    for postcondition in unproven {
+        let source = postcondition
+            .source
+            .expect("only a body that has source declares postconditions");
+
+        completions
+            .entry(postcondition.clause)
+            .or_default()
+            .insert(completion_span(request, source));
+    }
+
+    let mut diagnostics = DiagnosticBag::new();
+
+    for (clause, completions) in completions {
+        let (condition, span) = clauses[clause];
+
+        let condition = condition
+            .map(|condition| portable_condition(request.context(), condition, inputs))
+            .transpose()?
+            .unwrap_or(DiagnosticCondition::Unknown);
+
+        let obligation = DiagnosticArg::contract_obligation(DiagnosticContractObligation {
+            kind: DiagnosticContractObligationKind::Postcondition,
+            required: condition.clone(),
+            actual: condition,
+        });
+
+        let cause = DiagnosticArg::execution_proof_failure(DiagnosticExecutionProofFailure::Unproven);
+
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::from_index(diagnostics.len()),
+            DiagnosticKind::CheckingPostconditionNotProven,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_arg(cause.clone())
+        .with_arg(obligation.clone())
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, span));
+
+        diagnostics.add(completions.into_iter().fold(diagnostic, |diagnostic, completion| {
+            diagnostic.with_label(
+                DiagnosticLabel::secondary(DiagnosticLabelKind::UnprovenContractCondition, completion)
+                    .with_arg(obligation.clone())
+                    .with_arg(cause.clone()),
+            )
+        }));
+    }
+
+    Ok(diagnostics)
+}
+
+/// Returns the source of a completion. A body that runs off its end completes at its closing brace.
+fn completion_span<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    source: BoundSourceAnchor,
+) -> SourceSpan {
+    let span = request.source(source).span();
+
+    if !matches!(
+        source.syntax().syntax_kind(),
+        SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression
+    ) {
+        return span;
+    }
+
+    let end = span.range().end();
+
+    let brace = end
+        .checked_sub(TextSize::new(1))
+        .expect("the block of a checked body ends with a brace");
+
+    SourceSpan::new(span.source_id(), TextRange::new(brace, end))
+}
+
+/// Creates the error for a postcondition that mentions an input of its body, although the body changes or moves it.
+pub fn changed_input_diagnostic(
+    id: DiagnosticId,
+    mention: SourceSpan,
+    input: DiagnosticName,
+    change: DiagnosticOwnedInputChange,
+) -> Diagnostic {
+    Diagnostic::new(id, DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+        .with_primary_span(mention)
+        .with_arg(DiagnosticArg::referenced_name(input))
+        .with_arg(DiagnosticArg::owned_input_change(change))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, mention))
 }
 
 /// Returns the expression that makes a call, and what it selected.

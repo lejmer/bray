@@ -8,18 +8,17 @@ use bray_ir::{
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
 use super::conflicts::{LoanConflicts, loan_conflicts};
-use super::dataflow::{BodyLocation, ForwardResults, solve_forward};
+use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::initialization::{InitializationAnalysis, InitializationState};
 use super::loans::{BodyLoans, LoanOrigin};
 use super::moves::missing_values;
 use super::obligations::Obligations;
 
-/// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body.
+/// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
+/// body uses a place against a borrow of it.
 pub struct BodyOwnership<'body> {
     pub(super) unit: &'body MirUnit,
     pub(super) facts: &'body BodyFacts,
-    pub(super) initialized: ForwardResults<InitializationState>,
     pub(super) loans: &'body BodyLoans<'body>,
     pub(super) conflicts: LoanConflicts,
 }
@@ -30,7 +29,6 @@ impl<'body> BodyOwnership<'body> {
         Self {
             unit,
             facts,
-            initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
             loans,
             // A cleanup of what its owner holds may read every borrow in it.
             conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, &|_| true),
@@ -79,8 +77,7 @@ pub fn rejected_accesses(
     let BodyOwnership {
         unit,
         facts,
-        initialized,
-        loans: BodyLoans { loans, .. },
+        loans: BodyLoans { loans, initialized, .. },
         conflicts,
     } = ownership;
 

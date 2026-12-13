@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget};
+use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
     MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
@@ -6,13 +6,14 @@ use bray_ir::{
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, ConstantValueData, ConstantValueKind,
-    PredicateDomain, PredicateSemanticSummary, SemanticValueStoreError, TypeId,
+    PredicateDomain, PredicateSemanticSummary, SemanticValueStoreError, SymbolOrdinal, TypeId,
 };
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use crate::body::accesses::source;
+use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
-use crate::body::obligations::{UnprovenRequirement, needs_proof};
+use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
 use crate::body::terms::{ArgumentTerm, TermsAt};
 use crate::execution_guarantees::{
     ExecutionCallResult, ExecutionDescriptorKind, Facts, Range, array_length, decode_completion, decode_condition,
@@ -23,6 +24,7 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(super) struct FoundInBlock {
     pub(super) operations: Vec<OperationFacts>,
     pub(super) unproven: Vec<UnprovenRequirement>,
+    pub(super) postconditions: Vec<UnprovenPostcondition>,
     /// Each condition that the block asked about without a proof.
     pub(super) failed: Vec<ExecutionCondition>,
 }
@@ -34,6 +36,7 @@ pub(super) struct BlockPass<'pass, 'body> {
     block: MirBlockId,
     operations: Vec<OperationFacts>,
     unproven: Vec<UnprovenRequirement>,
+    postconditions: Vec<UnprovenPostcondition>,
     failed: Vec<ExecutionCondition>,
     /// What holds so far. Most blocks prove nothing, so the first proof collects it.
     facts: Option<Facts>,
@@ -54,6 +57,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             block,
             operations: Vec::new(),
             unproven: Vec::new(),
+            postconditions: Vec::new(),
             failed: Vec::new(),
             facts: None,
             started: None,
@@ -72,6 +76,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         result.map(|()| FoundInBlock {
             operations: self.operations,
             unproven: self.unproven,
+            postconditions: self.postconditions,
             failed: self.failed,
         })
     }
@@ -85,6 +90,10 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 started: Vec::new(),
                 completed,
             });
+        }
+
+        if let Some(completion) = completion_at(self.premises.unit, location) {
+            self.complete(location, &completion, terms)?;
         }
 
         let BodyLocation::Operation(id) = location else {
@@ -143,6 +152,43 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         proven
     }
 
+    /// Decides what the body's declaration promises where the body completes.
+    fn complete(
+        &mut self,
+        location: BodyLocation,
+        completion: &Completion<'_>,
+        terms: &TermsAt<'_>,
+    ) -> Result<(), SemanticValueStoreError> {
+        let BodyPremises { unit, constants, clauses, inputs, .. } = self.premises;
+
+        if clauses.ensures.is_empty() {
+            return Ok(());
+        }
+
+        let before = inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let mut after = inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>();
+
+        after.push(
+            completion
+                .result
+                .map_or_else(ExecutionCondition::unknown, |result| terms.observed(result)),
+        );
+
+        for (clause, condition) in clauses.ensures.iter().enumerate() {
+            let promised = match condition {
+                Some(condition) => decode_completion(constants, *condition, &after, &before)?,
+                None => ExecutionCondition::unknown(),
+            };
+
+            if !self.proves(&promised) {
+                self.postconditions
+                    .push(UnprovenPostcondition { clause, source: source(unit, location) });
+            }
+        }
+
+        Ok(())
+    }
+
     /// Decides what a call requires. Once it has started, its requirements held, whether proven or asserted.
     fn start_call(
         &mut self,
@@ -168,8 +214,17 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         let before = before(&arguments);
         let mut started = Vec::new();
 
-        for (predicate, condition) in conditions(requirements) {
-            let required = decode_condition(self.premises.constants, condition, &before)?;
+        for predicate in requirements {
+            if predicate.domain() == PredicateDomain::Execution {
+                continue;
+            }
+
+            let condition = predicate.condition();
+
+            let required = match condition {
+                Some(condition) => decode_condition(self.premises.constants, condition, &before)?,
+                None => ExecutionCondition::unknown(),
+            };
 
             if needs_proof(predicate, self.premises.clauses.compile_time) && !self.proves(&required) {
                 self.unproven.push(UnprovenRequirement {
@@ -248,16 +303,21 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             .then(|| (ExecutionCondition::value_alias(self.premises.terms.value(result), same), true))
     }
 
-    /// Returns that an operation's result is what it calculates. Nothing is known of a result that may not fit its type.
+    /// Returns that an operation's result is what it calculates, if that fits the type of the result.
     fn definition(&mut self, operation: &MirOperation, terms: &TermsAt<'_>) -> Option<ExecutionCondition> {
         let result = operation.result()?;
         let name = self.premises.terms.value(result);
 
         if let MirOperationKind::Memory(memory) = operation.kind() {
-            return (*memory.kind() == CheckedMemoryOperationKind::SequenceLength)
-                .then(|| self.length(&terms.argument(&memory.operands()[0]).before, memory.operand_types()[0]))
-                .flatten()
-                .map(|length| ExecutionCondition::value_alias(name, length));
+            return match memory.kind() {
+                CheckedMemoryOperationKind::SequenceLength => self
+                    .length(&terms.argument(&memory.operands()[0]).before, memory.operand_types()[0])
+                    .map(|length| ExecutionCondition::value_alias(name, length)),
+                CheckedMemoryOperationKind::AtomicCompareExchange { weak: false, .. } => {
+                    self.exchanged(&name, terms.operand(&memory.operands()[1]))
+                }
+                _ => None,
+            };
         }
 
         if let MirOperationKind::Convert { operand, conversion } = operation.kind() {
@@ -284,15 +344,37 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return None;
         }
 
-        let range = self.premises.groups.types().range(&name).cloned();
+        let mut cases = match self.premises.groups.types().range(&name).cloned() {
+            Some(range) => self.misfits(&calculated, &range, result),
+            None => Vec::new(),
+        };
 
-        if let Some(range) = range
-            && !self.fits(&calculated, &range, result)
-        {
-            return None;
+        let defined = ExecutionCondition::value_alias(name, calculated);
+
+        if cases.is_empty() {
+            return Some(defined);
         }
 
-        Some(ExecutionCondition::value_alias(name, calculated))
+        // A guard of a promise or a later test can still show that the result fits.
+        cases.push(defined);
+
+        Some(ExecutionCondition::operation(BoundOperator::LogicalOr, cases))
+    }
+
+    /// Returns that a strong compare-exchange of integers succeeds exactly when it observes the value it expects.
+    fn exchanged(&self, result: &ExecutionCondition, expected: ExecutionCondition) -> Option<ExecutionCondition> {
+        let [observed, succeeded] = [0, 1].map(|element| {
+            result
+                .clone()
+                .project(StorageProjection::TupleElement(SymbolOrdinal::new(element)))
+        });
+
+        (self.premises.groups.types().range(&expected).is_some() && !expected.contains_unknown()).then(|| {
+            ExecutionCondition::value_alias(
+                succeeded,
+                ExecutionCondition::operation(BoundOperator::Equal, vec![observed, expected]),
+            )
+        })
     }
 
     /// Returns how a condition names the length of a slice or an array that holds a value.
@@ -332,7 +414,8 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         (!length.contains_unknown()).then_some(length)
     }
 
-    fn fits(&mut self, value: &ExecutionCondition, range: &Range, result: MirValueId) -> bool {
+    /// Returns the ways in which a calculated value may not fit a range, as far as the facts don't rule them out.
+    fn misfits(&mut self, value: &ExecutionCondition, range: &Range, result: MirValueId) -> Vec<ExecutionCondition> {
         let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
 
         [
@@ -340,15 +423,17 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             (BoundOperator::LessEqual, &range.maximum),
         ]
         .into_iter()
-        .filter_map(|(operator, limit)| Some((operator, limit.clone()?)))
-        .all(|(operator, limit)| {
+        .filter_map(|(operator, limit)| {
+            let limit = ConstantValueKind::Integer(crate::constant::from_big_integer(limit.clone()?));
+
             let limit =
-                ConstantValueData::new(ty, ConstantValueKind::Integer(crate::constant::from_big_integer(limit)));
+                ExecutionCondition::new(ExecutionConditionKind::Literal(ConstantValueData::new(ty, limit).into()));
 
-            let limit = ExecutionCondition::new(ExecutionConditionKind::Literal(limit.into()));
+            let within = ExecutionCondition::operation(operator, vec![value.clone(), limit]);
 
-            self.proves(&ExecutionCondition::operation(operator, vec![value.clone(), limit]))
+            (!self.proves(&within)).then(|| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![within]))
         })
+        .collect()
     }
 }
 

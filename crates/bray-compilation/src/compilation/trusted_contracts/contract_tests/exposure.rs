@@ -1,6 +1,6 @@
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
 use crate::compilation::result_dependencies::callable_dependencies;
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -412,7 +412,6 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
             extern trusted func publish(pos pointer: DataPointer<u32>);
             trusted func caller(pos initial: u32) -> u32
                 ensures(result == initial)
-                uses(raw_memory)
             {{
                 let mut value = initial;
                 {effect}
@@ -422,12 +421,9 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
         );
 
         let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
 
-        let checked = application
-            .execution_properties(source_function_body_key(&application, "caller"))
-            .expect("fixture callable must resolve its execution properties");
-
-        bray_testing::assert_error_free(checked.diagnostics(), valid, effect);
+        bray_testing::assert_error_free(diagnostics, valid, effect);
     }
 }
 

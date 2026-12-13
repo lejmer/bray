@@ -1,12 +1,13 @@
 use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
 
+use super::inputs::BodyInput;
 use super::merges::KeptFacts;
 use super::operations::BlockPass;
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
-use crate::body::obligations::{BodyClauses, UnprovenRequirement};
+use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
 use crate::body::terms::BodyTerms;
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
 
@@ -22,6 +23,8 @@ pub(in crate::body) struct KnownFacts {
     pub(super) blocks: Box<[BlockFacts]>,
     /// The requirements of the body's calls that the facts don't prove.
     pub(in crate::body) unproven: Vec<UnprovenRequirement>,
+    /// What the body's own declaration promises and the facts don't prove where the body completes.
+    pub(in crate::body) postconditions: Vec<UnprovenPostcondition>,
     /// The conditions that the body asked about and that the facts don't prove.
     failed: Vec<ExecutionCondition>,
 }
@@ -62,18 +65,20 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) terms: &'body BodyTerms<'body>,
     pub(in crate::body) constants: &'body SemanticValueStore,
     pub(in crate::body) clauses: BodyClauses<'body>,
+    /// The inputs that the clauses speak of.
+    pub(in crate::body) inputs: Vec<BodyInput>,
     pub(in crate::body) groups: FactGroups,
     /// The function that gives the length of a slice, and the type of its result.
     pub(in crate::body) length: Option<(CallableInstanceData, ExecutionCallResult)>,
 }
 
 impl BodyPremises<'_> {
-    /// Finds the facts of the whole body, and decides what its calls require.
+    /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
     pub(in crate::body) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
         let mut known = self.find_keeping(&KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
-        if known.unproven.is_empty() {
+        if known.unproven.is_empty() && known.postconditions.is_empty() {
             return Ok(known);
         }
 
@@ -87,6 +92,7 @@ impl BodyPremises<'_> {
         let mut known = KnownFacts {
             blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
             unproven: Vec::new(),
+            postconditions: Vec::new(),
             failed: Vec::new(),
         };
 
@@ -112,6 +118,7 @@ impl BodyPremises<'_> {
 
             known.blocks[block_index(*block)].operations = found.operations;
             known.unproven.extend(found.unproven);
+            known.postconditions.extend(found.postconditions);
             known.failed.extend(found.failed);
         }
 

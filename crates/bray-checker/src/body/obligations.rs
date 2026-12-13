@@ -6,12 +6,12 @@ use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
 use bray_symbols::{
     CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty, PredicateDomain,
-    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, UnionVariantSymbolId,
+    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId, UnionVariantSymbolId,
 };
 
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::{BodyPremises, ContractCall, KnownFacts};
+use super::known::{BodyInput, BodyPremises, ContractCall, KnownFacts};
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
 use crate::execution_guarantees::{FactGroups, Facts, decode_condition};
@@ -20,10 +20,13 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
 pub struct BodyClauses<'body> {
+    /// The types of the inputs that the conditions speak of, from a receiver on.
+    pub inputs: &'body [TypeId],
     /// The conditions that hold when the body starts.
     pub requires: &'body [ConstantTermId],
-    /// The number of inputs that the conditions speak of, counting a receiver.
-    pub inputs: usize,
+    /// The conditions that the body has to establish wherever it completes normally. One that no portable condition
+    /// expresses can't be proven.
+    pub ensures: &'body [Option<ConstantTermId>],
     /// Whether the body is evaluated at compile time. It can't check a requirement, so it must establish even those
     /// that a callee asserts.
     pub compile_time: bool,
@@ -65,8 +68,18 @@ pub struct UnprovenRequirement {
     pub callable: Option<CallableInstanceData>,
     /// Whether the call cleans up, so no expression makes it.
     pub cleanup: bool,
-    /// The condition of the callee's clause, over the callee's inputs.
-    pub condition: ConstantTermId,
+    /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
+    /// read, so nothing proves it.
+    pub condition: Option<ConstantTermId>,
+}
+
+/// A promise of a body's own declaration that nothing known where the body completes proves.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnprovenPostcondition {
+    /// The position of the promise in [`BodyClauses::ensures`].
+    pub clause: usize,
+    /// The source of the completion, in a body that has source.
+    pub source: Option<BoundSourceAnchor>,
 }
 
 /// Decides obligations of one body from the conditions on the paths that reach them.
@@ -90,6 +103,8 @@ impl<'body> Obligations<'body> {
         clauses: BodyClauses<'body>,
         types: BodyTypes,
     ) -> Self {
+        let inputs = BodyInput::of(unit, terms, &clauses);
+
         Self {
             premises: BodyPremises {
                 unit,
@@ -97,6 +112,7 @@ impl<'body> Obligations<'body> {
                 terms,
                 constants,
                 clauses,
+                inputs,
                 groups: FactGroups::new(Arc::new(types.values)),
                 length: types.length,
             },
@@ -127,6 +143,15 @@ impl<'body> Obligations<'body> {
         }
 
         Ok(&self.known()?.unproven)
+    }
+
+    /// Returns what the body's own declaration promises and nothing proves, once for each completion that lacks it.
+    pub fn unproven_postconditions(&self) -> Result<&[UnprovenPostcondition], SemanticValueStoreError> {
+        if self.premises.clauses.ensures.is_empty() {
+            return Ok(&[]);
+        }
+
+        Ok(&self.known()?.postconditions)
     }
 
     /// Decides a goal where it must hold. `None` means the facts neither prove nor refute it.
@@ -497,13 +522,21 @@ mod tests {
         body.store(entry, &parameter, MirOperand::Value(change));
         body.end(entry, RETURN);
 
+        let ty = body.ty;
+
         let (unit, constants) = body.finish_with_constants(entry);
 
         let requires = requires(&constants, &zero);
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
-        let own = BodyClauses { requires: &requires, inputs: 2, ..NO_CLAUSES };
+
+        let own = BodyClauses {
+            requires: &requires,
+            inputs: &[ty, ty],
+            ..NO_CLAUSES
+        };
+
         let obligations = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default());
 
         let first = unit.block(entry).expect("the entry block exists").operations()[0];
@@ -556,6 +589,8 @@ mod tests {
         body.end(done, RETURN);
         body.end(failed, RETURN);
 
+        let ty = body.ty;
+
         let (unit, constants) = body.finish_with_constants(entry);
 
         let requires = requires(&constants, &zero);
@@ -570,7 +605,7 @@ mod tests {
         let facts = BodyFacts::new(&unit);
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, &conditions);
-        let own = BodyClauses { requires: &requires, inputs: 1, ..NO_CLAUSES };
+        let own = BodyClauses { requires: &requires, inputs: &[ty], ..NO_CLAUSES };
 
         let decided = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default())
             .decided_checks()

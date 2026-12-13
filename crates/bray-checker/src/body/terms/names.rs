@@ -15,6 +15,8 @@ pub enum BodyValueName {
     Value(MirValueId),
     /// What a move path holds when the body starts.
     Entry(MovePathId),
+    /// The input at a position, when the body never uses it and has no storage for it.
+    Unused(u32),
     /// What a move path holds after a write whose value the check doesn't follow.
     Written(BodyLocation, MovePathId),
     /// What a move path holds where paths that hold different values meet.
@@ -25,6 +27,8 @@ pub enum BodyValueName {
     Reborrow(MirOperationId),
     /// A raw pointer to a move path. It names the place and not its contents, as a borrow does.
     Address(MovePathId),
+    /// A raw pointer to a place behind a reference. It names the place that an operation borrows, and not its contents.
+    ReborrowAddress(MirOperationId),
 }
 
 /// Returns a constant as the solver reads it: a boolean as a truth value, anything else as a literal.

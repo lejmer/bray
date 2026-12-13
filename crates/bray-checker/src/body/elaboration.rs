@@ -47,8 +47,7 @@ pub fn cleanup_plan(
     let BodyOwnership {
         unit,
         facts,
-        initialized,
-        loans: BodyLoans { loans, held },
+        loans: BodyLoans { loans, held, initialized },
         ..
     } = ownership;
 

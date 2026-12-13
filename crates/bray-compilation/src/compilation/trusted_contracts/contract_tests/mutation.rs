@@ -418,12 +418,9 @@ fn joined_mutated_values_do_not_inherit_their_entry_contents() {
         );
 
         let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
 
-        let checked = application
-            .execution_properties(source_function_body_key(&application, "update"))
-            .expect("fixture callable must resolve its execution properties");
-
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }
 

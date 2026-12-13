@@ -151,14 +151,7 @@ fn shield_role(unit: &MirUnit, operation: MirOperationId) -> Option<RuntimeAbiRo
     };
 
     match call.target() {
-        MirCallTarget::Runtime(runtime)
-            if matches!(
-                runtime.role(),
-                RuntimeAbiRole::CleanupShieldEnter | RuntimeAbiRole::CleanupShieldLeave
-            ) =>
-        {
-            Some(runtime.role())
-        }
+        MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => Some(runtime.role()),
         _ => None,
     }
 }
