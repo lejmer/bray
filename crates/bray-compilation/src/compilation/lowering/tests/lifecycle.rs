@@ -957,6 +957,11 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
             );
         }
 
+        func label() -> string
+        {
+            return "borrowed";
+        }
+
         func read(pos text: &string) -> bool
         {
             return true;
@@ -965,7 +970,7 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
         func main() -> Result<unit, OpenError>
         {
             let resource: Resource = try open();
-            let observed: bool = read(&"borrowed");
+            let observed: bool = read(&label());
 
             return Ok(unit);
         }
