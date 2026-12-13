@@ -1227,12 +1227,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         .constant_body_template(key, &crate::CancellationToken::new())
         .expect("generator predicate has its checked template");
 
-    let template = template
-        .result()
-        .value()
-        .as_ref()
-        .map(|body| &body.template)
-        .expect("predicate template is executable");
+    let template = template.result().value().as_ref().expect("predicate template is executable");
 
     assert!(
         template.nodes().iter().any(|node| matches!(

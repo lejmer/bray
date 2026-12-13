@@ -244,30 +244,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(CheckedTemplateOperation::Sequence { before: call, value: call })
     }
 
-    /// Copies `template` into this template over `arguments` and, for a postcondition, the
-    /// completed callable's `result`. The postconditions of `template` follow those of this
-    /// template, and its copied checks name them there.
+    /// Copies `template` into this template over `arguments`.
     pub(super) fn apply_template(
         &mut self,
-        located: &super::LocatedTemplate,
+        template: &bray_bound_tree::CheckedTemplate,
         arguments: &[Option<CheckedTemplateNodeId>],
-        result: Option<CheckedTemplateNodeId>,
         substitution: Option<bray_symbols::GenericSubstitutionId>,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let template = &located.template;
-        let offset = u32::try_from(self.postconditions.len()).expect("postcondition position fits a template");
-
-        for postcondition in template.postconditions() {
-            let postcondition = match substitution {
-                Some(substitution) => self.context.semantic_values().substitute_value(postcondition, substitution)?,
-                None => postcondition.clone(),
-            };
-
-            self.postconditions.push(postcondition);
-        }
-
-        self.origins.extend(located.origins.iter().copied());
-
         let mut nodes = Vec::with_capacity(template.nodes().len());
         let mut temporaries = vec![None; template.temporaries().len()];
 
@@ -288,9 +271,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     }
                     bray_bound_tree::CheckedTemplateInputKind::Receiver => {
                         arguments[0].expect("checked template application supplies its receiver")
-                    }
-                    bray_bound_tree::CheckedTemplateInputKind::PostconditionResult => {
-                        result.expect("a postcondition is applied to its callable's result")
                     }
                     bray_bound_tree::CheckedTemplateInputKind::GenericConstant(parameter) => {
                         let bray_symbols::AnySymbolId::GenericConstParameter(parameter) = *parameter else {
@@ -341,10 +321,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 operation.map_node_references(|node| {
                     nodes[usize::try_from(node.raw()).expect("checked node index fits host")]
                 });
-
-                if let CheckedTemplateOperation::PostconditionCheck { entry, .. } = &mut operation {
-                    *entry = entry.checked_add(offset).expect("postcondition position fits a template");
-                }
 
                 let ty = substitution
                     .map(|substitution| values.substitute_type(node.ty(), substitution))
@@ -486,7 +462,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 Some(self.converted_expression(*expression, conversion)?);
         }
 
-        let result = self.apply_template(body, &arguments, None, None)?;
+        let result = self.apply_template(body, &arguments, None)?;
 
         let target = self
             .types

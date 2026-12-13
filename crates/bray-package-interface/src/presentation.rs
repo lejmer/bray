@@ -366,7 +366,6 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::ImplementationInstance => Diagnostic::ImplementationInstance,
         Field::TemplateInput => Diagnostic::TemplateInput,
         Field::TemplateTemporary => Diagnostic::TemplateTemporary,
-        Field::TemplatePostcondition => Diagnostic::TemplatePostcondition,
         Field::TemplateNode => Diagnostic::TemplateNode,
         Field::SymbolKeyShape => Diagnostic::SymbolKeyShape,
         Field::DeclarationIdentityShape => Diagnostic::DeclarationIdentityShape,

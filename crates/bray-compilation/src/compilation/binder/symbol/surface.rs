@@ -58,7 +58,7 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
                     .map(|clause| clause.type_expression());
             }
             SyntaxKind::CallableBodyBlockExpression => has_body = true,
-            kind if is_callable_modifier_kind(kind) => collect_modifiers(child, &mut modifiers),
+            kind if kind.is_callable_modifiers() => collect_modifiers(child, &mut modifiers),
             _ => {}
         }
 
@@ -101,20 +101,6 @@ fn collect_modifiers(node: SyntaxNodeView<'_>, modifiers: &mut CallableModifierP
             _ => {}
         }
     }
-}
-
-const fn is_callable_modifier_kind(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::CallableModifiers
-            | SyntaxKind::FunctionModifiers
-            | SyntaxKind::TypeCallableMemberModifiers
-            | SyntaxKind::TraitCallableMemberModifiers
-            | SyntaxKind::ConstructorMemberModifiers
-            | SyntaxKind::AsyncCapableLifecycleMemberModifiers
-            | SyntaxKind::ScopeEnterMemberModifiers
-            | SyntaxKind::SyncLifecycleMemberModifiers
-    )
 }
 
 #[derive(Clone, Copy, Default)]

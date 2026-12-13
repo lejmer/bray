@@ -499,7 +499,7 @@ define_interface_rules! {
         ImplementationReferenceKind => "implementation_reference_kind";
         /// A node has a type other than the value it passes on.
         PassedValueType => "passed_value_type";
-        /// A loop, conditional, or postcondition check has a condition whose type is not Boolean.
+        /// A loop or a conditional has a condition whose type is not Boolean.
         ConditionNotBoolean => "condition_not_boolean";
         /// A short-circuit node has a type that is not Boolean.
         ShortCircuitNotBoolean => "short_circuit_not_boolean";

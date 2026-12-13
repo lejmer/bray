@@ -126,8 +126,9 @@ cleanup exit violates this guarantee. Process termination and hardware failure a
 Every returned result case, including `Result.Error`, counts as normal completion. Postconditions describe the
 result case and state guaranteed at completion.
 
-An asserted requirement that isn't available at a call can panic, and so can an asserted postcondition that the body
-doesn't establish. A `total` body establishes them like ordinary conditions. Inside predicate expressions, an asserted
+An asserted requirement that isn't available at a call can panic, so a `total` body establishes it like an ordinary
+requirement. An asserted postcondition is an error where a `total` promise
+[always covers it](preconditions-and-postconditions.md#asserted-conditions). Inside predicate expressions, an asserted
 requirement of a call must be available.
 
 A call takes part in total execution only when its declaration promises `executes(total)` on a domain available at

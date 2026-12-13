@@ -2,7 +2,7 @@ use super::super::call::{ConstantTemplateResolver, EvaluatedConstantCall};
 use super::super::limits::EvaluationBudget;
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, recovery_value};
-use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, ConstantCallRequest, ConstantContractEntry};
+use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, ConstantCallRequest};
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
 use bray_diagnostics::{Diagnostic, DiagnosticId};
 use bray_source::SourceSpan;
@@ -164,12 +164,10 @@ where
     }
 }
 
-/// Evaluates one source-independent checked generic predicate. `origins` has the source of each
-/// postcondition of `template`, if it has any here.
+/// Evaluates one source-independent checked generic predicate.
 pub fn evaluate_generic_constraint_template<C>(
     context: &C,
     template: &CheckedTemplate,
-    origins: &[Option<SourceSpan>],
     substitution: GenericSubstitutionId,
     result_type: TypeId,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
@@ -180,7 +178,7 @@ where
 {
     match evaluate_closed_template(
         context,
-        (template, origins),
+        template,
         CheckedTemplateKind::GenericConstraint,
         substitution,
         result_type,
@@ -197,16 +195,10 @@ where
     }
 }
 
-/// Evaluates one source-independent constant definition. `origins` has the source of each
-/// postcondition of `template`, if it has any here.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "definition evaluation preserves its checked template, origins, instance, result and limits"
-)]
+/// Evaluates one source-independent constant definition.
 pub fn evaluate_constant_definition_template<C>(
     context: &C,
     template: &CheckedTemplate,
-    origins: &[Option<SourceSpan>],
     instance: bray_symbols::ConstantInstanceKey,
     result_type: TypeId,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
@@ -218,7 +210,7 @@ where
 {
     evaluate_closed_template(
         context,
-        (template, origins),
+        template,
         CheckedTemplateKind::ConstantDefinition,
         instance.substitution(),
         result_type,
@@ -229,8 +221,7 @@ where
     )
 }
 
-/// Evaluates one source-independent static initializer. `origins` has the source of each
-/// postcondition of `template`, if it has any here.
+/// Evaluates one source-independent static initializer.
 #[expect(
     clippy::too_many_arguments,
     reason = "initializer evaluation preserves its checked template identity, substitution, result and limits"
@@ -238,7 +229,6 @@ where
 pub fn evaluate_static_initializer_template<C>(
     context: &C,
     template: &CheckedTemplate,
-    origins: &[Option<SourceSpan>],
     kind: CheckedTemplateKind,
     substitution: GenericSubstitutionId,
     result_type: TypeId,
@@ -260,7 +250,7 @@ where
 
     evaluate_closed_template(
         context,
-        (template, origins),
+        template,
         kind,
         substitution,
         result_type,
@@ -277,7 +267,7 @@ where
 )]
 fn evaluate_closed_template<C>(
     context: &C,
-    (template, origins): (&CheckedTemplate, &[Option<SourceSpan>]),
+    template: &CheckedTemplate,
     kind: CheckedTemplateKind,
     substitution: GenericSubstitutionId,
     result_type: TypeId,
@@ -311,7 +301,7 @@ where
         evaluator.evaluate_result(kind, ty)
     })();
 
-    complete_closed_evaluation(evaluator, evaluated, Some((template, origins)), result_type, diagnostic_span)
+    complete_closed_evaluation(evaluator, evaluated, result_type, diagnostic_span)
 }
 
 /// Evaluates one closed checked term in its instantiated result type.
@@ -331,15 +321,13 @@ where
 
     let evaluated = evaluator.evaluate_typed_term(term, result_type);
 
-    complete_closed_evaluation(evaluator, evaluated, None, result_type, diagnostic_span)
+    complete_closed_evaluation(evaluator, evaluated, result_type, diagnostic_span)
 }
 
-/// Completes a closed evaluation of `template`, whose postconditions have `origins` in source,
-/// or of a term without a template.
+/// Completes the evaluation of a template or a term that no call requested.
 fn complete_closed_evaluation<C>(
     mut evaluator: TemplateEvaluator<'_, C>,
     evaluated: Result<ConstantValueId, TemplateEvaluationFailure>,
-    template: Option<(&CheckedTemplate, &[Option<SourceSpan>])>,
     result_type: TypeId,
     diagnostic_span: Option<SourceSpan>,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
@@ -364,25 +352,18 @@ where
         ),
         Err(TemplateEvaluationFailure::Diagnosed) => CheckerOutcome::complete(None, evaluator.diagnostics),
         Err(TemplateEvaluationFailure::Diagnostic(problem)) => {
-            // Only a call evaluates requirements, so a closed evaluation fails only its own checks.
-            let entry = match (problem, template) {
-                (ConstantDiagnostic::Postcondition { requirement: None, entry }, Some((template, origins))) => {
-                    Some(ConstantContractEntry::postcondition(template, origins, entry))
-                }
-                (ConstantDiagnostic::Precondition { .. } | ConstantDiagnostic::Postcondition { .. }, _) => {
-                    panic!("closed evaluation fails only the postcondition checks of its template, not {problem:?}")
-                }
-                _ => None,
-            };
+            assert!(
+                !matches!(problem, ConstantDiagnostic::Precondition { .. }),
+                "only a call evaluates requirements"
+            );
 
-            let diagnostic =
-                match template_failure_diagnostic(context, result_type, problem, entry.as_ref(), diagnostic_span) {
-                    Ok(diagnostic) => diagnostic,
-                    Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
-                    Err(CheckerQueryError::Upstream(error)) => {
-                        return CheckerOutcome::UpstreamFailure(error);
-                    }
-                };
+            let diagnostic = match problem.render(context, DiagnosticId::new(0), diagnostic_span, || Ok(result_type)) {
+                Ok(diagnostic) => diagnostic,
+                Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
+                Err(CheckerQueryError::Upstream(error)) => {
+                    return CheckerOutcome::UpstreamFailure(error);
+                }
+            };
 
             evaluator.diagnostics.add(diagnostic);
 
@@ -393,7 +374,7 @@ where
     }
 }
 
-/// Reports a failed constant call. A contract failure shows its entry of the called callable.
+/// Reports a failed constant call. A requirement that the arguments don't establish is shown where the callable states it.
 fn call_failure_diagnostic<C>(
     context: &C,
     resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
@@ -404,35 +385,15 @@ fn call_failure_diagnostic<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    use super::super::diagnostic::ConstantDiagnostic;
+    let diagnostic = problem.render(context, DiagnosticId::new(0), span, || Ok(request.result_type()))?;
 
-    let entry = match problem {
-        ConstantDiagnostic::Precondition { index } => Some(resolver.requirement_entry(request.target(), index)?),
-        ConstantDiagnostic::Postcondition { requirement, entry } => {
-            Some(resolver.postcondition_entry(request.target(), requirement, entry)?)
+    match problem {
+        super::super::diagnostic::ConstantDiagnostic::Precondition { index } => {
+            let entry = resolver.requirement_entry(request.target(), index)?;
+
+            super::super::diagnostic::with_requirement(context, diagnostic, &entry)
         }
-        _ => None,
-    };
-
-    template_failure_diagnostic(context, request.result_type(), problem, entry.as_ref(), span)
-}
-
-/// Reports a failed evaluation. A contract failure shows its failed `entry`.
-fn template_failure_diagnostic<C>(
-    context: &C,
-    result_type: TypeId,
-    problem: super::super::diagnostic::ConstantDiagnostic,
-    entry: Option<&ConstantContractEntry>,
-    span: Option<SourceSpan>,
-) -> Result<Diagnostic, CheckerQueryError<C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let diagnostic = problem.render(context, DiagnosticId::new(0), span, || Ok(result_type))?;
-
-    match entry {
-        Some(entry) => problem.with_contract_entry(context, diagnostic, entry),
-        None => Ok(diagnostic),
+        _ => Ok(diagnostic),
     }
 }
 
@@ -950,7 +911,6 @@ mod tests {
         let outcome = evaluate_generic_constraint_template(
             &TestCheckerContext::new(false),
             &template,
-            &[],
             substitution,
             ty,
             &UnusedTemplateResolver,
@@ -1030,7 +990,6 @@ mod tests {
         let outcome = evaluate_static_initializer_template(
             &TestCheckerContext::new(false),
             &template,
-            &[],
             CheckedTemplateKind::ProductStaticInitializer,
             substitution,
             ty,
@@ -1163,7 +1122,6 @@ mod tests {
         let outcome = evaluate_constant_definition_template(
             &TestCheckerContext::new(false),
             &template,
-            &[],
             bray_symbols::ConstantInstanceKey::new(
                 bray_symbols::AnyConstantDefinitionId::Constant(definition),
                 substitution,
@@ -1272,15 +1230,6 @@ mod tests {
         ) -> CheckerQueryResult<crate::ConstantContractEntry> {
             panic!("this fixture has no failing callable requirements")
         }
-
-        fn postcondition_entry(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _requirement: Option<usize>,
-            _entry: u32,
-        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
-            unreachable!("typed call template has no postcondition checks")
-        }
     }
 
     impl ConstantCallResolver for UnusedTemplateResolver {
@@ -1345,15 +1294,6 @@ mod tests {
             _index: usize,
         ) -> CheckerQueryResult<crate::ConstantContractEntry> {
             panic!("this fixture has no failing callable requirements")
-        }
-
-        fn postcondition_entry(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _requirement: Option<usize>,
-            _entry: u32,
-        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
-            unreachable!("closed test template has no postcondition checks")
         }
     }
 }

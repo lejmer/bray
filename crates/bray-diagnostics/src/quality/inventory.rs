@@ -130,9 +130,9 @@ impl DiagnosticKind {
                 &[ActualSyntaxKind],
                 note_components!(&[ActualSyntaxKind], DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper),
             ),
-            Self::CheckingContractConditionNotPortable | Self::CheckingContractAssertionMessageNotLiteral => {
-                Self::quality_source(&[], primary_components!(&[]))
-            }
+            Self::CheckingContractConditionNotPortable
+            | Self::CheckingContractAssertionMessageNotLiteral
+            | Self::CheckingContractAssertionUnderTotal => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingContractAssertionNotCheckable => Self::quality_source(
                 &[DiagnosticArgName::UncheckableCondition],
                 primary_components!(&[DiagnosticArgName::UncheckableCondition]),
@@ -903,7 +903,7 @@ impl DiagnosticKind {
                 &[DiagnosticArgName::WitnessTransfer],
                 primary_components!(&[DiagnosticArgName::WitnessTransfer]),
             ),
-            Self::CheckingConstantCallRequirementNotProven | Self::CheckingConstantCallPostconditionFailed => {
+            Self::CheckingConstantCallRequirementNotProven => {
                 Self::quality_source(&[ExpressionCategory], primary_components!(&[ExpressionCategory]))
             }
             Self::CheckingMissingMutationAuthority

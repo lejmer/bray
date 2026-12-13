@@ -425,24 +425,15 @@ pub(in crate::compilation) fn callable_requirement_source(
         .expect("selected callable requirement retains its source expression")
 }
 
-/// One `ensures` clause of a callable type or anonymous callable.
-pub(in crate::compilation) struct CallablePostconditionSource {
-    pub clause: bray_declarations::SyntaxAnchor,
-    /// The guards of the `when` groups that enclose the clause.
-    pub guards: Vec<bray_declarations::SyntaxAnchor>,
-}
-
+/// Returns the `ensures` clauses of a callable type or anonymous callable.
 pub(in crate::compilation) fn callable_postcondition_sources(
     syntax: SyntaxNodeView<'_>,
-) -> Vec<CallablePostconditionSource> {
+) -> Vec<bray_declarations::SyntaxAnchor> {
     callable_type_clauses(syntax)
         .1
         .into_iter()
         .filter(|(_, _, postcondition, _)| *postcondition)
-        .map(|(clause, _, _, guards)| CallablePostconditionSource {
-            clause,
-            guards: guards.iter().map(bray_declarations::SyntaxAnchor::from_node).collect(),
-        })
+        .map(|(clause, ..)| clause)
         .collect()
 }
 

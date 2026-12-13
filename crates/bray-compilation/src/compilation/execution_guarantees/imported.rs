@@ -41,10 +41,10 @@ impl Compilation {
 
         Ok(!imported.diagnostics().has_errors()
             && imported.value().as_ref().is_some_and(|template| {
-                (!predicate || template.template.behavior().execution().constant_eligible())
-                    && required.property().is_some_and(|property| {
-                        template.template.behavior().execution().properties().contains(&property)
-                    })
+                (!predicate || template.behavior().execution().constant_eligible())
+                    && required
+                        .property()
+                        .is_some_and(|property| template.behavior().execution().properties().contains(&property))
             }))
     }
 
@@ -169,9 +169,7 @@ impl Compilation {
                 )
             }
             ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => Ok(Some(required)),
-            ExecutionObligation::Postcondition(ExecutionClauseId::Source(_) | ExecutionClauseId::TotalEntry { .. }) => {
-                Ok(None)
-            }
+            ExecutionObligation::Postcondition(ExecutionClauseId::Source(_)) => Ok(None),
         };
 
         collected.add_range(diagnostics);

@@ -5,8 +5,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    BorrowsClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    WritesClauseSyntax, walk_syntax_node,
+    BorrowsClauseSyntax, EnsuresClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    SyntaxWalkEvent, WritesClauseSyntax, walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -18,6 +18,7 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
     let mut result = ExecutionDeclaration::default();
     let mut diagnostics = DiagnosticBag::new();
     let mut domains = vec![ExecutionDomain::default()];
+    let mut assertions = Vec::new();
     let root = SyntaxAnchor::from_node(&declaration);
 
     let has_signature = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
@@ -36,7 +37,11 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
 
             match node.kind() {
                 SyntaxKind::RequiresClause if domain.guards.is_empty() => result.requirements.push(anchor),
-                SyntaxKind::EnsuresClause => domain.postconditions.push(anchor),
+                SyntaxKind::EnsuresClause => {
+                    domain.postconditions.push(anchor);
+
+                    assertions.extend(asserted_entries(node).map(|entry| (domain.guards.clone(), entry)));
+                }
                 SyntaxKind::ExecutesClause => {
                     result.clauses.push(anchor);
                     read_properties(node, &mut domain.properties, &mut diagnostics);
@@ -73,7 +78,71 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
         _ => SyntaxWalkControl::Continue,
     });
 
+    let constness = const_modifier(declaration);
+
+    for (guards, entry) in assertions {
+        let promise = constness.or_else(|| {
+            result
+                .domains
+                .iter()
+                .filter(|domain| guards.starts_with(&domain.guards))
+                .flat_map(|domain| &domain.properties)
+                .find(|declared| declared.property == ExecutionProperty::Total)
+                .map(|declared| declared.source)
+        });
+
+        if let Some(promise) = promise {
+            diagnostics.add(asserted_total_postcondition(entry, promise));
+        }
+    }
+
     DiagnosticResult::new(result, diagnostics)
+}
+
+/// Returns where an `ensures(...)` clause states an entry that is an assertion as a whole.
+fn asserted_entries(clause: SyntaxNodeView<'_>) -> impl Iterator<Item = SourceSpan> {
+    let source = clause.source().source_id();
+
+    clause
+        .cast::<EnsuresClauseSyntax>()
+        .into_iter()
+        .flat_map(|clause| clause.expressions().collect::<Vec<_>>())
+        .filter_map(|entry| entry.primary_expression()?.assertion_expressions().next())
+        .map(move |assertion| SourceSpan::new(source, assertion.range()))
+}
+
+/// Returns where a declaration, a lambda or a callable type states `const`.
+fn const_modifier(declaration: SyntaxNodeView<'_>) -> Option<SourceSpan> {
+    let mut modifier = None;
+
+    walk_direct_child_nodes(&declaration, |child| {
+        if child.kind().is_callable_modifiers() {
+            modifier = child
+                .tokens()
+                .find(|token| token.kind() == SyntaxKind::ConstKeyword)
+                .map(|token| SourceSpan::new(child.source().source_id(), token.range()));
+        }
+
+        SyntaxWalkControl::SkipChildren
+    });
+
+    modifier
+}
+
+/// Rejects an asserted postcondition of a declaration that always completes normally there. A failed assertion would
+/// break that `promise`, so the body has to establish the condition either way.
+fn asserted_total_postcondition(assertion: SourceSpan, promise: SourceSpan) -> Diagnostic {
+    Diagnostic::new(
+        DiagnosticId::new(assertion.start().bytes()),
+        DiagnosticKind::CheckingContractAssertionUnderTotal,
+        SeverityKind::Error,
+    )
+    .with_primary_span(assertion)
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::NeedlessContractAssertion,
+        assertion,
+    ))
+    .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::TotalPromise, promise))
 }
 
 /// Rejects the declared dependencies and write sets that checking can't verify against the body yet.

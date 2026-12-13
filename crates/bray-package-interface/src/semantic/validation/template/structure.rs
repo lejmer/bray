@@ -550,9 +550,6 @@ fn validate_operation_references(
         | InterfaceCheckedTemplateOperation::NullableValue { .. }
         | InterfaceCheckedTemplateOperation::Conditional { .. }
         | InterfaceCheckedTemplateOperation::ShortCircuit { .. } => {}
-        InterfaceCheckedTemplateOperation::PostconditionCheck { entry, .. } => {
-            checked_index(Field::TemplatePostcondition, *entry, context.template.postconditions().len())?;
-        }
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
             let temporary_index =
                 checked_index(Field::TemplateTemporary, temporary.raw(), context.template.temporaries().len())?;

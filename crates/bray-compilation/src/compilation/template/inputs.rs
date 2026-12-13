@@ -223,7 +223,7 @@ impl Compilation {
         &self,
         provider: bray_symbols::DefaultValueProvider,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<bray_diagnostics::DiagnosticResult<Option<super::LocatedTemplate>>, FactQueryError> {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, FactQueryError> {
         if let Some(key) = self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)? {
             let result = self.constant_body_template(key, cancellation)?;
 
@@ -245,8 +245,7 @@ impl Compilation {
         )
         .map_err(crate::compilation::binder::binding_query_error)?;
 
-        Ok(imported
-            .map(|template| template.map(|template| super::LocatedTemplate::imported(template.template().clone()))))
+        Ok(imported.map(|template| template.map(|template| template.template().clone())))
     }
     pub(super) fn resolve_template_input_types(
         &self,

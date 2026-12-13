@@ -203,7 +203,7 @@ impl Compilation {
                     .result()
                     .value()
                     .as_ref()
-                    .is_some_and(|body| body.template.behavior().execution().constant_eligible())
+                    .is_some_and(|body| body.behavior().execution().constant_eligible())
             } else {
                 self.unit_requires_constant_evaluation(key, cancellation)?
             };

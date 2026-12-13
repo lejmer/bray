@@ -40,6 +40,12 @@ impl Compilation {
         }
 
         let declaration = self.execution_unit_declaration(key)?;
+
+        // The check of the declaration reports these errors.
+        if declaration.diagnostics().has_errors() {
+            return Ok(own);
+        }
+
         let is_constant = self.unit_requires_constant_evaluation(key, cancellation)?;
 
         for domain in declaration.value().domains() {

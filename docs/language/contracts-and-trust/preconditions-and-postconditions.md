@@ -71,12 +71,34 @@ An asserted postcondition is checked when the declaration completes normally, un
 condition panics before control returns to the caller. After normal completion, the caller can rely on it as on any
 postcondition.
 
+A declaration that promises [`total`](execution-guarantees.md#total-execution) can't panic, so its body has to
+establish the condition. An asserted postcondition is therefore an error where the promise always covers it:
+
+- in a `const` declaration, because `const` establishes `total`,
+- in a declaration with `executes(total)` outside any `when(...)` group,
+- in a `when(...)` group that states `executes(total)` itself or is nested in one that does.
+
+State the condition without `assert` there. Callers can rely on it in the same way.
+
+```bray
+func next(pos value: u32) -> u32
+    requires(value < 1000)
+    ensures(result > value)
+    executes(total)
+{
+    return value + 1;
+}
+```
+
+`assert` is allowed when a separate `when(...)` group states `executes(total)`. The body has to establish the asserted
+condition for the inputs on which the guards of both groups hold.
+
 `assert` doesn't change the condition. It only changes how the condition may be satisfied. A trusted condition or an
 [execution requirement](../async-and-concurrency/execution-requirements.md) can't be asserted, in `requires(...)` or
 `ensures(...)`, because a runtime check can't establish it.
 
 A failed check panics. The panic report uses the message when there is one, and otherwise names the condition. In
-constant evaluation, a false asserted condition fails the contract, and
+constant evaluation, a false asserted requirement fails the contract, and
 [constant evaluation rejects it](../declarations/constant-declarations.md).
 
 ## Ordinary requirement example

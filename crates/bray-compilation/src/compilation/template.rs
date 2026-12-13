@@ -20,4 +20,3 @@ pub(in crate::compilation) use inputs::{
 };
 
 pub(in crate::compilation) use contract::{contract_entry, explicit_parameters, parameter_names};
-pub(in crate::compilation) use query::LocatedTemplate;

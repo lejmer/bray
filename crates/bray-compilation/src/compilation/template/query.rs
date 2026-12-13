@@ -1,37 +1,10 @@
-use std::sync::Arc;
-
 use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateKind};
-use bray_checker::ConstantContractEntry;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 
 use super::{SourceTemplateInput, SourceTemplateRequest, build_source_template};
 use crate::compilation::Compilation;
 use crate::fact::FactQueryError;
-
-/// A checked template with the source of each postcondition that its checks name.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(in crate::compilation) struct LocatedTemplate {
-    pub(in crate::compilation) template: CheckedTemplate,
-    /// Where the source states each postcondition of the template, in order. A postcondition
-    /// from another package has none.
-    pub(in crate::compilation) origins: Arc<[Option<SourceSpan>]>,
-}
-
-impl LocatedTemplate {
-    /// Wraps a template from another package, whose postconditions have no source here.
-    pub(in crate::compilation) fn imported(template: CheckedTemplate) -> Self {
-        let origins = vec![None; template.postconditions().len()].into();
-
-        Self { template, origins }
-    }
-
-    /// Returns what a failed check shows about the postcondition at position `entry`.
-    pub(in crate::compilation) fn contract_entry(&self, entry: u32) -> ConstantContractEntry {
-        ConstantContractEntry::postcondition(&self.template, &self.origins, entry)
-    }
-}
 
 impl Compilation {
     pub(in crate::compilation) fn checked_source_template(
@@ -42,7 +15,7 @@ impl Compilation {
         mut inputs: Vec<SourceTemplateInput>,
         dependency: bray_symbols::DependencyContractTemplateId,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<DiagnosticResult<Option<LocatedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -207,19 +180,13 @@ impl Compilation {
             .as_ref()
             .and_then(|execution| execution.result().value().get(&execution_goal).map(std::sync::Arc::as_ref));
 
-        let postconditions = if kind == CheckedTemplateKind::ConstantCallableBody {
-            let (postconditions, errors) = self.constant_postconditions(&key, cancellation)?.into_parts();
-
-            diagnostics.add_range(errors);
+        if kind == CheckedTemplateKind::ConstantCallableBody {
+            self.add_constant_body_errors(&key, &mut diagnostics, cancellation)?;
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
-
-            postconditions
-        } else {
-            super::contract::ConstantPostconditions::default()
-        };
+        }
 
         let semantics = semantics.result().value();
 
@@ -238,11 +205,27 @@ impl Compilation {
                 inputs,
                 execution,
                 behavior: native_behavior,
-                postconditions,
             },
         )?;
 
         Ok(DiagnosticResult::new(Some(template), diagnostics))
+    }
+
+    /// Adds the errors of a callable body that constant evaluation reads. Only a body that keeps what its declaration
+    /// promises has a value.
+    fn add_constant_body_errors(
+        &self,
+        key: &BoundUnitKey,
+        diagnostics: &mut DiagnosticBag,
+        cancellation: &crate::fact::CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let declaration = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
+        let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
+        diagnostics.add_range(declaration.result().diagnostics().clone());
+        diagnostics.add_range(body.result().diagnostics().clone());
+
+        Ok(())
     }
 
     /// Adds the errors of the `const` lambdas in a unit, whose templates become parts of the template of the unit.
@@ -256,9 +239,7 @@ impl Compilation {
 
         while let Some(key) = pending.pop() {
             if self.unit_requires_constant_evaluation(&key, cancellation)? {
-                let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
-
-                diagnostics.add_range(body.result().diagnostics().clone());
+                self.add_constant_body_errors(&key, diagnostics, cancellation)?;
             }
 
             let nested = self.bound_unit_with_cancellation(key, cancellation)?;

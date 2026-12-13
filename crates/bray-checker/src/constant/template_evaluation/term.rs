@@ -167,17 +167,7 @@ where
                 self.diagnostics.add_range(evaluator.diagnostics);
                 self.upstream_failure = evaluator.upstream_failure;
 
-                // A failed check in the requirement names its entry in the requirement's template.
-                let value = result.map_err(|failure| match failure {
-                    TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Postcondition {
-                        requirement: None,
-                        entry,
-                    }) => TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Postcondition {
-                        requirement: Some(index),
-                        entry,
-                    }),
-                    failure => failure,
-                })?;
+                let value = result?;
 
                 if self.diagnostics.has_errors() {
                     return Ok(false);
