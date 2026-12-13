@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::BoundOperator;
+use bray_ir::MirOperand;
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, SymbolOrdinal};
 
 use super::find::{BodyPremises, Fact, KnownFacts};
@@ -8,6 +10,7 @@ use super::inputs::BodyInput;
 use super::paths::join;
 use crate::body::callees::visit_parts;
 use crate::body::completion::completion_at;
+use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
 use crate::execution_guarantees::{ConditionEncoder, ValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -29,6 +32,9 @@ impl BodyPremises<'_> {
         encoder: &mut ConditionEncoder<'_>,
     ) -> Result<Established, SemanticValueStoreError> {
         let required = self.entry_facts()?.into_iter().collect::<HashSet<_>>();
+
+        let (reached, known) = self.reached_by_results(known, inputs)?;
+
         let mut completions = Vec::new();
         let mut changes_inputs = false;
 
@@ -57,9 +63,18 @@ impl BodyPremises<'_> {
                 }
 
                 if let Some(result) = completion.result {
-                    let result = terms.observed(result);
+                    let held = terms.observed(result);
+                    let reached = reached.get(&location);
 
-                    facts.push((ExecutionCondition::value_alias(argument(inputs.len()), result), true));
+                    // Values with one owner contain the same, so a caller needs only that they have one.
+                    let result = reached
+                        .into_iter()
+                        .cloned()
+                        .chain(reached.is_none_or(|reached| reached.without_owners() != held).then_some(held));
+
+                    facts.extend(
+                        result.map(|result| (ExecutionCondition::value_alias(argument(inputs.len()), result), true)),
+                    );
                 }
 
                 // The caller already knows what it had to establish.
@@ -86,6 +101,78 @@ impl BodyPremises<'_> {
         conditions.extend(encoder.built()?);
 
         Ok(Established { conditions, changes_inputs })
+    }
+
+    /// Returns which values of the body the result reaches wherever the body completes normally with a borrow, and what
+    /// is known with what it says about those values.
+    fn reached_by_results<'known>(
+        &self,
+        known: &'known KnownFacts,
+        inputs: &[BodyInput],
+    ) -> Result<(HashMap<BodyLocation, ExecutionCondition>, Cow<'known, KnownFacts>), SemanticValueStoreError> {
+        let mut results = Vec::new();
+
+        for block in self.facts.order() {
+            let operations = self.block(*block).operations().iter().copied();
+
+            let locations = operations
+                .map(BodyLocation::Operation)
+                .chain([BodyLocation::Terminator(*block)]);
+
+            for location in locations {
+                let Some(result) = completion_at(self.unit, location).and_then(|completion| completion.result) else {
+                    continue;
+                };
+
+                // A constant belongs to no value of the body.
+                let ty = match result {
+                    MirOperand::Value(_) | MirOperand::Copy(_) | MirOperand::Move(_) => self.unit.operand_type(result),
+                    _ => None,
+                };
+
+                if ty.is_some_and(|ty| self.terms.carries_borrows(ty)) {
+                    results.push((location, result));
+                }
+            }
+        }
+
+        if results.is_empty() {
+            return Ok((HashMap::new(), Cow::Borrowed(known)));
+        }
+
+        let owners = self.terms.of_owners();
+
+        let reached = results
+            .into_iter()
+            .map(|(location, result)| (location, owners.observed_at(location, result).as_owner()))
+            .filter(|(_, reached)| reached.names_owner() && !reached.contains_unknown())
+            .collect::<HashMap<_, _>>();
+
+        let is_input = |name: &ExecutionCondition| inputs.iter().any(|input| input.entry == name.without_owners());
+        let mut is_part_of_input = true;
+
+        for value in reached.values() {
+            visit_parts(value, &mut |part| {
+                is_part_of_input &= !matches!(part.kind(), ExecutionConditionKind::BodyOwner(..)) || is_input(part);
+            });
+        }
+
+        // Most bodies return a borrow of an input, and then nothing else says more.
+        if is_part_of_input {
+            return Ok((reached, Cow::Borrowed(known)));
+        }
+
+        let edges = self
+            .facts
+            .order()
+            .iter()
+            .filter(|block| self.facts.entry_count(**block) > 1)
+            .filter_map(|block| Some((*block, self.owner_edges(&owners, *block)?)))
+            .collect();
+
+        let calls = self.owners_of_calls(&owners, |_| false);
+
+        Ok((reached, Cow::Owned(self.with_owners(known, &calls, &edges)?)))
     }
 }
 
@@ -158,8 +245,17 @@ impl Names {
 
         visit_parts(condition, &mut |part| match part.kind() {
             ExecutionConditionKind::JoinPath(_) => names.paths.push(part.clone()),
-            ExecutionConditionKind::BodyValue(..) if !inputs.contains(part) => names.values.push(part.clone()),
-            ExecutionConditionKind::BodyValue(..) | ExecutionConditionKind::Input(_) => names.is_open = true,
+            // What a value contains and whose it is go by one name.
+            ExecutionConditionKind::BodyValue(..) | ExecutionConditionKind::BodyOwner(..) => {
+                let name = part.without_owners();
+
+                if inputs.contains(&name) {
+                    names.is_open = true;
+                } else {
+                    names.values.push(name);
+                }
+            }
+            ExecutionConditionKind::Input(_) => names.is_open = true,
             _ => {}
         });
 
@@ -179,7 +275,7 @@ impl Names {
 
 /// Whether a condition holds for some value of a name that no other condition speaks of.
 fn can_always_hold(condition: &ExecutionCondition, uses: &HashMap<ExecutionCondition, usize>) -> bool {
-    let is_free = |name: &ExecutionCondition| uses.get(name) == Some(&1);
+    let is_free = |name: &ExecutionCondition| uses.get(&name.without_owners()) == Some(&1);
 
     match condition.kind() {
         ExecutionConditionKind::Operation(BoundOperator::LogicalOr, sides) => {

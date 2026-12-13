@@ -11,7 +11,6 @@ use bray_symbols::{
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use crate::body::accesses::source;
-use crate::body::callees::ConstantCallee;
 use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
@@ -52,14 +51,13 @@ pub(super) struct StartedCall {
 }
 
 impl StartedCall {
-    pub(super) fn new(operation: MirOperationId, call: &ContractCall<'_>, terms: &TermsAt<'_>) -> Self {
-        let arguments = call
-            .arguments()
+    pub(super) fn new(id: MirOperationId, operation: &MirOperation, terms: &TermsAt<'_>) -> Self {
+        let arguments = call_operands(operation)
             .into_iter()
             .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
             .collect();
 
-        Self { operation, arguments }
+        Self { operation: id, arguments }
     }
 
     /// Returns what the arguments held when the call started.
@@ -137,12 +135,8 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         if let Some(call) = ContractCall::of(operation) {
             self.start_call(id, &call, terms)?;
-        } else if let MirOperationKind::Call(call) = operation.kind()
-            && self.premises.callees.knows_default(id)
-        {
-            let arguments = operands(call).into_iter().map(|argument| terms.argument(argument));
-
-            self.started = Some(StartedCall { operation: id, arguments: arguments.collect() });
+        } else if self.premises.callees.body_of(id, operation).is_some() {
+            self.started = Some(StartedCall::new(id, operation, terms));
         }
 
         if let Some(definition) = self.definition(operation, terms) {
@@ -242,7 +236,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             return Ok(());
         }
 
-        let call_started = StartedCall::new(operation, call, terms);
+        let call_started = StartedCall::new(operation, self.premises.operation(operation), terms);
         let before = call_started.before();
         let mut started = Vec::new();
 
@@ -288,43 +282,31 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         let before = started.before();
         let after = started.after(self.premises, terms);
 
-        let Some(call) = ContractCall::of(operation) else {
-            return self.premises.callees.of_default(started.operation, &before, &after);
-        };
-
+        let call = ContractCall::of(operation);
         let mut completed = Vec::new();
 
-        for (_, condition) in conditions(call.behaviors.body().predicate_guarantees()) {
+        for (_, condition) in call
+            .iter()
+            .flat_map(|call| conditions(call.behaviors.body().predicate_guarantees()))
+        {
             let promised = decode_completion(self.premises.constants, condition, &after, &before)?;
 
             completed.extend(self.premises.held(&promised));
         }
 
-        if let (Some(constant), Some(result)) = (call.constant(), operation.result()) {
-            let constants = self.premises.constants;
-            let callee = ConstantCallee::Function(constant.callable(), constant.implementation());
-            let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
+        let named = self.premises.named_call(operation, before.clone());
+        let is_named = named.is_some();
 
-            // The call that a condition means when it names the same function and the same arguments.
-            let named = ExecutionCondition::call(
-                constant.callable(),
-                constant.implementation(),
-                constant.witnesses().iter().copied(),
-                before.clone(),
-                Some(ExecutionCallResult::new(constants, ty)),
-            );
+        completed.extend(named.map(|(result, call)| (ExecutionCondition::value_alias(result, call), true)));
 
-            let is_named = !named.contains_unknown();
+        let callees = &self.premises.callees;
 
-            if is_named {
-                let result = self.premises.terms.value(result);
-
-                completed.push((ExecutionCondition::value_alias(result, named), true));
-            }
-
-            let callees = &self.premises.callees;
-
-            completed.extend(callees.of_operation(started.operation, &callee, is_named, &before, &after)?);
+        // A condition already says the rest by naming the call.
+        if let Some(facts) = callees
+            .body_of(started.operation, operation)
+            .filter(|facts| !is_named || facts.changes_inputs())
+        {
+            completed.extend(callees.of_operation(started.operation, facts, &before, &after, None)?);
         }
 
         Ok(completed)
@@ -476,6 +458,32 @@ fn operands(call: &MirCall) -> Vec<&MirOperand> {
     arguments.into_iter().map(MirCallArgument::value).collect()
 }
 
+impl BodyPremises<'_> {
+    /// Returns the result of an operation that calls a `const` function, and the call that a condition means when it names
+    /// the same function and the same arguments.
+    pub(super) fn named_call(
+        &self,
+        operation: &MirOperation,
+        arguments: Vec<ExecutionCondition>,
+    ) -> Option<(ExecutionCondition, ExecutionCondition)> {
+        let call = ContractCall::of(operation)?;
+
+        let (constant, result) = (call.constant()?, operation.result()?);
+
+        let ty = self.unit.value(result).expect("a result belongs to its body").ty();
+
+        let named = ExecutionCondition::call(
+            constant.callable(),
+            constant.implementation(),
+            constant.witnesses().iter().copied(),
+            arguments,
+            Some(ExecutionCallResult::new(self.constants, ty)),
+        );
+
+        (!named.contains_unknown()).then(|| (self.terms.value(result), named))
+    }
+}
+
 /// A call of an operation to something with a contract.
 pub(in crate::body) struct ContractCall<'body> {
     callee: Callee<'body>,
@@ -570,6 +578,16 @@ impl<'body> ContractCall<'body> {
             Callee::Callable(call) => call.is_cleanup(),
             Callee::Memory(..) | Callee::Conversion(..) => false,
         }
+    }
+}
+
+/// Returns the argument of each parameter of what an operation calls, with or without a contract. `None` stands for an
+/// argument that exists at compile time only.
+pub(super) fn call_operands(operation: &MirOperation) -> Vec<Option<&MirOperand>> {
+    match (ContractCall::of(operation), operation.kind()) {
+        (Some(call), _) => call.arguments(),
+        (None, MirOperationKind::Call(call)) => operands(call).into_iter().map(Some).collect(),
+        _ => panic!("the operation calls nothing"),
     }
 }
 

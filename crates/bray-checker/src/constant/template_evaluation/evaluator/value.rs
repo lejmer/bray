@@ -226,6 +226,7 @@ where
                 | ConstantUnaryOperation::DescriptorObservation
                 | ConstantUnaryOperation::ValueDescriptorObservation
                 | ConstantUnaryOperation::EntryCondition
+                | ConstantUnaryOperation::OwnerObservation
         ) {
             return Ok(operand);
         }

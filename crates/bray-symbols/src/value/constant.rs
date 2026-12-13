@@ -363,6 +363,9 @@ pub enum ConstantUnaryOperation {
     /// Evaluate a conditional guarantee's guard in the callable entry state.
     #[semantic(tag = 9)]
     EntryCondition,
+    /// Speak of the value itself with its owner, and not only of what it contains.
+    #[semantic(tag = 10)]
+    OwnerObservation,
 }
 
 /// A selected checked binary operation in an open constant term.

@@ -7,6 +7,7 @@ mod inputs;
 mod memory;
 mod merges;
 mod operations;
+mod owners;
 mod paths;
 mod trusted;
 

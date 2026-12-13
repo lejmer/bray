@@ -205,7 +205,7 @@ pub(super) fn over_inputs<'a>(
         })
         .collect::<Vec<_>>();
 
-    decode_body_facts(values, facts.conditions(), &inputs, &inputs, 0)
+    decode_body_facts(values, facts.conditions(), &inputs, &inputs, None, 0)
         .collect::<Vec<_>>()
         .into_iter()
 }

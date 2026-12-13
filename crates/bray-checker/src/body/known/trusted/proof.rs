@@ -49,7 +49,7 @@ impl TrustedConditions<'_, '_> {
                 // A requirement is often evidence word for word, and then needs no proof.
                 !required.iter().all(|part| conditions.contains(part)) && {
                     let facts = facts.get_or_insert_with(|| {
-                        let mut facts = self.premises.at(self.known, location);
+                        let mut facts = self.premises.at(&self.known, location);
 
                         self.add_to(&mut facts, &conditions);
 
