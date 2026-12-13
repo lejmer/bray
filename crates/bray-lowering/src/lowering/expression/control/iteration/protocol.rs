@@ -5,7 +5,7 @@ use bray_bound_tree::{
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
-    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirStoreKind, MirTerminatorKind,
+    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode};
 
@@ -236,39 +236,65 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         );
 
-        let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
+        let (item, exhausted) = if self.is_range_type(selection.cursor_type()) {
+            let next = self.push_range_step(id, header, cursor, selection.cursor_type())?;
 
-        let item = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let present =
+                self.push_nullable_present(id, next.item, Self::retained_source(&source), next.value, step_type)?;
 
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            self.store_iteration_step(next.item, &source, step, present)?;
 
+            (next.item, next.exhausted)
+        } else {
+            let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
+
+            let item = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+            let exhausted = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+            self.store_iteration_step(completed, &source, Self::retained_place(&step), next_value)?;
+
+            self.builder.set_terminator(
+                completed,
+                Self::retained_source(&source),
+                MirTerminatorKind::PatternBranch {
+                    subject: MirOperand::Copy(step),
+                    predicate: MirPatternPredicate::NullablePresent,
+                    matched: MirEdge::new(item, []),
+                    unmatched: MirEdge::new(exhausted, []),
+                },
+            );
+
+            (item, exhausted)
+        };
+
+        Ok(Some(Iteration { header, item, exhausted, element, source }))
+    }
+
+    /// Stores what one step of an iteration gives.
+    fn store_iteration_step(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        step: MirPlace,
+        value: MirOperand,
+    ) -> Result<(), LoweringError> {
         self.builder.push_operation(
-            completed,
-            Self::retained_source(&source),
+            block,
+            Self::retained_source(source),
             MirOperationKind::Store {
                 kind: MirStoreKind::Initialize,
-                destination: Self::retained_place(&step),
-                value: next_value,
+                destination: step,
+                value,
             },
             None,
         )?;
 
-        self.builder.set_terminator(
-            completed,
-            Self::retained_source(&source),
-            MirTerminatorKind::PatternBranch {
-                subject: MirOperand::Copy(step),
-                predicate: MirPatternPredicate::NullablePresent,
-                matched: MirEdge::new(item, []),
-                unmatched: MirEdge::new(exhausted, []),
-            },
-        );
-
-        Ok(Some(Iteration { header, item, exhausted, element, source }))
+        Ok(())
     }
 
     fn next_iteration_value(
@@ -281,23 +307,12 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let source = self.expression_source(id);
 
-        let (completed, next_value) = if self.is_range_type(selection.cursor_type()) {
-            let next = self.lower_range_next_from_cursor(
-                id,
-                header,
-                Self::retained_place(cursor),
-                selection.cursor_type(),
-                step_type,
-            )?;
-
-            (
-                next.block.expect("range next completes"),
-                next.value.expect("range next returns a nullable value"),
-            )
-        } else if let Some(hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext)) =
-            self.input
-                .available_compiler_known_symbols()
-                .symbol_implementation(selection.next().definition().symbol())
+        let (completed, next_value) = if let Some(
+            hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext),
+        ) = self
+            .input
+            .available_compiler_known_symbols()
+            .symbol_implementation(selection.next().definition().symbol())
         {
             let next = self.generator_next(id, header, Self::retained_place(cursor), step_type, hook)?;
 
