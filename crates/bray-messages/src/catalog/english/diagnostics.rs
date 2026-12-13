@@ -1138,6 +1138,14 @@ const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTe
     "a value leaving this scope depends on storage owned by the scope",
 )];
 
+const CHECKING_UNDECLARED_RESULT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the result keeps a borrow that is only lent for this call",
+)];
+
+const CHECKING_STORED_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stores a borrow where it outlives the call that it is only lent to",
+)];
+
 const CHECKING_MISSING_TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("trait implementation does not fulfill "),
     MessageTemplatePart::Arg(DiagnosticArgName::TraitMemberName),
@@ -2013,6 +2021,14 @@ const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[Me
     "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
 )];
 
+const NOTE_RESULT_BORROW_REQUIRES_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "name the input in a borrows clause, on the trait when this implements one, or return an owned value",
+)];
+
+const NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "store an owned value instead, or take the borrow inside an owned input",
+)];
+
 const NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "make the enclosing callable asynchronous or perform this operation from an asynchronous callable",
 )];
@@ -2172,6 +2188,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
+        | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
+        | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::AsynchronousCallableRequired
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
@@ -2433,6 +2451,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
+        DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
+        DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingIncompatibleTraitFulfillment => {
@@ -2491,7 +2511,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingAccessPathClauseUnsupported => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
-            MessageTemplatePart::Text(" clauses are not supported yet"),
+            MessageTemplatePart::Text(" is not supported here yet"),
         ]),
         DiagnosticKind::CheckingExecutionGuaranteeNotProven => MessageTemplate::new(&[
             MessageTemplatePart::Text("this callable cannot establish its "),
@@ -3055,6 +3075,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::DeferredDependencyUnavailable => MessageTemplate::new(NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
+        }
+        DiagnosticNoteKind::ResultBorrowRequiresDeclaration => {
+            MessageTemplate::new(NOTE_RESULT_BORROW_REQUIRES_DECLARATION)
+        }
+        DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
+            MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
         DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),

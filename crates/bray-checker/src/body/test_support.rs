@@ -389,7 +389,13 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
-    BorrowRules { carries_borrows, declared: &|_| None }
+    BorrowRules {
+        carries_borrows,
+        names_borrows: carries_borrows,
+        leads_to_borrows: carries_borrows,
+        declared: &|_| None,
+        body: None,
+    }
 }
 
 pub(super) fn goto(target: MirBlockId) -> MirTerminatorKind {

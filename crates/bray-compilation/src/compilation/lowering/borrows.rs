@@ -1,13 +1,18 @@
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{DeclaredBorrows, InputBorrows};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
+use bray_ir::{
+    MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirProjection, MirStorageKind,
+    MirUnit,
+};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape, NamedTypeSymbolId, ReceiverMode,
-    SelfTypeContext, SymbolQueryRequest, TypeData, TypeId,
+    AnySymbolId, BorrowKind, BorrowsEntry, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape,
+    NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -27,13 +32,20 @@ enum Content {
     LentBorrow,
     /// A future or a task, whose completion value is there only later.
     Completion,
+    /// A mutable borrow of something that can contain a borrow, so code can store one there.
+    StoredBorrow,
+    /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
+    OutsideCode,
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
 /// foreign type, can.
+#[derive(Clone)]
 pub(super) struct TypeContents {
     types: HashMap<TypeId, bool>,
     content: Content,
+    /// Which types behind a mutable borrow can contain a borrow.
+    targets: Option<Box<TypeContents>>,
 }
 
 impl TypeContents {
@@ -42,8 +54,33 @@ impl TypeContents {
         Self::of(Content::Borrow)
     }
 
+    /// Answers whether a type has a place for a borrow whatever its type parameters stand for.
+    pub(super) fn places() -> Self {
+        Self::of(Content::LentBorrow)
+    }
+
+    /// Answers whether a value leads to code that may know what a type parameter stands for.
+    pub(super) fn outside_code() -> Self {
+        Self::of(Content::OutsideCode)
+    }
+
+    /// Answers whether code that gets a value can store a borrow in what the value leads to.
+    pub(super) fn stored_borrows() -> Self {
+        Self {
+            targets: Some(Box::new(Self::borrows())),
+            ..Self::of(Content::StoredBorrow)
+        }
+    }
+
     fn of(content: Content) -> Self {
-        Self { types: HashMap::new(), content }
+        Self { types: HashMap::new(), content, targets: None }
+    }
+
+    /// Returns whether both give the same answer for every type that both know.
+    pub(super) fn agrees_with(&self, other: &Self) -> bool {
+        self.types
+            .iter()
+            .all(|(ty, contains)| other.types.get(ty).is_none_or(|other| other == contains))
     }
 
     /// Returns the answer for a type that was asked about before.
@@ -52,33 +89,90 @@ impl TypeContents {
     }
 }
 
+/// What the body check needs to know about the types in a body.
+pub(super) struct BodyBorrowTypes {
+    /// Which types can contain a borrow.
+    pub(super) any: TypeContents,
+    /// Which types can contain a borrow that the body itself can name.
+    pub(super) named: TypeContents,
+    /// Which types of inputs let code store a borrow in what they lead to.
+    pub(super) stored: TypeContents,
+}
+
 impl Compilation {
-    /// Returns what the declaration of each callable that a body calls says about the borrows it gets.
+    /// Finds out which types in a body can contain which borrows.
+    pub(super) fn body_borrow_types(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<BodyBorrowTypes, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut any = TypeContents::borrows();
+        let mut named = TypeContents::places();
+        let mut stored = TypeContents::stored_borrows();
+
+        for ty in mir
+            .storages()
+            .iter()
+            .map(|storage| storage.ty())
+            .chain(mir.values().iter().map(|value| value.ty()))
+            .chain(accessed_types(mir))
+        {
+            self.may_contain(ty, &mut any)?;
+            self.may_contain(ty, &mut named)?;
+
+            if let TypeData::Borrow { target, .. } = values.type_data(ty) {
+                self.may_contain(*target, &mut any)?;
+                self.may_contain(*target, &mut named)?;
+            }
+        }
+
+        for storage in mir.storages() {
+            if !matches!(storage.kind(), MirStorageKind::Parameter(_)) {
+                continue;
+            }
+
+            self.may_contain(storage.ty(), &mut stored)?;
+
+            if let TypeData::Borrow { target, .. } = values.type_data(storage.ty()) {
+                self.may_contain(*target, &mut stored)?;
+            }
+        }
+
+        // The two differ only for values of a type that the body doesn't know.
+        if !named.agrees_with(&any) && self.unknown_types_take_borrows(key, mir, cancellation)? {
+            named = any.clone();
+        }
+
+        Ok(BodyBorrowTypes { any, named, stored })
+    }
+
+    /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
     pub(super) fn declared_borrows(
         &self,
         mir: &MirUnit,
+        own: Option<CallableSymbolId>,
         cancellation: &CancellationToken,
     ) -> Result<HashMap<CallableSymbolId, Arc<DeclaredBorrows>>, FactQueryError> {
-        let mut places = TypeContents::of(Content::LentBorrow);
+        let mut places = TypeContents::places();
         let mut completions = TypeContents::of(Content::Completion);
         let mut declared = HashMap::new();
 
-        for operation in mir.operations() {
-            let call = match operation.kind() {
-                MirOperationKind::Call(call)
-                | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                    initializer: MirFrameInitializer::Callable(call),
-                    ..
-                }) => call,
-                _ => continue,
-            };
+        let callees = mir.operations().iter().filter_map(|operation| match operation.kind() {
+            MirOperationKind::Call(call)
+            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            }) => declared_callee(call),
+            _ => None,
+        });
 
-            if let Some(callable) = declared_callee(call)
-                && !declared.contains_key(&callable)
-            {
+        for callable in own.into_iter().chain(callees) {
+            if let Entry::Vacant(entry) = declared.entry(callable) {
                 let borrows = self.callable_borrows(callable, &mut places, &mut completions, cancellation)?;
 
-                declared.insert(callable, Arc::new(borrows));
+                entry.insert(Arc::new(borrows));
             }
         }
 
@@ -112,15 +206,21 @@ impl Compilation {
         let contract = signature(contract)?;
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
-        let (kept, completes_later) = match self.resolve_declared_type(contract.value().result(), cancellation)? {
+        let (has_place, completes_later) = match self.resolve_declared_type(contract.value().result(), cancellation)? {
             Some(result) => (self.may_contain(result, places)?, self.may_contain(result, completions)?),
             None => (true, true),
         };
 
         let signature = signature(callable)?;
 
+        // The clause of a fulfillment can only narrow what the trait says.
+        let kept = |entry| {
+            contract.value().borrows().map_or(has_place, |borrows| borrows.contains(&entry))
+                && signature.value().borrows().is_none_or(|borrows| borrows.contains(&entry))
+        };
+
         let receiver = signature.value().receiver().map(|receiver| match receiver.mode() {
-            ReceiverMode::Shared | ReceiverMode::Mutable => InputBorrows::Lent { kept },
+            ReceiverMode::Shared | ReceiverMode::Mutable => InputBorrows::Lent { kept: kept(BorrowsEntry::Receiver) },
             ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => InputBorrows::Owned,
         });
 
@@ -129,17 +229,23 @@ impl Compilation {
             .parameter_type_templates(values)
             .unwrap_or_else(|error| panic!("the signature of {callable:?} names its parameter types: {error:?}"))
             .iter()
-            .map(|parameter| {
+            .zip(0..)
+            .map(|(parameter, position)| {
                 let ty = self.resolve_declared_type(parameter, cancellation)?;
 
                 Ok(match ty.map(|ty| values.type_data(ty)) {
-                    Some(TypeData::Borrow { .. }) => InputBorrows::Lent { kept },
+                    Some(TypeData::Borrow { .. }) => InputBorrows::Lent {
+                        kept: kept(BorrowsEntry::Parameter(SymbolOrdinal::new(position))),
+                    },
                     _ => InputBorrows::Owned,
                 })
             })
-            .collect::<Result<_, FactQueryError>>()?;
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
 
-        Ok(DeclaredBorrows { receiver, parameters, completes_later })
+        Ok(DeclaredBorrows {
+            inputs: receiver.into_iter().chain(parameters).collect(),
+            completes_later,
+        })
     }
 
     /// Returns whether a value of a type can contain what `known` is about.
@@ -161,9 +267,33 @@ impl Compilation {
         let available = self.available_compiler_known_symbols();
 
         let contains = match values.type_data(ty) {
-            // What lies behind a borrow is no part of the value.
-            TypeData::Borrow { .. } => !matches!(known.content, Content::Completion),
-            TypeData::ExactInteger { .. } | TypeData::Callable(_) => false,
+            TypeData::Borrow { kind, target } => match known.content {
+                Content::Borrow | Content::LentBorrow => true,
+                // What lies behind a borrow is no part of the value.
+                Content::Completion => false,
+                Content::OutsideCode => self.may_contain_within(*target, visiting, known)?,
+                Content::StoredBorrow => {
+                    let targets = known
+                        .targets
+                        .as_mut()
+                        .expect("a search for mutable borrows looks at their targets");
+
+                    *kind == BorrowKind::Mutable && self.may_contain(*target, targets)?
+                }
+            },
+            TypeData::ExactInteger { .. } => false,
+            TypeData::Callable(callable) => {
+                let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
+
+                matches!(known.content, Content::OutsideCode)
+                    && (makes_unknown(callable.result())
+                        || callable.parameters().iter().any(|parameter| {
+                            matches!(
+                                values.type_data(parameter.ty()),
+                                TypeData::Borrow { kind: BorrowKind::Mutable, target } if makes_unknown(*target)
+                            )
+                        }))
+            }
             TypeData::Tuple(elements) => {
                 let mut contains = false;
 
@@ -187,7 +317,16 @@ impl Compilation {
 
                     self.may_contain_within(element, visiting, known)?
                 }
-                Some(RepresentationRole::Future | RepresentationRole::Task) => true,
+                Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
+                    Content::OutsideCode => {
+                        let completion = available
+                            .unary_representation_argument(values, role, ty)
+                            .expect("a future keeps the type of its completion value");
+
+                        self.may_contain_within(completion, visiting, known)?
+                    }
+                    _ => true,
+                },
                 _ => self.fields_may_contain(*definition, *substitution, visiting, known)?,
             },
             TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
@@ -198,7 +337,9 @@ impl Compilation {
             }
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => matches!(known.content, Content::Borrow),
+            | TypeData::TypeValuedMemberProjection { .. } => {
+                matches!(known.content, Content::Borrow | Content::StoredBorrow)
+            }
             TypeData::Error
             | TypeData::ContextualSelf(SelfTypeContext::Implementation(_))
             | TypeData::Generator(_)
@@ -277,4 +418,28 @@ pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
         MirCallTarget::Direct(reference) => Some(reference.instance().definition().callable_symbol()),
         _ => None,
     }
+}
+
+/// Returns the types of the parts that a body reaches inside its storage.
+fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
+    let mut types = BTreeSet::new();
+
+    let mut visit = |_, projections: &[MirProjection], _| {
+        types.extend(projections.last().map(MirProjection::result_type));
+    };
+
+    for operation in mir.operations() {
+        operation.kind().for_each_place_effect(&mut visit);
+    }
+
+    for block in mir.blocks() {
+        block.terminator().kind().for_each_place_effect(&mut visit);
+
+        block
+            .terminator()
+            .kind()
+            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
+    }
+
+    types
 }

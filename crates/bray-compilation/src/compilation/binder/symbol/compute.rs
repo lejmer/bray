@@ -585,15 +585,25 @@ fn bind_callable_signature(
         false
     };
 
-    Ok(result.map(|signature| {
-        let invocation = if surface.has_body && !native_body {
-            bray_symbols::CallableInvocation::Bray
-        } else {
-            signature.invocation()
-        };
+    let (signature, mut diagnostics) = result.into_parts();
 
-        signature.with_body(surface.has_body).with_invocation(invocation)
-    }))
+    let (borrows, clause_diagnostics) = surface.borrows.into_parts();
+
+    diagnostics.add_range(clause_diagnostics);
+
+    let invocation = if surface.has_body && !native_body {
+        bray_symbols::CallableInvocation::Bray
+    } else {
+        signature.invocation()
+    };
+
+    Ok(DiagnosticResult::new(
+        signature
+            .with_body(surface.has_body)
+            .with_invocation(invocation)
+            .with_borrows(borrows),
+        diagnostics,
+    ))
 }
 
 #[cfg(test)]

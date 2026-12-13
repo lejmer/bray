@@ -171,6 +171,19 @@ impl InterfaceSemantics {
             return Err(broken_declaration_rule(Rule::ReceiverMismatch, subject));
         }
 
+        for entry in signature.borrows().unwrap_or_default() {
+            let names_input = match entry {
+                bray_symbols::BorrowsEntry::Receiver => signature.receiver().is_some(),
+                bray_symbols::BorrowsEntry::Parameter(ordinal) => {
+                    ordinal.to_index().is_some_and(|ordinal| ordinal < signature.parameters().len())
+                }
+            };
+
+            if !names_input {
+                return Err(broken_declaration_rule(Rule::SignatureBorrowsInput, subject));
+            }
+        }
+
         self.validate_execution_phase_promises(record)
     }
 

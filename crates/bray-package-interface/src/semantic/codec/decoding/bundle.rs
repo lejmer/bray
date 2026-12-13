@@ -274,13 +274,15 @@ fn optional_section<'bytes>(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use bray_bound_tree::CheckedTemplateKind;
     use bray_runtime_interface::{
         ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole,
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
+        BorrowsEntry, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
         PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
     };
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
@@ -677,6 +679,12 @@ mod tests {
 
         assert_eq!(signature.callable_signatures().len(), 1);
         assert!(signature.callable_signatures()[0].signature().has_body());
+
+        assert_eq!(
+            signature.callable_signatures()[0].signature().borrows(),
+            Some([BorrowsEntry::Parameter(SymbolOrdinal::new(0))].as_slice())
+        );
+
         assert_eq!(signature.types().len(), 3);
         assert_eq!(signature.constant_terms().len(), 1);
         assert_eq!(generic.generic_declarations().len(), 1);
@@ -1169,6 +1177,31 @@ mod tests {
                 InterfaceSemanticRecordKind::CallableSignature,
                 bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureTypeNotCallable,
                 Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Type(0)),
+            ))
+        );
+
+        let foreign_borrow = InterfaceCallableSignature::new(
+            signature.owner().clone(),
+            signature
+                .signature()
+                .clone()
+                .with_borrows(Some(Arc::from([BorrowsEntry::Parameter(SymbolOrdinal::new(u32::MAX))]))),
+            signature.result_dependencies(),
+        );
+
+        let foreign_borrow_semantics = base.clone().with_declarations(
+            [foreign_borrow],
+            base.generic_declarations().iter().cloned(),
+            base.callable_parameter_defaults().iter().cloned(),
+            base.predicate_definitions().iter().cloned(),
+        );
+
+        assert_eq!(
+            encode_semantics(&foreign_borrow_semantics, surface, InterfaceValidationLimits::default(),),
+            Err(declaration_rule_error(
+                InterfaceSemanticRecordKind::CallableSignature,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureBorrowsInput,
+                declaration_of(signature.owner()),
             ))
         );
 

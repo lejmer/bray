@@ -698,7 +698,7 @@ fn scoped_exit_errors_replace_the_body_result() {
             struct Resource {{}}
             impl Resource
             {{
-                async enter() -> {capability} {{ return {lease}; }}
+                async enter() -> {capability} borrows() {{ return {lease}; }}
                 {exit}exit(pos lease: {capability}) -> Result<unit, Failure> {{ {pause} return {outcome}; }}
             }}
             async func caller(pos resource: Resource) -> Result<i32, Failure>
@@ -1872,7 +1872,7 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
         struct Resource {}
 
         impl Resource {
-            async enter() -> Result<bool, Failure> {
+            async enter() -> Result<bool, Failure> borrows() {
                 return Error(Failure { child = work().start() });
             }
 

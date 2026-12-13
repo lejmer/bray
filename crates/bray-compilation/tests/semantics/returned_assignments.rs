@@ -39,60 +39,6 @@ fn copied_callbacks_outlive_the_borrow_used_to_select_their_field() {
 }
 
 #[test]
-fn returned_assignments_preserve_disjoint_fields() {
-    for returned in [
-        "pair.first",
-        "first(pair)",
-        "tuple_first((pair.first, pair.second))",
-    ] {
-        let source = r#"
-                module app;
-
-                struct Pair
-                {
-                    first: &bool;
-                    mut second: &bool;
-                }
-
-                func select(pos caller: &bool, pos temporary: &bool) -> &bool
-                {
-                    let mut pair = Pair { first = caller, second = caller };
-                    pair.second = temporary;
-
-                    return RETURNED;
-                }
-
-                func first(pos pair: Pair) -> &bool
-                {
-                    return pair.first;
-                }
-
-                func tuple_first(pos values: (&bool, &bool)) -> &bool
-                {
-                    let (value, _) = values;
-
-                    return value;
-                }
-
-                func good(pos caller: &bool) -> &bool
-                {
-                    let local: bool = true;
-
-                    return select(caller, &local);
-                }
-            "#;
-
-        let compilation = compilation(&source.replace("RETURNED", returned));
-
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
-    }
-}
-
-#[test]
 fn returned_assignments_through_calls_reject_local_storage() {
     let compilation = compilation(
         r#"

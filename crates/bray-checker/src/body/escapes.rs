@@ -1,0 +1,188 @@
+use std::collections::BTreeMap;
+
+use bray_bound_tree::BoundSourceAnchor;
+use bray_ir::{
+    MirAsyncOperation, MirOperand, MirOperationKind, MirSourceAnchor, MirStorageKind, MirTaskTerminalState,
+    MirTerminatorKind, MirUnit,
+};
+
+use super::accesses::{BodyOwnership, source};
+use super::dataflow::BodyLocation;
+use super::dense::DenseSet;
+use super::loans::{BodyLoans, LoanAnalysis, LoanId, LoanOrigin, Loans};
+
+/// A borrow that would last longer than it may.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EscapingBorrow {
+    /// Where the borrow leaves the body.
+    pub source: BoundSourceAnchor,
+    /// How it leaves the body.
+    pub exit: BorrowExit,
+    /// Why it may not.
+    pub limit: BorrowLimit,
+    /// The definition of the storage that the borrow reaches or came in with.
+    pub storage: BoundSourceAnchor,
+    /// The position of that storage among the inputs of the body, when it is one.
+    pub input: Option<u32>,
+}
+
+/// How a borrow leaves a body.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum BorrowExit {
+    /// The result holds it.
+    Result,
+    /// It is in storage that a caller can reach.
+    Storage,
+}
+
+/// What ends a borrow at the latest when the body returns.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BorrowLimit {
+    /// The borrowed storage belongs to the body.
+    Storage,
+    /// The call only lent the borrow, and the declaration doesn't say that the result keeps it.
+    Declaration,
+}
+
+/// Finds the borrows that leave a body although the storage they reach ends with it, or although its declaration only
+/// borrows them for the call.
+pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
+    let BodyOwnership { unit, facts, loans: BodyLoans { loans, held }, .. } = ownership;
+
+    let analysis = LoanAnalysis::new(unit, facts, loans);
+    let mut escaping = BTreeMap::new();
+    let mut stored = DenseSet::empty(loans.len());
+
+    for block in facts.order() {
+        let terminator = unit
+            .block(*block)
+            .expect("an ordered block belongs to its body")
+            .terminator()
+            .kind();
+
+        // What is stored outside stays there, so the ends of the body see all of it.
+        let mut is_end = true;
+
+        terminator.for_each_successor_edge(|_| is_end = false);
+
+        if !is_end {
+            continue;
+        }
+
+        held.replay(&analysis, unit, *block, |location, state| {
+            if let BodyLocation::Terminator(_) = location {
+                stored.union_with(state.stored_outside());
+            }
+
+            let Some(result) = result_at(unit, location, terminator) else {
+                return;
+            };
+
+            for loan in analysis.operand(state, result).iter().filter(|loan| !loans.may_return(*loan)) {
+                escaping.entry((loan, BorrowExit::Result)).or_insert(location);
+            }
+        });
+    }
+
+    let stored = stored.iter().filter(|loan| !loans.may_store_outside(*loan)).collect::<Vec<_>>();
+
+    if !stored.is_empty() {
+        for (loan, location) in first_stores(ownership, &analysis, &stored) {
+            escaping.insert((loan, BorrowExit::Storage), location);
+        }
+    }
+
+    escaping
+        .into_iter()
+        .map(|((loan, exit), location)| escaping_borrow(unit, loans, loan, exit, location))
+        .collect()
+}
+
+/// Returns the result that a body hands over at a location. An asynchronous body publishes it and then returns nothing.
+fn result_at<'unit>(
+    unit: &'unit MirUnit,
+    location: BodyLocation,
+    terminator: &'unit MirTerminatorKind,
+) -> Option<&'unit MirOperand> {
+    match location {
+        BodyLocation::Operation(id) => {
+            let operation = unit.operation(id).expect("a block lists operations of its body");
+
+            match operation.kind() {
+                MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
+                    state: MirTaskTerminalState::Completed { value, .. },
+                    ..
+                }) => Some(value),
+                _ => None,
+            }
+        }
+        BodyLocation::Terminator(_) => match terminator {
+            MirTerminatorKind::Return { value, .. } => value.as_ref(),
+            _ => None,
+        },
+    }
+}
+
+/// Finds where each of these loans is first stored outside the body.
+fn first_stores(
+    ownership: &BodyOwnership<'_>,
+    analysis: &LoanAnalysis<'_>,
+    stored: &[LoanId],
+) -> BTreeMap<LoanId, BodyLocation> {
+    let mut found = BTreeMap::new();
+
+    for block in ownership.facts.order() {
+        ownership
+            .loans
+            .held
+            .replay(analysis, ownership.unit, *block, |location, state| {
+                let BodyLocation::Operation(id) = location else {
+                    return;
+                };
+
+                let operation = ownership.unit.operation(id).expect("a block lists operations of its body");
+
+                let added = analysis.stores_outside(state, id, operation);
+
+                for loan in stored.iter().filter(|loan| added.contains(**loan)) {
+                    found.entry(*loan).or_insert(location);
+                }
+            });
+    }
+
+    assert_eq!(found.len(), stored.len(), "only an operation stores a borrow");
+
+    found
+}
+
+fn escaping_borrow(
+    unit: &MirUnit,
+    loans: &Loans<'_>,
+    loan: LoanId,
+    exit: BorrowExit,
+    location: BodyLocation,
+) -> EscapingBorrow {
+    let loan = loans.loan(loan);
+
+    let storage = unit
+        .storage(loan.place().storage())
+        .expect("a borrowed storage belongs to its body");
+
+    let MirSourceAnchor::Source(definition) = storage.source() else {
+        panic!("a body that borrows has source, but its storage is {storage:?}");
+    };
+
+    EscapingBorrow {
+        source: source(unit, location).expect("a body that borrows has source"),
+        exit,
+        limit: match loan.origin() {
+            LoanOrigin::Borrow(_) => BorrowLimit::Storage,
+            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) => BorrowLimit::Declaration,
+        },
+        storage: definition.source_anchor(),
+        input: match storage.kind() {
+            MirStorageKind::Parameter(position) => Some(*position),
+            _ => None,
+        },
+    }
+}

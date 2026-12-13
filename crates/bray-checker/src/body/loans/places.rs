@@ -1,16 +1,19 @@
+use std::borrow::Cow;
+
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirUnit,
-    MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use hashbrown::{HashMap, HashSet};
 
-use super::super::dense::DenseIndex;
+use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::terms::value_id;
-use super::declared::BorrowRules;
+use super::declared::{BorrowRules, InputBorrows};
+use super::state::is_behind_reference;
 
-/// One loan of a body: the borrow that one borrow operation creates.
+/// One loan of a body.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LoanId(u32);
 
@@ -24,22 +27,45 @@ impl DenseIndex for LoanId {
     }
 }
 
+/// Where a loan comes from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LoanOrigin {
+    /// A borrow operation of the body.
+    Borrow(MirOperationId),
+    /// The borrow that a call lends to the body through the input at this position.
+    Lent(u32),
+    /// Any borrow that the input at this position already contained when the call began.
+    Contents(u32),
+}
+
 /// What one loan borrows and how.
 #[derive(Clone, Debug)]
 pub struct Loan {
-    operation: MirOperationId,
+    origin: LoanOrigin,
     place: MirPlace,
     kind: BorrowKind,
     carries_borrows: bool,
+    takes_named: bool,
 }
 
 impl Loan {
-    /// Returns the borrow operation that creates the loan.
-    pub const fn operation(&self) -> MirOperationId {
-        self.operation
+    /// Returns where the loan comes from.
+    pub const fn origin(&self) -> LoanOrigin {
+        self.origin
     }
 
-    /// Returns the borrowed place.
+    /// Returns whether the body makes the borrow itself.
+    pub(in crate::body) const fn is_made_by_body(&self) -> bool {
+        matches!(self.origin, LoanOrigin::Borrow(_))
+    }
+
+    /// Returns whether the borrowed storage lies behind a reference in the storage of the loan's place. What an input
+    /// leads to always does.
+    pub(in crate::body) fn is_behind_reference(&self) -> bool {
+        !self.is_made_by_body() || is_behind_reference(self.place.projections())
+    }
+
+    /// Returns the borrowed place. For a loan of an input, that is the storage of the input.
     pub const fn place(&self) -> &MirPlace {
         &self.place
     }
@@ -53,6 +79,11 @@ impl Loan {
     pub(in crate::body) const fn carries_borrows(&self) -> bool {
         self.carries_borrows
     }
+
+    /// Returns whether the borrowed place can take in a borrow that the body itself can name.
+    pub(super) const fn takes_named(&self) -> bool {
+        self.takes_named
+    }
 }
 
 /// A storage or value that can hold borrows.
@@ -62,7 +93,10 @@ pub(in crate::body) enum Holder {
     Value(MirValueId),
 }
 
-/// The loans of one body, one for each borrow of the program, and what can hold them.
+/// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
+///
+/// The loans of the inputs exist since before the body began. No access of the body conflicts with them. They only tell
+/// which borrows a result or the storage of a caller may end up with.
 ///
 /// A pointer that lowering makes to reach a place is no borrow of the program. An access through it is an access to the
 /// place it addresses, so such a pointer creates no loan and holds none. A borrow of a place behind a shared reference
@@ -74,11 +108,17 @@ pub struct Loans<'body> {
     pub(super) values: &'body SemanticValueStore,
     pub(super) rules: BorrowRules<'body>,
     pub(super) loans: Box<[Loan]>,
+    /// The loans that the body can't name, because they were inside its inputs.
+    pub(super) came_in: DenseSet<LoanId>,
     created: HashMap<MirValueId, LoanId>,
+    /// What each input holds when the body starts, itself and inside.
+    pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
     pub(super) holders: Box<[Holder]>,
     /// The row of what is inside each holder, for a holder whose references can lead to further borrows.
     pub(super) inside_rows: Box<[Option<usize>]>,
+    /// Whether each holder itself, and what is inside it, can take in a borrow that the body can name.
+    pub(super) takes_named: Box<[(bool, bool)]>,
     /// The position in `holders` of each storage and value that can hold a borrow.
     storage_rows: Box<[Option<usize>]>,
     value_rows: Box<[Option<usize>]>,
@@ -93,7 +133,7 @@ impl<'body> Loans<'body> {
         values: &'body SemanticValueStore,
         rules: BorrowRules<'body>,
     ) -> Self {
-        let carries_borrows = rules.carries_borrows;
+        let BorrowRules { carries_borrows, names_borrows, .. } = rules;
         let addresses = |storage| unit.storage(storage).is_some_and(|storage| storage.addresses().is_some());
 
         let pointers = unit
@@ -108,14 +148,6 @@ impl<'body> Loans<'body> {
                 _ => None,
             })
             .collect::<HashSet<_>>();
-
-        let is_shared_reference = |projection: &MirProjection| {
-            matches!(projection.kind(), MirProjectionKind::Dereference)
-                && matches!(
-                    values.type_data(projection.source_type()),
-                    TypeData::Borrow { kind: BorrowKind::Shared, .. }
-                )
-        };
 
         let mut loans = Vec::new();
         let mut created = HashMap::new();
@@ -142,7 +174,7 @@ impl<'body> Loans<'body> {
 
             let (storage, projections) = facts.move_paths().named(place.storage(), place.projections());
 
-            if projections.iter().any(is_shared_reference) {
+            if projections.iter().any(|projection| is_shared_reference(values, projection)) {
                 continue;
             }
 
@@ -152,25 +184,90 @@ impl<'body> Loans<'body> {
             borrowed.entry(storage).or_default().push(loan);
 
             loans.push(Loan {
-                operation: operation_id,
+                origin: LoanOrigin::Borrow(operation_id),
                 place: MirPlace::new(storage, projections.iter().cloned(), place.ty()),
                 kind: *kind,
                 carries_borrows: carries_borrows(place.ty()),
+                takes_named: names_borrows(place.ty()),
+            });
+        }
+
+        let mut inputs = Vec::new();
+
+        for (id, storage) in unit.storages_with_ids() {
+            let MirStorageKind::Parameter(position) = *storage.kind() else {
+                continue;
+            };
+
+            let ty = storage.ty();
+
+            if !carries_borrows(ty) {
+                continue;
+            }
+
+            let mut input = |origin, kind, carries_borrows| {
+                loans.push(Loan {
+                    origin,
+                    place: MirPlace::new(id, [], ty),
+                    kind,
+                    carries_borrows,
+                    takes_named: names_borrows(match values.type_data(ty) {
+                        TypeData::Borrow { target, .. } => *target,
+                        _ => ty,
+                    }),
+                });
+
+                LoanId::from_index(loans.len() - 1)
+            };
+
+            let kind_of_contents = |leads_to_borrows| {
+                if leads_to_borrows {
+                    BorrowKind::Mutable
+                } else {
+                    BorrowKind::Shared
+                }
+            };
+
+            let declared = rules.body.map_or(InputBorrows::Owned, |declared| declared.input(position));
+            let contents = LoanOrigin::Contents(position);
+
+            inputs.push(match values.type_data(ty) {
+                TypeData::Borrow { kind, target } if matches!(declared, InputBorrows::Lent { .. }) => {
+                    let carries = carries_borrows(*target);
+                    let lent = input(LoanOrigin::Lent(position), *kind, carries);
+
+                    let inside = carries.then(|| {
+                        // Nothing can be stored behind a shared borrow.
+                        let leads_to_borrows = *kind == BorrowKind::Mutable && (rules.leads_to_borrows)(*target);
+
+                        input(contents, kind_of_contents(leads_to_borrows), leads_to_borrows)
+                    });
+
+                    (id, lent, inside)
+                }
+                _ => {
+                    let leads_to_borrows = (rules.leads_to_borrows)(ty);
+                    let contents = input(contents, kind_of_contents(leads_to_borrows), leads_to_borrows);
+
+                    (id, contents, Some(contents))
+                }
             });
         }
 
         let mut holders = Vec::new();
         let mut inside_rows = Vec::new();
+        let mut takes_named = Vec::new();
         let mut inside = 0..;
 
         let mut row = |holder, ty, holds: bool| {
             (holds && carries_borrows(ty)).then(|| {
-                let leads_further = match values.type_data(ty) {
-                    TypeData::Borrow { target, .. } => carries_borrows(*target),
-                    _ => true,
+                let (leads_further, inside_takes_named) = match values.type_data(ty) {
+                    TypeData::Borrow { target, .. } => (carries_borrows(*target), names_borrows(*target)),
+                    _ => (true, names_borrows(ty)),
                 };
 
                 holders.push(holder);
+                takes_named.push((names_borrows(ty), inside_takes_named));
                 inside_rows.push(leads_further.then(|| inside.next().expect("rows are unlimited")));
 
                 holders.len() - 1
@@ -189,18 +286,29 @@ impl<'body> Loans<'body> {
             .map(|(index, value)| row(Holder::Value(value_id(unit.unit(), index)), value.ty(), true))
             .collect();
 
+        let mut came_in = DenseSet::empty(loans.len());
+
+        for (index, loan) in loans.iter().enumerate() {
+            if matches!(loan.origin, LoanOrigin::Contents(_)) {
+                came_in.insert(LoanId::from_index(index));
+            }
+        }
+
         Self {
             unit,
             values,
             rules,
             loans: loans.into_boxed_slice(),
+            came_in,
             created,
+            inputs: inputs.into_boxed_slice(),
             borrowed: borrowed
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
                 .collect(),
             holders: holders.into_boxed_slice(),
             inside_rows: inside_rows.into_boxed_slice(),
+            takes_named: takes_named.into_boxed_slice(),
             storage_rows,
             value_rows,
         }
@@ -231,9 +339,101 @@ impl<'body> Loans<'body> {
         self.borrowed.get(&storage).map_or(&[], |loans| loans)
     }
 
+    /// Returns which of these loans a place can take in, when `takes_named` says whether it can hold those that the body
+    /// can name.
+    pub(super) fn taken_in<'set>(
+        &self,
+        loans: &'set DenseSet<LoanId>,
+        takes_named: bool,
+    ) -> Cow<'set, DenseSet<LoanId>> {
+        if takes_named {
+            return Cow::Borrowed(loans);
+        }
+
+        let mut taken_in = loans.clone();
+
+        taken_in.intersect_with(&self.came_in);
+
+        Cow::Owned(taken_in)
+    }
+
+    /// Returns whether the result of the body may hold a loan.
+    pub(in crate::body) fn may_return(&self, loan: LoanId) -> bool {
+        match self.loan(loan).origin() {
+            LoanOrigin::Borrow(_) => self.outlives_body(loan),
+            LoanOrigin::Lent(position) => {
+                let declared = self.rules.body.expect("only a declaration says that an input is lent");
+
+                declared.input(position) != InputBorrows::Lent { kept: false }
+            }
+            LoanOrigin::Contents(_) => true,
+        }
+    }
+
+    /// Returns whether a loan may be stored where it outlives the body.
+    pub(in crate::body) fn may_store_outside(&self, loan: LoanId) -> bool {
+        match self.loan(loan).origin() {
+            // An input that the caller keeps is only there for this body to look at.
+            LoanOrigin::Borrow(_) => self.outlives_body(loan) && !self.borrows_lent_storage(loan),
+            LoanOrigin::Lent(_) => false,
+            LoanOrigin::Contents(_) => true,
+        }
+    }
+
+    /// Returns whether a loan borrows the storage of an input that the caller keeps.
+    fn borrows_lent_storage(&self, loan: LoanId) -> bool {
+        let loan = self.loan(loan);
+
+        let storage = self
+            .unit
+            .storage(loan.place().storage())
+            .expect("a borrowed storage belongs to its body");
+
+        !loan.is_behind_reference() && matches!(storage.kind(), MirStorageKind::BorrowedParameter(_))
+    }
+
+    /// Returns whether a loan's storage still exists when the body returns.
+    fn outlives_body(&self, loan: LoanId) -> bool {
+        let loan = self.loan(loan);
+
+        let storage = self
+            .unit
+            .storage(loan.place().storage())
+            .expect("a borrowed storage belongs to its body");
+
+        loan.is_behind_reference()
+            || match storage.kind() {
+                MirStorageKind::BorrowedParameter(_)
+                | MirStorageKind::Static(_)
+                | MirStorageKind::NativeStatic(_)
+                | MirStorageKind::CurrentFrame
+                | MirStorageKind::CurrentTask
+                | MirStorageKind::ChildTask => true,
+                MirStorageKind::Parameter(_)
+                | MirStorageKind::Local
+                | MirStorageKind::Temporary
+                | MirStorageKind::BroadcastLocal
+                | MirStorageKind::FrameCompletion
+                | MirStorageKind::Return
+                | MirStorageKind::InactiveFrame => false,
+            }
+    }
+
+    /// Returns whether what a loan borrows is storage of a caller or of the program, as far as the loan itself tells.
+    pub(super) fn is_outside(&self, loan: LoanId) -> bool {
+        !self.loan(loan).is_made_by_body() || !self.loan(loan).is_behind_reference() && self.outlives_body(loan)
+    }
+
     /// Returns whether a value of a type can contain a borrow.
     pub(in crate::body) fn carries_borrows(&self, ty: TypeId) -> bool {
         (self.rules.carries_borrows)(ty)
+    }
+
+    /// Returns the position of the last projection that steps through a shared reference.
+    pub(super) fn last_shared_reference(&self, projections: &[MirProjection]) -> Option<usize> {
+        projections
+            .iter()
+            .rposition(|projection| is_shared_reference(self.values, projection))
     }
 
     /// Returns whether the value of a place can contain a borrow.
@@ -258,6 +458,14 @@ impl<'body> Loans<'body> {
     pub(super) fn value_row(&self, value: MirValueId) -> Option<usize> {
         self.value_rows[slot(value.slot())]
     }
+}
+
+fn is_shared_reference(values: &SemanticValueStore, projection: &MirProjection) -> bool {
+    matches!(projection.kind(), MirProjectionKind::Dereference)
+        && matches!(
+            values.type_data(projection.source_type()),
+            TypeData::Borrow { kind: BorrowKind::Shared, .. }
+        )
 }
 
 fn slot(slot: u32) -> usize {

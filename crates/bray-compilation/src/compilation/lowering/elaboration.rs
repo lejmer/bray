@@ -5,25 +5,31 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BorrowRules, CleanupTypes, FinalizerPromise,
-    Obligations, PredicateCondition, RejectedAccess, accesses_union_payload, cleanup_plan, has_raw_accesses,
+    Obligations, PredicateCondition, accesses_union_payload, cleanup_plan, escaping_borrows, has_raw_accesses,
     raw_accesses, rejected_accesses,
 };
-use bray_checker::{CheckerUnitView, rejected_access_diagnostics, semantic_unit_context};
+use bray_checker::{
+    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
+    semantic_unit_context,
+};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{
     MirCall, MirCallTarget, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationKind, MirPredicateReference,
     MirProjection, MirProjectionKind, MirUnit,
 };
+use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     BorrowKind, CallableContractClause, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
     ConstantValueData, ConstantValueKind, DeclaredCopyContract, DeclaredStorageShape, ExecutionProperty,
     IntegerConstant, NamedTypeSymbolId, PredicateDomain, SemanticValueStore, SemanticValueStoreError, StructSymbolId,
-    SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    SymbolGraph, SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_callee};
+use super::borrows::declared_callee;
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -37,27 +43,16 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
         let constants = self.semantic_value_store()?;
-        let mut carriers = TypeContents::borrows();
-
-        for ty in mir
-            .storages()
-            .iter()
-            .map(|storage| storage.ty())
-            .chain(mir.values().iter().map(|value| value.ty()))
-            .chain(accessed_types(&mir))
-        {
-            self.may_contain(ty, &mut carriers)?;
-
-            if let TypeData::Borrow { target, .. } = constants.type_data(ty) {
-                self.may_contain(*target, &mut carriers)?;
-            }
-        }
-
-        let declared = self.declared_borrows(&mir, cancellation)?;
+        let types = self.body_borrow_types(&mir, key, cancellation)?;
+        let own = self.body_callable(key)?;
+        let declared = self.declared_borrows(&mir, own, cancellation)?;
 
         let rules = BorrowRules {
-            carries_borrows: &|ty| carriers.known(ty),
+            carries_borrows: &|ty| types.any.known(ty),
+            names_borrows: &|ty| types.named.known(ty),
+            leads_to_borrows: &|ty| types.stored.known(ty),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
+            body: own.map(|own| &*declared[&own]),
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;
@@ -206,7 +201,25 @@ impl Compilation {
         let rejected = rejected_accesses(&ownership, &obligations).map_err(FactQueryError::SemanticValueStore)?;
 
         if !rejected.is_empty() {
-            return self.rejected_access_errors(key, storage, &rejected, cancellation).map(Err);
+            return self
+                .body_check_errors(key, cancellation, |request| {
+                    rejected_access_diagnostics(request, storage, &rejected)
+                })
+                .map(Err);
+        }
+
+        let escaping = escaping_borrows(&ownership);
+
+        if !escaping.is_empty() {
+            let symbols = self.symbol_graph()?;
+
+            return self
+                .body_check_errors(key, cancellation, |request| {
+                    Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
+                        own.and_then(|own| self.input_span(symbols, own, position))
+                    }))
+                })
+                .map(Err);
         }
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
@@ -259,19 +272,21 @@ impl Compilation {
             .map_err(FactQueryError::MirCapacity)
     }
 
-    fn rejected_access_errors(
+    /// Creates the errors of a body check from the source of the body.
+    fn body_check_errors(
         &self,
         key: &BoundUnitKey,
-        storage: &StoragePlan,
-        rejected: &[RejectedAccess],
         cancellation: &CancellationToken,
+        errors: impl FnOnce(
+            CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        ) -> CheckerQueryResult<DiagnosticBag, FactQueryError>,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
         let semantic = semantic_unit_context(context.symbols(), bound.result().value());
         let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
 
-        Ok(rejected_access_diagnostics(request, storage, rejected)?)
+        Ok(errors(request)?)
     }
 
     /// Returns whether a body may take a copy of a value, which leaves it two owners that both end it. Only a generator
@@ -363,15 +378,44 @@ impl Compilation {
         Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
     }
 
-    /// Returns the clauses of a body's own declaration, and the number of inputs it takes. Only a declared callable
-    /// states any.
-    fn body_clauses(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<(Arc<[CallableContractClause]>, usize), FactQueryError> {
+    /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
+    /// declaration up to its parameters stands for it.
+    fn input_span(&self, symbols: &SymbolGraph, callable: CallableSymbolId, position: u32) -> Option<SourceSpan> {
+        let (parameters, receiver) = symbols.callable_parameters_and_receiver(callable)?;
+
+        let position = usize::try_from(position).expect("positions fit in usize");
+
+        let Some(position) = position.checked_sub(usize::from(receiver.is_some())) else {
+            let declaration = symbols.declaration_syntax_anchor(callable.into_any())?;
+            let mut header = None;
+
+            let root = self.syntax_tree().find_node(
+                declaration.source_id(),
+                declaration.syntax_kind(),
+                declaration.full_range(),
+                declaration.is_recovered(),
+            )?;
+
+            walk_direct_child_nodes(&root, |child| {
+                if child.kind() == SyntaxKind::ParameterList {
+                    header = Some(TextRange::new(declaration.range().start(), child.range().end()));
+                }
+
+                SyntaxWalkControl::SkipChildren
+            });
+
+            return header.map(|header| SourceSpan::new(declaration.source_id(), header));
+        };
+
+        let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
+
+        Some(SourceSpan::new(parameter.source_id(), parameter.range()))
+    }
+
+    /// Returns the declaration that a body belongs to, when it is the body of a declared callable.
+    fn body_callable(&self, key: &BoundUnitKey) -> Result<Option<CallableSymbolId>, FactQueryError> {
         if key.kind() != BoundUnitKind::CallableBody {
-            return Ok((Arc::from([]), 0));
+            return Ok(None);
         }
 
         let owner = self
@@ -379,10 +423,28 @@ impl Compilation {
             .symbol_for_key(key.declared_owner())
             .expect("callable body retains its declaration");
 
-        let callable = CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
+        Ok(Some(
+            CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable"),
+        ))
+    }
+
+    /// Returns the clauses of a body's own declaration, and the number of inputs it takes. Only a declared callable
+    /// states any.
+    fn body_clauses(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<(Arc<[CallableContractClause]>, usize), FactQueryError> {
+        let Some(callable) = self.body_callable(key)? else {
+            return Ok((Arc::from([]), 0));
+        };
+
         let clauses = self.predicate_clauses(callable, cancellation)?;
 
-        Ok((clauses, self.execution_callable_inputs(owner, cancellation)?.len()))
+        Ok((
+            clauses,
+            self.execution_callable_inputs(callable.into_any(), cancellation)?.len(),
+        ))
     }
 
     /// Returns what each predicate that a body evaluates says to a proof.
@@ -562,30 +624,6 @@ impl Compilation {
 
         Ok(parts)
     }
-}
-
-/// Returns the types of the parts that a body reaches inside its storage.
-fn accessed_types(mir: &MirUnit) -> BTreeSet<TypeId> {
-    let mut types = BTreeSet::new();
-
-    let mut visit = |_, projections: &[MirProjection], _| {
-        types.extend(projections.last().map(MirProjection::result_type));
-    };
-
-    for operation in mir.operations() {
-        operation.kind().for_each_place_effect(&mut visit);
-    }
-
-    for block in mir.blocks() {
-        block.terminator().kind().for_each_place_effect(&mut visit);
-
-        block
-            .terminator()
-            .kind()
-            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
-    }
-
-    types
 }
 
 /// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.

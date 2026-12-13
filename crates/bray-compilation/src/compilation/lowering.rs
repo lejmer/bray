@@ -1,4 +1,5 @@
 mod borrows;
+mod bounds;
 mod elaboration;
 mod query;
 mod reports;

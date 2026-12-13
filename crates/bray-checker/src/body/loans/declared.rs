@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_ir::{MirCall, MirCallArgument};
+use bray_ir::MirCall;
 use bray_symbols::TypeId;
 
 /// What a declaration says about the borrows in one of its inputs.
@@ -18,25 +18,21 @@ pub enum InputBorrows {
 /// What a declaration says about the borrows in its inputs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredBorrows {
-    /// The receiver, which only a member has.
-    pub receiver: Option<InputBorrows>,
-    /// The parameters in declaration order.
-    pub parameters: Box<[InputBorrows]>,
+    /// The inputs in the order of the declaration, where a receiver comes first.
+    pub inputs: Box<[InputBorrows]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
 }
 
 impl DeclaredBorrows {
-    pub(super) fn of(&self, argument: &MirCallArgument) -> InputBorrows {
-        match argument {
-            MirCallArgument::Receiver { .. } => self.receiver.expect("a call with a receiver calls a member"),
-            MirCallArgument::Explicit { ordinal, .. } => usize::try_from(*ordinal)
-                .ok()
-                .and_then(|ordinal| self.parameters.get(ordinal))
-                .copied()
-                // A variadic argument has no parameter.
-                .unwrap_or(InputBorrows::Owned),
-        }
+    /// Returns what the declaration says about the input at a position.
+    pub(in crate::body) fn input(&self, position: u32) -> InputBorrows {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.inputs.get(position))
+            .copied()
+            // A variadic argument has no parameter.
+            .unwrap_or(InputBorrows::Owned)
     }
 }
 
@@ -45,7 +41,16 @@ impl DeclaredBorrows {
 pub struct BorrowRules<'body> {
     /// Whether a value of a type can contain a borrow.
     pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type can contain a borrow that the body itself can name.
+    ///
+    /// A type parameter stands for a type that the body doesn't know. A value of it holds what it came with, and it can
+    /// take in another borrow only through a trait that the body may use.
+    pub names_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether code that gets a value of an input's type can store a borrow in what the value leads to.
+    pub leads_to_borrows: &'body dyn Fn(TypeId) -> bool,
     /// What the callee of a call declares. Without a known declaration the callee may return and store whatever it
     /// gets.
     pub declared: &'body dyn Fn(&MirCall) -> Option<Arc<DeclaredBorrows>>,
+    /// What the body's own declaration says. Without one, every input counts as owned.
+    pub body: Option<&'body DeclaredBorrows>,
 }

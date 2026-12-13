@@ -449,6 +449,23 @@ impl MirCall {
         }
     }
 
+    /// Returns the position of an argument among the inputs of the callee, where a receiver comes first.
+    ///
+    /// A call that the compiler selected has only positional arguments, so its receiver is the first of them.
+    pub fn input_position(&self, argument: &MirCallArgument) -> u32 {
+        match argument {
+            MirCallArgument::Receiver { .. } => 0,
+            MirCallArgument::Explicit { ordinal, .. } => {
+                let has_receiver = self
+                    .arguments
+                    .iter()
+                    .any(|argument| matches!(argument, MirCallArgument::Receiver { .. }));
+
+                ordinal + u32::from(has_receiver)
+            }
+        }
+    }
+
     /// Creates a compiler-selected protocol call with positional arguments.
     pub fn protocol(
         target: MirCallTarget,

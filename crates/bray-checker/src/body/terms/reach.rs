@@ -51,7 +51,13 @@ impl Reach {
                         }
 
                         if matches!(operation, MirOperationKind::Memory(_)) {
-                            exposed.extend(reached.iter().map(|loan| loans.loan(loan).place().storage()));
+                            exposed.extend(
+                                reached
+                                    .iter()
+                                    .map(|loan| loans.loan(loan))
+                                    .filter(|loan| loan.is_made_by_body())
+                                    .map(|loan| loan.place().storage()),
+                            );
                         }
 
                         if !others {
@@ -84,7 +90,7 @@ impl Reach {
                     }
                 }
 
-                let loans = state.writable(loans, reached);
+                let loans = state.writable(loans, &reached);
 
                 if !loans.is_empty() {
                     written.insert(location, loans);

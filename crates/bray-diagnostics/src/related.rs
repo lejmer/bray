@@ -58,6 +58,8 @@ pub enum DiagnosticRelatedLocationKind {
     BorrowOrigin,
     /// The expression that established storage retained by a dependent value.
     DependencyStorageOrigin,
+    /// The input through which a call lends a borrow.
+    LentInput,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
     /// The operation that created the allocation involved in the failure.
@@ -92,6 +94,7 @@ impl DiagnosticRelatedLocationKind {
             Self::PostconditionOrigin => "postcondition_origin",
             Self::BorrowOrigin => "borrow_origin",
             Self::DependencyStorageOrigin => "dependency_storage_origin",
+            Self::LentInput => "lent_input",
             Self::MoveOrigin => "move_origin",
             Self::AllocationOrigin => "allocation_origin",
             Self::InitializationOrigin => "initialization_origin",

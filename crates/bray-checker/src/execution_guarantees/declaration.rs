@@ -12,11 +12,15 @@ use bray_syntax::{
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
 
 /// Reads execution obligations and entry domains without certifying their implementations.
+///
+/// The signature of a declaration states its unconditional `borrows(...)` clauses, so they are no part of the result.
 pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> DiagnosticResult<ExecutionDeclaration> {
     let mut result = ExecutionDeclaration::default();
     let mut diagnostics = DiagnosticBag::new();
     let mut domains = vec![ExecutionDomain::default()];
     let root = SyntaxAnchor::from_node(&declaration);
+
+    let has_signature = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
 
     walk_syntax_node(&declaration, |event| match event {
         SyntaxWalkEvent::EnterNode(node) => {
@@ -37,6 +41,7 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                     result.clauses.push(anchor);
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
+                SyntaxKind::BorrowsClause if has_signature && domain.guards.is_empty() => {}
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
                     reject_access_path_clause(node, &mut diagnostics);
                 }
@@ -71,7 +76,7 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
     DiagnosticResult::new(result, diagnostics)
 }
 
-/// Rejects declared dependency and write-set clauses until checking can verify them against the body.
+/// Rejects the declared dependencies and write sets that checking can't verify against the body yet.
 fn reject_access_path_clause(node: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
     let keyword = node
         .cast::<BorrowsClauseSyntax>()

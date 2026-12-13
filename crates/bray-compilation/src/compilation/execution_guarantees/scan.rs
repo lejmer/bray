@@ -552,7 +552,10 @@ mod tests {
         for (clause, kind) in [
             ("when(missing) { executes(pure) }", DiagnosticKind::BindingUnresolvedName),
             ("executes(magic)", DiagnosticKind::CheckingUnknownExecutionProperty),
-            ("borrows(flag)", DiagnosticKind::CheckingAccessPathClauseUnsupported),
+            (
+                "when(true) { borrows(flag) }",
+                DiagnosticKind::CheckingAccessPathClauseUnsupported,
+            ),
             ("writes()", DiagnosticKind::CheckingAccessPathClauseUnsupported),
             (
                 "when(true) { writes(external) }",

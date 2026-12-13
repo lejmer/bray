@@ -855,34 +855,6 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
 
                 struct Holder
                 {
-                    value: &bool;
-                }
-
-                func wrap(pos transient: &bool, pos anchor: &bool) -> Holder
-                {
-                    return Holder
-                    {
-                        value = anchor
-                    };
-                }
-
-                func choose(pos transient: &bool, pos anchor: &bool, value: Holder = wrap(transient, anchor)) -> Holder
-                {
-                    return value;
-                }
-
-                func good(pos anchor: &bool) -> Holder
-                {
-                    let transient: bool = true;
-
-                    return choose(&transient, anchor);
-                }
-            "#,
-        r#"
-                module app;
-
-                struct Holder
-                {
                     value: bool;
                 }
 
@@ -922,65 +894,6 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
                 func good(pos values: &[bool; 2]) -> &bool
                 {
                     return first(values);
-                }
-            "#,
-        r#"
-                module app;
-
-                struct Pair
-                {
-                    first: &bool;
-                    second: &bool;
-                }
-
-                func first(pos value: Pair) -> &bool
-                {
-                    return value.first;
-                }
-
-                func good(pos anchor: &bool) -> &bool
-                {
-                    let local: bool = true;
-
-                    return first(
-                        Pair
-                        {
-                            first = anchor,
-                            second = &local
-                        }
-                    );
-                }
-            "#,
-        r#"
-                module app;
-
-                struct Pair
-                {
-                    first: &bool;
-                    second: &bool;
-                }
-
-                func first(pos value: Pair) -> &bool
-                {
-                    return value.first;
-                }
-
-                func wrap(pos first_value: &bool, pos second_value: &bool) -> &bool
-                {
-                    let pair = Pair
-                    {
-                        first = first_value,
-                        second = second_value
-                    };
-
-                    return first(pair);
-                }
-
-                func good(pos anchor: &bool) -> &bool
-                {
-                    let local: bool = true;
-
-                    return wrap(anchor, &local);
                 }
             "#,
     ] {
