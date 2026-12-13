@@ -41,10 +41,10 @@ const PROVIDER: &str = r#"
         return right;
     }
 
-    trait Limit { static const func cap() -> u32 { return 4; } }
+    trait Limit { const SIZE: u32 = 2; static const func cap() -> u32 { return 4; } }
     struct Low {}
     struct High {}
-    impl LowLimit = Low(Limit) { static const func cap() -> u32 { return 5; } }
+    impl LowLimit = Low(Limit) { const SIZE: u32 = 6; static const func cap() -> u32 { return 5; } }
     impl HighLimit = High(Limit) { static const func cap() -> u32 { return 400; } }
 
     const func cap_of<T>() -> u32
@@ -52,6 +52,10 @@ const PROVIDER: &str = r#"
     {
         return T.cap();
     }
+
+    func size_of_it<T>() -> u32 ensures(result <= T.SIZE) with(T: Limit) { return T.SIZE; }
+    func within<T>(pos value: u32) requires(value <= T.SIZE) with(T: Limit) {}
+    func at_most<const N: u32>(pos value: u32) requires(value <= N) {}
 
     func small(pos value: u32) requires(value <= 10) {}
     func earlier(value: u32, limit: u32 = value, cap: u32 = CAP) requires(limit <= cap) {}
@@ -67,6 +71,10 @@ const CONSUMER: &str = r#"
         {api}small(gauge.current());
         {api}small({api}cap_of<{api}Low>());
         {api}earlier(value = value);
+        {api}small({api}size_of_it<{api}Low>());
+        {api}within<{api}Low>(6);
+        {api}within<{api}High>(2);
+        {api}at_most<5>(5);
 
         let options = {api}Options {};
         {api}small(options.size);
@@ -75,6 +83,8 @@ const CONSUMER: &str = r#"
     func high(value: u32) requires(value < 50) { {api}small({api}twice(value)); }
     func fixed(gauge: &{api}Gauge) { {api}small(gauge.fixed()); }
     func selected() { {api}small({api}cap_of<{api}High>()); }
+    func generic<T>(value: u32) requires(value <= T.SIZE) with(T: {api}Limit) { {api}within<T>(value); }
+    func constant() { {api}within<{api}High>(6); }
     func omitted(value: u32) { {api}earlier(value = value); }
     func field() { let options = {api}Options {}; {api}small(options.limit); }
 "#;
@@ -114,6 +124,7 @@ fn an_importing_package_knows_const_bodies_and_default_values() {
         "{api}small({api}twice(value))",
         "{api}small(gauge.fixed())",
         "{api}small({api}cap_of<{api}High>())",
+        "{api}within<{api}High>(6)",
         "{api}earlier(value = value)",
         "{api}small(options.limit)",
     ];

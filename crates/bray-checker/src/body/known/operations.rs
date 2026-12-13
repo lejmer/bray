@@ -11,6 +11,7 @@ use bray_symbols::{
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use crate::body::accesses::source;
+use crate::body::callees::ConstantCallee;
 use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
@@ -282,13 +283,13 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         if let (Some(constant), Some(result)) = (call.constant(), operation.result()) {
             let constants = self.premises.constants;
-            let callee = (constant.callable(), constant.implementation());
+            let callee = ConstantCallee::Function(constant.callable(), constant.implementation());
             let ty = self.premises.unit.value(result).expect("a result belongs to its body").ty();
 
             // The call that a condition means when it names the same function and the same arguments.
             let named = ExecutionCondition::call(
-                callee.0,
-                callee.1,
+                constant.callable(),
+                constant.implementation(),
                 constant.witnesses().iter().copied(),
                 before.clone(),
                 Some(ExecutionCallResult::new(constants, ty)),

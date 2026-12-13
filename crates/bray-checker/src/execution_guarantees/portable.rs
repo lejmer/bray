@@ -571,13 +571,10 @@ fn decode_term(
                 condition
             }
         }
-        ConstantTermData::Parameter(parameter) => ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            BoundReferenceTarget::Surface((*parameter).into()).into(),
-        )),
-        ConstantTermData::DefinitionApplication { .. } | ConstantTermData::TraitConstant { .. } => {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(super::ValueName::initial(
-                &super::ExecutionPlace::constant_reference(term),
-            )))
+        ConstantTermData::Parameter(_)
+        | ConstantTermData::DefinitionApplication { .. }
+        | ConstantTermData::TraitConstant { .. } => {
+            ExecutionCondition::new(K::Input(super::ValueName::constant(values, term)))
         }
         ConstantTermData::Value(value) => {
             let value = values.shared_constant_value_data(*value);

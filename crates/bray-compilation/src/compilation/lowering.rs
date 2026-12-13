@@ -2,6 +2,7 @@ mod borrows;
 mod bounds;
 mod clauses;
 mod conditions;
+mod constants;
 mod elaboration;
 mod query;
 mod reports;

@@ -75,6 +75,8 @@ impl BodyTypes {
                 .collect_types(&mut parts, &mut types);
         }
 
+        types.extend(callees.constant_types().values());
+
         // The term of a reference stands for what it reaches, so it has the parts and the values of that type.
         let mut names = BTreeMap::<TypeId, Vec<TypeId>>::new();
 
@@ -82,7 +84,11 @@ impl BodyTypes {
             names.entry(values.unborrowed_type(ty)).or_default().push(ty);
         }
 
-        let mut result = ValueTypes::default();
+        let mut result = ValueTypes {
+            names: callees.constant_types().clone(),
+            ..ValueTypes::default()
+        };
+
         let known = result.add_parts(request, names.keys().copied().collect(), parts)?;
 
         result.add_sizes(request, &known, length.map(|(length, _)| length))?;

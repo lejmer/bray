@@ -31,7 +31,7 @@ pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
 };
 
 /// No `const` function is called.
-pub(super) static NO_CALLEES: KnownCallees = KnownCallees::of_defaults(std::collections::BTreeMap::new());
+pub(super) static NO_CALLEES: std::sync::LazyLock<KnownCallees> = std::sync::LazyLock::new(KnownCallees::default);
 
 /// A body whose predicate calls say nothing to a proof.
 pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;

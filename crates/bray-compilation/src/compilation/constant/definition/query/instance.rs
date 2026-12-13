@@ -107,19 +107,11 @@ impl Compilation {
 
         let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-        let contextual_self = match (
-            instance.selected_implementation(),
-            context.symbols().enclosing_self_type_context(instance.definition().into_any()),
-        ) {
-            (Some(witness), Some(self_context)) => {
-                let binding = self.binding_context(cancellation)?;
-
-                let requirement =
-                    crate::compilation::implementation::implementation_instance_requirement(&binding, witness)?;
-
-                Some((self_context, requirement.subject()))
+        let contextual_self = match instance.selected_implementation() {
+            Some(witness) => {
+                self.implementation_self_context(instance.definition().into_any(), witness, cancellation)?
             }
-            _ => None,
+            None => None,
         };
 
         let (types, type_diagnostics) = instantiate_expression_types(

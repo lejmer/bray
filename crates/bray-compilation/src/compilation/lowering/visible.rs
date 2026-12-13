@@ -9,12 +9,12 @@ use bray_checker::body::{
     selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
-use bray_diagnostics::DiagnosticResult;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
     CallableSymbolId, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind, TargetDependency,
-    TargetInput, TargetInputs, TypeData, TypeId,
+    TargetInput, TargetInputs, TraitApplicationId, TypeData, TypeId,
 };
 use bray_target::TargetPropertyKind;
 
@@ -122,8 +122,8 @@ impl Compilation {
         Ok(body.and_then(|body| body.result().value().as_ref().map(|body| body.facts.clone())))
     }
 
-    /// Finds what callers know about a body. What it says about the `const` functions that it calls only names them, so
-    /// recursive functions don't wait for each other.
+    /// Finds what callers know about a body. What it says about the `const` functions and the constants that it uses only
+    /// names them, so recursive functions don't wait for each other.
     fn visible_body(
         &self,
         mir: MirUnit,
@@ -143,11 +143,11 @@ impl Compilation {
         };
 
         // A default can depend on itself through the arguments that its calls omit, so it doesn't look into them.
-        let callees = KnownCallees::of_defaults(if key.kind() == BoundUnitKind::RuntimeDefault {
+        let defaults = if key.kind() == BoundUnitKind::RuntimeDefault {
             BTreeMap::new()
         } else {
             self.default_values(&mir, cancellation)?
-        });
+        };
 
         let clauses = BodyClauses {
             constraints: &constraints,
@@ -162,6 +162,14 @@ impl Compilation {
 
         let (mir, facts) = self.analyze_body(mir, key, cancellation, |analysis| {
             let BodyAnalysis { mir, facts, terms, predicates, .. } = *analysis;
+
+            let named = called_constants(constants, mir, &clauses, predicates.values())
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            let callees = KnownCallees::collect(constants, named, defaults, None, |callee| match callee {
+                ConstantCallee::Function(..) => Ok(None),
+                ConstantCallee::Constant(constant) => self.declared_constant(*constant, cancellation).map(Some),
+            })?;
 
             let types = self.check_unit(key, cancellation, |request| {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
@@ -320,6 +328,7 @@ impl Compilation {
         &self,
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
+        key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<KnownCallees, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -329,21 +338,34 @@ impl Compilation {
 
         let defaults = self.default_values(analysis.mir, cancellation)?;
 
-        KnownCallees::collect(constants, called, defaults, analysis.own.map(definition), |callee| {
-            self.called_constant(callee, cancellation)
+        let own = analysis.own.map(CallableSymbolId::into_any);
+
+        let constraints = if called.is_empty() && defaults.is_empty() {
+            Vec::new()
+        } else {
+            self.check_unit(key, cancellation, |request| {
+                bray_checker::active_trait_constraint_evidence(request, &mut DiagnosticBag::new())
+            })?
+        };
+
+        KnownCallees::collect(constants, called, defaults, own, |callee| match callee {
+            ConstantCallee::Function(callable, implementation) => {
+                self.called_constant(*callable, *implementation, &constraints, cancellation)
+            }
+            ConstantCallee::Constant(constant) => self.named_constant(*constant, &constraints, cancellation).map(Some),
         })
     }
 
-    /// Returns what holds after a call to a `const` function, for the arguments of its generic parameters.
+    /// Returns what holds after a call to a `const` function, for the arguments of its generic parameters. `constraints`
+    /// hold in the body that the proof is about.
     fn called_constant(
         &self,
-        callee: &ConstantCallee,
+        callable: CallableInstanceData,
+        implementation: Option<CallImplementation>,
+        constraints: &[(TypeId, TraitApplicationId)],
         cancellation: &CancellationToken,
     ) -> Result<Option<CalledBody>, FactQueryError> {
         let constants = self.semantic_value_store()?;
-
-        let (callable, implementation) = *callee;
-
         let body = callable.definition();
 
         // An implementation can replace the default body of a trait member, so only the declaration is known without one.
@@ -391,12 +413,18 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         if let Some(CallImplementation::Required(requirement)) = implementation
-            && let Some(selection) = self.selected_constant(callable, requirement, facts.as_ref(), cancellation)?
+            && let Some(selection) =
+                self.selected_constant(callable, requirement, facts.as_ref(), constraints, cancellation)?
         {
             return Ok(Some(selection));
         }
 
-        Ok(facts.map(|facts| CalledBody { body, facts, is_selection: false }))
+        Ok(facts.map(|facts| CalledBody {
+            body: body.symbol(),
+            constant_type: None,
+            facts,
+            is_selection: false,
+        }))
     }
 
     /// Returns that a call to a trait's function is one to the function of the implementation that a type and the trait
@@ -406,6 +434,7 @@ impl Compilation {
         callable: CallableInstanceData,
         requirement: ImplementationRequirementKey,
         declared: Option<&CallFacts>,
+        constraints: &[(TypeId, TraitApplicationId)],
         cancellation: &CancellationToken,
     ) -> Result<Option<CalledBody>, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -417,9 +446,13 @@ impl Compilation {
             normalizer.normalize_trait_application(requirement.trait_application())?,
         );
 
+        let Some(implementation) = self.selected_implementation(requirement, constraints, cancellation)? else {
+            return Ok(None);
+        };
+
         let callable = constants.intern_callable_instance(callable)?;
 
-        let Some((function, _, implementation)) = context.witness_callable(callable, requirement, &[])? else {
+        let Some((function, ..)) = context.witness_callable(callable, requirement, &[implementation])? else {
             return Ok(None);
         };
 
@@ -445,7 +478,8 @@ impl Compilation {
         .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Some(CalledBody {
-            body: function.definition(),
+            body: function.definition().symbol(),
+            constant_type: None,
             facts,
             is_selection: true,
         }))

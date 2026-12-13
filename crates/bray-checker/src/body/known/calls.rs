@@ -10,7 +10,7 @@ use crate::body::callees::{ConstantCallee, KnownCallees, visit_calls};
 use crate::execution_guarantees::decode_body_facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// What the bodies of `const` functions say about the calls that a proof speaks of.
+/// What the bodies of `const` functions and the values of constants say about the conditions that name them.
 ///
 /// A condition that names a call means the result of that call, so what the callee's body establishes holds for it
 /// wherever the condition is read.
@@ -59,7 +59,7 @@ impl<'body> CalleeBodies<'body> {
         let mut pending = Vec::new();
 
         let mut add_calls = |condition: &ExecutionCondition, caller: Option<&ConstantCallee>, pending: &mut Vec<_>| {
-            visit_calls(condition, &mut |call, callee| {
+            visit_calls(self.constants, condition, &mut |call, callee| {
                 let recursive = caller.is_some_and(|caller| self.callees.is_recursive(caller, &callee));
 
                 if !recursive && seen.insert(call.clone()) {
@@ -94,8 +94,10 @@ impl<'body> CalleeBodies<'body> {
             return Rc::clone(found);
         }
 
-        let ExecutionConditionKind::Call(_, _, _, arguments, _) = call.kind() else {
-            panic!("{call:?} calls a `const` function");
+        let arguments = match call.kind() {
+            ExecutionConditionKind::Call(_, _, _, arguments, _) => &arguments[..],
+            ExecutionConditionKind::Input(_) => &[],
+            _ => panic!("{call:?} is neither a call to a `const` function nor a constant"),
         };
 
         // A condition can't name what the arguments lead to after a call that changes it.
