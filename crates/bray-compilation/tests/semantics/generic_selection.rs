@@ -483,3 +483,41 @@ fn a_constraint_that_nothing_decides_is_not_satisfied() {
         );
     }
 }
+
+#[test]
+fn a_type_path_calls_the_static_function_of_an_implemented_trait() {
+    let source = |call: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Size {{ static func count(pos extra: u32) -> u32; }}
+                struct Low {{}}
+                impl Low(Size) {{ static func count(pos extra: u32) -> u32 {{ return extra; }} }}
+
+                func call() -> u32 {{ return {call}; }}
+            "#
+        )
+    };
+
+    let valid = compilation(&source("Low.count(2)"));
+
+    assert!(valid.check_diagnostics().is_empty(), "{:#?}", valid.check_diagnostics());
+
+    let key = source_function_body_key(&valid, "call");
+    let selections = valid.semantic_selections(key).expect("a checked body has selections");
+
+    assert!(matches!(
+        only_call_selection(selections.value()).selection(),
+        SemanticSelection::Call(_)
+    ));
+
+    for (call, expected) in [
+        ("Low.other(2)", DiagnosticKind::BindingUnresolvedName),
+        ("Low.count(true)", DiagnosticKind::CheckingIncompatibleExpressionType),
+    ] {
+        let kinds = diagnostic_kinds(compilation(&source(call)).check_diagnostics());
+
+        assert!(kinds.contains(&expected), "{call}: {kinds:?}");
+    }
+}

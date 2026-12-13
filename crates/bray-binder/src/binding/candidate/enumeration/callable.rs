@@ -188,7 +188,7 @@ where
     }
 }
 
-fn bind_callable_value(
+pub(super) fn bind_callable_value(
     value: DeclaredValueTypeTerm,
     state: CallableCandidateTemplateState,
     candidates: &mut Vec<CallableCandidateTemplate>,

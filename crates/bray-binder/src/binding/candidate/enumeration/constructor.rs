@@ -1,7 +1,9 @@
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnit, BoundUnitView,
 };
-use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplateState, CandidateAbsence};
+use bray_bound_tree::{
+    CallableCandidateTemplate, CallableCandidateTemplateState, CandidateAbsence, DeclaredValueTypeTerm,
+};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery,
@@ -14,8 +16,8 @@ use crate::lookup::{ResolvedName, check_member_access};
 use crate::{BindingQueryContext, BindingQueryResult, SymbolQueryProvider};
 
 use super::callable::{
-    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericContext, bind_declaration_candidate,
-    bind_resolved_name_candidate, combine_recovery,
+    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericContext, bind_callable_value,
+    bind_declaration_candidate, bind_resolved_name_candidate, combine_recovery,
 };
 
 pub(super) fn bind_type_member_candidates<C>(
@@ -98,7 +100,13 @@ where
             diagnostics,
             candidates,
         )?,
-        MemberLookupResult::NotFound | MemberLookupResult::UndeclaredDependency => DeclarationCandidateOutcome::Ignored,
+        MemberLookupResult::NotFound => {
+            // A trait that the type implements can have the member, which its selection decides.
+            bind_callable_value(DeclaredValueTypeTerm::Expression(callee), state, candidates);
+
+            DeclarationCandidateOutcome::Added
+        }
+        MemberLookupResult::UndeclaredDependency => DeclarationCandidateOutcome::Ignored,
     };
 
     Ok(outcome.absence())
