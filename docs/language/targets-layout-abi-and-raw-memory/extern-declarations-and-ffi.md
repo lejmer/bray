@@ -176,8 +176,8 @@ func classify_entry(pos value: i32) -> Status
 ```
 
 Removing the catch boundary would make the negative path an uncaught panic at the exported boundary. It would follow
-the program-root panic behavior instead of returning status one. [Catch expressions](../expressions/catch-expressions.md)
-define the conversion of a caught panic into `Result.Error`.
+the program-root panic behavior instead of returning status one. [Catch
+expressions](../expressions/catch-expressions.md) define the conversion of a caught panic into `Result.Error`.
 
 ## Foreign callbacks
 

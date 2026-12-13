@@ -22,13 +22,15 @@ formed. Any cleanup needed while establishing a service must already be backed. 
 to establish its own prerequisites.
 
 The runtime assigns a process-unique attachment identity to each attached native thread and reuses that attachment for
-nested entry. It resolves the attachment's thread-static cleanup on the exact thread at outermost detach or native thread
-exit. Detaching one thread does not clean up another thread's statics. Each attachment's cleanup occurs at most once.
+nested entry. It resolves the attachment's thread-static cleanup on the exact thread at outermost detach or native
+thread exit. Detaching one thread does not clean up another thread's statics. Each attachment's cleanup occurs at most
+once.
 
-Cleanup follows the [static lifecycle dependency graph](../declarations/static-storage-declarations.md#lifecycle-dependency-graph)
-and its deterministic structural tie order. Registration order is not semantic. Cleanup continues after a cleanup panic
-and reports that incident. Panic and cancellation do not cross a foreign thread-exit boundary. Ordinary `@thread_local`
-statics follow the same attachment and cleanup rules.
+Cleanup follows the [static lifecycle dependency
+graph](../declarations/static-storage-declarations.md#lifecycle-dependency-graph) and its deterministic structural tie
+order. Registration order is not semantic. Cleanup continues after a cleanup panic and reports that incident. Panic and
+cancellation do not cross a foreign thread-exit boundary. Ordinary `@thread_local` statics follow the same attachment
+and cleanup rules.
 
 ## Panic ownership at native boundaries
 

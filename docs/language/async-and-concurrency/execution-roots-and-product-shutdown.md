@@ -54,12 +54,13 @@ A synchronous executable root additionally establishes `blocking_execution()` an
 An async executable root is driven on the runtime's distinguished main-thread lane. That lane establishes
 `main_thread_execution()` but does not establish `blocking_execution()` or `compute_execution()` merely because it uses
 an operating-system thread. Directly awaited computations therefore remain on the main-thread lane and must satisfy its
-progress contract. CPU-bound or blocking work is moved to a [compatible runtime lane](execution-requirements.md#lane-compatibility) with `start()` or composed through
-an ordinary standard-library thread, process, or parallel algorithm.
+progress contract. CPU-bound or blocking work is moved to a [compatible runtime
+lane](execution-requirements.md#lane-compatibility) with `start()` or composed through an ordinary standard-library
+thread, process, or parallel algorithm.
 
 The root task remains on the main-thread lane for its lifetime. Child tasks without a live exact-thread dependency can
-migrate among [compatible runtime workers](execution-requirements.md#lane-compatibility). A child retaining main-thread-affine state is pinned to the main-thread lane
-through the ordinary dependency and affinity rules.
+migrate among [compatible runtime workers](execution-requirements.md#lane-compatibility). A child retaining
+main-thread-affine state is pinned to the main-thread lane through the ordinary dependency and affinity rules.
 
 `main_thread_execution()` is an execution-context requirement, not ownership of a `MainThread` handle. Standard-library
 or user APIs that must execute on the initial thread state that requirement in `requires(...)`.
@@ -200,8 +201,9 @@ where its checked contract permits it. This rule adds no language-wide deadlock 
 
 Shutdown owners follow the ordinary [finalization rules](../lifecycle/finalization.md) and
 [conditional execution guarantees](../contracts-and-trust/execution-guarantees.md). Available conditions proving
-`executes(pure, total)` and a known `unit` or `Ok(unit)` outcome discharge the completed whole-value finalizer step before
-optimization. Destruction, backing release, represented parts and dependent owners keep their remaining obligations.
+`executes(pure, total)` and a known `unit` or `Ok(unit)` outcome discharge the completed whole-value finalizer step
+before optimization. Destruction, backing release, represented parts and dependent owners keep their remaining
+obligations.
 
 `total` proves normal termination of an attempt, including a returned `Result.Error`. It does not prove shutdown
 completion. A retryable blocked result preserves the owner and its unresolved normal finalization obligation.
@@ -222,8 +224,8 @@ obligation or allowing a borrow from the destroyed owner to escape.
 
 If product cleanup remains incomplete, the resident host preserves its already-admitted fallback duty, product storage
 and provider dependencies. Dependency release can make cleanup eligible. Bound services dispatch it with the required
-affinity and remain live through reporting and completion. Retaining storage alone is insufficient. A binding that cannot
-preserve execution on the exact thread needed for cleanup cannot admit this fallback.
+affinity and remain live through reporting and completion. Retaining storage alone is insufficient. A binding that
+cannot preserve execution on the exact thread needed for cleanup cannot admit this fallback.
 
 The cleanup service's own shutdown preserves pending product ownership and cannot wait on dependencies held by its
 caller. Pending state uses the existing host record and secured terminal backing. It does not require a helper thread,

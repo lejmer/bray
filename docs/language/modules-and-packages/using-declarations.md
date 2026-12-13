@@ -11,8 +11,8 @@ using std.convert;
 ```
 
 A named cross-module reference requires a matching dependency declaration and appropriate access to its target.
-An internal path also requires acknowledgement under [accessibility and ambient names](#accessibility-and-ambient-names).
-Tooling can use the same explicit dependency information.
+An internal path also requires acknowledgement under [accessibility and ambient
+names](#accessibility-and-ambient-names). Tooling can use the same explicit dependency information.
 
 A `using` declaration creates neither unqualified names nor aliases. It does not silently extend overload sets,
 implementation overload families, operators, conversions, behavioral contracts, or other polymorphic behavior.
@@ -40,7 +40,8 @@ its modules and their declarations. A module path covers that module and its des
 that declaration and its members. It does not cover siblings or a name sharing only part of a component.
 
 For example, `using geometry.shapes.Circle;` covers `geometry.shapes.Circle` and its member paths. It does not cover
-`geometry.shapes.Square`, `geometry.shapes.CircleCache`, or another spelling of the same declaration through a re-export.
+`geometry.shapes.Square`, `geometry.shapes.CircleCache`, or another spelling of the same declaration through a
+re-export.
 
 Coverage follows the source namespace path at the reference. A consumer of `facade.Item` declares a dependency on
 `facade` or the narrower re-exported path. It does not thereby gain permission to name the provider's other modules.

@@ -13,7 +13,8 @@ later language checks.
 - [Sequenced expressions](expressions/sequenced-expressions.md)
 - [Block expressions](expressions/block-expressions.md)
 - [Callable-body block expressions](expressions/callable-body-block-expressions.md)
-- [Local binding declarations inside block expressions](expressions/local-binding-declarations-inside-block-expressions.md)
+- [Local binding declarations inside block
+  expressions](expressions/local-binding-declarations-inside-block-expressions.md)
 - [Literal expressions](expressions/literal-expressions.md)
 - [Name expressions](expressions/name-expressions.md)
 - [Path expressions](expressions/path-expressions.md)
@@ -61,7 +62,8 @@ later language checks.
 - [For expressions](expressions/for-expressions.md)
 - [Loop expressions](expressions/loop-expressions.md)
 - [With expressions](expressions/with-expressions.md)
-- [Lambda expressions and anonymous callable expressions](expressions/lambda-expressions-and-anonymous-callable-expressions.md)
+- [Lambda expressions and anonymous callable
+  expressions](expressions/lambda-expressions-and-anonymous-callable-expressions.md)
 - [Expression effects and capabilities](expressions/expression-effects-and-capabilities.md)
 - [Expression ownership](expressions/expression-ownership.md)
 - [Expression initialization behavior](expressions/expression-initialization-behavior.md)

@@ -1,3 +1,4 @@
+mod borrows;
 mod elaboration;
 mod query;
 mod reports;

@@ -413,12 +413,7 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
-        let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
-
-        let ty =
-            bray_checker::resolve_type_expression_template(self.semantic_value_store()?, template, constants.value());
-
-        let Some(ty) = ty else {
+        let Some(ty) = self.resolve_declared_type(template, cancellation)? else {
             return Err(ProductQueryFailure::missing(
                 ProductQueryContext::Substitution(substitution),
                 ProductDataKind::ResolvedType,
@@ -429,6 +424,21 @@ impl Compilation {
         self.semantic_value_store()?
             .substitute_type(ty, substitution)
             .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    /// Returns a declared type with its type parameters left open. A type with an invalid constant has none.
+    pub(in crate::compilation) fn resolve_declared_type(
+        &self,
+        template: &bray_symbols::TypeExpressionTemplate,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
+
+        Ok(bray_checker::resolve_type_expression_template(
+            self.semantic_value_store()?,
+            template,
+            constants.value(),
+        ))
     }
 
     pub(in crate::compilation) fn plain_storage_atomic_representation(

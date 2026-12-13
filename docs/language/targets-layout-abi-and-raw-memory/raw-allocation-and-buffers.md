@@ -144,8 +144,8 @@ Safe buffer operations can observe, borrow, mutate, move, destroy, and initializ
 contract. Safe slice-producing helpers expose only the initialized prefix.
 
 `spare_pointer` exposes the beginning of the spare storage and preserves the trusted caller obligations needed to write
-into that storage. It borrows the buffer shared, because writing through the result changes the spare storage and not the
-buffer's fields.
+into that storage. It borrows the buffer shared, because writing through the result changes the spare storage and not
+the buffer's fields.
 
 `set_initialized_count` is trusted because the caller must prove that the new initialized prefix truly contains
 initialized `T` values and that every removed initialized value has had its destruction and finalization obligations
@@ -181,12 +181,13 @@ establishes the required allocation ownership, valid-write, and initialized-pref
 Field construction transfers the allocation authority into the linear owner. Copying the pointer and counts cannot
 reuse that authority to construct another owner.
 
-The recognized internal `allocate_buffer<T>(capacity, bytes, align)` operation creates an empty buffer from the validated
-element layout. It requires `bytes == stride_of<T>() * capacity` and `align == align_of<T>()`. A zero-capacity buffer
-does not allocate. A nonzero-capacity buffer uses the selected standard-library allocator and its normal panic contract.
+The recognized internal `allocate_buffer<T>(capacity, bytes, align)` operation creates an empty buffer from the
+validated element layout. It requires `bytes == stride_of<T>() * capacity` and `align == align_of<T>()`. A zero-capacity
+buffer does not allocate. A nonzero-capacity buffer uses the selected standard-library allocator and its normal panic
+contract.
 
-The recognized internal `raw_buffer_push<T>(&mut buffer, value)` and `raw_buffer_pop<T>(&mut buffer)` operations transfer
-one value and update the initialized-prefix count as one ownership operation. Push requires
+The recognized internal `raw_buffer_push<T>(&mut buffer, value)` and `raw_buffer_pop<T>(&mut buffer)` operations
+transfer one value and update the initialized-prefix count as one ownership operation. Push requires
 `buffer.initialized < buffer.capacity`. Pop requires `buffer.initialized > 0`. The standard-library wrappers check these
 bounds before invoking the internal operations. Push initializes the first spare slot. Pop transfers the last
 initialized value out. Neither operation copies the value or invokes its destruction or finalization behavior.

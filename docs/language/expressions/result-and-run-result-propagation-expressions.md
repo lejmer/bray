@@ -1,6 +1,7 @@
 # Result and run result propagation expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 The result propagation expression is:
 
@@ -71,8 +72,8 @@ the boundary's error type. This includes identity, lossless scalar conversion, c
 conversion, and recursive built-in tuple, array, nullable, and tuple-to-complex conversion under
 [conversion expressions](conversion-expressions.md#built-in-conversion).
 The search proceeds through enclosing result boundaries from nearest to farthest and selects the first that meets
-this rule. It does not select a `ConvertTo` implementation. If no boundary meets the rule, the program must map the error
-explicitly before propagation.
+this rule. It does not select a `ConvertTo` implementation. If no boundary meets the rule, the program must map the
+error explicitly before propagation.
 
 This relation applies only to error propagation. It does not widen ordinary assignment, argument, or branch result
 acceptance.

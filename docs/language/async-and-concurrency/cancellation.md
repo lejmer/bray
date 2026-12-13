@@ -56,7 +56,8 @@ operations. Repeated requests do not interrupt a finalizer halfway through.
 
 ## Fallible finalization during abnormal exit
 
-Normal exit requires the value's [completion obligation](../lifecycle/finalization.md) to be resolved before destruction.
+Normal exit requires the value's [completion obligation](../lifecycle/finalization.md) to be resolved before
+destruction.
 
 Cancellation and panic cleanup provide the universal abandonment path:
 

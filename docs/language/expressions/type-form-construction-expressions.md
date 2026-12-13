@@ -1,6 +1,7 @@
 # Type-form construction expressions
 
-Syntax follows the [type form construction expressions grammar](../syntax-grammar.md#type-form-construction-expressions).
+Syntax follows the [type form construction expressions
+grammar](../syntax-grammar.md#type-form-construction-expressions).
 
 A **type-form construction expression** is a construction expression associated with a type form.
 

@@ -35,7 +35,7 @@ The following wording applies throughout this reference:
 | `must`, `is required to`, `shall` | A requirement on the stated subject. |
 | `must not`, `is not permitted`, `shall not` | A prohibition in the stated context. |
 | `may`, `is permitted to` | Permission within the limits stated by the rule. |
-| `can` | An available source form, capability, possible outcome, or implementation option, according to the subject and context. |
+| `can` | An available source form, capability, possible outcome, or implementation option, as the context shows. |
 | `cannot` | A restriction or absence of a capability, according to the subject and context. |
 | `should`, `is recommended` | Advice, not an additional validity or conformance requirement. |
 | `is`, `has`, `produces`, `evaluates` | A definition or specified property or behavior, when used in a rule. |
@@ -91,9 +91,10 @@ A strategy is required only when the rule that specifies it says so.
 ## Target and implementation choices
 
 Variation is permitted only when the relevant rule states a choice and its limits. Target properties supply values for
-the selected target under [Target profiles and properties](targets-layout-abi-and-raw-memory/target-profiles-and-properties.md).
-Rules for [layout](targets-layout-abi-and-raw-memory/layout-contracts.md) and
-[callable ABI](targets-layout-abi-and-raw-memory/callable-abi.md) state the relevant representation freedoms and explicit
+the selected target under [Target profiles and
+properties](targets-layout-abi-and-raw-memory/target-profiles-and-properties.md). Rules for
+[layout](targets-layout-abi-and-raw-memory/layout-contracts.md) and [callable
+ABI](targets-layout-abi-and-raw-memory/callable-abi.md) state the relevant representation freedoms and explicit
 contracts.
 
 The meaning of `compiler-defined`, `target-defined`, and `implementation-defined` depends on the relevant rule.
@@ -113,28 +114,34 @@ restriction remains in the section for that construct.
 Bray has separate relations for different checking contexts. A reference to compatibility names the relation of that
 context and does not authorize conversion, overload ranking, or proof in another context.
 
-| Context | Governing relation |
-| --- | --- |
-| Initializer, assignment, return, `yield`, or `break` value | [Value type acceptance](expressions/expression-context.md#value-type-acceptance). |
-| Explicit call argument | [Argument type matching](expressions/arguments.md#argument-type-matching). |
-| Method receiver | [Receiver matching](expressions/method-call-expressions.md#receiver-matching). |
-| `as` and built-in conversion | [Conversion expressions](expressions/conversion-expressions.md#built-in-conversion). |
-| Error propagation | [Error propagation conversion](expressions/result-and-run-result-propagation-expressions.md#error-propagation-conversion). |
-| Callable contract conversion | [Callable contract conversion](callables/callable-types-and-values.md#callable-contract-conversion). |
-| Branch and region results | [Result type merge](expressions/expression-results.md#result-type-merge). |
-| State at a shared continuation | [Flow-state merge](expressions/expression-results.md#flow-state-merge). |
-| Simultaneous access to reached storage | [Borrow compatibility](ownership-and-borrowing/borrow-rules.md). |
-| Required condition or guarantee | [Required evidence and proof limits](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits). |
-| Participating trait implementations | [Trait coherence](types/implementations.md#trait-coherence). |
-| Lifecycle requirement fulfillment | [Lifecycle requirements in traits](types/traits.md#lifecycle-requirements-in-traits). |
-| Runtime lane selection | [Lane compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). |
+Each context has its own governing relation:
+
+- Initializer, assignment, return, `yield`, or `break` value: [Value type
+  acceptance](expressions/expression-context.md#value-type-acceptance).
+- Explicit call argument: [Argument type matching](expressions/arguments.md#argument-type-matching).
+- Method receiver: [Receiver matching](expressions/method-call-expressions.md#receiver-matching).
+- `as` and built-in conversion: [Conversion expressions](expressions/conversion-expressions.md#built-in-conversion).
+- Error propagation: [Error propagation
+  conversion](expressions/result-and-run-result-propagation-expressions.md#error-propagation-conversion).
+- Callable contract conversion: [Callable contract
+  conversion](callables/callable-types-and-values.md#callable-contract-conversion).
+- Branch and region results: [Result type merge](expressions/expression-results.md#result-type-merge).
+- State at a shared continuation: [Flow-state merge](expressions/expression-results.md#flow-state-merge).
+- Simultaneous access to reached storage: [Borrow compatibility](ownership-and-borrowing/borrow-rules.md).
+- Required condition or guarantee: [Required evidence and proof
+  limits](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits).
+- Participating trait implementations: [Trait coherence](types/implementations.md#trait-coherence).
+- Lifecycle requirement fulfillment: [Lifecycle requirements in
+  traits](types/traits.md#lifecycle-requirements-in-traits).
+- Runtime lane selection: [Lane compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility).
 
 Availability also depends on context. A declaration is available through lookup, visibility, implementation
 participation, and [target gates](targets-layout-abi-and-raw-memory/target-constraints-and-gates.md). An access path is
-usable only with the state and authority required by [storage and access paths](ownership-and-borrowing/storage-and-access-paths.md).
-A condition is available under [contract reasoning](contracts-and-trust/contract-reasoning.md), including dependency
-invalidation and merge rules. An execution lane supplies only the predicates and affinity guarantees in its runtime
-contract. Availability in one sense does not establish another.
+usable only with the state and authority required by [storage and access
+paths](ownership-and-borrowing/storage-and-access-paths.md). A condition is available under [contract
+reasoning](contracts-and-trust/contract-reasoning.md), including dependency invalidation and merge rules. An execution
+lane supplies only the predicates and affinity guarantees in its runtime contract. Availability in one sense does not
+establish another.
 
 ## Navigation
 

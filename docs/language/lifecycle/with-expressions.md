@@ -32,10 +32,10 @@ The `exit` lifecycle declaration runs for:
 The scoped capability remains live while `exit` runs, before ordinary local destruction caused by leaving the body.
 After exit completes, the original body result or control-flow outcome continues.
 
-If `exit` returns an error while a `return`, `break`, `continue`, propagation, panic, or cancellation outcome is pending,
-the pending outcome continues and the exit error is retained as a suppressed incident. The error does not replace the
-pending transfer. When the body completes normally or yields its value, an exit error contributes to the `with`
-expression's failure contract.
+If `exit` returns an error while a `return`, `break`, `continue`, propagation, panic, or cancellation outcome is
+pending, the pending outcome continues and the exit error is retained as a suppressed incident. The error does not
+replace the pending transfer. When the body completes normally or yields its value, an exit error contributes to the
+`with` expression's failure contract.
 
 If `enter` does not complete successfully, the pattern is not matched, the `with` body is not evaluated, and `exit` does
 not run.
@@ -73,8 +73,9 @@ let value: &u8 = with guard = resource
 ```
 
 The guard ends before the expression's continuation. The copied byte has its own value, while the borrow would depend
-on storage that has ended. [Scope exits and ownership boundaries](../ownership-and-borrowing/scope-exits-and-ownership-boundaries.md)
-require the destination to preserve that dependency.
+on storage that has ended. [Scope exits and ownership
+boundaries](../ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) require the destination to preserve that
+dependency.
 
 ## Navigation
 

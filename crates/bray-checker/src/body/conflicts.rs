@@ -305,13 +305,13 @@ mod tests {
     use crate::body::dataflow::solve_forward;
     use crate::body::facts::BodyFacts;
     use crate::body::loans::{LoanAnalysis, Loans};
-    use crate::body::test_support::{Body, RETURN, branch, goto};
+    use crate::body::test_support::{Body, RETURN, branch, goto, rules};
 
     fn conflicts(body: Body, entry: MirBlockId) -> Vec<(MirStorageId, MirPlaceEffect)> {
         let (unit, values) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = Loans::new(&unit, &facts, &values, &|_| true);
+        let loans = Loans::new(&unit, &facts, &values, rules(&|_| true));
         let held = solve_forward(&unit, &facts, &LoanAnalysis::new(&unit, &facts, &loans));
 
         loan_conflicts(&unit, &facts, &loans, &held, &|_| false)

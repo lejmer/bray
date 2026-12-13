@@ -120,9 +120,9 @@ its dependencies remain valid.
 Witness evidence discharges a matching trusted requirement. Discharging that requirement does not waive the storage
 access and mutation-authority checks in [borrow rules](../ownership-and-borrowing/borrow-rules.md). The witness value's
 ownership, initialization, destruction, and finalization remain governed by
-[ownership states](../ownership-and-borrowing/ownership-states.md) and [lifecycle rules](../lifecycle.md). Uses must still
-satisfy capability and effect requirements and the ordinary
-[visibility and internal-access rules](../declarations/visibility-and-reachability.md).
+[ownership states](../ownership-and-borrowing/ownership-states.md) and [lifecycle rules](../lifecycle.md). Uses must
+still satisfy capability and effect requirements and the ordinary [visibility and internal-access
+rules](../declarations/visibility-and-reachability.md).
 
 A callable or lifecycle declaration that receives, returns, stores, or captures a witness value must preserve the
 witness value's dependency contract.

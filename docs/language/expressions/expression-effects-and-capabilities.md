@@ -16,9 +16,9 @@ An expression can use only the effects and capabilities available from:
 
 The operation determines which authority is required. Reading storage uses the observe or observe-with-internal-effects
 capability, changing storage requires mutation authority, and consuming a value requires consume capability under
-[borrow rules](../ownership-and-borrowing/borrow-rules.md). Finalization and scope entry or exit require the capabilities
-specified by the selected [lifecycle operation](../lifecycle/lifecycle-selection.md). Async operations must satisfy their
-[execution requirements](../async-and-concurrency/execution-requirements.md).
+[borrow rules](../ownership-and-borrowing/borrow-rules.md). Finalization and scope entry or exit require the
+capabilities specified by the selected [lifecycle operation](../lifecycle/lifecycle-selection.md). Async operations must
+satisfy their [execution requirements](../async-and-concurrency/execution-requirements.md).
 
 An expression that uses a trusted implementation capability must appear inside a trusted declaration with the matching
 `uses(...)` clause.

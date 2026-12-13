@@ -20,13 +20,13 @@ static-library archive contributes demanded realizations to each final consuming
 product forms its own product instance and owns storage distinct from its executable, test, static-link, and separately
 loaded peers.
 
-Foreign ABI entries into a loaded library acquire an entry dependency on that product instance. Every provider dependency
-retains code and product statics together. Unload first closes new entries, then checks eligibility against in-flight
-entries and external roots. A blocked explicit attempt returns with the caller's unresolved owner and preserves the
-resident host's admitted fallback. It does not wait for caller-held dependencies. Static-owned edges inside the teardown
-set order consumer cleanup before provider cleanup and are released by that cleanup. The host cleans exact-thread and
-product statics before releasing the loaded code and data, under the ordinary
-[shutdown ownership rules](../async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
+Foreign ABI entries into a loaded library acquire an entry dependency on that product instance. Every provider
+dependency retains code and product statics together. Unload first closes new entries, then checks eligibility against
+in-flight entries and external roots. A blocked explicit attempt returns with the caller's unresolved owner and
+preserves the resident host's admitted fallback. It does not wait for caller-held dependencies. Static-owned edges
+inside the teardown set order consumer cleanup before provider cleanup and are released by that cleanup. The host cleans
+exact-thread and product statics before releasing the loaded code and data, under the ordinary [shutdown ownership
+rules](../async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
 
 ## Product formation and provider compatibility
 
@@ -34,10 +34,11 @@ Before a product exposes entries or initializes state that can invoke another Br
 execution and ownership services that meet every required provider contract. This includes retained dependency roots,
 execution requirements, and cleanup guarantees under
 [scope exits and ownership boundaries](../ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) and
-[execution roots and product shutdown](../async-and-concurrency/execution-roots-and-product-shutdown.md). Separately compiled providers must carry enough
-dependency and compatibility information to validate that requirement. Successful symbol resolution alone is
-insufficient. Code contributed by a static library follows the consuming product's contract without creating another
-product instance. Foreign hosts must establish the same conditions before calling exported Bray entries.
+[execution roots and product shutdown](../async-and-concurrency/execution-roots-and-product-shutdown.md). Separately
+compiled providers must carry enough dependency and compatibility information to validate that requirement. Successful
+symbol resolution alone is insufficient. Code contributed by a static library follows the consuming product's contract
+without creating another product instance. Foreign hosts must establish the same conditions before calling exported Bray
+entries.
 
 Incompatible services cause formation or entry admission to fail before accepting new ownership or invoking code that
 requires them. An implementation must not silently select different services to bypass the incompatibility. Ordinary

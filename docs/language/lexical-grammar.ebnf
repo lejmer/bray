@@ -67,7 +67,7 @@ not-line-break =
     ? any Unicode scalar value except U+000A or U+000D ? ;
 
 not-block-comment-delimiter =
-    ? any Unicode scalar value sequence that does not begin a block comment delimiter or end the current block comment ? ;
+    ? any Unicode scalar value sequence that does not begin a block comment delimiter or end the current comment ? ;
 
 keyword =
       "as"

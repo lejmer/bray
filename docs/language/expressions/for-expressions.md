@@ -37,9 +37,9 @@ else
 For expression source resolution follows [Iteration source resolution](iteration-source-resolution.md).
 
 The pattern is checked against the source element type and must be irrefutable for that type.
-Each iteration creates fresh bindings scoped to the for body, which are not visible in the source expression or else body.
-The bindings are destroyed or ended at the end of each iteration according to ownership, borrowing, destruction, and
-finalization rules.
+Each iteration creates fresh bindings scoped to the for body, which are not visible in the source expression or else
+body. The bindings are destroyed or ended at the end of each iteration according to ownership, borrowing, destruction,
+and finalization rules.
 
 For each produced element, the pattern is applied and the body is evaluated once. Reaching the end of the body starts
 the next iteration step.
@@ -64,8 +64,8 @@ result propagation, run-result propagation, or another outer-boundary exit.
 If a for expression has result type `unit`, natural exhaustion without an else body is valid.
 
 If a for expression has a result type other than `unit`, each reachable normal exit must use `break` to supply a value
-that satisfies [value type acceptance](expression-context.md#value-type-acceptance) for that result type. A path that ends
-in a `never` expression supplies no value.
+that satisfies [value type acceptance](expression-context.md#value-type-acceptance) for that result type. A path that
+ends in a `never` expression supplies no value.
 
 An else body is required when the for expression result type is not `unit` and natural exhaustion is reachable.
 

@@ -1,6 +1,7 @@
 # Assignment expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 An **assignment expression** writes a new value into an assignable access path.
 
@@ -12,8 +13,8 @@ items[index] = value;
 
 The left side of an assignment expression must produce an assignable access path.
 
-On every normal completion path, the right side must satisfy [value type acceptance](expression-context.md#value-type-acceptance)
-for the destination type.
+On every normal completion path, the right side must satisfy [value type
+acceptance](expression-context.md#value-type-acceptance) for the destination type.
 
 A right side of type `never` satisfies the destination type because no value reaches the assignment write.
 

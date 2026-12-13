@@ -402,9 +402,10 @@ Clock resolution is explicit target information. Arithmetic detects overflow and
 clock is an I/O effect and can return a typed failure when the selected service cannot provide a valid reading.
 
 Blocking waits require `blocking_execution()`. An async wait can defer that requirement into its future so that
-`start()` selects a blocking lane that meets [lane compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Directly awaiting such a future requires the current lane to permit
-blocking. An async wait implemented through runtime timer integration can instead suspend its current task without
-requiring a blocking lane.
+`start()` selects a blocking lane that meets [lane
+compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Directly awaiting such a future
+requires the current lane to permit blocking. An async wait implemented through runtime timer integration can instead
+suspend its current task without requiring a blocking lane.
 
 ## Entropy and random generation
 
@@ -429,8 +430,9 @@ Files, terminals, processes, clocks, environment state, and entropy are external
 rules. Effect-free contexts cannot access them.
 
 An operation that can block its operating-system thread requires `blocking_execution()`. An async wrapper must suspend
-or arrange work on a blocking lane that meets [lane compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Declaring a function `async` does not make a blocking platform operation
-nonblocking.
+or arrange work on a blocking lane that meets [lane
+compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Declaring a function `async` does
+not make a blocking platform operation nonblocking.
 
 I/O owners and values carry ordinary ownership, borrowing, dependency, affinity, capability, lifecycle, and finalization
 contracts. Passing a resource or dependent buffer across a task, native thread, process, callback, or suspension
@@ -455,9 +457,9 @@ After local cleanup, they consume and report retained incidents and terminate. T
 caller or return an ordinary result after abnormal completion. Expected operational failures still use the declared
 status result. A service that supports cancellation as an ordinary outcome must represent it in its declared protocol.
 
-On ordinary completion, a fixed native entry reports and consumes retained cleanup incidents before returning its declared
-result. A native invocation carries only its explicit protocol outputs. Omitted argument defaults execute in the caller
-and retain their own Bray completion and cleanup behavior.
+On ordinary completion, a fixed native entry reports and consumes retained cleanup incidents before returning its
+declared result. A native invocation carries only its explicit protocol outputs. Omitted argument defaults execute in
+the caller and retain their own Bray completion and cleanup behavior.
 
 ## Target availability
 

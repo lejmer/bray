@@ -119,14 +119,14 @@ pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageI
 #[cfg(test)]
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirPlace, MirStorageId, MirStorageKind, MirUnit};
-    use bray_symbols::{BorrowKind, TypeId};
+    use bray_symbols::{BorrowKind, SemanticValueStore, TypeId};
 
     use super::{PathCleanup, ValueEnd, cleanup_order};
     use crate::body::dataflow::{BodyLocation, solve_forward};
     use crate::body::facts::BodyFacts;
     use crate::body::loans::{LoanAnalysis, Loans};
     use crate::body::paths::MovePathId;
-    use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator, values};
+    use crate::body::test_support::{Body, RETURN, branch, exact_path, goto, initialization_before_terminator, rules};
 
     fn cleanup(unit: &MirUnit, block: MirBlockId, owner: &MirPlace) -> PathCleanup {
         initialization_before_terminator(unit, block, |paths, state| {
@@ -313,18 +313,22 @@ mod tests {
         );
     }
 
-    fn order_before_terminator(unit: &MirUnit, block: MirBlockId, owners: &[&MirPlace]) -> Vec<MirStorageId> {
-        order_with_carriers(unit, block, owners, &|_| true)
+    fn order_before_terminator(
+        body: &(MirUnit, SemanticValueStore),
+        block: MirBlockId,
+        owners: &[&MirPlace],
+    ) -> Vec<MirStorageId> {
+        order_with_carriers(body, block, owners, &|_| true)
     }
 
     fn order_with_carriers(
-        unit: &MirUnit,
+        (unit, values): &(MirUnit, SemanticValueStore),
         block: MirBlockId,
         owners: &[&MirPlace],
         carries_borrows: &dyn Fn(TypeId) -> bool,
     ) -> Vec<MirStorageId> {
         let facts = BodyFacts::new(unit);
-        let loans = Loans::new(unit, &facts, &values(), carries_borrows);
+        let loans = Loans::new(unit, &facts, values, rules(carries_borrows));
         let analysis = LoanAnalysis::new(unit, &facts, &loans);
         let results = solve_forward(unit, &facts, &analysis);
         let owners = owners.iter().map(|owner| owner.storage()).collect::<Vec<_>>();
@@ -363,10 +367,10 @@ mod tests {
 
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         assert_eq!(
-            order_before_terminator(&unit, entry, &[&first, &second]),
+            order_before_terminator(&body, entry, &[&first, &second]),
             [second.storage(), first.storage()]
         );
     }
@@ -414,10 +418,10 @@ mod tests {
 
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         assert_eq!(
-            order_with_carriers(&unit, entry, &[&first, &second], &|ty| ty != count),
+            order_with_carriers(&body, entry, &[&first, &second], &|ty| ty != count),
             [second.storage(), first.storage()]
         );
     }
@@ -438,10 +442,10 @@ mod tests {
         body.store(entry, &second, MirOperand::Copy(parameter));
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         assert_eq!(
-            order_before_terminator(&unit, entry, &[&first, &second]),
+            order_before_terminator(&body, entry, &[&first, &second]),
             [second.storage(), first.storage()]
         );
     }
@@ -470,15 +474,15 @@ mod tests {
         body.store(entry, &holder, MirOperand::Value(through));
         body.end(entry, RETURN);
 
-        let unit = body.finish(entry);
+        let body = body.finish_with_constants(entry);
 
         assert_eq!(
-            order_before_terminator(&unit, entry, &[&holder, &borrowed]),
+            order_before_terminator(&body, entry, &[&holder, &borrowed]),
             [holder.storage(), borrowed.storage()]
         );
 
         assert_eq!(
-            order_before_terminator(&unit, entry, &[&holder, &reference, &borrowed]),
+            order_before_terminator(&body, entry, &[&holder, &reference, &borrowed]),
             [holder.storage(), reference.storage(), borrowed.storage()]
         );
     }

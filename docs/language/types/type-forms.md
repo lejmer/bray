@@ -391,8 +391,8 @@ count = none;
 A value of type `T` can initialize or assign the present state of an expected `T?`.
 
 Assigning `none` changes the nullable storage state to absent. If the access path owns a present value, that value is
-destroyed first. If it holds a borrow, the borrow ends first. The binding, field, parameter, or other declaration remains
-declared. Only its nullable storage state changes.
+destroyed first. If it holds a borrow, the borrow ends first. The binding, field, parameter, or other declaration
+remains declared. Only its nullable storage state changes.
 
 Nullable-to-nullable conversion follows the recursive explicit convertibility rule when the contained source type is
 explicitly convertible to the contained target type.
@@ -685,8 +685,8 @@ The fixed-size array type form is:
 [T; N]
 ```
 
-`T` is the element type, and `N` is the length. The array contains exactly `N` elements of type `T`, with `N` forming part
-of its type identity. The length is a nonnegative compile-time constant expression of type `usize`. When it remains
+`T` is the element type, and `N` is the length. The array contains exactly `N` elements of type `T`, with `N` forming
+part of its type identity. The length is a nonnegative compile-time constant expression of type `usize`. When it remains
 symbolic, the compiler checks nonnegativity for each concrete instantiation before using the array type as a
 materializable type.
 

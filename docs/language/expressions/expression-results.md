@@ -28,9 +28,10 @@ a value to its single-yield region. A `break` supplies a value to its target loo
 callable, not to an intervening expression region.
 
 After contextual typing, contributing value types must be the same type, subject to the nullable result rule below.
-`never` contributes no value and does not choose the result type. Distinct typed numeric values do not acquire a common widened type at a merge. A merge does
-not search for conversions or a common trait type. An expected type can guide literals and constructions under
-[expression context](expression-context.md#value-type-acceptance), but does not convert arbitrary branch values.
+`never` contributes no value and does not choose the result type. Distinct typed numeric values do not acquire a common
+widened type at a merge. A merge does not search for conversions or a common trait type. An expected type can guide
+literals and constructions under [expression context](expression-context.md#value-type-acceptance), but does not convert
+arbitrary branch values.
 
 When the result has an expected nullable type `T?`, each `yield` or `break` value is checked against `T?` by
 [value type acceptance](expression-context.md#value-type-acceptance). A `T` value contributes a present `T?`, and `none`
@@ -65,8 +66,8 @@ The merged state preserves the following information:
   [finalization obligations](../lifecycle/finalization.md) and
   [structured task ownership](../async-and-concurrency/task-handles-and-obligations.md).
 - An operation requires the access and capability authority it needs on every reaching path. A merge does not grant
-  authority missing from one path. [Effects and capabilities](../callables/effects-and-capabilities.md) govern the effects
-  of reachable operations and the contracts of any selected call or retained computation.
+  authority missing from one path. [Effects and capabilities](../callables/effects-and-capabilities.md) govern the
+  effects of reachable operations and the contracts of any selected call or retained computation.
 - Guarantees supported by every reaching alternative with still-valid dependencies remain available under
   [contract reasoning](../contracts-and-trust/contract-reasoning.md#guarantees-at-a-merge). A guarantee that only some
   alternatives support remains available as the

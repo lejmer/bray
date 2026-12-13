@@ -149,10 +149,10 @@ const func byte_address<T>(pos pointer: DataPointer<T>) -> DataPointer<u8>;
 ```
 
 The projection preserves the exact address, provenance and existing dependencies without accessing the reached storage.
-It creates no validity, alignment, initialization, ownership or aliasing conditions and does not extend a storage lifetime.
-It is defined for null and dangling pointer values. Incomplete data pointees are allowed because their layout is not
-inspected. Stored callable values are data and are allowed. Function pointers and conversions between address spaces
-are excluded by the parameter type.
+It creates no validity, alignment, initialization, ownership or aliasing conditions and does not extend a storage
+lifetime. It is defined for null and dangling pointer values. Incomplete data pointees are allowed because their layout
+is not inspected. Stored callable values are data and are allowed. Function pointers and conversions between address
+spaces are excluded by the parameter type.
 
 The projection is observational, pure and total, and requires no trusted capability. Its operand must still be valid
 in the constant or predicate context in which it appears. Contract reasoning preserves the pointer's symbolic identity

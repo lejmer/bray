@@ -58,9 +58,10 @@ A constant declared in a trait body or trait implementation is a constant-valued
 [Traits](../types/traits.md#constant-valued-members-in-traits).
 
 The initializer is checked as a
-[declaration-owned constant definition template](declaration-owned-expressions.md#constant-definition-templates-and-instances).
-It is evaluated in compile-time constant context, with a value fixed for each declaration instance. A constant depending
-on generic parameters is fixed separately for each concrete generic instantiation.
+[declaration-owned constant definition
+template](declaration-owned-expressions.md#constant-definition-templates-and-instances). It is evaluated in compile-time
+constant context, with a value fixed for each declaration instance. A constant depending on generic parameters is fixed
+separately for each concrete generic instantiation.
 
 A closed non-generic constant has one instance with an empty generic substitution. A generic, trait-selected, or
 target-dependent constant is evaluated separately for each exact substitution, selected implementation, and target

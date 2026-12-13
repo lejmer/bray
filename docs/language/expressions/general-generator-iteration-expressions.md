@@ -26,14 +26,14 @@ The iteration body is a block expression in generator-iteration context, which i
 generator region accepts yielded values. The body can yield zero or more values unless that region imposes a stricter
 cardinality rule. Each yielded value is supplied to the nearest enclosing generator region.
 
-A yielded value must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the enclosing generator's
-expected element type when one is known.
+A yielded value must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the enclosing
+generator's expected element type when one is known.
 
 Expected generator element type can guide literal typing, variant shorthand, struct construction shorthand, box
 construction shorthand, conversion checking, and nested expression checking inside yielded expressions.
 
-Nested yield-capable regions capture their own yields. An inner `yield` supplies the inner region, while a `yield` in the
-generator iteration body supplies the nearest enclosing generator region that it targets.
+Nested yield-capable regions capture their own yields. An inner `yield` supplies the inner region, while a `yield` in
+the generator iteration body supplies the nearest enclosing generator region that it targets.
 
 `continue` targets the nearest iteration region. `break` exits that region and must supply `unit`, because general
 generator iteration expressions complete as `unit`. Yielded values go to the enclosing generator region rather than
@@ -58,8 +58,8 @@ value or another surviving storage location.
 
 The selected iteration operations and pattern mode determine ownership, borrowing, mutation authority, and
 initialization of the source, cursor, and bindings. Their cleanup follows destruction and finalization rules. The
-compiler checks their effects, capabilities, and conditions under [iteration source resolution](iteration-source-resolution.md)
-and [pattern operation modes](../patterns/pattern-operation-modes.md).
+compiler checks their effects, capabilities, and conditions under [iteration source
+resolution](iteration-source-resolution.md) and [pattern operation modes](../patterns/pattern-operation-modes.md).
 
 ## Navigation
 

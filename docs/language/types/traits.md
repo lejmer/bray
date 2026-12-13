@@ -1124,7 +1124,8 @@ For binary `+`, the trait application includes the right operand type:
 If the relevant implementation belongs to an implementation overload family, overloadable token resolution uses the same
 implementation overload rules as method calls.
 
-Operand types, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), and the operator trait member name can select an implementation arm.
+Operand types, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), and the operator trait
+member name can select an implementation arm.
 
 Result type, expected type, and type-valued member outputs do not select an operator implementation.
 

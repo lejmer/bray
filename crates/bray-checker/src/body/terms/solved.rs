@@ -136,7 +136,7 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::loans::BodyLoans;
     use crate::body::terms::BodyValueName;
-    use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, branch, exact_path, goto};
+    use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, branch, exact_path, goto, rules};
     use crate::{ExecutionCondition, ExecutionConditionKind};
 
     #[test]
@@ -159,7 +159,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let stored = terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(parameter));
 
@@ -214,7 +214,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let read = terms.operand_at(BodyLocation::Terminator(then), &MirOperand::Copy(local));
 
@@ -265,7 +265,7 @@ mod tests {
             let (unit, constants) = body.finish_with_constants(entry);
 
             let facts = BodyFacts::new(&unit);
-            let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+            let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
             let joined = terms.operand_at(BodyLocation::Terminator(join), &MirOperand::Copy(local.clone()));
 
@@ -305,7 +305,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let at_end =
@@ -352,7 +352,7 @@ mod tests {
             let (unit, constants) = body.finish_with_constants(entry);
 
             let facts = BodyFacts::new(&unit);
-            let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+            let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
             let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
             let at_join =
@@ -398,7 +398,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let at_end = |place| terms.operand_at(BodyLocation::Terminator(entry), &MirOperand::Copy(place));
         let original = at_end(parameter);
@@ -446,7 +446,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| true);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let at_end =
@@ -479,7 +479,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
         let read = MirOperand::Copy(value);
 

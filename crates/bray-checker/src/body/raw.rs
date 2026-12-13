@@ -55,7 +55,7 @@ mod tests {
     use crate::body::facts::BodyFacts;
     use crate::body::loans::BodyLoans;
     use crate::body::terms::BodyTerms;
-    use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, branch, goto};
+    use crate::body::test_support::{Body, NO_CONDITIONS, RETURN, branch, goto, rules};
 
     fn memory(
         body: &mut Body,
@@ -103,7 +103,7 @@ mod tests {
         let (unit, constants) = body.finish_with_constants(entry);
 
         let facts = BodyFacts::new(&unit);
-        let loans = BodyLoans::new(&unit, &facts, &constants, &|_| false);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
         let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
 
         let places = raw_accesses(&unit, &facts, &terms)

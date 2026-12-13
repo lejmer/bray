@@ -1,7 +1,8 @@
 # Async representation and storage
 
 `Future<T>` has protected representation. Source can name its completion type `T`, move the value, and call its
-language-defined methods, but cannot name, inspect, construct, project, lay out, or depend on its concrete representation.
+language-defined methods, but cannot name, inspect, construct, project, lay out, or depend on its concrete
+representation.
 
 An async computation retains the state needed to resume and resolve it, including:
 
@@ -10,8 +11,8 @@ An async computation retains the state needed to resume and resolve it, includin
 - active child computations composed by direct await,
 - cleanup state needed for cancellation, panic, and lifecycle resolution.
 
-The source type `Future<T>` is an owned value with a protected representation. Two async callables with the same declared
-result type can have different representations while both invocation expressions have source type `Future<T>`.
+The source type `Future<T>` is an owned value with a protected representation. Two async callables with the same
+declared result type can have different representations while both invocation expressions have source type `Future<T>`.
 
 Ordinary control-flow merges, parameters, returns, and homogeneous aggregates can contain `Future<T>` values from
 different producers. Supporting computations with different representations can require dynamic storage. Direct await
@@ -48,8 +49,8 @@ incidents. Once the obligation is established, these operations use the secured 
 fails. Ownership transfer preserves this capacity until the obligation is resolved or transferred again.
 
 Capacity is physical backing with the concrete size, alignment and lifetime required for cleanup. It includes bounded
-outgoing errors and callback outcomes, wait links, host-detachment acknowledgements and terminal reporting infrastructure
-where those are required. Scalar bookkeeping credits alone do not establish admission.
+outgoing errors and callback outcomes, wait links, host-detachment acknowledgements and terminal reporting
+infrastructure where those are required. Scalar bookkeeping credits alone do not establish admission.
 
 If the required capacity cannot be secured, the operation fails before establishing the new obligation. Existing owners
 retain their values and cleanup capacity through failure propagation. The same rule applies to partially initialized

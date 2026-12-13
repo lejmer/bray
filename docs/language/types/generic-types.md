@@ -111,7 +111,8 @@ The compiler does not coerce one generic instantiation to another by covariance,
 similarity.
 
 Callable parameter and result types do not use variance to select assignment or overload compatibility. Callable
-assignment instead checks [callable-contract preservation](../callables/callable-types-and-values.md#callable-contract-conversion).
+assignment instead checks [callable-contract
+preservation](../callables/callable-types-and-values.md#callable-contract-conversion).
 
 Borrow lifetimes and dependency contracts can be shortened when the compiler proves the shorter requirement valid.
 This is dependency-contract checking. Compiler-known type forms can also define narrow weakening rules required by

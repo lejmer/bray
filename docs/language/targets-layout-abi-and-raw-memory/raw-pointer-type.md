@@ -14,8 +14,8 @@ ABI, target support and provider-liveness obligations are established. `F` must 
 callable type. `core.memory.function_address<F>` obtains a function entry address from such a callable.
 
 Neither raw type owns storage or a provider, extends a lifetime, grants ordinary borrow protection, or establishes
-validity, alignment, initialization, aliasing, provenance or access authority. Either can contain a native null, dangling,
-sentinel or otherwise unusable address. A null check alone establishes no memory or callable authority.
+validity, alignment, initialization, aliasing, provenance or access authority. Either can contain a native null,
+dangling, sentinel or otherwise unusable address. A null check alone establishes no memory or callable authority.
 
 Raw pointers have no ordinary dereference, indexing, field-access or arithmetic syntax. They do not implicitly convert
 to integers or between data and function addresses. Use compiler-known memory operations or wrappers with the same

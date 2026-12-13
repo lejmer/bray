@@ -18,7 +18,8 @@ declarations preserve ordinary source visibility.
 - [Compiler-known trait implementations](compiler-known-and-standard-library/compiler-known-trait-implementations.md)
 - [Standard-library declarations](compiler-known-and-standard-library/standard-library-declarations.md)
 - [Standard-library recognition](compiler-known-and-standard-library/standard-library-recognition.md)
-- [Recognized standard-library operations](compiler-known-and-standard-library/recognized-standard-library-operations.md)
+- [Recognized standard-library
+  operations](compiler-known-and-standard-library/recognized-standard-library-operations.md)
 - [Availability summary](compiler-known-and-standard-library/availability-summary.md)
 - [Conformance catalog](compiler-known-and-standard-library/conformance-catalog.md)
 - [Summary](compiler-known-and-standard-library/summary.md)

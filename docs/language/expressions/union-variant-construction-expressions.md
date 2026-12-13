@@ -1,6 +1,7 @@
 # Union variant construction expressions
 
-Syntax follows the [expression roots and precedence structure grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
+Syntax follows the [expression roots and precedence structure
+grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
 A **union variant construction expression** creates a fully initialized value of a union type with one active variant.
 
