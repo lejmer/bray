@@ -18,6 +18,7 @@ pub(super) fn commit_fragment(
 
     renumber(&mut fragment.constraints, remap)?;
     renumber(&mut fragment.callable_contracts, remap)?;
+    renumber(&mut fragment.call_facts, remap)?;
     renumber(&mut fragment.callable_signatures, remap)?;
     renumber(&mut fragment.declared_types, remap)?;
     renumber(&mut fragment.predicate_definitions, remap)?;

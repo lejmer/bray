@@ -10,6 +10,7 @@ pub(super) struct ContractRecordTables<'bytes> {
     pub(super) dependencies: RecordTable<'bytes>,
     pub(super) constraints: RecordTable<'bytes>,
     pub(super) callables: RecordTable<'bytes>,
+    pub(super) call_facts: RecordTable<'bytes>,
 }
 
 pub(super) fn decode_contract_tables<'bytes>(
@@ -21,12 +22,21 @@ pub(super) fn decode_contract_tables<'bytes>(
     let dependencies = RecordTable::read_from(&mut reader, context, section.tag())?;
     let constraints = RecordTable::read_from(&mut reader, context, section.tag())?;
     let callables = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let call_facts = RecordTable::read_from(&mut reader, context, section.tag())?;
 
-    validate_record_count(section, [dependencies.len(), constraints.len(), callables.len()])?;
+    validate_record_count(
+        section,
+        [
+            dependencies.len(),
+            constraints.len(),
+            callables.len(),
+            call_facts.len(),
+        ],
+    )?;
 
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(ContractRecordTables { dependencies, constraints, callables })
+    Ok(ContractRecordTables { dependencies, constraints, callables, call_facts })
 }
 
 pub(super) fn decode_contracts(
@@ -42,9 +52,12 @@ pub(super) fn decode_contracts(
 
     let callables = tables.callables.decode_all(context, decode_value)?;
 
+    let call_facts = tables.call_facts.decode_all(context, decode_value)?;
+
     semantics.dependency_contracts = dependencies.into();
     semantics.constraints = constraints.into();
     semantics.callable_contracts = callables.into();
+    semantics.call_facts = call_facts.into();
 
     Ok(())
 }

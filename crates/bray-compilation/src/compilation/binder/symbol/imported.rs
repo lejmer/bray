@@ -3,7 +3,7 @@ use bray_binder::BindingQueryError;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_symbols::{
-    AnySymbolId, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
+    AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
     TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
@@ -191,6 +191,34 @@ pub(super) fn imported_callable_contracts(
         contracts.contract().clone(),
         result.diagnostics().clone(),
     ))
+}
+
+/// Returns what callers know about an imported body, or `None` when it isn't visible to them. What a body does on
+/// another target says nothing here.
+pub(in crate::compilation) fn imported_call_facts(
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<Option<CallFacts>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::CallFacts)?;
+
+    match result.value().as_ref() {
+        [] => Ok(None),
+        [ImportedSemanticRecord::CallFacts(record)] => {
+            let targets = imported_target_dependencies(context, address)?;
+
+            let mismatch = context
+                .compilation
+                .target_dependency_mismatch(&targets)
+                .map_err(super::binding::binder_error)?;
+
+            Ok(mismatch.is_none().then(|| record.facts().clone()))
+        }
+        records => Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::CallFacts,
+            records,
+        )),
+    }
 }
 
 pub(in crate::compilation) fn imported_declaration_template(

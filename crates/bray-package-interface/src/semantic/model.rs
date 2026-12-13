@@ -17,12 +17,13 @@ pub use constant::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstantValueKind,
 };
 pub use declaration::{
-    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault, ImportedCallableSignature,
-    ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType, ImportedPredicateDefinition,
-    ImportedTargetProperty, InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceImplementationRecord, InterfacePredicateDefinition,
-    InterfaceTargetPropertyDependency, InterfaceTypeRepresentation,
+    ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
+    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
+    ImportedPredicateDefinition, ImportedTargetProperty, InterfaceAbiDependency, InterfaceCallFacts,
+    InterfaceCallableContract, InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceTargetPropertyDependency,
+    InterfaceTypeRepresentation,
 };
 pub use dependency::{
     InterfaceDependencyContract, InterfaceFailureOutcome, InterfaceNormalOutcome, InterfaceStorageEffect,

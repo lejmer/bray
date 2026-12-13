@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, TypeId};
 
-use super::callees::{KnownCallees, conditions_read};
+use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
 use super::parts::{component, pattern_component};
 use super::terms::PredicateCondition;
@@ -69,7 +69,7 @@ impl BodyTypes {
                 .collect_types(&mut parts, &mut types);
         }
 
-        for condition in callees.all_facts().flat_map(|facts| facts.over_inputs(values)) {
+        for condition in callees.all_facts().flat_map(|facts| over_inputs(facts, values)) {
             condition
                 .expect("checked conditions belong to this semantic store")
                 .collect_types(&mut parts, &mut types);
@@ -100,5 +100,10 @@ impl BodyTypes {
         }
 
         Ok(Self { values: result, length })
+    }
+
+    /// Whether the types say something that depends on the width of a pointer.
+    pub const fn reads_pointer_width(&self) -> bool {
+        self.values.sizes.is_some()
     }
 }

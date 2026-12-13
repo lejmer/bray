@@ -1,24 +1,28 @@
 //! What the body check knows about the bodies of `const` functions and about default values.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::ConstantCallTarget;
 use bray_checker::body::{
-    BodyClauses, BodyTypes, CallFacts, CalledBody, ConstantCallee, KnownCallees, Obligations, called_constants,
+    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, called_constants, declared_facts,
 };
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseKind, CallableDefinitionId, CallableSymbolId, ConstantTermId, SymbolKind,
-    TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableContractClauseKind, CallableDefinitionId, CallableSymbolId, ConstantTermId,
+    SymbolKind, TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
 };
+use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
-use super::borrows::TypeContents;
+use super::borrows::{TypeContents, declared_callee};
 use super::clauses::{observed_condition, predicates};
 use super::elaboration::BodyAnalysis;
+use crate::compilation::binder::{
+    binding_query_error, contract_target_inputs, imported_call_facts, imported_target_dependencies,
+};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
 /// The lowered body of a `const` function or of a default value, with what its callers know about it.
@@ -27,6 +31,20 @@ pub(in crate::compilation) struct VisibleBody {
     /// The body before the body check.
     pub(super) mir: MirUnit,
     facts: CallFacts,
+    /// What the facts assume about the target.
+    targets: TargetInputs,
+}
+
+impl VisibleBody {
+    /// Returns what holds after a call.
+    pub(in crate::compilation) const fn facts(&self) -> &CallFacts {
+        &self.facts
+    }
+
+    /// Returns the properties of the target that the facts depend on.
+    pub(in crate::compilation) const fn targets(&self) -> &TargetInputs {
+        &self.targets
+    }
 }
 
 impl Compilation {
@@ -66,6 +84,42 @@ impl Compilation {
         }
     }
 
+    /// Returns the body of a declaration in this package that its callers know, or `None` when they don't know one.
+    pub(in crate::compilation) fn declared_visible_body(
+        &self,
+        symbol: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Arc<PublishedUnitResult<Option<VisibleBody>>>>, FactQueryError> {
+        let key = match CallableDefinitionId::try_new(symbol) {
+            Some(callable) => self.callable_body_key(callable)?,
+            None => self.declared_unit_key(symbol, BoundUnitKind::RuntimeDefault)?,
+        };
+
+        match key {
+            Some(key) if self.is_visible_body(&key, cancellation)? => {
+                self.visible_body_with_cancellation(&key, cancellation).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Returns what callers know about the body of a declaration in this package or in another one.
+    fn known_call_facts(
+        &self,
+        symbol: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<CallFacts>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        if let Some(address) = context.imported_semantic_address(symbol).map_err(binding_query_error)? {
+            return imported_call_facts(&context, address).map_err(binding_query_error);
+        }
+
+        let body = self.declared_visible_body(symbol, cancellation)?;
+
+        Ok(body.and_then(|body| body.result().value().as_ref().map(|body| body.facts.clone())))
+    }
+
     /// Finds what callers know about a body. What it says about the `const` functions that it calls only names them, so
     /// recursive functions don't wait for each other.
     fn visible_body(
@@ -76,7 +130,7 @@ impl Compilation {
     ) -> Result<VisibleBody, FactQueryError> {
         let constants = self.semantic_value_store()?;
         let constraints = self.constraint_conditions(key, cancellation)?;
-        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self.target_property_type(TargetPropertyKind::ScalarBool)?;
 
         let (contract, inputs) = match self.body_callable(key)? {
             Some(callable) => (
@@ -102,6 +156,8 @@ impl Compilation {
             compile_time: false,
         };
 
+        let mut targets = self.assumed_targets(&mir, key, cancellation)?;
+
         let (mir, facts) = self.analyze_body(mir, key, cancellation, |analysis| {
             let BodyAnalysis { mir, facts, terms, predicates, .. } = *analysis;
 
@@ -109,12 +165,79 @@ impl Compilation {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
             })?;
 
+            if types.reads_pointer_width() {
+                let width = self
+                    .available_compiler_known_symbols()
+                    .provider()
+                    .target_property_symbol(TargetPropertyKind::PointerBits);
+
+                targets = targets.union(&TargetInputs::new(width.map(TargetInput::Property)));
+            }
+
             Obligations::new(mir, facts, terms, constants, clauses, types, &callees)
                 .call_facts(boolean)
                 .map_err(FactQueryError::SemanticValueStore)
         })?;
 
-        Ok(VisibleBody { mir, facts })
+        Ok(VisibleBody { mir, facts, targets })
+    }
+
+    /// Returns the properties of the target that what is known inside a body can depend on: those that its own constants
+    /// read, and those behind the contracts and the default values of its calls.
+    fn assumed_targets(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetInputs, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+        let mut targets =
+            self.constant_target_inputs(bound.result().value(), semantics.result().value(), cancellation)?;
+
+        let called = mir.operations().iter().filter_map(|operation| match operation.kind() {
+            MirOperationKind::Call(call) => match call.target() {
+                MirCallTarget::DefaultValue { provider, .. } if key.kind() != BoundUnitKind::RuntimeDefault => {
+                    Some(provider.symbol())
+                }
+                _ => declared_callee(call).map(CallableSymbolId::into_any),
+            },
+            _ => None,
+        });
+
+        let own = self.body_callable(key)?.map(CallableSymbolId::into_any);
+
+        for declaration in own.into_iter().chain(called).collect::<BTreeSet<_>>() {
+            targets = targets.union(&self.declared_targets(declaration, cancellation)?);
+        }
+
+        Ok(targets)
+    }
+
+    /// Returns the properties of the target that the contract of a callable or a default value depends on.
+    fn declared_targets(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetInputs, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
+            let recorded = imported_target_dependencies(&context, address).map_err(binding_query_error)?;
+
+            return Ok(TargetInputs::new(recorded.iter().map(TargetDependency::input)));
+        }
+
+        if let Some(callable) = CallableSymbolId::try_from_any(declaration) {
+            return contract_target_inputs(&context, callable).map_err(binding_query_error);
+        }
+
+        let body = self.declared_visible_body(declaration, cancellation)?;
+
+        Ok(body
+            .and_then(|body| body.result().value().as_ref().map(|body| body.targets.clone()))
+            .unwrap_or_default())
     }
 
     /// Returns the types of what a default value can read: the receiver and the parameters before its own.
@@ -168,13 +291,7 @@ impl Compilation {
                 continue;
             };
 
-            let Some(key) = self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)? else {
-                continue;
-            };
-
-            let body = self.visible_body_with_cancellation(&key, cancellation)?;
-
-            let Some(body) = body.result().value() else {
+            let Some(facts) = self.known_call_facts(provider.symbol(), cancellation)? else {
                 continue;
             };
 
@@ -186,9 +303,7 @@ impl Compilation {
                 },
             };
 
-            let facts = body
-                .facts
-                .clone()
+            let facts = facts
                 .map_conditions(|condition| constants.substitute_constant_term(condition, substitution))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
@@ -232,19 +347,14 @@ impl Compilation {
         // An implementation can replace the default body of a trait member, so only the declaration is known without one.
         let is_known = implementation.is_some() || body.symbol().kind() != SymbolKind::TraitCallableMember;
 
-        let key = if is_known {
-            self.callable_body_key(body)?
+        let facts = if is_known {
+            self.known_call_facts(body.symbol(), cancellation)?
         } else {
             None
         };
 
-        let facts = match key {
-            Some(key) => self
-                .visible_body_with_cancellation(&key, cancellation)?
-                .result()
-                .value()
-                .as_ref()
-                .map(|body| body.facts.clone()),
+        let facts = match facts {
+            Some(facts) => Some(facts),
             None => self.declared_call_facts(body.callable_symbol(), cancellation)?,
         };
 
@@ -306,9 +416,9 @@ impl Compilation {
             compile_time: false,
         };
 
-        CallFacts::declared(
+        declared_facts(
             self.semantic_value_store()?,
-            self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?,
+            self.target_property_type(TargetPropertyKind::ScalarBool)?,
             &clauses,
             changes_inputs,
         )

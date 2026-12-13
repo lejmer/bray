@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use bray_ir::{MirOperationId, MirUnit};
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
+    CallFacts, CallableDefinitionId, CallableInstanceData, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
     ConstantUnaryOperation, ImplementationInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
     TypeId,
 };
@@ -50,124 +49,101 @@ struct Chain {
     from: Option<Rc<Chain>>,
 }
 
-/// What holds after every call to a `const` function, because its body or its declaration says so. A default value is a
-/// call whose inputs are the arguments before it.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct CallFacts {
-    /// Conditions over the inputs, from a receiver on, and the result, which comes last.
-    pub conditions: Arc<[ConstantTermId]>,
-    pub inputs: usize,
-    /// Whether a call can change what its arguments lead to, so the conditions also speak of the inputs after it.
-    pub changes_inputs: bool,
+/// Returns what a declaration without a visible body says: where its `requires` hold, its `ensures` do.
+pub fn declared_facts(
+    values: &SemanticValueStore,
+    boolean_type: TypeId,
+    clauses: &BodyClauses<'_>,
+    changes_inputs: bool,
+) -> Result<CallFacts, SemanticValueStoreError> {
+    let mut encoder = ConditionEncoder::for_body(values, boolean_type, []);
+
+    promised_facts(
+        values,
+        &mut encoder,
+        clauses,
+        Established { conditions: Vec::new(), changes_inputs },
+    )
 }
 
-impl CallFacts {
-    /// Returns what a declaration without a visible body says: where its `requires` hold, its `ensures` do.
-    pub fn declared(
-        values: &SemanticValueStore,
-        boolean_type: TypeId,
-        clauses: &BodyClauses<'_>,
-        changes_inputs: bool,
-    ) -> Result<Self, SemanticValueStoreError> {
-        let mut encoder = ConditionEncoder::for_body(values, boolean_type, []);
-
-        Self::promised(
-            values,
-            &mut encoder,
-            clauses,
-            Established { conditions: Vec::new(), changes_inputs },
-        )
-    }
-
-    /// Returns what the body and the declaration of a function say where its `requires` hold. A condition can name a call
-    /// that never runs, so it doesn't show that they do.
-    pub(super) fn promised(
-        values: &SemanticValueStore,
-        encoder: &mut ConditionEncoder<'_>,
-        clauses: &BodyClauses<'_>,
-        established: Established,
-    ) -> Result<Self, SemanticValueStoreError> {
-        let either = |left, right| {
-            values.intern_constant_term(ConstantTermData::Binary {
-                operation: ConstantBinaryOperation::LogicalOr,
-                left,
-                right,
-            })
-        };
-
-        let not = |operand| {
-            values.intern_constant_term(ConstantTermData::Unary {
-                operation: ConstantUnaryOperation::LogicalNot,
-                operand,
-            })
-        };
-
-        let mut conditions = established.conditions;
-
-        conditions.extend(clauses.ensures.iter().flatten());
-
-        if !clauses.requires.is_empty() && !conditions.is_empty() {
-            // One name for all requirements keeps the conditions small.
-            let valid = encoder.unnamed(encoder.boolean_type())?;
-            let invalid = not(valid)?;
-
-            for condition in &mut conditions {
-                *condition = either(invalid, *condition)?;
-            }
-
-            let mut enters = valid;
-
-            for required in clauses.requires {
-                enters = either(not(before_call(values, *required)?)?, enters)?;
-            }
-
-            conditions.push(enters);
-        }
-
-        Ok(Self {
-            conditions: conditions.into(),
-            inputs: clauses.inputs.len(),
-            changes_inputs: established.changes_inputs,
+/// Returns what the body and the declaration of a function say where its `requires` hold. A condition can name a call
+/// that never runs, so it doesn't show that they do.
+pub(super) fn promised_facts(
+    values: &SemanticValueStore,
+    encoder: &mut ConditionEncoder<'_>,
+    clauses: &BodyClauses<'_>,
+    established: Established,
+) -> Result<CallFacts, SemanticValueStoreError> {
+    let either = |left, right| {
+        values.intern_constant_term(ConstantTermData::Binary {
+            operation: ConstantBinaryOperation::LogicalOr,
+            left,
+            right,
         })
-    }
+    };
 
-    /// Returns the facts with other conditions, such as those for the arguments of generic parameters.
-    pub fn map_conditions<E>(self, map: impl FnMut(ConstantTermId) -> Result<ConstantTermId, E>) -> Result<Self, E> {
-        let conditions = self.conditions.iter().copied().map(map).collect::<Result<_, _>>()?;
+    let not = |operand| {
+        values.intern_constant_term(ConstantTermData::Unary {
+            operation: ConstantUnaryOperation::LogicalNot,
+            operand,
+        })
+    };
 
-        Ok(Self { conditions, ..self })
-    }
+    let mut conditions = established.conditions;
 
-    /// Returns the `const` functions that the conditions call.
-    fn callees(&self, values: &SemanticValueStore) -> Result<BTreeSet<ConstantCallee>, SemanticValueStoreError> {
-        let mut callees = BTreeSet::new();
+    conditions.extend(clauses.ensures.iter().flatten());
 
-        for condition in self.over_inputs(values) {
-            visit_calls(&condition?, &mut |_, callee| {
-                callees.insert(callee);
-            });
+    if !clauses.requires.is_empty() && !conditions.is_empty() {
+        // One name for all requirements keeps the conditions small.
+        let valid = encoder.unnamed(encoder.boolean_type())?;
+        let invalid = not(valid)?;
+
+        for condition in &mut conditions {
+            *condition = either(invalid, *condition)?;
         }
 
-        Ok(callees)
+        let mut enters = valid;
+
+        for required in clauses.requires {
+            enters = either(not(before_call(values, *required)?)?, enters)?;
+        }
+
+        conditions.push(enters);
     }
 
-    /// Returns the conditions with a name for each input.
-    pub(super) fn over_inputs<'a>(
-        &'a self,
-        values: &'a SemanticValueStore,
-    ) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
-        let inputs = (0..=self.inputs)
-            .map(|input| {
-                let input = SymbolOrdinal::new(u32::try_from(input).expect("the inputs of a callable fit in u32"));
+    Ok(CallFacts::new(conditions, clauses.inputs.len(), established.changes_inputs))
+}
 
-                ExecutionCondition::new(ExecutionConditionKind::Input(ValueName::argument(input)))
-            })
-            .collect::<Vec<_>>();
+/// Returns the `const` functions that the conditions call.
+fn called_by(
+    facts: &CallFacts,
+    values: &SemanticValueStore,
+) -> Result<BTreeSet<ConstantCallee>, SemanticValueStoreError> {
+    let mut callees = BTreeSet::new();
 
-        decode_body_facts(values, &self.conditions, &inputs, &inputs, 0)
-            .collect::<Vec<_>>()
-            .into_iter()
+    for condition in over_inputs(facts, values) {
+        visit_calls(&condition?, &mut |_, callee| {
+            callees.insert(callee);
+        });
     }
+
+    Ok(callees)
+}
+
+/// Returns the conditions with a name for each input.
+pub(super) fn over_inputs<'a>(
+    facts: &'a CallFacts,
+    values: &'a SemanticValueStore,
+) -> impl Iterator<Item = Result<ExecutionCondition, SemanticValueStoreError>> {
+    let inputs = (0..=facts.inputs())
+        .map(|input| {
+            ExecutionCondition::new(ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(input))))
+        })
+        .collect::<Vec<_>>();
+
+    decode_body_facts(values, facts.conditions(), &inputs, &inputs, 0)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 impl KnownCallees {
@@ -186,7 +162,7 @@ impl KnownCallees {
         mut find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
     ) -> Result<Self, E> {
         for facts in defaults.values() {
-            called.extend(facts.callees(values)?);
+            called.extend(called_by(facts, values)?);
         }
 
         let start = own.map(|body| Rc::new(Chain { body, from: None }));
@@ -204,7 +180,7 @@ impl KnownCallees {
             } else if let Some(CalledBody { body, facts }) = find(&callee)? {
                 // Types can grow with each call back, so a body that is being read isn't read for other types.
                 if !chain.as_deref().is_some_and(|chain| chain.contains(body)) {
-                    let callees = facts.callees(values)?;
+                    let callees = called_by(&facts, values)?;
                     let chain = Rc::new(Chain { body, from: chain.clone() });
 
                     pending.extend(callees.iter().map(|callee| (*callee, Some(Rc::clone(&chain)))));

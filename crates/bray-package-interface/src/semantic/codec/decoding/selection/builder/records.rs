@@ -6,9 +6,9 @@ use bray_symbols::InterfaceSymbolId;
 use crate::semantic::codec::decoding::surface;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceSemanticRecordKind,
-    InterfaceTargetPropertyDependency,
+    InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency,
 };
 use crate::{InterfaceSymbolReference, InterfaceValidationError};
 
@@ -50,6 +50,23 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         }
 
         self.records.callable_contracts.insert(index, contract);
+
+        Ok(())
+    }
+
+    pub(super) fn include_call_facts(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let record: InterfaceCallFacts =
+            self.tables
+                .contracts
+                .call_facts
+                .decode(index, &mut self.context, decode_value)?;
+
+        if record.owner != self.owner {
+            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        }
+
+        self.include_value(&record);
+        self.records.call_facts.insert(index, record);
 
         Ok(())
     }

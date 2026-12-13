@@ -391,6 +391,7 @@ impl InterfaceSemantics {
                 | InterfaceConstantTerm::Unary { .. }
                 | InterfaceConstantTerm::Binary { .. }
                 | InterfaceConstantTerm::Value(_)
+                | InterfaceConstantTerm::Unnamed { .. }
                 | InterfaceConstantTerm::DefinitionApplication { .. }
                 | InterfaceConstantTerm::TraitConstant { .. } => {}
                 InterfaceConstantTerm::Parameter(parameter) => {

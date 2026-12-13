@@ -5,8 +5,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTypeRepresentation,
+    ImportedCallFacts, InterfaceCallFacts, InterfaceCallableParameterDefault, InterfaceCallableSignature,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfacePredicateDefinition, InterfaceTypeRepresentation,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
@@ -33,6 +34,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) generic_declarations: Vec<InterfaceGenericDeclaration>,
     pub(super) parameter_defaults: Vec<InterfaceCallableParameterDefault>,
     pub(super) constraints: Vec<InterfaceConstraint>,
+    pub(super) call_facts: Vec<InterfaceCallFacts>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -320,6 +322,32 @@ pub(super) fn export_default_semantics(
         }
         _ => {}
     }
+
+    Ok(())
+}
+
+/// Exports what callers know about the body of a `const` function or a default value.
+pub(super) fn export_call_facts(
+    compilation: &Compilation,
+    symbol: AnySymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    let Some(body) = compilation
+        .declared_visible_body(symbol, &compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?
+    else {
+        return Ok(());
+    };
+
+    let Some(body) = body.result().value() else {
+        return Err(super::super::error::source_diagnostic_export_error(body.result().diagnostics())
+            .expect("a body that can't be lowered has an error"));
+    };
+
+    let record = ImportedCallFacts::new(symbol, body.facts().clone());
+
+    semantics.call_facts.push(export.value(&record)?);
 
     Ok(())
 }

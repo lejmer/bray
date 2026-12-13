@@ -53,6 +53,7 @@ pub(super) const fn format_english_semantic_record_kind(
         Kind::TypeRepresentation => "type representation",
         Kind::GenericConstraint => "generic constraint",
         Kind::CallableContracts => "callable contracts",
+        Kind::CallFacts => "call facts",
         Kind::DeclarationTemplate => "declaration template",
         Kind::Implementation => "implementation",
         Kind::TargetProperty => "target property",

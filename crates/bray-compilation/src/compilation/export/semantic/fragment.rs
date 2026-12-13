@@ -16,8 +16,8 @@ use bray_symbols::{
 use super::super::PackageInterfaceExportError;
 use super::context::SemanticExporter;
 use super::declarations::{
-    ExportedDeclarations, export_callable_semantics, export_default_semantics, export_generic_semantics,
-    export_type_semantics,
+    ExportedDeclarations, export_call_facts, export_callable_semantics, export_default_semantics,
+    export_generic_semantics, export_type_semantics,
 };
 use super::implementation::export_constant_semantics;
 use super::predicate::export_predicate_semantics;
@@ -64,6 +64,8 @@ impl SemanticFragment {
         export_default_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
 
         export_type_semantics(compilation, symbol, &mut export, &mut declarations)?;
+
+        export_call_facts(compilation, symbol, &mut export, &mut declarations)?;
 
         let callable_contract = declarations.callable_contract.take();
 
@@ -146,6 +148,7 @@ impl SemanticValueOrigins {
                 export.constant_terms,
             )
             .with_contracts(declarations.constraints, [])
+            .with_call_facts(declarations.call_facts)
             .with_declarations(
                 declarations.signatures,
                 declarations.generic_declarations,

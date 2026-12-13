@@ -3,10 +3,10 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use bray_ir::MirOperationId;
-use bray_symbols::{SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
-use crate::body::callees::{CallFacts, ConstantCallee, KnownCallees, visit_calls};
+use crate::body::callees::{ConstantCallee, KnownCallees, visit_calls};
 use crate::execution_guarantees::decode_body_facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -99,7 +99,7 @@ impl<'body> CalleeBodies<'body> {
         };
 
         // A condition can't name what the arguments lead to after a call that changes it.
-        let mut after = if facts.changes_inputs {
+        let mut after = if facts.changes_inputs() {
             vec![ExecutionCondition::unknown(); arguments.len()]
         } else {
             arguments.to_vec()
@@ -128,7 +128,7 @@ impl<'body> CalleeBodies<'body> {
         before: &[ExecutionCondition],
         after: &[ExecutionCondition],
     ) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        let facts = self.callees.facts(callee).filter(|facts| !named || facts.changes_inputs);
+        let facts = self.callees.facts(callee).filter(|facts| !named || facts.changes_inputs());
 
         facts.map_or(Ok(Vec::new()), |facts| self.of_evaluation(operation, facts, before, after))
     }
@@ -171,7 +171,7 @@ impl<'body> CalleeBodies<'body> {
         after: &[ExecutionCondition],
         call: u32,
     ) -> Result<Vec<Fact>, SemanticValueStoreError> {
-        decode_body_facts(self.constants, &facts.conditions, after, before, call)
+        decode_body_facts(self.constants, facts.conditions(), after, before, call)
             .map(|condition| Ok((condition?.ordinary_part(true), true)))
             .filter(|fact| {
                 fact.as_ref().map_or(true, |(condition, _)| {

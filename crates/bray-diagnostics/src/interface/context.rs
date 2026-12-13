@@ -91,6 +91,8 @@ pub enum DiagnosticInterfaceSemanticRecordKind {
     GenericConstraint,
     /// Complete callable contract set.
     CallableContracts,
+    /// What callers know about a visible body.
+    CallFacts,
     /// Declaration-owned checked template.
     DeclarationTemplate,
     /// Public implementation subject and applied trait.
@@ -115,6 +117,7 @@ impl DiagnosticInterfaceSemanticRecordKind {
             Self::TypeRepresentation => "type_representation",
             Self::GenericConstraint => "generic_constraint",
             Self::CallableContracts => "callable_contracts",
+            Self::CallFacts => "call_facts",
             Self::DeclarationTemplate => "declaration_template",
             Self::Implementation => "implementation",
             Self::TargetProperty => "target_property",

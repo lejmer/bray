@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use super::{
-    InterfaceAbiDependency, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
-    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
-    InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
-    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
+    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
+    InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceDependencyContract, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
+    InterfaceImplementationInstance, InterfaceImplementationRecord, InterfacePredicateDefinition,
+    InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
+    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -23,6 +23,7 @@ pub struct InterfaceSemantics {
     pub(crate) constant_terms: Arc<[InterfaceConstantTerm]>,
     pub(crate) constraints: Arc<[InterfaceConstraint]>,
     pub(crate) callable_contracts: Arc<[InterfaceCallableContract]>,
+    pub(crate) call_facts: Arc<[InterfaceCallFacts]>,
     pub(crate) callable_signatures: Arc<[InterfaceCallableSignature]>,
     pub(crate) generic_declarations: Arc<[InterfaceGenericDeclaration]>,
     pub(crate) callable_parameter_defaults: Arc<[InterfaceCallableParameterDefault]>,
@@ -84,6 +85,13 @@ impl InterfaceSemantics {
     ) -> Self {
         self.constraints = constraints.into_iter().collect();
         self.callable_contracts = callable_contracts.into_iter().collect();
+
+        self
+    }
+
+    /// Replaces what callers know about visible bodies, in canonical owner order.
+    pub fn with_call_facts(mut self, call_facts: impl IntoIterator<Item = InterfaceCallFacts>) -> Self {
+        self.call_facts = call_facts.into_iter().collect();
 
         self
     }
@@ -197,6 +205,11 @@ impl InterfaceSemantics {
         &self.callable_contracts
     }
 
+    /// Returns what callers know about visible bodies, in canonical owner order.
+    pub fn call_facts(&self) -> &[InterfaceCallFacts] {
+        &self.call_facts
+    }
+
     /// Returns callable signatures in canonical owner order.
     pub fn callable_signatures(&self) -> &[InterfaceCallableSignature] {
         &self.callable_signatures
@@ -286,6 +299,17 @@ impl InterfaceSemantics {
                     section: crate::InterfaceSectionTag::Contracts,
                     record: checked_record(index),
                 });
+
+        let call_facts = self
+            .call_facts
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::CallFacts,
+                section: crate::InterfaceSectionTag::Contracts,
+                record: checked_record(index),
+            });
 
         let callable_signatures =
             self.callable_signatures
@@ -410,6 +434,7 @@ impl InterfaceSemantics {
 
         let mut entries: Vec<_> = constraints
             .chain(callable_contracts)
+            .chain(call_facts)
             .chain(callable_signatures)
             .chain(generic_declarations)
             .chain(callable_parameter_defaults)
