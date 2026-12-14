@@ -22,6 +22,7 @@ internal callable Query =
 // Intersect the child's requirements with those retained by its suspended parent.
 // Incompatible origin threads reject admission before any ownership transition.
 internal func combine(pos own: State, pos origin: u64, pos retained: State, pos retained_origin: u64) -> State?
+    executes(pure, total)
 {
     if !valid(own) || !valid(retained)
     {
@@ -69,6 +70,7 @@ internal func combine(pos own: State, pos origin: u64, pos retained: State, pos 
 }
 
 internal func valid(pos requirements: State) -> bool
+    executes(pure, total)
 {
     let known_lanes: u32 = 7;
 

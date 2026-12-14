@@ -50,6 +50,7 @@ trusted internal func take_task_view(
 ) -> &bray.runtime.bootstrap.task.Reference
     requires(owner matches ?_, trusted current_task_view(owner = &owner))
     ensures(trusted bray.runtime.bootstrap.task.retained(owner = result))
+    borrows()
     executes(pure, total)
     uses(intrinsic)
 {

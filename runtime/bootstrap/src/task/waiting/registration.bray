@@ -111,6 +111,7 @@ internal const func callback_wait_target(pos owner: &WaitTarget) -> &bray.runtim
 trusted internal func registration_target(pos owner: &WaitRegistration) -> &Reference
     requires(trusted registration_owned(owner = &owner.resources))
     ensures(trusted retained(owner = result))
+    writes()
     uses(intrinsic)
 {
     return match owner.resources.target
@@ -195,6 +196,7 @@ trusted internal func publish_wait(
         trusted optional_registration(owner = &result.1),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
+    borrows()
     uses(intrinsic)
 {
     let waiter = trusted registration_waiter(&registration);
@@ -294,6 +296,7 @@ trusted internal func event_reference(pos owner: &WaitRegistration) -> &bray.run
         trusted bray.runtime.bootstrap.event.retained(owner = result),
         trusted registration_owned(owner = &owner.resources)
     )
+    writes()
     uses(intrinsic)
 {
     return match owner.resources.target

@@ -2,7 +2,7 @@ use bray_bound_tree::BoundOperator;
 use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
 use super::flow::EvidenceFlow;
-use super::model::{Assumptions, FoundEvidence, Standing, TrustedConditions, TrustedFact};
+use super::model::{Assumptions, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use crate::body::dataflow::BodyLocation;
 use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -14,37 +14,53 @@ impl TrustedConditions<'_, '_> {
     /// Finds the evidence of the body, with what its merges have to keep for the goals, and the goals that it doesn't
     /// establish.
     pub(super) fn prove_goals(&mut self) -> (FoundEvidence, Assumptions, Vec<usize>) {
-        let assumptions = Assumptions::default();
-        let found = self.find_evidence(&assumptions);
-        let unproven = self.unproven(&found, &assumptions, 0..self.goals.len());
+        let goals = (0..self.goals.len()).collect::<Vec<_>>();
 
-        if unproven.is_empty() {
-            return (found, assumptions, unproven);
+        loop {
+            let assumptions = Assumptions::default();
+            let found = self.find_evidence(&assumptions);
+
+            // A promise can be what the guard of another one needs.
+            if self.grant_promises(&found, &assumptions) {
+                continue;
+            }
+
+            let unproven = self.unproven(&found, &assumptions, self.numbered(&goals));
+
+            if unproven.is_empty() {
+                return (found, assumptions, unproven);
+            }
+
+            let (found, assumptions) = self.find_with_merges(found, &unproven);
+
+            if !self.grant_promises(&found, &assumptions) {
+                let unproven = self.unproven(&found, &assumptions, self.numbered(&unproven));
+
+                return (found, assumptions, unproven);
+            }
         }
-
-        let (found, assumptions) = self.find_with_merges(found, &unproven);
-
-        let unproven = self.unproven(&found, &assumptions, unproven);
-
-        (found, assumptions, unproven)
     }
 
-    /// Returns those of some goals that no evidence establishes where they have to hold.
-    pub(super) fn unproven(
+    pub(super) fn numbered<'a>(&'a self, goals: &'a [usize]) -> impl Iterator<Item = (usize, &'a Goal)> {
+        goals.iter().map(|goal| (*goal, &self.goals[*goal]))
+    }
+
+    /// Returns the numbers of those goals that no evidence establishes where they have to hold.
+    pub(super) fn unproven<'a>(
         &self,
         found: &FoundEvidence,
         assumptions: &Assumptions,
-        goals: impl IntoIterator<Item = usize>,
+        goals: impl IntoIterator<Item = (usize, &'a Goal)>,
     ) -> Vec<usize> {
         let flow = found.flow(self, assumptions);
         let mut unproven = Vec::new();
         let mut goals = goals.into_iter().peekable();
 
         while let Some(first) = goals.next() {
-            let location = self.goals[first].location;
+            let location = first.1.location;
             let mut together = vec![first];
 
-            while let Some(goal) = goals.next_if(|goal| self.goals[*goal].location == location) {
+            while let Some(goal) = goals.next_if(|(_, goal)| goal.location == location) {
                 together.push(goal);
             }
 
@@ -60,11 +76,11 @@ impl TrustedConditions<'_, '_> {
 
             let mut facts = None;
 
-            unproven.extend(together.into_iter().filter(|goal| {
-                let required = &self.goals[*goal].required;
+            unproven.extend(together.into_iter().filter_map(|(number, goal)| {
+                let required = &goal.required;
 
                 // A requirement is often evidence word for word, and then needs no proof.
-                !required.iter().all(|part| conditions.contains(part)) && {
+                let is_unproven = !required.iter().all(|part| conditions.contains(part)) && {
                     let facts = facts.get_or_insert_with(|| {
                         let mut facts = self.premises.at(&self.known, location);
 
@@ -74,7 +90,9 @@ impl TrustedConditions<'_, '_> {
                     });
 
                     !required.iter().all(|part| self.proves(facts, &conditions, part))
-                }
+                };
+
+                is_unproven.then_some(number)
             }));
         }
 

@@ -309,6 +309,7 @@ trusted internal func take_report(pos owner: &mut Transfer) -> bray.runtime.boot
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result)
     )
+    writes(owner)
 {
     return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
         &mut owner.outcome.report,
@@ -346,8 +347,8 @@ trusted internal func write_result(pos mut owner: Transfer)
     }
     else if !staged && owner.outcome.state == 2
     {
-        let byte_destination = trusted panic_destination(&owner);
         let report = trusted take_report(&mut owner);
+        let byte_destination = trusted panic_destination(&owner);
 
         trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(byte_destination, report);
     }

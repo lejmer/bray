@@ -393,13 +393,15 @@ trusted internal func step_dispatch(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report)
     )
 {
-    let services = trusted dispatch_services(owner);
-    let (invoke, ready) = trusted activation_callbacks(services);
-
     let cancellation = trusted dispatch_cancellation(owner);
+
     let reference = trusted dispatch_reference(owner);
     let failed = worker_failed && !trusted cancellation_shielded(reference);
+
     let mut frame_cursor = trusted cursor(owner);
+
+    let services = trusted dispatch_services(owner);
+    let (invoke, ready) = trusted activation_callbacks(services);
 
     if failed
     {

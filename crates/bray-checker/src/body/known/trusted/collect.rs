@@ -23,7 +23,7 @@ use crate::execution_guarantees::{Dependence, OwnerInputs, TrustedArguments, dec
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A part of a condition, and whose values its trusted predicates speak of besides those that it names itself.
-type ConditionPart = (ExecutionCondition, Vec<ExecutionCondition>);
+pub(super) type ConditionPart = (ExecutionCondition, Vec<ExecutionCondition>);
 
 impl<'find, 'body> TrustedConditions<'find, 'body> {
     pub(super) fn find(
@@ -44,6 +44,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             ended_at_end: HashMap::new(),
             required: HashMap::new(),
             goals: Vec::new(),
+            guards: Vec::new(),
             requirements: Vec::new(),
             edges: HashMap::new(),
             held: HeldValues::default(),
@@ -318,8 +319,15 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let mut parts = Vec::new();
 
-        for condition in promised {
-            parts.extend(self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
+        for part in promised
+            .into_iter()
+            .flat_map(|condition| conjuncts(premises.constants, condition))
+        {
+            let is_guarded = self.add_guarded(call.operation, part, (&after, &before), owned)?;
+
+            if !is_guarded {
+                parts.extend(self.parts_of(part, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
+            }
         }
 
         if let Some(origin) = given_memory(premises.terms, call.operation, premises.operation(call.operation)) {
@@ -400,7 +408,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             .collect()
     }
 
-    fn add_evidence(&mut self, (condition, others): ConditionPart) -> Option<EvidenceId> {
+    pub(super) fn add_evidence(&mut self, (condition, others): ConditionPart) -> Option<EvidenceId> {
         let mut carriers = Vec::new();
 
         for argument in others {

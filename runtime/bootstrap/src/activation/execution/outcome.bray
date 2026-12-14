@@ -253,6 +253,7 @@ trusted internal func take_report(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report),
     )
+    writes(progress)
 {
     return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
         &mut progress.report,

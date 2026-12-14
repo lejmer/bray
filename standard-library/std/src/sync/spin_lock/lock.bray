@@ -12,6 +12,7 @@ struct SpinLock<T>
 
     trusted construct(pos value: T) -> Self
         ensures(trusted std.sync.spin_lock.valid(&result.prepared.instance))
+        writes()
     {
         return
         {
@@ -22,6 +23,7 @@ struct SpinLock<T>
     /// Prepares an immutable witness and storage carrier for ownership formation.
     static trusted const func prepare(pos value: T) -> std.sync.spin_lock.Prepared<T>
         ensures(trusted std.sync.spin_lock.valid(marker = &result.instance))
+        writes()
     {
         return
         {
@@ -68,6 +70,7 @@ struct SpinLock<T>
             trusted std.sync.spin_lock.valid(&self.prepared.instance),
             trusted std.sync.spin_lock.acquired(&result.acquisition),
         )
+        writes(self)
         uses(raw_memory, unchecked_alias)
     {
         let pointer = std.memory.uninit_pointer<std.sync.spin_lock.State<T>>(&self.prepared.storage);
@@ -156,6 +159,7 @@ struct SpinLock<T>
 }
 
 trusted internal func spin_loop()
+    writes()
     uses(intrinsic)
 {
     trusted core.target.spin_loop_hint();

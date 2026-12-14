@@ -3,6 +3,7 @@
 mod analysis;
 mod borrowing;
 mod construction;
+mod exposed;
 mod names;
 mod reach;
 mod renaming;

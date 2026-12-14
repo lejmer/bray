@@ -112,6 +112,7 @@ trusted internal func activation_callbacks(
 ) -> (bray.runtime.bootstrap.activation.callback.Invoke, bray.runtime.bootstrap.activation.callback.Ready)
     requires(trusted native_services(owner = owner))
     ensures(trusted native_services(owner = owner))
+    executes(pure, total)
     uses(layout_reinterpret)
 {
     let permit = trusted lambda(pos owner: &Services)

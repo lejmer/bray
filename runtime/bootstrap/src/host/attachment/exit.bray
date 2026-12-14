@@ -221,6 +221,7 @@ trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &Att
         trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = slot.storage)
     )
     ensures(trusted host_access_live(owner = &lease.acquisition), trusted attachment_exit_selected(owner = &result))
+    borrows()
     executes(total)
     uses(raw_memory, unchecked_init)
 {

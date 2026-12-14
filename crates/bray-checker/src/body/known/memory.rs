@@ -9,6 +9,7 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::find::BodyPremises;
+use super::lent::lent_operands;
 use super::operations::{ContractCall, is_trusted};
 use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
@@ -100,6 +101,8 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     premises: &'find BodyPremises<'body>,
     /// The origins of what the body's operations and merges name. What a name stands for may lead to several memories.
     names: HashMap<BodyValueName, Origins>,
+    /// The origins of what the values behind some borrows lead to, without where the borrows themselves point.
+    behind: HashMap<BodyValueName, Origins>,
     /// The origins of what each location may leave in the places that it writes.
     written: HashMap<BodyLocation, Origins>,
     /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
@@ -124,6 +127,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         let mut origins = Self {
             premises,
             names: HashMap::new(),
+            behind: HashMap::new(),
             written: HashMap::new(),
             merges,
             has_seen_names: !has_loops,
@@ -278,11 +282,18 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
     /// Returns the origins of the pointers in an operand and in what it borrows, without the storage that it borrows.
     fn of_values(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
-        if self.leads_to_memory(self.type_of(operand)) {
-            self.of_term(&terms.observed(operand))
-        } else {
-            Origins::new()
+        if !self.leads_to_memory(self.type_of(operand)) {
+            return Origins::new();
         }
+
+        let observed = terms.observed(operand);
+
+        let behind = match observed.kind() {
+            ExecutionConditionKind::BodyValue(name, _) => self.behind.get(name),
+            _ => None,
+        };
+
+        behind.map_or_else(|| self.of_term(&observed), Origins::clone)
     }
 
     /// Returns the origins of the memory that code can change because it gets an operand. A shared borrow lets nobody
@@ -329,27 +340,79 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             _ => None,
         };
 
-        let origins = allocated.map_or_else(
-            || {
-                let mut origins = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
+        let (written, result) = if let Some(origin) = allocated {
+            (Origins::from([origin]), Origins::from([origin]))
+        } else {
+            let kind = operation.kind();
 
-                if self.premises.terms.uses_outside(id) {
-                    origins.insert(Origin::Outside);
-                    origins.extend(given_memory(self.premises.terms, id, operation));
-                }
+            // What the call promises about a pointer that it left in an input can speak of what the call was only lent.
+            let stores_pointer = self.premises.promises_stored_pointer(operation);
 
-                origins
-            },
-            |origin| Origins::from([origin]),
-        );
+            let mut written =
+                self.of_kept(kind, &lent_operands(self.premises.terms, kind, |_, _| !stores_pointer), terms);
+
+            let mut result = self.of_kept(
+                kind,
+                &lent_operands(self.premises.terms, kind, |declared, kept| declared.lists_borrows && !kept),
+                terms,
+            );
+
+            if self.premises.terms.uses_outside(id) {
+                let outside = given_memory(self.premises.terms, id, operation)
+                    .into_iter()
+                    .chain([Origin::Outside])
+                    .collect::<Origins>();
+
+                written.extend(&outside);
+                result.extend(outside);
+            }
+
+            (written, result)
+        };
 
         let mut changed = false;
 
-        if let Some(result) = operation.result() {
-            changed |= add(&mut self.names, BodyValueName::Value(result), origins.clone());
+        if let Some(value) = operation.result() {
+            let name = BodyValueName::Value(value);
+
+            // A call that changes nothing leaves no new pointer in what the borrow that it returns leads to.
+            if matches!(operation.kind(), MirOperationKind::Call(_))
+                && self.changes_nothing(id, operation.kind(), terms)
+                && self
+                    .premises
+                    .unit
+                    .value(value)
+                    .is_some_and(|value| self.borrow_kind(value.ty()).is_some())
+            {
+                let mut behind = self.of_uses(operation.kind(), |operand| self.of_values(operand, terms), terms);
+
+                if result.contains(&Origin::Outside) {
+                    behind.insert(Origin::Outside);
+                }
+
+                changed |= add(&mut self.behind, name, behind);
+            }
+
+            changed |= add(&mut self.names, name, result);
         }
 
-        changed | add(&mut self.written, BodyLocation::Operation(id), origins)
+        changed | add(&mut self.written, BodyLocation::Operation(id), written)
+    }
+
+    /// Returns the origins of what can still lead to memory after an operation that can't keep the borrows in `lent`.
+    /// What such a borrow leads to holds pointers that the operation can keep.
+    fn of_kept(&self, operation: &MirOperationKind, lent: &[&MirOperand], terms: &TermsAt<'_>) -> Origins {
+        self.of_uses(
+            operation,
+            |operand| {
+                if lent.contains(&operand) {
+                    self.of_values(operand, terms)
+                } else {
+                    self.of_operand(operand, terms)
+                }
+            },
+            terms,
+        )
     }
 
     /// Returns the origins of what the operands and the places of an operation lead to.
@@ -363,7 +426,14 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
         operation.for_each_operand(|operand| origins.extend(of_operand(operand)));
 
-        operation.for_each_place_effect(|storage, projections, _| {
+        let is_access = matches!(operation, MirOperationKind::Memory(_));
+
+        operation.for_each_place_effect(|storage, projections, effect| {
+            // The operands are already counted. Only a raw memory access also takes values from another place.
+            if matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Move) && !is_access {
+                return;
+            }
+
             let Some(ty) = projections
                 .last()
                 .map(|projection| projection.result_type())
@@ -452,13 +522,14 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
         let outside = writes.reaches_outside() && !is_memory;
 
-        // What code gets to know, it can put wherever it writes.
-        let known = || {
+        let through = |lent: &[&MirOperand]| {
             self.of_uses(
                 kind,
                 |operand| {
                     if evaluates_default(kind) {
                         self.of_term(&terms.observed(operand))
+                    } else if lent.contains(&operand) {
+                        self.of_values(operand, terms)
                     } else {
                         self.changed_through(operand, terms)
                     }
@@ -468,20 +539,28 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         };
 
         let changed = if writes.is_unlimited() {
-            known()
+            through(&[])
         } else {
             self.changed_by_inputs(writes, kind, terms)
         };
 
         Some(MemoryChange {
             kind: MemoryChangeKind::OtherCode { outside },
+            // What code gets to know, it can put wherever it writes, except for a borrow that ends with the call.
             shared: if outside {
-                known()
+                through(&lent_operands(self.premises.terms, kind, |_, _| true))
             } else {
                 Origins::new()
             },
             changed,
         })
+    }
+
+    /// Whether the other code that an operation runs can change nothing that it gets.
+    fn changes_nothing(&self, id: MirOperationId, operation: &MirOperationKind, terms: &TermsAt<'_>) -> bool {
+        let writes = self.premises.terms.other_code(id);
+
+        writes.is_nothing() || !writes.reaches_outside() && self.changed_by_inputs(writes, operation, terms).is_empty()
     }
 
     /// Returns the origins of the memory that a call with a limited write set can change through its inputs.

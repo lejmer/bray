@@ -78,6 +78,7 @@ trusted internal func access(
 ) -> &mut bray.runtime.bootstrap.activation.Header
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
     ensures(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )
@@ -98,6 +99,7 @@ trusted internal func root(
 ) -> &mut bray.runtime.bootstrap.activation.Header
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
     ensures(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )

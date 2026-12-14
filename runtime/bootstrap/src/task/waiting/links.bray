@@ -168,6 +168,7 @@ trusted internal func event_tail_access(
 trusted internal func link_slot(pos anchor: &mut LinkAccess) -> &mut Slot
     requires(trusted link_access(owner = &anchor.acquisition))
     ensures(trusted link_access(owner = &anchor.acquisition))
+    executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
     let pointer = anchor.pointer;

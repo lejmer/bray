@@ -77,6 +77,38 @@ trusted internal func demand(
     };
 }
 
+// Await the newest reservation of a workload, rather than an older busy worker's startup.
+trusted internal func select_worker(pos owner: &Reference, pos state: &State, pos workload: u32) -> WorkerReference
+    requires(trusted retained(owner = &owner.marker))
+    ensures(trusted retained(owner = &owner.marker), trusted retained_worker(owner = &result.marker))
+    borrows()
+    uses(intrinsic, raw_memory)
+{
+    if let ?entries = state.entries
+    {
+        let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
+        let mut index = rows.length();
+
+        while index != 0
+        {
+            index -= 1;
+
+            let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
+
+            if workers[0].workload == workload
+            {
+                return
+                {
+                    marker = WorkerMarker {},
+                    pointer = std.memory.pointer<Worker>(&rows[index])
+                };
+            }
+        }
+    }
+
+    return trusted core.target.abort();
+}
+
 trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
@@ -126,70 +158,42 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                 yield state.count[workload as usize];
             };
 
-            yield if available != 0
+            let reserved: Result<bool, usize> = if available != 0
             {
-                let select = trusted lambda(
-                    pos owner: &Reference,
-                    pos state: &State,
-                    pos workload: u32
-                ) -> WorkerReference
-                    requires(trusted retained(owner = &owner.marker))
-                    ensures(trusted retained(owner = &owner.marker), trusted retained_worker(owner = &result.marker))
-                    uses(intrinsic)
-                {
-                    if let ?entries = state.entries
-                    {
-                        let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
-
-                        // The newest reservation may still be forming. Await its
-                        // acknowledgement rather than an older busy worker's startup.
-                        let mut index = rows.length();
-
-                        while index != 0
-                        {
-                            index -= 1;
-
-                            let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
-
-                            if workers[0].workload == workload
-                            {
-                                return
-                                {
-                                    marker = WorkerMarker {},
-                                    pointer = std.memory.pointer<Worker>(&rows[index])
-                                };
-                            }
-                        }
-                    }
-
-                    return trusted core.target.abort();
-                };
-
-                yield FormationChoice.Existing(trusted select(reference, &state, workload));
+                yield Ok(true);
             }
             else
             {
-                yield match consume trusted bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
+                yield trusted bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
                     &mut state.entries,
                     &mut prepared
-                )
-                {
-                    case Error(capacity) { yield FormationChoice.Grow(capacity); }
-                    case Ok(ready)
-                    {
-                        if !ready
-                        {
-                            break
-                            {
-                                stage = 1,
-                                category = 0,
-                                native_code = 0
-                            };
-                        }
+                );
+            };
 
-                        yield if node matches none
+            yield match consume reserved
+            {
+                case Error(capacity) { yield FormationChoice.Grow(capacity); }
+                case Ok(ready)
+                {
+                    if !ready
+                    {
+                        break
                         {
-                            yield FormationChoice.Backing;
+                            stage = 1,
+                            category = 0,
+                            native_code = 0
+                        };
+                    }
+
+                    yield if available == 0 && node matches none
+                    {
+                        yield FormationChoice.Backing;
+                    }
+                    else
+                    {
+                        yield if available != 0
+                        {
+                            yield FormationChoice.Existing(trusted select_worker(reference, &state, workload));
                         }
                         else
                         {
@@ -250,8 +254,8 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
 
                             yield FormationChoice.Created(row);
                         };
-                    }
-                };
+                    };
+                }
             };
         };
 

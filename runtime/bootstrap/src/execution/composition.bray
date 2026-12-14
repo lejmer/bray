@@ -110,6 +110,7 @@ trusted internal func composition_parent(
             origin = origin
         )
     )
+    borrows(selected)
     uses(intrinsic)
 {
     if origin != (trusted context(selected)).thread

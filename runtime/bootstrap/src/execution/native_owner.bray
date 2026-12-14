@@ -57,42 +57,27 @@ trusted internal func borrow_native_owner(pos input: &DataPointer<Owner>) -> &Ow
     return owner;
 }
 
-trusted internal func borrow_native_owner_output(
-    pos input: &mut DataPointer<Owner>,
-    pos pointer: DataPointer<Owner>
-) -> &mut Uninit<Owner>
-    requires(trusted native_owner_output(pointer = pointer))
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias, layout_reinterpret)
+trusted internal func publish_native_owner(pos output: DataPointer<Owner>, pos owner: Owner)
+    requires(trusted native_owner_output(pointer = output))
+    uses(raw_memory, unchecked_init)
 {
-    let storage = trusted std.memory.reinterpret<Uninit<Owner>, Owner>(pointer);
-
-    let permit = trusted lambda(pos pointer: DataPointer<Owner>, pos storage: DataPointer<Uninit<Owner>>)
-        requires(trusted native_owner_output(pointer = pointer))
+    let permit = trusted lambda(pos output: DataPointer<Owner>)
+        requires(trusted native_owner_output(pointer = output))
         ensures(
-            trusted core.memory.valid_write<Uninit<Owner>>(pointer = storage, count = 1),
-            trusted core.memory.aligned_for<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.initialized_as<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.exclusive_alias_valid<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.epoch_current<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.synchronized_access<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.movement_stable<Uninit<Owner>>(pointer = storage),
-            trusted core.memory.finalization_pending<Uninit<Owner>>(pointer = storage)
+            trusted core.memory.valid_write<Owner>(pointer = output, count = 1),
+            trusted core.memory.aligned_for<Owner>(pointer = output)
         )
         executes(pure, total) {};
 
-    trusted permit(pointer, storage);
-
-    return trusted std.memory.borrow_mut_from<Uninit<Owner>, DataPointer<Owner>>(input, storage);
+    trusted permit(output);
+    trusted std.memory.write<Owner>(output, owner);
 }
 
 @abi(c)
-trusted internal func native_owner_current(pos mut output: DataPointer<Owner>) -> u32
+trusted internal func native_owner_current(pos output: DataPointer<Owner>) -> u32
     requires(trusted native_owner_output(pointer = output))
     ensures(result != 0 || trusted native_owner_slot(owner = &output))
 {
-    let address = output;
-    let storage = trusted borrow_native_owner_output(&mut output, address);
     let selected = trusted current();
 
     if selected.status != 0
@@ -109,7 +94,7 @@ trusted internal func native_owner_current(pos mut output: DataPointer<Owner>) -
     {
         case ?acquired
         {
-            _ = std.memory.uninit_write<Owner>(storage, acquired);
+            trusted publish_native_owner(output, acquired);
 
             return 0;
         }
@@ -118,15 +103,13 @@ trusted internal func native_owner_current(pos mut output: DataPointer<Owner>) -
 }
 
 @abi(c)
-trusted internal func native_owner_clone(pos input: DataPointer<Owner>, pos mut output: DataPointer<Owner>)
+trusted internal func native_owner_clone(pos input: DataPointer<Owner>, pos output: DataPointer<Owner>)
     requires(trusted native_owner_slot(owner = &input), trusted native_owner_output(pointer = output))
     ensures(trusted native_owner_slot(owner = &input), trusted native_owner_slot(owner = &output))
 {
     let owner = trusted borrow_native_owner(&input);
-    let address = output;
-    let storage = trusted borrow_native_owner_output(&mut output, address);
 
-    _ = std.memory.uninit_write<Owner>(storage, trusted retain_owner(owner));
+    trusted publish_native_owner(output, trusted retain_owner(owner));
 }
 
 @abi(c)
@@ -283,7 +266,7 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
 
 @abi(c)
 trusted internal func native_owner_scope_enter(
-    pos mut storage: DataPointer<u8>,
+    pos storage: DataPointer<u8>,
     pos bytes: usize,
     pos align: usize,
     pos owner: DataPointer<Owner>
@@ -297,7 +280,7 @@ trusted internal func native_owner_scope_enter(
 {
     trusted validate_native_scope(bytes, align);
 
-    let output = trusted borrow_native_scope_output(&mut storage, bytes, align);
+    let scope = trusted owner_entry_scope(borrow_native_owner(&owner));
 
-    return trusted publish_native_scope(output, trusted owner_entry_scope(borrow_native_owner(&owner)));
+    return trusted publish_native_scope(&storage, scope, bytes = bytes, align = align);
 }

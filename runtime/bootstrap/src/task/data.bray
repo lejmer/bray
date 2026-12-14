@@ -47,6 +47,7 @@ internal struct Control
 }
 
 internal func empty_outcome() -> bray.runtime.bootstrap.ReportOutcome
+    executes(pure, total)
 {
     return
     {

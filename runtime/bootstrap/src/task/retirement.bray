@@ -25,6 +25,7 @@ trusted internal func recycling_access(pos owner: &Reference) -> bray.runtime.bo
         trusted released(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
+    borrows()
 {
     return trusted bray.runtime.bootstrap.host.host_access();
 }

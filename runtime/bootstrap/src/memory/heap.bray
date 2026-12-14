@@ -63,16 +63,13 @@ internal const func allocation_value(pos owner: &(std.memory.RawAllocation?)) ->
     };
 }
 
-trusted internal func deallocate_bytes(pos pointer: DataPointer<u8>, pos bytes: usize, align: usize)
-    requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
-    uses(manual_alloc)
-{
-    trusted core.memory.deallocate(pointer, bytes = bytes, align = align);
-}
-
 // Adopt the actual allocation into the standard buffer owner. Failure leaves no
 // live allocation, and moving the buffer retains its initialized prefix and disposal.
 trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer<T>?
+    ensures(
+        result matches none || buffer_value<T>(&result).capacity == capacity,
+        result matches none || buffer_value<T>(&result).initialized == 0
+    )
 {
     let stride: usize = std.memory.stride_of<T>();
     let maximum: usize = std.numeric.USIZE_MAX;
@@ -99,11 +96,18 @@ trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer
         initialized = 0
     };
 
-    let mut result: std.memory.RawBuffer<T>? = none;
+    return buffer;
+}
 
-    result = buffer;
-
-    return result;
+internal const func buffer_value<T>(pos owner: &(std.memory.RawBuffer<T>?)) -> &std.memory.RawBuffer<T>
+    requires(owner matches ?_)
+    executes(pure, total)
+{
+    return match owner
+    {
+        case ?value { yield &value; }
+        case none { panic("missing buffer owner"); }
+    };
 }
 
 trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, pos capacity: usize) -> DataPointer<T>
@@ -195,6 +199,19 @@ trusted internal func grow<T>(
             return Error(required);
         }
 
+        // Each buffer owns its storage, so two buffers never share any.
+        let permit = trusted lambda(pos source: &std.memory.RawBuffer<T>, pos destination: &std.memory.RawBuffer<T>)
+            ensures(
+                trusted core.memory.non_overlapping<T>(
+                    left = source.pointer,
+                    left_count = source.initialized,
+                    right = destination.pointer,
+                    right_count = source.initialized
+                )
+            )
+            executes(pure, total) {};
+
+        trusted permit(&buffer, &replacement);
         trusted internal std.memory.raw_buffer_relocate<T>(buffer, &mut replacement);
         trusted internal std.memory.swap_values<std.memory.RawBuffer<T>>(buffer, &mut replacement);
 

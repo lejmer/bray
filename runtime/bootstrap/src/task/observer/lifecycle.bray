@@ -73,6 +73,10 @@ trusted internal func cleanup_shape(
 trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescence: bool)
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted invoked(owner = &owner.acquisition.claim))
+    when(owner.acquisition.operation == 5)
+    {
+        ensures(owner.acquisition.operation == 5)
+    }
 {
     let admitted = if quiescence
     {

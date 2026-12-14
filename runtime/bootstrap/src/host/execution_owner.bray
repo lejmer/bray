@@ -161,6 +161,10 @@ trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> Execut
 trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?))
     requires(owner matches none || trusted execution_option_owned(owner = &owner))
     ensures(owner matches none || trusted execution_option_owned(owner = &owner))
+    when(owner matches ?_)
+    {
+        ensures(owner matches ?_)
+    }
     when(trusted execution_exit())
     {
         ensures(trusted execution_exit())
@@ -178,16 +182,19 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
 
     // The native call owns the complete context for its duration. Retire the
     // slot's old evidence when taking it, then restore the returned owner.
-    let take = trusted lambda(pos owner: &mut(ExecutionOwner?)) -> ExecutionOwner?
-        requires(owner matches none || trusted execution_option_owned(owner = &owner))
-        ensures(owner matches none, result matches none || trusted execution_option_owned(owner = &result))
+    let take = trusted lambda(pos owner: &mut(ExecutionOwner?)) -> ExecutionOwner
+        requires(owner matches ?_, trusted execution_option_owned(owner = &owner))
+        ensures(owner matches none, trusted execution_owned(owner = &result))
         uses(intrinsic)
     {
-        return trusted std.memory.take_nullable<ExecutionOwner>(owner);
+        return match consume trusted std.memory.take_nullable<ExecutionOwner>(owner)
+        {
+            case ?value { yield value; }
+            case none { yield trusted core.target.abort(); }
+        };
     };
 
-    let previous = trusted take(owner);
-    let selected = trusted take_execution_owner(previous);
+    let selected = trusted take(owner);
     let bind = selected.bind;
     let entered = trusted bind(selected);
 

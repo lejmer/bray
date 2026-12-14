@@ -168,6 +168,7 @@ trusted internal func access_prepared_host(pos storage: &(HostStorage?)) -> Host
         trusted prepared_host_storage(owner = storage),
         trusted host_access_live(owner = &result.acquisition),
     )
+    borrows()
 {
     while true
     {

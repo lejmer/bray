@@ -180,6 +180,7 @@ trusted internal predicate formation_entry();
 trusted internal predicate stop_entry();
 
 internal func no_failure() -> Failure
+    executes(pure, total)
 {
     return
     {
