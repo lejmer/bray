@@ -5,6 +5,7 @@ const DECLARATIONS: &str = r#"
 trusted module app;
 
 using core.memory;
+using core.target;
 
 struct Payload { mut value: u8; }
 
@@ -46,7 +47,7 @@ func unrelated() {}
 
 /// Checks which calls in a source have an unproven trusted condition. Each call comes with the operations that ended the
 /// evidence for it.
-fn assert_unproven(body: &str, expected: &[(&str, &[&str])]) {
+pub(super) fn assert_unproven(body: &str, expected: &[(&str, &[&str])]) {
     let source = format!("{DECLARATIONS}{body}");
     let application = compilation(&source);
     let diagnostics = application.check_diagnostics();

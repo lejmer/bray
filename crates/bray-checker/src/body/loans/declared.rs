@@ -62,6 +62,8 @@ pub struct BorrowRules<'body> {
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
     /// Whether the default value that an operation evaluates can change what its inputs lead to.
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
+    /// Whether the default value that an operation evaluates is `pure`.
+    pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredBorrows>,
 }

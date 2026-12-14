@@ -4,18 +4,18 @@ use std::collections::HashMap;
 
 use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
-    SemanticValueStore, SemanticValueStoreError,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError,
 };
 
-use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, TrustedConditions};
+use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::known::find::{BodyPremises, KnownFacts};
 use crate::body::known::inputs::BodyInput;
-use crate::body::known::memory::{MemoryChange, MemoryChangeKind, MemoryOrigins, Origin, Origins};
-use crate::body::known::operations::{ContractCall, StartedCall};
+use crate::body::known::memory::{MemoryChange, MemoryChangeKind, MemoryOrigins, Origin, Origins, given_memory};
+use crate::body::known::merges::replace;
+use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{BodyTerms, TermsAt};
@@ -35,6 +35,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             premises,
             known: Cow::Borrowed(known),
             origins: MemoryOrigins::find(premises),
+            owned: HashMap::new(),
             evidence: Vec::new(),
             entry: Vec::new(),
             steps: HashMap::new(),
@@ -315,19 +316,57 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         let before = call.before();
         let after = call.after(premises, terms);
 
+        let mut parts = Vec::new();
+
         for condition in promised {
-            let parts = self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?;
-
-            let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
-
-            self.steps
-                .entry(BodyLocation::Operation(call.operation))
-                .or_default()
-                .completed
-                .extend(found);
+            parts.extend(self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
         }
 
+        if let Some(origin) = given_memory(premises.operation(call.operation)) {
+            for (condition, _) in &parts {
+                self.add_owned(condition, condition, origin);
+            }
+        }
+
+        let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
+
+        self.steps
+            .entry(BodyLocation::Operation(call.operation))
+            .or_default()
+            .completed
+            .extend(found);
+
         Ok(())
+    }
+
+    /// Adds the pointers that a part of a promise says the body owns, when the call gave them to the body.
+    fn add_owned(&mut self, promise: &ExecutionCondition, part: &ExecutionCondition, origin: Origin) {
+        let ExecutionConditionKind::Trusted(claimed) = part.kind() else {
+            part.children().for_each(|child| self.add_owned(promise, child, origin));
+
+            return;
+        };
+
+        let is_ownership = match claimed.kind() {
+            ExecutionConditionKind::Predicate(predicate, ..) => {
+                let known = self.premises.groups.types().memory_predicate(*predicate);
+
+                known.is_some_and(|known| known.is_ownership)
+            }
+            _ => false,
+        };
+
+        if !is_ownership {
+            return;
+        }
+
+        for pointer in claimed.children() {
+            if self.origins.of_term(pointer).contains(&origin) {
+                let unless = without_trusted(promise);
+
+                self.owned.insert(pointer.clone(), OwnedMemory { origin, unless });
+            }
+        }
     }
 
     /// Returns the conditions that a condition of a contract is made of. The inputs come with what they were when the
@@ -384,16 +423,17 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         let id = EvidenceId::from_index(self.evidence.len());
         let mut claims = Vec::new();
 
-        self.add_claims(&condition, &mut claims);
+        self.add_claims(&condition, &condition, &mut claims);
 
         self.evidence.push(Evidence { condition, claims, carriers });
 
         Some(id)
     }
 
-    fn add_claims(&self, condition: &ExecutionCondition, into: &mut Vec<Claim>) {
-        let ExecutionConditionKind::Trusted(claimed) = condition.kind() else {
-            condition.children().for_each(|child| self.add_claims(child, into));
+    /// Adds what a part of evidence says about raw memory.
+    fn add_claims(&self, evidence: &ExecutionCondition, part: &ExecutionCondition, into: &mut Vec<Claim>) {
+        let ExecutionConditionKind::Trusted(claimed) = part.kind() else {
+            part.children().for_each(|child| self.add_claims(evidence, child, into));
 
             return;
         };
@@ -425,7 +465,15 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 continue;
             }
 
-            claim.memory.extend(self.origins.of_term(argument));
+            match self.owned.get(argument) {
+                Some(owned)
+                    if owned.unless == ExecutionCondition::boolean(false)
+                        || owned.unless == without_trusted(evidence) =>
+                {
+                    claim.memory.insert(owned.origin);
+                }
+                _ => claim.memory.extend(self.origins.of_term(argument)),
+            }
         }
 
         if claim.dependence != Dependence::Nothing && !claim.memory.is_empty() {
@@ -448,8 +496,12 @@ impl BodyPremises<'_> {
     }
 }
 
-fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
-    predicate.domain() == PredicateDomain::Trusted
+/// Returns a condition with each trusted part taken as false.
+fn without_trusted(condition: &ExecutionCondition) -> ExecutionCondition {
+    replace(condition, &|part| match part.kind() {
+        ExecutionConditionKind::Trusted(_) => Some(ExecutionCondition::boolean(false)),
+        _ => None,
+    })
 }
 
 /// Returns the conditions that all have to hold for a condition to hold.

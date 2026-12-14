@@ -70,4 +70,5 @@ mod text_literals;
 mod trait_result_dependencies;
 mod trait_selection;
 mod trait_views;
+mod trusted_calls;
 mod trusted_conditions;

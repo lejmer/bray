@@ -10,7 +10,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardResults};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
-use crate::body::known::memory::{MemoryChange, MemoryOrigins, Origins};
+use crate::body::known::memory::{MemoryChange, MemoryOrigins, Origin, Origins};
 use crate::body::known::paths::MetEdge;
 use crate::body::obligations::UnprovenRequirement;
 use crate::execution_guarantees::Dependence;
@@ -52,6 +52,13 @@ pub(super) struct Claim {
     pub(super) is_ownership: bool,
 }
 
+/// Memory that a call gave to the body as its owner.
+pub(super) struct OwnedMemory {
+    pub(super) origin: Origin,
+    /// The promise with each trusted part taken as false, so it says when the call doesn't give the memory.
+    pub(super) unless: ExecutionCondition,
+}
+
 /// What one location does to the evidence, in this order.
 #[derive(Default)]
 pub(super) struct Step {
@@ -74,6 +81,8 @@ pub(super) struct TrustedConditions<'find, 'body> {
     /// With what it says about owners, when the evidence speaks of them.
     pub(super) known: Cow<'find, KnownFacts>,
     pub(super) origins: MemoryOrigins<'find, 'body>,
+    /// The pointers to memory that the body owns because a call promised so.
+    pub(super) owned: HashMap<ExecutionCondition, OwnedMemory>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) entry: Vec<EvidenceId>,
     pub(super) steps: HashMap<BodyLocation, Step>,

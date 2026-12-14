@@ -78,6 +78,10 @@ impl StartedCall {
     }
 }
 
+pub(super) fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
+    predicate.domain() == PredicateDomain::Trusted
+}
+
 impl<'pass, 'body> BlockPass<'pass, 'body> {
     pub(super) fn new(premises: &'pass BodyPremises<'body>, known: &'pass KnownFacts, block: MirBlockId) -> Self {
         Self {
