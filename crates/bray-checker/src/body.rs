@@ -54,8 +54,9 @@ pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
 };
 pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement,
-    calls_with_requirements, calls_with_trusted_requirements, gets_trusted_evidence,
+    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
+    UnprovenPostcondition, UnprovenRequirement, calls_with_requirements, calls_with_trusted_requirements,
+    gets_trusted_evidence,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{

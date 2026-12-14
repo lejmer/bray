@@ -10,7 +10,7 @@ pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext +
     source: TypeId,
     target: TypeId,
 ) -> Option<SelectedConversion> {
-    let kind = if source == target {
+    let kind = if source == target || crate::type_check::empty_braces_accept_type(request, expression, target) {
         ConversionTarget::Identity
     } else if matches!(request.semantic_values().type_data(target),
         TypeData::Nullable(contained) if *contained == source)

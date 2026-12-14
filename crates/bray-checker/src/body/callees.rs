@@ -157,7 +157,7 @@ pub(super) fn promised_facts(
 
     let mut conditions = established.conditions;
 
-    conditions.extend(clauses.ensures.iter().flatten());
+    conditions.extend(clauses.ensures.iter().filter_map(|promise| promise.condition));
 
     if !clauses.requires.is_empty() && !conditions.is_empty() {
         // One name for all requirements keeps the conditions small.
@@ -445,11 +445,12 @@ pub(super) fn conditions_read<'a>(
     let mut conditions = own
         .requires
         .iter()
-        .chain(own.ensures.iter().flatten())
         .chain(own.constraints)
         .chain(own.promises.iter().flat_map(|promise| &promise.entry))
         .chain(own.completion.iter().flat_map(|completion| completion.established))
-        .map(|condition| (*condition, own.inputs.len()))
+        .copied()
+        .chain(own.ensures.iter().filter_map(|promise| promise.condition))
+        .map(|condition| (condition, own.inputs.len()))
         .collect::<BTreeSet<_>>();
 
     conditions.extend(

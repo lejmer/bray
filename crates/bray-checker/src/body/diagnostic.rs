@@ -10,10 +10,10 @@ use bray_diagnostics::{
     DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::{SourceSpan, TextRange, TextSize};
-use bray_symbols::{AnySymbolId, ConstantTermId};
+use bray_symbols::AnySymbolId;
 use bray_syntax::SyntaxKind;
 
-use super::obligations::{UnprovenPostcondition, UnprovenRequirement};
+use super::obligations::{Postcondition, UnprovenPostcondition, UnprovenRequirement};
 use crate::analysis::{condition_over, portable_condition};
 use crate::diagnostic::{expression_category, expression_snippet};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -112,14 +112,7 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             }
         }
 
-        for end in &requirement.evidence_ends {
-            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::TrustedEvidenceEnd,
-                request.source(*end).span(),
-            ));
-        }
-
-        diagnostics.add(diagnostic);
+        diagnostics.add(with_evidence_ends(request, diagnostic, &requirement.evidence_ends));
     }
 
     Ok(diagnostics)
@@ -131,27 +124,28 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unproven: &[UnprovenPostcondition],
     inputs: &[Option<DiagnosticName>],
-    clauses: &[(Option<ConstantTermId>, SourceSpan)],
+    clauses: &[(Postcondition, SourceSpan)],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    let mut completions = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut lacking = BTreeMap::<_, (BTreeSet<_>, BTreeSet<_>)>::new();
 
     for postcondition in unproven {
         let source = postcondition
             .source
             .expect("only a body that has source declares postconditions");
 
-        completions
-            .entry(postcondition.clause)
-            .or_default()
-            .insert(completion_span(request, source));
+        let (completions, ends) = lacking.entry(postcondition.clause).or_default();
+
+        completions.insert(completion_span(request, source));
+        ends.extend(postcondition.evidence_ends.iter().copied());
     }
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for (clause, completions) in completions {
-        let (condition, span) = clauses[clause];
+    for (clause, (completions, ends)) in lacking {
+        let (promise, span) = clauses[clause];
 
-        let condition = condition
+        let condition = promise
+            .condition
             .map(|condition| portable_condition(request.context(), condition, inputs))
             .transpose()?
             .unwrap_or(DiagnosticCondition::Unknown);
@@ -164,15 +158,24 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let cause = DiagnosticArg::execution_proof_failure(DiagnosticExecutionProofFailure::Unproven);
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::from_index(diagnostics.len()),
-            DiagnosticKind::CheckingPostconditionNotProven,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(cause.clone())
-        .with_arg(obligation.clone())
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, span));
+        let kind = if promise.trusted {
+            DiagnosticKind::CheckingTrustedObligationNotProven
+        } else {
+            DiagnosticKind::CheckingPostconditionNotProven
+        };
+
+        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(cause.clone())
+            .with_arg(obligation.clone())
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, span));
+
+        if promise.trusted {
+            diagnostic =
+                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::TrustedObligationEvidenceRequired));
+        }
+
+        let diagnostic = with_evidence_ends(request, diagnostic, &ends);
 
         diagnostics.add(completions.into_iter().fold(diagnostic, |diagnostic, completion| {
             diagnostic.with_label(
@@ -184,6 +187,20 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
+}
+
+/// Points at the operations that ended the evidence for a trusted condition.
+fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    diagnostic: Diagnostic,
+    ends: impl IntoIterator<Item = &'a BoundSourceAnchor>,
+) -> Diagnostic {
+    ends.into_iter().fold(diagnostic, |diagnostic, end| {
+        diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::TrustedEvidenceEnd,
+            request.source(*end).span(),
+        ))
+    })
 }
 
 /// Returns the source of a completion. A body that runs off its end completes at its closing brace.

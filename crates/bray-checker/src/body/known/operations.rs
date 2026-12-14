@@ -194,7 +194,14 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let BodyPremises { unit, constants, clauses, inputs, .. } = self.premises;
 
-        if clauses.ensures.is_empty() {
+        let mut promises = clauses
+            .ensures
+            .iter()
+            .enumerate()
+            .filter(|(_, promise)| !promise.trusted)
+            .peekable();
+
+        if promises.peek().is_none() {
             return Ok(());
         }
 
@@ -207,15 +214,18 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 .map_or_else(ExecutionCondition::unknown, |result| terms.observed(result)),
         );
 
-        for (clause, condition) in clauses.ensures.iter().enumerate() {
-            let promised = match condition {
-                Some(condition) => decode_completion(constants, *condition, &after, &before)?,
+        for (clause, promise) in promises {
+            let promised = match promise.condition {
+                Some(condition) => decode_completion(constants, condition, &after, &before)?,
                 None => ExecutionCondition::unknown(),
             };
 
             if !self.proves(&promised) {
-                self.postconditions
-                    .push(UnprovenPostcondition { clause, source: source(unit, location) });
+                self.postconditions.push(UnprovenPostcondition {
+                    clause,
+                    source: source(unit, location),
+                    evidence_ends: Vec::new(),
+                });
             }
         }
 

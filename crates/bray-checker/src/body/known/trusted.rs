@@ -3,6 +3,7 @@
 mod carriers;
 mod check;
 mod collect;
+mod completions;
 mod ends;
 mod facts;
 mod flow;

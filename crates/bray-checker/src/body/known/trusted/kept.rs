@@ -1,6 +1,7 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bray_ir::MirBlockId;
+use bray_symbols::PredicateInstanceData;
 
 use super::model::{Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use super::proof::add_trusted_parts;
@@ -26,24 +27,19 @@ impl TrustedConditions<'_, '_> {
         goals: &[usize],
     ) -> (FoundEvidence, Assumptions) {
         let mut assumptions = Assumptions::default();
-        let wanted = self.merge_conditions(goals);
 
-        if wanted.is_empty() {
+        if self.edges.is_empty() {
             return (found, assumptions);
         }
 
+        let wanted = self.merge_conditions(goals);
+        let predicates = self.goals_of(goals).flat_map(|goal| predicates_of(&goal.required)).collect();
         let mut tried = HashSet::new();
 
         loop {
-            let entered = wanted
-                .iter()
-                .flat_map(|wanted| {
-                    let carriers = self.entry_carriers(&found, &assumptions, wanted);
+            let mut entered = self.entered_conditions(&found, &assumptions, &wanted, &predicates);
 
-                    carriers.into_iter().map(move |carriers| (wanted.clone(), carriers))
-                })
-                .filter(|candidate| tried.insert(candidate.clone()))
-                .collect::<Vec<_>>();
+            entered.retain(|candidate| tried.insert(candidate.clone()));
 
             let mut changed = !entered.is_empty();
 
@@ -81,19 +77,29 @@ impl TrustedConditions<'_, '_> {
         }
     }
 
+    /// Returns the numbered goals, and those of the promises that wait, since a goal may need one of them.
+    fn goals_of<'a>(&'a self, goals: &'a [usize]) -> impl Iterator<Item = &'a Goal> {
+        let guards = self.guards.iter().map(|guard| &guard.goal);
+
+        self.numbered(goals).map(|(_, goal)| goal).chain(guards)
+    }
+
     /// Returns what merges would have to keep for the goals to hold.
-    fn merge_conditions(&self, goals: &[usize]) -> Vec<MergeCondition> {
+    fn merge_conditions(&self, goals: &[usize]) -> HashMap<MirBlockId, Vec<ExecutionCondition>> {
         let mut wanted = Vec::new();
         let mut seen = HashSet::new();
 
-        // A goal may need what a call promises under a guard.
-        let guards = self.guards.iter().map(|guard| &guard.goal);
-
-        for goal in self.numbered(goals).map(|(_, goal)| goal).chain(guards) {
+        for goal in self.goals_of(goals) {
             self.add_goal_conditions(goal, &mut seen, &mut wanted);
         }
 
-        wanted
+        let mut conditions = HashMap::<_, Vec<_>>::new();
+
+        for (block, condition) in wanted {
+            conditions.entry(block).or_default().push(condition);
+        }
+
+        conditions
     }
 
     /// Adds what a goal requires, as `add_merge_conditions` does.
@@ -179,33 +185,53 @@ impl TrustedConditions<'_, '_> {
         }
     }
 
-    /// Returns the carriers of each evidence from before a merge that may show a condition after it, with the names that
-    /// the merge gives them.
-    fn entry_carriers(
+    /// Returns the conditions that evidence from before a merge may show after it, each with the carriers of the evidence
+    /// under the names that the merge gives them.
+    ///
+    /// Those are the wanted conditions that speak of the same predicate, and what the evidence itself says of the values
+    /// that the merge names. A goal may speak of a value that holds such a value, and then it isn't a wanted condition.
+    fn entered_conditions(
         &self,
         found: &FoundEvidence,
         assumptions: &Assumptions,
-        (block, condition): &MergeCondition,
-    ) -> Vec<Vec<Carrier>> {
-        let position = self.premises.facts.position(*block);
+        wanted: &HashMap<MirBlockId, Vec<ExecutionCondition>>,
+        predicates: &HashSet<PredicateInstanceData>,
+    ) -> Vec<(MergeCondition, Vec<Carrier>)> {
         let mut entered = Vec::new();
 
-        for (from, _) in &self.edges[block] {
-            if self.premises.facts.position(*from) >= position {
-                continue;
+        for block in self.premises.facts.order() {
+            let position = self.premises.facts.position(*block);
+            let wanted = wanted.get(block).map_or(&[][..], Vec::as_slice);
+
+            for (from, values) in self.edges.get(block).into_iter().flatten() {
+                if self.premises.facts.position(*from) >= position {
+                    continue;
+                }
+
+                let standing = self.standing_after(found, assumptions, *from, *block);
+
+                self.premises
+                    .visit_edge_facts(&found.blocks, *from, *block, &mut |fact: &TrustedFact| {
+                        let Some(id) = fact.evidence.filter(|_| standing.supports(fact)) else {
+                            return;
+                        };
+
+                        let shown = predicates_of([&fact.condition]);
+
+                        let named = (!shown.is_disjoint(predicates))
+                            .then(|| named_by(&fact.condition, values))
+                            .filter(|named| *named != fact.condition);
+
+                        let wanted = wanted
+                            .iter()
+                            .filter(|wanted| !shown.is_disjoint(&predicates_of([*wanted])))
+                            .cloned();
+
+                        for condition in wanted.chain(named) {
+                            entered.push(((*block, condition), self.named_carriers(&standing, id)));
+                        }
+                    });
             }
-
-            let standing = self.standing_after(found, assumptions, *from, *block);
-
-            self.premises
-                .visit_edge_facts(&found.blocks, *from, *block, &mut |fact: &TrustedFact| {
-                    if standing.supports(fact)
-                        && let Some(id) = fact.evidence
-                        && shares_predicate(&fact.condition, condition)
-                    {
-                        entered.push(self.named_carriers(&standing, id));
-                    }
-                });
         }
 
         entered
@@ -282,6 +308,13 @@ impl TrustedConditions<'_, '_> {
     }
 }
 
+/// Returns a condition with the names that a block gives the values that an edge brings into it.
+fn named_by(condition: &ExecutionCondition, values: &[(ExecutionCondition, ExecutionCondition)]) -> ExecutionCondition {
+    replace(condition, &|term| {
+        values.iter().find(|(_, value)| value == term).map(|(name, _)| name.clone())
+    })
+}
+
 /// Returns a condition for the values that an edge brings into a block.
 fn brought_by(
     condition: &ExecutionCondition,
@@ -299,22 +332,22 @@ pub(super) fn body_name(term: &ExecutionCondition) -> Option<BodyValueName> {
     }
 }
 
-/// Whether two conditions speak of the same trusted predicate.
-fn shares_predicate(evidence: &ExecutionCondition, condition: &ExecutionCondition) -> bool {
-    let predicates = |condition| {
-        let mut parts = Vec::new();
+/// Returns the trusted predicates that some conditions speak of.
+fn predicates_of<'a>(conditions: impl IntoIterator<Item = &'a ExecutionCondition>) -> HashSet<PredicateInstanceData> {
+    let mut parts = Vec::new();
 
+    for condition in conditions {
         add_trusted_parts(condition, &mut parts);
+    }
 
-        parts
-            .into_iter()
-            .flat_map(ExecutionCondition::children)
-            .filter_map(|claimed| match claimed.kind() {
-                ExecutionConditionKind::Predicate(predicate, substitution, _) => Some((*predicate, *substitution)),
-                _ => None,
-            })
-            .collect::<HashSet<_>>()
-    };
-
-    !predicates(evidence).is_disjoint(&predicates(condition))
+    parts
+        .into_iter()
+        .flat_map(ExecutionCondition::children)
+        .filter_map(|claimed| match claimed.kind() {
+            ExecutionConditionKind::Predicate(predicate, substitution, _) => {
+                Some(PredicateInstanceData::new(*predicate, *substitution))
+            }
+            _ => None,
+        })
+        .collect()
 }

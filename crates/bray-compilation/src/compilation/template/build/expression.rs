@@ -255,6 +255,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => {
                 self.payloadless_variant(expression_id)
             }
+            BoundExpression::StructConstruction(_) if self.is_unit(ty) => {
+                let value = self.unit_node(ty);
+
+                Ok(CheckedTemplateOperation::Convert { value, target: ty })
+            }
             BoundExpression::StructConstruction(_) => {
                 let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
                     self.selections.expression(expression_id)

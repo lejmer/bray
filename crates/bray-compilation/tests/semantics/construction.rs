@@ -350,3 +350,97 @@ func plain() -> Box<u8> { return Box { value = 1 }; }
         compilation.check_diagnostics()
     );
 }
+
+#[test]
+fn empty_braces_construct_the_expected_struct() {
+    let source = r#"
+        module app;
+
+        struct Marker {}
+        struct Reference { marker: Marker; }
+        struct Optional { marker: Marker?; }
+        union Slot { Closed(pos reference: Reference); }
+
+        const MADE: Marker = {};
+
+        func same<T>(pos value: T) -> T { return value; }
+        func defaulted(marker: Marker = {}) {}
+        func defaults(marker: Marker = Marker {}, reference: Reference = { marker = {} }) {}
+
+        func returned() -> Marker { return {}; }
+        func present() -> Marker? { return {}; }
+        func nested() -> Reference { return { marker = {} }; }
+        func optional() -> Optional { return { marker = {} }; }
+        func payload() -> Slot { return Slot.Closed({ marker = {} }); }
+        func argument() -> Marker { return same<Marker>({}); }
+        const func constant() -> Reference { return { marker = {} }; }
+
+        func chosen(pos flag: bool) -> Marker
+        {
+            return if flag { yield {}; } else { yield {}; };
+        }
+
+        func block() -> unit
+        {
+            {};
+            let nothing = {};
+
+            return same<unit>(nothing);
+        }
+    "#;
+
+    let compilation = compilation(source);
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    for function in [
+        "returned", "present", "nested", "optional", "payload", "argument", "constant", "chosen", "block",
+    ] {
+        let lowered = crate::test_support::source_function_lowering(&compilation, function);
+
+        assert!(lowered.value().is_some(), "{function}: {:#?}", lowered.diagnostics());
+    }
+}
+
+#[test]
+fn a_construction_makes_only_the_type_that_it_names() {
+    const INCOMPATIBLE: DiagnosticKind = DiagnosticKind::CheckingIncompatibleExpressionType;
+    const NOT_CONSTRUCTIBLE: DiagnosticKind = DiagnosticKind::CheckingTypeNotConstructible;
+    const NOT_INFERRED: DiagnosticKind = DiagnosticKind::CheckingCannotInferExpressionType;
+
+    for (function, expected) in [
+        ("func make() -> Marker { return Marker {}; }", None),
+        ("func make() -> Holder<u8> { return Holder { value = 1 }; }", None),
+        ("func make() -> Holder<u8>? { return Holder { value = 1 }; }", None),
+        ("func make() -> Other { return Marker {}; }", Some(INCOMPATIBLE)),
+        ("func make() -> u32 { return Marker {}; }", Some(INCOMPATIBLE)),
+        (
+            "func make() -> Holder<u8> { return Holder<u32> { value = 1 }; }",
+            Some(INCOMPATIBLE),
+        ),
+        ("func make() -> u32 { return {}; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make() -> u32 { return u32 {}; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make() -> never { return never {}; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make() -> Choice { return {}; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make<T>() -> T { return {}; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make() { let value: u32 = { number = 1 }; }", Some(NOT_CONSTRUCTIBLE)),
+        ("func make() { let value = { number = 1 }; }", Some(NOT_INFERRED)),
+        (
+            "func make<T>(pos value: T) -> T { return T { value = value }; }",
+            Some(NOT_INFERRED),
+        ),
+    ] {
+        let source = format!(
+            "module app; struct Marker {{}} struct Other {{}} struct Holder<T> {{ value: T; }} union Choice {{ One; }} \
+             {function}"
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, &source);
+    }
+}

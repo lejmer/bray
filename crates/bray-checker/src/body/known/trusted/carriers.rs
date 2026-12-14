@@ -90,7 +90,8 @@ impl TrustedConditions<'_, '_> {
 
         loop {
             match value.kind() {
-                ExecutionConditionKind::Unknown => return,
+                // What a reference says about itself, such as the length of a slice, is a number that nobody owns.
+                ExecutionConditionKind::Unknown | ExecutionConditionKind::Descriptor(..) => return,
                 ExecutionConditionKind::BodyValue(..)
                 | ExecutionConditionKind::Constructed(..)
                 | ExecutionConditionKind::Tagged(..) => {

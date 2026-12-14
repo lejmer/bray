@@ -68,7 +68,6 @@ pub(in crate::analysis) struct TrustedChecks {
         (DiagnosticKind, crate::UnprovenExecutionCondition),
     >,
     pub(super) guarantees: Vec<(ExecutionCondition, bray_source::SourceSpan)>,
-    guarantee_failures: Vec<Option<crate::UnprovenExecutionCondition>>,
     pub(super) owned_entry_conditions: BTreeSet<(ExecutionCondition, bool)>,
 }
 
@@ -105,7 +104,6 @@ impl TrustedChecks {
 
         Self {
             owned_entry_conditions: boundary.into_iter().flat_map(|state| state.assumptions.iter()).filter(|(condition, _)| matches!(condition.kind(), crate::ExecutionConditionKind::Input(name) if name.is_callable_input())).cloned().collect(),
-            guarantee_failures: vec![None; guarantees.len()],
             guarantees,
             ..Self::default()
         }
@@ -251,13 +249,6 @@ impl TrustedChecks {
         result: &ExecutionCondition,
         writes: &crate::analysis::storage_flow::ReachedInputWrites,
     ) -> Option<super::owned::NormalReturn> {
-        super::super::postcondition::check_postconditions(
-            domain,
-            state,
-            &self.guarantees,
-            &mut self.guarantee_failures,
-        );
-
         self.normal_return(domain, state, result, writes)
     }
 
@@ -293,26 +284,6 @@ impl TrustedChecks {
         domain: &ExecutionFlowDomain<'_, '_, C>,
     ) -> crate::CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
         let mut diagnostics = DiagnosticBag::new();
-
-        for ((_, span), failed) in self.guarantees.into_iter().zip(self.guarantee_failures) {
-            let Some(failed) = failed else {
-                continue;
-            };
-
-            diagnostics.add(super::diagnostic::with_obligation(
-                domain,
-                bray_diagnostics::DiagnosticContractObligationKind::Postcondition,
-                &failed,
-                Diagnostic::new(
-                    bray_diagnostics::DiagnosticId::new(span.start().bytes()),
-                    DiagnosticKind::CheckingTrustedObligationNotProven,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::TrustedObligationEvidenceRequired)),
-            )?);
-        }
 
         for ((node, callable), (_, (kind, failure))) in self.cleanup_failures {
             diagnostics.add(super::diagnostic::failed_obligation(

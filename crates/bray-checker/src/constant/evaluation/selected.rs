@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpressionId, BoundMemberSelector, BoundOperator, ConstructionInputId, ConstructionTarget, ConversionTarget,
     IndexTarget, OperatorTarget, SelectedConstructionInput, SelectedOperation, SemanticSelection,
 };
-use bray_compiler_known::NumericRepresentationKind;
+use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
     ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
@@ -510,6 +510,10 @@ where
             };
 
             fields.push((field, value));
+        }
+
+        if type_representation(self.request, ty) == Some(RepresentationRole::Unit) {
+            return Ok(self.intern_value_term(ty, ConstantValueKind::Unit));
         }
 
         match self.closed_fields(&fields)? {

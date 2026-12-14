@@ -1241,3 +1241,28 @@ func around(pos owner: &mut Shared, pos again: bool) requires(trusted seen(value
         ],
     );
 }
+
+#[test]
+fn a_postcondition_names_what_ended_its_evidence() {
+    assert_unproven(
+        r#"
+func renewed(pos owner: &mut Block)
+    requires(trusted live(owner = &owner.identity))
+    ensures(trusted live(owner = &owner.identity))
+{
+    trusted advance(owner);
+}
+
+func touch(pos owner: &mut Block) {}
+
+func touched(pos owner: &mut Block)
+    requires(trusted live(owner = &owner.identity))
+    ensures(trusted live(owner = &owner.identity))
+{
+    unrelated();
+    touch(owner);
+}
+"#,
+        &[("trusted live(owner = &owner.identity)", &["touch(owner)"])],
+    );
+}

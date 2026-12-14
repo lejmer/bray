@@ -294,7 +294,7 @@ where
 
     apply_await_completion_evidence(request, &mut session);
 
-    if session.apply_literal_defaults().is_cancelled() || converge(request, &prepared, &mut session)?.is_cancelled() {
+    if session.apply_defaults().is_cancelled() || converge(request, &prepared, &mut session)?.is_cancelled() {
         return Ok(SessionProgress::Cancelled);
     }
 

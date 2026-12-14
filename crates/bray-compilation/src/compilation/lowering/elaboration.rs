@@ -5,9 +5,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
-    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, calls_with_trusted_requirements,
-    changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes, raw_accesses, rejected_accesses,
-    trusted_predicates, unproven_requirement_diagnostics,
+    Obligations, PredicateCondition, UnprovenClauses, accesses_union_payload, calls_with_requirements,
+    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes,
+    raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -232,7 +232,10 @@ impl Compilation {
             })?;
 
             // Only trusted evidence and write sets speak of raw memory.
-            let types = if calls_with_trusted_requirements(mir) || limits_writes(clauses.promises) {
+            let types = if calls_with_trusted_requirements(mir)
+                || clauses.promise_trusted_conditions()
+                || limits_writes(clauses.promises)
+            {
                 self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
             } else {
                 types
@@ -409,18 +412,17 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut errors = DiagnosticBag::new();
 
-        let unproven = obligations
-            .unproven_requirements()
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let UnprovenClauses { requirements, postconditions } =
+            obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
-        if !unproven.is_empty() {
+        if !requirements.is_empty() {
             let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
             errors = self.check_unit(key, cancellation, |request| {
                 unproven_requirement_diagnostics(
                     request,
                     expressions.result().value().selections(),
-                    &unproven,
+                    &requirements,
                     compile_time,
                 )
             })?;
@@ -437,12 +439,8 @@ impl Compilation {
             }
         }
 
-        let unproven = obligations
-            .unproven_postconditions()
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        if !unproven.is_empty() {
-            errors = errors.merged(&self.postcondition_errors(key, own, unproven, cancellation)?);
+        if !postconditions.is_empty() {
+            errors = errors.merged(&self.postcondition_errors(key, own, &postconditions, cancellation)?);
         }
 
         Ok(errors)

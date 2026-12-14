@@ -2371,6 +2371,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingCannotInferExpressionType => {
             MessageTemplate::new(CHECKING_CANNOT_INFER_EXPRESSION_TYPE)
         }
+        DiagnosticKind::CheckingTypeNotConstructible => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" cannot be constructed from fields"),
+        ]),
         DiagnosticKind::CheckingRangeElementTypeMustBeInteger => {
             MessageTemplate::new(CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER)
         }
@@ -2513,9 +2518,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" can reach the end of its body without returning "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
         ]),
-        DiagnosticKind::CheckingCircularExecutionGuarantee => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this callable's execution guarantee depends on a recursive call or cleanup cycle",
-        )]),
         DiagnosticKind::CheckingCallableAddressTypeUnsupported => {
             MessageTemplate::new(CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED)
         }
@@ -2716,13 +2718,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot verify this postcondition",
         )]),
-        DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this postcondition depends on its own unverified completion",
-        )]),
-        DiagnosticKind::CheckingExecutionProofDepthExceeded => MessageTemplate::new(&[
-            MessageTemplatePart::Text("cannot verify this contract: "),
-            MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
-        ]),
         DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven => {
             MessageTemplate::new(&[
                 MessageTemplatePart::Text("cannot establish "),

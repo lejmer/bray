@@ -279,6 +279,15 @@ impl Lowerer<'_> {
         };
 
         let owner_type = self.expression_type(id);
+
+        if self.type_representation(owner_type) == Some(bray_compiler_known::RepresentationRole::Unit) {
+            return Ok(LoweredExpression::continuing(
+                block,
+                Some(self.unit_operand(owner_type)),
+                source,
+            ));
+        }
+
         let block = self.admit_outgoing_owner(block, &source, owner_type)?;
 
         let value = self.push_value_operation(

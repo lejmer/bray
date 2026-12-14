@@ -510,7 +510,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         })
     }
 
-    fn is_unit(&self, ty: TypeId) -> bool {
+    pub(super) fn is_unit(&self, ty: TypeId) -> bool {
         self.context
             .compilation()
             .available_compiler_known_symbols()

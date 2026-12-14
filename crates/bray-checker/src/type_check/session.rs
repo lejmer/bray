@@ -18,7 +18,7 @@ use super::constraints::{
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, TypeConflict, TypeInferenceContext};
-use super::literal::{adapt_contextual_literals, apply_literal_defaults};
+use super::literal::{adapt_contextual_literals, apply_defaults};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
@@ -309,8 +309,8 @@ where
         }
     }
 
-    pub(crate) fn apply_literal_defaults(&mut self) -> SessionProgress<()> {
-        match apply_literal_defaults(
+    pub(crate) fn apply_defaults(&mut self) -> SessionProgress<()> {
+        match apply_defaults(
             self.request,
             &self.expressions,
             &self.variables,

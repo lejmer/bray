@@ -46,14 +46,10 @@ pub(in crate::compilation) fn guarantee_diagnostic(
     source: SourceSpan,
     failure: ExecutionVerificationFailure<SourceSpan>,
 ) -> Diagnostic {
-    let postcondition = matches!(obligation, ExecutionObligation::Postcondition(_));
-
-    let kind = match (failure.cause, postcondition) {
-        (FailureCause::DepthLimit { .. }, _) => DiagnosticKind::CheckingExecutionProofDepthExceeded,
-        (FailureCause::Circular, true) => DiagnosticKind::CheckingCircularPostcondition,
-        (FailureCause::Circular, false) => DiagnosticKind::CheckingCircularExecutionGuarantee,
-        (_, true) => DiagnosticKind::CheckingPostconditionNotProven,
-        (_, false) => DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+    let kind = if matches!(obligation, ExecutionObligation::Postcondition(_)) {
+        DiagnosticKind::CheckingPostconditionNotProven
+    } else {
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven
     };
 
     let cause = DiagnosticArg::execution_proof_failure(failure.cause);
@@ -272,47 +268,6 @@ mod diagnostic_tests {
             assert!(failure.labels().iter().any(|label| Some(label.span()) == propagated.source
                 && label.kind() == bray_diagnostics::DiagnosticLabelKind::UnprovenContractCondition));
         }
-    }
-
-    #[test]
-    fn circular_postcondition_certification_retains_its_contract_category() {
-        let declaration = span(1);
-
-        let diagnostic = guarantee_diagnostic(
-            ExecutionObligation::Postcondition(declaration.into()),
-            declaration,
-            ExecutionVerificationFailure {
-                condition: None,
-                source: span(3),
-                cause: FailureCause::Circular,
-            },
-        );
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &bray_diagnostics::DiagnosticBag::single(diagnostic),
-            bray_diagnostics::DiagnosticKind::CheckingCircularPostcondition,
-        );
-    }
-    #[test]
-    fn proof_depth_exhaustion_retains_the_operational_cause_and_counts() {
-        let declaration = span(1);
-        let cause = FailureCause::DepthLimit { depth: 129, limit: 128 };
-
-        let diagnostic = guarantee_diagnostic(
-            ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None),
-            declaration,
-            ExecutionVerificationFailure { condition: None, source: span(3), cause },
-        );
-
-        assert_eq!(diagnostic.kind().as_str(), "checking_execution_proof_depth_exceeded");
-
-        assert!(diagnostic.args().iter().any(|argument| matches!(argument.value(),
-            bray_diagnostics::DiagnosticArgValue::ExecutionProofFailure(actual) if *actual == cause)));
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &bray_diagnostics::DiagnosticBag::single(diagnostic),
-            bray_diagnostics::DiagnosticKind::CheckingExecutionProofDepthExceeded,
-        );
     }
 
     #[test]

@@ -4,19 +4,13 @@ use bray_bound_tree::StorageProjection;
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
 use super::carriers::{follow, part_within};
-use super::model::{Goal, TrustedConditions};
+use super::completions::Completions;
+use super::model::TrustedConditions;
 use crate::body::callees::visit_parts;
-use crate::body::completion::completion_at;
-use crate::body::dataflow::BodyLocation;
 use crate::body::known::established::argument;
 use crate::body::known::find::{BodyPremises, KnownFacts};
-use crate::body::known::inputs::BodyInput;
-use crate::body::terms::BodyTerms;
 use crate::execution_guarantees::{ConditionEncoder, ValueOrigin};
 use crate::{ExecutionCondition, ExecutionConditionKind};
-
-/// A place where the body completes normally, with what its inputs and then its result hold there.
-type Completed = (BodyLocation, Vec<ExecutionCondition>);
 
 impl BodyPremises<'_> {
     /// Returns the trusted conditions about the result that hold wherever the body completes normally.
@@ -35,29 +29,25 @@ impl BodyPremises<'_> {
             return Ok(Vec::new());
         }
 
-        let inputs = BodyInput::of(self.unit, self.terms, &self.clauses);
-        let owned_inputs = BodyInput::of(self.unit, &owners, &self.clauses);
-        let entry = inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-        let owned_entry = owned_inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
-
-        let completions = self.completions(self.terms, &inputs);
-        let owned_completions = self.completions(&owners, &owned_inputs);
-        let completions = completions.iter().zip(&owned_completions).collect::<Vec<_>>();
+        let completions = Completions::of(self, &owners);
+        let entry = &completions.entry;
 
         let mut encoder = ConditionEncoder::for_body(self.constants, boolean_type, entry.iter().cloned());
         let mut candidates = Vec::new();
 
-        for ((_, contents), (_, owned)) in &completions {
+        for point in &completions.points {
+            let [contents, owned] = point.result();
+
             let sources = ResultSources {
-                contents: conditions.sources(contents.last().expect("the result comes last"), false),
-                owned: conditions.sources(owned.last().expect("the result comes last"), true),
+                contents: conditions.sources(contents, false),
+                owned: conditions.sources(owned, true),
                 result: argument(entry.len()),
             };
 
             for evidence in &conditions.evidence {
                 let condition = sources.about_result(&evidence.condition);
 
-                if speaks_of_result(&condition, &entry)
+                if speaks_of_result(&condition, entry)
                     && let Some(candidate) = encoder.encode(&condition.without_owners())?
                     && !candidates.contains(&candidate)
                 {
@@ -72,17 +62,10 @@ impl BodyPremises<'_> {
 
         let calls = conditions.goals.len();
 
-        for ((location, contents), (_, owned)) in &completions {
-            for candidate in &candidates {
-                let parts = conditions.parts_of(*candidate, (contents, Some(&entry)), (owned, Some(&owned_entry)))?;
+        let required = candidates.iter().copied().map(Some).collect::<Vec<_>>();
+        let goals = completions.goals(&conditions, &required)?;
 
-                conditions.goals.push(Goal {
-                    location: *location,
-                    required: parts.into_iter().map(|(condition, _)| condition).collect(),
-                    evidence: Vec::new(),
-                });
-            }
-        }
+        conditions.goals.extend(goals);
 
         let (_, _, unproven) = conditions.prove_goals();
 
@@ -96,22 +79,6 @@ impl BodyPremises<'_> {
             .filter(|(position, _)| !missing.contains(position))
             .map(|(_, candidate)| candidate)
             .collect())
-    }
-
-    fn completions(&self, terms: &BodyTerms<'_>, inputs: &[BodyInput]) -> Vec<Completed> {
-        let mut found = Vec::new();
-
-        for block in self.facts.order() {
-            terms.visit_block(*block, |location, terms| {
-                if let Some(result) = completion_at(self.unit, location).and_then(|completion| completion.result) {
-                    let inputs = inputs.iter().map(|input| input.completed(terms));
-
-                    found.push((location, inputs.chain([terms.observed(result)]).collect()));
-                }
-            });
-        }
-
-        found
     }
 }
 

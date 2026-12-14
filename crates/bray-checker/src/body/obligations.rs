@@ -29,9 +29,8 @@ pub struct BodyClauses<'body> {
     pub inputs: &'body [TypeId],
     /// The conditions that hold when the body starts.
     pub requires: &'body [ConstantTermId],
-    /// The conditions that the body has to establish wherever it completes normally. One that no portable condition
-    /// expresses can't be proven.
-    pub ensures: &'body [Option<ConstantTermId>],
+    /// The conditions that the body has to establish wherever it completes normally.
+    pub ensures: &'body [Postcondition],
     /// What the body follows, when it is itself a postcondition. It speaks of the inputs where the declaration
     /// completes, while `requires` speaks of them where the declaration starts.
     pub completion: Option<CompletionClauses<'body>>,
@@ -42,7 +41,21 @@ pub struct BodyClauses<'body> {
     pub compile_time: bool,
 }
 
+/// A condition that a declaration promises for every normal completion.
+#[derive(Clone, Copy, Debug)]
+pub struct Postcondition {
+    /// The condition. One that no portable condition expresses can't be proven.
+    pub condition: Option<ConstantTermId>,
+    /// Whether only trusted evidence can prove it.
+    pub trusted: bool,
+}
+
 impl BodyClauses<'_> {
+    /// Whether the body promises something that only trusted evidence can prove.
+    pub fn promise_trusted_conditions(&self) -> bool {
+        self.ensures.iter().any(|promise| promise.trusted)
+    }
+
     /// Whether the clauses name any condition, so the inputs matter.
     pub fn say_something(&self) -> bool {
         let established = self.completion.map_or(&[][..], |completion| completion.established);
@@ -142,6 +155,17 @@ pub struct UnprovenPostcondition {
     pub clause: usize,
     /// The source of the completion, in a body that has source.
     pub source: Option<BoundSourceAnchor>,
+    /// Where the evidence for a trusted condition ended on the way to the completion.
+    pub evidence_ends: Vec<BoundSourceAnchor>,
+}
+
+/// What a body doesn't prove of the contracts that it has to keep.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UnprovenClauses {
+    /// The requirements of the body's calls.
+    pub requirements: Vec<UnprovenRequirement>,
+    /// What the body's own declaration promises, once for each completion that lacks it.
+    pub postconditions: Vec<UnprovenPostcondition>,
 }
 
 /// Decides obligations of one body from the conditions on the paths that reach them.
@@ -206,29 +230,27 @@ impl<'body> Obligations<'body> {
         Ok(self.premises.at(self.known()?, location))
     }
 
-    /// Returns the requirements of the body's calls that nothing proves. Those that the callee asserts are checked at run
-    /// time and need no proof.
-    pub fn unproven_requirements(&self) -> Result<Vec<UnprovenRequirement>, SemanticValueStoreError> {
-        let mut unproven = Vec::new();
+    /// Returns the requirements of the body's calls and the promises of its own declaration that nothing proves. Those that
+    /// a contract asserts are checked at run time and need no proof.
+    pub fn unproven_clauses(&self) -> Result<UnprovenClauses, SemanticValueStoreError> {
+        let BodyPremises { unit, clauses, .. } = &self.premises;
+        let mut unproven = UnprovenClauses::default();
 
-        if calls_with_requirements(self.premises.unit, self.premises.clauses.compile_time) {
-            unproven.extend_from_slice(&self.known()?.unproven);
+        if calls_with_requirements(unit, clauses.compile_time) || !clauses.ensures.is_empty() {
+            let known = self.known()?;
+
+            unproven.requirements.clone_from(&known.unproven);
+            unproven.postconditions.clone_from(&known.postconditions);
         }
 
-        if calls_with_trusted_requirements(self.premises.unit) {
-            unproven.extend(self.premises.unproven_trusted_requirements(self.known()?)?);
+        if calls_with_trusted_requirements(unit) || clauses.promise_trusted_conditions() {
+            let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
+
+            unproven.requirements.extend(trusted.requirements);
+            unproven.postconditions.extend(trusted.postconditions);
         }
 
         Ok(unproven)
-    }
-
-    /// Returns what the body's own declaration promises and nothing proves, once for each completion that lacks it.
-    pub fn unproven_postconditions(&self) -> Result<&[UnprovenPostcondition], SemanticValueStoreError> {
-        if self.premises.clauses.ensures.is_empty() {
-            return Ok(&[]);
-        }
-
-        Ok(&self.known()?.postconditions)
     }
 
     /// Returns what a caller knows about the body of a `const` function once a call to it completes.
@@ -789,8 +811,9 @@ mod tests {
             let positive = ExecutionCondition::operation(BoundOperator::Greater, vec![value.clone(), zero]);
 
             let unproven = obligations
-                .unproven_requirements()
+                .unproven_clauses()
                 .expect("test clauses decode")
+                .requirements
                 .iter()
                 .map(|requirement| requirement.operation)
                 .collect::<Vec<_>>();

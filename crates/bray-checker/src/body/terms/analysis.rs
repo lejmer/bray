@@ -156,18 +156,26 @@ impl<'body> TermAnalysis<'body> {
     /// Returns the term of a copy of a value. The copy of a reference or of a pointer to a place of the body still leads
     /// to the same place.
     fn copied(&self, term: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
-        let leads_to_place = || {
-            matches!(self.constants.type_data(ty), TypeData::Borrow { .. })
-                || matches!(
-                    term.kind(),
-                    ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
-                )
-        };
+        let is_address = matches!(
+            term.kind(),
+            ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
+        );
 
-        if self.reading == Reading::Contents || leads_to_place() {
+        if self.reading == Reading::Contents || is_address || self.holds_borrows_only(ty) {
             term
         } else {
             ExecutionCondition::unknown()
+        }
+    }
+
+    /// Whether the values of a type are borrows, or nullables and tuples of them, so that only what they lead to has an
+    /// owner.
+    fn holds_borrows_only(&self, ty: TypeId) -> bool {
+        match self.constants.type_data(ty) {
+            TypeData::Borrow { .. } => true,
+            TypeData::Nullable(held) => self.holds_borrows_only(*held),
+            TypeData::Tuple(elements) => elements.iter().all(|element| self.holds_borrows_only(*element)),
+            _ => false,
         }
     }
 

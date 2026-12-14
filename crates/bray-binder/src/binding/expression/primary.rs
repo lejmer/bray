@@ -134,6 +134,10 @@ impl ExpressionBinder {
         }
 
         if let Some(block) = syntax.block_expression() {
+            if !block.is_recovered() && block.block_items().next().is_none() {
+                return self.bind_empty_braces(binder, &block);
+            }
+
             let block_id = binder.bind_block(scope, &block, self)?;
             let recovered = block.is_recovered();
 
