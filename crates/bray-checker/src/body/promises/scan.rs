@@ -22,7 +22,7 @@ use crate::body::facts::BodyFacts;
 use crate::body::loans::{
     BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, is_behind_reference, reference_depth,
 };
-use crate::body::terms::{BodyTerms, changes, stops_the_body};
+use crate::body::terms::{BodyTerms, calculates_exactly, changes, stops_the_body};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::memory::execution::{StorageEffect, storage_effect};
 
@@ -74,9 +74,11 @@ impl<'body> PromiseScan<'body> {
     /// Finds what could break some promises, apart from the ends of values.
     pub fn breaches(&self, promises: &[ExecutionPromise]) -> Vec<Breach> {
         let mut found = Vec::new();
+        let effects = promises.iter().map(|promise| &promise.effect).collect::<BTreeSet<_>>();
 
-        for effect in promises.iter().map(|promise| &promise.effect).collect::<BTreeSet<_>>() {
+        for effect in &effects {
             match effect {
+                PromisedEffect::Constant => self.constant(effects.contains(&PromisedEffect::Total), &mut found),
                 PromisedEffect::Total => self.total(&mut found),
                 PromisedEffect::Confined => self.confined(&mut found),
                 PromisedEffect::Writes(permitted) => self.writes(permitted, &mut found),
@@ -107,6 +109,16 @@ impl<'body> PromiseScan<'body> {
         }
 
         Ok(kept)
+    }
+
+    /// Whether the compiler can evaluate the body, whatever the inputs are.
+    pub fn is_constant(&self) -> bool {
+        let promise = ExecutionPromise {
+            entry: Vec::new(),
+            effect: PromisedEffect::Constant,
+        };
+
+        self.breaches(&[promise]).is_empty()
     }
 
     /// Whether nothing in the body could break a limit, whether or not it ever happens.
@@ -140,6 +152,15 @@ impl<'body> PromiseScan<'body> {
         let unit = self.unit;
         let blocks = self.reached_blocks(&PromisedEffect::Total);
 
+        // A condition calculates with exact integers, and each number that it hands on has to fit its type.
+        let is_exact = calculates_exactly(unit);
+
+        let out_of_range = if is_exact {
+            Cause::Unproven
+        } else {
+            Cause::Panic
+        };
+
         let mut add = |location, (cause, excuse)| {
             found.push(Breach {
                 location,
@@ -159,8 +180,14 @@ impl<'body> PromiseScan<'body> {
 
                 kind.for_each_place_effect(|_, projections, effect| indexes |= selects_element(projections, effect));
 
-                if indexes || matches!(kind, MirOperationKind::Binary { operator, .. } if is_restricted(*operator)) {
-                    add(BodyLocation::Operation(*id), (Cause::Panic, Excuse::InRange));
+                let is_limited = match kind {
+                    MirOperationKind::Binary { operator, .. } => is_restricted(*operator),
+                    MirOperationKind::Unary { .. } => false,
+                    _ => is_exact,
+                };
+
+                if indexes || is_limited {
+                    add(BodyLocation::Operation(*id), (out_of_range, Excuse::InRange));
                 }
 
                 if let Some(breach) = self.operation(*id, kind, &PromisedEffect::Total) {
@@ -174,8 +201,8 @@ impl<'body> PromiseScan<'body> {
 
             kind.for_each_place_effect(|_, projections, effect| indexes |= selects_element(projections, effect));
 
-            if indexes {
-                add(location, (Cause::Panic, Excuse::InRange));
+            if indexes || is_exact {
+                add(location, (out_of_range, Excuse::InRange));
             }
 
             let cause = match kind {
@@ -383,7 +410,7 @@ impl<'body> PromiseScan<'body> {
         kind: &MirOperationKind,
         effect: &PromisedEffect,
     ) -> Option<(Cause, Excuse)> {
-        let property = effect.kept_by();
+        let property = limiting_property(effect);
 
         let keeps = match kind {
             MirOperationKind::Call(call) => return self.call(id, call, effect),
@@ -393,8 +420,9 @@ impl<'body> PromiseScan<'body> {
                 text.kind(),
                 MirTextOperationKind::ScalarSlice | MirTextOperationKind::FromUtf8 | MirTextOperationKind::Release
             ),
+            // The program does what the end of a static needs, so the initializer doesn't.
             MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. } => {
-                self.code.needless_admissions.contains(&id)
+                self.initializes_static() || self.code.needless_admissions.contains(&id)
             }
             // An async body hands over its result this way.
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. }) => true,
@@ -429,7 +457,7 @@ impl<'body> PromiseScan<'body> {
 
     /// Returns how a call could break a limit. Only what the callee declares counts.
     fn call(&self, id: MirOperationId, call: &MirCall, effect: &PromisedEffect) -> Option<(Cause, Excuse)> {
-        let property = effect.kept_by();
+        let property = limiting_property(effect);
 
         match call.target() {
             // A predicate is checked to observe only.
@@ -482,7 +510,7 @@ impl<'body> PromiseScan<'body> {
     }
 
     /// Whether a storage belongs to the program rather than to one execution of the body.
-    fn is_shared_storage(&self, storage: MirStorageId) -> bool {
+    pub(super) fn is_shared_storage(&self, storage: MirStorageId) -> bool {
         matches!(
             self.unit
                 .storage(storage)
@@ -541,6 +569,11 @@ impl<'body> PromiseScan<'body> {
 
         changed
     }
+}
+
+/// Returns the property of a callee that keeps a limit on what runs.
+fn limiting_property(effect: &PromisedEffect) -> ExecutionProperty {
+    effect.kept_by().expect("what the compiler can evaluate has a scan of its own")
 }
 
 /// Whether a memory operation hands control to code that the compiler doesn't see.

@@ -92,9 +92,9 @@ impl Compilation {
                 diagnostics.add_range(signature.diagnostics().clone());
 
                 // A call selects the behavior of its callable itself.
-                let behaviors = match entry.selection() {
+                let (constness, behaviors) = match entry.selection() {
                     SemanticSelection::Call(call) if call.target() == BoundCallableTarget::Declaration(*callable) => {
-                        call.phase_behaviors().clone()
+                        (call.constness(), call.phase_behaviors().clone())
                     }
                     _ => {
                         let signature =
@@ -110,13 +110,14 @@ impl Compilation {
                             panic!("a callable signature retains its callable type");
                         };
 
-                        callable_type.phase_behaviors().clone()
+                        (callable_type.constness(), callable_type.phase_behaviors().clone())
                     }
                 };
 
                 declarations.insert(
                     *callable,
                     InvokedDeclaration::new(
+                        constness,
                         Arc::new(behaviors),
                         clauses,
                         signature.value().receiver().map(|receiver| receiver.mode()),

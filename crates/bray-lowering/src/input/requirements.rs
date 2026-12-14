@@ -2,11 +2,12 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_ir::MirPredicateReference;
-use bray_symbols::{CallablePhaseBehaviors, ConstantValueId, ReceiverMode, SymbolOrdinal};
+use bray_symbols::{CallableConstness, CallablePhaseBehaviors, ConstantValueId, ReceiverMode, SymbolOrdinal};
 
 /// What the declaration of an invoked callable promises, and the requirements that its callers check.
 #[derive(Clone, Debug)]
 pub struct InvokedDeclaration {
+    constness: CallableConstness,
     behaviors: Arc<CallablePhaseBehaviors>,
     clauses: Arc<[ClauseCheck]>,
     receiver: Option<ReceiverMode>,
@@ -15,15 +16,22 @@ pub struct InvokedDeclaration {
 impl InvokedDeclaration {
     /// Retains the declared behavior, and the checked clauses in declaration order.
     pub fn new(
+        constness: CallableConstness,
         behaviors: Arc<CallablePhaseBehaviors>,
         clauses: impl IntoIterator<Item = ClauseCheck>,
         receiver: Option<ReceiverMode>,
     ) -> Self {
         Self {
+            constness,
             behaviors,
             clauses: shared_slice(clauses),
             receiver,
         }
+    }
+
+    /// Returns whether the callable is `const`.
+    pub const fn constness(&self) -> CallableConstness {
+        self.constness
     }
 
     /// Returns the declared behavior of each execution phase.

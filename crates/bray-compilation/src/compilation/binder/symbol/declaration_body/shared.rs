@@ -176,7 +176,9 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
 ) -> BindingQueryResult<CheckedSourcePredicateSequence> {
     let compilation = context.compilation();
 
-    let (clause, diagnostics) = super::clause::checked_clause_entries(context, key.clone())?;
+    let clause = compilation
+        .contract_clause_entries(key.clone(), context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
 
     let semantics = compilation
         .expression_semantics_with_cancellation(key.clone(), context.cancellation)
@@ -234,7 +236,11 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         }
     }
 
-    Ok(CheckedSourcePredicateSequence { predicates, execution_requirements, diagnostics })
+    Ok(CheckedSourcePredicateSequence {
+        predicates,
+        execution_requirements,
+        diagnostics: clause.result().diagnostics().clone(),
+    })
 }
 
 /// Returns the explicit message of a contract assertion, `Some(None)` for an assertion without

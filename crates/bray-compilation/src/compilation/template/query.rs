@@ -75,7 +75,7 @@ impl Compilation {
         let mut constant_eligible = false;
 
         if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
-            constant_eligible = !self.check_predicate_eligibility(&key, cancellation)?.has_errors();
+            constant_eligible = self.default_is_constant(&key, cancellation)?;
 
             for property in [
                 bray_checker::ExecutionProperty::Pure,
@@ -144,9 +144,9 @@ impl Compilation {
         }
 
         if key.is_static_initializer() {
-            let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
+            let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
-            diagnostics.add_range(certified.result().diagnostics().iter().cloned());
+            diagnostics.add_range(lowered.result().diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));

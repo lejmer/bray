@@ -47,38 +47,10 @@ impl ContractClauseEntry {
     }
 }
 
-/// Returns the normalized entries of the contract clause unit `key` with the diagnostics that
-/// the binder reports for the clause: its own and, when it has no errors, those of its predicate
-/// eligibility.
-pub(super) fn checked_clause_entries(
-    context: &CompilationBindingContext<'_>,
-    key: BoundUnitKey,
-) -> BindingQueryResult<(Arc<PublishedUnitResult<ContractClauseEntries>>, DiagnosticBag)> {
-    let compilation = context.compilation();
-
-    let entries = compilation
-        .contract_clause_entries(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
-    let mut diagnostics = entries.result().diagnostics().clone();
-
-    if !diagnostics.has_errors() {
-        let eligibility = compilation
-            .check_predicate_eligibility(&key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        diagnostics.add_range(eligibility);
-    }
-
-    Ok((entries, diagnostics))
-}
-
 impl Compilation {
     /// Returns the normalized entries of the contract clause unit `key` with the diagnostics of
     /// the clause and of its assertions. The unit is a declaration's contract clause, constraint
-    /// or predicate definition, or a clause of a callable type or anonymous callable. Predicate
-    /// eligibility depends on certified execution, which reads these entries, so the binder
-    /// checks it separately.
+    /// or predicate definition, or a clause of a callable type or anonymous callable.
     pub(in crate::compilation) fn contract_clause_entries(
         &self,
         key: BoundUnitKey,

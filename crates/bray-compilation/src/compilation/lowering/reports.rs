@@ -49,6 +49,8 @@ impl EndEffects {
 
     fn keeps(self, effect: &PromisedEffect) -> bool {
         match effect {
+            // Nothing that ends while the compiler evaluates a body has a destructor to run.
+            PromisedEffect::Constant => true,
             PromisedEffect::Confined => self.is_confined,
             PromisedEffect::Writes(_) => !self.changes_outside,
             // An unhandled result of a finalizer leaves a report, which isn't a normal end.
@@ -234,7 +236,11 @@ impl Compilation {
         let entries = contract
             .domains
             .iter()
-            .filter(|domain| domain.properties.iter().any(|declared| declared.implies(effect.kept_by())))
+            .filter(|domain| {
+                effect
+                    .kept_by()
+                    .is_some_and(|property| domain.properties.iter().any(|declared| declared.implies(property)))
+            })
             .map(|domain| Arc::clone(&domain.entry))
             .collect::<Vec<_>>();
 

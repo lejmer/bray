@@ -22,7 +22,7 @@ use super::recovery::RecoverySyntaxSink;
 use super::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use super::state::Parser;
 
-type ContractBoundary = fn(&mut Parser) -> bool;
+pub(super) type ContractBoundary = fn(&mut Parser) -> bool;
 
 const CALLABLE_CONTRACT_CLAUSE_START_KINDS: [SyntaxKind; 8] = [
     SyntaxKind::RequiresKeyword,
@@ -420,84 +420,13 @@ impl Parser {
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
     }
 
-    fn parse_contract_clause_expression(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
+    pub(super) fn parse_contract_clause_expression(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
         let mut at_expression_boundary = |parser: &mut Parser| {
             parser.at(SyntaxKind::CommaToken)
                 || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
         };
 
         self.parse_expression_until(&mut at_expression_boundary)
-    }
-
-    fn parse_static_predicate_expression(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
-        if self.scan_ahead(|scan| scan.scan_explicit_type_equality(at_boundary)) {
-            return self.parse_explicit_type_equality(at_boundary);
-        }
-
-        if !self.scan_ahead(|scan| {
-            let mut at_subject_boundary = |parser: &mut Parser| {
-                parser.at(SyntaxKind::ColonToken)
-                    || parser.at(SyntaxKind::CommaToken)
-                    || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
-            };
-
-            scan.parse_type_expression_until(&mut at_subject_boundary);
-
-            scan.at(SyntaxKind::ColonToken)
-        }) {
-            return self.parse_contract_clause_expression(at_boundary);
-        }
-
-        let start = self.peek().full_range().start();
-        let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
-
-        let mut at_subject_boundary = |parser: &mut Parser| {
-            parser.at(SyntaxKind::ColonToken)
-                || parser.at(SyntaxKind::CommaToken)
-                || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
-        };
-
-        builder.push_type_expression(self.parse_type_expression_until(&mut at_subject_boundary));
-
-        builder.push_operator_token(self.expect(SyntaxKind::ColonToken));
-        builder.push_trait_application(self.parse_trait_application());
-
-        builder.build()
-    }
-
-    fn scan_explicit_type_equality(&mut self, at_boundary: ContractBoundary) -> bool {
-        let mut at_left_boundary = |parser: &mut Parser| {
-            parser.at(SyntaxKind::EqualsEqualsToken)
-                || parser.at(SyntaxKind::CommaToken)
-                || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
-        };
-
-        let left = self.parse_type_expression_until(&mut at_left_boundary);
-
-        self.at(SyntaxKind::EqualsEqualsToken) && has_explicit_type_syntax(&left)
-    }
-
-    fn parse_explicit_type_equality(&mut self, at_boundary: ContractBoundary) -> ExpressionSyntax {
-        let start = self.peek().full_range().start();
-        let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
-
-        let mut at_left_boundary = |parser: &mut Parser| {
-            parser.at(SyntaxKind::EqualsEqualsToken)
-                || parser.at(SyntaxKind::CommaToken)
-                || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
-        };
-
-        builder.push_type_expression(self.parse_type_expression_until(&mut at_left_boundary));
-        builder.push_operator_token(self.expect(SyntaxKind::EqualsEqualsToken));
-
-        let mut at_right_boundary = |parser: &mut Parser| {
-            parser.at(SyntaxKind::CommaToken)
-                || parser.at_contract_clause_sequence_end(at_boundary, &EXPRESSION_START_KINDS)
-        };
-
-        builder.push_type_expression(self.parse_type_expression_until(&mut at_right_boundary));
-
-        builder.build()
     }
 
     fn parse_contract_clause_path(&mut self, _at_boundary: ContractBoundary) -> PathSyntax {
@@ -513,7 +442,7 @@ impl Parser {
         self.parse_access_expression(&mut at_path_boundary)
     }
 
-    fn at_contract_clause_sequence_end(
+    pub(super) fn at_contract_clause_sequence_end(
         &mut self,
         at_boundary: ContractBoundary,
         item_start_kinds: &[SyntaxKind],
@@ -528,20 +457,6 @@ impl Parser {
 
         self.at_callable_contract_clause_start() || at_boundary(self)
     }
-}
-
-fn has_explicit_type_syntax(syntax: &bray_syntax::TypeExpressionSyntax) -> bool {
-    syntax.generic_argument_lists().next().is_some()
-        || syntax.trait_applications().next().is_some()
-        || syntax.type_expressions().next().is_some()
-        || syntax.func_keyword().is_some()
-        || syntax.unit_keyword().is_some()
-        || syntax.self_keyword().is_some()
-        || syntax.ampersand_token().is_some()
-        || syntax.box_keyword().is_some()
-        || syntax.view_keyword().is_some()
-        || syntax.open_bracket_token().is_some()
-        || syntax.open_paren_token().is_some()
 }
 
 pub(super) trait CallableContractClauseSyntaxSink: RecoverySyntaxSink {
@@ -1115,16 +1030,6 @@ mod tests {
     }
 
     #[test]
-    fn static_predicate_scan_stops_before_later_declaration_colons() {
-        let source = "module main; struct Wrapper with(true) { value: bool; }";
-        let sources = source_store([source]);
-        let result = parse_compilation_unit(&sources);
-
-        assert_eq!(result.syntax_tree().full_text(), source);
-        assert!(result.diagnostics().is_empty());
-    }
-
-    #[test]
     fn parser_contract_clauses_represent_missing_uses_separators() {
         let source = "module main; func check() uses(core std) {}";
         let sources = source_store([source]);
@@ -1222,44 +1127,6 @@ mod tests {
         };
 
         assert_eq!(requires_clause.expressions().count(), 1);
-
-        assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
-    }
-
-    #[test]
-    fn parser_preserves_static_trait_satisfaction_constraints() {
-        let source = concat!(
-            "module main; ",
-            "func copy<T>(value: T) -> T ",
-            "with(T: Copyable) ",
-            "{ return value; }",
-        );
-
-        let sources = source_store([source]);
-        let result = parse_compilation_unit(&sources);
-
-        let source_unit = &result.syntax_tree().root().source_units()[0];
-        let declarations = source_unit.function_declarations().collect::<Vec<_>>();
-
-        let [declaration] = declarations.as_slice() else {
-            panic!("expected one function declaration: {declarations:?}");
-        };
-
-        let constraints = declaration.with_clauses().collect::<Vec<_>>();
-
-        let [constraint] = constraints.as_slice() else {
-            panic!("expected one static constraint clause: {constraints:?}");
-        };
-
-        let expressions = constraint.expressions().collect::<Vec<_>>();
-
-        let [expression] = expressions.as_slice() else {
-            panic!("expected one static predicate expression: {expressions:?}");
-        };
-
-        assert_eq!(expression.full_text(), "T: Copyable");
-        assert_eq!(expression.type_expressions().count(), 1);
-        assert_eq!(expression.trait_applications().count(), 1);
 
         assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
     }

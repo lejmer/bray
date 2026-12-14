@@ -201,7 +201,7 @@ impl Compilation {
             let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
 
             if key.kind() == BoundUnitKind::RuntimeDefault {
-                facts = facts.with_properties(self.default_properties(analysis, key, cancellation)?);
+                facts = self.with_default_properties(facts, analysis, key, cancellation)?;
             }
 
             if !has_evidence {

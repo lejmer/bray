@@ -10,9 +10,10 @@ mod renaming;
 mod solved;
 mod solving;
 
+pub(super) use analysis::calculates_exactly;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};
 pub use names::BodyValueName;
 pub(super) use names::{constant_term, value_id};
-pub(super) use reach::{changes, evaluates_default, stops_the_body};
+pub(super) use reach::{calls_constant, changes, evaluates_default, is_constant_callable, stops_the_body};
 pub use solved::BodyTerms;
 pub(super) use solved::{ArgumentTerm, TermsAt};

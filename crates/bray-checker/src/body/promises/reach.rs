@@ -31,8 +31,9 @@ impl PromiseScan<'_> {
             };
 
             match effect {
-                // A call that promises to be `total` never fails, and one that doesn't is a breach of its own.
-                PromisedEffect::Total => self.for_each_completing_successor(block, visit),
+                // A call that promises to be `total` never fails, and one that doesn't is a breach of its own. The same
+                // goes for a call to a `const` function.
+                PromisedEffect::Total | PromisedEffect::Constant => self.for_each_completing_successor(block, visit),
                 PromisedEffect::Confined | PromisedEffect::Writes(_) => {
                     self.for_each_possible_successor(block, visit);
                 }

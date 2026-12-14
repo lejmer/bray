@@ -134,6 +134,7 @@ extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &
 
 extern trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
     ensures(
+        buffer.initialized <= buffer.capacity,
         trusted core.memory.valid_write<T>(pointer = result, count = buffer.capacity - buffer.initialized),
         trusted core.memory.aligned_for<T>(pointer = result),
     )

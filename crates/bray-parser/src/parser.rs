@@ -22,6 +22,7 @@ mod recovery;
 mod separated;
 mod source;
 mod state;
+mod static_constraint;
 mod static_storage;
 mod r#trait;
 mod trait_application;

@@ -11,96 +11,6 @@ use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    pub(super) fn check_static_initializer_eligibility(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
-        let checked = self.execution_candidates_with_cancellation(key.clone(), cancellation)?;
-        let mut diagnostics = checked.result().diagnostics().clone();
-
-        if diagnostics.has_errors() {
-            return Ok(diagnostics);
-        }
-
-        let pure = &checked.result().value()[&ExecutionObligation::Property(ExecutionProperty::Pure, None)];
-
-        let mut failure = pure.constant_failure();
-        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        let sites = pure
-            .invocations()
-            .chain(pure.dependencies().iter().map(|dependency| dependency.occurrence))
-            .collect::<std::collections::BTreeSet<_>>();
-
-        let mut targets = std::collections::BTreeSet::new();
-
-        for site in sites {
-            for target in bray_checker::constant_invocation_targets(semantics.result().value().selections(), site) {
-                if !targets.insert(target) {
-                    continue;
-                }
-
-                let permitted = match target {
-                    bray_checker::ExecutionDependencyTarget::Default(provider) => {
-                        let template = self.checked_default_template(provider, cancellation)?;
-
-                        diagnostics.add_range(template.diagnostics().iter().cloned());
-
-                        template
-                            .value()
-                            .as_ref()
-                            .is_some_and(|template| template.behavior().execution().constant_eligible())
-                    }
-                    _ => match target.callable().expect("non-default invocation retains its callable") {
-                        bray_bound_tree::BoundCallableTarget::Declaration(callable) => {
-                            self.declares_constant_callable(callable.definition(), cancellation)?
-                        }
-                        bray_bound_tree::BoundCallableTarget::Anonymous(_)
-                        | bray_bound_tree::BoundCallableTarget::Indirect(_)
-                        | bray_bound_tree::BoundCallableTarget::TraitView { .. } => {
-                            matches!(site.expression().and_then(|expression|
-                                semantics.result().value().selections().expression(expression)),
-                                Some(bray_bound_tree::SemanticSelection::Call(call))
-                                    if call.constness() == bray_symbols::CallableConstness::Constant)
-                        }
-                        bray_bound_tree::BoundCallableTarget::Predicate(_) => true,
-                    },
-                };
-
-                if !permitted {
-                    let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-
-                    failure.get_or_insert(super::failure::execution_site_span(bound.result().value(), key, site));
-                }
-            }
-        }
-
-        for obligation in [
-            ExecutionObligation::Observation,
-            ExecutionObligation::Termination,
-        ] {
-            let (rejected, _, _) =
-                self.certify_execution_obligation(key, obligation, &mut diagnostics, false, cancellation)?;
-
-            if let Some(rejected) = rejected {
-                failure.get_or_insert(rejected.source);
-            }
-        }
-
-        if let Some(failure) = failure {
-            let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-
-            diagnostics.add(bray_checker::constant_eligibility_diagnostic(
-                bray_diagnostics::DiagnosticId::new(0),
-                bound.result().value(),
-                failure,
-            ));
-        }
-
-        Ok(diagnostics)
-    }
-
     /// Evaluates the predicates that a predicate uses, starting with the innermost ones, so that a long chain
     /// doesn't exhaust the stack. Returns a diagnostic when the predicate uses itself or nests too deeply.
     pub(in crate::compilation) fn evaluate_nested_predicates(
@@ -212,20 +122,13 @@ impl Compilation {
             .with_arg(DiagnosticArg::declaration_name(name)))
     }
 
-    pub(in crate::compilation) fn check_predicate_eligibility(
+    /// Whether the compiler can evaluate a default value.
+    pub(in crate::compilation) fn default_is_constant(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
-        if key.kind() != bray_bound_tree::BoundUnitKind::RuntimeDefault {
-            let checked = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
-
-            return Ok(checked.result().diagnostics().clone());
-        }
-
+    ) -> Result<bool, FactQueryError> {
         let mut diagnostics = DiagnosticBag::new();
-        let anchor = key.source().syntax();
-        let source = SourceSpan::new(anchor.source_id(), anchor.range());
 
         for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
             let obligation = ExecutionObligation::Property(property, None);
@@ -233,12 +136,12 @@ impl Compilation {
             let (failure, _, _) =
                 self.certify_execution_obligation(key, obligation, &mut diagnostics, true, cancellation)?;
 
-            if let Some(failure) = failure {
-                diagnostics.add(super::failure::guarantee_diagnostic(obligation, source, failure));
+            if failure.is_some() || diagnostics.has_errors() {
+                return Ok(false);
             }
         }
 
-        Ok(diagnostics)
+        Ok(true)
     }
 }
 
@@ -529,7 +432,7 @@ mod tests {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
-                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingInvalidConstantExpression),
                 &source,
             );
         }
@@ -1390,9 +1293,11 @@ mod tests {
             )
             .expect("production postcondition has a clause key");
 
-            let diagnostics = checked
-                .check_predicate_eligibility(&key, &checked.state.cancellation)
-                .expect("fixture `check_predicate_eligibility` call must succeed");
+            let lowered = checked
+                .lowered_unit_with_cancellation(key, &checked.state.cancellation)
+                .expect("fixture `lowered_unit_with_cancellation` call must succeed");
+
+            let diagnostics = lowered.result().diagnostics();
 
             assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
         }

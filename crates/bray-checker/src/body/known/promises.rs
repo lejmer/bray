@@ -18,8 +18,8 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::promises::{
     Breach, BrokenPromise, EndingGuard, Excuse, PromisedEffect, PromisedEntries, selects_element,
 };
-use crate::body::terms::TermsAt;
-use crate::execution_guarantees::{ExecutionDescriptorKind, array_length, decode_condition};
+use crate::body::terms::{TermsAt, calculates_exactly};
+use crate::execution_guarantees::{ExecutionDescriptorKind, Range, array_length, decode_condition, is_arithmetic};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Conditions that show a promise together. Each group is enough on its own.
@@ -280,16 +280,57 @@ impl<'body> BodyPremises<'body> {
 
                 kind.for_each_place_effect(&mut selected);
 
-                if let MirOperationKind::Binary { operator, left, right } = kind {
-                    self.add_defined_operands(*operator, left, right, terms, &mut conditions);
+                match kind {
+                    MirOperationKind::Binary { operator, left, right } => {
+                        self.add_defined_operands(*operator, left, right, terms, &mut conditions);
+                    }
+                    MirOperationKind::Unary { .. } => {}
+                    _ => kind.for_each_operand(|operand| self.add_fitting(operand, terms, &mut conditions)),
                 }
             }
             BodyLocation::Terminator(block) => {
-                self.block(block).terminator().kind().for_each_place_effect(&mut selected);
+                let kind = self.block(block).terminator().kind();
+
+                kind.for_each_place_effect(&mut selected);
+                kind.for_each_input(|operand| self.add_fitting(operand, terms, &mut conditions));
+
+                kind.for_each_successor_edge(|successor| {
+                    for argument in successor.arguments() {
+                        self.add_fitting(argument, terms, &mut conditions);
+                    }
+                });
             }
         }
 
         conditions
+    }
+
+    /// Adds that a number that a condition calculates exactly fits the type of the operand that holds it.
+    fn add_fitting(&self, operand: &MirOperand, terms: &TermsAt<'_>, conditions: &mut Vec<ExecutionCondition>) {
+        let value = terms.operand(operand);
+
+        let ExecutionConditionKind::Operation(operator, _) = value.kind() else {
+            return;
+        };
+
+        if !is_arithmetic(*operator) {
+            return;
+        }
+
+        let ty = self.operand_type(operand);
+
+        let Some(range) = self.groups.types().range_of(ty).cloned() else {
+            return;
+        };
+
+        for (operator, limit) in [
+            (BoundOperator::GreaterEqual, &range.minimum),
+            (BoundOperator::LessEqual, &range.maximum),
+        ] {
+            if let Some(limit) = limit {
+                conditions.push(compare(operator, value.clone(), integer(ty, limit.clone())));
+            }
+        }
     }
 
     /// Adds the conditions under which the elements and ranges that a place selects exist.
@@ -350,10 +391,6 @@ impl<'body> BodyPremises<'body> {
         terms: &TermsAt<'_>,
         conditions: &mut Vec<ExecutionCondition>,
     ) {
-        let Some(range) = self.groups.types().range(&terms.operand(left)).cloned() else {
-            return;
-        };
-
         let is_not = |operand: &MirOperand, value| {
             compare(
                 BoundOperator::NotEqual,
@@ -362,7 +399,28 @@ impl<'body> BodyPremises<'body> {
             )
         };
 
-        let (Some(minimum), Some(maximum)) = (range.minimum, range.maximum) else {
+        // Exact numbers have no width, and every quotient of them fits.
+        if calculates_exactly(self.unit) {
+            if !self.groups.types().is_integer(&terms.operand(left)) {
+                return;
+            }
+
+            match operator {
+                MirBinaryOperator::Divide | MirBinaryOperator::Remainder => {
+                    conditions.push(is_not(right, BigInt::ZERO));
+                }
+                MirBinaryOperator::ShiftLeft | MirBinaryOperator::ShiftRight | MirBinaryOperator::Exponentiate => {
+                    self.add_not_negative(right, terms, conditions);
+                }
+                _ => {}
+            }
+
+            return;
+        }
+
+        let range = self.groups.types().range(&terms.operand(left)).cloned();
+
+        let Some(Range { minimum: Some(minimum), maximum: Some(maximum) }) = range else {
             return;
         };
 

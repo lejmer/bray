@@ -77,11 +77,13 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
             BoundSourceAnchor::new(clause, syntax.source().version()),
         );
 
-        let (clause, clause_diagnostics) = super::clause::checked_clause_entries(context, key)?;
+        let clause = compilation
+            .contract_clause_entries(key, context.cancellation)
+            .map_err(super::super::binding::binder_error)?;
 
         let entries = clause.result().value();
 
-        diagnostics.add_range(clause_diagnostics);
+        diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 
         for (entry, term, domain) in callable_clause_conditions(context, entries, boolean)? {
             let predicate = PredicateSemanticSummary::new(dependency)

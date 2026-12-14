@@ -79,7 +79,7 @@ pub(crate) fn finite_iterator_source(step: &str) -> String {
                     type Element = bool;
                     type Cursor = api.Cursor;
 
-                    consume func iterate() -> api.Cursor
+                    const consume func iterate() -> api.Cursor
                     {{
                         return api.Cursor {{ remaining = self.count }};
                     }}
@@ -89,7 +89,7 @@ pub(crate) fn finite_iterator_source(step: &str) -> String {
                 {{
                     type Element = bool;
 
-                    mut func next() -> bool?
+                    const mut func next() -> bool?
                     {{
                         if self.remaining == 0
                         {{

@@ -1,8 +1,9 @@
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableParameterTypeTemplate, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
-    CallableTypeTemplate, RuntimeDefaultPresence, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    CallableConstness, CallableParameterTypeTemplate, CallableSignatureQuery, CallableSignatureTemplate,
+    CallableSymbolId, CallableTypeTemplate, RuntimeDefaultPresence, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 
 use crate::compilation::binder::binding_query_error;
@@ -51,7 +52,10 @@ pub(super) fn callable_is_compatible(
         }));
     }
 
-    if requirement_type.constness() != fulfillment_type.constness() {
+    // An implementation may be `const` where the trait doesn't ask for it.
+    if requirement_type.constness() == CallableConstness::Constant
+        && fulfillment_type.constness() != CallableConstness::Constant
+    {
         return Ok(Some(TraitFulfillmentMismatch::CallableConstness {
             required: requirement_type.constness(),
             provided: fulfillment_type.constness(),

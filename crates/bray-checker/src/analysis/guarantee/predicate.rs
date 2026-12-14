@@ -14,47 +14,11 @@ use crate::{CheckerRequestContext, CheckerUnitView, ExecutionCondition};
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(in crate::analysis) enum ExpressionEligibility {
     Forbidden,
-    ForbiddenBlock(bray_syntax::SyntaxKind),
     Observation,
     Constant,
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
-    pub(in crate::analysis::guarantee) fn check_predicate_blocks(
-        &self,
-        flow: &bray_bound_tree::StorageFlow,
-        diagnostics: &mut bray_diagnostics::DiagnosticBag,
-    ) {
-        use bray_diagnostics::{
-            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-            DiagnosticNoteKind, SeverityKind,
-        };
-
-        for (expression, bound) in self.request.unit().tree().expressions() {
-            if !matches!(bound, BoundExpression::Block(_) | BoundExpression::Match(_)) {
-                continue;
-            }
-
-            let ExpressionEligibility::ForbiddenBlock(kind) = self.expression_eligibility(expression, flow) else {
-                continue;
-            };
-
-            let span = crate::diagnostic::expression_span(self.request, expression);
-
-            diagnostics.add(
-                Diagnostic::new(
-                    crate::diagnostic::diagnostic_id(diagnostics.len()),
-                    DiagnosticKind::CheckingPredicateBlockNotAllowed,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_arg(DiagnosticArg::actual_syntax_kind(kind))
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper)),
-            );
-        }
-    }
-
     pub(in crate::analysis::guarantee) fn expression_eligibility(
         &self,
         expression: BoundExpressionId,
@@ -108,16 +72,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let owns_locals =
             callable_body || request.unit().key().is_static_initializer() || generators.contains(expression);
-
-        let block = match request.view().expression(expression) {
-            Some(BoundExpression::Block(_)) => Some(bray_syntax::SyntaxKind::BlockExpression),
-            Some(BoundExpression::Match(_)) => Some(bray_syntax::SyntaxKind::MatchExpression),
-            _ => None,
-        };
-
-        if !owns_locals && let Some(kind) = block {
-            return ExpressionEligibility::ForbiddenBlock(kind);
-        }
 
         let confined_assignment = flow.assignment_target(expression).is_some_and(|target| {
             target.mutation_scope(storage, request.semantic_values())

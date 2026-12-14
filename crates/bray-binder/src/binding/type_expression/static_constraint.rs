@@ -14,14 +14,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         mut self,
         operand: &StaticTypeOperandSyntax,
     ) -> BindingQueryResult<Option<DiagnosticResult<TypeExpressionTemplate>>, Upstream> {
-        let syntax = match operand {
-            StaticTypeOperandSyntax::Type(syntax) => syntax.clone(),
+        let (syntax, is_type) = match operand {
+            StaticTypeOperandSyntax::Type(syntax) => (syntax.clone(), true),
             StaticTypeOperandSyntax::Expression(expression) => {
                 let Some(syntax) = static_type_expression_syntax(expression) else {
                     return Ok(None);
                 };
 
-                syntax
+                (syntax, false)
             }
         };
 
@@ -29,7 +29,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let ty = self.bind_type(&syntax)?;
 
-        if let Some(ty) = ty.resolved_type() {
+        // What isn't a type after all can still be a value, unless its syntax says otherwise.
+        if !is_type && let Some(ty) = ty.resolved_type() {
             let data = self.semantic_values.type_data(ty);
 
             if *data == TypeData::Error {

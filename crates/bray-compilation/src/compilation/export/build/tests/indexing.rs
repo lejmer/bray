@@ -265,6 +265,6 @@ fn custom_indexing_does_not_supply_a_const_contract() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         source.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
     );
 }

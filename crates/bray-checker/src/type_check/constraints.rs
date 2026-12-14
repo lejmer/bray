@@ -93,10 +93,12 @@ pub(super) fn add_semantic_context_constraints<C>(
             };
 
             // A contract assertion types its own condition.
-            for expression in block.items().iter().filter_map(|item| item.expression()).filter(|expression| {
-                !matches!(request.view().expression(*expression), Some(BoundExpression::Structured(structured))
-                    if structured.kind() == BoundStructuredExpressionKind::Assertion)
-            }) {
+            for expression in block
+                .items()
+                .iter()
+                .filter_map(|item| item.expression())
+                .filter(|expression| !request.is_contract_assertion(*expression))
+            {
                 add_operand_expectation(request, Some(expression), Some(boolean), variables, inference);
             }
         }

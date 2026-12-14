@@ -32,6 +32,8 @@ pub fn limits_writes(promises: &[ExecutionPromise]) -> bool {
 /// `pure` is two of them: an execution that is confined and changes nothing.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum PromisedEffect {
+    /// The compiler can evaluate it.
+    Constant,
     /// It ends normally.
     Total,
     /// It uses nothing but its inputs and its own storage. What it changes is a limit of its own.
@@ -50,12 +52,14 @@ impl PromisedEffect {
         }
     }
 
-    /// Returns the property of a callee that keeps the limit in a call, whatever the call gets.
-    pub const fn kept_by(&self) -> ExecutionProperty {
+    /// Returns the property of a callee that keeps the limit in a call, whatever the call gets. Only a `const` callee can
+    /// be evaluated, which is no property.
+    pub const fn kept_by(&self) -> Option<ExecutionProperty> {
         match self {
-            Self::Total => ExecutionProperty::Total,
-            Self::Confined => ExecutionProperty::Confined,
-            Self::Writes(_) => ExecutionProperty::Pure,
+            Self::Constant => None,
+            Self::Total => Some(ExecutionProperty::Total),
+            Self::Confined => Some(ExecutionProperty::Confined),
+            Self::Writes(_) => Some(ExecutionProperty::Pure),
         }
     }
 }
