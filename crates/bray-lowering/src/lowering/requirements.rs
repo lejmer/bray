@@ -4,10 +4,12 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
-    MirPlace, MirPredicateReference, MirProjectionKind, MirSourceAnchor, MirTerminatorKind,
+    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirConstantCall, MirEdge, MirOperand,
+    MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirSourceAnchor, MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, CallablePhaseBehavior, CallablePhaseBehaviors, ReceiverMode, TypeId};
+use bray_symbols::{
+    BorrowKind, CallableConstness, CallablePhaseBehavior, CallablePhaseBehaviors, ReceiverMode, TypeId,
+};
 
 use super::LoweringError;
 use super::lowerer::Lowerer;
@@ -104,7 +106,7 @@ impl Lowerer<'_> {
         self.lower_requirement_checks(expression, block, source, &checks, arguments, receiver, &[])
     }
 
-    /// Gives a protocol call the behavior that its callable declares, and checks the declared requirements.
+    /// Gives a protocol call what its callable declares, and checks the declared requirements.
     pub(in crate::lowering) fn lower_protocol_requirements(
         &mut self,
         expression: BoundExpressionId,
@@ -112,7 +114,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         call: MirCall,
     ) -> Result<(MirBlockId, MirCall), LoweringError> {
-        let MirCallTarget::Direct(callable) = call.target() else {
+        let MirCallTarget::Direct(callable) = *call.target() else {
             return Ok((block, call));
         };
 
@@ -120,12 +122,21 @@ impl Lowerer<'_> {
             return Ok((block, call));
         };
 
-        let checks = self.declaration_requirement_checks(*callable);
+        let checks = self.declaration_requirement_checks(callable);
         let receiver = declaration.receiver();
 
         let call = match call.phase_behaviors() {
             Some(_) => call,
             None => call.with_phase_behaviors(std::sync::Arc::clone(declaration.behaviors())),
+        };
+
+        let call = if call.constant().is_none() && declaration.constness() == CallableConstness::Constant {
+            let witnesses = call.witnesses().iter().map(|witness| witness.witness());
+            let constant = MirConstantCall::new(callable.instance(), None, witnesses);
+
+            call.with_constant(Some(constant))
+        } else {
+            call
         };
 
         if checks.is_empty() {

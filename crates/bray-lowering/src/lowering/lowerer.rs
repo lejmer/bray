@@ -1538,7 +1538,7 @@ mod tests {
                     BoundCallableTarget::Declaration(callable) => {
                         let behaviors = Arc::new(call.phase_behaviors().clone());
 
-                        Some((callable, crate::InvokedDeclaration::new(behaviors, [], None)))
+                        Some((callable, crate::InvokedDeclaration::new(call.constness(), behaviors, [], None)))
                     }
                     _ => None,
                 },
