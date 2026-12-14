@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
-use bray_ir::{MirOperationId, MirPatternPredicate, MirPlace};
+use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace};
 use bray_symbols::{CallFacts, CallableInstanceData, ConstantTermId, ExecutionProperty};
 
 use crate::body::dataflow::BodyLocation;
+
 /// A property that the declaration of a body promises for its execution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExecutionPromise {
@@ -97,4 +98,9 @@ pub(in crate::body) enum Excuse {
     Ended(Vec<(MirPlace, EndingGuard)>),
     /// The operands there are in the range that the operation is defined for.
     InRange,
+    /// The cycle that starts there ends.
+    Ends(Cycle),
 }
+
+/// Blocks that control can go around in, with where each leads inside the cycle.
+pub(in crate::body) type Cycle = BTreeMap<MirBlockId, Vec<MirBlockId>>;

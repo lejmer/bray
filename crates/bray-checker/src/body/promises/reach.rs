@@ -9,6 +9,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, ExecutionProperty};
 
+use super::model::Cycle;
 use super::scan::PromiseScan;
 use crate::body::loans::is_behind_reference;
 use crate::body::terms::changes;
@@ -108,54 +109,73 @@ impl PromiseScan<'_> {
         false
     }
 
-    /// Returns where the cycles start that nothing bounds, among some blocks of a body.
-    pub(super) fn unbounded_cycles(&self, blocks: &[MirBlockId]) -> Vec<MirBlockId> {
-        let mut unbounded = BTreeSet::new();
-        let mut bounded = BTreeSet::new();
-        let mut pending = vec![blocks.to_vec()];
+    /// Returns the cycles among some blocks of a body that no range bounds.
+    pub(super) fn unbounded_cycles(&self, blocks: &[MirBlockId]) -> Vec<Cycle> {
+        let edges = blocks.iter().map(|block| {
+            let mut targets = Vec::new();
 
-        while let Some(members) = pending.pop() {
+            self.for_each_completing_successor(*block, |target| targets.push(target));
+
+            (*block, targets)
+        });
+
+        remaining_cycles(self.unit, edges.collect())
+    }
+}
+
+/// Returns the cycles that some edges of a body leave. A range gives a limited number of items, so only the cycles that
+/// don't ask one for its next item can go on.
+pub(in crate::body) fn remaining_cycles(unit: &MirUnit, edges: Cycle) -> Vec<Cycle> {
+    let mut remaining = Vec::new();
+    let mut pending = vec![edges];
+
+    while let Some(edges) = pending.pop() {
+        let successors = |block| edges.get(&block).into_iter().flatten().copied();
+
+        for members in strongly_connected_components(edges.keys().copied(), successors) {
             let inside = members.iter().copied().collect::<BTreeSet<_>>();
 
-            let successors = |block| {
-                let mut targets = Vec::new();
+            let mut cycle = members
+                .iter()
+                .map(|block| {
+                    (
+                        *block,
+                        successors(*block).filter(|target| inside.contains(target)).collect::<Vec<_>>(),
+                    )
+                })
+                .filter(|(_, targets)| !targets.is_empty())
+                .collect::<Cycle>();
 
-                match self.terminator(block) {
-                    MirTerminatorKind::RangeIterate { exhausted, .. } if bounded.contains(&block) => {
-                        targets.push(exhausted.target());
-                    }
-                    _ => self.for_each_completing_successor(block, |target| targets.push(target)),
-                }
+            if cycle.is_empty() {
+                continue;
+            }
 
-                targets.retain(|target| inside.contains(target));
+            let mut is_bounded = false;
 
-                targets
-            };
+            for block in &members {
+                let MirTerminatorKind::RangeIterate { exhausted, .. } = terminator(unit, *block) else {
+                    continue;
+                };
 
-            let cycles = strongly_connected_components(members, successors)
-                .into_iter()
-                .filter(|cycle| cycle.len() > 1 || successors(cycle[0]).contains(&cycle[0]))
-                .collect::<Vec<_>>();
+                let targets = cycle.get_mut(block).expect("a block of a cycle leads on");
 
-            for cycle in cycles {
-                // A range gives a limited number of items, so only the cycles that don't ask it for one can go on.
-                let ranges = cycle
-                    .iter()
-                    .copied()
-                    .filter(|block| !bounded.contains(block) && steps_through_range(self.unit, *block, &cycle))
-                    .collect::<Vec<_>>();
-
-                if ranges.is_empty() {
-                    unbounded.insert(cycle[0]);
-                } else {
-                    bounded.extend(ranges);
-                    pending.push(cycle);
+                if targets.iter().any(|target| *target != exhausted.target())
+                    && steps_through_range(unit, *block, &members)
+                {
+                    targets.retain(|target| *target == exhausted.target());
+                    is_bounded = true;
                 }
             }
-        }
 
-        blocks.iter().copied().filter(|block| unbounded.contains(block)).collect()
+            if is_bounded {
+                pending.push(cycle);
+            } else {
+                remaining.push(cycle);
+            }
+        }
     }
+
+    remaining
 }
 
 /// Whether a block takes the next item of a range that nothing else in its cycle changes.

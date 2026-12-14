@@ -80,6 +80,15 @@ impl BodyFacts {
         self.positions[block_index(block)]
     }
 
+    /// Returns the first of some blocks that the entry can reach. It starts the loop that they form.
+    pub(super) fn first(&self, blocks: impl IntoIterator<Item = MirBlockId>) -> MirBlockId {
+        blocks
+            .into_iter()
+            .filter(|block| self.position(*block).is_some())
+            .min_by_key(|block| self.position(*block))
+            .expect("a loop has a block that the entry can reach")
+    }
+
     /// Returns the reachable blocks with an edge to a block, in reverse postorder.
     pub fn predecessors(&self, block: MirBlockId) -> &[MirBlockId] {
         &self.predecessors[block_index(block)]

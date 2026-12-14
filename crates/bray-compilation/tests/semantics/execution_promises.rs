@@ -188,6 +188,269 @@ fn a_loop_over_a_range_ends() {
 }
 
 #[test]
+fn a_loop_ends_when_a_bounded_index_grows() {
+    assert_broken(
+        r#"
+            func find(pos rows: &[i64], pos wanted: i64) -> usize? executes(pure, total)
+            {
+                let mut index: usize = 0;
+
+                while index < rows.length()
+                {
+                    if rows[index] == wanted { return index; }
+
+                    index += 1;
+                }
+
+                return none;
+            }
+
+            func count_to(pos limit: i64) -> i64 executes(pure, total)
+            {
+                let mut step: i64 = 0;
+                let mut odd: i64 = 0;
+
+                while true
+                {
+                    if step >= limit { break; }
+
+                    if odd == 0 { odd = 1; } else { odd = 0; }
+
+                    step += 1;
+                }
+
+                return odd;
+            }
+
+            func forgets(pos limit: i64) executes(total)
+            {
+                let mut step: i64 = 0;
+
+                while step < limit { if step != 3 { step += 1; } }
+            }
+
+            func moves_the_limit(pos start: i64) executes(total)
+            {
+                let mut step: i64 = 0;
+                let mut limit = start;
+
+                while step < limit { step += 1; limit += 1; }
+            }
+        "#,
+        &[("total", "step < limit"), ("total", "step < limit")],
+    );
+}
+
+#[test]
+fn a_loop_ends_when_a_count_shrinks() {
+    assert_broken(
+        r#"
+            func down(pos from: u64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest > 0 { rest -= 1; }
+            }
+
+            func below(pos from: i64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest != 0 { rest -= 1; }
+            }
+        "#,
+        &[("total", "rest != 0")],
+    );
+}
+
+#[test]
+fn loops_inside_loops_end_on_their_own() {
+    assert_broken(
+        r#"
+            func grid(pos width: usize, pos height: usize) -> usize executes(pure, total)
+            {
+                let mut row: usize = 0;
+                let mut last: usize = 0;
+
+                while row < height
+                {
+                    let mut column: usize = 0;
+
+                    while column < width { last = column; column += 1; }
+
+                    for step in 0..width { last = step; }
+
+                    row += 1;
+                }
+
+                return last;
+            }
+
+            func stuck(pos width: usize, pos height: usize) executes(total)
+            {
+                let mut row: usize = 0;
+
+                while row < height
+                {
+                    let mut column: usize = 0;
+
+                    while column < width { if column > 2 { column += 1; } }
+
+                    row += 1;
+                }
+            }
+        "#,
+        &[("total", "column < width")],
+    );
+}
+
+#[test]
+fn a_loop_that_can_start_over_has_no_end() {
+    assert_broken(
+        r#"
+            func reset(pos value: &mut u64) executes(total) { value = 0; }
+
+            func calls(pos limit: u64) executes(total)
+            {
+                let mut step: u64 = 0;
+
+                while step < limit { step += 1; reset(&mut step); }
+            }
+
+            func nests(pos limit: u64) executes(total)
+            {
+                let mut step: u64 = 0;
+
+                while step < limit
+                {
+                    let mut inner: u64 = 0;
+
+                    step += 1;
+
+                    while inner < 3 { inner += 1; step = 0; }
+                }
+            }
+
+            func skips(pos limit: u64) executes(total)
+            {
+                let mut step: u64 = 0;
+
+                while step < limit
+                {
+                    if step == 5 { continue; }
+
+                    step += 1;
+                }
+            }
+
+            func approaches(pos limit: r64, pos jump: r64) executes(total)
+            {
+                let mut step: r64 = 0.0;
+
+                while step < limit { if step < jump { step = jump; } }
+            }
+        "#,
+        &[
+            ("total", "step < limit"),
+            ("total", "step < limit"),
+            ("total", "step < limit"),
+            ("total", "step < limit"),
+        ],
+    );
+}
+
+#[test]
+fn a_loop_can_have_one_measure_after_another() {
+    assert_broken(
+        r#"
+            func steps(pos rows: u64, pos width: u64) executes(pure, total)
+            {
+                let mut row = rows;
+                let mut column: u64 = 0;
+
+                while row > 0
+                {
+                    if column < width
+                    {
+                        column += 1;
+                    }
+                    else
+                    {
+                        column = 0;
+                        row -= 1;
+                    }
+                }
+            }
+
+            func swaps(pos first: u64, pos second: u64) executes(total)
+            {
+                let mut left = first;
+                let mut right = second;
+
+                while left > 0
+                {
+                    if right > 0 { right -= 1; left += 1; } else { left -= 1; right += 1; }
+                }
+            }
+        "#,
+        &[("total", "left > 0")],
+    );
+}
+
+#[test]
+fn a_loop_ends_when_it_goes_deeper_into_a_value() {
+    assert_broken(
+        r#"
+            struct Node { id: i64; next: (&Node)?; }
+
+            func length(pos first: &Node) -> u64 executes(pure, total)
+            {
+                let mut node = first;
+
+                while true
+                {
+                    if let ?next = node.next { node = next; } else { break; }
+                }
+
+                return 0;
+            }
+
+            func stays(pos first: &Node) executes(total)
+            {
+                let mut node = first;
+
+                while node.id > 0 { node = first; }
+            }
+        "#,
+        &[("total", "node.id > 0")],
+    );
+}
+
+#[test]
+fn a_guarded_promise_covers_the_loops_that_end_there() {
+    assert_broken(
+        r#"
+            func waits(pos count: u64, pos step: u64)
+                when(step > 0) { executes(total) }
+            {
+                let mut rest = count;
+
+                while rest >= step { rest -= step; }
+            }
+
+            func waits_longer(pos count: u64, pos step: u64)
+                when(count > 0) { executes(total) }
+            {
+                let mut rest = count;
+
+                while rest >= step { rest -= step; }
+            }
+        "#,
+        &[("total", "rest >= step")],
+    );
+}
+
+#[test]
 fn the_end_of_a_value_counts() {
     assert_broken(
         r#"

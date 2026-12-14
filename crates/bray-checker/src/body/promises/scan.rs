@@ -169,8 +169,10 @@ impl<'body> PromiseScan<'body> {
             }
         }
 
-        for block in self.unbounded_cycles(&blocks) {
-            add(BodyLocation::Terminator(block), (Cause::UnboundedLoop, Excuse::Unreached));
+        for cycle in self.unbounded_cycles(&blocks) {
+            let start = self.facts.first(cycle.keys().copied());
+
+            add(BodyLocation::Terminator(start), (Cause::UnboundedLoop, Excuse::Ends(cycle)));
         }
     }
 
