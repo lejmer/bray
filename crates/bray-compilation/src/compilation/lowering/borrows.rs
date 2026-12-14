@@ -11,9 +11,9 @@ use bray_ir::{
     MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirProjection, MirUnit,
 };
 use bray_symbols::{
-    AccessPathRoot, AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
-    DeclaredStorageShape, GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SemanticValueStore,
-    SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    AccessPathRoot, AnySymbolId, BorrowKind, CallableAbi, CallableSignatureQuery, CallableSignatureTemplate,
+    CallableSymbolId, DeclaredStorageShape, GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext,
+    SemanticValueStore, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -280,6 +280,7 @@ impl Compilation {
         Ok(DeclaredInputs {
             inputs: receiver.into_iter().chain(parameters).collect(),
             completes_later,
+            lists_borrows: contract.value().borrows().is_some() || signature.value().borrows().is_some(),
             writes: declared_writes(contract.value().writes(), signature.value().writes(), first),
         })
     }
@@ -433,8 +434,9 @@ impl Compilation {
             TypeData::Callable(callable) => {
                 let makes_unknown = |ty: TypeId| !values.type_is_concrete(ty);
 
-                // What a callable captured isn't part of its type.
-                matches!(known.content, Content::RawPointer | Content::Whole { .. })
+                // What a callable captured isn't part of its type. One with a foreign ABI is only the address of code.
+                callable.abi() == CallableAbi::Bray
+                    && matches!(known.content, Content::RawPointer | Content::Whole { .. })
                     || matches!(known.content, Content::OutsideCode)
                         && (makes_unknown(callable.result())
                             || callable.parameters().iter().any(|parameter| {

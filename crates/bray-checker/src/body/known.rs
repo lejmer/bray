@@ -5,6 +5,7 @@ mod cycles;
 mod established;
 mod find;
 mod inputs;
+mod lent;
 mod memory;
 mod merges;
 mod operations;

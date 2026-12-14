@@ -75,6 +75,13 @@ pub(super) struct Goal {
     pub(super) evidence: Vec<EvidenceId>,
 }
 
+/// A promise that a call makes only when a trusted condition holds at its start.
+pub(super) struct Guard {
+    pub(super) goal: Goal,
+    /// What holds after the call when the goal does.
+    pub(super) promised: Vec<EvidenceId>,
+}
+
 /// What the body says about its trusted conditions, whatever its proofs assume.
 pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) premises: &'find BodyPremises<'body>,
@@ -96,6 +103,8 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) required: HashMap<MirOperationId, Vec<usize>>,
     /// First the goals of the calls, and then those about the result.
     pub(super) goals: Vec<Goal>,
+    /// The promises that wait for a trusted condition from before their call.
+    pub(super) guards: Vec<Guard>,
     /// The requirements that the goals of the calls stand for, in the same order.
     pub(super) requirements: Vec<UnprovenRequirement>,
     /// What each name that paths meet with stands for on each edge into a block, with the names of owners apart.

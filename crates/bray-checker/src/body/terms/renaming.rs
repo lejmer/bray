@@ -34,7 +34,7 @@ impl TermAnalysis<'_> {
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
         self.rename_borrowed(state, location);
 
-        for place in &self.reach().exposed {
+        for place in self.reach().exposed(location) {
             if place.projections().is_empty() {
                 self.store(state, location, self.facts.move_paths().root(place.storage()), None);
             } else {

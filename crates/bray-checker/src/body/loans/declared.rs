@@ -25,6 +25,9 @@ pub struct DeclaredInputs {
     pub inputs: Box<[InputBorrows]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
+    /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
+    /// result says it, which tells nothing about raw pointers.
+    pub lists_borrows: bool,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
 }

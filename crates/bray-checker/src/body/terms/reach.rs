@@ -4,12 +4,13 @@ use std::sync::Arc;
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirCall, MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData, TypeId,
 };
 
+use super::exposed::{ExposedPlaces, pointed_into};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
@@ -22,8 +23,7 @@ use crate::body::writes::WriteSet;
 /// Code can write to storage of the body only through a mutable borrow that it gets, through a raw pointer, or because
 /// the storage is static. What a shared borrow reaches stays as it is while the borrow is in use.
 pub(super) struct Reach {
-    /// The places that any other code may change, because they are static or the body makes a raw pointer to them.
-    pub(super) exposed: Box<[MirPlace]>,
+    exposed: ExposedPlaces,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
     /// What the other code that each operation runs may change, for those that may change something.
@@ -128,15 +128,7 @@ impl Reach {
             .map(|(id, _)| *id)
             .collect();
 
-        let mut exposed = unit
-            .storages_with_ids()
-            .filter(|(_, storage)| {
-                // A static of the language never changes. Other code can write to a native one.
-                matches!(storage.kind(), MirStorageKind::NativeStatic(_))
-            })
-            .map(|(id, storage)| MirPlace::new(id, [], storage.ty()))
-            .collect::<Vec<_>>();
-
+        let mut pointers = Vec::new();
         let mut written = HashMap::new();
 
         for block in facts.order() {
@@ -171,11 +163,7 @@ impl Reach {
                         if hands_out_pointer(unit, loans, id) {
                             // Nothing may write through a pointer that comes from a shared borrow.
                             for loan in state.writable(loans, &given_to(&WriteSet::anything()).all()) {
-                                let place = pointed_into(unit, loans.loan(loan).place());
-
-                                if !exposed.contains(&place) {
-                                    exposed.push(place);
-                                }
+                                pointers.push((id, pointed_into(unit, loans.loan(loan).place())));
                             }
                         }
 
@@ -234,7 +222,7 @@ impl Reach {
         }
 
         Self {
-            exposed: exposed.into_iter().collect(),
+            exposed: ExposedPlaces::find(unit, facts, pointers),
             written,
             others,
             exposing,
@@ -248,6 +236,11 @@ impl Reach {
         static NOTHING: WriteSet = WriteSet::nothing();
 
         self.others.get(&operation).unwrap_or(&NOTHING)
+    }
+
+    /// Returns the places that any other code may change at a location.
+    pub(super) fn exposed(&self, location: BodyLocation) -> impl Iterator<Item = &MirPlace> {
+        self.exposed.at(location)
     }
 
     /// Whether the other code that an operation runs may change the exposed places.
@@ -298,40 +291,6 @@ fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Has
     }
 
     idle
-}
-
-/// Returns everything that a raw pointer to a place may reach: the place itself, or the whole sequence when it is an
-/// element, because an offset leads from one element to another.
-fn pointed_into(unit: &MirUnit, place: &MirPlace) -> MirPlace {
-    let is_element = |projection: &MirProjection| {
-        matches!(
-            projection.kind(),
-            MirProjectionKind::ElementFromStart(_)
-                | MirProjectionKind::ElementFromEnd(_)
-                | MirProjectionKind::Index(_)
-                | MirProjectionKind::Slice { .. }
-        )
-    };
-
-    let projections = place.projections();
-
-    let Some(element) = projections.iter().position(is_element) else {
-        return place.clone();
-    };
-
-    let before = &projections[..element];
-
-    let storage = || {
-        unit.storage(place.storage())
-            .expect("a loan's storage belongs to its body")
-            .ty()
-    };
-
-    MirPlace::new(
-        place.storage(),
-        before.iter().cloned(),
-        before.last().map_or_else(storage, MirProjection::result_type),
-    )
 }
 
 /// Adds the loans through which a change of a place writes: those of the reference on the way to it, and when other
@@ -394,7 +353,6 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
         MirOperationKind::Memory(memory) => {
             !only_observes(memory.kind())
-                && !matches!(memory.kind(), CheckedMemoryOperationKind::Address { .. })
                 && !memory
                     .contract()
                     .is_some_and(|contract| contract.constant().is_some() || is_pure(contract.behaviors()))
@@ -486,7 +444,14 @@ const fn only_observes(operation: &CheckedMemoryOperationKind) -> bool {
         operation,
         CheckedMemoryOperationKind::SequenceLength
             | CheckedMemoryOperationKind::LayoutQuery { .. }
+            | CheckedMemoryOperationKind::Address { .. }
+            | CheckedMemoryOperationKind::Null { .. }
             | CheckedMemoryOperationKind::IsNull { .. }
+            | CheckedMemoryOperationKind::Offset { .. }
+            | CheckedMemoryOperationKind::ByteAddress { .. }
+            | CheckedMemoryOperationKind::Reinterpret { .. }
+            | CheckedMemoryOperationKind::CallableFromPointer { .. }
+            | CheckedMemoryOperationKind::PointerFromCallable { .. }
             | CheckedMemoryOperationKind::RawBufferCapacity
             | CheckedMemoryOperationKind::RawBufferInitializedCount
             | CheckedMemoryOperationKind::ByteBufferRead

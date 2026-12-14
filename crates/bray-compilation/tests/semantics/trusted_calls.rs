@@ -140,7 +140,7 @@ trusted func given_to_runtime_code(pos cursor: &mut Cursor) requires(trusted sel
 }
 "#,
         &[
-            ("use_cursor(&cursor)", &[]),
+            ("use_cursor(&cursor)", &["restart(cursor)"]),
             ("use_cursor(&(cursor))", &["total_count(&cursor)"]),
         ],
     );

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use bray_ir::MirBlockId;
 
-use super::model::{Assumptions, Carrier, EvidenceId, FoundEvidence, Standing, TrustedConditions, TrustedFact};
+use super::model::{Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use super::proof::add_trusted_parts;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
@@ -11,7 +11,7 @@ use crate::body::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A condition that evidence has to show on each path into a block where paths meet.
-type MergeCondition = (MirBlockId, ExecutionCondition);
+pub(super) type MergeCondition = (MirBlockId, ExecutionCondition);
 
 impl TrustedConditions<'_, '_> {
     /// Finds the evidence again with what the merges of the body keep, to prove goals that `found` doesn't prove.
@@ -86,21 +86,33 @@ impl TrustedConditions<'_, '_> {
         let mut wanted = Vec::new();
         let mut seen = HashSet::new();
 
-        for goal in goals {
-            let goal = &self.goals[*goal];
-            let block = self.premises.facts.block(goal.location);
+        // A goal may need what a call promises under a guard.
+        let guards = self.guards.iter().map(|guard| &guard.goal);
 
-            for condition in &goal.required {
-                self.add_merge_conditions(condition, block, &mut seen, &mut Vec::new(), &mut wanted);
-            }
+        for goal in self.numbered(goals).map(|(_, goal)| goal).chain(guards) {
+            self.add_goal_conditions(goal, &mut seen, &mut wanted);
         }
 
         wanted
     }
 
+    /// Adds what a goal requires, as `add_merge_conditions` does.
+    pub(super) fn add_goal_conditions(
+        &self,
+        goal: &Goal,
+        seen: &mut HashSet<MergeCondition>,
+        wanted: &mut Vec<MergeCondition>,
+    ) {
+        let block = self.premises.facts.block(goal.location);
+
+        for condition in &goal.required {
+            self.add_merge_conditions(condition, block, seen, &mut Vec::new(), wanted);
+        }
+    }
+
     /// Goes back from a block to the merges that a condition has to get through. `inside` has the loops that the search is
     /// in already.
-    fn add_merge_conditions(
+    pub(super) fn add_merge_conditions(
         &self,
         condition: &ExecutionCondition,
         mut block: MirBlockId,
@@ -130,10 +142,7 @@ impl TrustedConditions<'_, '_> {
                 return;
             }
 
-            // Only the start of a loop forgets a condition about values from before it.
-            if starts_loop || self.is_named_at_start(condition, block) {
-                wanted.push((block, condition.clone()));
-            }
+            wanted.push((block, condition.clone()));
 
             if starts_loop {
                 inside.push(block);
@@ -283,7 +292,7 @@ fn brought_by(
     })
 }
 
-fn body_name(term: &ExecutionCondition) -> Option<BodyValueName> {
+pub(super) fn body_name(term: &ExecutionCondition) -> Option<BodyValueName> {
     match term.kind() {
         ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),
         _ => None,

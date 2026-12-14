@@ -608,6 +608,137 @@ func later(pos condition: bool)
 }
 
 #[test]
+fn evidence_that_one_path_renews_holds_after_the_paths_meet() {
+    assert_unproven(
+        &format!(
+            r#"{CARRIERS}
+trusted func renew(pos marker: &mut Marker) -> u32
+    requires(trusted live(owner = &marker))
+    ensures(trusted live(owner = &marker))
+{{
+    return 1;
+}}
+
+func touch(pos marker: &mut Marker) -> u32 {{ return 2; }}
+
+func renewed(pos condition: bool)
+{{
+    let mut marker = seal();
+    let status: u32 = if condition {{ yield trusted renew(&mut marker); }} else {{ yield 0; }};
+
+    inspect(&marker);
+}}
+
+func ended(pos condition: bool)
+{{
+    let mut marker = seal();
+    let status: u32 = if condition {{ yield touch(&mut marker); }} else {{ yield trusted renew(&mut marker); }};
+
+    inspect((&marker));
+}}
+"#
+        ),
+        &[("inspect((&marker))", &["touch(&mut marker)"])],
+    );
+}
+
+#[test]
+fn a_call_keeps_no_pointer_to_what_it_is_only_lent() {
+    assert_unproven(
+        r#"struct Owner { pointer: DataPointer<u8>; }
+
+struct Link { pointer: DataPointer<Owner>; }
+
+trusted predicate valid(owner: &Owner);
+
+trusted func acquire() -> Owner
+    ensures(trusted valid(owner = &result))
+{
+    return { pointer = core.memory.null<u8>() };
+}
+
+trusted func prepare(pos owner: &mut Owner)
+    requires(trusted valid(owner = &owner))
+    ensures(trusted valid(owner = &owner))
+{
+}
+
+trusted func inspect(pos owner: &Owner, pos other: &mut Owner)
+    requires(trusted valid(owner = owner))
+    ensures(trusted valid(owner = owner))
+{
+}
+
+trusted func take(pos from: &mut Link) -> Owner
+    ensures(trusted valid(owner = &result))
+    borrows()
+{
+    return { pointer = core.memory.null<u8>() };
+}
+
+trusted func peek(pos from: &mut Link) -> Owner
+    ensures(trusted valid(owner = &result))
+{
+    return { pointer = core.memory.null<u8>() };
+}
+
+trusted func finish(pos owner: Owner) requires(trusted valid(owner = &owner)) {}
+
+trusted func close(pos owner: &Owner, pos other: Owner) requires(trusted valid(owner = owner)) {}
+
+trusted func moved()
+{
+    let mut owner = trusted acquire();
+
+    trusted prepare(&mut owner);
+    trusted finish(owner);
+}
+
+trusted func beside(pos owner: &Owner) requires(trusted valid(owner = owner))
+{
+    let mut other = trusted acquire();
+
+    trusted inspect(owner, &mut other);
+    trusted close(owner, other);
+}
+
+trusted func taken(pos pointer: DataPointer<Owner>, pos flag: bool)
+{
+    let owner = if flag
+    {
+        let mut link: Link = { pointer = pointer };
+
+        yield trusted take(&mut link);
+    }
+    else
+    {
+        yield trusted acquire();
+    };
+
+    trusted finish(owner);
+}
+
+trusted func viewed(pos pointer: DataPointer<Owner>, pos flag: bool)
+{
+    let owner = if flag
+    {
+        let mut link: Link = { pointer = pointer };
+
+        yield trusted peek(&mut link);
+    }
+    else
+    {
+        yield trusted acquire();
+    };
+
+    trusted finish((owner));
+}
+"#,
+        &[("finish((owner))", &[])],
+    );
+}
+
+#[test]
 fn a_loop_keeps_evidence_that_every_round_establishes() {
     assert_unproven(
         &format!(
@@ -914,6 +1045,199 @@ func built_twice()
             ("inspect(chosen(&(owner)))", &[]),
             ("inspect(nested(&owner))", &[]),
             ("use_count(&two.count)", &[]),
+        ],
+    );
+}
+
+#[test]
+fn a_promise_can_depend_on_what_held_before_a_call_took_the_value() {
+    assert_unproven(
+        r#"
+struct Owner { mark: Marker; }
+
+trusted predicate ready(mark: &Marker);
+trusted func admit() -> Owner ensures(trusted live(owner = &result.mark)) { return { mark = Marker {} }; }
+func inspect(pos owner: &Owner) requires(trusted live(owner = &owner.mark)) {}
+func start(pos owner: &Owner) requires(trusted ready(mark = &owner.mark)) {}
+
+trusted func pass(pos owner: Owner, pos started: bool) -> Owner
+    when(trusted live(owner = &owner.mark))
+    {
+        ensures(trusted live(owner = &result.mark))
+        when(started) { ensures(trusted ready(mark = &result.mark)) }
+    }
+{
+    return owner;
+}
+
+func kept()
+{
+    let owner = trusted admit();
+    let passed = trusted pass(trusted pass(owner, false), true);
+
+    inspect(&passed);
+    start(&passed);
+}
+
+func not_started()
+{
+    let passed = trusted pass(trusted admit(), false);
+
+    inspect(&passed);
+    start(&(passed));
+}
+
+func never_admitted(pos owner: Owner)
+{
+    let passed = trusted pass(owner, true);
+
+    inspect(&(passed));
+}
+"#,
+        &[("start(&(passed))", &[]), ("inspect(&(passed))", &[])],
+    );
+}
+
+#[test]
+fn a_foreign_callable_leads_to_no_memory() {
+    assert_unproven(
+        r#"
+callable Foreign = @abi(c) func(pos context: usize);
+callable Local = func(pos context: usize);
+struct Signal { context: usize; call: Foreign; }
+struct Job { context: usize; call: Local; }
+
+trusted predicate signal_owned(signal: &Signal);
+trusted predicate job_owned(job: &Job);
+func pass_signal(pos signal: &Signal) {}
+func pass_job(pos job: &Job) {}
+func use_signal(pos signal: &Signal) requires(trusted signal_owned(signal = signal)) {}
+func use_job(pos job: &Job) requires(trusted job_owned(job = job)) {}
+
+func keep_signal(pos signal: &Signal) requires(trusted signal_owned(signal = signal)) { pass_signal(signal); use_signal(signal); }
+func keep_job(pos job: &Job) requires(trusted job_owned(job = job)) { pass_job(job); use_job(job); }
+"#,
+        &[("use_job(job)", &["pass_job(job)"])],
+    );
+}
+
+#[test]
+fn a_lent_part_leaves_the_evidence_about_the_other_parts() {
+    assert_unproven(
+        r#"
+struct Cursor { mut pointer: DataPointer<u8>; }
+struct Producer { identity: Marker; pointer: DataPointer<u8>; }
+struct Owner { mut parent: Cursor; mut producer: Producer; }
+struct Invocation { records: DataPointer<u64>; mut status: u32; }
+
+trusted predicate selected(cursor: &Cursor);
+predicate pending(owner: &Owner) = selected(cursor = &owner.parent) && live(owner = &owner.producer.identity);
+
+const func producer(pos owner: &Producer) -> &Producer { return owner; }
+
+trusted func inspect(pos cursor: &mut Cursor, pos value: &Producer)
+    requires(trusted selected(cursor = &cursor))
+    ensures(trusted selected(cursor = &cursor))
+{
+}
+
+trusted func prepare(pos cursor: &mut Cursor, pos records: &mut u64) -> Invocation
+    requires(trusted selected(cursor = &cursor))
+    ensures(trusted selected(cursor = &cursor))
+    borrows(records)
+{
+    return { records = core.memory.null<u64>(), status = 0 };
+}
+
+trusted func admit(pos cursor: &mut Cursor, pos invocation: &mut Invocation)
+    requires(trusted selected(cursor = &cursor))
+    ensures(trusted selected(cursor = &cursor))
+{
+}
+
+func take(pos owner: Owner) requires(trusted pending(owner = &owner)) {}
+
+func inspected(pos mut owner: Owner) requires(trusted pending(owner = &owner))
+{
+    trusted inspect(&mut owner.parent, producer(&owner.producer));
+    take(owner);
+}
+
+func admitted(pos mut owner: Owner) requires(trusted pending(owner = &owner))
+{
+    let mut records: u64 = 0;
+    let mut invocation = trusted prepare(&mut owner.parent, &mut records);
+
+    trusted admit(&mut owner.parent, &mut invocation);
+    take(owner);
+}
+"#,
+        &[],
+    );
+}
+
+#[test]
+fn making_a_pointer_changes_nothing() {
+    assert_unproven(
+        r#"
+struct Shared { mut value: u32; }
+
+trusted predicate seen(value: u32);
+func use_value(pos value: u32) requires(trusted seen(value = value)) {}
+
+func pointers(pos pointer: DataPointer<u16>, pos owner: &Shared)
+    requires(trusted seen(value = owner.value))
+{
+    _ = core.memory.null<u8>();
+    _ = core.memory.offset<u16>(pointer, elements = 1);
+    _ = core.memory.byte_address<u16>(pointer);
+    use_value(owner.value);
+}
+"#,
+        &[],
+    );
+}
+
+#[test]
+fn a_place_is_exposed_only_after_a_pointer_to_it_is_made() {
+    assert_unproven(
+        r#"
+struct Shared { mut value: u32; }
+
+trusted predicate seen(value: u32);
+func use_value(pos value: u32) requires(trusted seen(value = value)) {}
+
+func before(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
+{
+    unrelated();
+    use_value(owner.value);
+    _ = core.memory.address_of_mut<u32>(&mut owner.value);
+}
+
+func after(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
+{
+    _ = core.memory.address_of_mut<u32>(&mut owner.value);
+    unrelated();
+    use_value((owner.value));
+}
+
+func around(pos owner: &mut Shared, pos again: bool) requires(trusted seen(value = owner.value))
+{
+    let mut repeat = again;
+
+    while repeat
+    {
+        unrelated();
+        _ = core.memory.address_of_mut<u32>(&mut owner.value);
+        repeat = false;
+    }
+
+    use_value(((owner.value)));
+}
+"#,
+        &[
+            ("use_value((owner.value))", &[]),
+            ("use_value(((owner.value)))", &[]),
         ],
     );
 }
