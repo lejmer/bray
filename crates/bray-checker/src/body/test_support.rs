@@ -429,6 +429,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         carries_borrows,
         names_borrows: carries_borrows,
         leads_to_borrows: carries_borrows,
+        stores_named: carries_borrows,
         is_raw_pointer: &|_| false,
         declared: &|_| None,
         kept_parts: &|_, _| None,

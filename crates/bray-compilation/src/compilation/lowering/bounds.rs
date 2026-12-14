@@ -19,7 +19,8 @@ impl Compilation {
     ///
     /// The body can't make such a value itself, and neither can a lambda that it writes. What can is code that knows the
     /// type. The body reaches that through a callable or a trait view among its inputs, or through a trait that the
-    /// type has to implement. A trait counts when one of its members takes an input that can bring a borrow along.
+    /// type has to implement. A trait counts when one of its members takes an input that can bring a borrow along. A
+    /// call counts when its declaration says that a result of such a type keeps a borrow that it is lent.
     pub(super) fn unknown_types_take_borrows(
         &self,
         key: &BoundUnitKey,
@@ -27,6 +28,10 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
+            return Ok(true);
+        }
+
+        if self.calls_lend_to_unknown_types(mir, cancellation)? {
             return Ok(true);
         }
 

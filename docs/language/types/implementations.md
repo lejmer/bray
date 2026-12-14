@@ -600,7 +600,8 @@ trait Iterator
 {
     type Element;
 
-    mut func next() -> Element?;
+    mut func next() -> Element?
+        borrows(self);
 }
 ```
 
@@ -608,11 +609,56 @@ trait Iterator
 natural exhaustion. Once a cursor returns `none`, every later call to `next` on that cursor must return `none`. The
 cursor can mutate its own state while advancing.
 
-An iterator that yields borrowed elements must preserve Bray aliasing and borrowing rules for every live yielded
-element.
+An element can borrow the cursor, as the `borrows(self)` clause states. It is then valid until the cursor is used again,
+and the cursor has to outlive it. A cursor can therefore lend mutable access to one element after another, without
+proving that it never returns the same element twice:
 
-If a yielded borrow is still live and the compiler cannot prove that advancing the cursor satisfies [borrow
-rules](../ownership-and-borrowing/borrow-rules.md) for that borrow, the next advance is rejected.
+```bray
+struct WriteCursor<T>
+{
+    internal mut values: &mut [T];
+    internal mut index: usize = 0;
+}
+
+impl WriteCursor<T>(Iterator)
+{
+    type Element = &mut T;
+
+    mut func next() -> (&mut T)?
+    {
+        let index = self.index;
+
+        if index == self.values.length()
+        {
+            return none;
+        }
+
+        self.index += 1;
+
+        return &mut self.values[index];
+    }
+}
+```
+
+An implementation whose elements don't depend on the cursor states that with its own clause, as
+[result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) describes. Its elements
+can be kept while the cursor advances, and after the cursor ends:
+
+```bray
+impl ReadCursor<T>(Iterator)
+{
+    type Element = &T;
+
+    mut func next() -> (&T)?
+        borrows()
+    {
+        ...
+    }
+}
+```
+
+An element whose type can't contain a borrow never depends on the cursor. A generic declaration that only knows that a
+type implements `Iterator` can't keep an element of an unknown type while it advances the cursor.
 
 `Iterable` is the source contract:
 

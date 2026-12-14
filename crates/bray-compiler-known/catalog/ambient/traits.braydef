@@ -109,6 +109,6 @@ scope Ambient at ambient {
         owner Iterator;
         iteration IteratorNext;
 
-        surface { mut func next() -> Element?; }
+        surface { mut func next() -> Element? borrows(self); }
     }
 }

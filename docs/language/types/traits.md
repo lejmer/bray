@@ -277,7 +277,8 @@ trait Iterator
 {
     type Element;
 
-    mut func next() -> Element?;
+    mut func next() -> Element?
+        borrows(self);
 }
 ```
 
@@ -390,8 +391,9 @@ TokenCursor(Iterator).Element
 A generic type parameter can be the subject when the surrounding constraints require the trait application:
 
 ```bray
-func first<I>(mut iter: I) -> I(Iterator).Element?
+func first<I>(iter: &mut I) -> I(Iterator).Element?
     with(I: Iterator)
+    borrows(iter)
 {
     return iter.next();
 }

@@ -361,6 +361,36 @@ fn a_lent_borrow_is_not_stored_where_it_outlives_the_call() {
 }
 
 #[test]
+fn a_call_can_store_a_borrow_of_one_part_of_a_value_in_another() {
+    const PAIR: &str = "struct Pair { mut left: Slot<((&mut Item)?)>; mut right: Item; }";
+
+    for (changed, valid) in [("pair.right.id = 2;", false), ("", true)] {
+        assert_borrows(
+            &format!(
+                r#"
+                {PAIR}
+
+                func caller(mut pos pair: Pair) -> bool
+                {{
+                    keep<((&mut Item)?)>(&mut pair.left, &mut pair.right);
+                    {changed}
+
+                    return pair.left.item matches ?_;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+
+    assert_rejected(
+        &format!("{PAIR} func store(pos pair: &mut Pair) {{ keep<((&mut Item)?)>(&mut pair.left, &mut pair.right); }}"),
+        DiagnosticKind::CheckingStoredLentBorrow,
+        None,
+    );
+}
+
+#[test]
 fn a_borrow_of_body_storage_is_not_stored_where_it_outlives_the_body() {
     assert_rejected(
         "func store(pos slot: &mut Slot<(&Item)>) { let item: Item = { id = 1 }; slot.item = &item; }",

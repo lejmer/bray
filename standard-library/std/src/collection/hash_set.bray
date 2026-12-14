@@ -206,6 +206,7 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
     type Element = &Value;
 
     mut func next() -> (&Value)?
+        borrows()
     {
         let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
 
@@ -258,6 +259,7 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
     type Element = Value;
 
     mut func next() -> Value?
+        borrows()
     {
         let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
 

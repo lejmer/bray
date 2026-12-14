@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::BorrowKind;
 
@@ -33,6 +31,16 @@ impl Held {
         self.own.union_with(&other.own);
         self.inside.union_with(&other.inside);
     }
+}
+
+/// What a callee gets from the body through one input.
+pub(super) struct HandedOver {
+    /// The loans that the input holds.
+    pub(super) leads_to: DenseSet<LoanId>,
+    /// The loans that the callee may pass on to anything it reaches.
+    pub(super) passed_on: DenseSet<LoanId>,
+    /// Whether the callee can store a borrow that the body can name in what the input leads to.
+    pub(super) stores_named: bool,
 }
 
 /// Which loans each storage and value may hold at one point of a body.
@@ -276,61 +284,63 @@ impl LoanState {
         mutable
     }
 
-    /// Records what a callee may store behind the mutable borrows in `arguments`, given the loans it may store.
+    /// Records what a callee may store behind the mutable borrows in its inputs.
     ///
-    /// It can't store a borrow in what that borrow itself reaches, because the borrow would outlive its own storage.
-    pub(super) fn store_by_callee(
-        &mut self,
-        loans: &Loans<'_>,
-        arguments: &DenseSet<LoanId>,
-        storable: &DenseSet<LoanId>,
-    ) {
-        let written = self
-            .mutable(loans, arguments)
-            .iter()
-            .filter(|loan| loans.loan(*loan).carries_borrows())
-            .collect::<Vec<_>>();
-
-        if written.is_empty() {
-            return;
-        }
-
-        for loan in written.iter().filter(|loan| loans.is_outside(**loan)) {
-            self.stored_outside
-                .union_with(&loans.taken_in(storable, loans.loan(*loan).takes_named()));
-        }
-
-        let targets = written
-            .into_iter()
-            .map(|loan| loans.loan(loan))
-            .map(|loan| (loan.place().storage(), loan.is_behind_reference()))
-            .collect::<BTreeSet<_>>();
-
+    /// It can't store a borrow from an input in what that same borrow leads to, because the borrow would outlive its own
+    /// storage. What another input leads to can take it in, also when both borrow from one storage.
+    pub(super) fn store_by_callee(&mut self, loans: &Loans<'_>, inputs: &[HandedOver]) {
         let mut stored = Vec::new();
 
-        for loan in storable.iter() {
+        for (target, into) in inputs.iter().enumerate() {
+            let written = self
+                .mutable(loans, &into.leads_to)
+                .iter()
+                .filter(|loan| loans.loan(*loan).carries_borrows())
+                .collect::<Vec<_>>();
+
+            if written.is_empty() {
+                continue;
+            }
+
+            for (source, from) in inputs.iter().enumerate() {
+                for loan in loans.taken_in(&from.passed_on, into.stores_named).iter() {
+                    let mut held = DenseSet::empty(loans.len());
+
+                    held.insert(loan);
+
+                    let leads_to = (source == target).then(|| {
+                        let mut leads_to = held.clone();
+
+                        self.close_over_referents(loans, &mut leads_to);
+
+                        leads_to
+                    });
+
+                    for written in &written {
+                        if leads_to.as_ref().is_some_and(|leads_to| leads_to.contains(*written)) {
+                            continue;
+                        }
+
+                        let target = loans.loan(*written);
+
+                        if loans.is_outside(*written) {
+                            self.stored_outside.union_with(&loans.taken_in(&held, target.takes_named()));
+                        }
+
+                        stored.push((target.place().storage(), target.is_behind_reference(), loan));
+                    }
+                }
+            }
+        }
+
+        stored.sort_unstable();
+        stored.dedup();
+
+        for (target, is_behind, loan) in stored {
             let mut held = DenseSet::empty(loans.len());
 
             held.insert(loan);
 
-            let mut behind = held.clone();
-
-            self.close_over_referents(loans, &mut behind);
-
-            let behind = behind
-                .iter()
-                .map(|loan| loans.loan(loan).place().storage())
-                .collect::<BTreeSet<_>>();
-
-            stored.extend(
-                targets
-                    .iter()
-                    .filter(|(storage, _)| !behind.contains(storage))
-                    .map(|target| (*target, held.clone())),
-            );
-        }
-
-        for ((target, is_behind), held) in stored {
             self.hold_in_place(loans, target, is_behind, &Held::anywhere(held));
         }
     }

@@ -49,6 +49,9 @@ pub struct BorrowRules<'body> {
     pub names_borrows: &'body dyn Fn(TypeId) -> bool,
     /// Whether code that gets a value of an input's type can store a borrow in what the value leads to.
     pub leads_to_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether code that gets a value of a type can store a borrow that the body itself can name in what the value leads
+    /// to.
+    pub stores_named: &'body dyn Fn(TypeId) -> bool,
     /// Whether a type is a raw pointer.
     pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
     /// What the callee of a call declares. Without a known declaration the callee may return and store whatever it

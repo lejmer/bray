@@ -12,7 +12,7 @@ use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::declared::{BorrowRules, InputBorrows};
 use super::places::{LoanId, Loans};
-use super::state::{Held, LoanState, is_behind_reference, reference_depth};
+use super::state::{HandedOver, Held, LoanState, is_behind_reference, reference_depth};
 
 /// The loans of one body and what may hold each of them, at every point of the body.
 pub struct BodyLoans<'body> {
@@ -301,28 +301,37 @@ impl<'body> LoanAnalysis<'body> {
             result: DenseSet::empty(self.loans.len()),
         };
 
+        let mut handed = Vec::new();
+
         for (operand, borrows) in inputs {
             let mut held = self.nothing();
 
             self.add_operand(state, operand, &mut held);
 
-            given.passed_on.union_with(&state.reached_through(self.loans, &held));
+            let mut passed_on = state.reached_through(self.loans, &held);
 
             match borrows {
-                InputBorrows::Owned => {
-                    given.passed_on.union_with(&held.own);
-                }
-                InputBorrows::Lent { kept: true } => {
-                    given.result.union_with(&held.own);
-                }
-                InputBorrows::Lent { kept: false } => {}
-            }
+                InputBorrows::Owned => passed_on.union_with(&held.own),
+                InputBorrows::Lent { kept: true } => given.result.union_with(&held.own),
+                InputBorrows::Lent { kept: false } => false,
+            };
 
-            given.arguments.union_with(&held.own);
-            given.arguments.union_with(&held.inside);
+            let mut leads_to = held.own;
+
+            leads_to.union_with(&held.inside);
+            given.arguments.union_with(&leads_to);
+            given.passed_on.union_with(&passed_on);
+
+            let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
+
+            handed.push(HandedOver {
+                leads_to,
+                passed_on,
+                stores_named: (self.loans.rules.stores_named)(ty),
+            });
         }
 
-        state.store_by_callee(self.loans, &given.arguments, &given.passed_on);
+        state.store_by_callee(self.loans, &handed);
         given.result.union_with(&given.passed_on);
 
         given
