@@ -1,0 +1,105 @@
+use bray_symbols::{ConstantTermId, SemanticValueStoreError};
+
+use super::model::{Goal, TrustedConditions};
+use crate::ExecutionCondition;
+use crate::body::completion::completion_at;
+use crate::body::dataflow::BodyLocation;
+use crate::body::known::find::BodyPremises;
+use crate::body::known::inputs::BodyInput;
+use crate::body::terms::BodyTerms;
+
+/// The places where a body completes normally, and what the conditions of its declaration speak of there.
+pub(super) struct Completions {
+    /// What each input held when the body started, by what it contains and by its owner.
+    pub(super) entry: Vec<ExecutionCondition>,
+    owned_entry: Vec<ExecutionCondition>,
+    pub(super) points: Vec<CompletionPoint>,
+}
+
+/// One place where a body completes normally, with what its inputs and then its result hold there.
+pub(super) struct CompletionPoint {
+    location: BodyLocation,
+    contents: Vec<ExecutionCondition>,
+    owned: Vec<ExecutionCondition>,
+}
+
+impl CompletionPoint {
+    /// Returns the result, by what it contains and by its owner.
+    pub(super) fn result(&self) -> [&ExecutionCondition; 2] {
+        [&self.contents, &self.owned].map(|values| values.last().expect("the result comes last"))
+    }
+}
+
+impl Completions {
+    pub(super) fn of(premises: &BodyPremises<'_>, owners: &BodyTerms<'_>) -> Self {
+        let (entry, contents) = completed_values(premises, premises.terms);
+
+        let (owned_entry, owned) = completed_values(premises, owners);
+
+        let points = contents
+            .into_iter()
+            .zip(owned)
+            .map(|((location, contents), (_, owned))| CompletionPoint { location, contents, owned })
+            .collect();
+
+        Self { entry, owned_entry, points }
+    }
+
+    /// Returns a goal for each of some conditions at each completion, in this order. A condition that nothing expresses
+    /// can't be reached.
+    pub(super) fn goals(
+        &self,
+        conditions: &TrustedConditions<'_, '_>,
+        required: &[Option<ConstantTermId>],
+    ) -> Result<Vec<Goal>, SemanticValueStoreError> {
+        let mut goals = Vec::with_capacity(self.points.len() * required.len());
+
+        for CompletionPoint { location, contents, owned } in &self.points {
+            for condition in required {
+                let required = match condition {
+                    Some(condition) => conditions
+                        .parts_of(*condition, (contents, Some(&self.entry)), (owned, Some(&self.owned_entry)))?
+                        .into_iter()
+                        .map(|(condition, _)| condition)
+                        .collect(),
+                    None => vec![ExecutionCondition::unknown()],
+                };
+
+                goals.push(Goal {
+                    location: *location,
+                    required,
+                    evidence: Vec::new(),
+                });
+            }
+        }
+
+        Ok(goals)
+    }
+}
+
+/// Returns what each input held when the body started, and at each completion what the inputs and then the result hold.
+fn completed_values(
+    premises: &BodyPremises<'_>,
+    terms: &BodyTerms<'_>,
+) -> (Vec<ExecutionCondition>, Vec<(BodyLocation, Vec<ExecutionCondition>)>) {
+    let inputs = BodyInput::of(premises.unit, terms, &premises.clauses);
+    let mut found = Vec::new();
+
+    for block in premises.facts.order() {
+        terms.visit_block(*block, |location, terms| {
+            let Some(completion) = completion_at(premises.unit, location) else {
+                return;
+            };
+
+            let result = completion
+                .result
+                .map_or_else(ExecutionCondition::unknown, |result| terms.observed(result));
+
+            let values = inputs.iter().map(|input| input.completed(terms)).chain([result]);
+
+            found.push((location, values.collect()));
+        });
+    }
+
+    (inputs.into_iter().map(|input| input.entry).collect(), found)
+}

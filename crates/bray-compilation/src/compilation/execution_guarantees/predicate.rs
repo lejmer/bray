@@ -493,11 +493,10 @@ mod tests {
             let checked = compilation(&source);
 
             assert!(
-                checked.check_diagnostics().iter().any(|diagnostic| matches!(
-                    diagnostic.kind(),
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven
-                        | DiagnosticKind::CheckingCircularExecutionGuarantee
-                )),
+                checked
+                    .check_diagnostics()
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
                 "{source}: {:#?}",
                 checked.check_diagnostics()
             );

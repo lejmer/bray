@@ -515,10 +515,6 @@ define_diagnostic_kinds! {
     CheckingExecutionGuaranteeNotProven,
     /// A normal-completion promise could not be certified.
     CheckingPostconditionNotProven,
-    /// A postcondition depends on its own unverified completion.
-    CheckingCircularPostcondition,
-    /// Contract verification stopped at its configured dependency depth.
-    CheckingExecutionProofDepthExceeded,
     /// A checked condition has no package-interface representation.
     CheckingContractConditionNotPortable,
     /// A predicate expression contains a forbidden block-shaped source expression.
@@ -539,8 +535,6 @@ define_diagnostic_kinds! {
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
     CheckingAsyncFinalizationOutsideAsyncCallable,
-    /// A termination proof depends on itself.
-    CheckingCircularExecutionGuarantee,
     /// A callable reaches its end without supplying its required result.
     CheckingCallableResultRequired,
     /// A callable address operation names a type without a foreign callable ABI.
@@ -1001,8 +995,6 @@ impl DiagnosticKind {
             Self::CheckingAccessPathClauseUnsupported => 7150,
             Self::CheckingExecutionGuaranteeNotProven => 7119,
             Self::CheckingPostconditionNotProven => 7135,
-            Self::CheckingCircularPostcondition => 7136,
-            Self::CheckingExecutionProofDepthExceeded => 7137,
             Self::CheckingContractConditionNotPortable => 7138,
             Self::CheckingPredicateBlockNotAllowed => 7139,
             Self::CheckingPostconditionChangedOwnedInput => 7144,
@@ -1013,7 +1005,6 @@ impl DiagnosticKind {
             Self::CheckingConstantWritesExternal => 7154,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
-            Self::CheckingCircularExecutionGuarantee => 7120,
             Self::CheckingCallableResultRequired => 7121,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
@@ -1378,8 +1369,6 @@ impl DiagnosticKind {
             Self::CheckingAccessPathClauseUnsupported => "checking_access_path_clause_unsupported",
             Self::CheckingExecutionGuaranteeNotProven => "checking_execution_guarantee_not_proven",
             Self::CheckingPostconditionNotProven => "checking_postcondition_not_proven",
-            Self::CheckingCircularPostcondition => "checking_circular_postcondition",
-            Self::CheckingExecutionProofDepthExceeded => "checking_execution_proof_depth_exceeded",
             Self::CheckingContractConditionNotPortable => "checking_contract_condition_not_portable",
             Self::CheckingPredicateBlockNotAllowed => "checking_predicate_block_not_allowed",
             Self::CheckingPostconditionChangedOwnedInput => "checking_postcondition_changed_owned_input",
@@ -1390,7 +1379,6 @@ impl DiagnosticKind {
             Self::CheckingConstantWritesExternal => "checking_constant_writes_external",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
-            Self::CheckingCircularExecutionGuarantee => "checking_circular_execution_guarantee",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, PredicateCondition, UnprovenPostcondition, WriteSet, changed_input_diagnostic,
+    BodyClauses, Postcondition, PredicateCondition, UnprovenPostcondition, WriteSet, changed_input_diagnostic,
     unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
@@ -37,7 +37,7 @@ pub(super) struct OwnClauses {
     pub(super) constraints: Vec<ConstantTermId>,
     pub(super) inputs: Vec<TypeId>,
     pub(super) requires: Vec<ConstantTermId>,
-    pub(super) ensures: Vec<Option<ConstantTermId>>,
+    pub(super) ensures: Vec<Postcondition>,
     /// What the body follows, when it is itself a postcondition.
     pub(super) completion: Option<CompletionPremises>,
     /// Whether there is any postcondition, also one that isn't for the body to prove.
@@ -77,6 +77,8 @@ impl Compilation {
             ..OwnClauses::default()
         };
 
+        let is_trusted = self.is_trusted_body(key)?;
+
         if key.kind() == BoundUnitKind::AnonymousCallable {
             let phases = self.lambda_type(key, cancellation)?.phase_behaviors();
             let guarantees = phases.body().predicate_guarantees();
@@ -88,7 +90,7 @@ impl Compilation {
                 .filter_map(observed_condition)
                 .collect();
 
-            own.ensures = own_promises(guarantees.iter().copied()).collect();
+            own.ensures = own_promises(guarantees.iter().copied(), is_trusted).collect();
             own.has_postconditions = !guarantees.is_empty();
         } else if let Some(callable) = self.body_callable(key)? {
             let clauses = self.predicate_clauses(callable, cancellation)?;
@@ -99,7 +101,7 @@ impl Compilation {
 
             let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
 
-            own.ensures = own_promises(promises.clone()).collect();
+            own.ensures = own_promises(promises.clone(), is_trusted).collect();
             own.has_postconditions = promises.count() > 0;
         } else if key.kind() == BoundUnitKind::ContractClause {
             return self.clause_premises(key, cancellation);
@@ -258,6 +260,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<SourceSpan>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
+        let is_trusted = self.is_trusted_body(key)?;
 
         if let Some(callable) = self.body_callable(key)? {
             let template = context
@@ -271,7 +274,7 @@ impl Compilation {
             let clauses = self.predicate_clauses(callable, cancellation)?;
 
             return Ok(predicates(&clauses, CallableContractClauseKind::Ensures)
-                .filter(|(_, predicate)| is_own_promise(predicate))
+                .filter(|(_, predicate)| is_own_promise(predicate, is_trusted))
                 .map(|(clause, _)| {
                     let expression = source
                         .expressions()
@@ -297,7 +300,7 @@ impl Compilation {
                 callable_clause_conditions(&context, clause.result().value(), boolean).map_err(binding_query_error)?;
 
             for (entry, condition, domain) in conditions {
-                if domain == PredicateDomain::Value && entry.message.is_none() {
+                if domain != PredicateDomain::Execution && entry.message.is_none() {
                     let expression = bound.result().value().view().expression(entry.expression);
                     let origin = expression.expect("a clause entry belongs to its clause").origin();
 
@@ -312,7 +315,7 @@ impl Compilation {
             .map(|promise| {
                 stated
                     .iter()
-                    .find(|(condition, _)| condition == promise)
+                    .find(|(condition, _)| *condition == promise.condition)
                     .map(|(_, source)| *source)
                     .expect("a promise of a lambda's type comes from its clauses")
             })
@@ -363,6 +366,15 @@ impl Compilation {
         });
 
         Ok(mentions.collect())
+    }
+
+    /// Whether a body belongs to a declaration or a lambda with the `trusted` modifier.
+    fn is_trusted_body(&self, key: &BoundUnitKey) -> Result<bool, FactQueryError> {
+        if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
+            return Ok(false);
+        }
+
+        self.trusted_predicate_producer(key)
     }
 
     /// Returns the declaration that a body belongs to, when it is the body of a declared callable.
@@ -500,13 +512,28 @@ pub(super) fn predicates(
 /// Returns the conditions of the promises that a body has to prove.
 fn own_promises(
     promises: impl Iterator<Item = PredicateSemanticSummary>,
-) -> impl Iterator<Item = Option<ConstantTermId>> {
-    promises.filter(is_own_promise).map(|promise| promise.condition())
+    is_trusted: bool,
+) -> impl Iterator<Item = Postcondition> {
+    promises
+        .filter(move |promise| is_own_promise(promise, is_trusted))
+        .map(|promise| postcondition(&promise))
 }
 
-/// Whether the body itself has to prove a promise. A check at run time establishes an asserted one.
-fn is_own_promise(promise: &PredicateSemanticSummary) -> bool {
-    promise.domain() == PredicateDomain::Value && promise.assertion().is_none()
+pub(super) fn postcondition(promise: &PredicateSemanticSummary) -> Postcondition {
+    Postcondition {
+        condition: promise.condition(),
+        trusted: promise.domain() == PredicateDomain::Trusted,
+    }
+}
+
+/// Whether the body itself has to prove a promise. A check at run time establishes an asserted one, and the author of a
+/// trusted declaration vouches for its trusted promises.
+fn is_own_promise(promise: &PredicateSemanticSummary, is_trusted: bool) -> bool {
+    match promise.domain() {
+        PredicateDomain::Value => promise.assertion().is_none(),
+        PredicateDomain::Trusted => !is_trusted,
+        PredicateDomain::Execution => false,
+    }
 }
 
 /// Returns the condition of a predicate over values.

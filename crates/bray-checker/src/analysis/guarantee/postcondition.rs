@@ -24,7 +24,7 @@ pub(super) fn unproven_postcondition<C: CheckerRequestContext + ?Sized>(
         .find_map(|((_, span), failed)| failed.map(|failed| (*span, failed)))
 }
 
-pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestContext + ?Sized>(
+fn check_postconditions<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>,
     state: &ExecutionState,
     postconditions: &[(ExecutionCondition, bray_source::SourceSpan)],

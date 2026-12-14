@@ -2513,9 +2513,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" can reach the end of its body without returning "),
             MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
         ]),
-        DiagnosticKind::CheckingCircularExecutionGuarantee => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this callable's execution guarantee depends on a recursive call or cleanup cycle",
-        )]),
         DiagnosticKind::CheckingCallableAddressTypeUnsupported => {
             MessageTemplate::new(CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED)
         }
@@ -2716,13 +2713,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot verify this postcondition",
         )]),
-        DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this postcondition depends on its own unverified completion",
-        )]),
-        DiagnosticKind::CheckingExecutionProofDepthExceeded => MessageTemplate::new(&[
-            MessageTemplatePart::Text("cannot verify this contract: "),
-            MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
-        ]),
         DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven => {
             MessageTemplate::new(&[
                 MessageTemplatePart::Text("cannot establish "),

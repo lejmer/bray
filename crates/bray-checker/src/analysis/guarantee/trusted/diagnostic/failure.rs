@@ -7,7 +7,7 @@ use bray_diagnostics::{
 use crate::analysis::guarantee::flow::ExecutionFlowDomain;
 use crate::{CheckerQueryResult, CheckerRequestContext, UnprovenExecutionCondition};
 
-pub(in crate::analysis::guarantee::trusted) fn with_obligation<C: CheckerRequestContext + ?Sized>(
+fn with_obligation<C: CheckerRequestContext + ?Sized>(
     domain: &ExecutionFlowDomain<'_, '_, C>,
     kind: DiagnosticContractObligationKind,
     failed: &UnprovenExecutionCondition,

@@ -149,13 +149,9 @@ impl DiagnosticKind {
                     DiagnosticArgName::OwnedInputChange
                 ]),
             ),
-            Self::CheckingPostconditionNotProven | Self::CheckingCircularPostcondition => {
+            Self::CheckingPostconditionNotProven => {
                 Self::quality_source(&[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[]))
             }
-            Self::CheckingExecutionProofDepthExceeded => Self::quality_source(
-                &[DiagnosticArgName::ExecutionProofFailure],
-                primary_components!(&[DiagnosticArgName::ExecutionProofFailure]),
-            ),
             Self::SourceFileReadFailed => Self::quality_external(
                 &[SourceInput, IoErrorKind],
                 note_components!(&[SourceInput, IoErrorKind], SourceFileMustBeReadable),
@@ -1034,7 +1030,6 @@ impl DiagnosticKind {
                 &[DeclarationName, ExpectedType],
                 note_components!(&[DeclarationName, ExpectedType], DiagnosticNoteKind::ReturnRequiredResult),
             ),
-            Self::CheckingCircularExecutionGuarantee => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingCallableAddressTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingFixedLayoutQueryTypeUnsupported => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))

@@ -3,7 +3,7 @@ use bray_checker::{ExecutionCertification, ExecutionObligation, ExecutionVerific
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 
-use super::super::failure::{guarantee_diagnostic, source_span};
+use super::super::failure::source_span;
 use super::super::imported::ExecutionProofOwner;
 use super::worklist::CertifiedProof;
 use crate::compilation::Compilation;
@@ -48,31 +48,23 @@ impl Compilation {
                 .filter(|property| property.property != bray_checker::ExecutionProperty::Confined);
 
             let properties = certifiable.map(|property| {
-                (
-                    ExecutionObligation::Property(
-                        property.property,
-                        (!domain.guards.is_empty()).then_some(property.source.into()),
-                    ),
-                    property.source,
+                ExecutionObligation::Property(
+                    property.property,
+                    (!domain.guards.is_empty()).then_some(property.source.into()),
                 )
             });
 
-            let postconditions = domain.postconditions.iter().map(|anchor| {
-                let source = source_span(*anchor);
+            let postconditions = domain
+                .postconditions
+                .iter()
+                .map(|anchor| ExecutionObligation::Postcondition(source_span(*anchor).into()));
 
-                (ExecutionObligation::Postcondition(source.into()), source)
-            });
-
-            for (obligation, source) in properties.chain(postconditions) {
+            for obligation in properties.chain(postconditions) {
                 let (failure, assertions, dependencies) =
                     self.certify_execution_obligation(root, obligation, &mut diagnostics, false, cancellation)?;
 
-                if let Some(failure) = failure {
-                    // The body check reports the execution promises of a body.
-                    if matches!(obligation, ExecutionObligation::Postcondition(_)) {
-                        diagnostics.add(guarantee_diagnostic(obligation, source, failure));
-                    }
-
+                // The body check reports what a body doesn't keep.
+                if failure.is_some() {
                     continue;
                 }
 

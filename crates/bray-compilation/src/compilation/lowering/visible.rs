@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, called_constants, declared_facts,
-    gets_trusted_evidence, selection_facts,
+    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, Postcondition, called_constants,
+    declared_facts, gets_trusted_evidence, selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -22,7 +22,7 @@ use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
-use super::clauses::{observed_condition, predicates};
+use super::clauses::{observed_condition, postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_dependencies,
@@ -592,11 +592,14 @@ impl Compilation {
     ) -> Result<DeclaredContract, FactQueryError> {
         let clauses = self.predicate_clauses(callable, cancellation)?;
 
-        let stated = |kind| predicates(&clauses, kind).filter_map(|(_, predicate)| observed_condition(&predicate));
-
         Ok(DeclaredContract {
-            requires: stated(CallableContractClauseKind::Requires).collect(),
-            ensures: stated(CallableContractClauseKind::Ensures).map(Some).collect(),
+            requires: predicates(&clauses, CallableContractClauseKind::Requires)
+                .filter_map(|(_, predicate)| observed_condition(&predicate))
+                .collect(),
+            ensures: predicates(&clauses, CallableContractClauseKind::Ensures)
+                .filter(|(_, predicate)| observed_condition(predicate).is_some())
+                .map(|(_, predicate)| postcondition(&predicate))
+                .collect(),
         })
     }
 }
@@ -605,7 +608,7 @@ impl Compilation {
 #[derive(Default)]
 struct DeclaredContract {
     requires: Vec<ConstantTermId>,
-    ensures: Vec<Option<ConstantTermId>>,
+    ensures: Vec<Postcondition>,
 }
 
 fn definition(callable: CallableSymbolId) -> CallableDefinitionId {

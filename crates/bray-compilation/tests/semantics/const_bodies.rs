@@ -381,13 +381,8 @@ fn a_body_that_calls_itself_again_is_read_once() {
         "#
     );
 
-    let others = [
-        DiagnosticKind::CheckingCircularExecutionGuarantee,
-        DiagnosticKind::CheckingExecutionProofDepthExceeded,
-    ];
-
     assert_eq!(
-        unproven_calls(&source, &others),
+        unproven_calls(&source, &[]),
         [
             "positive(value - 1)",
             "small(grow(value = value, count = value))"
