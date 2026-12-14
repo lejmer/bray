@@ -10,7 +10,8 @@ use bray_checker::body::{
 };
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, SeverityKind,
 };
 use bray_ir::{MirCallTarget, MirCleanupPlan, MirCleanupReport, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
@@ -54,6 +55,27 @@ impl PromiseSource {
 }
 
 impl OwnPromises {
+    /// Whether the declaration promises for some inputs that the body ends normally.
+    pub(super) fn promises_total(&self) -> bool {
+        self.promises.iter().any(|promise| promise.effect == PromisedEffect::Total)
+    }
+
+    /// Returns the error for a body that promises to end normally, when something at `source` may keep it from that.
+    pub(super) fn broken_total(
+        &self,
+        source: SourceSpan,
+        cause: DiagnosticExecutionProofFailure,
+    ) -> Option<Diagnostic> {
+        let position = self
+            .promises
+            .iter()
+            .position(|promise| promise.effect == PromisedEffect::Total)?;
+
+        let failure = ExecutionVerificationFailure { condition: None, source, cause };
+
+        Some(self.sources[position].diagnostic(failure))
+    }
+
     /// Adds promises that hold under the same entry conditions and come from one place in the source.
     fn add(
         &mut self,

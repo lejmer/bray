@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePlan};
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
-    FinalizerPromise, KnownCallees, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes,
-    raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
+    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
+    Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements, calls_with_trusted_requirements,
+    changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes, raw_accesses, rejected_accesses,
+    trusted_predicates, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -16,22 +16,22 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirFieldReference, MirOperand, MirOperationId, MirOperationKind,
-    MirPredicateReference, MirProjection, MirProjectionKind, MirUnit,
+    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirOperand, MirOperationId, MirOperationKind, MirPredicateReference,
+    MirProjection, MirUnit,
 };
 use bray_lowering::CompileTimeUnit;
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     BorrowKind, CallFacts, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract,
-    DeclaredStorageShape, ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateInstanceData,
-    PredicateSignatureTemplateQuery, SemanticValueStore, SemanticValueStoreError, StructSymbolId, SymbolGraph,
-    SymbolOrdinal, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateInstanceData, PredicateSignatureTemplateQuery,
+    SemanticValueStoreError, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::OwnClauses;
+use super::ended::{EndedTypes, may_need_cleanup};
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::template::predicate_template_inputs;
@@ -49,6 +49,17 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) predicates: &'a HashMap<MirPredicateReference, PredicateCondition>,
     /// What is known about the value of each argument and field that the body leaves to a default.
     pub(super) defaults: &'a BTreeMap<MirOperationId, CallFacts>,
+}
+
+/// What a body can prove, and what its own declaration states.
+pub(super) struct BodyProofs<'a> {
+    pub(super) own_clauses: &'a OwnClauses,
+    has_postconditions: bool,
+    /// Whether the body runs at compile time, so it proves even the asserted requirements of its calls.
+    compile_time: bool,
+    ended: &'a EndedTypes,
+    ownership: &'a BodyOwnership<'a>,
+    pub(super) obligations: &'a Obligations<'a>,
 }
 
 /// What the body check decides about a body without errors.
@@ -158,6 +169,7 @@ impl Compilation {
         Ok((mir, checked))
     }
 
+    /// Decides everything about a body, and returns the errors when it breaks a rule.
     fn check_body(
         &self,
         analysis: &BodyAnalysis<'_>,
@@ -165,92 +177,33 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
-        let BodyAnalysis { mir, own, facts, loans, terms, predicates, .. } = *analysis;
+        self.assert_single_owners(analysis.mir, key, cancellation)?;
+
+        self.with_proofs(analysis, key, cancellation, |proofs| {
+            self.check_proofs(analysis, proofs, key, storage, cancellation)
+        })
+    }
+
+    /// Derives what a body can prove.
+    pub(super) fn with_proofs<T>(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+        check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
+        let BodyAnalysis { mir, facts, loans, terms, predicates, .. } = *analysis;
         let constants = self.semantic_value_store()?;
-
-        // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
-        // types need their parts.
-        let paths = facts.move_paths();
-        let mut moved_out = BTreeSet::new();
-
-        if let Some(continuation) = mir.cleanup_continuation() {
-            moved_out.insert(
-                mir.storage(continuation.receiver())
-                    .expect("a destructor has storage for its receiver")
-                    .ty(),
-            );
-        }
-
-        for (storage, _) in mir.storages_with_ids() {
-            paths.for_each_in(paths.root(storage), |path| {
-                if !paths.children(path).is_empty() {
-                    moved_out.insert(paths.ty(path));
-                }
-            });
-        }
-
-        let mut parts_of = HashMap::new();
-
-        for ty in moved_out {
-            parts_of.insert(ty, self.cleanup_parts(ty)?);
-        }
-
-        let parts = |ty: TypeId| -> Vec<MirProjection> {
-            parts_of.get(&ty).cloned().unwrap_or_else(|| {
-                panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
-            })
-        };
-
-        let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
-
-        self.assert_single_owners(mir, key, cancellation)?;
-
-        let mut owners = parts_of
-            .values()
-            .flatten()
-            .map(MirProjection::result_type)
-            .collect::<BTreeSet<_>>();
-
-        for candidate in mir.cleanup_candidates() {
-            let operation = mir.operation(*candidate).expect("a candidate belongs to its body");
-
-            let MirOperationKind::Cleanup { place, .. } = operation.kind() else {
-                panic!("cleanup candidate {candidate:?} is a cleanup");
-            };
-
-            owners.insert(place.ty());
-
-            paths.for_each_in(paths.root(place.storage()), |path| {
-                owners.insert(paths.ty(path));
-            });
-        }
-
-        let mut finalizers = HashMap::new();
-
-        for ty in &owners {
-            if let Some(finalizer) = self.completable_finalizer(*ty, cancellation)? {
-                finalizers.insert(*ty, finalizer);
-            }
-        }
-
-        let finalizer = |ty: TypeId| {
-            assert!(
-                owners.contains(&ty),
-                "the body check asks only for finalizers of values that end"
-            );
-
-            finalizers.get(&ty).cloned()
-        };
-
+        let ended = self.ended_types(mir, facts, cancellation)?;
         let compile_time = self.proves_requirements(key, cancellation)?;
 
         let own_clauses = self.own_clauses(key, loans.declared_writes(), cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
 
-        // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted checks and union payloads
-        // need proofs, so other bodies skip their clauses.
+        // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
+        // checks and union payloads need proofs, so other bodies skip their clauses.
         let needs_proofs = own_clauses.needs_proofs()
-            || !finalizers.is_empty()
+            || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
@@ -287,10 +240,29 @@ impl Compilation {
             Default::default()
         };
 
-        let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
+        check(&BodyProofs {
+            own_clauses: &own_clauses,
+            has_postconditions,
+            compile_time,
+            ended: &ended,
+            ownership: &BodyOwnership::new(mir, facts, loans),
+            obligations: &Obligations::new(mir, facts, terms, constants, clauses, types, &callees),
+        })
+    }
 
-        let ownership = BodyOwnership::new(mir, facts, loans);
-        let rejected = rejected_accesses(&ownership, &obligations).map_err(FactQueryError::SemanticValueStore)?;
+    fn check_proofs(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        proofs: &BodyProofs<'_>,
+        key: &BoundUnitKey,
+        storage: &StoragePlan,
+        cancellation: &CancellationToken,
+    ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
+        let BodyAnalysis { mir, own, facts, .. } = *analysis;
+        let BodyProofs { own_clauses, obligations, ownership, .. } = *proofs;
+        let constants = self.semantic_value_store()?;
+
+        let rejected = rejected_accesses(ownership, obligations).map_err(FactQueryError::SemanticValueStore)?;
 
         if !rejected.is_empty() {
             return self
@@ -300,7 +272,7 @@ impl Compilation {
                 .map(Err);
         }
 
-        let escaping = escaping_borrows(&ownership);
+        let escaping = escaping_borrows(ownership);
 
         if !escaping.is_empty() {
             let symbols = self.symbol_graph()?;
@@ -316,10 +288,10 @@ impl Compilation {
 
         let errors = self.contract_errors(
             key,
-            &own_clauses,
-            has_postconditions.then(|| changed_inputs(mir, facts, constants)),
-            &obligations,
-            compile_time,
+            own_clauses,
+            proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants)),
+            obligations,
+            proofs.compile_time,
             cancellation,
         )?;
 
@@ -333,18 +305,68 @@ impl Compilation {
         }
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
+        let plan = self.planned_cleanup(mir, proofs)?;
 
-        if mir.cleanup_candidates().is_empty() {
-            let errors = self.promise_errors(analysis, key, &own_clauses.promises, &obligations, None, cancellation)?;
+        let errors =
+            self.promise_errors(analysis, key, &own_clauses.promises, obligations, plan.as_ref(), cancellation)?;
 
-            return Ok(if errors.is_empty() {
-                Ok(Elaboration { checks, cleanup: None })
-            } else {
-                Err(errors)
-            });
+        if !errors.is_empty() {
+            return Ok(Err(errors));
         }
 
-        let flag = self.scalar_type(RepresentationRole::ScalarBool)?;
+        let Some(plan) = plan else {
+            return Ok(Ok(Elaboration { checks, cleanup: None }));
+        };
+
+        let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
+
+        let integer = |value| {
+            constants
+                .intern_constant_value(ConstantValueData::new(
+                    length,
+                    ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
+                ))
+                .map(|value| MirOperand::Constant { value, ty: length })
+                .map_err(FactQueryError::SemanticValueStore)
+        };
+
+        let scalars = MirCleanupScalars {
+            flag: self.scalar_type(RepresentationRole::ScalarBool)?,
+            zero: integer(0)?,
+            one: integer(1)?,
+        };
+
+        Ok(Ok(Elaboration { checks, cleanup: Some((plan, scalars)) }))
+    }
+
+    /// Decides which values end where a body leaves their scopes. A body without such values has no plan.
+    pub(super) fn planned_cleanup(
+        &self,
+        mir: &MirUnit,
+        proofs: &BodyProofs<'_>,
+    ) -> Result<Option<MirCleanupPlan>, FactQueryError> {
+        if mir.cleanup_candidates().is_empty() {
+            return Ok(None);
+        }
+
+        let constants = self.semantic_value_store()?;
+
+        let parts = |ty: TypeId| -> Vec<MirProjection> {
+            proofs.ended.parts.get(&ty).cloned().unwrap_or_else(|| {
+                panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
+            })
+        };
+
+        let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
+
+        let finalizer = |ty: TypeId| {
+            assert!(
+                proofs.ended.owners.contains(&ty),
+                "the body check asks only for finalizers of values that end"
+            );
+
+            proofs.ended.finalizers.get(&ty).cloned()
+        };
 
         let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {
             let TypeData::Array { length, .. } = constants.type_data(array) else {
@@ -360,35 +382,14 @@ impl Compilation {
             finalizer: &finalizer,
             parts: &parts,
             needs_cleanup: &needs_cleanup,
-            flag,
+            flag: self.scalar_type(RepresentationRole::ScalarBool)?,
             flags: &flags,
             borrow: &borrow,
         };
 
-        let plan = cleanup_plan(&ownership, &obligations, &types).map_err(FactQueryError::SemanticValueStore)?;
-
-        let errors =
-            self.promise_errors(analysis, key, &own_clauses.promises, &obligations, Some(&plan), cancellation)?;
-
-        if !errors.is_empty() {
-            return Ok(Err(errors));
-        }
-
-        let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
-
-        let integer = |value| {
-            constants
-                .intern_constant_value(ConstantValueData::new(
-                    length,
-                    ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
-                ))
-                .map(|value| MirOperand::Constant { value, ty: length })
-                .map_err(FactQueryError::SemanticValueStore)
-        };
-
-        let scalars = MirCleanupScalars { flag, zero: integer(0)?, one: integer(1)? };
-
-        Ok(Ok(Elaboration { checks, cleanup: Some((plan, scalars)) }))
+        cleanup_plan(proofs.ownership, proofs.obligations, &types)
+            .map(Some)
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't
@@ -612,43 +613,6 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)
     }
 
-    /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and total always runs, so it has none here.
-    fn completable_finalizer(
-        &self,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<FinalizerPromise>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let symbols = self.available_compiler_known_symbols();
-        let selected = self.selected_lifecycle_signature(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
-
-        let Some((callable, signature)) = selected.value() else {
-            return Ok(None);
-        };
-
-        let contract = self.declared_execution_contract(*callable, cancellation)?;
-
-        let completable = contract.domains.iter().any(|domain| {
-            [ExecutionProperty::Pure, ExecutionProperty::Total]
-                .iter()
-                .all(|property| domain.properties.contains(property))
-        });
-
-        if !completable {
-            return Ok(None);
-        }
-
-        let finalizer = LifecycleCallable::from_signature(values, symbols, *callable, signature)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let success = symbols
-            .result_payloads(values, finalizer.result.completion_type())
-            .and_then(|_| symbols.result_representation())
-            .map(|result| result.success_variant());
-
-        Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
-    }
-
     /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
     /// declaration up to its parameters stands for it.
     fn input_span(&self, symbols: &SymbolGraph, callable: CallableSymbolId, position: u32) -> Option<SourceSpan> {
@@ -681,83 +645,6 @@ impl Compilation {
         let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
 
         Some(SourceSpan::new(parameter.source_id(), parameter.range()))
-    }
-
-    /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,
-    /// the contents of a nullable and the payload members of each union variant. A member without a name is reached by
-    /// its position.
-    pub(super) fn cleanup_parts(&self, ty: TypeId) -> Result<Vec<MirProjection>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let part = |kind, result| MirProjection::new(kind, ty, result);
-        let position = |index: usize| u32::try_from(index).expect("a value's parts are counted in `u32`");
-
-        let parts = match values.type_data(ty) {
-            TypeData::Tuple(elements) => elements
-                .iter()
-                .enumerate()
-                .map(|(index, element)| part(MirProjectionKind::TupleField(position(index)), *element))
-                .collect(),
-            TypeData::Nullable(element) => vec![part(MirProjectionKind::NullableValue, *element)],
-            TypeData::Named { definition, substitution } => {
-                let cancellation = &self.state.cancellation;
-                let representation = self.declared_type_representation_with_cancellation(*definition, cancellation)?;
-                let mut parts = Vec::new();
-
-                match representation.value().storage() {
-                    DeclaredStorageShape::Structure(members) => {
-                        for (index, member) in members.iter().enumerate() {
-                            let kind = member.field().map_or_else(
-                                || MirProjectionKind::TupleField(position(index)),
-                                |field| MirProjectionKind::Field(MirFieldReference::Struct(field)),
-                            );
-
-                            parts
-                                .push(part(kind, self.resolve_codegen_type(member.ty(), *substitution, cancellation)?));
-                        }
-                    }
-                    DeclaredStorageShape::Union(variants) => {
-                        for variant in variants.iter() {
-                            for (index, member) in variant.members().iter().enumerate() {
-                                let kind = match member.field() {
-                                    Some(field) => {
-                                        MirProjectionKind::ActiveUnionPayloadField { variant: variant.variant(), field }
-                                    }
-                                    None => MirProjectionKind::ActiveUnionPayloadElement {
-                                        variant: variant.variant(),
-                                        ordinal: SymbolOrdinal::new(position(index)),
-                                    },
-                                };
-
-                                parts.push(part(
-                                    kind,
-                                    self.resolve_codegen_type(member.ty(), *substitution, cancellation)?,
-                                ));
-                            }
-                        }
-                    }
-                }
-
-                parts
-            }
-            _ => Vec::new(),
-        };
-
-        Ok(parts)
-    }
-}
-
-/// Whether the end of a value of a type may do anything. Only types that clearly need no cleanup are ruled out.
-fn may_need_cleanup(
-    values: &SemanticValueStore,
-    symbols: &bray_symbols::AvailableCompilerKnownSymbols,
-    ty: TypeId,
-) -> bool {
-    match values.type_data(ty) {
-        TypeData::Borrow { .. } | TypeData::ExactInteger { .. } | TypeData::Callable(_) => false,
-        TypeData::Tuple(elements) => elements.iter().any(|element| may_need_cleanup(values, symbols, *element)),
-        TypeData::Array { element, .. } | TypeData::Nullable(element) => may_need_cleanup(values, symbols, *element),
-        TypeData::Named { .. } => !symbols.type_representation(values, ty).is_some_and(is_plain),
-        _ => true,
     }
 }
 

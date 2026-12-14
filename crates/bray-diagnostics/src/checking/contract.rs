@@ -127,6 +127,8 @@ pub enum DiagnosticExecutionProofFailure {
     Unproven,
     /// A reachable loop lacks an established termination proof.
     UnboundedLoop,
+    /// Nothing gets smaller in calls that lead back to their caller.
+    UnboundedRecursion,
     /// A reachable operation can leave through panic.
     Panic,
     /// A reachable operation can cancel the current run.

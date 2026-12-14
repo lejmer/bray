@@ -53,6 +53,7 @@ impl ContractObligationJson {
 pub(super) enum ExecutionProofFailureJson {
     Unproven,
     UnboundedLoop,
+    UnboundedRecursion,
     Panic,
     Cancellation,
     NonReturningPath,
@@ -73,6 +74,7 @@ impl ExecutionProofFailureJson {
         match value {
             DiagnosticExecutionProofFailure::Unproven => Self::Unproven,
             DiagnosticExecutionProofFailure::UnboundedLoop => Self::UnboundedLoop,
+            DiagnosticExecutionProofFailure::UnboundedRecursion => Self::UnboundedRecursion,
             DiagnosticExecutionProofFailure::Panic => Self::Panic,
             DiagnosticExecutionProofFailure::Cancellation => Self::Cancellation,
             DiagnosticExecutionProofFailure::NonReturningPath => Self::NonReturningPath,

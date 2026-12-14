@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 use bray_codegen::CodegenImplementationWitness;
 use bray_symbols::{
-    CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSymbolId, SymbolQueryRequest,
+    CallableInstanceData, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
 };
 
 use super::instance::ConcreteCodegenInstance;
@@ -175,42 +174,10 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationRequirementKey>, CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-        let binding_context = self.binding_context(cancellation)?;
+        let (requirements, diagnostics) = self.constraint_requirements(owner, substitution, cancellation)?.into_parts();
 
-        let constraints = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-            .map_err(binding_query_error)?;
-
-        if constraints.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(constraints.diagnostics().clone()));
-        }
-
-        let context = crate::compilation::checker::CompilationCheckerContext::new(binding_context);
-        let mut requirements = Vec::new();
-
-        for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
-                continue;
-            };
-
-            let subject = values
-                .substitute_type(subject, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let application = values
-                .substitute_trait_application(application, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let application_data = values.trait_application_data(application);
-
-            if bray_checker::built_in_trait_operation(&context, subject, application).is_some()
-                || self.is_copyable_trait(application_data.definition())?
-            {
-                continue;
-            }
-
-            requirements.push(ImplementationRequirementKey::new(subject, application));
+        if diagnostics.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
         Ok(requirements)

@@ -674,7 +674,7 @@ mod tests {
 
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
-                DiagnosticKind::CheckingCircularExecutionGuarantee,
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
 
             let proof = compilation
@@ -1024,7 +1024,7 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
-            DiagnosticKind::CheckingCircularExecutionGuarantee,
+            DiagnosticKind::CheckingExecutionGuaranteeNotProven,
         );
     }
 

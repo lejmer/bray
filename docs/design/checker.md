@@ -186,9 +186,13 @@ looks up the context its diagnostic needs only then.
 ### Termination
 
 [Total execution](../language/contracts-and-trust/execution-guarantees.md#total-execution) needs a measure that
-decreases on every cycle. One search on MIR finds it. Its cut points are the entry and loop headers, and its cycle edges
-are back edges and the calls and drops that can reach back into the termination group. Candidates for a measure come from
-values the body already has, so no source clause states one.
+decreases on every cycle. Candidates for a measure come from values the body already has, so no source clause states
+one.
+
+Loops end within the check of their own body. Recursion needs a separate step once the bodies are checked. A cheap
+pass over the call graph, which includes the calls that the ends of values make, finds the declarations that lead back
+to themselves. Only their bodies are read again, to compare the inputs of each call with the inputs that the caller got.
+The search for a measure then works on these comparisons alone.
 
 A loop over a cursor relies on `FiniteIterator`. The cursor's implementation of that trait carries the termination
 proof, so the loop itself needs none.

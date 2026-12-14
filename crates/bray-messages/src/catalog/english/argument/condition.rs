@@ -160,6 +160,9 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
             "this operation or its cleanup does not establish the required contract".to_owned()
         }
         DiagnosticExecutionProofFailure::UnboundedLoop => "cannot prove this loop terminates".to_owned(),
+        DiagnosticExecutionProofFailure::UnboundedRecursion => {
+            "cannot prove that this recursive call terminates".to_owned()
+        }
         DiagnosticExecutionProofFailure::Panic => "this operation can panic".to_owned(),
         DiagnosticExecutionProofFailure::Cancellation => "this operation can cancel the current run".to_owned(),
         DiagnosticExecutionProofFailure::NonReturningPath => "this path does not return normally".to_owned(),

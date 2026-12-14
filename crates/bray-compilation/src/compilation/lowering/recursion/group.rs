@@ -1,0 +1,297 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use bray_base::strongly_connected_components;
+use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_checker::body::{BodyLocation, CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_diagnostics::{DiagnosticBag, DiagnosticExecutionProofFailure};
+use bray_ir::{MirCleanupPlan, MirPlace, MirUnit};
+use bray_lowering::LoweredUnit;
+use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
+
+use super::super::super::Compilation;
+use super::super::clauses::source_span;
+use super::reached::{Inputs, Reached};
+use crate::fact::{CancellationToken, FactQueryError};
+
+/// The bodies that promise to end normally, with the bodies that each one can run.
+type TotalBodies = BTreeMap<BoundUnitKey, BTreeSet<BoundUnitKey>>;
+
+impl Compilation {
+    /// Returns the errors for the declarations that promise to end normally and may call themselves forever.
+    pub(in crate::compilation) fn recursion_errors(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let bodies = self.total_bodies(cancellation)?;
+        let keys = bodies.keys().collect::<Vec<_>>();
+
+        let callees = bodies
+            .values()
+            .map(|reached| {
+                reached
+                    .iter()
+                    .filter_map(|callee| keys.binary_search(&callee).ok())
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+
+        let groups = strongly_connected_components(0..keys.len(), |body| callees[body].iter().copied())
+            .into_iter()
+            .filter(|group| group.len() > 1 || callees[group[0]].contains(&group[0]))
+            .map(|group| {
+                let mut group = group.into_iter().map(|body| keys[body].clone()).collect::<Vec<_>>();
+
+                group.sort();
+
+                group
+            })
+            .collect::<Vec<_>>();
+
+        let errors = self
+            .state
+            .fact_runtime
+            .map_indexed(groups.len(), |group| self.group_errors(&groups[group], &bodies, cancellation))?;
+
+        let mut diagnostics = DiagnosticBag::new();
+
+        for errors in errors {
+            diagnostics.add_range(errors?);
+        }
+
+        Ok(diagnostics)
+    }
+
+    /// Finds the bodies that promise to end normally, and what they can run.
+    fn total_bodies(&self, cancellation: &CancellationToken) -> Result<TotalBodies, FactQueryError> {
+        let mut pending = self
+            .declared_unit_keys()?
+            .iter()
+            .filter(|key| matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::RuntimeDefault))
+            .cloned()
+            .collect::<BTreeSet<_>>();
+
+        let mut seen = pending.clone();
+        let mut bodies = BTreeMap::new();
+
+        while !pending.is_empty() {
+            let keys = std::mem::take(&mut pending).into_iter().collect::<Vec<_>>();
+
+            let reached = self.state.fact_runtime.map_indexed(keys.len(), |body| {
+                cancellation.check()?;
+
+                self.reached_bodies(&keys[body], cancellation)
+            })?;
+
+            for (key, reached) in keys.into_iter().zip(reached) {
+                let Some(reached) = reached? else {
+                    continue;
+                };
+
+                // A lambda isn't a declaration, so only the body that contains it leads to it.
+                pending.extend(reached.iter().filter(|key| seen.insert((*key).clone())).cloned());
+                bodies.insert(key, reached);
+            }
+        }
+
+        Ok(bodies)
+    }
+
+    /// Returns what a body can run, unless it doesn't promise to end normally or has errors.
+    fn reached_bodies(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<BTreeSet<BoundUnitKey>>, FactQueryError> {
+        let is_total = if key.kind() == BoundUnitKind::RuntimeDefault {
+            let body = self.visible_body_with_cancellation(key, cancellation)?;
+            let body = body.result().value().as_ref();
+
+            body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
+        } else {
+            self.own_promises(key, None, cancellation)?.promises_total()
+        };
+
+        if !is_total {
+            return Ok(None);
+        }
+
+        let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
+        let Some(LoweredUnit::Mir(mir)) = lowered.result().value() else {
+            return Ok(None);
+        };
+
+        let mut reached = Reached::default();
+
+        for operation in mir.operations() {
+            self.add_operation(operation, &mut reached, cancellation)?;
+        }
+
+        Ok(Some(reached.into_bodies().map(|(body, _)| body).collect()))
+    }
+
+    /// Returns the error for bodies that call each other, when nothing shows that they end.
+    fn group_errors(
+        &self,
+        group: &[BoundUnitKey],
+        bodies: &TotalBodies,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut units = Vec::new();
+
+        for key in group {
+            // A default value has no promise for which its calls could be compared.
+            units.push(if key.kind() == BoundUnitKind::RuntimeDefault {
+                None
+            } else {
+                self.body_before_check(key, cancellation)?.ok().map(|(mir, _)| mir)
+            });
+        }
+
+        let constants = self.semantic_value_store()?;
+
+        let sizes = units
+            .iter()
+            .map(|unit| {
+                unit.as_ref().map_or_else(Vec::new, |unit| {
+                    input_sizes(unit, constants, &|ty| self.is_unsigned_integer(constants, ty))
+                })
+            })
+            .collect::<Vec<_>>();
+
+        let mut calls = Vec::new();
+
+        for (caller, (key, unit)) in group.iter().zip(units).enumerate() {
+            let mut unseen = (0..group.len())
+                .filter(|callee| bodies[key].contains(&group[*callee]))
+                .collect::<BTreeSet<_>>();
+
+            if let Some(unit) = unit {
+                calls.extend(self.compared_calls(unit, caller, (group, &sizes), &mut unseen, cancellation)?);
+            }
+
+            calls.extend(unseen.into_iter().map(|callee| CallSizes::unknown(caller, callee, None)));
+        }
+
+        let counts = sizes.iter().map(Vec::len).collect::<Vec<_>>();
+        let mut errors = DiagnosticBag::new();
+
+        let Some(call) = endless_call(&calls, &counts) else {
+            return Ok(errors);
+        };
+
+        let caller = &group[call.caller()];
+
+        let source = source_span(call.source().map_or_else(|| caller.source().syntax(), |source| source.syntax()));
+
+        // A default value has no promise that it could break, so another body that relies on it gets the error.
+        for key in std::iter::once(caller).chain(group) {
+            let promises = self.own_promises(key, None, cancellation)?;
+
+            if let Some(error) = promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion) {
+                errors.add(error);
+
+                break;
+            }
+        }
+
+        Ok(errors)
+    }
+
+    fn is_unsigned_integer(&self, values: &SemanticValueStore, ty: TypeId) -> bool {
+        self.available_compiler_known_symbols()
+            .type_representation(values, ty)
+            .and_then(RepresentationRole::integer_representation)
+            .is_some_and(|integer| {
+                matches!(
+                    integer,
+                    IntegerRepresentation::Unsigned(_) | IntegerRepresentation::TargetUnsigned
+                )
+            })
+    }
+
+    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group, and removes the bodies that it
+    /// calls there from `unseen`.
+    fn compared_calls(
+        &self,
+        unit: MirUnit,
+        caller: usize,
+        (group, sizes): (&[BoundUnitKey], &[Vec<InputSize>]),
+        unseen: &mut BTreeSet<usize>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallSizes>, FactQueryError> {
+        let key = &group[caller];
+
+        let (_, compared) = self.analyze_body(unit, key, cancellation, |analysis| {
+            self.with_proofs(analysis, key, cancellation, |proofs| {
+                let plan = self.planned_cleanup(analysis.mir, proofs)?;
+                let calls = self.recursive_calls(analysis.mir, plan.as_ref(), group, cancellation)?;
+
+                for call in &calls {
+                    unseen.remove(&call.callee);
+                }
+
+                proofs
+                    .obligations
+                    .call_sizes(caller, sizes, &calls)
+                    .map_err(FactQueryError::SemanticValueStore)
+            })
+        })?;
+
+        Ok(compared)
+    }
+
+    /// Returns the calls of a body that stay inside of a group.
+    fn recursive_calls(
+        &self,
+        mir: &MirUnit,
+        plan: Option<&MirCleanupPlan>,
+        group: &[BoundUnitKey],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<RecursiveCall>, FactQueryError> {
+        let mut calls = Vec::new();
+
+        let mut add = |location, reached: Reached, ended: Option<&MirPlace>| {
+            calls.extend(reached.into_bodies().filter_map(|(body, inputs)| {
+                let callee = group.binary_search(&body).ok()?;
+
+                let with = match (inputs, ended) {
+                    (Inputs::Operands, _) => CalledWith::Operands,
+                    (Inputs::Ended | Inputs::EndedPart, Some(place)) => CalledWith::Ended {
+                        place: place.clone(),
+                        inside: inputs == Inputs::EndedPart,
+                    },
+                    _ => CalledWith::Anything,
+                };
+
+                Some(RecursiveCall { location, callee, with })
+            }));
+        };
+
+        for (id, operation) in mir.operations_with_ids() {
+            // The plan has the ends that replace the candidates.
+            if mir.cleanup_candidates().binary_search(&id).is_ok() {
+                continue;
+            }
+
+            let mut reached = Reached::default();
+
+            self.add_operation(operation, &mut reached, cancellation)?;
+
+            add(BodyLocation::Operation(id), reached, None);
+        }
+
+        for exit in plan.into_iter().flat_map(MirCleanupPlan::exits) {
+            for end in exit.ends() {
+                let mut reached = Reached::default();
+
+                self.add_end(end, &mut reached, cancellation)?;
+
+                add(BodyLocation::Operation(exit.candidates()[0]), reached, Some(end.place()));
+            }
+        }
+
+        Ok(calls)
+    }
+}
