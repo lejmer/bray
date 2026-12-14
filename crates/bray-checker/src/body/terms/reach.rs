@@ -3,20 +3,27 @@ use std::sync::Arc;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirCall, MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirTerminatorKind, MirUnit,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId, MirOperationKind,
+    MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind,
+    MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
-    CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore,
+    TypeData, TypeId,
 };
 
 use super::exposed::{ExposedPlaces, pointed_into};
-use crate::body::dataflow::BodyLocation;
-use crate::body::dense::{DenseIndex, DenseSet};
+use super::solved::BodyTerms;
+use crate::ExecutionCondition;
+use crate::body::dataflow::{BodyLocation, solve_backward};
+use crate::body::dense::DenseSet;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
-use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans};
+use crate::body::liveness::{LivenessAnalysis, LivenessState};
+use crate::body::loans::{BodyLoans, EndChanges, Holder, LoanAnalysis, LoanId, LoanState, Loans};
+use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
+use crate::execution_guarantees::decode_condition;
 
 /// What the locations of a body can change besides the places that they name.
 ///
@@ -32,6 +39,10 @@ pub(super) struct Reach {
     exposing: HashSet<MirOperationId>,
     /// The operations that run code which may hand out what lies outside the body.
     ambient: HashSet<MirOperationId>,
+    /// The cleanups of places that hold no value there on any path.
+    idle: HashSet<MirOperationId>,
+    /// The operations that release memory that a value owns when they end it, and change nothing else.
+    releasing: HashSet<MirOperationId>,
 }
 
 /// A loan that a location may write through.
@@ -39,6 +50,8 @@ pub(super) struct WrittenLoan {
     pub(super) loan: LoanId,
     /// The parts of the borrowed place that no write at the location changes.
     pub(super) kept: Option<Arc<[StorageProjection]>>,
+    /// Whether the borrowed value itself stays, so that only what its references reach can change.
+    pub(super) is_settled: bool,
 }
 
 /// The loans that the code at a location gets, with the type of the value that brings them, when it is known.
@@ -92,7 +105,95 @@ impl GivenLoans {
             }
         }
 
-        written.into_iter().map(|(loan, kept)| WrittenLoan { loan, kept }).collect()
+        written
+            .into_iter()
+            .map(|(loan, kept)| WrittenLoan { loan, kept, is_settled: false })
+            .collect()
+    }
+}
+
+/// The inputs that are mutable borrows. The caller still sees what such an input reaches when the body has moved it, so
+/// what is written by way of the new owner counts as a write to what the input reaches.
+struct MutableInputs<'body> {
+    unit: &'body MirUnit,
+    facts: &'body BodyFacts,
+    loans: &'body Loans<'body>,
+    inputs: Box<[(MirStorageId, MovePathId)]>,
+}
+
+impl<'body> MutableInputs<'body> {
+    fn new(unit: &'body MirUnit, facts: &'body BodyFacts, loans: &'body Loans<'body>) -> Self {
+        let inputs = unit
+            .storages_with_ids()
+            .filter(|(_, storage)| {
+                matches!(storage.kind(), MirStorageKind::Parameter(_))
+                    && matches!(
+                        loans.values().type_data(storage.ty()),
+                        TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+                    )
+            })
+            .map(|(id, _)| (id, facts.move_paths().root(id)))
+            .collect();
+
+        Self { unit, facts, loans, inputs }
+    }
+
+    /// Returns the inputs that the body may have moved when the code at each location of a block runs.
+    fn moved_in(&self, body: &BodyLoans<'_>, block: MirBlockId) -> HashMap<BodyLocation, Vec<MirStorageId>> {
+        let mut moved = HashMap::new();
+
+        if self.inputs.is_empty() {
+            return moved;
+        }
+
+        let analysis = InitializationAnalysis::new(self.unit, self.facts);
+
+        body.initialized.replay(&analysis, self.unit, block, |location, state| {
+            let mut gone = self
+                .inputs
+                .iter()
+                .filter(|(_, path)| state.own_state(*path).1)
+                .map(|(storage, _)| *storage)
+                .collect::<Vec<_>>();
+
+            if let BodyLocation::Operation(id) = location {
+                let operation = self.unit.operation(id).expect("a block lists operations of its body");
+
+                operation.kind().for_each_place_effect(|storage, projections, effect| {
+                    if effect == MirPlaceEffect::Move
+                        && projections.is_empty()
+                        && self.inputs.iter().any(|(input, _)| *input == storage)
+                    {
+                        gone.push(storage);
+                    }
+                });
+            }
+
+            if !gone.is_empty() {
+                moved.insert(location, gone);
+            }
+        });
+
+        moved
+    }
+
+    /// Returns the loans of these inputs that code may write through when it gets what holds the loans in `given`.
+    fn written(&self, state: &LoanState, moved: &[MirStorageId], given: &DenseSet<LoanId>) -> Vec<WrittenLoan> {
+        let mut reached = state.mutable(self.loans, given);
+
+        reached.union_with(given);
+
+        moved
+            .iter()
+            .filter_map(|input| {
+                reached.iter().find(|loan| {
+                    let loan = self.loans.loan(*loan);
+
+                    !loan.is_made_by_body() && loan.place().storage() == *input
+                })
+            })
+            .map(|loan| WrittenLoan { loan, kept: None, is_settled: false })
+            .collect()
     }
 }
 
@@ -128,15 +229,30 @@ impl Reach {
             .map(|(id, _)| *id)
             .collect();
 
+        let releasing = unit
+            .operations_with_ids()
+            .filter(|(_, operation)| changes_at_end(loans, operation.kind()) == Some(EndChanges::OwnedMemory))
+            .filter(runs_code)
+            .map(|(id, _)| id)
+            .collect();
+
+        let stops = live_at_stops(unit, facts, loans);
+        let inputs = MutableInputs::new(unit, facts, loans);
         let mut pointers = Vec::new();
         let mut written = HashMap::new();
 
         for block in facts.order() {
+            let moved = inputs.moved_in(body, *block);
+
             held.replay(&analysis, unit, *block, |location, state| {
-                let written_loans = match location {
+                let mut settled = None;
+
+                let given = match location {
                     BodyLocation::Operation(id) => {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
                         let writes = others.get(&id);
+
+                        settled = settled_receiver(unit, loans, operation);
 
                         let given_to = |writes: &WriteSet| {
                             let mut given = GivenLoans::new(loans);
@@ -153,7 +269,7 @@ impl Reach {
                                 analysis.add_operation_loans(state, operation, given.with(None));
                             } else {
                                 writes.for_each_operand(operation, |operand| {
-                                    analysis.add_operand_loans(state, operand, given.with(unit.operand_type(operand)));
+                                    analysis.add_written_loans(state, operand, given.with(unit.operand_type(operand)));
                                 });
                             }
 
@@ -190,13 +306,14 @@ impl Reach {
                         let terminator = unit.block(block).expect("an ordered block belongs to its body").terminator();
                         let mut given = GivenLoans::new(loans);
 
-                        // Other tasks run meanwhile, and they may hold any borrow that the body made.
-                        if stops_the_body(terminator.kind()) {
-                            let reached = given.with(None);
+                        // Other tasks run meanwhile, and they may hold any borrow that is still in use.
+                        if let Some(live) = stops.get(&block) {
+                            let is_live = |holder| match holder {
+                                Holder::Storage(storage) => live.is_storage_live(storage),
+                                Holder::Value(value) => live.is_value_live(value),
+                            };
 
-                            for index in 0..loans.len() {
-                                reached.insert(LoanId::from_index(index));
-                            }
+                            state.add_active_loans(loans, is_live, given.with(None));
                         }
 
                         let mut add = |storage, projections: &[_], effect| {
@@ -213,7 +330,17 @@ impl Reach {
                     }
                 };
 
-                let loans = written_loans.written(state, loans);
+                let mut loans = given.written(state, loans);
+
+                if let Some(receiver) = loans.iter_mut().find(|written| Some(written.loan) == settled) {
+                    receiver.is_settled = true;
+                }
+
+                if let Some(moved) = moved.get(&location) {
+                    let of_inputs = inputs.written(state, moved, &given.all());
+
+                    loans = loans.into_iter().chain(of_inputs).collect();
+                }
 
                 if !loans.is_empty() {
                     written.insert(location, loans);
@@ -227,6 +354,8 @@ impl Reach {
             others,
             exposing,
             ambient,
+            idle,
+            releasing,
         }
     }
 
@@ -253,10 +382,48 @@ impl Reach {
         self.ambient.contains(&operation)
     }
 
+    /// Whether an operation cleans up a place that never holds a value there.
+    pub(super) fn is_idle(&self, operation: MirOperationId) -> bool {
+        self.idle.contains(&operation)
+    }
+
+    /// Whether an operation releases memory that the value which it ends owns.
+    pub(super) fn releases_owned(&self, operation: MirOperationId) -> bool {
+        self.releasing.contains(&operation)
+    }
+
     /// Returns the loans that a location may write through.
     pub(super) fn written(&self, location: BodyLocation) -> &[WrittenLoan] {
         self.written.get(&location).map_or(&[], |loans| loans)
     }
+}
+
+/// Returns what the body may still read at each place where it stops and other code may run.
+fn live_at_stops(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>) -> HashMap<MirBlockId, LivenessState> {
+    let is_stop = |block: &MirBlockId| {
+        unit.block(*block)
+            .is_some_and(|block| stops_the_body(block.terminator().kind()))
+    };
+
+    let stops = facts.order().iter().copied().filter(is_stop).collect::<Vec<_>>();
+
+    if stops.is_empty() || loans.is_empty() {
+        return HashMap::new();
+    }
+
+    let analysis = LivenessAnalysis::new(unit, loans, &|_| true);
+    let live = solve_backward(unit, facts, &analysis);
+    let mut states = HashMap::new();
+
+    for block in stops {
+        live.replay(&analysis, unit, facts, block, |location, state| {
+            if matches!(location, BodyLocation::Terminator(_)) {
+                states.insert(block, state.clone());
+            }
+        });
+    }
+
+    states
 }
 
 /// Returns the cleanups of places that hold no value on any path to them.
@@ -291,6 +458,47 @@ fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Has
     }
 
     idle
+}
+
+/// Returns the borrow of its receiver that the call of a destructor gets, when the destructor promises something about
+/// the receiver. A postcondition can't mention an owned input that the body changes, so the receiver stays as it is.
+fn settled_receiver(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -> Option<LoanId> {
+    let MirOperationKind::Call(call) = operation else {
+        return None;
+    };
+
+    let MirCallTarget::Direct(callee) = call.target() else {
+        return None;
+    };
+
+    let [receiver] = call.arguments() else {
+        return None;
+    };
+
+    let MirOperand::Value(borrow) = receiver.value() else {
+        return None;
+    };
+
+    if !matches!(callee.instance().definition().symbol(), AnySymbolId::Destructor(_)) {
+        return None;
+    }
+
+    let input = BodyTerms::unused_input(0, unit.value(*borrow)?.ty());
+
+    let is_mentioned = call.phase_behaviors()?.body().predicate_guarantees().iter().any(|promise| {
+        promise.condition().is_some_and(|condition| {
+            let condition = decode_condition(loans.values(), condition, std::slice::from_ref(&input))
+                .expect("a checked contract condition belongs to the body's semantic store");
+
+            mentions(&condition, &input)
+        })
+    });
+
+    is_mentioned.then(|| loans.created_by(*borrow)).flatten()
+}
+
+fn mentions(condition: &ExecutionCondition, input: &ExecutionCondition) -> bool {
+    condition == input || condition.children().any(|part| mentions(part, input))
 }
 
 /// Adds the loans through which a change of a place writes: those of the reference on the way to it, and when other
@@ -349,8 +557,9 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
                 };
             }
         },
-        // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
-        MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
+        MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. } => {
+            changes_at_end(loans, operation) == Some(EndChanges::Anything)
+        }
         MirOperationKind::Memory(memory) => {
             !only_observes(memory.kind())
                 && !memory
@@ -361,8 +570,7 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
         | MirOperationKind::Host(_)
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::ReleaseBuffer { .. }
-        | MirOperationKind::ReleaseOwnedStorage { .. }
-        | MirOperationKind::Destroy { .. } => true,
+        | MirOperationKind::ReleaseOwnedStorage { .. } => true,
         _ => false,
     };
 
@@ -370,6 +578,18 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
         WriteSet::anything()
     } else {
         WriteSet::nothing()
+    }
+}
+
+/// Returns what the end of a value that an operation runs may change.
+fn changes_at_end(loans: &Loans<'_>, operation: &MirOperationKind) -> Option<EndChanges> {
+    match operation {
+        // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
+        MirOperationKind::Cleanup {
+            phase: MirCleanupPhase::LifecycleResolution, place, ..
+        }
+        | MirOperationKind::Destroy { place, .. } => Some((loans.rules.end_changes)(place.ty())),
+        _ => None,
     }
 }
 

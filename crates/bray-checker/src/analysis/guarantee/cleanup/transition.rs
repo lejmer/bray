@@ -31,7 +31,6 @@ pub(in crate::analysis) enum CleanupObservation<'a> {
         whole: bool,
         represented: bool,
         evidence: &'a Arc<ExecutionCallEvidence>,
-        proof: &'a Result<(), crate::UnprovenExecutionCondition>,
     },
 }
 

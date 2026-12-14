@@ -63,10 +63,6 @@ pub(in crate::analysis) struct TrustedChecks {
         Option<ExecutionCondition>,
         super::transfers::WitnessTransferFailure,
     )>,
-    cleanup_failures: Failures<
-        (AnyBoundNodeId, bray_symbols::CallableInstanceData),
-        (DiagnosticKind, crate::UnprovenExecutionCondition),
-    >,
     pub(super) guarantees: Vec<(ExecutionCondition, bray_source::SourceSpan)>,
     pub(super) owned_entry_conditions: BTreeSet<(ExecutionCondition, bool)>,
 }
@@ -75,7 +71,6 @@ impl TrustedChecks {
     pub(in crate::analysis) fn merge_block_failures(&mut self, incoming: Self) {
         merge_failures(&mut self.failed_execution, incoming.failed_execution);
         merge_failures(&mut self.transfers, incoming.transfers);
-        merge_failures(&mut self.cleanup_failures, incoming.cleanup_failures);
     }
 
     pub(in crate::analysis) fn new<C: CheckerRequestContext + ?Sized>(
@@ -138,29 +133,6 @@ impl TrustedChecks {
         self.pending_transfers.clear();
 
         super::transfers::collect_returned_witness_transfers(domain, state, operation, &mut self.pending_transfers);
-    }
-
-    pub(in crate::analysis) fn cleanup(
-        &mut self,
-        node: AnyBoundNodeId,
-        lifecycle: &super::super::Lifecycle,
-        proof: &Result<(), crate::UnprovenExecutionCondition>,
-    ) {
-        let Err(failure) = proof else {
-            return;
-        };
-
-        let kind = if lifecycle.contract.value_requirements.contains(failure.required()) {
-            DiagnosticKind::CheckingRequirementNotProven
-        } else if !lifecycle.contract.requirements.is_empty() {
-            DiagnosticKind::CheckingTrustedObligationNotProven
-        } else {
-            return;
-        };
-
-        record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || {
-            (kind, failure.clone())
-        });
     }
 
     pub(in crate::analysis) fn after_operation<C: CheckerRequestContext + ?Sized>(
@@ -284,17 +256,6 @@ impl TrustedChecks {
         domain: &ExecutionFlowDomain<'_, '_, C>,
     ) -> crate::CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
         let mut diagnostics = DiagnosticBag::new();
-
-        for ((node, callable), (_, (kind, failure))) in self.cleanup_failures {
-            diagnostics.add(super::diagnostic::failed_obligation(
-                domain,
-                node,
-                kind,
-                bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement,
-                &failure,
-                Some(callable),
-            )?);
-        }
 
         for (expression, (_, failure)) in self.transfers {
             diagnostics.add(
@@ -587,23 +548,6 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
         DiagnosticKind::CheckingTrustedWitnessTransferNotProven => (
             DiagnosticLabelKind::UnestablishedCondition,
             DiagnosticNoteKind::TrustedWitnessTransferRequired,
-            Some(DiagnosticLabelKind::TrustedCallable),
-        ),
-        DiagnosticKind::CheckingRequirementNotProven => (
-            DiagnosticLabelKind::UnestablishedCondition,
-            if request
-                .trusted_contracts()
-                .is_some_and(crate::TrustedContractInputs::evaluated_at_compile_time)
-            {
-                DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
-            } else {
-                DiagnosticNoteKind::RequirementEvidenceRequired
-            },
-            Some(DiagnosticLabelKind::RequiringCallable),
-        ),
-        DiagnosticKind::CheckingTrustedObligationNotProven => (
-            DiagnosticLabelKind::UnestablishedCondition,
-            DiagnosticNoteKind::TrustedObligationEvidenceRequired,
             Some(DiagnosticLabelKind::TrustedCallable),
         ),
         _ => panic!("contract failure diagnostic has no contract proof kind: {kind:?}"),

@@ -7,11 +7,12 @@ use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, Storage
 use bray_ir::{
     MirBlockId, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId,
-    MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
+    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
 };
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
-use super::names::{BodyValueName, body_value, borrow_name, constant_term, slot, value_id};
+use super::borrowing::Followed;
+use super::names::{BodyValueName, body_value, constant_term, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
@@ -182,6 +183,15 @@ impl<'body> TermAnalysis<'body> {
     /// Returns what a place holds, when terms can name it. The term of a reference stands for what it reaches. The body
     /// need not name the place itself, as when a part of a value ends with the rest of it.
     pub(super) fn place(&self, state: &TermState, place: &MirPlace) -> Option<ExecutionCondition> {
+        self.place_through(state, place, &mut Followed::new())
+    }
+
+    pub(super) fn place_through(
+        &self,
+        state: &TermState,
+        place: &MirPlace,
+        followed: &mut Followed,
+    ) -> Option<ExecutionCondition> {
         let paths = self.facts.move_paths();
 
         let (storage, projections) = paths.named(place.storage(), place.projections());
@@ -193,9 +203,13 @@ impl<'body> TermAnalysis<'body> {
                     // A raw pointer says nothing about what it addresses.
                     MirProjectionKind::Dereference => {
                         matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
-                            .then(|| self.observed(state, held))
+                            .then(|| self.follow(state, held, followed))
                     }
-                    MirProjectionKind::Index(index) => Some(element_of(&held, self.operand(state, index))),
+                    MirProjectionKind::Index(index) => {
+                        let held = self.without_inner_borrows(state, held);
+
+                        Some(element_of(&held, self.operand(state, index)))
+                    }
                     projection => Some(part_of(&held, component(projection)?)),
                 }
             })
@@ -269,7 +283,10 @@ impl<'body> TermAnalysis<'body> {
             _ => return None,
         };
 
-        let operands = operands.into_iter().map(|operand| self.operand(state, operand)).collect();
+        let operands = operands
+            .into_iter()
+            .map(|operand| self.without_inner_borrows(state, self.operand(state, operand)))
+            .collect();
 
         Some((operator, ExecutionCondition::operation(operator, operands)))
     }
@@ -353,8 +370,7 @@ impl<'body> TermAnalysis<'body> {
     ) {
         let (root, named, parts) = self.parts(path);
 
-        // A part that holds a borrow gets a name of its own, so a term never hides a borrow inside it. So does a value
-        // that has none, because facts hold only of values with a name.
+        // A value without a name gets one, because facts hold only of values with a name.
         let term = term.filter(|_| named == path).and_then(|term| {
             if parts.is_empty() && self.reborrowed_root(term) != Some(root) {
                 return (!term.is_unknown()).then(|| term.clone());
@@ -370,12 +386,37 @@ impl<'body> TermAnalysis<'body> {
         self.replace(state, root, &parts, term);
     }
 
-    /// Leaves no value in a place, as far as the terms tell that from a value with a new name.
+    /// Leaves no value in a place. The body doesn't read the place before it stores another value there, so the term can
+    /// stay, and it still says what the references in an input reach. Only for owners does a term say that there is a
+    /// value, apart from those inputs.
     fn empty(&self, state: &mut TermState, path: MovePathId) {
         let (root, named, parts) = self.parts(path);
 
-        if self.reading == Reading::Owners && named == path {
+        if self.reading == Reading::Owners && named == path && !self.leads_outside(path) {
+            self.settle(state, root);
             self.replace(state, root, &parts, ExecutionCondition::unknown());
+        }
+    }
+
+    /// Whether a path is a whole input of the body with a reference in it, which leads to something of the caller.
+    pub(super) fn leads_outside(&self, path: MovePathId) -> bool {
+        let paths = self.facts.move_paths();
+
+        // The whole storages are the first paths.
+        let is_input = self.unit.storages().get(path.index()).is_some_and(|storage| {
+            matches!(
+                storage.kind(),
+                MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_)
+            )
+        });
+
+        is_input && self.body.loans.carries_borrows(paths.ty(path))
+    }
+
+    fn runs_other_code(&self, location: BodyLocation) -> bool {
+        match location {
+            BodyLocation::Operation(operation) => !self.reach().other_code(operation).is_nothing(),
+            BodyLocation::Terminator(_) => false,
         }
     }
 
@@ -402,7 +443,6 @@ impl<'body> TermAnalysis<'body> {
         {
             let root = self.facts.move_paths().root(*storage);
 
-            self.settle(state, root);
             self.empty(state, root);
         }
     }
@@ -436,7 +476,8 @@ impl<'body> TermAnalysis<'body> {
     /// Returns the term of a move path where a block's predecessors leave it different terms.
     ///
     /// Where the terms differ only in parts that the body names, the rest keeps its term. Otherwise the whole gets a new
-    /// name, and the parts on which both agree keep their terms.
+    /// name, and the parts on which both agree keep their terms. A place that only some paths leave a value in gets a new
+    /// name too, which names that value where there is one.
     fn join_path(
         &self,
         block: MirBlockId,
@@ -444,11 +485,6 @@ impl<'body> TermAnalysis<'body> {
         current: &ExecutionCondition,
         incoming: &ExecutionCondition,
     ) -> ExecutionCondition {
-        // Where one path leaves no value in the place, it holds none for sure.
-        if self.reading == Reading::Owners && (current.is_unknown() || incoming.is_unknown()) {
-            return ExecutionCondition::unknown();
-        }
-
         let paths = self.facts.move_paths();
         let joined = self.path_value(BodyValueName::Joined(block, path), path);
 
@@ -501,22 +537,6 @@ impl<'body> TermAnalysis<'body> {
         });
 
         ExecutionCondition::constructed(base.clone(), parts.collect())
-    }
-
-    /// Returns what a contract says of an input with a term: what the input holds, or for a borrow, what the borrowed
-    /// place holds in `state`.
-    pub(super) fn observed(&self, state: &TermState, mut term: ExecutionCondition) -> ExecutionCondition {
-        while let Some(borrow) = borrow_name(&term) {
-            term = match borrow {
-                BodyValueName::Borrow(path) => self.read(state, path),
-                BodyValueName::Reborrow(operation) => self
-                    .place(state, self.borrowed_place(operation))
-                    .expect("terms can name a place that a term borrows"),
-                _ => unreachable!("only a borrow names a place"),
-            };
-        }
-
-        term
     }
 
     /// Returns the operator whose result a block receives in a parameter, where the paths around its right operand meet.
@@ -573,10 +593,18 @@ impl<'body> TermAnalysis<'body> {
             // The term of an array already says what its element at a fixed position holds, so an exact write leaves
             // nothing to say about any element.
             if let Some((path, _)) = reached.iter().find(|(_, reach)| *reach == PathReach::Exactly) {
-                self.store(state, location, *path, stored.filter(|_| replaces));
-
                 if matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End) {
-                    self.empty(state, *path);
+                    // The code that ends an input may change what its references reach, which the caller still sees.
+                    if effect == MirPlaceEffect::End
+                        && self.leads_outside(self.parts(*path).0)
+                        && self.runs_other_code(location)
+                    {
+                        self.store(state, location, *path, None);
+                    } else {
+                        self.empty(state, *path);
+                    }
+                } else {
+                    self.store(state, location, *path, stored.filter(|_| replaces));
                 }
 
                 continue;

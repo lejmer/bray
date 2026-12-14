@@ -4,7 +4,7 @@ use crate::lowering::lowerer::Lowerer;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, SelectedReceiver, StorageAccessPurpose,
 };
-use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor};
+use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor};
 use bray_symbols::{BorrowKind, ConstantValueKind, ReceiverMode, TypeData, TypeId};
 
 impl Lowerer<'_> {
@@ -304,6 +304,44 @@ impl Lowerer<'_> {
         }
 
         self.lower_storage_borrow(operand, parent, current, kind, target, result_type, source)
+    }
+
+    /// Takes the value out of a place. A mutable borrow that lies behind a reference stays there, because the place can't
+    /// lose its value, so what takes it gets a reborrow.
+    pub(in crate::lowering) fn taken_operand(
+        &mut self,
+        place: MirPlace,
+        current: MirBlockId,
+        source: MirSourceAnchor,
+    ) -> Result<MirOperand, LoweringError> {
+        let ty = place.ty();
+
+        let target = match self.input.semantic_values().type_data(ty) {
+            TypeData::Borrow { kind: BorrowKind::Mutable, target } if self.is_behind_reference(&place) => *target,
+            _ => return Ok(MirOperand::Move(place)),
+        };
+
+        let reborrow = self.builder.push_operation(
+            current,
+            source,
+            MirOperationKind::Borrow {
+                kind: BorrowKind::Mutable,
+                place: place.project(MirProjectionKind::Dereference, target),
+            },
+            Some(ty),
+        )?;
+
+        Ok(MirOperand::Value(reborrow.result().expect("a borrow has a result")))
+    }
+
+    fn is_behind_reference(&self, place: &MirPlace) -> bool {
+        place.projections().iter().any(|projection| {
+            matches!(projection.kind(), MirProjectionKind::Dereference)
+                && matches!(
+                    self.input.semantic_values().type_data(projection.source_type()),
+                    TypeData::Borrow { .. }
+                )
+        })
     }
 
     fn static_string_literal_borrow(

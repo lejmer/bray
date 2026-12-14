@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use bray_bound_tree::BoundOperator;
 use bray_ir::MirBlockId;
 use bray_symbols::PredicateInstanceData;
 
@@ -8,6 +9,7 @@ use super::proof::add_trusted_parts;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
+use crate::body::known::paths::not;
 use crate::body::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -112,7 +114,74 @@ impl TrustedConditions<'_, '_> {
         let block = self.premises.facts.block(goal.location);
 
         for condition in &goal.required {
-            self.add_merge_conditions(condition, block, seen, &mut Vec::new(), wanted);
+            let (condition, block) = self.before_branches(condition, block);
+
+            self.add_merge_conditions(&condition, block, seen, &mut Vec::new(), wanted);
+        }
+    }
+
+    /// Goes back from a block to the merge before it. Returns the merge, or the last block on the way, with what has to
+    /// hold there for a condition to hold in the block.
+    ///
+    /// A branch on the way may tell the paths into the merge apart, as the flag of a value does that some of them moved.
+    /// Then the condition has to hold only for the outcome of the branch that leads to the block.
+    fn before_branches(
+        &self,
+        condition: &ExecutionCondition,
+        mut block: MirBlockId,
+    ) -> (ExecutionCondition, MirBlockId) {
+        let mut outcomes = Vec::new();
+
+        while !self.edges.contains_key(&block)
+            && !self.is_made_in(condition, block)
+            && self.premises.facts.entry_count(block) == 1
+            && block != self.premises.unit.entry()
+        {
+            let from = self.premises.dominator(block);
+
+            outcomes.retain(|(outcome, _)| !self.is_made_in(outcome, block));
+
+            outcomes.extend(
+                self.premises
+                    .edge_facts(from, block)
+                    .into_iter()
+                    .filter(|(outcome, _)| !outcome.contains_unknown() && self.speaks_of_merge(outcome)),
+            );
+
+            block = from;
+        }
+
+        outcomes.retain(|(outcome, _)| !self.is_made_in(outcome, block));
+
+        if outcomes.is_empty() {
+            return (condition.clone(), block);
+        }
+
+        let alternatives = outcomes
+            .into_iter()
+            .map(|(outcome, holds)| {
+                if holds {
+                    not(outcome)
+                } else {
+                    outcome
+                }
+            })
+            .chain([condition.clone()])
+            .collect();
+
+        (ExecutionCondition::operation(BoundOperator::LogicalOr, alternatives), block)
+    }
+
+    /// Whether a term speaks of a value that gets its name where paths meet.
+    fn speaks_of_merge(&self, term: &ExecutionCondition) -> bool {
+        match body_name(term) {
+            Some(BodyValueName::Joined(..)) => true,
+            Some(name) => self
+                .premises
+                .terms
+                .definition(name)
+                .is_some_and(|block| self.edges.contains_key(&block) && self.is_named_at_start(term, block)),
+            None => term.children().any(|part| self.speaks_of_merge(part)),
         }
     }
 
@@ -283,6 +352,10 @@ impl TrustedConditions<'_, '_> {
                 self.add_to(&mut facts, &conditions);
 
                 self.proves(&mut facts, &conditions, &condition)
+                    || self
+                        .premises
+                        .after_edge(&self.known, *from, block)
+                        .contradict(&self.premises.groups)
             }
         })
     }

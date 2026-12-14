@@ -28,6 +28,4 @@ pub(in crate::analysis) use trusted::{CallAdmissionChecks, NormalReturn, OwnedRe
 pub(in crate::analysis) use trusted::{ReturnedCarrier, portable_carrier_path};
 mod flow;
 
-pub(in crate::analysis) use cleanup::{
-    CleanupMutation, CleanupObservation, CleanupSelection, CleanupTransition, Lifecycle, LifecycleInvocation, Observer,
-};
+pub(in crate::analysis) use cleanup::{CleanupMutation, CleanupSelection, CleanupTransition, LifecycleInvocation};

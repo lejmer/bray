@@ -345,7 +345,7 @@ fn visit_operand(operand: &MirOperand, visit: &mut impl FnMut(&MirOperand)) {
     visit(operand);
 }
 
-fn visit_place_operands(place: &MirPlace, visit: &mut impl FnMut(&MirOperand)) {
+pub(crate) fn visit_place_operands(place: &MirPlace, visit: &mut impl FnMut(&MirOperand)) {
     for projection in place.projections() {
         match projection.kind() {
             MirProjectionKind::Index(operand) => visit_operand(operand, visit),

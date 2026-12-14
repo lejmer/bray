@@ -124,7 +124,7 @@ fn elaborate(body: Body, entry: MirBlockId, plan: &MirCleanupPlan) -> (MirUnit, 
     };
 
     let elaborated =
-        elaborate_cleanup(capability, &unit, plan, &scalars, &reach_target).expect("the elaborated body fits");
+        elaborate_cleanup(capability, &unit, plan, &scalars, &reach_target, None).expect("the elaborated body fits");
 
     // Interface encoding and reconstruction rebuild each block from the unit's operation order.
     for (block, data) in elaborated.blocks_with_ids() {

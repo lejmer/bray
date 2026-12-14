@@ -126,7 +126,7 @@ impl Lowerer<'_> {
             let operand = match purpose {
                 // Any number of copies of a shared borrow can exist.
                 StorageAccessPurpose::Move if borrowed == Some(BorrowKind::Shared) => MirOperand::Copy(place),
-                StorageAccessPurpose::Move => MirOperand::Move(place),
+                StorageAccessPurpose::Move => lowerer.taken_operand(place, block, Self::retained_source(&source))?,
                 StorageAccessPurpose::Read
                 | StorageAccessPurpose::Copy
                 | StorageAccessPurpose::ValueTransfer

@@ -19,7 +19,7 @@ use bray_ir::{
     MirBlockId, MirCleanupPlan, MirCleanupScalars, MirOperand, MirOperationId, MirOperationKind, MirPredicateReference,
     MirProjection, MirUnit,
 };
-use bray_lowering::CompileTimeUnit;
+use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     BorrowKind, CallFacts, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract,
@@ -80,7 +80,7 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
-        let (mir, checked) = self.analyze_body(mir, key, cancellation, |analysis| {
+        let (mir, checked) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
             self.check_body(analysis, key, storage, cancellation)
         })?;
 
@@ -100,10 +100,12 @@ impl Compilation {
             .map_err(FactQueryError::MirCapacity)
     }
 
-    /// Derives what the body check needs from a lowered body, and returns the body with its raw accesses recorded.
+    /// Derives what the body check needs from a lowered body, and returns the body with its raw accesses recorded. The body
+    /// makes `calls` itself where values end.
     pub(super) fn analyze_body<T>(
         &self,
         mir: MirUnit,
+        calls: &EndCalls,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyAnalysis<'_>) -> Result<T, FactQueryError>,
@@ -124,6 +126,8 @@ impl Compilation {
             self.default_values(&mir, cancellation)?
         };
 
+        let ends = self.end_changes(&mir, calls, key, cancellation)?;
+
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
             names_borrows: &|ty| types.named.known(ty),
@@ -135,6 +139,7 @@ impl Compilation {
             kept_parts: &|whole, given| kept.kept(whole, given),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
+            end_changes: &|ty| ends[&ty],
             body: own.map(|own| &*declared[&own]),
         };
 
@@ -292,23 +297,36 @@ impl Compilation {
                 .map(Err);
         }
 
-        let errors = self.contract_errors(
-            key,
-            own_clauses,
-            proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants)),
-            obligations,
-            proofs.compile_time,
-            cancellation,
-        )?;
+        let cleanup = self
+            .planned_cleanup(mir, proofs)?
+            .map(|plan| Ok::<_, FactQueryError>((plan, self.cleanup_scalars()?)))
+            .transpose()?;
+
+        let exposed = match &cleanup {
+            Some((plan, scalars)) => self.exposed_end_calls(mir, plan, scalars, storage, cancellation)?,
+            None => None,
+        };
+
+        let changed = proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants));
+
+        let errors = match exposed {
+            Some((exposed, calls)) => {
+                self.analyze_body(exposed, &calls, key, cancellation, |analysis| {
+                    self.with_proofs(analysis, key, cancellation, |proofs| {
+                        self.contract_errors(key, proofs, changed, cancellation)
+                    })
+                })?
+                .1
+            }
+            None => self.contract_errors(key, proofs, changed, cancellation)?,
+        };
 
         if !errors.is_empty() {
             return Ok(Err(errors));
         }
 
-        let plan = self.planned_cleanup(mir, proofs)?;
-
-        let errors =
-            self.promise_errors(analysis, key, &own_clauses.promises, obligations, plan.as_ref(), cancellation)?;
+        let plan = cleanup.as_ref().map(|(plan, _)| plan);
+        let errors = self.promise_errors(analysis, key, &own_clauses.promises, obligations, plan, cancellation)?;
 
         if !errors.is_empty() {
             return Ok(Err(errors));
@@ -321,10 +339,12 @@ impl Compilation {
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
-        let Some(plan) = plan else {
-            return Ok(Ok(Elaboration { checks, cleanup: None }));
-        };
+        Ok(Ok(Elaboration { checks, cleanup }))
+    }
 
+    /// Returns the constants and the type that the cleanup of a body is elaborated with.
+    fn cleanup_scalars(&self) -> Result<MirCleanupScalars, FactQueryError> {
+        let constants = self.semantic_value_store()?;
         let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
 
         let integer = |value| {
@@ -337,13 +357,11 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)
         };
 
-        let scalars = MirCleanupScalars {
+        Ok(MirCleanupScalars {
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,
             zero: integer(0)?,
             one: integer(1)?,
-        };
-
-        Ok(Ok(Elaboration { checks, cleanup: Some((plan, scalars)) }))
+        })
     }
 
     /// Decides which values end where a body leaves their scopes. A body without such values has no plan.
@@ -404,12 +422,11 @@ impl Compilation {
     fn contract_errors(
         &self,
         key: &BoundUnitKey,
-        own: &OwnClauses,
+        proofs: &BodyProofs<'_>,
         changed: Option<BTreeMap<u32, DiagnosticOwnedInputChange>>,
-        obligations: &Obligations<'_>,
-        compile_time: bool,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
+        let BodyProofs { own_clauses, obligations, compile_time, .. } = *proofs;
         let mut errors = DiagnosticBag::new();
 
         let UnprovenClauses { requirements, postconditions } =
@@ -440,7 +457,7 @@ impl Compilation {
         }
 
         if !postconditions.is_empty() {
-            errors = errors.merged(&self.postcondition_errors(key, own, &postconditions, cancellation)?);
+            errors = errors.merged(&self.postcondition_errors(key, own_clauses, &postconditions, cancellation)?);
         }
 
         Ok(errors)

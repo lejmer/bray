@@ -100,8 +100,6 @@ pub type PromisedEntries = Vec<Arc<[ConstantTermId]>>;
 
 /// What is known about the other code that a body runs.
 pub struct CalledCode<'body> {
-    /// The reservations of cleanup capacity for ends that never need it, and where they go.
-    pub needless_admissions: &'body BTreeSet<MirOperationId>,
     /// The operations that end a value and may report something about it.
     pub reporting_ends: &'body BTreeSet<MirOperationId>,
     /// What is known about the default values that the body evaluates.

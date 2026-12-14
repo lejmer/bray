@@ -338,11 +338,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
-        self.steps
-            .entry(BodyLocation::Operation(call.operation))
-            .or_default()
-            .completed
-            .extend(found);
+        let step = self.steps.entry(BodyLocation::Operation(call.operation)).or_default();
+
+        step.completed.extend(found);
+        step.awaits_cleanup = premises.awaits_cleanup(call.operation);
 
         Ok(())
     }

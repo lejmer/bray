@@ -271,16 +271,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let mut evidence = lifecycle.entry(state, value, place.as_ref(), borrow_kind);
 
-            let requirements = self
+            let established = self
                 .prove_trusted_requirements(&evidence, &lifecycle.contract.requirements)
                 .and_then(|()| {
                     evidence.prove_requirements_with_cache(
                         &self.proofs,
                         lifecycle.contract.preconditions.iter().map(|(condition, _)| condition),
                     )
-                });
-
-            let established = requirements.is_ok();
+                })
+                .is_ok();
 
             let template = &self.dependencies.lifecycle_dependencies()[&lifecycle.call.callable];
 
@@ -297,7 +296,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     whole: *whole,
                     represented: *represented,
                     evidence: &evidence,
-                    proof: &requirements,
                 });
             }
 

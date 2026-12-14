@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind};
 
-use super::model::{Assumptions, Carrier, Claim, EvidenceId, Standing, TrustedConditions};
+use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
@@ -35,12 +35,12 @@ impl EvidenceFlow<'_, '_> {
     }
 
     /// Ends the evidence that has a carrier which isn't among the values that the body has.
-    pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[ExecutionCondition]>>) {
+    pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
         for (id, names) in &mut standing.evidence {
             let carriers = &self.conditions.evidence[id.index()].carriers;
 
             let is_held = |(carrier, name): (&Carrier, &ExecutionCondition)| {
-                held.is_some_and(|held| carrier.named(name).is_held(held))
+                held.is_some_and(|held| self.conditions.holds(held, &carrier.named(name)))
             };
 
             if names.as_ref().is_some_and(|names| !carriers.iter().zip(&**names).all(is_held)) {
@@ -52,7 +52,7 @@ impl EvidenceFlow<'_, '_> {
     /// Applies what a location does to raw memory.
     fn change(&self, standing: &mut Standing, location: BodyLocation) {
         for change in self.conditions.steps.get(&location).iter().flat_map(|step| &step.changes) {
-            let Standing { evidence, shared } = standing;
+            let Standing { evidence, shared, .. } = standing;
 
             shared.extend(&change.shared);
 
@@ -98,10 +98,16 @@ impl EvidenceFlow<'_, '_> {
     }
 
     fn complete(&self, standing: &mut Standing, operation: MirOperationId) {
-        let step = self.conditions.steps.get(&BodyLocation::Operation(operation));
+        let Some(step) = self.conditions.steps.get(&BodyLocation::Operation(operation)) else {
+            return;
+        };
 
-        for id in step.iter().flat_map(|step| &step.completed) {
+        for id in &step.completed {
             self.establish(standing, *id);
+
+            if step.awaits_cleanup {
+                standing.waiting.insert(*id, None);
+            }
         }
     }
 
@@ -112,6 +118,8 @@ impl EvidenceFlow<'_, '_> {
         {
             self.complete(standing, call);
         }
+
+        self.complete_cleanup(standing, from, to);
 
         let at_end = self.conditions.ended_at_end.get(&from);
         let at_start = self.conditions.ended_at_start.get(&to);
@@ -186,12 +194,13 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         Some(standing)
     }
 
-    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, _: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation) {
         let Some(standing) = state else {
             return;
         };
 
         self.run(standing, id);
+        self.collect(standing, operation);
 
         if let Some(ended) = self.conditions.ended_after.get(&id) {
             self.end(standing, ended);
@@ -219,6 +228,7 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         let mentioned = &self.mentioned[block_index(target)];
 
         standing.evidence.retain(|id, _| mentioned.contains(*id));
+        standing.waiting.retain(|id, _| mentioned.contains(*id));
 
         for id in self.assumptions.kept.get(&target).into_iter().flatten() {
             self.establish(standing, *id);
@@ -242,16 +252,23 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
 
         let mut changed = standing.shared.len() > shared;
 
-        for (id, incoming) in &incoming.evidence {
+        let Standing { evidence, waiting, .. } = incoming;
+
+        for (id, incoming) in evidence {
+            let incoming_state = waiting.get(id);
+
             match standing.evidence.entry(*id) {
                 Entry::Vacant(entry) => {
                     entry.insert(incoming.clone());
+                    standing.waiting.extend(incoming_state.map(|state| (*id, *state)));
 
                     changed = true;
                 }
                 Entry::Occupied(mut entry) => {
-                    // A carrier has one name after the paths have met.
-                    if entry.get().is_some() && entry.get() != incoming {
+                    // A carrier has one name after the paths have met, and evidence waits for one cleanup.
+                    let is_same = entry.get() == incoming && standing.waiting.get(id) == incoming_state;
+
+                    if entry.get().is_some() && !is_same {
                         entry.insert(None);
 
                         changed = true;

@@ -241,8 +241,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let requirements = call.behaviors.invocation().predicate_requirements();
 
-        let promises =
-            call.completes && (call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty());
+        let promises = call.completes
+            && !self.premises.awaits_cleanup(operation)
+            && (call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty());
 
         if requirements.is_empty() && !promises {
             return Ok(());

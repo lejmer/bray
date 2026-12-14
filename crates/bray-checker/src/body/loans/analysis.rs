@@ -86,16 +86,6 @@ impl<'body> LoanAnalysis<'body> {
                 let (storage, projections) = self.paths.named(place.storage(), place.projections());
 
                 into.add(&self.copy(state, storage, &projections));
-
-                // A mutable borrow taken from behind a reference gives its exclusive access back to that reference.
-                if is_behind_reference(&projections)
-                    && matches!(
-                        self.loans.values.type_data(place.ty()),
-                        TypeData::Borrow { kind: BorrowKind::Mutable, .. }
-                    )
-                {
-                    into.own.union_with(&state.storage(self.loans, storage).own);
-                }
             }
             MirOperand::Copy(_) | MirOperand::Move(_) => {}
             MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {}
@@ -137,6 +127,32 @@ impl<'body> LoanAnalysis<'body> {
         self.add_operand(state, operand, &mut held);
 
         into.union_with(&held.own);
+        into.union_with(&held.inside);
+    }
+
+    /// Adds the loans through which code that gets an operand may write. It can't write through a shared borrow, but it
+    /// may through what lies inside the borrowed value.
+    pub(in crate::body) fn add_written_loans(
+        &self,
+        state: &LoanState,
+        operand: &MirOperand,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        let mut held = self.nothing();
+
+        self.add_operand(state, operand, &mut held);
+
+        let is_shared = self.unit.operand_type(operand).is_some_and(|ty| {
+            matches!(
+                self.loans.values.type_data(ty),
+                TypeData::Borrow { kind: BorrowKind::Shared, .. }
+            )
+        });
+
+        if !is_shared {
+            into.union_with(&held.own);
+        }
+
         into.union_with(&held.inside);
     }
 

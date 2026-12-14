@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
-use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallableInstanceData, ExecutionProperty, SemanticValueStore, SemanticValueStoreError};
 
 use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
-use super::operations::BlockPass;
+use super::operations::{BlockPass, ContractCall};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
@@ -335,6 +335,20 @@ impl BodyPremises<'_> {
         };
 
         self.facts.predecessors(next).iter().all(completes)
+    }
+
+    /// Whether nothing right after a call tells if it completed, because it is part of a cleanup, which goes on after a
+    /// call that panics.
+    pub(super) fn awaits_cleanup(&self, operation: MirOperationId) -> bool {
+        let Some(call) = ContractCall::of(self.operation(operation)) else {
+            return false;
+        };
+
+        let block = self.facts.block(BodyLocation::Operation(operation));
+
+        call.is_cleanup()
+            && !call.behaviors.body().promises(ExecutionProperty::Total)
+            && self.checked_outcome(block, operation).is_none()
     }
 
     /// Returns the check of an operation's outcome, when the terminator of its block makes one.

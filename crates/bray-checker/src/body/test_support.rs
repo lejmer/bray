@@ -15,7 +15,7 @@ use super::callees::KnownCallees;
 use super::dataflow::{BodyLocation, solve_forward};
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState};
-use super::loans::BorrowRules;
+use super::loans::{BorrowRules, EndChanges};
 use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
@@ -436,6 +436,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         kept_parts: &|_, _| None,
         default_changes_inputs: &|_| true,
         default_is_pure: &|_| false,
+        end_changes: &|_| EndChanges::Anything,
         body: None,
     }
 }

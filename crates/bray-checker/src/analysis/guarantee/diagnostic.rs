@@ -215,6 +215,8 @@ fn condition<C: CheckerRequestContext + ?Sized>(
                     .collect::<Result<_, _>>()?,
             }
         }
+        // No expression names what a box holds.
+        crate::ExecutionConditionKind::Projection(StorageProjection::OwnedTarget, _) => Condition::Unknown,
         crate::ExecutionConditionKind::Projection(projection, value) => Condition::Projection {
             value: Box::new(condition(scope, value, budget)?),
             projection: projection_value(scope, *projection)?,

@@ -3,7 +3,8 @@ use bray_bound_tree::{
     PatternProjection, StorageAccessPurpose, StorageBinding, StorageBindingTarget,
 };
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStoreKind,
+    MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, LocalBindingSymbolId};
 
@@ -169,7 +170,7 @@ impl Lowerer<'_> {
 
         let destination = self.place_for_identity(identity, checked.input_type(), origin)?;
 
-        let value = self.transferred_operand(pattern, value);
+        let value = self.transferred_operand(pattern, value, current, &self.source(origin))?;
 
         self.builder.push_operation(
             current,
@@ -557,7 +558,7 @@ impl Lowerer<'_> {
         };
 
         let value = if operation == PatternOperation::Consume {
-            self.transferred_operand(pattern, value)
+            self.transferred_operand(pattern, value, current, &self.source(origin))?
         } else {
             value
         };
@@ -585,15 +586,21 @@ impl Lowerer<'_> {
 
     /// Takes the value of a place that a pattern consumes. A copyable value stays in its place, and any other value
     /// leaves it.
-    pub(in crate::lowering) fn transferred_operand(&self, pattern: BoundPatternId, value: MirOperand) -> MirOperand {
+    pub(in crate::lowering) fn transferred_operand(
+        &mut self,
+        pattern: BoundPatternId,
+        value: MirOperand,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<MirOperand, LoweringError> {
         let (MirOperand::Copy(place) | MirOperand::Move(place)) = value else {
-            return value;
+            return Ok(value);
         };
 
         let bound = self.pattern(pattern);
 
         if let (BoundPatternKind::Grouped, [inner]) = (bound.kind(), bound.children()) {
-            return self.transferred_operand(*inner, MirOperand::Move(place));
+            return self.transferred_operand(*inner, MirOperand::Move(place), current, source);
         }
 
         let plan = self
@@ -610,9 +617,9 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| panic!("a consuming pattern must have a planned transfer, pattern: {pattern:?}"));
 
         if self.input.storage_plan().effective_purpose(plan) == StorageAccessPurpose::Copy {
-            MirOperand::Copy(place)
+            Ok(MirOperand::Copy(place))
         } else {
-            MirOperand::Move(place)
+            self.taken_operand(place, current, Self::retained_source(source))
         }
     }
 

@@ -75,22 +75,28 @@ impl TrustedConditions<'_, '_> {
                 });
 
             let mut facts = None;
+            let mut is_reached = None;
 
             unproven.extend(together.into_iter().filter_map(|(number, goal)| {
                 let required = &goal.required;
 
                 // A requirement is often evidence word for word, and then needs no proof.
-                let is_unproven = !required.iter().all(|part| conditions.contains(part)) && {
-                    let facts = facts.get_or_insert_with(|| {
-                        let mut facts = self.premises.at(&self.known, location);
+                let is_unproven = !required.iter().all(|part| conditions.contains(part))
+                    && {
+                        let facts = facts.get_or_insert_with(|| {
+                            let mut facts = self.premises.at(&self.known, location);
 
-                        self.add_to(&mut facts, &conditions);
+                            self.add_to(&mut facts, &conditions);
 
-                        facts
+                            facts
+                        });
+
+                        !required.iter().all(|part| self.proves(facts, &conditions, part))
+                    }
+                    && *is_reached.get_or_insert_with(|| {
+                        // Trusted conditions can't show that no execution gets here, because they don't prove each other.
+                        !self.premises.at(&self.known, location).contradict(&self.premises.groups)
                     });
-
-                    !required.iter().all(|part| self.proves(facts, &conditions, part))
-                };
 
                 is_unproven.then_some(number)
             }));

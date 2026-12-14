@@ -15,6 +15,7 @@ use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall};
+use super::repeated::without_repeated_cleanups;
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
@@ -249,6 +250,8 @@ impl<'body> Obligations<'body> {
             unproven.requirements.extend(trusted.requirements);
             unproven.postconditions.extend(trusted.postconditions);
         }
+
+        unproven.requirements = without_repeated_cleanups(unit, self.premises.facts, unproven.requirements);
 
         Ok(unproven)
     }

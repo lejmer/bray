@@ -511,6 +511,15 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             });
         }
 
+        // Only the pointers that lead to the memory of the value are lost. Nothing else learns of them.
+        if self.premises.terms.releases_owned(id) {
+            return Some(MemoryChange {
+                kind: MemoryChangeKind::OtherCode { outside: false },
+                changed: self.of_uses(kind, |operand| self.of_operand(operand, terms), terms),
+                shared: Origins::new(),
+            });
+        }
+
         let writes = self.premises.terms.other_code(id);
 
         if writes.is_nothing() {

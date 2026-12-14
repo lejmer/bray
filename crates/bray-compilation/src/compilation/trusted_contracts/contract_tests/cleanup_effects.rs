@@ -4,6 +4,7 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn cleanup_keeps_completion_guarantees_for_represented_children() {
+    // Creating a value whose end can fail may fail itself, and then the parts end without its finalizer.
     for (guarantee, valid) in [("ensures(trusted live(&self.child))", true), ("", false)] {
         let source = format!(
             r#"
@@ -12,7 +13,7 @@ fn cleanup_keeps_completion_guarantees_for_represented_children() {
             struct Child
             {{
                 value: u32;
-                trusted destruct() requires(trusted live(&self))
+                trusted destruct() requires(trusted live(&self)) executes(total)
                 {{
                 }}
             }}
@@ -40,7 +41,11 @@ fn cleanup_keeps_completion_guarantees_for_represented_children() {
 
 #[test]
 fn cleanup_effects_follow_the_actual_borrowed_receiver() {
-    for (effect, valid) in [("", true), ("self.slot.epoch = 2;", false)] {
+    for (effect, promise, valid) in [
+        ("", "executes(pure)", true),
+        ("", "", false),
+        ("self.slot.epoch = 2;", "", false),
+    ] {
         for cleanup in [
             "{ let writer: Writer = { slot = &mut owner }; }",
             "if flag { let writer: Writer = { slot = &mut owner }; } else { let writer: Writer = { slot = &mut owner }; }",
@@ -59,7 +64,7 @@ fn cleanup_effects_follow_the_actual_borrowed_receiver() {
                 struct Writer
                 {{
                     slot: &mut Owner;
-                    destruct()
+                    destruct() {promise}
                     {{
                         {effect}
                     }}
@@ -90,7 +95,7 @@ fn cleanup_effects_follow_the_actual_borrowed_receiver() {
 }
 
 #[test]
-fn cleanup_reference_outputs_feed_the_next_lifecycle() {
+fn destructor_guarantees_hold_for_what_a_borrow_in_the_value_leads_to() {
     for (observed, valid) in [("first", false), ("second", true)] {
         let source = format!(
             r#"
@@ -102,9 +107,7 @@ fn cleanup_reference_outputs_feed_the_next_lifecycle() {
             trusted predicate live(value: &Owner);
             struct Writer
             {{
-                mut slot: &Owner;
-                other: &Owner;
-                finalize() executes(total) {{ self.slot = self.other; }}
+                slot: &Owner;
                 trusted destruct() ensures(trusted live(&self.slot))
                 {{
                 }}
@@ -120,7 +123,7 @@ fn cleanup_reference_outputs_feed_the_next_lifecycle() {
                 {{
                     let writer: Writer =
                     {{
-                        slot = &first, other = &second
+                        slot = &second
                     }};
                 }}
                 observe(&{observed});
@@ -268,14 +271,12 @@ fn cleanup_guarantees_reach_following_blocks_and_replacement() {
 }
 
 #[test]
-fn backing_release_revokes_destructor_guarantees() {
-    // The destructor's completed call includes its receiver's remaining fields.
-    // Its trusted postcondition is an author promise for that completion. Releasing
-    // the enclosing box happens afterward and must revoke the ambient promise.
-    for (payload, owner, valid) in [
-        ("u8", "Producer", true),
-        ("box[Heap] u8", "Producer", true),
-        ("u8", "box[Heap] Producer", false),
+fn releasing_a_box_keeps_what_the_destructor_in_it_guarantees() {
+    // The promise speaks of no memory, so nothing that releases memory can make it false.
+    for (payload, owner) in [
+        ("u8", "Producer"),
+        ("box[Heap] u8", "Producer"),
+        ("u8", "box[Heap] Producer"),
     ] {
         let source = format!(
             r#"
@@ -300,11 +301,7 @@ fn backing_release_revokes_destructor_guarantees() {
         "#
         );
 
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &source,
-        );
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), true, &source);
     }
 }
 
@@ -698,9 +695,10 @@ fn finalizer_address_guarantee_expires_with_the_backing_storage() {
 
 #[test]
 fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
-    use bray_diagnostics::{DiagnosticArgValue, DiagnosticContractObligationKind};
-
-    for (cleanup, valid) in [("", true), ("self.reference = self.other;", false)] {
+    for (cleanup, promise, valid) in [
+        ("", "executes(pure)", true),
+        ("self.reference = self.other;", "", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -716,7 +714,7 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
                 other: &Payload;
                 destruct()
                     requires(trusted acquired(&self), trusted live(self.reference))
-                    ensures(trusted live(self.reference)) {{ let reference = self.reference; {cleanup} }}
+                    ensures(trusted live(self.reference)) {promise} {{ let reference = self.reference; {cleanup} }}
                 consume func release()
                     requires(trusted acquired(&self), trusted live(self.reference))
                     ensures(trusted live(self.reference)) {{}}
@@ -729,18 +727,11 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
 
         bray_testing::assert_error_free(diagnostics, valid, &source);
 
+        // A postcondition can't mention a receiver that the destructor changes.
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-
-            assert!(
-                diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
-                    matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
-                    if obligation.kind == DiagnosticContractObligationKind::Postcondition)
-                })),
-                "{diagnostics:#?}"
+                DiagnosticKind::CheckingPostconditionChangedOwnedInput,
             );
         }
     }

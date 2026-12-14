@@ -56,8 +56,6 @@ pub struct TrustedContractInputs {
     pub guarantee_witness_subjects: Vec<TrustedWitnessSubject>,
     /// Predicate contracts on selected calls, retaining declaration identity.
     pub calls: BTreeMap<BoundExecutionSite, TrustedCallContract>,
-    /// Whether the body is evaluated at compile time, where no requirement can be checked.
-    compile_time: bool,
 }
 
 impl TrustedContractInputs {
@@ -73,16 +71,9 @@ impl TrustedContractInputs {
     /// Marks the body as evaluated at compile time. It can't check a requirement, so each call
     /// in it must establish its asserted requirements like its ordinary ones.
     pub fn evaluate_at_compile_time(&mut self) {
-        self.compile_time = true;
-
         for contract in self.calls.values_mut() {
             contract.value_requirements.append(&mut contract.asserted_requirements);
         }
-    }
-
-    /// Whether the body is evaluated at compile time.
-    pub(crate) const fn evaluated_at_compile_time(&self) -> bool {
-        self.compile_time
     }
 
     /// Whether the selected invocation can fail its runtime entry check.

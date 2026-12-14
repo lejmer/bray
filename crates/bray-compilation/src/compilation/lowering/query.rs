@@ -241,8 +241,12 @@ impl Compilation {
             asserted_postconditions.diagnostics(),
         ]);
 
-        // A body with a syntax error has no errors of its own here, but also no complete tree to lower.
-        if diagnostics.has_errors() || behavior.result().value().is_recovered() {
+        // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
+        // a body that uses a type with an error.
+        if diagnostics.has_errors()
+            || behavior.result().value().is_recovered()
+            || storage.result().value().is_recovered()
+        {
             return Ok(Err(diagnostics));
         }
 
@@ -309,7 +313,7 @@ impl Compilation {
             span.finish(crate::profile::result_outcome(&result));
         }
 
-        let mir = result.map_err(lowering_error)?;
+        let mir = self.remove_empty_admissions(result.map_err(lowering_error)?, cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
     }

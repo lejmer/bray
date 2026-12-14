@@ -149,6 +149,24 @@ impl LoanState {
         }
     }
 
+    /// Adds the loans that some live value may hold, and those stored outside the body.
+    pub(in crate::body) fn add_active_loans(
+        &self,
+        loans: &Loans<'_>,
+        is_live: impl Fn(Holder) -> bool,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        for (row, _) in loans.holders.iter().enumerate().filter(|(_, holder)| is_live(**holder)) {
+            self.own.add_row_to(row, into);
+
+            if let Some(row) = loans.inside_rows[row] {
+                self.inside.add_row_to(row, into);
+            }
+        }
+
+        into.union_with(&self.stored_outside);
+    }
+
     /// Returns what keeps a loan active while the body still uses it.
     ///
     /// That is everything that may hold the loan. A storage that holds it is in use as long as the storage is borrowed,
