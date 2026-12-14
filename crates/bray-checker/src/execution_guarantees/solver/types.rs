@@ -469,7 +469,7 @@ impl ValueTypes {
         }
     }
 
-    pub(super) fn is_integer(&self, value: &ExecutionCondition) -> bool {
+    pub(crate) fn is_integer(&self, value: &ExecutionCondition) -> bool {
         match value.computed_value().kind() {
             K::Literal(value) => literal_integer(value).is_some(),
             // The exponent and the shift count can have another type.

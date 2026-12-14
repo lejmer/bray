@@ -195,20 +195,22 @@ impl BodyPremises<'_> {
                 return true;
             }
 
-            let ExecutionConditionKind::BodyValue(name, _) = term.kind() else {
-                unreachable!("only the names of a body's values are visited");
-            };
-
-            match *name {
-                BodyValueName::Inside { .. } => false,
-                name => self
-                    .terms
-                    .definition(name)
-                    .is_none_or(|block| block != merge.block && self.facts.dominates(block, merge.block)),
-            }
+            self.exists_before(term, merge.block)
         });
 
         exists && met
+    }
+
+    /// Whether a name of the body stands for the same value whenever a block starts.
+    pub(super) fn exists_before(&self, term: &ExecutionCondition, block: MirBlockId) -> bool {
+        match term.kind() {
+            ExecutionConditionKind::BodyValue(BodyValueName::Inside { .. }, _) => false,
+            ExecutionConditionKind::BodyValue(name, _) => self
+                .terms
+                .definition(*name)
+                .is_none_or(|definition| definition != block && self.facts.dominates(definition, block)),
+            kind => panic!("only the names of a body's values exist in a block, not {kind:?}"),
+        }
     }
 }
 

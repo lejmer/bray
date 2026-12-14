@@ -232,10 +232,15 @@ impl BodyPremises<'_> {
     pub(super) fn after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId) -> Facts {
         let mut facts = Facts::new([]);
 
-        self.visit_edge_facts(&known.blocks, from, to, &mut |fact| self.add(&mut facts, fact));
-        self.edge_facts(from, to).iter().for_each(|fact| self.add(&mut facts, fact));
+        self.add_after_edge(known, from, to, &mut facts);
 
         facts
+    }
+
+    /// Adds what holds once an edge from `from` to `to` is taken.
+    pub(super) fn add_after_edge(&self, known: &KnownFacts, from: MirBlockId, to: MirBlockId, facts: &mut Facts) {
+        self.visit_edge_facts(&known.blocks, from, to, &mut |fact| self.add(facts, fact));
+        self.edge_facts(from, to).iter().for_each(|fact| self.add(facts, fact));
     }
 
     /// Visits what holds at the end of `from` on the way to `to`, from the first fact that the body establishes on.

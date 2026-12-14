@@ -6,6 +6,7 @@ use bray_ir::{
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeId};
 use num_bigint::BigInt;
 
+use super::cycles::CycleSearch;
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::operations::StartedCall;
 use super::paths::not;
@@ -23,6 +24,8 @@ type Alternatives = Vec<Vec<ExecutionCondition>>;
 struct Open<'breach> {
     promise: usize,
     breach: &'breach Breach,
+    /// What the report points at.
+    location: BodyLocation,
     entry: Vec<ExecutionCondition>,
     alternatives: Alternatives,
 }
@@ -47,14 +50,15 @@ impl BodyPremises<'_> {
 
                 let entry = self.decoded(&promise.entry, &inputs)?;
 
-                let unproven = Open {
+                let mut unproven = Open {
                     promise: position,
                     breach,
+                    location: breach.location,
                     entry,
                     alternatives: alternatives.clone(),
                 };
 
-                if !self.keeps(known, &unproven) {
+                if !self.keeps(known, &mut unproven) {
                     open.push(unproven);
                 }
             }
@@ -67,7 +71,7 @@ impl BodyPremises<'_> {
             if !goals.is_empty() {
                 let known = self.find_with_merges(known.clone(), goals)?;
 
-                open.retain(|open| !self.keeps(&known, open));
+                open.retain_mut(|open| !self.keeps(&known, open));
             }
         }
 
@@ -75,25 +79,40 @@ impl BodyPremises<'_> {
             .into_iter()
             .map(|open| BrokenPromise {
                 promise: open.promise,
-                source: source(self.unit, open.breach.location),
+                source: source(self.unit, open.location),
                 cause: open.breach.cause,
             })
             .collect())
     }
 
     /// Whether the facts show that a breach doesn't happen while its promise holds.
-    fn keeps(&self, known: &KnownFacts, open: &Open<'_>) -> bool {
+    fn keeps(&self, known: &KnownFacts, open: &mut Open<'_>) -> bool {
         let mut facts = self.at(known, open.breach.location);
 
         for condition in &open.entry {
             self.held(condition).for_each(|fact| self.add(&mut facts, &fact));
         }
 
-        facts.contradict(&self.groups)
-            || open
-                .alternatives
-                .iter()
-                .any(|conditions| conditions.iter().all(|condition| self.prove(&mut facts, condition)))
+        if facts.contradict(&self.groups) {
+            return true;
+        }
+
+        if let Excuse::Ends(cycle) = &open.breach.excuse {
+            let mut search = CycleSearch::new(self, known, &open.entry);
+
+            let Some(start) = search.endless(cycle) else {
+                return true;
+            };
+
+            open.location = BodyLocation::Terminator(start);
+            open.alternatives = vec![search.unproven];
+
+            return false;
+        }
+
+        open.alternatives
+            .iter()
+            .any(|conditions| conditions.iter().all(|condition| self.prove(&mut facts, condition)))
     }
 
     /// Returns the conditions whose proof at a merge would help to keep a promise.
@@ -149,7 +168,7 @@ impl BodyPremises<'_> {
     /// Returns what would show that the location of a breach keeps the property, other than that control never gets there.
     fn alternatives(&self, breach: &Breach) -> Result<Alternatives, SemanticValueStoreError> {
         match &breach.excuse {
-            Excuse::Unreached => Ok(Vec::new()),
+            Excuse::Unreached | Excuse::Ends(_) => Ok(Vec::new()),
             Excuse::Promised(entries) => self
                 .terms
                 .at(breach.location, |terms| self.promised(breach.location, entries, terms)),
@@ -420,7 +439,11 @@ fn all_of(mut conditions: Vec<ExecutionCondition>) -> ExecutionCondition {
     }
 }
 
-fn compare(operator: BoundOperator, left: ExecutionCondition, right: ExecutionCondition) -> ExecutionCondition {
+pub(super) fn compare(
+    operator: BoundOperator,
+    left: ExecutionCondition,
+    right: ExecutionCondition,
+) -> ExecutionCondition {
     ExecutionCondition::operation(operator, vec![left, right])
 }
 
