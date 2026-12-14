@@ -245,3 +245,11 @@ fn participating_trait_methods_report_each_ambiguous_implementation() {
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingAmbiguousCandidate);
 }
+
+#[test]
+fn a_named_implementation_without_a_trait_is_a_syntax_error() {
+    let compilation = compilation("module app; struct Value {} impl Named = Value {}");
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::SyntaxExpectedToken);
+}

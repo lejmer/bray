@@ -301,7 +301,8 @@ impl Compilation {
                 ))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
-            if coherence.diagnostics().has_errors() {
+            // The parser already reported a header without a trait.
+            if coherence.diagnostics().has_errors() || coherence.value().trait_application().is_none() {
                 // Diagnostic publication owns this source bag after the query result is released.
                 sources.push(coherence.diagnostics().clone());
 
