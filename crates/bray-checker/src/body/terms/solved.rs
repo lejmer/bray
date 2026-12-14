@@ -9,11 +9,11 @@ use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
-use super::reach::OtherCode;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::loans::{BodyLoans, Loans};
 use crate::body::paths::MovePathId;
+use crate::body::writes::WriteSet;
 use crate::execution_guarantees::is_arithmetic;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -58,9 +58,14 @@ impl<'body> BodyTerms<'body> {
         self.analysis.opaque_value(value)
     }
 
-    /// Returns what the other code that an operation runs may write to.
-    pub(in crate::body) fn other_code(&self, operation: MirOperationId) -> OtherCode {
+    /// Returns what the other code that an operation runs may change.
+    pub(in crate::body) fn other_code(&self, operation: MirOperationId) -> &WriteSet {
         self.analysis.reach().other_code(operation)
+    }
+
+    /// Whether an operation runs code that may hand out what lies outside the body.
+    pub(in crate::body) fn uses_outside(&self, operation: MirOperationId) -> bool {
+        self.analysis.reach().uses_outside(operation)
     }
 
     /// Returns the place that an operation of the body borrows.

@@ -9,8 +9,8 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::ExecutionRequirementArguments => "passes arguments to an execution requirement predicate",
         Rule::ExecutionRequirementKind => "names an execution requirement through a symbol that is not a predicate",
         Rule::SignatureTypeNotCallable => "gives a callable signature a type that is not a callable type",
-        Rule::SignatureBorrowsInput => {
-            "gives a callable signature a borrows clause that names an input it does not have"
+        Rule::SignatureAccessPathRoot => {
+            "gives a callable signature a contract clause that names an input it does not have"
         }
         Rule::DependencyKeyPackageMismatch => {
             "names a dependency symbol whose key belongs to a package other than that dependency"

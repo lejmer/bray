@@ -28,6 +28,7 @@ mod terms;
 #[cfg(test)]
 mod test_support;
 mod types;
+mod writes;
 
 pub use accesses::{
     AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, accesses_union_payload, rejected_accesses,
@@ -49,7 +50,7 @@ pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
-    BodyLoans, BorrowRules, DeclaredBorrows, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
+    BodyLoans, BorrowRules, DeclaredInputs, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
 };
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, UnprovenPostcondition, UnprovenRequirement,
@@ -57,9 +58,10 @@ pub use obligations::{
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
-    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PermittedChanges,
-    PromiseScan, PromisedEntries, ValueEnding,
+    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,
+    PromisedEffect, PromisedEntries, ValueEnding, limits_writes,
 };
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;
+pub use writes::WriteSet;

@@ -132,7 +132,9 @@ impl DiagnosticKind {
             ),
             Self::CheckingContractConditionNotPortable
             | Self::CheckingContractAssertionMessageNotLiteral
-            | Self::CheckingContractAssertionUnderTotal => Self::quality_source(&[], primary_components!(&[])),
+            | Self::CheckingContractAssertionUnderTotal
+            | Self::CheckingWriteSetExceeded
+            | Self::CheckingConstantWritesExternal => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingContractAssertionNotCheckable => Self::quality_source(
                 &[DiagnosticArgName::UncheckableCondition],
                 primary_components!(&[DiagnosticArgName::UncheckableCondition]),

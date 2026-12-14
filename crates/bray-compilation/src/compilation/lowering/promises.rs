@@ -5,13 +5,16 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    CalledCode, EndingRule, ExecutionPromise, Obligations, PermittedChanges, PromiseScan, PromisedEntries, ValueEnding,
+    CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEffect, PromisedEntries, ValueEnding,
+    WriteSet,
 };
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+};
 use bray_ir::{MirCallTarget, MirCleanupPlan, MirCleanupReport, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
-use bray_symbols::{CallableConstness, CallableInstanceData, ExecutionProperty};
+use bray_symbols::{CallableConstness, CallableInstanceData, ConstantTermId, ExecutionProperty};
 
 use super::super::Compilation;
 use super::clauses::source_span;
@@ -23,7 +26,56 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Default)]
 pub(super) struct OwnPromises {
     pub(super) promises: Vec<ExecutionPromise>,
-    sources: Vec<(ExecutionObligation, SourceSpan)>,
+    sources: Vec<PromiseSource>,
+}
+
+/// Where the source states a promise.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PromiseSource {
+    /// An execution property. `const` is one promise in the source, although it stands for several properties.
+    Property(ExecutionObligation, SourceSpan),
+    /// What limits the write set: a `writes(...)` clause, or the declaration as a whole when its trait has the clause.
+    WriteSet(SourceSpan),
+}
+
+impl PromiseSource {
+    const fn span(self) -> SourceSpan {
+        match self {
+            Self::Property(_, source) | Self::WriteSet(source) => source,
+        }
+    }
+
+    fn diagnostic(self, failure: ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
+        match self {
+            Self::Property(obligation, source) => guarantee_diagnostic(obligation, source, failure),
+            Self::WriteSet(source) => exceeded_write_set(source, &failure),
+        }
+    }
+}
+
+impl OwnPromises {
+    /// Adds promises that hold under the same entry conditions and come from one place in the source.
+    fn add(
+        &mut self,
+        entry: &[ConstantTermId],
+        effects: impl IntoIterator<Item = PromisedEffect>,
+        source: PromiseSource,
+    ) {
+        for effect in effects {
+            let promise = ExecutionPromise { entry: entry.to_vec(), effect };
+
+            // `const` adds nothing to what the declaration states anyway.
+            let is_stated = self
+                .promises
+                .iter()
+                .any(|stated| stated.entry.is_empty() && stated.effect == promise.effect);
+
+            if !is_stated {
+                self.promises.push(promise);
+                self.sources.push(source);
+            }
+        }
+    }
 }
 
 impl Compilation {
@@ -31,6 +83,7 @@ impl Compilation {
     pub(super) fn own_promises(
         &self,
         key: &BoundUnitKey,
+        declared_writes: Option<&WriteSet>,
         cancellation: &CancellationToken,
     ) -> Result<OwnPromises, FactQueryError> {
         let mut own = OwnPromises::default();
@@ -71,43 +124,38 @@ impl Compilation {
             for declared in &domain.properties {
                 let guard = (!entry.is_empty()).then_some(declared.source.into());
 
-                own.sources
-                    .push((ExecutionObligation::Property(declared.property, guard), declared.source));
+                let source =
+                    PromiseSource::Property(ExecutionObligation::Property(declared.property, guard), declared.source);
 
-                let permitted = match declared.property {
-                    ExecutionProperty::Pure | ExecutionProperty::Total => PermittedChanges::Nothing,
-                    ExecutionProperty::Confined if is_constant => PermittedChanges::Inputs,
-                    ExecutionProperty::Confined => PermittedChanges::Anything,
-                };
-
-                own.promises.push(ExecutionPromise {
-                    entry: entry.clone(),
-                    property: declared.property,
-                    permitted,
-                });
+                own.add(&entry, PromisedEffect::of(declared.property), source);
             }
         }
 
+        if let Some(writes) = declared_writes {
+            let declared = source_span(key.source().syntax());
+            let source = declaration.value().write_set().unwrap_or(declared);
+
+            own.add(&[], [PromisedEffect::Writes(writes.clone())], PromiseSource::WriteSet(source));
+        }
+
         if is_constant {
+            let source = source_span(key.source().syntax());
+
             for property in CallableConstness::Constant.execution_properties() {
-                let is_declared =
-                    |promise: &ExecutionPromise| promise.property.implies(*property) && promise.entry.is_empty();
+                let obligation = ExecutionObligation::Property(*property, None);
 
-                if own.promises.iter().any(is_declared) {
-                    continue;
-                }
+                own.add(&[], PromisedEffect::of(*property), PromiseSource::Property(obligation, source));
+            }
 
-                own.sources.push((
-                    ExecutionObligation::Property(*property, None),
-                    source_span(key.source().syntax()),
-                ));
+            // Without a clause, a `const` function may change what its parameters and its receiver lead to.
+            if declared_writes.is_none() {
+                let confined = ExecutionObligation::Property(ExecutionProperty::Confined, None);
 
-                // A `const` function may change what its parameters and its receiver lead to.
-                own.promises.push(ExecutionPromise {
-                    entry: Vec::new(),
-                    property: *property,
-                    permitted: PermittedChanges::Inputs,
-                });
+                own.add(
+                    &[],
+                    [PromisedEffect::Writes(WriteSet::mutable_inputs())],
+                    PromiseSource::Property(confined, source),
+                );
             }
         }
 
@@ -146,28 +194,23 @@ impl Compilation {
 
         let mut reported = None;
 
-        for (position, (obligation, source)) in own.sources.iter().enumerate() {
-            // `const` is one promise in the source, although it stands for several properties.
-            if reported == Some(*source) {
+        for (position, source) in own.sources.iter().enumerate() {
+            // One reason is enough for everything that one place in the source promises.
+            if reported == Some(source.span()) {
                 continue;
             }
 
-            // One reason is enough for each promise.
             let Some(broken) = broken.iter().find(|broken| broken.promise == position) else {
                 continue;
             };
 
-            reported = Some(*source);
+            reported = Some(source.span());
 
-            errors.add(guarantee_diagnostic(
-                *obligation,
-                *source,
-                ExecutionVerificationFailure {
-                    condition: None,
-                    source: broken.source.map_or(*source, |source| source_span(source.syntax())),
-                    cause: broken.cause,
-                },
-            ));
+            errors.add(source.diagnostic(ExecutionVerificationFailure {
+                condition: None,
+                source: broken.source.map_or(source.span(), |source| source_span(source.syntax())),
+                cause: broken.cause,
+            }));
         }
 
         Ok(errors)
@@ -261,7 +304,8 @@ impl Compilation {
             promised,
         };
 
-        let mut rule = |ty, ending, property| self.ending_promise(ty, ending, property, checked, cancellation);
+        let mut rule =
+            |ty, ending, effect: &PromisedEffect| self.ending_promise(ty, ending, effect, checked, cancellation);
 
         check(&PromiseScan::new(mir, facts, loans, terms, &code), &mut rule)
     }
@@ -269,3 +313,18 @@ impl Compilation {
 
 /// The entry conditions of the domains in which a callee promises a property.
 type CalledPromises = BTreeMap<(CallableInstanceData, ExecutionProperty), PromisedEntries>;
+
+/// Returns the error for a body that can change storage that its declaration doesn't name.
+fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
+    Diagnostic::new(
+        DiagnosticId::new(failure.source.start().bytes()),
+        DiagnosticKind::CheckingWriteSetExceeded,
+        SeverityKind::Error,
+    )
+    .with_primary_span(failure.source)
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::WriteOutsideWriteSet,
+        failure.source,
+    ))
+    .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
+}

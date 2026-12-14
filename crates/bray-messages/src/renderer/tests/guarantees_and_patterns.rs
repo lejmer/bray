@@ -288,6 +288,40 @@ fn an_asserted_postcondition_under_total_names_both_places() {
 }
 
 #[test]
+fn an_exceeded_write_set_names_the_write_and_its_limit() {
+    let write = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+    let limit = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingWriteSetExceeded,
+        SeverityKind::Error,
+    )
+    .with_primary_span(write)
+    .with_label(bray_diagnostics::DiagnosticLabel::primary(
+        bray_diagnostics::DiagnosticLabelKind::WriteOutsideWriteSet,
+        write,
+    ))
+    .with_label(bray_diagnostics::DiagnosticLabel::secondary(
+        bray_diagnostics::DiagnosticLabelKind::WriteSetLimit,
+        limit,
+    ));
+
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
+    let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
+
+    assert_eq!(rendered.message(), "this callable can change more than its declaration allows");
+
+    assert_eq!(
+        labels,
+        [
+            "this can change storage that the declaration doesn't name",
+            "this limits what a call can change",
+        ]
+    );
+}
+
+#[test]
 fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 

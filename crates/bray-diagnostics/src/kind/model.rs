@@ -531,6 +531,10 @@ define_diagnostic_kinds! {
     CheckingContractAssertionNotCheckable,
     /// A declaration asserts a postcondition where it promises to always complete normally.
     CheckingContractAssertionUnderTotal,
+    /// A body can change storage that its declaration doesn't let a call change.
+    CheckingWriteSetExceeded,
+    /// A `const` declaration names storage outside the program in its write set.
+    CheckingConstantWritesExternal,
     /// Normal ownership end retains a possibly fallible finalization obligation.
     CheckingUnresolvedFinalization,
     /// Remaining implicit finalization requires asynchronous execution.
@@ -1005,6 +1009,8 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionMessageNotLiteral => 7145,
             Self::CheckingContractAssertionNotCheckable => 7146,
             Self::CheckingContractAssertionUnderTotal => 7147,
+            Self::CheckingWriteSetExceeded => 7153,
+            Self::CheckingConstantWritesExternal => 7154,
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCircularExecutionGuarantee => 7120,
@@ -1380,6 +1386,8 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionMessageNotLiteral => "checking_contract_assertion_message_not_literal",
             Self::CheckingContractAssertionNotCheckable => "checking_contract_assertion_not_checkable",
             Self::CheckingContractAssertionUnderTotal => "checking_contract_assertion_under_total",
+            Self::CheckingWriteSetExceeded => "checking_write_set_exceeded",
+            Self::CheckingConstantWritesExternal => "checking_constant_writes_external",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCircularExecutionGuarantee => "checking_circular_execution_guarantee",

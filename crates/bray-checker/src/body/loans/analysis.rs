@@ -10,6 +10,7 @@ use super::super::dense::DenseSet;
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
+use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, InputBorrows};
 use super::places::{LoanId, Loans};
 use super::state::{HandedOver, Held, LoanState, is_behind_reference, reference_depth};
@@ -37,6 +38,11 @@ impl<'body> BodyLoans<'body> {
             initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
             loans,
         }
+    }
+
+    /// Returns what the body may change, when a clause of its declaration says it.
+    pub fn declared_writes(&self) -> Option<&'body WriteSet> {
+        self.loans.rules.body.and_then(|declared| declared.writes.as_ref())
     }
 }
 

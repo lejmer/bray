@@ -74,8 +74,9 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::Copy { .. }
         | Operation::RawBufferPush { .. }
         | Operation::RawBufferSetInitializedCount
-        | Operation::RawBufferRelocate { .. }
-        | Operation::ExposeAddress { .. }
+        | Operation::RawBufferRelocate { .. } => property != ExecutionProperty::Pure,
+        // These observe an address or synchronize with other threads, and always complete.
+        Operation::ExposeAddress { .. }
         | Operation::FromExposedAddress { .. }
         | Operation::SpinLoopHint
         | Operation::AtomicLoad { .. }
@@ -225,6 +226,7 @@ mod tests {
             Operation::UninitMove { element },
         ] {
             assert!(!guarantees(&operation, ExecutionProperty::Pure));
+            assert!(guarantees(&operation, ExecutionProperty::Confined));
             assert!(guarantees(&operation, ExecutionProperty::Total));
         }
     }

@@ -73,3 +73,4 @@ mod trait_selection;
 mod trait_views;
 mod trusted_calls;
 mod trusted_conditions;
+mod write_sets;

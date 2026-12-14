@@ -329,6 +329,15 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::TotalPromise => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this promises that the declaration never panics",
         )]),
+        DiagnosticLabelKind::WriteOutsideWriteSet => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this can change storage that the declaration doesn't name",
+        )]),
+        DiagnosticLabelKind::WriteSetLimit => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this limits what a call can change",
+        )]),
+        DiagnosticLabelKind::ConstantExternalWrite => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "name only parameters and `self` here",
+        )]),
         DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this expression introduces a block in a predicate context",
         )]),

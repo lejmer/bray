@@ -176,16 +176,21 @@ impl InterfaceSemantics {
             return Err(broken_declaration_rule(Rule::ReceiverMismatch, subject));
         }
 
-        for entry in signature.borrows().unwrap_or_default() {
-            let names_input = match entry {
-                bray_symbols::BorrowsEntry::Receiver => signature.receiver().is_some(),
-                bray_symbols::BorrowsEntry::Parameter(ordinal) => {
+        let borrows = signature.borrows().unwrap_or_default().iter().map(|entry| (entry, false));
+        let writes = signature.writes().unwrap_or_default().iter().map(|entry| (entry, true));
+
+        for (entry, is_write) in borrows.chain(writes) {
+            let is_valid = match entry {
+                bray_symbols::AccessPathRoot::Receiver => signature.receiver().is_some(),
+                bray_symbols::AccessPathRoot::Parameter(ordinal) => {
                     ordinal.to_index().is_some_and(|ordinal| ordinal < signature.parameters().len())
                 }
+                // A result keeps only borrows that a call is lent, and storage outside the program isn't.
+                bray_symbols::AccessPathRoot::External => is_write,
             };
 
-            if !names_input {
-                return Err(broken_declaration_rule(Rule::SignatureBorrowsInput, subject));
+            if !is_valid {
+                return Err(broken_declaration_rule(Rule::SignatureAccessPathRoot, subject));
             }
         }
 

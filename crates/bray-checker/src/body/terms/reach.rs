@@ -15,6 +15,7 @@ use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::loans::{BodyLoans, LoanAnalysis, LoanId, LoanState, Loans};
+use crate::body::writes::WriteSet;
 
 /// What the locations of a body can change besides the places that they name.
 ///
@@ -25,8 +26,12 @@ pub(super) struct Reach {
     pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
-    /// What the other code that each operation runs may write to, for those that may write to something.
-    others: HashMap<MirOperationId, OtherCode>,
+    /// What the other code that each operation runs may change, for those that may change something.
+    others: HashMap<MirOperationId, WriteSet>,
+    /// The operations that may change the exposed places.
+    exposing: HashSet<MirOperationId>,
+    /// The operations that run code which may hand out what lies outside the body.
+    ambient: HashSet<MirOperationId>,
 }
 
 /// A loan that a location may write through.
@@ -91,33 +96,37 @@ impl GivenLoans {
     }
 }
 
-/// What the other code that an operation runs may write to.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::body) enum OtherCode {
-    /// It runs no other code, or code that writes to no place of the body.
-    None,
-    /// What the mutable borrows in its operands reach.
-    WritesArguments,
-    /// That, and every exposed place.
-    WritesAnything,
-}
-
 impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
         let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
         let idle = idle_cleanups(unit, facts, body);
 
+        let runs_code = |(id, operation): &(MirOperationId, &MirOperation)| {
+            let is_pure_default = evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id);
+
+            !is_pure_default && !idle.contains(id)
+        };
+
+        let ambient = unit
+            .operations_with_ids()
+            .filter(|(_, operation)| uses_outside(unit, loans, operation.kind()))
+            .filter(runs_code)
+            .map(|(id, _)| id)
+            .collect();
+
         let others = unit
             .operations_with_ids()
-            .filter(|(id, operation)| {
-                let is_pure_default = evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id);
-
-                !is_pure_default && !idle.contains(id)
-            })
-            .map(|(id, operation)| (id, other_code(unit, loans.values(), operation.kind())))
-            .filter(|(_, others)| *others != OtherCode::None)
+            .filter(runs_code)
+            .map(|(id, operation)| (id, other_code(unit, loans, operation.kind())))
+            .filter(|(_, writes)| !writes.is_nothing())
             .collect::<HashMap<_, _>>();
+
+        let exposing = others
+            .iter()
+            .filter(|(id, writes)| writes.reaches_outside() || leads_to_pointers(unit, loans, **id, writes))
+            .map(|(id, _)| *id)
+            .collect();
 
         let mut exposed = unit
             .storages_with_ids()
@@ -132,34 +141,36 @@ impl Reach {
 
         for block in facts.order() {
             held.replay(&analysis, unit, *block, |location, state| {
-                let mut given = GivenLoans::new(loans);
-
-                match location {
+                let written_loans = match location {
                     BodyLocation::Operation(id) => {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
-                        let others = others.contains_key(&id);
+                        let writes = others.get(&id);
 
-                        let points = hands_out_pointer(unit, loans, id);
+                        let given_to = |writes: &WriteSet| {
+                            let mut given = GivenLoans::new(loans);
 
-                        if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
-                            let reached = given.with(None);
+                            if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
+                                let reached = given.with(None);
 
-                            analysis.add_operation_loans(state, operation, reached);
+                                analysis.add_operation_loans(state, operation, reached);
 
-                            for loan in reached.iter().collect::<Vec<_>>() {
-                                state.add_storage_loans(loans, loans.loan(loan).place().storage(), reached);
+                                for loan in reached.iter().collect::<Vec<_>>() {
+                                    state.add_storage_loans(loans, loans.loan(loan).place().storage(), reached);
+                                }
+                            } else if matches!(operation, MirOperationKind::Async(_)) {
+                                analysis.add_operation_loans(state, operation, given.with(None));
+                            } else {
+                                writes.for_each_operand(operation, |operand| {
+                                    analysis.add_operand_loans(state, operand, given.with(unit.operand_type(operand)));
+                                });
                             }
-                        } else if matches!(operation, MirOperationKind::Async(_)) {
-                            analysis.add_operation_loans(state, operation, given.with(None));
-                        } else if others || points {
-                            operation.for_each_operand(|operand| {
-                                analysis.add_operand_loans(state, operand, given.with(unit.operand_type(operand)));
-                            });
-                        }
 
-                        if points {
+                            given
+                        };
+
+                        if hands_out_pointer(unit, loans, id) {
                             // Nothing may write through a pointer that comes from a shared borrow.
-                            for loan in state.writable(loans, &given.all()) {
+                            for loan in state.writable(loans, &given_to(&WriteSet::anything()).all()) {
                                 let place = pointed_into(unit, loans.loan(loan).place());
 
                                 if !exposed.contains(&place) {
@@ -168,16 +179,28 @@ impl Reach {
                             }
                         }
 
-                        if !others {
-                            given = GivenLoans::new(loans);
-                        }
+                        let mut given = writes.map_or_else(|| GivenLoans::new(loans), given_to);
+
+                        // The operands say what a call with a declared write set gets.
+                        let by_others = writes.is_some_and(|writes| !writes.is_listed());
 
                         operation.for_each_place_effect(|storage, projections, effect| {
-                            add_written(unit, facts, body, state, (storage, projections, effect), others, &mut given);
+                            add_written(
+                                unit,
+                                facts,
+                                body,
+                                state,
+                                (storage, projections, effect),
+                                by_others,
+                                &mut given,
+                            );
                         });
+
+                        given
                     }
                     BodyLocation::Terminator(block) => {
                         let terminator = unit.block(block).expect("an ordered block belongs to its body").terminator();
+                        let mut given = GivenLoans::new(loans);
 
                         // Other tasks run meanwhile, and they may hold any borrow that the body made.
                         if stops_the_body(terminator.kind()) {
@@ -197,10 +220,12 @@ impl Reach {
                         terminator
                             .kind()
                             .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut add));
-                    }
-                }
 
-                let loans = given.written(state, loans);
+                        given
+                    }
+                };
+
+                let loans = written_loans.written(state, loans);
 
                 if !loans.is_empty() {
                     written.insert(location, loans);
@@ -212,12 +237,27 @@ impl Reach {
             exposed: exposed.into_iter().collect(),
             written,
             others,
+            exposing,
+            ambient,
         }
     }
 
-    /// Returns what the other code that an operation runs may write to.
-    pub(super) fn other_code(&self, operation: MirOperationId) -> OtherCode {
-        self.others.get(&operation).copied().unwrap_or(OtherCode::None)
+    /// Returns what the other code that an operation runs may change. An operation that runs no other code changes
+    /// nothing this way.
+    pub(super) fn other_code(&self, operation: MirOperationId) -> &WriteSet {
+        static NOTHING: WriteSet = WriteSet::nothing();
+
+        self.others.get(&operation).unwrap_or(&NOTHING)
+    }
+
+    /// Whether the other code that an operation runs may change the exposed places.
+    pub(super) fn changes_exposed(&self, operation: MirOperationId) -> bool {
+        self.exposing.contains(&operation)
+    }
+
+    /// Whether an operation runs code that may hand out what lies outside the body.
+    pub(super) fn uses_outside(&self, operation: MirOperationId) -> bool {
+        self.ambient.contains(&operation)
     }
 
     /// Returns the loans that a location may write through.
@@ -330,18 +370,25 @@ pub(in crate::body) const fn changes(effect: MirPlaceEffect) -> bool {
     !matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(_))
 }
 
-/// Returns what the other code that an operation runs may write to. A write through a raw pointer counts as other code.
-fn other_code(unit: &MirUnit, values: &SemanticValueStore, operation: &MirOperationKind) -> OtherCode {
-    let writes_anything = match operation {
+/// Returns what the other code that an operation runs may change. A write through a raw pointer counts as other code.
+fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -> WriteSet {
+    let changes_anything = match operation {
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
             MirCallTarget::Predicate(_) => false,
             // A cleanup shield only delays when the current run learns that it was cancelled.
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
             _ if call.phase_behaviors().is_some_and(is_pure) => false,
-            // A `const` function may change what its parameters and its receiver reach.
-            _ if calls_constant(unit, values, call) => return OtherCode::WritesArguments,
-            _ => true,
+            _ => {
+                let declared = (loans.rules.declared)(call).and_then(|declared| declared.writes.clone());
+
+                return match declared {
+                    Some(writes) => writes,
+                    // Without a clause, a `const` function may change what its parameters and its receiver reach.
+                    None if calls_constant(unit, loans.values(), call) => WriteSet::mutable_inputs(),
+                    None => WriteSet::anything(),
+                };
+            }
         },
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
         MirOperationKind::Cleanup { phase, .. } => *phase == MirCleanupPhase::LifecycleResolution,
@@ -361,11 +408,45 @@ fn other_code(unit: &MirUnit, values: &SemanticValueStore, operation: &MirOperat
         _ => false,
     };
 
-    if writes_anything {
-        OtherCode::WritesAnything
+    if changes_anything {
+        WriteSet::anything()
     } else {
-        OtherCode::None
+        WriteSet::nothing()
     }
+}
+
+/// Whether an operation runs code that may use what lies outside the body, such as a static. Code that promises
+/// `confined` doesn't, and `const` code promises it.
+fn uses_outside(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -> bool {
+    match operation {
+        MirOperationKind::Call(call) => match call.target() {
+            MirCallTarget::Predicate(_) => false,
+            MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
+            _ => {
+                let promises =
+                    |behaviors: &CallablePhaseBehaviors| behaviors.body().promises(ExecutionProperty::Confined);
+
+                !call.phase_behaviors().is_some_and(promises) && !calls_constant(unit, loans.values(), call)
+            }
+        },
+        MirOperationKind::Async(_) | MirOperationKind::Host(_) => true,
+        _ => false,
+    }
+}
+
+/// Whether a call with a declared write set may change memory that it reaches through a raw pointer in its inputs.
+fn leads_to_pointers(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationId, writes: &WriteSet) -> bool {
+    let mut leads = false;
+
+    if writes.is_listed() {
+        let operation = unit.operation(operation).expect("a changing operation belongs to its body");
+
+        writes.for_each_operand(operation.kind(), |operand| {
+            leads = leads || unit.operand_type(operand).is_none_or(|ty| (loans.rules.leads_to_pointers)(ty));
+        });
+    }
+
+    leads
 }
 
 /// Whether an operation evaluates a default value. It borrows the inputs before it to look at them, but the default can

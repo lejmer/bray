@@ -4,6 +4,8 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirCall, MirOperationId};
 use bray_symbols::TypeId;
 
+use crate::body::writes::WriteSet;
+
 /// What a declaration says about the borrows in one of its inputs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InputBorrows {
@@ -16,16 +18,18 @@ pub enum InputBorrows {
     },
 }
 
-/// What a declaration says about the borrows in its inputs.
+/// What a declaration says about its inputs.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DeclaredBorrows {
+pub struct DeclaredInputs {
     /// The inputs in the order of the declaration, where a receiver comes first.
     pub inputs: Box<[InputBorrows]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
+    /// What a call may change, when a clause of the declaration says it.
+    pub writes: Option<WriteSet>,
 }
 
-impl DeclaredBorrows {
+impl DeclaredInputs {
     /// Returns what the declaration says about the input at a position.
     pub(in crate::body) fn input(&self, position: u32) -> InputBorrows {
         usize::try_from(position)
@@ -54,9 +58,11 @@ pub struct BorrowRules<'body> {
     pub stores_named: &'body dyn Fn(TypeId) -> bool,
     /// Whether a type is a raw pointer.
     pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
+    pub leads_to_pointers: &'body dyn Fn(TypeId) -> bool,
     /// What the callee of a call declares. Without a known declaration the callee may return and store whatever it
     /// gets.
-    pub declared: &'body dyn Fn(&MirCall) -> Option<Arc<DeclaredBorrows>>,
+    pub declared: &'body dyn Fn(&MirCall) -> Option<Arc<DeclaredInputs>>,
     /// The parts of a value of the first type that stay as they are when code that gets a value of the second type writes
     /// to it through a mutable borrow. They are immutable fields that only a write to the whole value changes.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
@@ -65,5 +71,5 @@ pub struct BorrowRules<'body> {
     /// Whether the default value that an operation evaluates is `pure`.
     pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
     /// What the body's own declaration says. Without one, every input counts as owned.
-    pub body: Option<&'body DeclaredBorrows>,
+    pub body: Option<&'body DeclaredInputs>,
 }

@@ -9,27 +9,55 @@ use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace};
 use bray_symbols::{CallFacts, CallableInstanceData, ConstantTermId, ExecutionProperty};
 
 use crate::body::dataflow::BodyLocation;
+use crate::body::writes::WriteSet;
 
-/// A property that the declaration of a body promises for its execution.
+/// Something that the declaration of a body promises for its execution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExecutionPromise {
     /// The conditions over the inputs under which the promise holds.
     pub entry: Vec<ConstantTermId>,
-    /// The promised property.
-    pub property: ExecutionProperty,
-    /// What the body may still change outside its own storage.
-    pub permitted: PermittedChanges,
+    /// What is promised.
+    pub effect: PromisedEffect,
 }
 
-/// What a body may change outside its own storage while it keeps a promise.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum PermittedChanges {
-    /// Nothing that its caller can reach.
-    Nothing,
-    /// What its inputs lead to.
-    Inputs,
-    /// Anything, because the declaration doesn't limit what it writes.
-    Anything,
+/// Whether some promises limit what a body changes.
+pub fn limits_writes(promises: &[ExecutionPromise]) -> bool {
+    promises
+        .iter()
+        .any(|promise| matches!(promise.effect, PromisedEffect::Writes(_)))
+}
+
+/// One limit on what an execution does.
+///
+/// `pure` is two of them: an execution that is confined and changes nothing.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PromisedEffect {
+    /// It ends normally.
+    Total,
+    /// It uses nothing but its inputs and its own storage. What it changes is a limit of its own.
+    Confined,
+    /// It changes at most this storage, and what it creates itself.
+    Writes(WriteSet),
+}
+
+impl PromisedEffect {
+    /// Returns the limits that a declared property stands for.
+    pub fn of(property: ExecutionProperty) -> Vec<Self> {
+        match property {
+            ExecutionProperty::Pure => vec![Self::Confined, Self::Writes(WriteSet::nothing())],
+            ExecutionProperty::Total => vec![Self::Total],
+            ExecutionProperty::Confined => vec![Self::Confined],
+        }
+    }
+
+    /// Returns the property of a callee that keeps the limit in a call, whatever the call gets.
+    pub const fn kept_by(&self) -> ExecutionProperty {
+        match self {
+            Self::Total => ExecutionProperty::Total,
+            Self::Confined => ExecutionProperty::Confined,
+            Self::Writes(_) => ExecutionProperty::Pure,
+        }
+    }
 }
 
 /// What ends a value.
@@ -43,7 +71,7 @@ pub enum ValueEnding {
     Storage,
 }
 
-/// Whether the end of a value keeps a property.
+/// Whether the end of a value keeps a limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EndingPromise {
     /// It always does.
@@ -54,12 +82,12 @@ pub enum EndingPromise {
     Missing,
 }
 
-/// The condition over a value under which its end keeps a property.
+/// The condition over a value under which its end keeps a limit.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EndingGuard {
-    /// The value meets the entry conditions of a domain in which its destructor promises the property.
+    /// The value meets the entry conditions of a domain in which its destructor promises to keep the limit.
     Promised(PromisedEntries),
-    /// The value matches none of these patterns. What it holds when it does could break the property.
+    /// The value matches none of these patterns. What it holds when it does could break the limit.
     Unmatched(Vec<MirPatternPredicate>),
 }
 
@@ -82,7 +110,7 @@ pub struct CalledCode<'body> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Breach {
     pub(in crate::body) location: BodyLocation,
-    pub(in crate::body) property: ExecutionProperty,
+    pub(in crate::body) effect: PromisedEffect,
     pub(in crate::body) cause: Cause,
     pub(in crate::body) excuse: Excuse,
 }
@@ -98,15 +126,17 @@ pub struct BrokenPromise {
     pub cause: Cause,
 }
 
-/// What would show that a location keeps a property after all.
+/// What would show that a location keeps a limit after all.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::body) enum Excuse {
     /// Control never reaches the location.
     Unreached,
-    /// The call there meets the entry conditions of a domain in which its callee promises the property.
+    /// The call there meets the entry conditions of a domain in which its callee promises to keep the limit.
     Promised(PromisedEntries),
     /// Each of the values that end there meets its condition.
     Ended(Vec<(MirPlace, EndingGuard)>),
+    /// The raw memory that the operation there changes is in the write set.
+    InWriteSet,
     /// The operands there are in the range that the operation is defined for.
     InRange,
     /// The cycle that starts there ends.

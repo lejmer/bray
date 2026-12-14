@@ -90,7 +90,7 @@ pub use representation::{
     DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, DeclaredUnionTag,
 };
 pub use signature::{
-    BorrowsEntry, CallableInvocation, CallableParameterSignature, CallableSignature, CallableSignatureTemplate,
+    AccessPathRoot, CallableInvocation, CallableParameterSignature, CallableSignature, CallableSignatureTemplate,
     CallableSignatureTemplateError, ReceiverMode, ReceiverParameterSignature,
 };
 pub use static_storage::{
