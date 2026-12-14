@@ -228,11 +228,6 @@ impl ExecutionCandidate {
         &self.completion_dependencies
     }
 
-    /// Returns the actual invocation occurrences retained by this analysis.
-    pub fn invocations(&self) -> impl Iterator<Item = bray_bound_tree::BoundExecutionSite> + '_ {
-        self.calls.keys().copied()
-    }
-
     /// Returns captured entry evidence for a selected call operation.
     pub fn call_evidence(
         &self,

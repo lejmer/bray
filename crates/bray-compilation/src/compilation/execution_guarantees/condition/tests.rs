@@ -1243,40 +1243,6 @@ fn requirements_use_the_types_of_values_that_only_contracts_mention() {
 }
 
 #[test]
-fn contracts_report_calls_that_are_not_const() {
-    for clause in ["requires", "ensures"] {
-        let source = format!(
-            r#"
-                module app;
-
-                func double(pos value: u32) -> u32
-                    executes(pure, total)
-                {{
-                    return value;
-                }}
-
-                func checked(pos value: u32)
-                    {clause}(double(value) > 3)
-                {{
-                }}
-            "#
-        );
-
-        let checked = compilation(&source);
-
-        assert_eq!(
-            checked
-                .check_diagnostics()
-                .iter()
-                .map(bray_diagnostics::Diagnostic::kind)
-                .collect::<Vec<_>>(),
-            [DiagnosticKind::CheckingExecutionGuaranteeNotProven],
-            "{source}",
-        );
-    }
-}
-
-#[test]
 fn numeric_entry_guards_use_checked_values() {
     for (argument, valid) in [("4", true), ("0", false)] {
         let source = r#"
@@ -1804,11 +1770,10 @@ fn contract_assertions_check_their_entry() {
 
 #[test]
 fn guards_reject_assertions() {
-    // Only a whole `requires` or `ensures` entry can be asserted. An assertion in a guard can
-    // panic, so the guard isn't a total predicate.
+    // Only a whole `requires` or `ensures` entry can be asserted. Elsewhere an assertion has no value to test.
     for (guard, error) in [
         ("value > 0", None),
-        ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+        ("assert(value > 0)", Some(DiagnosticKind::CheckingIncompatibleExpressionType)),
     ] {
         let contract = format!("when({guard}) {{ ensures(result > 0) }}");
 

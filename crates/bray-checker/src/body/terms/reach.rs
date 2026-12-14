@@ -414,15 +414,16 @@ pub(in crate::body) fn evaluates_default(operation: &MirOperationKind) -> bool {
 }
 
 /// Whether a call runs a `const` function.
-fn calls_constant(unit: &MirUnit, values: &SemanticValueStore, call: &MirCall) -> bool {
-    let is_constant = |ty| {
-        matches!(values.type_data(ty), TypeData::Callable(callable)
-            if callable.constness() == CallableConstness::Constant)
-    };
-
+pub(in crate::body) fn calls_constant(unit: &MirUnit, values: &SemanticValueStore, call: &MirCall) -> bool {
     call.constant().is_some()
         || matches!(call.target(), MirCallTarget::Indirect { callee, .. }
-            if unit.operand_type(callee).is_some_and(is_constant))
+            if unit.operand_type(callee).is_some_and(|ty| is_constant_callable(values, ty)))
+}
+
+/// Whether a type is that of `const` functions.
+pub(in crate::body) fn is_constant_callable(values: &SemanticValueStore, ty: TypeId) -> bool {
+    matches!(values.type_data(ty), TypeData::Callable(callable)
+        if callable.constness() == CallableConstness::Constant)
 }
 
 /// Whether a callee promises to change nothing that its caller can reach.

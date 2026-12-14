@@ -3,19 +3,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEffect, PromisedEntries, ValueEnding,
     WriteSet,
 };
-use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
+use bray_checker::{ExecutionObligation, ExecutionVerificationFailure, constant_eligibility_diagnostic};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, SeverityKind,
 };
 use bray_ir::{MirCallTarget, MirCleanupPlan, MirCleanupReport, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
-use bray_symbols::{CallableConstness, CallableInstanceData, ConstantTermId, ExecutionProperty};
+use bray_symbols::{CallFacts, CallableConstness, CallableInstanceData, ConstantTermId, ExecutionProperty};
 
 use super::super::Compilation;
 use super::clauses::source_span;
@@ -37,19 +37,26 @@ enum PromiseSource {
     Property(ExecutionObligation, SourceSpan),
     /// What limits the write set: a `writes(...)` clause, or the declaration as a whole when its trait has the clause.
     WriteSet(SourceSpan),
+    /// What only the compiler evaluates, or what it must be able to evaluate.
+    Constant(SourceSpan),
 }
 
 impl PromiseSource {
     const fn span(self) -> SourceSpan {
         match self {
-            Self::Property(_, source) | Self::WriteSet(source) => source,
+            Self::Property(_, source) | Self::WriteSet(source) | Self::Constant(source) => source,
         }
     }
 
-    fn diagnostic(self, failure: ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
+    fn diagnostic(self, failure: ExecutionVerificationFailure<SourceSpan>, unit: &BoundUnit) -> Diagnostic {
         match self {
             Self::Property(obligation, source) => guarantee_diagnostic(obligation, source, failure),
             Self::WriteSet(source) => exceeded_write_set(source, &failure),
+            Self::Constant(_) => {
+                let id = DiagnosticId::new(failure.source.start().bytes());
+
+                constant_eligibility_diagnostic(id, unit, failure.source)
+            }
         }
     }
 }
@@ -73,7 +80,22 @@ impl OwnPromises {
 
         let failure = ExecutionVerificationFailure { condition: None, source, cause };
 
-        Some(self.sources[position].diagnostic(failure))
+        let PromiseSource::Property(obligation, stated) = self.sources[position] else {
+            panic!("only a property promises that a body ends normally");
+        };
+
+        Some(guarantee_diagnostic(obligation, stated, failure))
+    }
+
+    /// Adds what every condition promises: the compiler evaluates it, it ends normally, and it only observes.
+    fn add_observation(&mut self, source: SourceSpan) {
+        self.add(&[], [PromisedEffect::Constant], PromiseSource::Constant(source));
+
+        for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
+            let obligation = ExecutionObligation::Property(property, None);
+
+            self.add(&[], PromisedEffect::of(property), PromiseSource::Property(obligation, source));
+        }
     }
 
     /// Adds promises that hold under the same entry conditions and come from one place in the source.
@@ -109,6 +131,15 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<OwnPromises, FactQueryError> {
         let mut own = OwnPromises::default();
+
+        if key.kind().states_conditions() {
+            own.add_observation(source_span(key.source().syntax()));
+        } else if key.is_static_initializer() {
+            let source = PromiseSource::Constant(source_span(key.source().syntax()));
+
+            own.add(&[], [PromisedEffect::Constant], source);
+            own.add(&[], PromisedEffect::of(ExecutionProperty::Pure), source);
+        }
 
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
             return Ok(own);
@@ -163,6 +194,8 @@ impl Compilation {
         if is_constant {
             let source = source_span(key.source().syntax());
 
+            own.add(&[], [PromisedEffect::Constant], PromiseSource::Constant(source));
+
             for property in CallableConstness::Constant.execution_properties() {
                 let obligation = ExecutionObligation::Property(*property, None);
 
@@ -214,6 +247,11 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)
         })?;
 
+        if broken.is_empty() {
+            return Ok(errors);
+        }
+
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let mut reported = None;
 
         for (position, source) in own.sources.iter().enumerate() {
@@ -228,27 +266,34 @@ impl Compilation {
 
             reported = Some(source.span());
 
-            errors.add(source.diagnostic(ExecutionVerificationFailure {
+            let failure = ExecutionVerificationFailure {
                 condition: None,
                 source: broken.source.map_or(source.span(), |source| source_span(source.syntax())),
                 cause: broken.cause,
-            }));
+            };
+
+            errors.add(source.diagnostic(failure, bound.result().value()));
         }
 
         Ok(errors)
     }
 
-    /// Returns the execution properties that a default value keeps for every input.
-    pub(super) fn default_properties(
+    /// Adds what a default value keeps for every input to what is known about it.
+    pub(super) fn with_default_properties(
         &self,
+        facts: CallFacts,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ExecutionProperty>, FactQueryError> {
+    ) -> Result<CallFacts, FactQueryError> {
         // A default doesn't look into what its calls promise for some inputs only.
         let promised = BTreeMap::new();
 
-        self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| scan.kept_properties(rule))
+        self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| {
+            Ok(facts
+                .with_properties(scan.kept_properties(rule)?)
+                .with_constness(scan.is_constant()))
+        })
     }
 
     /// Returns what the declarations that a body calls promise in some domains only.

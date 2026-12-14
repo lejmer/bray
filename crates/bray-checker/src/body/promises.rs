@@ -1,5 +1,6 @@
 //! What in a body could break the execution promises of its own declaration.
 
+mod constant;
 mod endings;
 mod model;
 mod reach;

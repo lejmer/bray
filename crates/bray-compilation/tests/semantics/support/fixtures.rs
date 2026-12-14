@@ -2,9 +2,30 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedPatterns;
 use bray_compilation::Compilation;
-use bray_diagnostics::DiagnosticResult;
+use bray_diagnostics::{DiagnosticKind, DiagnosticResult, SeverityKind};
 
 use crate::test_support::{compilation, source_callable_body_key, source_function_storage_flow};
+
+/// Returns the errors of some source with the text that each one points at, in source order.
+pub(crate) fn source_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
+    let compilation = compilation(source);
+
+    let mut errors = compilation
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("an error has a source").range();
+            let text = range.slice_str(source).expect("an error lies in the source");
+
+            (range.start(), diagnostic.kind(), text.to_owned())
+        })
+        .collect::<Vec<_>>();
+
+    errors.sort_by_key(|(start, ..)| *start);
+
+    errors.into_iter().map(|(_, kind, text)| (kind, text)).collect()
+}
 
 pub(crate) fn custom_index_storage_compilation(body: &str) -> Compilation {
     compilation(&format!(

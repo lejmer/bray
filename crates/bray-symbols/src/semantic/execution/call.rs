@@ -13,6 +13,7 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     evidence: Arc<[I::ConstantTerm]>,
     inputs: u32,
     changes_inputs: bool,
+    is_constant: bool,
     #[semantic(set)]
     properties: Arc<[ExecutionProperty]>,
 }
@@ -26,6 +27,7 @@ impl<I: SemanticIds> CallFacts<I> {
             evidence: Arc::default(),
             inputs: u32::try_from(inputs).expect("the inputs of a callable fit in u32"),
             changes_inputs,
+            is_constant: false,
             properties: Arc::default(),
         }
     }
@@ -36,6 +38,11 @@ impl<I: SemanticIds> CallFacts<I> {
             properties: sorted_unique_shared_slice(properties),
             ..self
         }
+    }
+
+    /// Records whether the compiler can evaluate the body.
+    pub fn with_constness(self, is_constant: bool) -> Self {
+        Self { is_constant, ..self }
     }
 
     /// Adds trusted conditions about the result. They hold only for a value that the body has really given.
@@ -62,6 +69,12 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Whether a call can change what its arguments lead to, so the conditions also speak of the inputs after it.
     pub const fn changes_inputs(&self) -> bool {
         self.changes_inputs
+    }
+
+    /// Whether the compiler can evaluate the body. A function declares that it is `const`, so this speaks of a default
+    /// value only.
+    pub const fn is_constant(&self) -> bool {
+        self.is_constant
     }
 
     /// Whether the body keeps an execution property. A function declares what it promises, so only a default value keeps

@@ -1,8 +1,12 @@
 //! The check of conditions that exist only at compile time.
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, SemanticSelection, StorageProjection};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, BoundUnitKey, BoundUnitKind,
+    OperatorTarget, SelectedOperation, SemanticSelection, StorageProjection,
+};
 use bray_checker::body::CompletionClauses;
+use bray_checker::predicate_block_diagnostics;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_lowering::CompileTimeUnit;
@@ -52,6 +56,12 @@ impl Compilation {
             return Ok(DiagnosticBag::new());
         }
 
+        let blocks = self.check_unit(key, cancellation, |request| Ok(predicate_block_diagnostics(request)))?;
+
+        if !blocks.is_empty() {
+            return Ok(blocks);
+        }
+
         let mir = match self.unchecked_mir(key, cancellation)? {
             Ok((mir, _)) => mir,
             Err(diagnostics) => return Ok(diagnostics),
@@ -65,12 +75,13 @@ impl Compilation {
             .unwrap_or_default())
     }
 
-    /// Whether a condition does anything that the body check can reject: a call, or a read from a union's payload.
+    /// Whether a condition does more than read its inputs and compare numbers, so the body check could reject it.
     fn condition_needs_check(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
@@ -81,11 +92,42 @@ impl Compilation {
                 .any(|projection| matches!(projection, StorageProjection::ActiveUnionPayloadField { .. }))
         });
 
-        let calls = expressions.result().value().selections().entries().iter().any(
-            |entry| matches!(entry.selection(), SemanticSelection::Call(call) if call.target().declaration().is_some()),
-        );
+        let selections = expressions.result().value().selections();
 
-        Ok(reads_payload || calls)
+        let observes = |(id, expression): (BoundExpressionId, &BoundExpression)| {
+            let is_structured = match expression {
+                BoundExpression::Structured(structured) => matches!(
+                    structured.kind(),
+                    BoundStructuredExpressionKind::Unit
+                        | BoundStructuredExpressionKind::Absence
+                        | BoundStructuredExpressionKind::Tuple
+                        | BoundStructuredExpressionKind::Conditional
+                        | BoundStructuredExpressionKind::PatternTest
+                        | BoundStructuredExpressionKind::Condition
+                ),
+                BoundExpression::Literal(_)
+                | BoundExpression::Name(_)
+                | BoundExpression::PatternReference(_)
+                | BoundExpression::Unary(_)
+                | BoundExpression::Binary(_)
+                | BoundExpression::MemberAccess(_)
+                | BoundExpression::LeadingDotVariant(_)
+                | BoundExpression::UnqualifiedVariant(_) => true,
+                _ => false,
+            };
+
+            is_structured
+                && match selections.expression(id) {
+                    None => true,
+                    Some(SemanticSelection::Operation(SelectedOperation::Operator {
+                        target: OperatorTarget::BuiltIn(operator),
+                        ..
+                    })) => !is_restricted(*operator),
+                    Some(_) => false,
+                }
+        };
+
+        Ok(reads_payload || !bound.result().value().tree().expressions().all(observes))
     }
 
     /// Returns what holds where a clause of a contract is read: the requirements, the guards of the `when` groups around
@@ -162,6 +204,7 @@ impl Compilation {
         };
 
         Ok(OwnClauses {
+            promises: self.own_promises(key, None, cancellation)?,
             inputs,
             requires,
             completion,
@@ -262,4 +305,16 @@ impl Compilation {
                 .expect("a clause of a declaration has a unit"),
         )
     }
+}
+
+/// Whether an operator on integers is defined for some operands only.
+const fn is_restricted(operator: BoundOperator) -> bool {
+    matches!(
+        operator,
+        BoundOperator::Divide
+            | BoundOperator::Remainder
+            | BoundOperator::Exponentiate
+            | BoundOperator::ShiftLeft
+            | BoundOperator::ShiftRight
+    )
 }

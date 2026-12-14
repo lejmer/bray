@@ -7,7 +7,7 @@ use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, Storage
 use bray_ir::{
     MirBlockId, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId,
-    MirSuccessor, MirTerminatorKind, MirUnit, MirValueId,
+    MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
 };
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
@@ -216,10 +216,10 @@ impl<'body> TermAnalysis<'body> {
         result: MirValueId,
     ) -> ExecutionCondition {
         let term = match operation.kind() {
-            // A number that a body calculates may not fit its type, so it has a name of its own.
+            // A number that a running body calculates may not fit its type, so it has a name of its own.
             MirOperationKind::Binary { .. } | MirOperationKind::Unary { .. } if self.reading == Reading::Contents => {
                 self.applied(state, operation)
-                    .filter(|(operator, _)| !is_arithmetic(*operator))
+                    .filter(|(operator, _)| !is_arithmetic(*operator) || calculates_exactly(self.unit))
                     .map(|(_, term)| term)
             }
             MirOperationKind::Convert { operand, conversion } => match conversion.target() {
@@ -723,4 +723,9 @@ fn join_term(
     *term = Some(joined);
 
     true
+}
+
+/// Whether a unit calculates with exact integers, because it only runs in the compiler.
+pub(in crate::body) fn calculates_exactly(unit: &MirUnit) -> bool {
+    matches!(unit.key(), MirUnitKey::Bound(key) if !key.kind().uses_machine_arithmetic())
 }

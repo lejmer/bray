@@ -15,7 +15,7 @@ use crate::body::accesses::source;
 use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
-use crate::body::terms::{ArgumentTerm, TermsAt};
+use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
 
 /// What one block says and leaves unproven.
@@ -349,6 +349,11 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 .premises
                 .length(&name, place.ty())
                 .map(|length| ExecutionCondition::value_alias(length, extent));
+        }
+
+        // What a condition calculates has no other name.
+        if calculates_exactly(self.premises.unit) {
+            return None;
         }
 
         let calculated = terms.calculation(operation)?;

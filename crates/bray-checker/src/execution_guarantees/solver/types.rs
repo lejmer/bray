@@ -470,6 +470,14 @@ impl ValueTypes {
         }
     }
 
+    /// The integers that a type contains.
+    pub(crate) fn range_of(&self, ty: TypeId) -> Option<&Range> {
+        match self.scalars.get(&ty)? {
+            ScalarType::Integer(range) => Some(range),
+            ScalarType::Boolean | ScalarType::Floating => None,
+        }
+    }
+
     pub(crate) fn is_integer(&self, value: &ExecutionCondition) -> bool {
         match value.computed_value().kind() {
             K::Literal(value) => literal_integer(value).is_some(),

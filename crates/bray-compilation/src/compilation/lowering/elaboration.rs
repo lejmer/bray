@@ -177,7 +177,10 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
-        self.assert_single_owners(analysis.mir, key, cancellation)?;
+        // A condition only looks at values. What reads them owns none of them.
+        if !key.kind().states_conditions() {
+            self.assert_single_owners(analysis.mir, key, cancellation)?;
+        }
 
         self.with_proofs(analysis, key, cancellation, |proofs| {
             self.check_proofs(analysis, proofs, key, storage, cancellation)
@@ -299,12 +302,6 @@ impl Compilation {
             return Ok(Err(errors));
         }
 
-        // A condition that exists only at compile time has nothing to elaborate.
-        if CompileTimeUnit::try_new(key.clone()).is_some() {
-            return Ok(Ok(Elaboration::default()));
-        }
-
-        let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
         let plan = self.planned_cleanup(mir, proofs)?;
 
         let errors =
@@ -313,6 +310,13 @@ impl Compilation {
         if !errors.is_empty() {
             return Ok(Err(errors));
         }
+
+        // A condition that exists only at compile time has nothing to elaborate.
+        if CompileTimeUnit::try_new(key.clone()).is_some() {
+            return Ok(Ok(Elaboration::default()));
+        }
+
+        let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
         let Some(plan) = plan else {
             return Ok(Ok(Elaboration { checks, cleanup: None }));

@@ -2208,7 +2208,7 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
 }
 
 #[test]
-fn wrapping_power_uses_its_machine_domain_and_preserves_exact_predicate_limits() {
+fn wrapping_power_uses_its_machine_domain_and_leaves_conditions_exact() {
     let provider = compilation(
         r#"
         module api;
@@ -2252,29 +2252,27 @@ fn wrapping_power_uses_its_machine_domain_and_preserves_exact_predicate_limits()
         );
     }
 
-    for source in [
-        r#"
-        module app;
-
-        const func invalid(pos value: i32, pos exponent: i32) -> i32
-        {
-            return value ** exponent;
-        }
-    "#,
-        r#"
-        module app;
-
-        func exact(pos value: i32, pos exponent: i32)
-            requires(exponent >= 0 && value ** exponent >= 0)
-        {
-        }
-    "#,
+    // The result of a condition's calculation has no limits, so only a negative exponent leaves it without one.
+    for (declaration, valid) in [
+        (
+            "const func power(pos value: i32, pos exponent: i32) -> i32 { return value ** exponent; }",
+            false,
+        ),
+        (
+            "func exact(pos value: i32, pos exponent: i32) requires(value ** exponent >= 0) {}",
+            false,
+        ),
+        (
+            "func exact(pos value: i32, pos exponent: i32) requires(exponent >= 0 && value ** exponent >= 0) {}",
+            true,
+        ),
     ] {
-        let checked = compilation(source);
+        let source = format!("module app; {declaration}");
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            checked.check_diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            &source,
         );
     }
 }

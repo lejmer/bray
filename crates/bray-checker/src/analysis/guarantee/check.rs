@@ -127,10 +127,6 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
 
     let (mut candidate, reached_cleanup) = reachable.candidate(obligation, property);
 
-    if property == Some(ExecutionProperty::Pure) && !internal {
-        reachable.domain.check_predicate_blocks(body.storage_flow(), &mut diagnostics);
-    }
-
     if let Some(property) = property {
         match check_operations(
             reachable,
@@ -562,10 +558,7 @@ fn check_expression_eligibility<C: CheckerRequestContext + ?Sized>(
         record_constant_failure(request, candidate, expression.into());
     }
 
-    if matches!(
-        eligibility,
-        super::predicate::ExpressionEligibility::Forbidden | super::predicate::ExpressionEligibility::ForbiddenBlock(_)
-    ) {
+    if eligibility == super::predicate::ExpressionEligibility::Forbidden {
         candidate
             .observation_failure
             .get_or_insert(node_span(request, expression.into()));

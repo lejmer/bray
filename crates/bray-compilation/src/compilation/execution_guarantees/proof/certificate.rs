@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::{ExecutionCertification, ExecutionObligation, ExecutionVerificationFailure};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
@@ -15,12 +15,6 @@ impl Compilation {
         root: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ExecutionCertification>, FactQueryError> {
-        if root.is_static_initializer() {
-            let diagnostics = self.check_static_initializer_eligibility(root, cancellation)?;
-
-            return Ok(DiagnosticResult::new(ExecutionCertification::default(), diagnostics));
-        }
-
         let declared = self.execution_unit_declaration(root)?;
 
         // The certificate owns source diagnostics independently of the declaration query.
@@ -101,9 +95,6 @@ impl Compilation {
         }
 
         if constant {
-            let anchor = root.source().syntax();
-            let source = source_span(anchor);
-
             for property in [
                 bray_checker::ExecutionProperty::Pure,
                 bray_checker::ExecutionProperty::Total,
@@ -122,12 +113,8 @@ impl Compilation {
                 let (failure, assertions, dependencies) =
                     self.certify_execution_obligation(root, obligation, &mut diagnostics, true, cancellation)?;
 
-                if let Some(failure) = failure {
-                    // The body check reports the execution promises of a callable's body.
-                    if !matches!(root.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
-                        diagnostics.add(guarantee_diagnostic(obligation, source, failure));
-                    }
-                } else {
+                // The body check reports a promise that the body doesn't keep.
+                if failure.is_none() {
                     certified.properties.insert(property);
                     certified.foreign_assertions.extend(assertions);
                     certified.dependencies.extend(dependencies);

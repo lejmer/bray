@@ -1,5 +1,6 @@
-use crate::test_support::compilation;
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_diagnostics::DiagnosticKind;
+
+use super::support::fixtures::source_errors;
 
 const DECLARATIONS: &str = r#"
     module app;
@@ -22,27 +23,9 @@ const DECLARATIONS: &str = r#"
 
 /// Checks declarations and compares their errors, each with the source it names, in source order.
 fn assert_errors(body: &str, kind: DiagnosticKind, expected: &[&str]) {
-    let source = format!("{DECLARATIONS}{body}");
-    let application = compilation(&source);
-    let diagnostics = application.check_diagnostics();
+    let expected = expected.iter().map(|text| (kind, (*text).to_owned())).collect::<Vec<_>>();
 
-    let mut errors = diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
-        .map(|diagnostic| {
-            assert_eq!(diagnostic.kind(), kind, "{body}: {diagnostics:#?}");
-
-            let range = diagnostic.primary_span().expect("the error names source").range();
-
-            (range.start().bytes(), range.slice_str(&source).expect("the error names source"))
-        })
-        .collect::<Vec<_>>();
-
-    errors.sort_unstable();
-
-    let errors = errors.into_iter().map(|(_, text)| text).collect::<Vec<_>>();
-
-    assert_eq!(errors, expected, "{body}");
+    assert_eq!(source_errors(&format!("{DECLARATIONS}{body}")), expected, "{body}");
 }
 
 fn assert_unproven(body: &str, expected: &[&str]) {

@@ -36,6 +36,11 @@ impl BoundUnitKind {
         matches!(self, Self::CallableBody | Self::AnonymousCallable | Self::RuntimeDefault)
     }
 
+    /// Whether units of this kind state conditions, which only observe what they speak of and never run.
+    pub const fn states_conditions(self) -> bool {
+        matches!(self, Self::PredicateDefinition | Self::Constraint | Self::ContractClause)
+    }
+
     /// Returns this bound-unit kind's stable machine-readable name.
     pub const fn as_str(self) -> &'static str {
         match self {

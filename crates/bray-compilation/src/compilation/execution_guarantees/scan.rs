@@ -133,17 +133,6 @@ impl Compilation {
 
         cancellation.check()?;
 
-        if root.is_static_initializer()
-            || matches!(
-                root.kind(),
-                BoundUnitKind::PredicateDefinition | BoundUnitKind::ContractClause | BoundUnitKind::Constraint
-            )
-        {
-            let checked = self.certified_execution_with_cancellation(root.clone(), cancellation)?;
-
-            return Ok(checked.result().diagnostics().clone());
-        }
-
         let mut diagnostics = DiagnosticBag::new();
 
         if !matches!(root.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
@@ -196,8 +185,6 @@ impl Compilation {
         declared: &bray_checker::ExecutionDeclaration,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<DiagnosticBag, crate::fact::FactQueryError> {
-        let mut diagnostics = DiagnosticBag::new();
-
         let anchors = declared
             .requirements()
             .iter()
@@ -212,19 +199,7 @@ impl Compilation {
             .into_iter()
             .collect::<Vec<_>>();
 
-        diagnostics.add_range(self.execution_condition_inputs(owner, &anchors, cancellation)?.into_parts().1);
-
-        for anchor in anchors {
-            let key = bray_bound_tree::BoundUnitKey::contract_clause(
-                owner.declared_owner().clone(),
-                self.bound_source(anchor)?,
-            )
-            .expect("declaration conditions retain contract clause keys");
-
-            diagnostics.add_range(self.check_predicate_eligibility(&key, cancellation)?);
-        }
-
-        Ok(diagnostics)
+        Ok(self.execution_condition_inputs(owner, &anchors, cancellation)?.into_parts().1)
     }
 
     fn callable_type_guarantee_diagnostics(
