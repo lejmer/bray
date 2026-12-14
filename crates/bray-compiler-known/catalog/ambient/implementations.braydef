@@ -63,7 +63,7 @@ scope Ambient at ambient {
         owner RangeIteratorImplementation;
         implementation RangeNext;
 
-        surface { mut func next() -> T? {} }
+        surface { mut func next() -> T? borrows() {} }
     }
 
     declaration RangeSharedIterableImplementation {

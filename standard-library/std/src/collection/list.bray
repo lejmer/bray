@@ -285,6 +285,7 @@ impl ReadCursorIterator = ReadCursor<T>(Iterator)
     type Element = &T;
 
     mut func next() -> (&T)?
+        borrows()
     {
         let index: usize = self.index;
 
@@ -381,6 +382,7 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     type Element = T;
 
     mut func next() -> T?
+        borrows()
     {
         return trusted pop<T>(&mut self.values);
     }

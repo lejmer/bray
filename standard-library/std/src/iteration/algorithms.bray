@@ -1,22 +1,24 @@
 module std.iteration;
 
-/// Provides derived consuming operations for every iterator.
+/// Provides derived operations for every iterator.
 trait IteratorOperations
 {
     type Element;
 
-    /// Returns the first item, or `none` when the iterator is empty.
-    consume mut func first() -> Element?
+    /// Returns the first remaining item, or `none` when there is none.
+    mut func first() -> Element?
         with(Self: Iterator, Self(Iterator).Element == Element)
+        borrows(self)
     {
         let item: Element? = self(Iterator).next();
 
         return item;
     }
 
-    /// Returns the item at the supplied zero-based position.
-    consume mut func nth(index: usize) -> Element?
+    /// Returns the remaining item at the supplied zero-based position.
+    mut func nth(index: usize) -> Element?
         with(Self: Iterator, Self(Iterator).Element == Element)
+        borrows(self)
     {
         let mut current: usize = 0;
 
