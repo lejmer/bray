@@ -241,8 +241,12 @@ impl Compilation {
             asserted_postconditions.diagnostics(),
         ]);
 
-        // A body with a syntax error has no errors of its own here, but also no complete tree to lower.
-        if diagnostics.has_errors() || behavior.result().value().is_recovered() {
+        // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
+        // a body that uses a type with an error.
+        if diagnostics.has_errors()
+            || behavior.result().value().is_recovered()
+            || storage.result().value().is_recovered()
+        {
             return Ok(Err(diagnostics));
         }
 
