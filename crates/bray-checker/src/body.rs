@@ -57,8 +57,8 @@ pub use obligations::{
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
-    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,
-    PromisedEntries, ValueEnding,
+    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PermittedChanges,
+    PromiseScan, PromisedEntries, ValueEnding,
 };
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};

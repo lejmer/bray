@@ -7,7 +7,8 @@ mod scan;
 
 pub use endings::EndingRule;
 pub use model::{
-    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, ExecutionPromise, PromisedEntries, ValueEnding,
+    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, ExecutionPromise, PermittedChanges, PromisedEntries,
+    ValueEnding,
 };
 pub(super) use model::{Cycle, Excuse};
 pub(super) use reach::remaining_cycles;

@@ -6,7 +6,7 @@ use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
     MirPlaceEffect, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId,
 };
-use bray_symbols::{BorrowKind, ExecutionProperty, TypeData, TypeId};
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::find::BodyPremises;
 use super::operations::{ContractCall, is_trusted};
@@ -14,7 +14,7 @@ use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyValueName, OtherCode, TermsAt, evaluates_default};
+use crate::body::terms::{BodyTerms, BodyValueName, OtherCode, TermsAt, evaluates_default};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
@@ -332,9 +332,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             || {
                 let mut origins = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
 
-                if runs_impure_code(operation) {
+                if runs_unknown_code(self.premises.terms, id, operation) {
                     origins.insert(Origin::Outside);
-                    origins.extend(given_memory(operation));
+                    origins.extend(given_memory(self.premises.terms, id, operation));
                 }
 
                 origins
@@ -440,7 +440,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             });
         }
 
-        let outside = match self.premises.terms.other_code(id, kind) {
+        let others = self.premises.terms.other_code(id);
+
+        let outside = match others {
             OtherCode::None => return None,
             OtherCode::WritesArguments => false,
             OtherCode::WritesAnything => !matches!(kind, MirOperationKind::Memory(memory)
@@ -457,9 +459,10 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             }
         };
 
-        let changed = match kind {
-            MirOperationKind::Call(call) if call.constant().is_some() => self.changed_by_constant(kind, terms),
-            _ => self.of_uses(kind, changed_through, terms),
+        let changed = if others == OtherCode::WritesArguments {
+            self.changed_by_arguments(kind, terms)
+        } else {
+            self.of_uses(kind, changed_through, terms)
         };
 
         Some(MemoryChange {
@@ -473,9 +476,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         })
     }
 
-    /// Returns the origins of the memory that a call to a `const` function can change. It changes only what it reaches
-    /// through mutable borrows and owned values.
-    fn changed_by_constant(&self, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
+    /// Returns the origins of the memory that a call can change through its arguments: what it reaches through mutable
+    /// borrows and owned values.
+    fn changed_by_arguments(&self, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
         let mut changed = Origins::new();
 
         call.for_each_operand(|operand| {
@@ -582,19 +585,16 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
 }
 
 /// Returns the origin of the memory that a call with a trusted promise may give to the body with its result.
-pub(super) fn given_memory(operation: &MirOperation) -> Option<Origin> {
+pub(super) fn given_memory(terms: &BodyTerms<'_>, id: MirOperationId, operation: &MirOperation) -> Option<Origin> {
     let promises = ContractCall::of(operation)?.behaviors.body().predicate_guarantees();
-    let makes_promise = runs_impure_code(operation) && promises.iter().any(is_trusted);
+    let makes_promise = runs_unknown_code(terms, id, operation) && promises.iter().any(is_trusted);
 
     operation.result().filter(|_| makes_promise).map(Origin::Given)
 }
 
 /// Whether an operation runs code that may hand out memory from outside the body.
-fn runs_impure_code(operation: &MirOperation) -> bool {
-    let is_pure = ContractCall::of(operation)
-        .is_some_and(|call| call.behaviors.body().execution_properties().contains(&ExecutionProperty::Pure));
-
-    !is_pure
+fn runs_unknown_code(terms: &BodyTerms<'_>, id: MirOperationId, operation: &MirOperation) -> bool {
+    terms.other_code(id) == OtherCode::WritesAnything
         && matches!(
             operation.kind(),
             MirOperationKind::Call(_) | MirOperationKind::Async(_) | MirOperationKind::Host(_)

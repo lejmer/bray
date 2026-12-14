@@ -330,7 +330,7 @@ fn mark_pure_normal_effects<C: CheckerRequestContext + ?Sized>(
             BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression))
                 if matches!(selections.expression(expression),
                     Some(SemanticSelection::Call(call)) if call.phase_behaviors().invocation()
-                        .execution_properties().contains(&crate::ExecutionProperty::Pure))
+                        .promises(crate::ExecutionProperty::Confined))
         );
 
         let requires_only_valid_inputs = trusted

@@ -2,8 +2,8 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPredicateReference, MirUnit,
-    MirValueId, MirValueOrigin,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirUnit, MirValueId,
+    MirValueOrigin,
 };
 use bray_symbols::{SemanticValueStore, TypeId};
 
@@ -59,8 +59,8 @@ impl<'body> BodyTerms<'body> {
     }
 
     /// Returns what the other code that an operation runs may write to.
-    pub(in crate::body) fn other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> OtherCode {
-        self.analysis.reach().other_code(id, operation)
+    pub(in crate::body) fn other_code(&self, operation: MirOperationId) -> OtherCode {
+        self.analysis.reach().other_code(operation)
     }
 
     /// Returns the place that an operation of the body borrows.

@@ -182,7 +182,10 @@ impl Compilation {
 
                 let behavior = callable.phase_behaviors().invocation();
 
-                let promises = behavior.execution_properties().contains(&property)
+                // What a `const` callable value changes is checked where its arguments are.
+                let is_promised = behavior.promises(ExecutionProperty::Confined);
+
+                let promises = is_promised
                     || behavior
                         .execution_promises()
                         .iter()
@@ -220,7 +223,7 @@ impl Compilation {
                         return Ok(None);
                     }
 
-                    if !behavior.execution_properties().contains(&property) {
+                    if !is_promised {
                         let mut applicable = false;
 
                         for promise in behavior

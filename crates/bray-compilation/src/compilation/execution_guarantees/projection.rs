@@ -18,7 +18,7 @@ impl Compilation {
             && declaration.domains().iter().all(|domain| {
                 domain.guards.is_empty()
                     && domain.properties.iter().all(|property| {
-                        (projection && matches!(property.property, ExecutionProperty::Pure | ExecutionProperty::Total))
+                        (projection && property.property != ExecutionProperty::Confined)
                             || (transfer && property.property == ExecutionProperty::Total)
                     })
             }))

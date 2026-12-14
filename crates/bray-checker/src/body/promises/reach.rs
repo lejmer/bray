@@ -33,7 +33,9 @@ impl PromiseScan<'_> {
             match property {
                 // A call that promises to be `total` never fails, and one that doesn't is a breach of its own.
                 ExecutionProperty::Total => self.for_each_completing_successor(block, visit),
-                ExecutionProperty::Pure => self.for_each_possible_successor(block, visit),
+                ExecutionProperty::Pure | ExecutionProperty::Confined => {
+                    self.for_each_possible_successor(block, visit);
+                }
             }
         }
 

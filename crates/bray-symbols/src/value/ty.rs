@@ -71,7 +71,7 @@ impl CallableConstness {
         match self {
             Self::Runtime => &[],
             Self::Constant => &[
-                crate::ExecutionProperty::Pure,
+                crate::ExecutionProperty::Confined,
                 crate::ExecutionProperty::Total,
             ],
         }

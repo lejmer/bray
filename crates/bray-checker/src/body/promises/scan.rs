@@ -11,7 +11,9 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, ExecutionProperty};
 
 use super::endings::EndingRule;
-use super::model::{Breach, CalledCode, EndingPromise, Excuse, ExecutionPromise, PromisedEntries, ValueEnding};
+use super::model::{
+    Breach, CalledCode, EndingPromise, Excuse, ExecutionPromise, PermittedChanges, PromisedEntries, ValueEnding,
+};
 use super::reach::{start, terminator};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseSet;
@@ -53,7 +55,7 @@ impl<'body> PromiseScan<'body> {
             start: start(unit),
             quiet_routes: possible_routes(unit, &|_, _| MirCleanupReport::Nothing),
             routes: possible_routes(unit, &|id, kind| {
-                let reports = code.reporting_ends.contains(&id) && terms.other_code(id, kind) != OtherCode::None;
+                let reports = code.reporting_ends.contains(&id) && terms.other_code(id) != OtherCode::None;
 
                 if kind.ended_type().is_some() && !reports {
                     MirCleanupReport::Nothing
@@ -73,10 +75,10 @@ impl<'body> PromiseScan<'body> {
             self.total(&mut found);
         }
 
-        if promised(ExecutionProperty::Pure).next().is_some() {
-            let changes_inputs = promised(ExecutionProperty::Pure).all(|promise| promise.changes_inputs);
-
-            self.pure(changes_inputs, &mut found);
+        for property in [ExecutionProperty::Pure, ExecutionProperty::Confined] {
+            if let Some(permitted) = promised(property).map(|promise| promise.permitted).min() {
+                self.effects(property, permitted, &mut found);
+            }
         }
 
         found
@@ -87,7 +89,16 @@ impl<'body> PromiseScan<'body> {
         let mut kept = Vec::new();
 
         for property in ExecutionProperty::ALL {
-            let promise = ExecutionPromise { entry: Vec::new(), property, changes_inputs: false };
+            if kept.iter().any(|kept: &ExecutionProperty| kept.implies(property)) {
+                continue;
+            }
+
+            let permitted = match property {
+                ExecutionProperty::Pure | ExecutionProperty::Total => PermittedChanges::Nothing,
+                ExecutionProperty::Confined => PermittedChanges::Inputs,
+            };
+
+            let promise = ExecutionPromise { entry: Vec::new(), property, permitted };
 
             let reached = self.reached_blocks(property).into_iter().collect::<BTreeSet<_>>();
             let mut is_kept = self.breaches(&[promise]).is_empty();
@@ -101,7 +112,7 @@ impl<'body> PromiseScan<'body> {
 
                 is_kept = is_kept
                     && (!reached.contains(&self.facts.block(BodyLocation::Operation(*id)))
-                        || self.terms.other_code(*id, kind) == OtherCode::None
+                        || self.terms.other_code(*id) == OtherCode::None
                         || rule(place.ty(), ValueEnding::Whole, property)? == EndingPromise::Kept);
             }
 
@@ -176,26 +187,35 @@ impl<'body> PromiseScan<'body> {
         }
     }
 
-    fn pure(&self, changes_inputs: bool, found: &mut Vec<Breach>) {
+    /// Finds the effects that break `pure` or `confined`.
+    fn effects(&self, property: ExecutionProperty, permitted: PermittedChanges, found: &mut Vec<Breach>) {
         let Self { unit, facts, loans, .. } = *self;
         let analysis = LoanAnalysis::new(unit, facts, &loans.loans);
 
-        for block in self.reached_blocks(ExecutionProperty::Pure) {
+        // A callee that promises only `confined` may change anything, unless it is `const`.
+        let asked = if permitted == PermittedChanges::Anything {
+            ExecutionProperty::Confined
+        } else {
+            ExecutionProperty::Pure
+        };
+
+        for block in self.reached_blocks(property) {
             loans.held.replay(&analysis, unit, block, |location, state| {
                 let mut add = |cause, excuse| {
-                    found.push(Breach {
-                        location,
-                        property: ExecutionProperty::Pure,
-                        cause,
-                        excuse,
-                    });
+                    found.push(Breach { location, property, cause, excuse });
                 };
 
                 let mut access = |storage, projections: &[MirProjection], effect| {
                     // Nothing changes a static in place, so reading one observes a constant.
+                    if permitted == PermittedChanges::Anything {
+                        return;
+                    }
+
                     if changes(effect) && self.is_shared_storage(storage) {
                         add(Cause::Unproven, Excuse::Unreached);
-                    } else if !changes_inputs && self.changes_outside(state, storage, projections, effect) {
+                    } else if permitted == PermittedChanges::Nothing
+                        && self.changes_outside(state, storage, projections, effect)
+                    {
                         add(Cause::InputMutation, Excuse::Unreached);
                     }
                 };
@@ -211,9 +231,11 @@ impl<'body> PromiseScan<'body> {
 
                         kind.for_each_place_effect(&mut access);
 
-                        if let Some((cause, excuse)) = self.operation(id, kind, ExecutionProperty::Pure) {
+                        if let Some((cause, excuse)) = self.operation(id, kind, asked) {
                             add(cause, excuse);
-                        } else if !changes_inputs && may_change_arguments(kind) {
+                        } else if permitted == PermittedChanges::Nothing
+                            && self.terms.other_code(id) == OtherCode::WritesArguments
+                        {
                             let mut given = DenseSet::empty(loans.loans.len());
 
                             analysis.add_operation_loans(state, kind, &mut given);
@@ -317,7 +339,15 @@ impl<'body> PromiseScan<'body> {
 
         let body = behaviors.body();
 
-        if body.execution_properties().contains(&property) {
+        // The caller still has to look at what a `const` function changes.
+        let required = if property == ExecutionProperty::Pure && self.terms.other_code(id) == OtherCode::WritesArguments
+        {
+            ExecutionProperty::Confined
+        } else {
+            property
+        };
+
+        if body.promises(required) {
             return None;
         }
 
@@ -326,7 +356,7 @@ impl<'body> PromiseScan<'body> {
             _ => Some(
                 body.execution_promises()
                     .iter()
-                    .filter(|promise| promise.properties().contains(&property))
+                    .filter(|promise| promise.properties().iter().any(|declared| declared.implies(property)))
                     .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect())
                     .collect::<PromisedEntries>(),
             ),
@@ -437,14 +467,4 @@ pub(in crate::body) fn selects_element(projections: &[MirProjection], effect: Mi
                     | MirProjectionKind::ElementFromEnd(_)
             )
         })
-}
-
-/// Whether a callee that keeps the properties of its caller may still change what its arguments lead to.
-fn may_change_arguments(kind: &MirOperationKind) -> bool {
-    let MirOperationKind::Call(call) = kind else {
-        return false;
-    };
-
-    // A default value that keeps the property changes nothing. A callable value doesn't say whether it is `const`.
-    call.constant().is_some() || matches!(call.target(), MirCallTarget::Indirect { .. })
 }

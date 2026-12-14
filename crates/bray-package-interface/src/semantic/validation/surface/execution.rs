@@ -165,7 +165,13 @@ impl InterfaceSemantics {
                 self.validate_execution_term(*term, input_count, false, surface)?;
             }
 
-            for property in &*domain.properties {
+            // The check of the body vouches for `confined`, so it comes without evidence.
+            let proven = domain
+                .properties
+                .iter()
+                .filter(|property| **property != ExecutionProperty::Confined);
+
+            for property in proven {
                 declared.insert(Obligation::Property(*property, Some(domain.ordinal)));
             }
 
@@ -246,7 +252,7 @@ impl InterfaceSemantics {
 
                     let invocation = callable.phase_behaviors().invocation();
 
-                    if !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
+                    if !(invocation.promises(ExecutionProperty::Confined)
                         || invocation
                             .execution_promises()
                             .iter()

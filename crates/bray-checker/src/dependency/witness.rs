@@ -46,7 +46,7 @@ pub(super) fn deferred_result<C: CheckerRequestContext + ?Sized>(
         roots,
         pending,
         call.invocation() != bray_symbols::CallableInvocation::Native,
-        !body.execution_properties().contains(&bray_symbols::ExecutionProperty::Pure),
+        !body.promises(bray_symbols::ExecutionProperty::Confined),
     )
 }
 

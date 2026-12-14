@@ -613,7 +613,7 @@ fn classify_mutation<C: CheckerRequestContext + ?Sized>(
         .and_then(|expression| expressions.selections().expression(expression))
         .is_some_and(|selection| {
             matches!(selection, bray_bound_tree::SemanticSelection::Call(call)
-            if call.phase_behaviors().invocation().execution_properties().contains(&ExecutionProperty::Pure))
+            if call.phase_behaviors().invocation().promises(ExecutionProperty::Confined))
         })
     {
         return;

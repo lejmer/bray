@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEntries, ValueEnding,
+    CalledCode, EndingRule, ExecutionPromise, Obligations, PermittedChanges, PromiseScan, PromisedEntries, ValueEnding,
 };
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_diagnostics::DiagnosticBag;
@@ -74,10 +74,16 @@ impl Compilation {
                 own.sources
                     .push((ExecutionObligation::Property(declared.property, guard), declared.source));
 
+                let permitted = match declared.property {
+                    ExecutionProperty::Pure | ExecutionProperty::Total => PermittedChanges::Nothing,
+                    ExecutionProperty::Confined if is_constant => PermittedChanges::Inputs,
+                    ExecutionProperty::Confined => PermittedChanges::Anything,
+                };
+
                 own.promises.push(ExecutionPromise {
                     entry: entry.clone(),
                     property: declared.property,
-                    changes_inputs: false,
+                    permitted,
                 });
             }
         }
@@ -85,7 +91,7 @@ impl Compilation {
         if is_constant {
             for property in CallableConstness::Constant.execution_properties() {
                 let is_declared =
-                    |promise: &ExecutionPromise| promise.property == *property && promise.entry.is_empty();
+                    |promise: &ExecutionPromise| promise.property.implies(*property) && promise.entry.is_empty();
 
                 if own.promises.iter().any(is_declared) {
                     continue;
@@ -100,7 +106,7 @@ impl Compilation {
                 own.promises.push(ExecutionPromise {
                     entry: Vec::new(),
                     property: *property,
-                    changes_inputs: true,
+                    permitted: PermittedChanges::Inputs,
                 });
             }
         }
@@ -200,7 +206,9 @@ impl Compilation {
 
             let unconditional = behaviors.body().execution_properties();
 
-            if ExecutionProperty::ALL.iter().all(|property| unconditional.contains(property))
+            if [ExecutionProperty::Pure, ExecutionProperty::Total]
+                .iter()
+                .all(|property| unconditional.contains(property))
                 || !seen.insert(callee.instance())
             {
                 continue;
@@ -209,9 +217,13 @@ impl Compilation {
             let contract = self.declared_execution_contract(callee.instance(), cancellation)?;
 
             for domain in contract.domains.iter() {
-                for property in domain.properties.iter() {
+                let kept = ExecutionProperty::ALL
+                    .into_iter()
+                    .filter(|property| domain.properties.iter().any(|declared| declared.implies(*property)));
+
+                for property in kept {
                     promised
-                        .entry((callee.instance(), *property))
+                        .entry((callee.instance(), property))
                         .or_default()
                         .push(Arc::clone(&domain.entry));
                 }

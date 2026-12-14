@@ -37,7 +37,8 @@ impl EndEffects {
 
     fn keeps(self, property: ExecutionProperty) -> bool {
         match property {
-            ExecutionProperty::Pure => self.is_pure,
+            // Nothing says what a destructor that only promises `confined` changes.
+            ExecutionProperty::Pure | ExecutionProperty::Confined => self.is_pure,
             // An unhandled result of a finalizer leaves a report, which isn't a normal end.
             ExecutionProperty::Total => self.report == MirCleanupReport::Nothing,
         }
@@ -211,7 +212,12 @@ impl Compilation {
         let entries = contract
             .domains
             .iter()
-            .filter(|domain| domain.properties.contains(&property))
+            .filter(|domain| {
+                domain
+                    .properties
+                    .iter()
+                    .any(|declared| *declared != ExecutionProperty::Confined && declared.implies(property))
+            })
             .map(|domain| Arc::clone(&domain.entry))
             .collect::<Vec<_>>();
 

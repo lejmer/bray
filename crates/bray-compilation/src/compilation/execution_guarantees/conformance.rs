@@ -4,7 +4,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{AnySymbolId, CallableSignatureQuery, CallableSymbolId, SymbolQueryRequest};
+use bray_symbols::{
+    AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery, CallableSymbolId, SymbolQueryRequest,
+};
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -44,6 +46,14 @@ impl Compilation {
             .or_else(|| graph.declaration_syntax_anchor(requirement))
             .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()));
 
+        // A fulfillment of a `const` member is `const` too, which the comparison of the signatures checks.
+        let implied = match CallableDefinitionId::try_new(requirement) {
+            Some(definition) if self.declares_constant_callable(definition, cancellation)? => {
+                CallableConstness::Constant.execution_properties()
+            }
+            _ => &[],
+        };
+
         for domain in required.value() {
             let mut properties = std::collections::BTreeSet::new();
             let mut postconditions = Vec::new();
@@ -68,7 +78,7 @@ impl Compilation {
             let missing_properties = domain
                 .properties
                 .iter()
-                .filter(|property| !properties.contains(property))
+                .filter(|property| !implied.iter().chain(&properties).any(|provided| provided.implies(**property)))
                 .map(|property| ExecutionObligation::Property(*property, None));
 
             let missing_posts = domain
