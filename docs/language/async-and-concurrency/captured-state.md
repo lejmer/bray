@@ -19,11 +19,8 @@ Direct await transfers the captured state into the current task for the duration
 into the new task, and `Task<T>` preserves the same dependency contract. Moving either handle transfers, rather than
 duplicates, the dependency obligations.
 
-Lifetime and mobility are distinct. A task can execute on any
-[compatible runtime worker](execution-requirements.md#lane-compatibility) and move between threads at suspensions by
-default. A computation that declares `requires(same_thread_execution())`, or that receives thread-bound values through
-its parameters, stays on one thread. Its declaration shows this, so thread affinity never depends on the body. It is a
-dependency condition, not a separate public task type.
+Lifetime and thread are separate. [Execution requirements](execution-requirements.md#which-thread-runs-a-task) define
+when a task can change thread.
 
 ## Navigation
 

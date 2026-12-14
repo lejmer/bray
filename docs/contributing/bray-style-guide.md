@@ -293,7 +293,7 @@ func transfer<Source, Destination>(
 ) -> Result<usize, TransferError>
     with(Source: Reader)
     with(Destination: Writer)
-    requires(blocking_execution()) {}
+    requires(main_thread_execution()) {}
 ```
 
 Lambda and callable type headers follow the same layout. When a header does not fit, its parameter list wraps before

@@ -44,8 +44,8 @@ recursive activations. Source never introduces boxing or pinning solely to make 
 ## Cleanup capacity
 
 Establishing an ownership or child-run obligation secures the storage required for its mandatory cleanup. This includes
-the state needed to suspend cleanup, resolve dependent child runs, transfer terminal results, and retain owned cleanup
-incidents. Once the obligation is established, these operations use the secured capacity even when further allocation
+the state needed to suspend cleanup, resolve dependent child runs, transfer terminal results, and report cleanup
+failures. Once the obligation is established, these operations use the secured capacity even when further allocation
 fails. Ownership transfer preserves this capacity until the obligation is resolved or transferred again.
 
 Capacity is physical backing with the concrete size, alignment and lifetime required for cleanup. It includes bounded
@@ -67,7 +67,7 @@ publication. Partial construction retains the initialized inputs and their allow
 
 The local allowance is discharged when ownership ends. It covers the mandatory terminal cleanup path, not unlimited
 explicit finalizer calls or retries on a surviving owner. Those calls retain their ordinary execution requirements.
-Storage already transferred into a retained incident or used by a live activation remains owned until that use ends.
+Storage used by a live activation remains owned until that use ends.
 
 Admission and discharge contribute their actual allocation, deallocation, synchronization and failure behavior to
 [execution guarantees](../contracts-and-trust/execution-guarantees.md). A currently complete value's construction or
@@ -94,7 +94,7 @@ Compiler inspection information for an async callable must make these properties
 - the largest retained values and their source locations,
 - whether starting requires task-owned dynamic storage,
 - dynamic-storage sites introduced for recursion or representation erasure,
-- execution requirements and thread-affinity constraints.
+- execution requirements.
 
 This information supports compiler inspection and diagnostics. It is not a source-visible layout guarantee. Optimization
 can change it without changing the callable's source contract unless an explicit ABI rule states otherwise.

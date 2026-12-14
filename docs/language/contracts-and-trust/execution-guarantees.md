@@ -202,10 +202,10 @@ follows the [lifecycle selection rules](../lifecycle/lifecycle-selection.md).
 
 ## Async execution and finalization
 
-An async call creates an inactive owned `Future<T>`. Its execution guarantees apply when its body begins execution,
-and its postconditions become available after normal completion. Explicit `await` requires an async context.
-Execution-lane requirements, task-start boundaries, cancellation checkpoints, and ownership obligations follow the
-ordinary async rules.
+An async call creates an inactive owned `Future<T>`. Its execution guarantees apply when its body begins execution, and
+its postconditions become available after normal completion. Explicit `await` requires an async context. Execution
+requirements, task-start boundaries, cancellation checkpoints, and ownership obligations follow the ordinary async
+rules.
 
 The [finalization rules](../lifecycle/finalization.md) use verified `pure` and `total` execution with a known `unit`
 or `Ok(unit)` outcome to discharge an already-completed whole-value graceful step before optimization.

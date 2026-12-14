@@ -29,6 +29,14 @@ trusted predicate owned_allocation(pointer: DataPointer<u8>, bytes: usize, align
 trusted predicate same_allocation<T>(left: DataPointer<T>, right: DataPointer<T>);
 
 trusted predicate callable_address_valid<F>(pointer: FunctionPointer<F>);
+
+trusted predicate sole_ownership<T>(pointer: DataPointer<T>);
+
+trusted predicate shared_access<T>(pointer: DataPointer<T>);
+
+trusted predicate shared_ownership<T>(pointer: DataPointer<T>);
+
+trusted predicate cleanup_taken_over<T>(value: &T);
 ```
 
 `valid_read` means the range can be read as raw storage for `count` values of `T`.
@@ -58,6 +66,16 @@ per code unit, including the terminator. It does not grant ownership or extend t
 `callable_address_valid` requires `F` to be an ABI-qualified capture-free callable type and means the pointer is
 non-null, denotes executable code with exactly that callable contract, uses a target-supported code-address
 representation, and retains every provider dependency needed to call it.
+
+`sole_ownership` means that only the value that holds the pointer can reach the memory or release it.
+
+`shared_access` means that several threads can use the pointer, and that every access through it is synchronized.
+
+`shared_ownership` means that the value that holds the pointer ends the `T` behind it, while others can still reach that
+`T` with synchronized access.
+
+`cleanup_taken_over` means that trusted code ends the value or moves it out again, because the storage that receives it
+doesn't.
 
 `shared_alias_valid` and `exclusive_alias_valid` state that creating the corresponding language borrow preserves
 ordinary alias rules. `epoch_current` ties the pointer to its current allocation or mapping epoch. `synchronized_access`
@@ -106,4 +124,4 @@ it proves or establishes those obligations itself.
 - [Language index](../index.md)
 - [Targets, layout, ABI, and raw memory index](../targets-layout-abi-and-raw-memory.md)
 - Previous: [Manual allocation](manual-allocation.md)
-- Next: [Uninitialized storage and anchored borrows](uninitialized-storage-and-anchored-borrows.md)
+- Next: [Memory field types](memory-field-types.md)

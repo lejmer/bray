@@ -15,6 +15,12 @@ the value's representation and records the same initialized ownership as `uninit
 its input is constant, including in static initializers. It does not acquire resources or invent an initialized value
 from uninitialized bytes. Access to its contents still requires the ordinary protected-storage authority.
 
+Both `uninit_write` and `uninit_from` take a value away from ordinary cleanup. They therefore have this requirement:
+
+```bray
+requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
+```
+
 `assume_initialized` consumes `Uninit<T>` and produces its `T`. `move_initialized` moves the `T` out through a mutable
 storage borrow. Both declarations are trusted boundaries. The caller must prove that the storage contains one live `T`
 and that no earlier move, destruction, finalization, or invalidating epoch change has consumed that value. The checked
@@ -96,5 +102,5 @@ its dependency root.
 ## See also
 
 - [Targets, layout, ABI, and raw memory index](../targets-layout-abi-and-raw-memory.md)
-- Previous: [Raw memory predicates and capabilities](raw-memory-predicates-and-capabilities.md)
+- Previous: [Memory field types](memory-field-types.md)
 - Next: [Standard-library memory surface](standard-library-memory-surface.md)

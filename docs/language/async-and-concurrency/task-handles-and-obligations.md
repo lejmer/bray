@@ -30,8 +30,8 @@ before or during cancellation can produce `Panicked`.
 Consuming either method transfers the resolution obligation into the returned async computation. Awaiting that
 computation resolves the obligation and produces the `RunResult<T>`. Moving it preserves the obligation through its
 dependency and lifecycle contract. If the inactive join or cancel computation reaches async scope cleanup, its captured
-task is resolved there without silently abandoning it. It cannot reach the end of a synchronous owner because its
-captured task requires asynchronous finalization.
+task is resolved there without silently abandoning it. In a synchronous body it cannot end on a successful exit, because
+its captured task requires asynchronous finalization.
 
 `Task<T>` does not expose detach, raw poll, raw wake, task-control-block access, cancellation-token access, completion
 testing, or a non-waiting public cancellation method.
@@ -46,24 +46,22 @@ An unresolved `Task<T>` has a compiler-known asynchronous finalization obligatio
    lifecycle,
 4. accepts `Cancelled` as expected cleanup,
 5. propagates an unobserved child panic on ordinary scope exit,
-6. records an unobserved child panic as a suppressed panic when the parent is already panicking or cancelling.
+6. attaches an unobserved child panic to the active panic when the parent is panicking, and
+   [reports](cancellation.md#cleanup-reports) it when the parent is being cancelled.
 
-Implicit task resolution on an otherwise-normal scope exit is well formed only when every possible `Completed(T)`
-payload can be fully resolved in that async context without a fallible finalizer. An asynchronous but infallible
-finalizer is driven before destruction. If `T` has fallible finalization, normal implicit resolution is rejected. Source
-must explicitly observe `await task.join()` or `await task.cancel()` and preserve, transfer, or
-explicitly handle the `Completed(value)` lifecycle obligation. This is a static rule because cleanup cannot assume that
-cancellation will beat an already completed task.
+A `Task<T>` can end on a [successful exit](../lifecycle/finalization.md) only in async code and only when the end of `T`
+can't return an error. An asynchronous finalizer of `T` is driven before destruction. Otherwise, source must explicitly
+observe `await task.join()` or `await task.cancel()` and handle the `Completed(value)` payload. This is a static rule
+because cleanup cannot assume that cancellation will beat an already completed task.
 
-During parent panic or cancellation, an unobserved completed payload follows the universal abnormal-exit lifecycle path.
-Its finalizer is attempted in shielded cleanup. An error becomes an ordered cleanup incident and destruction still runs.
-A cleanup panic follows the task-boundary panic rules.
+On a failing exit, an unobserved completed payload ends like every other value. Its finalizer runs in shielded cleanup,
+an error is reported, and destruction still runs. A cleanup panic follows the task-boundary panic rules.
 
 After terminal resolution, its synchronous destructor releases the runtime task-control storage.
 
-A synchronous scope cannot end ownership of an unresolved task because it cannot drive asynchronous finalization. Such a
-scope must consume the task through an operation whose async result is transferred, or move the task to an owner whose
-contract preserves the obligation. Otherwise the program is rejected.
+A synchronous body cannot end an unresolved task on a successful exit, because it cannot drive asynchronous
+finalization. It must consume the task through an operation whose async result is transferred, or move the task to
+another owner. On a failing exit, the thread waits until the task has ended.
 
 Task-obligation checking follows ownership, movement, partial initialization, lifecycle, borrowing, capability, effect,
 and flow-sensitive contract rules. Tasks nested in aggregates carry the same obligation through their initialized access

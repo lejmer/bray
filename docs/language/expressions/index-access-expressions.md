@@ -188,14 +188,16 @@ trait ElementIndex<Selector>
 {
     type Output;
 
-    func index(pos selector: &Selector) -> &Output;
+    func index(pos selector: &Selector) -> &Output
+        borrows(self);
 }
 
 trait MutableElementIndex<Selector>
 {
     type Output;
 
-    mut func index(pos selector: &Selector) -> &mut Output;
+    mut func index(pos selector: &Selector) -> &mut Output
+        borrows(self);
 }
 ```
 
@@ -206,14 +208,16 @@ trait SliceIndex<Bound>
 {
     type Output;
 
-    func slice(pos start: Bound?, pos end: Bound?) -> &Output;
+    func slice(pos start: Bound?, pos end: Bound?) -> &Output
+        borrows(self);
 }
 
 trait MutableSliceIndex<Bound>
 {
     type Output;
 
-    mut func slice(pos start: Bound?, pos end: Bound?) -> &mut Output;
+    mut func slice(pos start: Bound?, pos end: Bound?) -> &mut Output
+        borrows(self);
 }
 ```
 
@@ -223,9 +227,10 @@ Declarations with matching names do not become indexing protocols.
 For element indexing, the selector expression supplies `Selector`. For slice indexing, present boundaries supply `Bound`
 and an omitted boundary supplies `none`. The `Output` member determines the reached type. Shared observation and shared
 borrowing select the shared contract. Assignment and mutable borrowing select the corresponding mutable contract. Each
-callable returns the borrow that identifies the reached storage. The callable surface participates in contract and
-implementation selection, but custom `[]` remains an access-path projection rather than an ordinary call. The subject's
-access path and capabilities determine whether the reached output can be observed, borrowed, moved, or assigned through.
+callable returns the borrow that identifies the reached storage. That borrow keeps the subject borrowed, but not the
+selector. The callable surface participates in contract and implementation selection, but custom `[]` remains an
+access-path projection rather than an ordinary call. The subject's access path and capabilities determine whether the
+reached output can be observed, borrowed, moved, or assigned through.
 
 Indexing contract selection is based on the indexed subject type, requested access capability, selector shape, and
 selector expression types.

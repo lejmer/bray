@@ -15,7 +15,7 @@ Forwarding `RunResult.Cancelled` marks the current run as cancellation-requested
 control path to cancellation cleanup. It does not wait for another checkpoint. Lifecycle bodies therefore observe
 cancellation as requested while resolving that path.
 
-The public `std.run` declarations are:
+The public `std.run` declarations for cancellation are:
 
 ```bray
 func cancellation_requested() -> bool;
@@ -32,7 +32,7 @@ Each run domain adds its own observation operations:
   cancellation-aware async operations.
 - a native thread observes at `std.thread.checkpoint()`, `std.run.checkpoint()`, and cancellation-aware blocking
   operations.
-- an async executable root uses the task observation rules on its distinguished main-thread lane.
+- an async executable root uses the task observation rules on the main thread.
 - a synchronous executable root observes at `std.run.checkpoint()` and cancellation-aware synchronous standard-library
   operations.
 - a conforming child-process host maps a parent cancellation message into cancellation of its executable root.
@@ -54,39 +54,25 @@ Cancellation cleanup executes in a shielded context. The original request remain
 further cancellation is masked until cleanup completes. Cleanup can await asynchronous finalizers and runtime
 operations. Repeated requests do not interrupt a finalizer halfway through.
 
-## Fallible finalization during abnormal exit
+## Cleanup reports
 
-Normal exit requires the value's [completion obligation](../lifecycle/finalization.md) to be resolved before
-destruction.
+Cleanup can produce a failure that no code can receive. Examples are an error from a finalizer on a [failing
+exit](../lifecycle/finalization.md), an error from an `exit` body while another outcome is already pending, and a panic
+of a child run whose owner is being cancelled.
 
-Cancellation and panic cleanup provide the universal abandonment path:
+Such a failure is reported when it happens, on the thread where it happens. A report contains the error value or the
+panic report, its type, the declaration that failed, and the source location.
 
-1. Attempt the ordinary finalizer in shielded cleanup.
-2. If it succeeds, continue to ordinary destruction.
-3. If it returns `Result.Error`, quiesce the error payload, record it as a suppressed cleanup incident, and abandon
-   graceful finalization of the original owner. Then run its destructor and represented-part destruction.
-4. If cleanup panics, the run boundary reports `RunResult.Panicked`. An already active panic is retained as the primary
-   report and later cleanup panics are attached as suppressed reports.
+The product has one report handler. Unless the product selects another one, it writes each report to the standard error
+stream. The handler gets the failure by shared borrow. When the handler returns, the failure ends like a value on a
+failing exit.
 
-A cleanup incident is an owned, type-erased runtime record containing the finalizer error value, its concrete type, the
-finalizer and source location that produced it, and its deterministic encounter ordinal. Cleanup owns
-incidents in reverse lifecycle encounter order until the surrounding run boundary is resolved. Creating the incident is
-the language-defined explicit abandonment representation for that error payload. Quiescence resolves its child runs
-and inactive captured state before the incident is retained. Its graceful finalization obligation has been abandoned,
-so the error value undergoes synchronous destruction when incident ownership ends.
-
-If cancellation remains the terminal outcome, `RunResult.Cancelled` intentionally remains payload-free: source callers
-do not gain an unbounded union of arbitrary finalizer error types. Instead, observing or automatically resolving that
-boundary transfers the ordered incidents and any suppressed child-run panic reports to the product's mandatory host
-cleanup-report sink. The host and runtime inspection tooling can report each entry's kind, type, origin, and ordinal.
-Richer error rendering is available only when the error type's ordinary diagnostic contract provides it. The sink
-consumes each error value or panic report and runs its infallible destruction after reporting. It must not silently
-discard an entry.
-
-If cleanup panics, the terminal outcome is `RunResult.Panicked`. The cleanup panic becomes the primary `PanicReport`
-unless a panic was already active. Non-panic incidents and later panics are retained as ordered suppressed entries owned
-by that report. Destroying a `PanicReport` resolves every attached entry. A non-panic finalizer error alone does not
+A report doesn't change the result of the function, task or thread. A finalizer that returns an error therefore doesn't
 change `Cancelled` into `Panicked`.
+
+A cleanup panic is different. The run boundary then reports `RunResult.Panicked`. The cleanup panic becomes the primary
+`PanicReport` unless a panic was already active. Later panics are attached to the primary report in order. Destroying a
+`PanicReport` also ends the attached reports.
 
 Destructors therefore remain synchronous, infallible, and last-resort representational cleanup. No cancellation-specific
 lifecycle declaration, parameter, or modifier exists.

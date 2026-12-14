@@ -1,0 +1,83 @@
+# Memory field types
+
+A raw pointer says nothing about who owns the memory or who can reach it. The types on this page say it. A type with
+such a field can therefore be [transferable and
+self-contained](../contracts-and-trust/static-constraints.md#type-conditions), which a type with a raw pointer can't.
+
+```bray
+using core.memory;
+
+struct OwnedPointer<T>
+    requires(trusted core.memory.sole_ownership<T>(pointer = self.address))
+{
+    address: DataPointer<T>;
+}
+
+@copy
+struct SharedPointer<T>
+    requires(trusted core.memory.shared_access<T>(pointer = self.address))
+{
+    address: DataPointer<T>;
+}
+
+struct SharedOwner<T>
+    requires(trusted core.memory.shared_ownership<T>(pointer = self.address))
+{
+    address: DataPointer<T>;
+}
+
+struct Guarded<T> {}
+
+const func guarded<T>(pos value: T) -> Guarded<T>
+    executes(pure, total);
+
+func guarded_address<T>(pos storage: &Guarded<T>) -> DataPointer<T>
+    executes(pure, total);
+```
+
+The [trusted predicates](raw-memory-predicates-and-capabilities.md) in these requirements are the responsibility of the
+trusted code that creates the value.
+
+- `OwnedPointer<T>` is the address of memory that the value owns alone.
+- `SharedPointer<T>` is the address of memory that several threads can access. The value doesn't own the memory.
+- `SharedOwner<T>` is the address of a `T` that the value owns, while other values can still reach it and put values
+  into it.
+- `Guarded<T>` is protected storage inside a value. It contains an initialized `T` that can change behind a shared
+  borrow.
+
+The pointer types don't end what they point to. The type that contains one releases the memory in its own lifecycle
+declarations.
+
+A null address satisfies the requirement of each pointer type.
+
+## Guarded storage
+
+`Guarded<T>` and `Atomic<T>` are the only types whose storage can change behind a shared borrow.
+
+`guarded` stores a value, and `guarded_address` returns its address. Access through the address is a raw memory
+operation, so the trusted code that performs it decides who has access at a time. The content ends with the
+`Guarded<T>`.
+
+Code that hands out a borrow of the content keeps the kind of access in its type. A guard that gives mutable access
+holds a `&mut T`, and a guard that gives shared access holds a `&T`.
+
+## Example
+
+A container owns its memory, so it uses `OwnedPointer<T>`. It is transferable when its elements are:
+
+```bray
+using core.memory;
+
+struct Buffer<T>
+{
+    pointer: core.memory.OwnedPointer<T>;
+    capacity: usize;
+}
+```
+
+## Navigation
+
+- [Language index](../index.md)
+- [Targets, layout, ABI, and raw memory index](../targets-layout-abi-and-raw-memory.md)
+- Previous: [Raw memory predicates and capabilities](raw-memory-predicates-and-capabilities.md)
+- Next: [Uninitialized storage and anchored borrows](uninitialized-storage-and-anchored-borrows.md)

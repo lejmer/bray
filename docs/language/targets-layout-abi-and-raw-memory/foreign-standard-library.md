@@ -40,8 +40,8 @@ Unsupported policies fail before loading. Lookup takes an exact symbol name and 
 a `DynamicSymbol<T>` dependent on the library. A loader proves address existence, not the requested callable or data
 contract. Typed lookup therefore remains a trusted boundary.
 
-`close` mutably borrows the library. Success establishes completion. On failure, it retains any module still owned by
-the platform so the caller can retry or transfer it. `is_complete` exposes that state through checked postconditions.
+`close` consumes the library and returns the error of the platform. When a library ends without `close`, its finalizer
+releases it and [reports](../async-and-concurrency/cancellation.md#cleanup-reports) an error from the platform.
 `into_handle` consumes the owner to transfer native ownership. Active symbol borrows prevent closing or transferring the
 library. Loaded Bray providers also obey [product lifetime
 rules](../modules-and-packages/library-and-executable-products.md).

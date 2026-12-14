@@ -148,8 +148,9 @@ trusted func activate_transform(pos address: FunctionPointer<Transform>) -> Tran
 }
 ```
 
-The resulting callable preserves every dependency carried by the pointer. A standard-library `DynamicSymbol<T>` owner
-can wrap the pointer or callable while retaining the library owner and preventing unload.
+The resulting callable preserves every dependency carried by the pointer. Its type doesn't show them, so the trusted
+code that creates it must keep the library loaded for as long as the callable can be called. A standard-library
+`DynamicSymbol<T>` owner can wrap the pointer or callable while retaining the library owner and preventing unload.
 
 `core.memory.function_address<F>` exposes the raw code address of an ABI-qualified capture-free callable when the
 target supports that representation. It preserves the callable's provider dependency. Data-memory operations and

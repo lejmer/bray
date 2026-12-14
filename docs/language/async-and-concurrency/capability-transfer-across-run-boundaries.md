@@ -1,42 +1,27 @@
 # Capability transfer across run boundaries
 
-Every value transferred into a started task, native thread, or typed child-process protocol carries its dependency
-contract across that run boundary.
+A value can enter a started task or a native thread, and the result can come back, when its type is
+[transferable](../contracts-and-trust/static-constraints.md#type-conditions) or when the run stays on the same thread.
 
-A capability can cross that boundary only when its contract permits the new run to use it. The contract can permit
-movement, copying, shared observation, exclusive use, thread-affine use, or synchronized concurrent use. Copyability
-alone does not grant any of those permissions.
+Copyability does not make a type transferable.
 
-If a capability depends on the creating task, lexical storage, a resource scope, a runtime lane, a target thread, the
-current process, or a foreign callback context, the child-run owner preserves that dependency. Moving the owner is valid
-only when the destination owner preserves every lifetime, affinity, synchronization, cancellation, destruction, and
-finalization requirement.
+The owner of the run keeps the borrows and scoped capabilities that entered it. They stay active until the run has
+ended. Moving the owner is valid only when the new owner doesn't outlive them.
 
-A thread-affine capability records the exact origin thread or a typed compatible-lane class in the dependency contract.
-A task retaining it can run only on that thread or on a lane proven to belong to that class. The requirement is not a
-boolean “local” flag. The requirement applies in every state where the dependency is live. A task can migrate only
-when its live dependency set permits the destination. If state-sensitive affinity is not established, the whole task
-remains pinned. No different task type is required. A migratable task has no
-live affinity requirement and can run on any selected worker satisfying its execution requirements.
+A borrow of thread-local static storage can't leave the body that creates it, like a borrow of a local variable.
 
-A borrow or capability derived from thread-local static storage or other thread-affine state records the exact
-native-thread attachment rather than only a compatible lane class. A task retaining that dependency is pinned to that
-exact thread and keeps the attachment open until the dependency is resolved.
-
-A product-static dependency can cross a run boundary only when the destination preserves provider ownership and the
-reached value's sharing and synchronization contract permits concurrent use.
+A borrow of product-static storage can cross a run boundary while the product stays loaded. The type of a product static
+[can be shared](../declarations/static-storage-declarations.md#declaration-surface) between threads.
 
 There is no detached capability category. Work can outlive its creating block only by moving its `Task<T>`,
 `std.thread.Thread<T>`, or `std.process.Process<T>` owner to another statically valid owner. The owner and all
 dependencies remain source-visible obligations.
 
-Operating-system-thread execution supplied by `std.thread` is an ordinary library boundary whose callable contract
-states which values and capabilities can cross it. The compiler enforces that contract through the same dependency and
-run-boundary rules.
+`std.thread` states in its `with(...)` clauses which values can enter a thread.
 
 Child-process execution supplied by `std.process` is an ordinary library boundary whose checked protocol states which
-values can be encoded, transferred, decoded, and owned on each side. A borrow, raw pointer, exact-thread capability,
-process-local resource, or unsynchronized shared-memory authority cannot cross merely because its type is copyable.
+values can be encoded, transferred, decoded, and owned on each side. A borrow, raw pointer, process-local resource, or
+shared-memory authority cannot cross, also when its type is copyable.
 
 The executable root itself is established by the product host. It owns the initial process and main-thread lifetime
 guarantees but does not expose self-owning `Process<T>` or `Thread<T>` values to source.

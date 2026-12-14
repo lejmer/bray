@@ -10,7 +10,8 @@ A transfer is valid only when the destination owner:
 - can own the task-resolution obligation,
 - cannot outlive borrowed storage captured by the task,
 - preserves scoped capabilities until the task resolves,
-- preserves thread-affinity requirements,
+- stays on the same thread when the task is not
+  [transferable](../contracts-and-trust/static-constraints.md#type-conditions),
 - preserves deferred execution and lifecycle requirements,
 - can perform asynchronous finalization if ownership can end while the task remains unresolved.
 

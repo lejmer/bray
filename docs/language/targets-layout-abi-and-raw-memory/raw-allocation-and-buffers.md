@@ -77,7 +77,7 @@ using core.memory;
 
 struct RawBuffer<T>
 {
-    pointer: DataPointer<T>;
+    pointer: core.memory.OwnedPointer<T>;
     capacity: usize;
     initialized: usize;
 
@@ -91,17 +91,17 @@ func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
     ensures(
         result == buffer.initialized,
         result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = result),
+        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = result),
     );
 
 func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
 
 trusted func initialized_slice<T>(pos buffer: &RawBuffer<T>) -> &[T]
-    ensures(trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = buffer.initialized))
+    ensures(trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = buffer.initialized))
     uses(raw_memory);
 
 trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &mut [T]
-    ensures(trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = buffer.initialized))
+    ensures(trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = buffer.initialized))
     uses(raw_memory);
 
 trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
@@ -114,7 +114,7 @@ trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>
 trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
     requires(
         count <= buffer.capacity,
-        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = count),
+        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = count),
     )
     ensures(
         buffer.initialized == count,
@@ -172,8 +172,8 @@ contract permits native bulk transfer while ensuring the old allocation cannot d
 Zero-sized values follow the same element-count and initialized-prefix rules even though their transferred byte count is
 zero. The selected target layout supplies the alignment for non-zero bulk transfers.
 
-Observing `buffer.pointer`, `buffer.capacity`, or `buffer.initialized` does not transfer ownership of the allocation or
-initialized elements.
+Observing `buffer.pointer.address`, `buffer.capacity`, or `buffer.initialized` does not transfer ownership of the
+allocation or initialized elements.
 
 Constructing a `RawBuffer<T>` value from arbitrary field values is rejected unless the surrounding trusted context
 establishes the required allocation ownership, valid-write, and initialized-prefix conditions for those fields.

@@ -36,12 +36,12 @@ An async entrypoint invocation creates `Future<T>`. The product host transfers t
 task and drives it to terminal completion. The root task is a task run boundary but has no
 source-visible `Task<T>` because the product host, rather than Bray source, owns its resolution obligation.
 
-Runtime worker, reactor, blocking-lane, and compute-lane threads are product infrastructure. They are not source-visible
-`std.thread.Thread<T>` children and cannot be joined, detached, or retained by source.
+The threads that run tasks are product infrastructure. They are not source-visible `std.thread.Thread<T>` children and
+cannot be joined, detached, or retained by source.
 
 Product and runtime configuration can impose hard limits on runtime tasks, native threads, and child processes. Ordinary
 `std.parallel.Budget<Domain>` values are algorithm-local concurrency bounds. They do not represent or reserve the host's
-hard-limit authority. Runtime task limits bound simultaneously executing lanes and can queue ready tasks. Native-thread
+hard-limit authority. Runtime limits bound the number of threads that run tasks and can queue ready tasks. Native-thread
 and process limits surface through their ordinary recoverable creation errors. A parallel algorithm remains subject to
 both its library permit and those underlying rules.
 
@@ -49,18 +49,12 @@ both its library permit and those underlying rules.
 
 The process's initial thread establishes `main_thread_execution()`.
 
-A synchronous executable root additionally establishes `blocking_execution()` and `compute_execution()`.
+The root task of an async executable runs on the main thread. CPU-bound or blocking work that would delay other work on
+the main thread can be moved to a child task with `start()` or composed through an ordinary standard-library thread,
+process, or parallel algorithm.
 
-An async executable root is driven on the runtime's distinguished main-thread lane. That lane establishes
-`main_thread_execution()` but does not establish `blocking_execution()` or `compute_execution()` merely because it uses
-an operating-system thread. Directly awaited computations therefore remain on the main-thread lane and must satisfy its
-progress contract. CPU-bound or blocking work is moved to a [compatible runtime
-lane](execution-requirements.md#lane-compatibility) with `start()` or composed through an ordinary standard-library
-thread, process, or parallel algorithm.
-
-The root task remains on the main-thread lane for its lifetime. Child tasks without a live exact-thread dependency can
-migrate among [compatible runtime workers](execution-requirements.md#lane-compatibility). A child retaining
-main-thread-affine state is pinned to the main-thread lane through the ordinary dependency and affinity rules.
+The root task remains on the main thread for its lifetime. [Which thread runs a
+task](execution-requirements.md#which-thread-runs-a-task) defines when a child task can change thread.
 
 `main_thread_execution()` is an execution-context requirement, not ownership of a `MainThread` handle. Standard-library
 or user APIs that must execute on the initial thread state that requirement in `requires(...)`.
@@ -111,9 +105,9 @@ maps:
 
 Returning `Result.Error(error)` transfers the error owner to the product host. The host reports the entry failure,
 broadcasts cancellation to child runs owned by the error, and resolves its finalization and destruction before releasing
-the root's result storage. Asynchronous cleanup runs under a cancellation shield. Cleanup failures become owned cleanup
-incidents, and the terminal boundary applies the abandonment fallback while preserving represented-part obligations.
-Runtime services and provider products remain available until this cleanup completes.
+the root's result storage. Asynchronous cleanup runs under a cancellation shield. Cleanup failures are
+[reported](cancellation.md#cleanup-reports). Runtime services and provider products remain available until this cleanup
+completes.
 
 An `i32` normal result supplies the numeric exit result. The host never resumes the root continuation after observing a
 terminal outcome.
@@ -149,7 +143,7 @@ as follows:
 1. Broadcast cancellation to every root-scope owned unresolved task.
 2. Perform ordinary reverse lifecycle resolution, including task observation and the checked finalizers of ordinary
    standard-library thread, process, budget, and synchronization owners.
-3. Complete shielded abnormal cleanup and attach or transfer every suppressed cleanup incident.
+3. Complete the shielded cleanup of failing exits.
 4. Replace the outcome candidate with a panic outcome when cleanup panics according to the ordinary
    primary-and-suppressed panic rules.
 5. Commit and publish the final root terminal record only after root lexical cleanup is complete.
@@ -167,11 +161,10 @@ A dependency owned by a static scheduled for cleanup is an internal lifecycle ed
 Each eligible attached native thread then cleans its thread-local static domain on that exact thread and detaches.
 The host cleans product-static domains after their consumer domains and before any retained provider domain.
 
-The mandatory cleanup-report sink and any required scheduler, execution lanes, allocator, platform services, loader and
-retained provider products remain available throughout static cleanup. The host drains static cleanup incidents before
-their dependencies become unavailable. Those incidents are internal terminal work and cannot block their own domain as
-new external roots. The host shuts down runtime infrastructure and resolves host-owned process resources only after
-cleanup and reporting complete. A blocked attempt can return control while retaining these resources and duties.
+The report handler and any required scheduler, threads, allocator, platform services, loader and retained provider
+products remain available throughout static cleanup. The host shuts down runtime infrastructure and resolves host-owned
+process resources only after cleanup completes. A blocked attempt can return control while retaining these resources and
+duties.
 
 The root run ends at terminal publication. Product shutdown follows terminal observation and is not part of the root
 run.
@@ -190,9 +183,9 @@ handoff contract.
 ## Shutdown ownership and normal finalization
 
 The caller's shutdown owner holds the graceful obligation. The resident host owns product storage and admitted fallback
-cleanup from formation. Formation secures the fallback's backing, reporting and execution requirements before publishing
-the caller owner. Both owners use one terminal cleanup state, so cleanup and destruction cannot run twice. These are
-ordinary Bray ownership responsibilities, not additional compiler-known source types.
+cleanup from formation. Formation secures the fallback's backing and execution requirements before publishing the caller
+owner. Both owners use one terminal cleanup state, so cleanup and destruction cannot run twice. These are ordinary Bray
+ownership responsibilities, not additional compiler-known source types.
 
 A shutdown attempt closes admission and checks eligibility. For example, a caller-held report can retain provider code
 and statics. The attempt returns with the unresolved owner so the caller can dispose of that report and retry. It cannot
@@ -210,22 +203,19 @@ completion. A retryable blocked result preserves the owner and its unresolved no
 Checked postconditions determine completion after both successful and failed operations. A reported cleanup failure can
 remain observable after terminal cleanup has completed.
 
-If the selected implicit finalizer remains possibly fallible on the available input domain, normal ownership end is
-rejected. The caller must complete shutdown, transfer the owner or explicitly adopt a valid fallback ownership form.
-Wrapping the owner in a result or nullable value preserves the obligation. A blocked return does not authorize ordinary
-destruction or abnormal abandonment.
+An unfinished shutdown owner can't end on a successful exit. The caller must complete shutdown or transfer the owner.
+Wrapping the owner in a result or nullable value preserves the obligation. A blocked return does not end the owner.
 
-## Abnormal finalization and resident fallback
+## Failing exits and resident fallback
 
-Panic or cancellation cleanup attempts the same finalizer under ordinary shielding and abandonment rules. A blocked or
-failed attempt produces an owned cleanup incident. The unresolved caller graceful obligation is abandoned, and its
-control owner is destroyed synchronously. Its destructor releases ownership without creating a new asynchronous
-obligation or allowing a borrow from the destroyed owner to escape.
+On a failing exit, cleanup attempts the same finalizer. A blocked or failed attempt is reported. The caller's control
+owner is then destroyed synchronously. Its destructor releases ownership without creating a new asynchronous obligation
+or allowing a borrow from the destroyed owner to escape.
 
 If product cleanup remains incomplete, the resident host preserves its already-admitted fallback duty, product storage
 and provider dependencies. Dependency release can make cleanup eligible. Bound services dispatch it with the required
-affinity and remain live through reporting and completion. Retaining storage alone is insufficient. A binding that
-cannot preserve execution on the exact thread needed for cleanup cannot admit this fallback.
+affinity and remain live through completion. Retaining storage alone is insufficient. A binding that cannot preserve
+execution on the exact thread needed for cleanup cannot admit this fallback.
 
 The cleanup service's own shutdown preserves pending product ownership and cannot wait on dependencies held by its
 caller. Pending state uses the existing host record and secured terminal backing. It does not require a helper thread,

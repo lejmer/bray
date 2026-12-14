@@ -16,35 +16,25 @@ storage and capabilities they use.
 Panic propagation and cancellation use ordinary lifecycle ordering after the task cancellation-broadcast phase. Cleanup
 executes in a cancellation-shielded context when it can suspend.
 
-On ordinary exit, a possibly fallible implicit finalizer must already be discharged through the
-[completion proof](finalization.md), or its obligation must transfer to another owner. The checked postconditions
-of ordinary domain operations determine which completion conditions hold and which ownership obligations remain.
+An [unfinished value](finalization.md) ends by itself only on a failing exit. On a successful exit it must be finished
+or moved to another owner.
 
-On panic or cancellation exit, cleanup attempts the same finalizer. If it returns `Result.Error`, the failure is
-recorded as an owned suppressed cleanup incident and graceful finalization is abandoned. The synchronous infallible
-destructor and represented-part destruction then run. A cleanup panic becomes or is attached to the task's `PanicReport`
-according to whether another panic is already active. Incident ownership and observation follow the async cancellation
-rules.
+A cleanup panic becomes or is attached to the task's `PanicReport` according to whether another panic is already active.
 
-If an ordinary scope cannot resolve a lifecycle obligation, transfer it to a valid owner, or convert it into an explicit
-fallback ownership form, the program is rejected. The abnormal-exit fallback does not weaken that rule for normal
-execution.
+If a scope cannot resolve a lifecycle obligation or transfer it to a valid owner, the program is rejected.
 
-For an unresolved `Task<T>`, `std.thread.Thread<T>`, or `std.process.Process<T>`, this normal-exit check includes the
-lifecycle of a possible unobserved `Completed(T)` payload. Task cleanup can drive asynchronous infallible finalization.
-Thread-owner cleanup is synchronous. The standard-library process owner's finalizer is explicitly fallible, so an
-unresolved `Process<T>` is always rejected on normal exit and must be consumed through `join()` or `cancel()` with its
-outer `Result` handled. Other implicit paths are rejected when they cannot completely resolve a possible payload and
-terminal infrastructure outcome in the current context.
+For an unresolved `Task<T>`, `std.thread.Thread<T>`, or `std.process.Process<T>`, the check of a successful exit
+includes the lifecycle of a possible unobserved `Completed(T)` payload. The finalizer of the standard-library process
+owner can always return an error, so an unresolved `Process<T>` is rejected on every successful exit. Source consumes it
+through `join()` or `cancel()` and handles the outer `Result`.
 
 The executable root performs the same ownership and lifecycle checks before product shutdown. Root return does not
 detach an unresolved child run.
 
 After all root and foreign runs are quiescent, the product host resolves static owners. This is a terminal lifecycle
-boundary rather than an ordinary source scope. It catches static cleanup panic or cancellation and records failed or
-panicked finalization as an owned cleanup incident before applying the abnormal abandonment fallback. Synchronous
-destruction and represented-part destruction then complete exactly once, and cleanup continues for independent static
-nodes.
+boundary rather than an ordinary source scope. It catches a static cleanup panic and
+[reports](../async-and-concurrency/cancellation.md#cleanup-reports) it. Synchronous destruction and represented-part
+destruction then complete exactly once, and cleanup continues for independent static nodes.
 
 The same rule applies to thread-local static owners at native-thread detachment. Cleanup remains on the exact attached
 thread.

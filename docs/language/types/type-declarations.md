@@ -81,7 +81,8 @@ struct Range
 }
 ```
 
-The conditions can be ordinary or trusted. They are about the value itself, which they name with `self`.
+The conditions can be ordinary or trusted. They are about the value, which they name with `self`, or about every context
+that the value can exist in, such as `main_thread_execution()`.
 
 Code that uses a whole value can rely on its type's requirements. The type's own finalizer and destructor can also rely
 on them.
@@ -103,10 +104,29 @@ func clear(pos range: &mut Range)
 
 A finalizer must leave the requirements true. A destructor doesn't have to.
 
+What the type's own finalizer and destructor require must follow from the type's requirements. A value can therefore end
+wherever it exists.
+
 [Contract reasoning](../contracts-and-trust/contract-reasoning.md) defines how the requirements are proven. They can't
 contain a [contract assertion](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions).
 
 A type declaration can't have an `ensures(...)` or `when(...)` clause.
+
+## Types that contain themselves through a shared owner
+
+A type can't contain itself through a [`SharedOwner<T>`](../targets-layout-abi-and-raw-memory/memory-field-types.md)
+when the owned value can change behind a shared borrow. A value could then end up inside its own content, and nothing
+would end it.
+
+`Task<T>` is such an owner of its result.
+
+```bray
+struct Message
+{
+    inbox: std.channel.Receiver<Message>; // error
+    reply: std.channel.Sender<Message>;   // valid, because a sender doesn't own the messages
+}
+```
 
 ## Navigation
 

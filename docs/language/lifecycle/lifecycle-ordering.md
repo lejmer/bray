@@ -22,9 +22,8 @@ additional constraints.
 Lifecycle ordering is preserved on ordinary scope exit, early control-flow exit, panic propagation, cancellation, and
 failed partial construction.
 
-Async scope exit adds a task cancellation-broadcast phase before reverse lifecycle resolution. Panic and cancellation
-cleanup can apply the abnormal finalization fallback after an attempted fallible finalizer fails. Destruction ordering
-remains unchanged.
+Async scope exit adds a task cancellation-broadcast phase before reverse lifecycle resolution. On a [failing
+exit](finalization.md), a finalizer that returns an error doesn't stop the destruction that follows it.
 
 If evaluation exits before construction completes, already-initialized parts, temporaries, acquired capabilities, and
 partially initialized storage are resolved by the corresponding ownership, destruction, finalization, and capability

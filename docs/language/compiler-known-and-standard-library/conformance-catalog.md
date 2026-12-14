@@ -63,10 +63,11 @@ The always-available compiler-known value entries are:
 
 The always-available compiler-known predicate entries are:
 
-- `blocking_execution()`,
-- `compute_execution()`,
 - `main_thread_execution()`,
-- `same_thread_execution()`.
+- `same_thread_execution()`,
+- `transferable<T>()`,
+- `self_contained<T>()`,
+- `disposable<T>()`.
 
 The compiler-provided inherent async member entries are:
 
@@ -110,7 +111,7 @@ A conforming compiler, compiled-interface implementation, linker, product host, 
 - entry closure, external-root quiescence, foreign-thread attach and detach, and provider unload safety,
 - consumer-before-provider cleanup for static-owned dependencies inside a teardown set,
 - the stable total node order within each cleanup domain and explicit concurrency between independent domains,
-- exactly-once cleanup ownership and domain-keyed reporting of static cleanup incidents.
+- exactly-once cleanup ownership and reports of static cleanup that name their domain.
 
 `std.sync.Once<T>` and other synchronization or interior-mutation abstractions remain ordinary standard-library
 declarations. Their names are not recognized by the compiler. Their safe contracts must preserve the static storage,

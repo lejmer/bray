@@ -28,7 +28,7 @@ once.
 
 Cleanup follows the [static lifecycle dependency
 graph](../declarations/static-storage-declarations.md#lifecycle-dependency-graph) and its deterministic structural tie
-order. Registration order is not semantic. Cleanup continues after a cleanup panic and reports that incident. Panic and
+order. Registration order is not semantic. Cleanup continues after a cleanup panic and reports it. Panic and
 cancellation do not cross a foreign thread-exit boundary. Ordinary `@thread_local` statics follow the same attachment
 and cleanup rules.
 
@@ -45,29 +45,25 @@ making representation casts or constructors available to ordinary source.
 A conforming runtime must preserve:
 
 - `Future<T>` and `Task<T>` ownership and movement,
-- dependency and affinity contracts,
+- dependency contracts,
 - exactly-once frame completion and destruction,
 - cancellation request and cleanup shielding rules,
 - phase-separated task broadcast across all owned computation state,
 - run-boundary panic capture,
-- ownership and mandatory reporting of suppressed cleanup incidents,
+- [reporting](cancellation.md#cleanup-reports) of cleanup failures,
 - join and cancellation completion visibility edges,
-- lane execution requirements,
+- execution requirements and the handover of tasks from a blocked thread,
 - structured root shutdown.
 
 Native thread creation, child process creation and signalling, typed process-protocol transport, process reaping, and
 hard product resource limits are ordinary standard-library or product services rather than additional compiler-known
 runtime operations. When an async operation integrates an external completion source with task suspension, it must
-preserve cancellation, ownership, and visibility semantics without blocking a cooperative worker. Ordinary parallel
+preserve cancellation, ownership, and visibility semantics without blocking a thread that runs tasks. Ordinary parallel
 budgets remain standard-library permit hierarchies and do not grant product-host capacity authority.
 
-The cleanup-report sink is a product-host service and does not require an async scheduler. Synchronous products using
-native threads provide it too. It is mandatory even when a product has no interactive debugger or logging backend. It
-accepts an ordered batch of owned type-erased incidents and suppressed child-run panic reports at terminal-boundary
-observation, reports each entry's kind, concrete type, producer/source identity, and ordinal to the product host or
-persistent inspection stream, then infallibly destroys every payload. A product policy can additionally terminate or
-render richer diagnostics, but cannot silently discard the batch or change source `RunResult.Cancelled` into a
-payload-bearing variant.
+The report handler is a product-host service and does not require an async scheduler. Synchronous products provide it
+too, even without an interactive debugger or logging backend. A product policy can additionally terminate after a report
+or render richer diagnostics, but it cannot silently discard a report.
 
 A runtime or wrapper is nonconforming if its safe surface permits data races, dangling dependencies, duplicate child-run
 ownership, unsynchronized shared mutation, leaked scoped capabilities, unresolved task, thread, or process obligations,

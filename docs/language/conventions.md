@@ -133,15 +133,16 @@ Each context has its own governing relation:
 - Participating trait implementations: [Trait coherence](types/implementations.md#trait-coherence).
 - Lifecycle requirement fulfillment: [Lifecycle requirements in
   traits](types/traits.md#lifecycle-requirements-in-traits).
-- Runtime lane selection: [Lane compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility).
+- Thread of a task: [Which thread runs a
+  task](async-and-concurrency/execution-requirements.md#which-thread-runs-a-task).
 
 Availability also depends on context. A declaration is available through lookup, visibility, implementation
 participation, and [target gates](targets-layout-abi-and-raw-memory/target-constraints-and-gates.md). An access path is
 usable only with the state and authority required by [storage and access
 paths](ownership-and-borrowing/storage-and-access-paths.md). A condition is available under [contract
-reasoning](contracts-and-trust/contract-reasoning.md), including dependency invalidation and merge rules. An execution
-lane supplies only the predicates and affinity guarantees in its runtime contract. Availability in one sense does not
-establish another.
+reasoning](contracts-and-trust/contract-reasoning.md), including dependency invalidation and merge rules. A thread
+satisfies only the [execution requirements](async-and-concurrency/execution-requirements.md) that its root establishes.
+Availability in one sense does not establish another.
 
 ## Navigation
 

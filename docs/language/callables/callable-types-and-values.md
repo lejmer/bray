@@ -94,7 +94,7 @@ callable.
 The `trusted` modifier and `uses(...)` describe how the implementation is checked. Callable conversion preserves the
 `trusted` modifier, but does not require matching `uses(...)` capabilities. Those capabilities do not become caller
 obligations. [Callable contract conversion](#callable-contract-conversion) separately compares caller requirements and
-execution guarantees, including trusted predicate requirements and execution-lane requirements.
+execution guarantees, including trusted predicate requirements and execution requirements.
 
 Example ordinary callable type:
 

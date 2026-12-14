@@ -178,7 +178,7 @@ owned child run before that test outcome is reported.
 
 All selected test entries in one test-product activation share that product's product-static instances. Thread-local
 statics remain per exact native-thread attachment. Static cleanup begins only after every test root has resolved, and a
-static cleanup incident is reported as a test-product failure rather than attributed to one test.
+panic in static cleanup is reported as a test-product failure rather than attributed to one test.
 
 Lifecycle, finalization, destruction, panic, cancellation, and cleanup behavior during test execution follows the
 ordinary language rules.

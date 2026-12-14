@@ -24,6 +24,7 @@ wrappers.
 - [Raw memory access and copying](targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md)
 - [Manual allocation](targets-layout-abi-and-raw-memory/manual-allocation.md)
 - [Raw memory predicates and capabilities](targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md)
+- [Memory field types](targets-layout-abi-and-raw-memory/memory-field-types.md)
 - [Uninitialized storage and anchored
   borrows](targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md)
 - [Standard-library memory surface](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)

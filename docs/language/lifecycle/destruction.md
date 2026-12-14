@@ -53,9 +53,8 @@ preservation of the owner that occupied it before the call.
 This restriction governs the destructor body and operations performed through its destruction authority. It does not
 move or suppress ordinary child finalization before that child's own destruction.
 
-During panic or cancellation cleanup, destruction can follow an attempted fallible finalizer that returned
-`Result.Error`. In that case graceful finalization has been abandoned, the error is retained as an owned suppressed
-cleanup incident, and the destructor performs infallible representational teardown.
+On a [failing exit](finalization.md), destruction can follow a finalizer that returned `Result.Error`. The error has
+then been reported, and the destructor performs infallible representational teardown.
 
 A destructor cannot let `self`, a represented-part access path, a borrow from `self`, or a capability derived from
 `self` escape.

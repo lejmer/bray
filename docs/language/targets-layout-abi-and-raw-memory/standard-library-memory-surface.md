@@ -173,8 +173,8 @@ The trusted pointer helpers preserve the same caller obligations as the matching
 The callable-address helpers accept ABI-qualified capture-free callable types on targets that support their code-address
 representation. The callable or raw pointer result retains the dependencies carried by the source value.
 
-`std.memory` also exposes protected uninitialized storage and dependency-anchored borrow helpers. `uninit_write` is safe
-because it consumes an owned value and commits initialization as one checked operation. `assume_initialized` and
+`std.memory` also exposes protected uninitialized storage and dependency-anchored borrow helpers. `uninit_write` and
+`uninit_from` require trusted code to take over the cleanup of the stored value. `assume_initialized` and
 `move_initialized` remain trusted and require the matching initialization state. `borrow_from` and `borrow_mut_from`
 remain trusted and require explicit owner or scoped-capability authority in addition to the raw memory predicates.
 

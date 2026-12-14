@@ -16,8 +16,8 @@ no additional availability requirements.
 | `Result<T, E>`, `RunResult<T>`                       | yes                                  | no                     |
 | `Future<T>`, `Task<T>`                               | yes                                  | no                     |
 | `PanicReport`, `ConversionError`                     | yes                                  | no                     |
-| `blocking_execution()`, `compute_execution()`        | yes                                  | no                     |
 | `main_thread_execution()`, `same_thread_execution()` | yes                                  | no                     |
+| Type conditions, such as `transferable<T>()`         | yes                                  | no                     |
 | Compiler-known modules, such as `core.memory`        | no, a matching `using` is required   | yes                    |
 | `target` properties                                  | yes                                  | no                     |
 | Compiler-known traits                                | yes, when target-available           | no                     |
