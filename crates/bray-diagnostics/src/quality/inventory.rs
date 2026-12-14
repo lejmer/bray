@@ -794,7 +794,7 @@ impl DiagnosticKind {
                     MaybeApplicable
                 ),
             ),
-            Self::CheckingRangeElementTypeMustBeInteger => {
+            Self::CheckingRangeElementTypeMustBeInteger | Self::CheckingTypeNotConstructible => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingInvalidConstantExpression => Self::quality_source(

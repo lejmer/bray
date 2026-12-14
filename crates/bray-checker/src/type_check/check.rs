@@ -56,7 +56,7 @@ where
     session.apply_input(input);
 
     if session.propagate().is_cancelled()
-        || session.apply_literal_defaults().is_cancelled()
+        || session.apply_defaults().is_cancelled()
         || session.propagate().is_cancelled()
     {
         return SessionProgress::Cancelled;

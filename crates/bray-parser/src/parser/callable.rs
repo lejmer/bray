@@ -54,7 +54,7 @@ const PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 14] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const PARAMETER_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 13] = [
+const PARAMETER_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 12] = [
     SyntaxKind::CommaToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::ArrowToken,
@@ -64,7 +64,6 @@ const PARAMETER_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 13] = [
     SyntaxKind::WhenKeyword,
     SyntaxKind::WithKeyword,
     SyntaxKind::UsesKeyword,
-    SyntaxKind::OpenBraceToken,
     SyntaxKind::SemicolonToken,
     SyntaxKind::CloseBraceToken,
     SyntaxKind::EndOfFileToken,

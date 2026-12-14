@@ -1,7 +1,12 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
-use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeId};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructConstructionExpression};
+use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind,
+    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+};
+use bray_source::SourceSpan;
+use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeData, TypeId};
 
 use super::super::super::Compilation;
 use super::super::super::binder::CompilationBindingContext;
@@ -32,12 +37,50 @@ impl Compilation {
             if let Some(variant) = self.unqualified_variant_reference(unit, key.expression()) {
                 diagnostics.add(super::union::unqualified_variant_diagnostic(
                     variant,
-                    bray_diagnostics::DiagnosticKind::BindingUnresolvedName,
+                    DiagnosticKind::BindingUnresolvedName,
                 ));
+            }
+
+            // Another error already says what is wrong with a name that leads nowhere or to a struct.
+            if let BoundExpression::StructConstruction(construction) = expression
+                && construction.head().is_none_or(|head| {
+                    matches!(unit.view().expression(head), Some(BoundExpression::Name(name))
+                        if !matches!(name.target(), BoundReferenceTarget::Surface(AnySymbolId::Struct(_))))
+                })
+            {
+                diagnostics.add(
+                    construction_diagnostic(
+                        construction,
+                        DiagnosticKind::CheckingCannotInferExpressionType,
+                        DiagnosticLabelKind::UnconstrainedExpression,
+                    )
+                    .with_arg(DiagnosticArg::expression_category(DiagnosticExpressionCategory::Construction))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
+                );
             }
 
             return Ok(None);
         };
+
+        if let BoundExpression::StructConstruction(construction) = expression
+            && !self.is_made_from_fields(binding_context, result_type)
+        {
+            let context = self.checker_context_for(key.unit(), cancellation)?;
+
+            diagnostics.add(
+                construction_diagnostic(
+                    construction,
+                    DiagnosticKind::CheckingTypeNotConstructible,
+                    DiagnosticLabelKind::SelectionFailure,
+                )
+                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
+                    &context,
+                    result_type,
+                )?)),
+            );
+
+            return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
+        }
 
         let candidate = match expression {
             BoundExpression::StructConstruction(_) => self.struct_construction_candidate(
@@ -154,33 +197,59 @@ impl Compilation {
                         && transfer.operand() == Some(expression)
             )
         }) {
-            let names_type = matches!(
-                unit.view().expression(expression),
-                Some(BoundExpression::StructConstruction(construction)) if construction.head().is_some()
-            );
+            let expected = types.callable_result_type();
 
-            // A nullable result takes the value that a construction with a named type makes.
-            let result =
-                types
-                    .callable_result_type()
-                    .map(|result| match binding_context.semantic_values().type_data(result) {
-                        bray_symbols::TypeData::Nullable(present) if names_type => *present,
-                        _ => result,
-                    });
+            let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {
+                return Ok(expected);
+            };
 
-            return Ok(result);
+            let values = binding_context.semantic_values();
+
+            // A nullable result takes the value that a construction makes.
+            let expected = expected.map(|expected| match values.type_data(expected) {
+                TypeData::Nullable(present) => *present,
+                _ => expected,
+            });
+
+            let structure = |ty| match values.type_data(ty) {
+                TypeData::Named {
+                    definition: NamedTypeSymbolId::Struct(structure), ..
+                } => Some(*structure),
+                _ => None,
+            };
+
+            let named = self.named_construction_type(binding_context, unit, semantics, construction)?;
+
+            // The result type says what the type arguments of the named struct are, but not which struct it is.
+            let expected = expected.filter(|expected| {
+                construction.head().is_none()
+                    || structure(*expected).is_some_and(|expected| named.and_then(structure) == Some(expected))
+            });
+
+            return Ok(expected.or(named));
         }
 
         let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {
             return Ok(None);
         };
 
+        self.named_construction_type(binding_context, unit, semantics, construction)
+    }
+
+    /// Returns the type that a struct construction names.
+    fn named_construction_type(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        construction: &BoundStructConstructionExpression,
+    ) -> Result<Option<TypeId>, FactQueryError> {
         let Some(head) = construction.head() else {
             return Ok(None);
         };
 
         if unit.view().is_compile_time_qualifier(head, Some(semantics.selections()))
-            && let Some(result) = types.expression(head).filter(|result| !result.is_recovered())
+            && let Some(result) = semantics.types().expression(head).filter(|result| !result.is_recovered())
         {
             return Ok(Some(result.ty()));
         }
@@ -198,6 +267,27 @@ impl Compilation {
             NamedTypeSymbolId::Struct(structure),
         )
         .map(Some)
+    }
+
+    /// Whether source can construct the values of a type from fields. The compiler makes the values of the types that it
+    /// represents itself, except for those of the unit type.
+    fn is_made_from_fields(&self, binding_context: &CompilationBindingContext<'_>, ty: TypeId) -> bool {
+        let values = binding_context.semantic_values();
+
+        let structure = match values.type_data(ty) {
+            TypeData::Named {
+                definition: NamedTypeSymbolId::Struct(structure), ..
+            } => *structure,
+            TypeData::Error => return true,
+            _ => return false,
+        };
+
+        // Only the selected Storage<T> implementation can establish a heap handle's allocation.
+        binding_context.symbols().compiler_known_provider().heap_storage_policy() != Some(structure)
+            && self
+                .available_compiler_known_symbols()
+                .type_representation(values, ty)
+                .is_none_or(|representation| representation == RepresentationRole::Unit)
     }
 
     fn qualified_union_result_type(
@@ -270,4 +360,17 @@ impl Compilation {
         )
         .map(Some)
     }
+}
+
+fn construction_diagnostic(
+    construction: &BoundStructConstructionExpression,
+    kind: DiagnosticKind,
+    label: DiagnosticLabelKind,
+) -> Diagnostic {
+    let anchor = construction.origin().source_anchor().syntax();
+    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+
+    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(label, span))
 }

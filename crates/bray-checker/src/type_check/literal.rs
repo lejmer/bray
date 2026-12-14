@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
-use bray_symbols::{TypeData, TypeId};
+use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -49,6 +49,34 @@ where
     };
 
     numeric_kind(request, ty) == Some(kind)
+}
+
+/// Whether `{}` constructs a value of a type.
+pub(crate) fn empty_braces_accept_type<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    ty: TypeId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    is_empty_braces(request, expression)
+        && match request.semantic_values().type_data(ty) {
+            TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. } => true,
+            TypeData::Nullable(contained) => empty_braces_accept_type(request, expression, *contained),
+            _ => false,
+        }
+}
+
+fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(
+        request.view().expression(expression),
+        Some(BoundExpression::StructConstruction(construction))
+            if construction.head().is_none() && construction.fields().is_empty()
+    )
 }
 
 pub(super) fn adapt_contextual_literals<C>(
@@ -131,7 +159,8 @@ where
     Some(())
 }
 
-pub(super) fn apply_literal_defaults<C>(
+/// Gives literals and empty braces that nothing expects a type for the type that they have by themselves.
+pub(super) fn apply_defaults<C>(
     request: CheckerUnitView<'_, C>,
     expressions: &[BoundExpressionId],
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
@@ -148,6 +177,13 @@ where
     for &expression in expressions {
         if request.is_cancelled() {
             return None;
+        }
+
+        if is_empty_braces(request, expression)
+            && let Some(variable) = variables.get(&expression).copied()
+            && inference.evidence(variable).is_none()
+        {
+            inference.add_evidence(variable, types.unit, expression);
         }
 
         let Some((literal_kind, _, variable)) = numeric_literal(request, expression, variables) else {

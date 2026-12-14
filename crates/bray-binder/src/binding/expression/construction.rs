@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructConstructionExpression, BoundStructFieldInitializer,
 };
 use bray_symbols::LocalScopeId;
-use bray_syntax::{SourceSyntaxNode, StructConstructionBodySyntax};
+use bray_syntax::{BlockExpressionSyntax, SourceSyntaxNode, StructConstructionBodySyntax};
 
 use super::ExpressionBinder;
 use crate::BindingQueryContext;
@@ -82,6 +82,21 @@ impl ExpressionBinder {
 
         let expression =
             BoundStructConstructionExpression::new(binder.source_origin(syntax), head, fields, None, is_recovered);
+
+        self.push(binder, BoundExpression::StructConstruction(expression))
+    }
+
+    /// Binds `{}`, which constructs the struct that its context expects. Otherwise, it is an empty block with the unit
+    /// value.
+    pub(super) fn bind_empty_braces<C>(
+        &mut self,
+        binder: &mut Binder<'_, C>,
+        syntax: &BlockExpressionSyntax,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
+        let expression = BoundStructConstructionExpression::new(binder.source_origin(syntax), None, [], None, false);
 
         self.push(binder, BoundExpression::StructConstruction(expression))
     }

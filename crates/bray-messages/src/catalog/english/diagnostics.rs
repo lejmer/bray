@@ -2371,6 +2371,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingCannotInferExpressionType => {
             MessageTemplate::new(CHECKING_CANNOT_INFER_EXPRESSION_TYPE)
         }
+        DiagnosticKind::CheckingTypeNotConstructible => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" cannot be constructed from fields"),
+        ]),
         DiagnosticKind::CheckingRangeElementTypeMustBeInteger => {
             MessageTemplate::new(CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER)
         }
