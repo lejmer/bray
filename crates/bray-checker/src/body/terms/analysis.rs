@@ -19,7 +19,9 @@ use crate::body::facts::BodyFacts;
 use crate::body::initialization::starts_initialized;
 use crate::body::loans::{BodyLoans, is_behind_reference};
 use crate::body::operators::{binary_operator, unary_operator};
-use crate::body::parts::{component, overlay, part_of, pattern_component, step_component, with_elements, with_part};
+use crate::body::parts::{
+    component, element_of, overlay, part_of, pattern_component, step_component, with_elements, with_part,
+};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::execution_guarantees::{decode_condition, is_arithmetic};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -179,13 +181,15 @@ impl<'body> TermAnalysis<'body> {
         projections
             .iter()
             .try_fold(self.part(state, paths.root(storage), &[]), |held, projection| {
-                if *projection.kind() != MirProjectionKind::Dereference {
-                    return Some(part_of(&held, component(projection.kind())?));
+                match projection.kind() {
+                    // A raw pointer says nothing about what it addresses.
+                    MirProjectionKind::Dereference => {
+                        matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
+                            .then(|| self.observed(state, held))
+                    }
+                    MirProjectionKind::Index(index) => Some(element_of(&held, self.operand(state, index))),
+                    projection => Some(part_of(&held, component(projection)?)),
                 }
-
-                // A raw pointer says nothing about what it addresses.
-                matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
-                    .then(|| self.observed(state, held))
             })
     }
 

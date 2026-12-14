@@ -496,7 +496,8 @@ impl ExecutionCondition {
             }
 
             match value.kind() {
-                crate::ExecutionConditionKind::ValueAlias(left, right) => {
+                crate::ExecutionConditionKind::ValueAlias(left, right)
+                | crate::ExecutionConditionKind::Element(left, right) => {
                     pending.extend([left.as_ref(), right.as_ref()])
                 }
                 // A path name says how execution reached a join, which no later write changes.
@@ -535,7 +536,8 @@ impl ExecutionCondition {
         match self.kind() {
             crate::ExecutionConditionKind::CapturedValue { value, .. }
             | crate::ExecutionConditionKind::DeferredValue { value, .. } => pending.push(value),
-            crate::ExecutionConditionKind::ValueAlias(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
+            crate::ExecutionConditionKind::ValueAlias(left, right)
+            | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
             crate::ExecutionConditionKind::Operation(_, operands)
             | crate::ExecutionConditionKind::StorageValue(_, operands)
             | crate::ExecutionConditionKind::Predicate(_, _, operands)
@@ -655,7 +657,8 @@ impl ExecutionCondition {
 
             match condition.kind() {
                 crate::ExecutionConditionKind::Descriptor(..) => {}
-                crate::ExecutionConditionKind::ValueAlias(left, right) => {
+                crate::ExecutionConditionKind::ValueAlias(left, right)
+                | crate::ExecutionConditionKind::Element(left, right) => {
                     pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
                 }
                 crate::ExecutionConditionKind::Borrowed(value) => pending.push((value, true)),

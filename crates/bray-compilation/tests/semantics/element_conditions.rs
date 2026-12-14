@@ -1,0 +1,264 @@
+use super::call_requirements::unproven_calls;
+
+const ROWS: &str = r#"
+    module app;
+
+    union Entry
+    {
+        Empty;
+        Product(pos owner: usize);
+    }
+
+    struct Row
+    {
+        mut entry: Entry;
+        mut count: usize;
+    }
+
+    func need(pos count: usize) requires(count > 0) {}
+"#;
+
+/// Checks a body and compares the calls whose requirements it doesn't establish.
+fn assert_unproven(body: &str, expected: &[&str]) {
+    assert_eq!(unproven_calls(&format!("{ROWS}{body}"), &[]), expected, "{body}");
+}
+
+#[test]
+fn a_condition_on_an_element_holds_for_the_same_index() {
+    for source in [
+        r#"
+            func owner_at(pos entries: &[Entry], pos index: usize) -> usize
+            {
+                if let Product(owner) = entries[index]
+                {
+                    return owner;
+                }
+
+                return 0;
+            }
+        "#,
+        r#"
+            func use_row(pos rows: &[Row], pos index: usize)
+            {
+                if rows[index].count > 0
+                {
+                    need(rows[index].count);
+                }
+            }
+        "#,
+        r#"
+            func use_copied_index(pos rows: &[Row], pos index: usize)
+            {
+                let same = index;
+
+                if rows[index].count > 0
+                {
+                    need(rows[same].count);
+                }
+            }
+        "#,
+        r#"
+            func use_array(pos counts: [usize; 4], pos index: usize)
+            {
+                if counts[index] > 0
+                {
+                    need(counts[index]);
+                }
+            }
+        "#,
+        r#"
+            func use_nested(pos rows: &[[usize; 4]], pos row: usize, pos column: usize)
+            {
+                if rows[row][column] > 0
+                {
+                    need(rows[row][column]);
+                }
+            }
+        "#,
+        r#"
+            func find(pos rows: &[Row])
+            {
+                let mut index: usize = 0;
+
+                while index < rows.length()
+                {
+                    if rows[index].count > 0
+                    {
+                        need(rows[index].count);
+                    }
+
+                    index += 1;
+                }
+            }
+        "#,
+    ] {
+        assert_unproven(source, &[]);
+    }
+}
+
+#[test]
+fn a_borrowed_element_keeps_the_conditions_on_it() {
+    for source in [
+        r#"
+            func use_borrowed(pos rows: &mut [Row], pos index: usize)
+            {
+                if rows[index].count > 0
+                {
+                    let row = &mut rows[index];
+
+                    need(row.count);
+                }
+            }
+        "#,
+        r#"
+            func change_other_field(pos rows: &mut [Row], pos index: usize)
+            {
+                let row = &mut rows[index];
+
+                if row.count > 0
+                {
+                    row.entry = Entry.Empty;
+
+                    need(row.count);
+                }
+            }
+        "#,
+    ] {
+        assert_unproven(source, &[]);
+    }
+}
+
+#[test]
+fn a_condition_on_an_element_ends_when_the_element_or_the_index_may_change() {
+    for (call, source) in [
+        (
+            "need(rows[other].count)",
+            r#"
+                func other_index(pos rows: &[Row], pos index: usize, pos other: usize)
+                {
+                    if rows[index].count > 0
+                    {
+                        need(rows[other].count);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(rows[index].count)",
+            r#"
+                func changed_index(pos rows: &[Row], pos start: usize)
+                {
+                    let mut index = start;
+
+                    if rows[index].count > 0
+                    {
+                        index += 1;
+
+                        need(rows[index].count);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(rows[index].count)",
+            r#"
+                func changed_element(pos rows: &mut [Row], pos index: usize, pos other: usize)
+                {
+                    if rows[index].count > 0
+                    {
+                        rows[other].count = 0;
+
+                        need(rows[index].count);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(counts[index])",
+            r#"
+                func changed_array(pos start: [usize; 4], pos index: usize, pos other: usize)
+                {
+                    let mut counts = start;
+
+                    if counts[index] > 0
+                    {
+                        counts[other] = 0;
+
+                        need(counts[index]);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(counts[index])",
+            r#"
+                func changed_fixed_element(pos start: [usize; 4], pos index: usize)
+                {
+                    let mut counts = start;
+
+                    if counts[index] > 0
+                    {
+                        counts[0] = 0;
+
+                        need(counts[index]);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(rows[index].count)",
+            r#"
+                func changed_through_borrow(pos rows: &mut [Row], pos index: usize, pos other: usize)
+                {
+                    if rows[index].count > 0
+                    {
+                        let row = &mut rows[other];
+
+                        row.count = 0;
+
+                        need(rows[index].count);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(row.count)",
+            r#"
+                func changed_borrowed(pos rows: &mut [Row], pos index: usize)
+                {
+                    let row = &mut rows[index];
+
+                    if row.count > 0
+                    {
+                        row.count = 0;
+
+                        need(row.count);
+                    }
+                }
+            "#,
+        ),
+        (
+            "need(rows[index].count)",
+            r#"
+                func find(pos rows: &[Row])
+                {
+                    let mut index: usize = 0;
+                    let mut found = false;
+
+                    while index < rows.length()
+                    {
+                        if found
+                        {
+                            need(rows[index].count);
+                        }
+
+                        found = rows[index].count > 0;
+                        index += 1;
+                    }
+                }
+            "#,
+        ),
+    ] {
+        assert_unproven(source, &[call]);
+    }
+}

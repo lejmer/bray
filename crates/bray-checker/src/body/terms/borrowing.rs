@@ -1,5 +1,8 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_ir::{MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirValueId};
+use bray_ir::{
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
+    MirValueId,
+};
 use bray_symbols::{BorrowKind, TypeData};
 
 use super::analysis::{TermAnalysis, TermState};
@@ -40,8 +43,12 @@ impl<'body> TermAnalysis<'body> {
 
         let held = self.place(state, place).filter(|held| !held.is_unknown())?;
 
-        // A name for the place would change its meaning with each reference on the way to it.
-        Some(if reference_depth(&projections) > 1 {
+        let is_chosen = projections
+            .iter()
+            .any(|projection| matches!(projection.kind(), MirProjectionKind::Index(_)));
+
+        // A name for the place would change its meaning with each reference on the way to it, and with each index.
+        Some(if is_chosen || reference_depth(&projections) > 1 {
             held
         } else {
             body_value(BodyValueName::Reborrow(operation), ty)

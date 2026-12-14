@@ -376,10 +376,12 @@ mod tests {
             stored
         );
 
-        assert_eq!(
-            terms.operand_at(BodyLocation::Terminator(written), &MirOperand::Copy(picked)),
-            ExecutionCondition::new(ExecutionConditionKind::Unknown)
-        );
+        // The element at the index has a name of its own, and the write changed it too.
+        let picked = MirOperand::Copy(picked);
+        let before = terms.operand_at(BodyLocation::Terminator(entry), &picked);
+
+        assert!(!before.contains_unknown());
+        assert_ne!(terms.operand_at(BodyLocation::Terminator(written), &picked), before);
     }
 
     #[test]

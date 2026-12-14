@@ -120,6 +120,7 @@ impl Compilation {
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
+            default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
             body: own.map(|own| &*declared[&own]),
         };
 

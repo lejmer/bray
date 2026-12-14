@@ -9,7 +9,7 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, ExecutionProperty, TypeData, TypeId};
 
 use super::find::BodyPremises;
-use super::operations::ContractCall;
+use super::operations::{ContractCall, is_trusted};
 use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
@@ -22,6 +22,9 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(super) enum Origin {
     /// The body allocated the memory.
     Allocation(MirValueId),
+    /// A call gave the memory to the body with this result. Code outside the body may know it too, unless the call
+    /// promises that the body owns it.
+    Given(MirValueId),
     /// The memory is a storage of the body itself.
     Storage(MovePathId),
     /// What a storage held when the body started, or got from other code, leads to the memory.
@@ -331,6 +334,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
                 if runs_impure_code(operation) {
                     origins.insert(Origin::Outside);
+                    origins.extend(given_memory(operation));
                 }
 
                 origins
@@ -412,6 +416,15 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 return Some(change);
             }
 
+            // Code that knows the address can make a pointer from it.
+            if let CheckedMemoryOperationKind::ExposeAddress { .. } = memory.kind() {
+                return Some(MemoryChange {
+                    kind: MemoryChangeKind::OtherCode { outside: false },
+                    changed: Origins::new(),
+                    shared: self.of_operands(memory.operands(), terms),
+                });
+            }
+
             if leaves_memory(memory.kind()) {
                 return None;
             }
@@ -444,7 +457,10 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             }
         };
 
-        let changed = self.of_uses(kind, changed_through, terms);
+        let changed = match kind {
+            MirOperationKind::Call(call) if call.constant().is_some() => self.changed_by_constant(kind, terms),
+            _ => self.of_uses(kind, changed_through, terms),
+        };
 
         Some(MemoryChange {
             kind: MemoryChangeKind::OtherCode { outside },
@@ -455,6 +471,20 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             },
             changed,
         })
+    }
+
+    /// Returns the origins of the memory that a call to a `const` function can change. It changes only what it reaches
+    /// through mutable borrows and owned values.
+    fn changed_by_constant(&self, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
+        let mut changed = Origins::new();
+
+        call.for_each_operand(|operand| {
+            if self.borrow_kind(self.type_of(operand)) != Some(BorrowKind::Shared) {
+                changed.extend(self.of_operand(operand, terms));
+            }
+        });
+
+        changed
     }
 
     /// Returns what a raw memory access through a pointer does.
@@ -543,11 +573,20 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
             | Kind::RawBufferSparePointer { .. }
             | Kind::ByteBufferRead
             | Kind::SequenceLength
+            | Kind::FromExposedAddress { .. }
             | Kind::CompareAddress { .. }
             | Kind::TargetFeatureEnabled { .. }
             | Kind::SpinLoopHint
             | Kind::AtomicLoad { .. }
     )
+}
+
+/// Returns the origin of the memory that a call with a trusted promise may give to the body with its result.
+pub(super) fn given_memory(operation: &MirOperation) -> Option<Origin> {
+    let promises = ContractCall::of(operation)?.behaviors.body().predicate_guarantees();
+    let makes_promise = runs_impure_code(operation) && promises.iter().any(is_trusted);
+
+    operation.result().filter(|_| makes_promise).map(Origin::Given)
 }
 
 /// Whether an operation runs code that may hand out memory from outside the body.

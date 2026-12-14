@@ -111,6 +111,7 @@ impl ExecutionCondition {
                 self.map_wrapped_child(condition, &mut map, |condition| K::Entry { condition, captured: *captured })
             }
             K::Projection(field, value) => map(value).project(*field),
+            K::Element(sequence, index) => map(sequence).element(map(index)),
             K::Observation { owner, contents, kind } => {
                 Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
             }
@@ -198,6 +199,9 @@ impl ExecutionCondition {
             K::Projection(component, _) => {
                 components.insert(*component);
             }
+            K::Element(..) => {
+                components.insert(bray_bound_tree::StorageProjection::AnyElement);
+            }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
             K::BodyValue(_, ty) | K::BodyOwner(_, ty) => {
                 types.insert(*ty);
@@ -227,7 +231,7 @@ impl super::ExecutionConditionKind {
 
     fn children(&self) -> impl Iterator<Item = &ExecutionCondition> {
         let (first, second, operands, fields) = match self {
-            K::ValueAlias(left, right) | K::InitializedSnapshot(_, left, right) => {
+            K::ValueAlias(left, right) | K::InitializedSnapshot(_, left, right) | K::Element(left, right) => {
                 (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
             }
             K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),

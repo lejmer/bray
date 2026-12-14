@@ -5,7 +5,7 @@ use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
-use super::parts::{component, pattern_component};
+use super::parts::{pattern_component, typed_component};
 use super::terms::PredicateCondition;
 use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
 use crate::storage::copyable_types;
@@ -67,7 +67,7 @@ impl BodyTypes {
         let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
             for projection in projections {
                 types.extend([projection.source_type(), projection.result_type()]);
-                parts.extend(component(projection.kind()));
+                parts.extend(typed_component(projection.kind()));
             }
         };
 

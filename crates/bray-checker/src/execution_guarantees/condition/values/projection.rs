@@ -210,6 +210,24 @@ impl ExecutionCondition {
         }
     }
 
+    /// Returns the element of a sequence at an index.
+    pub(crate) fn element(self, index: Self) -> Self {
+        use bray_bound_tree::StorageProjection;
+
+        if self.is_unknown() || index.is_unknown() {
+            return Self::unknown();
+        }
+
+        if let K::Literal(value) = index.computed_value().kind()
+            && let Some(position) =
+                crate::execution_guarantees::solver::literal_integer(value).and_then(|value| u32::try_from(value).ok())
+        {
+            return self.project(StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(position)));
+        }
+
+        Self::new(K::Element(Arc::new(self), Arc::new(index)))
+    }
+
     /// Update retained data along a checked storage path without losing its selectors.
     pub(crate) fn with_component(&self, path: &[bray_bound_tree::StorageProjection], value: Self) -> Self {
         if path.is_empty() {

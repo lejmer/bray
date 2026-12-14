@@ -157,6 +157,8 @@ pub enum ExecutionConditionKind {
     ),
     /// One component of an observed immutable value.
     Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
+    /// The element of a sequence at an index that isn't a constant.
+    Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
     /// A predicate occurrence that must be established by trusted evidence.
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
@@ -521,7 +523,7 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) => {
+            ExecutionConditionKind::ValueAlias(left, right) | ExecutionConditionKind::Element(left, right) => {
                 left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending)
             }
             ExecutionConditionKind::Trusted(_) => true,
@@ -581,7 +583,7 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) => {
+            ExecutionConditionKind::ValueAlias(left, right) | ExecutionConditionKind::Element(left, right) => {
                 left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending)
             }
             ExecutionConditionKind::Operation(_, operands) => operands.contains_unknown(),

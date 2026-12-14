@@ -23,7 +23,7 @@ pub(super) struct Reach {
     pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
-    /// The cleanups that find no value to end, so they run no code.
+    /// The cleanups that find no value to end, and the default values that are `pure`. Their code changes nothing.
     idle: HashSet<MirOperationId>,
 }
 
@@ -104,7 +104,13 @@ impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
         let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
-        let idle = idle_cleanups(unit, facts, body);
+        let mut idle = idle_cleanups(unit, facts, body);
+
+        idle.extend(
+            unit.operations_with_ids()
+                .filter(|(id, operation)| evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id))
+                .map(|(id, _)| id),
+        );
 
         let mut exposed = unit
             .storages_with_ids()
@@ -392,6 +398,10 @@ const fn only_observes(operation: &CheckedMemoryOperationKind) -> bool {
             | CheckedMemoryOperationKind::RawBufferCapacity
             | CheckedMemoryOperationKind::RawBufferInitializedCount
             | CheckedMemoryOperationKind::ByteBufferRead
+            | CheckedMemoryOperationKind::ExposeAddress { .. }
+            | CheckedMemoryOperationKind::FromExposedAddress { .. }
+            | CheckedMemoryOperationKind::CompareAddress { .. }
+            | CheckedMemoryOperationKind::TargetFeatureEnabled { .. }
     )
 }
 

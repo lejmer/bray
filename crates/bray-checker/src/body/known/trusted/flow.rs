@@ -10,7 +10,7 @@ use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
 use crate::body::known::find::CheckedOutcome;
 use crate::body::known::memory::{
-    MemoryChange, MemoryChangeKind, Origins, is_handed_over, is_known_outside, may_overlap,
+    MemoryChange, MemoryChangeKind, Origin, Origins, is_handed_over, is_known_outside, may_overlap,
 };
 use crate::execution_guarantees::Dependence;
 
@@ -148,7 +148,12 @@ impl Claim {
     fn ends_at(&self, change: &MemoryChange, shared: &Origins) -> bool {
         let is_reached = match change.kind {
             MemoryChangeKind::OtherCode { outside } => {
-                is_handed_over(&self.memory, &change.changed) || outside && is_known_outside(&self.memory, shared)
+                // Only the owner of memory may end it, but code outside the body may know how to change its contents.
+                let is_known = is_known_outside(&self.memory, shared)
+                    || self.dependence == Dependence::Contents
+                        && self.memory.iter().any(|origin| matches!(origin, Origin::Given(_)));
+
+                is_handed_over(&self.memory, &change.changed) || outside && is_known
             }
             _ => may_overlap(&self.memory, &change.changed, shared),
         };
