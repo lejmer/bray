@@ -259,7 +259,7 @@ impl Lowerer<'_> {
 
             if self.nullable_contains(declared, initializer_type) {
                 // The nullable value takes the initializer, so the binding only sees the adapted value.
-                value = self.transferred_operand(binding.pattern(), value);
+                value = self.transferred_operand(binding.pattern(), value, current, &source)?;
             }
 
             value = self

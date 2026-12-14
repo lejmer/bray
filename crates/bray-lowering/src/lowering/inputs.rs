@@ -287,7 +287,7 @@ impl Lowerer<'_> {
             block
         };
 
-        Ok((block, MirOperand::Move(place)))
+        Ok((block, self.taken_operand(place, block, Self::retained_source(source))?))
     }
 
     /// Whether an access moves the whole receiver of the executing destructor.

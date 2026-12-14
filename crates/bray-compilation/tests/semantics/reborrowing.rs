@@ -522,6 +522,39 @@ fn a_borrow_stored_behind_a_reference_protects_its_place() {
 }
 
 #[test]
+fn a_mutable_borrow_behind_a_reference_is_never_in_use_twice() {
+    for (body, allowed) in [
+        (
+            "let first = slot.cell; let second = slot.cell; first.value = true; second.value = false;",
+            false,
+        ),
+        ("let first = slot.cell; slot.cell.value = false; first.value = true;", false),
+        (
+            "let first = slot.cell; first.value = true; let second = slot.cell; second.value = false;",
+            true,
+        ),
+    ] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+            struct Cell {{ mut value: bool; }}
+            struct Slot {{ mut cell: &mut Cell; }}
+            func test(pos slot: &mut Slot) {{ {body} }}
+            func hand_on(pos slot: &mut Slot) -> &mut Cell executes(pure, total) {{ return slot.cell; }}
+        "#
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        if allowed {
+            assert!(!diagnostics.has_errors(), "{body}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
+        }
+    }
+}
+
+#[test]
 fn a_shared_borrow_never_becomes_a_mutable_one() {
     for (operand, ty, allowed) in [
         ("shared", "Item", false),
