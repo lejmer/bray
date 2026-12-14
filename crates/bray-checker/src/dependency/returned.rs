@@ -176,7 +176,7 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         if call.invocation() == bray_symbols::CallableInvocation::Bray {
             template = template.with_abnormal_reports(requirements.iter().cloned());
 
-            if !body.execution_properties().contains(&bray_symbols::ExecutionProperty::Pure) {
+            if !body.promises(bray_symbols::ExecutionProperty::Confined) {
                 template = template.with_completion_reports(requirements);
             }
         }

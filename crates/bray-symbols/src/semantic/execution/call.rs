@@ -67,7 +67,7 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Whether the body keeps an execution property. A function declares what it promises, so only a default value keeps
     /// any here.
     pub fn keeps(&self, property: ExecutionProperty) -> bool {
-        self.properties.contains(&property)
+        self.properties.iter().any(|kept| kept.implies(property))
     }
 
     /// Returns the facts with other conditions, such as those for the arguments of generic parameters.

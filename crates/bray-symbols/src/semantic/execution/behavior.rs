@@ -156,6 +156,11 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         &self.execution_properties
     }
 
+    /// Whether execution has a property for every valid input.
+    pub fn promises(&self, property: crate::ExecutionProperty) -> bool {
+        self.execution_properties.iter().any(|promised| promised.implies(property))
+    }
+
     /// Attaches execution promises whose additional entry predicates must be established by callers.
     pub fn with_execution_promises(mut self, promises: impl IntoIterator<Item = CallableExecutionPromise<I>>) -> Self {
         self.execution_promises = sorted_unique_shared_slice(promises);

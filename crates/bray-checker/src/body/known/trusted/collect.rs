@@ -322,7 +322,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             parts.extend(self.parts_of(condition, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
         }
 
-        if let Some(origin) = given_memory(premises.operation(call.operation)) {
+        if let Some(origin) = given_memory(premises.terms, call.operation, premises.operation(call.operation)) {
             for (condition, _) in &parts {
                 self.add_owned(condition, condition, origin);
             }

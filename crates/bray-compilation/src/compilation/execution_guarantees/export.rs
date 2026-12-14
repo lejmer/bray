@@ -6,9 +6,9 @@ use bray_checker::{ExecutionObligation, ExecutionProperty, execution_condition_t
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain, CallableExecutionEvidence,
-    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget, CallableSignatureQuery,
-    CallableSymbolId, SymbolOrdinal, SymbolQueryRequest,
+    AnySymbolId, CallableConstness, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain,
+    CallableExecutionEvidence, CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget,
+    CallableSignatureQuery, CallableSymbolId, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::declared::evidence_ordinal;
@@ -54,12 +54,17 @@ impl Compilation {
                 .filter_map(|(owner, obligation)| (*owner == *anchor).then_some(*obligation))
                 .collect::<BTreeSet<_>>();
 
-            if demanded.is_empty() {
-                continue;
-            }
-
             let (domains, mapping, inferred, domain_diagnostics) =
                 self.portable_execution_domains(*symbol, &demanded, cancellation)?;
+
+            // The check of the body vouches for `confined`, so it comes without a proof.
+            let promises_confined = domains
+                .iter()
+                .any(|domain| domain.properties.contains(&ExecutionProperty::Confined));
+
+            if demanded.is_empty() && !promises_confined {
+                continue;
+            }
 
             diagnostics.add_range(domain_diagnostics);
 
@@ -335,7 +340,12 @@ impl Compilation {
                 }
 
                 for domain in declared.value().domains() {
-                    for property in &domain.properties {
+                    let proven = domain
+                        .properties
+                        .iter()
+                        .filter(|property| property.property != ExecutionProperty::Confined);
+
+                    for property in proven {
                         proofs
                             .entry((
                                 anchor,
@@ -439,6 +449,11 @@ impl Compilation {
 
         let intrinsic = self.intrinsic_projection_declaration(symbol, declaration.value(), cancellation)?;
 
+        let is_constant = match CallableDefinitionId::try_new(symbol) {
+            Some(definition) => self.declares_constant_callable(definition, cancellation)?,
+            None => false,
+        };
+
         let inputs = self.execution_callable_inputs(symbol, cancellation)?;
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let values = self.semantic_value_store()?;
@@ -502,6 +517,10 @@ impl Compilation {
             }
 
             if domain.guards.is_empty() {
+                if is_constant {
+                    properties.extend(CallableConstness::Constant.execution_properties());
+                }
+
                 for obligation in demanded {
                     if let ExecutionObligation::Property(property, None) = obligation {
                         properties.insert(*property);

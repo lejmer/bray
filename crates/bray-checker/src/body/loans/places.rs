@@ -429,6 +429,11 @@ impl<'body> Loans<'body> {
         (self.rules.carries_borrows)(ty)
     }
 
+    /// Returns the store of the types in the body.
+    pub(in crate::body) const fn values(&self) -> &'body SemanticValueStore {
+        self.values
+    }
+
     /// Returns whether a type is a raw pointer.
     pub(in crate::body) fn is_raw_pointer(&self, ty: TypeId) -> bool {
         (self.rules.is_raw_pointer)(ty)

@@ -350,3 +350,38 @@ fn an_importing_package_knows_the_trusted_evidence_in_statics_and_default_values
         ],
     );
 }
+
+#[test]
+fn an_importing_package_knows_what_confined_and_const_functions_change() {
+    let provider = r#"
+        module api;
+
+        struct Cell { mut value: i64; }
+
+        func fill(pos cell: &mut Cell) executes(confined, total) { cell.value = 4; }
+        const func set(pos cell: &mut Cell) { cell.value = 5; }
+    "#;
+
+    let consumer = r#"
+        func confined(pos cell: &mut {api}Cell) executes(confined, total) { {api}fill(cell); {api}set(cell); }
+
+        func own_value() -> i64 executes(pure, total)
+        {
+            let mut cell = {api}Cell { value = 1 };
+
+            {api}set(&mut cell);
+
+            return cell.value;
+        }
+
+        func given_value(pos cell: &mut {api}Cell) executes(pure, total) { {api}set(cell); }
+    "#;
+
+    assert_unproven(
+        provider,
+        consumer,
+        "",
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        &["pure"],
+    );
+}

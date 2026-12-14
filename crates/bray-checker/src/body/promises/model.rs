@@ -17,8 +17,19 @@ pub struct ExecutionPromise {
     pub entry: Vec<ConstantTermId>,
     /// The promised property.
     pub property: ExecutionProperty,
-    /// Whether the body may still change what its inputs lead to.
-    pub changes_inputs: bool,
+    /// What the body may still change outside its own storage.
+    pub permitted: PermittedChanges,
+}
+
+/// What a body may change outside its own storage while it keeps a promise.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PermittedChanges {
+    /// Nothing that its caller can reach.
+    Nothing,
+    /// What its inputs lead to.
+    Inputs,
+    /// Anything, because the declaration doesn't limit what it writes.
+    Anything,
 }
 
 /// What ends a value.

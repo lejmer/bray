@@ -242,7 +242,7 @@ fn phase_guarantees_are_compatible(
         });
 
     let promised = |entry: &[bray_symbols::PredicateSemanticSummary], property| {
-        if source.execution_properties().contains(&property) {
+        if source.promises(property) {
             return true;
         }
 
@@ -253,7 +253,7 @@ fn phase_guarantees_are_compatible(
         }
 
         source.execution_promises().iter().any(|promise| {
-            promise.properties().contains(&property)
+            promise.properties().iter().any(|declared| declared.implies(property))
                 && promise
                     .entry()
                     .iter()

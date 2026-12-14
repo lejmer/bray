@@ -284,7 +284,13 @@ impl Compilation {
                     let assumptions = requirements.iter().chain(&guards).cloned().collect::<Vec<_>>();
 
                     if !domain.guards.is_empty() {
-                        for property in &domain.properties {
+                        // The body check alone decides whether a body is `confined`.
+                        let certifiable = domain
+                            .properties
+                            .iter()
+                            .filter(|property| property.property != ExecutionProperty::Confined);
+
+                        for property in certifiable {
                             let candidate = evaluate(
                                 Some(bray_checker::ExecutionObligation::Property(property.property, None)),
                                 &assumptions,

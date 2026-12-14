@@ -56,7 +56,7 @@ fn broken_promises(body: &str) -> Vec<(String, String)> {
 }
 
 /// Checks a body and compares the promises that it breaks, and by what, in source order.
-fn assert_broken(body: &str, expected: &[(&str, &str)]) {
+pub(super) fn assert_broken(body: &str, expected: &[(&str, &str)]) {
     let broken = broken_promises(body);
 
     let broken = broken

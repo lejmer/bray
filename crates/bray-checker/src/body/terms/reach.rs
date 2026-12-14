@@ -3,10 +3,12 @@ use std::sync::Arc;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
+    MirCall, MirCallTarget, MirCleanupPhase, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
     MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{CallablePhaseBehaviors, ExecutionProperty, TypeId};
+use bray_symbols::{
+    CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore, TypeData, TypeId,
+};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::{DenseIndex, DenseSet};
@@ -23,8 +25,8 @@ pub(super) struct Reach {
     pub(super) exposed: Box<[MirPlace]>,
     /// The loans that each location may write through, with the parts of the borrowed place that stay the same.
     written: HashMap<BodyLocation, Box<[WrittenLoan]>>,
-    /// The cleanups that find no value to end, and the default values that are `pure`. Their code changes nothing.
-    idle: HashSet<MirOperationId>,
+    /// What the other code that each operation runs may write to, for those that may write to something.
+    others: HashMap<MirOperationId, OtherCode>,
 }
 
 /// A loan that a location may write through.
@@ -104,13 +106,18 @@ impl Reach {
     pub(super) fn new(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Self {
         let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
-        let mut idle = idle_cleanups(unit, facts, body);
+        let idle = idle_cleanups(unit, facts, body);
 
-        idle.extend(
-            unit.operations_with_ids()
-                .filter(|(id, operation)| evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id))
-                .map(|(id, _)| id),
-        );
+        let others = unit
+            .operations_with_ids()
+            .filter(|(id, operation)| {
+                let is_pure_default = evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id);
+
+                !is_pure_default && !idle.contains(id)
+            })
+            .map(|(id, operation)| (id, other_code(unit, loans.values(), operation.kind())))
+            .filter(|(_, others)| *others != OtherCode::None)
+            .collect::<HashMap<_, _>>();
 
         let mut exposed = unit
             .storages_with_ids()
@@ -130,7 +137,7 @@ impl Reach {
                 match location {
                     BodyLocation::Operation(id) => {
                         let operation = unit.operation(id).expect("a block lists operations of its body").kind();
-                        let others = other_code(operation) != OtherCode::None && !idle.contains(&id);
+                        let others = others.contains_key(&id);
 
                         let points = hands_out_pointer(unit, loans, id);
 
@@ -204,17 +211,13 @@ impl Reach {
         Self {
             exposed: exposed.into_iter().collect(),
             written,
-            idle,
+            others,
         }
     }
 
     /// Returns what the other code that an operation runs may write to.
-    pub(super) fn other_code(&self, id: MirOperationId, operation: &MirOperationKind) -> OtherCode {
-        if self.idle.contains(&id) {
-            OtherCode::None
-        } else {
-            other_code(operation)
-        }
+    pub(super) fn other_code(&self, operation: MirOperationId) -> OtherCode {
+        self.others.get(&operation).copied().unwrap_or(OtherCode::None)
     }
 
     /// Returns the loans that a location may write through.
@@ -328,22 +331,16 @@ pub(in crate::body) const fn changes(effect: MirPlaceEffect) -> bool {
 }
 
 /// Returns what the other code that an operation runs may write to. A write through a raw pointer counts as other code.
-fn other_code(operation: &MirOperationKind) -> OtherCode {
+fn other_code(unit: &MirUnit, values: &SemanticValueStore, operation: &MirOperationKind) -> OtherCode {
     let writes_anything = match operation {
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
             MirCallTarget::Predicate(_) => false,
             // A cleanup shield only delays when the current run learns that it was cancelled.
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
-            // A `const` function counts as `pure`, but it may change what its parameters and its receiver reach. A
-            // callable value doesn't say which of the two it promises.
-            target if call.phase_behaviors().is_some_and(is_pure) => {
-                return if call.constant().is_some() || matches!(target, MirCallTarget::Indirect { .. }) {
-                    OtherCode::WritesArguments
-                } else {
-                    OtherCode::None
-                };
-            }
+            _ if call.phase_behaviors().is_some_and(is_pure) => false,
+            // A `const` function may change what its parameters and its receiver reach.
+            _ if calls_constant(unit, values, call) => return OtherCode::WritesArguments,
             _ => true,
         },
         // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
@@ -351,7 +348,9 @@ fn other_code(operation: &MirOperationKind) -> OtherCode {
         MirOperationKind::Memory(memory) => {
             !only_observes(memory.kind())
                 && !matches!(memory.kind(), CheckedMemoryOperationKind::Address { .. })
-                && !memory.contract().is_some_and(|contract| is_pure(contract.behaviors()))
+                && !memory
+                    .contract()
+                    .is_some_and(|contract| contract.constant().is_some() || is_pure(contract.behaviors()))
         }
         MirOperationKind::Async(_)
         | MirOperationKind::Host(_)
@@ -375,9 +374,21 @@ pub(in crate::body) fn evaluates_default(operation: &MirOperationKind) -> bool {
     matches!(operation, MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::DefaultValue { .. }))
 }
 
+/// Whether a call runs a `const` function.
+fn calls_constant(unit: &MirUnit, values: &SemanticValueStore, call: &MirCall) -> bool {
+    let is_constant = |ty| {
+        matches!(values.type_data(ty), TypeData::Callable(callable)
+            if callable.constness() == CallableConstness::Constant)
+    };
+
+    call.constant().is_some()
+        || matches!(call.target(), MirCallTarget::Indirect { callee, .. }
+            if unit.operand_type(callee).is_some_and(is_constant))
+}
+
 /// Whether a callee promises to change nothing that its caller can reach.
 fn is_pure(behaviors: &CallablePhaseBehaviors) -> bool {
-    behaviors.body().execution_properties().contains(&ExecutionProperty::Pure)
+    behaviors.body().promises(ExecutionProperty::Pure)
 }
 
 /// Whether the result of an operation is a raw pointer, which may reach what the operation got.

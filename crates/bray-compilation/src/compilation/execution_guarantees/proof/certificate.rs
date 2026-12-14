@@ -47,7 +47,13 @@ impl Compilation {
         }
 
         for domain in declared.value().domains() {
-            let properties = domain.properties.iter().map(|property| {
+            // The body check alone decides whether a body is `confined`.
+            let certifiable = domain
+                .properties
+                .iter()
+                .filter(|property| property.property != bray_checker::ExecutionProperty::Confined);
+
+            let properties = certifiable.map(|property| {
                 (
                     ExecutionObligation::Property(
                         property.property,

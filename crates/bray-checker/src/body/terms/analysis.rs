@@ -623,7 +623,7 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             operation.kind().for_each_place_effect(visit)
         });
 
-        match self.reach().other_code(id, operation.kind()) {
+        match self.reach().other_code(id) {
             OtherCode::None => {}
             OtherCode::WritesArguments => self.rename_borrowed(state, location),
             OtherCode::WritesAnything => self.rename_reached(state, location),
