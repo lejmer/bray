@@ -423,6 +423,7 @@ impl ValueTypes {
                 .selector_name()
                 .and_then(|name| self.names.get(&name).copied())
                 .or_else(|| self.part(self.type_of(owner)?, *part)),
+            K::Element(sequence, _) => self.part(self.type_of(sequence)?, StorageProjection::AnyElement),
             K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
             K::Literal(value) => Some(value.ty()),
@@ -525,7 +526,7 @@ impl ValueTypes {
     }
 }
 
-pub(super) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
+pub(in crate::execution_guarantees) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
     match value.kind() {
         ConstantValueKind::Integer(value) => Some(crate::constant::to_big_integer(value)),
         ConstantValueKind::Character(value) => Some(u32::from(*value).into()),

@@ -31,6 +31,7 @@ mod constant_patterns;
 mod construction;
 mod contract_assertions;
 mod contract_conditions;
+mod element_conditions;
 mod execution_promises;
 mod expression_typing;
 mod generic_cleanup;

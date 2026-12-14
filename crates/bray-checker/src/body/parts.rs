@@ -50,6 +50,11 @@ pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> Exe
     }
 }
 
+/// Returns what the element of a sequence at an index is.
+pub(super) fn element_of(sequence: &ExecutionCondition, index: ExecutionCondition) -> ExecutionCondition {
+    part_of(sequence, ELEMENTS).element(index)
+}
+
 /// Returns a term with the part that `parts` leads to replaced.
 pub(super) fn with_part(
     term: &ExecutionCondition,
@@ -79,7 +84,16 @@ pub(super) fn pattern_component(projection: PatternProjection) -> Option<Storage
     (!matches!(projection, PatternProjection::ElementFromEnd(_))).then(|| projection.into())
 }
 
-/// Returns how a term names the part a projection selects, or `None` when terms can't name it.
+/// Returns the part that has the type of what a projection selects, or `None` when terms can't name what it selects.
+pub(super) fn typed_component(projection: &MirProjectionKind) -> Option<StorageProjection> {
+    match projection {
+        MirProjectionKind::Index(_) => Some(ELEMENTS),
+        projection => component(projection),
+    }
+}
+
+/// Returns how a term names the part a projection selects, or `None` when terms can't name it, or when the part depends
+/// on a value.
 pub(super) fn component(projection: &MirProjectionKind) -> Option<StorageProjection> {
     Some(match projection {
         MirProjectionKind::Field(MirFieldReference::Struct(field)) => StorageProjection::ProductField(*field),

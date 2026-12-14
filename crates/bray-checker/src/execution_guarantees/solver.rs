@@ -14,4 +14,5 @@ pub(crate) use facts::{FactGroups, Facts};
 pub(crate) use range::Range;
 #[cfg(test)]
 pub(crate) use types::ScalarType;
+pub(in crate::execution_guarantees) use types::literal_integer;
 pub(crate) use types::{Dependence, ValueTypes, is_arithmetic, only_type_argument};
