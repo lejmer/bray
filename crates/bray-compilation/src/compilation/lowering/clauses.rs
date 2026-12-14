@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, PredicateCondition, UnprovenPostcondition, changed_input_diagnostic,
+    BodyClauses, PredicateCondition, UnprovenPostcondition, WriteSet, changed_input_diagnostic,
     unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
@@ -69,10 +69,11 @@ impl Compilation {
     pub(super) fn own_clauses(
         &self,
         key: &BoundUnitKey,
+        writes: Option<&WriteSet>,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         let mut own = OwnClauses {
-            promises: self.own_promises(key, cancellation)?,
+            promises: self.own_promises(key, writes, cancellation)?,
             ..OwnClauses::default()
         };
 

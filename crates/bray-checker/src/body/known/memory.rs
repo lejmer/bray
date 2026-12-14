@@ -4,7 +4,7 @@ use std::hash::Hash;
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId,
+    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -14,7 +14,8 @@ use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyTerms, BodyValueName, OtherCode, TermsAt, evaluates_default};
+use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, evaluates_default};
+use crate::body::writes::{WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
@@ -332,7 +333,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             || {
                 let mut origins = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
 
-                if runs_unknown_code(self.premises.terms, id, operation) {
+                if self.premises.terms.uses_outside(id) {
                     origins.insert(Origin::Outside);
                     origins.extend(given_memory(self.premises.terms, id, operation));
                 }
@@ -440,35 +441,42 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             });
         }
 
-        let others = self.premises.terms.other_code(id);
+        let writes = self.premises.terms.other_code(id);
 
-        let outside = match others {
-            OtherCode::None => return None,
-            OtherCode::WritesArguments => false,
-            OtherCode::WritesAnything => !matches!(kind, MirOperationKind::Memory(memory)
-                    if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })),
+        if writes.is_nothing() {
+            return None;
+        }
+
+        let is_memory = matches!(kind, MirOperationKind::Memory(memory)
+            if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. }));
+
+        let outside = writes.reaches_outside() && !is_memory;
+
+        // What code gets to know, it can put wherever it writes.
+        let known = || {
+            self.of_uses(
+                kind,
+                |operand| {
+                    if evaluates_default(kind) {
+                        self.of_term(&terms.observed(operand))
+                    } else {
+                        self.changed_through(operand, terms)
+                    }
+                },
+                terms,
+            )
         };
 
-        let looks_at_inputs = evaluates_default(kind);
-
-        let changed_through = |operand: &MirOperand| {
-            if looks_at_inputs {
-                self.of_term(&terms.observed(operand))
-            } else {
-                self.changed_through(operand, terms)
-            }
-        };
-
-        let changed = if others == OtherCode::WritesArguments {
-            self.changed_by_arguments(kind, terms)
+        let changed = if writes.is_unlimited() {
+            known()
         } else {
-            self.of_uses(kind, changed_through, terms)
+            self.changed_by_inputs(writes, kind, terms)
         };
 
         Some(MemoryChange {
             kind: MemoryChangeKind::OtherCode { outside },
             shared: if outside {
-                changed.clone()
+                known()
             } else {
                 Origins::new()
             },
@@ -476,18 +484,61 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         })
     }
 
-    /// Returns the origins of the memory that a call can change through its arguments: what it reaches through mutable
-    /// borrows and owned values.
-    fn changed_by_arguments(&self, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
+    /// Returns the origins of the memory that a call with a limited write set can change through its inputs.
+    fn changed_by_inputs(&self, writes: &WriteSet, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
         let mut changed = Origins::new();
 
-        call.for_each_operand(|operand| {
-            if self.borrow_kind(self.type_of(operand)) != Some(BorrowKind::Shared) {
-                changed.extend(self.of_operand(operand, terms));
+        writes.for_each_operand(call, |operand| {
+            if writes.passes_shared_borrows() || self.borrow_kind(self.type_of(operand)) != Some(BorrowKind::Shared) {
+                changed.extend(self.changed_through(operand, terms));
             }
         });
 
         changed
+    }
+
+    /// Whether the raw memory that an operation changes belongs to the body or to what a write set has.
+    pub(super) fn stays_within(&self, permitted: &WriteSet, id: MirOperationId) -> bool {
+        let kind = self.premises.operation(id).kind();
+
+        let changed = self.premises.terms.at(BodyLocation::Operation(id), |terms| match kind {
+            // The loans tell what an operation changes through a borrow.
+            MirOperationKind::Memory(memory) => changed_operands(memory)
+                .filter(|(_, ty)| self.borrow_kind(*ty).is_none())
+                .flat_map(|(operand, _)| self.of_operand(operand, terms))
+                .collect(),
+            _ => {
+                let writes = self.premises.terms.other_code(id);
+                let mut changed = Origins::new();
+
+                writes.for_each_operand(kind, |operand| {
+                    if self.leads_to_memory(self.type_of(operand)) {
+                        changed.extend(self.changed_through(operand, terms));
+                    }
+                });
+
+                changed
+            }
+        });
+
+        changed.iter().all(|origin| match origin {
+            Origin::Allocation(_) | Origin::Storage(_) => true,
+            Origin::Reached(path) => {
+                let storage = self
+                    .premises
+                    .facts
+                    .move_paths()
+                    .place(self.premises.unit.unit(), *path)
+                    .storage();
+
+                match self.premises.unit.storage(storage).map(MirStorage::kind) {
+                    Some(MirStorageKind::Parameter(position)) => permitted.includes(*position),
+                    _ => false,
+                }
+            }
+            Origin::Given(_) | Origin::Outside => permitted.reaches_outside(),
+            Origin::Anywhere => false,
+        })
     }
 
     /// Returns what a raw memory access through a pointer does.
@@ -587,16 +638,7 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
 /// Returns the origin of the memory that a call with a trusted promise may give to the body with its result.
 pub(super) fn given_memory(terms: &BodyTerms<'_>, id: MirOperationId, operation: &MirOperation) -> Option<Origin> {
     let promises = ContractCall::of(operation)?.behaviors.body().predicate_guarantees();
-    let makes_promise = runs_unknown_code(terms, id, operation) && promises.iter().any(is_trusted);
+    let makes_promise = terms.uses_outside(id) && promises.iter().any(is_trusted);
 
     operation.result().filter(|_| makes_promise).map(Origin::Given)
-}
-
-/// Whether an operation runs code that may hand out memory from outside the body.
-fn runs_unknown_code(terms: &BodyTerms<'_>, id: MirOperationId, operation: &MirOperation) -> bool {
-    terms.other_code(id) == OtherCode::WritesAnything
-        && matches!(
-            operation.kind(),
-            MirOperationKind::Call(_) | MirOperationKind::Async(_) | MirOperationKind::Host(_)
-        )
 }

@@ -1,3 +1,5 @@
+use std::cell::OnceCell;
+
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
@@ -8,11 +10,14 @@ use num_bigint::BigInt;
 
 use super::cycles::CycleSearch;
 use super::find::{BodyPremises, Fact, KnownFacts};
+use super::memory::MemoryOrigins;
 use super::operations::StartedCall;
 use super::paths::not;
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
-use crate::body::promises::{Breach, BrokenPromise, EndingGuard, Excuse, PromisedEntries, selects_element};
+use crate::body::promises::{
+    Breach, BrokenPromise, EndingGuard, Excuse, PromisedEffect, PromisedEntries, selects_element,
+};
 use crate::body::terms::TermsAt;
 use crate::execution_guarantees::{ExecutionDescriptorKind, array_length, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -30,7 +35,7 @@ struct Open<'breach> {
     alternatives: Alternatives,
 }
 
-impl BodyPremises<'_> {
+impl<'body> BodyPremises<'body> {
     /// Returns the promises that nothing known about the body keeps, with what breaks them.
     pub(in crate::body) fn broken_promises(
         &self,
@@ -39,12 +44,13 @@ impl BodyPremises<'_> {
     ) -> Result<Vec<BrokenPromise>, SemanticValueStoreError> {
         let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
         let mut open = Vec::new();
+        let origins = OnceCell::new();
 
         for breach in breaches {
             let alternatives = self.alternatives(breach)?;
 
             for (position, promise) in self.clauses.promises.iter().enumerate() {
-                if promise.property != breach.property {
+                if promise.effect != breach.effect {
                     continue;
                 }
 
@@ -58,7 +64,7 @@ impl BodyPremises<'_> {
                     alternatives: alternatives.clone(),
                 };
 
-                if !self.keeps(known, &mut unproven) {
+                if !self.keeps(known, &origins, &mut unproven) {
                     open.push(unproven);
                 }
             }
@@ -71,7 +77,7 @@ impl BodyPremises<'_> {
             if !goals.is_empty() {
                 let known = self.find_with_merges(known.clone(), goals)?;
 
-                open.retain_mut(|open| !self.keeps(&known, open));
+                open.retain_mut(|open| !self.keeps(&known, &origins, open));
             }
         }
 
@@ -86,7 +92,12 @@ impl BodyPremises<'_> {
     }
 
     /// Whether the facts show that a breach doesn't happen while its promise holds.
-    fn keeps(&self, known: &KnownFacts, open: &mut Open<'_>) -> bool {
+    fn keeps<'find>(
+        &'find self,
+        known: &KnownFacts,
+        origins: &OnceCell<MemoryOrigins<'find, 'body>>,
+        open: &mut Open<'_>,
+    ) -> bool {
         let mut facts = self.at(known, open.breach.location);
 
         for condition in &open.entry {
@@ -95,6 +106,12 @@ impl BodyPremises<'_> {
 
         if facts.contradict(&self.groups) {
             return true;
+        }
+
+        if let (Excuse::InWriteSet, PromisedEffect::Writes(permitted), BodyLocation::Operation(id)) =
+            (&open.breach.excuse, &open.breach.effect, open.breach.location)
+        {
+            return origins.get_or_init(|| MemoryOrigins::find(self)).stays_within(permitted, id);
         }
 
         if let Excuse::Ends(cycle) = &open.breach.excuse {
@@ -165,10 +182,10 @@ impl BodyPremises<'_> {
         Vec::new()
     }
 
-    /// Returns what would show that the location of a breach keeps the property, other than that control never gets there.
+    /// Returns what would show that the location of a breach keeps the limit, other than that control never gets there.
     fn alternatives(&self, breach: &Breach) -> Result<Alternatives, SemanticValueStoreError> {
         match &breach.excuse {
-            Excuse::Unreached | Excuse::Ends(_) => Ok(Vec::new()),
+            Excuse::Unreached | Excuse::InWriteSet | Excuse::Ends(_) => Ok(Vec::new()),
             Excuse::Promised(entries) => self
                 .terms
                 .at(breach.location, |terms| self.promised(breach.location, entries, terms)),
@@ -187,7 +204,7 @@ impl BodyPremises<'_> {
         }
     }
 
-    /// Adds the conditions under which the end of a value keeps the property.
+    /// Adds the conditions under which the end of a value keeps the limit.
     fn add_guard(
         &self,
         location: BodyLocation,
@@ -219,7 +236,7 @@ impl BodyPremises<'_> {
         Ok(())
     }
 
-    /// Returns the entry conditions of the domains in which the callee of a call promises the property.
+    /// Returns the entry conditions of the domains in which the callee of a call promises to keep the limit.
     fn promised(
         &self,
         location: BodyLocation,

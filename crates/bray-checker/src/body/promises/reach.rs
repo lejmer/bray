@@ -7,16 +7,16 @@ use bray_ir::{
     MirAsyncOperation, MirBlockId, MirOperationKind, MirPlaceEffect, MirProjection, MirTaskTerminalState,
     MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{BorrowKind, ExecutionProperty};
+use bray_symbols::BorrowKind;
 
-use super::model::Cycle;
+use super::model::{Cycle, PromisedEffect};
 use super::scan::PromiseScan;
 use crate::body::loans::is_behind_reference;
 use crate::body::terms::changes;
 
 impl PromiseScan<'_> {
-    /// Returns the blocks where an execution that keeps a property so far can be, in the order in which they are found.
-    pub(super) fn reached_blocks(&self, property: ExecutionProperty) -> Vec<MirBlockId> {
+    /// Returns the blocks where an execution that keeps a limit so far can be, in the order in which they are found.
+    pub(super) fn reached_blocks(&self, effect: &PromisedEffect) -> Vec<MirBlockId> {
         let mut reached = BTreeSet::from([self.start]);
         let mut order = vec![self.start];
         let mut next = 0;
@@ -30,10 +30,10 @@ impl PromiseScan<'_> {
                 }
             };
 
-            match property {
+            match effect {
                 // A call that promises to be `total` never fails, and one that doesn't is a breach of its own.
-                ExecutionProperty::Total => self.for_each_completing_successor(block, visit),
-                ExecutionProperty::Pure | ExecutionProperty::Confined => {
+                PromisedEffect::Total => self.for_each_completing_successor(block, visit),
+                PromisedEffect::Confined | PromisedEffect::Writes(_) => {
                     self.for_each_possible_successor(block, visit);
                 }
             }
@@ -79,7 +79,7 @@ impl PromiseScan<'_> {
         block.operations().last().is_some_and(|id| {
             let kind = self.unit.operation(*id).expect("a block lists operations of its body").kind();
 
-            self.operation(*id, kind, ExecutionProperty::Total).is_none()
+            self.operation(*id, kind, &PromisedEffect::Total).is_none()
         })
     }
 

@@ -6,8 +6,8 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind, LifecycleCallable, StoragePla
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes,
     FinalizerPromise, KnownCallees, Obligations, PredicateCondition, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, raw_accesses,
-    rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
+    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes,
+    raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -102,7 +102,9 @@ impl Compilation {
         let kept = self.kept_fields(&mir, &types, cancellation)?;
         let symbols = self.available_compiler_known_symbols();
         let own = self.body_callable(key)?;
-        let declared = self.declared_borrows(&mir, own, cancellation)?;
+        let declared = self.declared_callees(&mir, own, cancellation)?;
+
+        let pointers = self.written_pointers(&mir, &declared)?;
 
         // A default can depend on itself through the arguments that its calls omit, so it doesn't look into them.
         let defaults = if key.kind() == BoundUnitKind::RuntimeDefault {
@@ -117,6 +119,7 @@ impl Compilation {
             leads_to_borrows: &|ty| types.stored.known(ty),
             stores_named: &|ty| types.stored_named.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
+            leads_to_pointers: &|ty| pointers.known(ty),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
@@ -241,7 +244,7 @@ impl Compilation {
 
         let compile_time = self.proves_requirements(key, cancellation)?;
 
-        let own_clauses = self.own_clauses(key, cancellation)?;
+        let own_clauses = self.own_clauses(key, loans.declared_writes(), cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted checks and union payloads
@@ -272,8 +275,8 @@ impl Compilation {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
             })?;
 
-            // Only trusted evidence speaks of raw memory.
-            let types = if calls_with_trusted_requirements(mir) {
+            // Only trusted evidence and write sets speak of raw memory.
+            let types = if calls_with_trusted_requirements(mir) || limits_writes(clauses.promises) {
                 self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
             } else {
                 types

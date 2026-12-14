@@ -47,6 +47,11 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
                 SyntaxKind::BorrowsClause if has_signature && domain.guards.is_empty() => {}
+                SyntaxKind::WritesClause if has_signature && domain.guards.is_empty() => {
+                    result
+                        .write_set
+                        .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
+                }
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
                     reject_access_path_clause(node, &mut diagnostics);
                 }

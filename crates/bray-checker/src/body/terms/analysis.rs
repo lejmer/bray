@@ -12,7 +12,7 @@ use bray_ir::{
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
 use super::names::{BodyValueName, body_value, borrow_name, constant_term, slot, value_id};
-use super::reach::{OtherCode, Reach, changes, stops_the_body};
+use super::reach::{Reach, changes, stops_the_body};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::BodyFacts;
@@ -623,10 +623,10 @@ impl ForwardAnalysis for TermAnalysis<'_> {
             operation.kind().for_each_place_effect(visit)
         });
 
-        match self.reach().other_code(id) {
-            OtherCode::None => {}
-            OtherCode::WritesArguments => self.rename_borrowed(state, location),
-            OtherCode::WritesAnything => self.rename_reached(state, location),
+        if self.reach().changes_exposed(id) {
+            self.rename_reached(state, location);
+        } else if !self.reach().other_code(id).is_nothing() {
+            self.rename_borrowed(state, location);
         }
 
         if let Some((place, stored)) = raw_write {

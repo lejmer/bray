@@ -385,3 +385,33 @@ fn an_importing_package_knows_what_confined_and_const_functions_change() {
         &["pure"],
     );
 }
+
+#[test]
+fn an_importing_package_knows_what_a_write_set_names() {
+    let provider = r#"
+        module api;
+
+        struct State { mut ready: bool; }
+
+        func change(pos state: &mut State, other: &mut State) writes(state) { state.ready = !other.ready; }
+        func need(pos ready: bool) requires(ready) {}
+    "#;
+
+    let consumer = r#"
+        func keeps(pos state: &mut {api}State, pos other: &mut {api}State)
+            requires(state.ready, other.ready)
+        {
+            {api}change(state, other = other);
+            {api}need(other.ready);
+            {api}need(state.ready);
+        }
+    "#;
+
+    assert_unproven(
+        provider,
+        consumer,
+        "",
+        DiagnosticKind::CheckingRequirementNotProven,
+        &["{api}need(state.ready)"],
+    );
+}

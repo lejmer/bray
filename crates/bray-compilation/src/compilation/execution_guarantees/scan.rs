@@ -556,7 +556,6 @@ mod tests {
                 "when(true) { borrows(flag) }",
                 DiagnosticKind::CheckingAccessPathClauseUnsupported,
             ),
-            ("writes()", DiagnosticKind::CheckingAccessPathClauseUnsupported),
             (
                 "when(true) { writes(external) }",
                 DiagnosticKind::CheckingAccessPathClauseUnsupported,

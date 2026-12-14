@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedAsync};
-use bray_checker::body::{EndingGuard, EndingPromise, ValueEnding};
+use bray_checker::body::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirUnit};
 use bray_symbols::{
@@ -13,34 +13,46 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
+use super::borrows::TypeContents;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What ending a value may do.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct EndEffects {
     pub(super) report: MirCleanupReport,
-    /// Whether everything that the end runs is `pure`.
-    pub(super) is_pure: bool,
+    /// Whether everything that the end runs is `confined`.
+    pub(super) is_confined: bool,
+    /// Whether the end may change storage that the value doesn't own.
+    pub(super) changes_outside: bool,
 }
 
 impl EndEffects {
-    const NOTHING: Self = Self { report: MirCleanupReport::Nothing, is_pure: true };
-    const UNKNOWN: Self = Self { report: MirCleanupReport::Failure, is_pure: false };
+    const NOTHING: Self = Self {
+        report: MirCleanupReport::Nothing,
+        is_confined: true,
+        changes_outside: false,
+    };
+    const UNKNOWN: Self = Self {
+        report: MirCleanupReport::Failure,
+        is_confined: false,
+        changes_outside: true,
+    };
 
     /// Returns the effects of two steps together.
     fn and(self, other: Self) -> Self {
         Self {
             report: self.report.max(other.report),
-            is_pure: self.is_pure && other.is_pure,
+            is_confined: self.is_confined && other.is_confined,
+            changes_outside: self.changes_outside || other.changes_outside,
         }
     }
 
-    fn keeps(self, property: ExecutionProperty) -> bool {
-        match property {
-            // Nothing says what a destructor that only promises `confined` changes.
-            ExecutionProperty::Pure | ExecutionProperty::Confined => self.is_pure,
+    fn keeps(self, effect: &PromisedEffect) -> bool {
+        match effect {
+            PromisedEffect::Confined => self.is_confined,
+            PromisedEffect::Writes(_) => !self.changes_outside,
             // An unhandled result of a finalizer leaves a report, which isn't a normal end.
-            ExecutionProperty::Total => self.report == MirCleanupReport::Nothing,
+            PromisedEffect::Total => self.report == MirCleanupReport::Nothing,
         }
     }
 }
@@ -132,16 +144,16 @@ impl Compilation {
         }
     }
 
-    /// Returns whether ending a value of `ty` keeps a property.
+    /// Returns whether ending a value of `ty` keeps a limit.
     pub(super) fn ending_promise(
         &self,
         ty: TypeId,
         ending: ValueEnding,
-        property: ExecutionProperty,
+        effect: &PromisedEffect,
         checked: &CheckedAsync,
         cancellation: &CancellationToken,
     ) -> Result<EndingPromise, FactQueryError> {
-        if self.end_effects(ty, ending, checked, cancellation)?.keeps(property) {
+        if self.end_effects(ty, ending, checked, cancellation)?.keeps(effect) {
             return Ok(EndingPromise::Kept);
         }
 
@@ -157,7 +169,7 @@ impl Compilation {
 
             if !self
                 .lifecycle_effects(ty, finalizer, &mut contents, cancellation)?
-                .keeps(property)
+                .keeps(effect)
             {
                 return Ok(EndingPromise::Missing);
             }
@@ -165,7 +177,7 @@ impl Compilation {
 
         let keeps = |ty| {
             self.end_effects(ty, ValueEnding::Whole, checked, cancellation)
-                .map(|effects| effects.keeps(property))
+                .map(|effects| effects.keeps(effect))
         };
 
         for content in contents.drain(..) {
@@ -192,12 +204,12 @@ impl Compilation {
 
         let always = self
             .lifecycle_effects(ty, destructor, &mut contents, cancellation)?
-            .keeps(property);
+            .keeps(effect);
 
         match (always, breaking.is_empty()) {
             (true, false) => return Ok(EndingPromise::Guarded(EndingGuard::Unmatched(breaking))),
             (false, true) => {}
-            // Either something other than a destructor or a part breaks the property, or both of them do.
+            // Either something other than a destructor or a part breaks the limit, or both of them do.
             _ => return Ok(EndingPromise::Missing),
         }
 
@@ -212,12 +224,7 @@ impl Compilation {
         let entries = contract
             .domains
             .iter()
-            .filter(|domain| {
-                domain
-                    .properties
-                    .iter()
-                    .any(|declared| *declared != ExecutionProperty::Confined && declared.implies(property))
-            })
+            .filter(|domain| domain.properties.iter().any(|declared| declared.implies(effect.kept_by())))
             .map(|domain| Arc::clone(&domain.entry))
             .collect::<Vec<_>>();
 
@@ -367,7 +374,7 @@ impl Compilation {
     ) -> Result<EndEffects, FactQueryError> {
         let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
 
-        let Some((_, signature)) = selected.value() else {
+        let Some((callable, signature)) = selected.value() else {
             return Ok(if selected.diagnostics().has_errors() {
                 EndEffects::UNKNOWN
             } else {
@@ -379,7 +386,37 @@ impl Compilation {
             contents.push(signature.result());
         }
 
-        self.declared_effects(signature)
+        let effects = self.declared_effects(signature)?;
+
+        Ok(EndEffects {
+            changes_outside: effects.changes_outside && self.leads_outside(ty, *callable, cancellation)?,
+            ..effects
+        })
+    }
+
+    /// Whether a lifecycle call may change storage that its value doesn't own. Without borrows and raw pointers, a value
+    /// leads only to storage of its own.
+    fn leads_outside(
+        &self,
+        ty: TypeId,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let definition = callable.definition();
+        let declared = self.declared_write_set(definition.callable_symbol(), cancellation)?;
+
+        let limited = declared.or(self
+            .declares_constant_callable(definition, cancellation)?
+            .then(WriteSet::mutable_inputs));
+
+        Ok(match limited {
+            Some(writes) if writes == WriteSet::nothing() => false,
+            Some(writes) if !writes.reaches_outside() => {
+                self.may_contain(ty, &mut TypeContents::borrows())?
+                    || self.may_contain(ty, &mut TypeContents::raw_pointers())?
+            }
+            _ => true,
+        })
     }
 
     /// Returns what releasing memory with the standard library may do.
@@ -392,7 +429,9 @@ impl Compilation {
             } else {
                 MirCleanupReport::Failure
             },
-            is_pure: false,
+            is_confined: false,
+            // Nothing else can reach the memory that the value owned.
+            changes_outside: false,
         })
     }
 
@@ -446,7 +485,11 @@ impl Compilation {
             (false, _) => MirCleanupReport::Failure,
         };
 
-        Ok(EndEffects { report, is_pure: promises(ExecutionProperty::Pure) })
+        Ok(EndEffects {
+            report,
+            is_confined: promises(ExecutionProperty::Pure) || promises(ExecutionProperty::Confined),
+            changes_outside: !promises(ExecutionProperty::Pure),
+        })
     }
 }
 

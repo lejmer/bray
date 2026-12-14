@@ -587,7 +587,7 @@ fn bind_callable_signature(
 
     let (signature, mut diagnostics) = result.into_parts();
 
-    let (borrows, clause_diagnostics) = surface.borrows.into_parts();
+    let (access_paths, clause_diagnostics) = surface.access_paths.into_parts();
 
     diagnostics.add_range(clause_diagnostics);
 
@@ -601,7 +601,8 @@ fn bind_callable_signature(
         signature
             .with_body(surface.has_body)
             .with_invocation(invocation)
-            .with_borrows(borrows),
+            .with_borrows(access_paths.borrows)
+            .with_writes(access_paths.writes),
         diagnostics,
     ))
 }

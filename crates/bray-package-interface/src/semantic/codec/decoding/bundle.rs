@@ -283,8 +283,8 @@ mod tests {
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        BorrowsEntry, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember, InterfaceSymbolId,
-        PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
+        AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
+        InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
     };
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
     use bray_symbols::{
@@ -683,7 +683,12 @@ mod tests {
 
         assert_eq!(
             signature.callable_signatures()[0].signature().borrows(),
-            Some([BorrowsEntry::Parameter(SymbolOrdinal::new(0))].as_slice())
+            Some([AccessPathRoot::Parameter(SymbolOrdinal::new(0))].as_slice())
+        );
+
+        assert_eq!(
+            signature.callable_signatures()[0].signature().writes(),
+            Some([AccessPathRoot::External].as_slice())
         );
 
         assert_eq!(signature.types().len(), 3);
@@ -1186,7 +1191,7 @@ mod tests {
             signature
                 .signature()
                 .clone()
-                .with_borrows(Some(Arc::from([BorrowsEntry::Parameter(SymbolOrdinal::new(u32::MAX))]))),
+                .with_borrows(Some(Arc::from([AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX))]))),
             signature.result_dependencies(),
         );
 
@@ -1201,7 +1206,7 @@ mod tests {
             encode_semantics(&foreign_borrow_semantics, surface, InterfaceValidationLimits::default(),),
             Err(declaration_rule_error(
                 InterfaceSemanticRecordKind::CallableSignature,
-                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureBorrowsInput,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
                 declaration_of(signature.owner()),
             ))
         );

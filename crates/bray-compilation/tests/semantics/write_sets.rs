@@ -1,0 +1,350 @@
+use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
+
+use super::call_requirements::unproven_calls;
+use super::execution_promises::assert_broken;
+use super::test_support::compilation;
+
+const DECLARATIONS: &str = r#"
+    trusted module app;
+
+    using core.atomic;
+
+    struct Cell { mut value: i64; }
+    struct Pair { mut first: Cell; mut second: Cell; }
+    struct Link { target: &mut Cell; }
+    struct Quiet { id: i64; destruct() writes() {} }
+    struct Loud { id: i64; destruct() {} }
+    struct Holder { mut loud: Loud; }
+
+    static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+    func anything(pos cell: &mut Cell) {}
+    func sets(pos cell: &mut Cell) writes(cell) { cell.value = 2; }
+    func shows(pos cell: &Cell) writes(external) {}
+    func looks(pos cell: &Cell) writes() {}
+    func same(pos value: i64) -> i64 executes(pure, total) { return value; }
+    const func places(pos cell: &mut Cell, pos value: i64) { cell.value = value; }
+"#;
+
+/// Returns the errors of a body with the source that each one points at, in source order.
+fn errors(body: &str) -> Vec<(DiagnosticKind, String)> {
+    let source = format!("{DECLARATIONS}{body}");
+    let compilation = compilation(&source);
+    let diagnostics = compilation.check_diagnostics();
+
+    let mut errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("an error has a source").range();
+            let text = range.slice_str(&source).expect("an error lies in the source");
+
+            if diagnostic.kind() == DiagnosticKind::CheckingWriteSetExceeded {
+                assert!(
+                    diagnostic
+                        .labels()
+                        .iter()
+                        .any(|label| label.kind() == DiagnosticLabelKind::WriteSetLimit),
+                    "{diagnostic:?}"
+                );
+            }
+
+            (range.start(), diagnostic.kind(), text.to_owned())
+        })
+        .collect::<Vec<_>>();
+
+    errors.sort_by_key(|(start, ..)| *start);
+
+    errors.into_iter().map(|(_, kind, text)| (kind, text)).collect()
+}
+
+/// Checks a body and compares what exceeds a write set, in source order.
+fn assert_exceeded(body: &str, expected: &[&str]) {
+    let expected = expected
+        .iter()
+        .map(|source| (DiagnosticKind::CheckingWriteSetExceeded, (*source).to_owned()))
+        .collect::<Vec<_>>();
+
+    assert_eq!(errors(body), expected, "{body}");
+}
+
+#[test]
+fn a_body_changes_only_what_its_clause_names() {
+    assert_exceeded(
+        r#"
+            func named(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { cell.value = other.value; }
+            func unnamed(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { other.value = 1; }
+            func nothing(pos cell: &mut Cell) writes() { cell.value = 1; }
+
+            func own(pos start: i64) -> i64 writes()
+            {
+                let mut cell = Cell { value = start };
+
+                sets(&mut cell);
+
+                return cell.value;
+            }
+
+            func held(pos link: Link, pos other: &mut Cell) writes(link) { link.target.value = other.value; }
+            func chosen(pos cell: &mut Cell, pos other: &mut Cell, pos first: bool) writes(cell)
+            {
+                let spot = if first { yield cell; } else { yield other; };
+
+                spot.value = 4;
+            }
+        "#,
+        &["other.value = 1", "cell.value = 1", "spot.value = 4"],
+    );
+}
+
+#[test]
+fn a_body_calls_only_what_stays_in_its_write_set() {
+    assert_exceeded(
+        r#"
+            func given(pos cell: &mut Cell) writes(cell) { sets(cell); places(cell, same(3)); }
+            func other_input(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { sets(other); }
+            func other_const(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { places(other, 3); }
+            func unlimited(pos cell: &mut Cell) writes(cell) { anything(cell); }
+            func outside(pos cell: &Cell) writes() { looks(cell); shows(cell); }
+            func allowed(pos cell: &Cell) writes(external) { shows(cell); }
+            func value(pos cell: &mut Cell, pos run: func(pos cell: &mut Cell)) writes(cell) { run(cell); }
+            func pure_value(pos cell: &Cell, pos run: func(pos cell: &Cell) executes(pure)) writes() { run(cell); }
+        "#,
+        &[
+            "sets(other)",
+            "places(other, 3)",
+            "anything(cell)",
+            "shows(cell)",
+            "run(cell)",
+        ],
+    );
+}
+
+#[test]
+fn a_caller_keeps_what_it_knows_about_storage_outside_the_write_set() {
+    let source = r#"
+        module app;
+
+        struct State { mut ready: bool; }
+        struct Both { mut first: State; mut second: State; }
+
+        func need(pos ready: bool) requires(ready) {}
+        func anything() {}
+        func unchanging(pos state: &mut State) writes() {}
+        func one(pos state: &mut State, pos other: &mut State) writes(other) {}
+        func outside(pos state: &mut State) writes(external) {}
+
+        func keeps(pos state: &mut State, pos other: &mut State)
+            requires(state.ready, other.ready)
+        {
+            unchanging(state);
+            outside(state);
+            one(state, other);
+            need(state.ready);
+            need(other.ready);
+        }
+
+        func part(pos both: &mut Both)
+            requires(both.first.ready, both.second.ready)
+        {
+            one(&mut both.first, &mut both.second);
+            need(both.first.ready);
+            need(both.second.ready);
+        }
+    "#;
+
+    assert_eq!(unproven_calls(source, &[]), ["need(other.ready)", "need(both.second.ready)"]);
+}
+
+#[test]
+fn a_pure_body_may_call_confined_code_that_writes_its_own_values() {
+    assert_broken(
+        r#"
+            struct Ends { mut low: i64; mut high: i64; }
+
+            func swap(pos ends: &mut Ends) writes(ends) executes(confined, total)
+            {
+                let low = ends.low;
+
+                ends.low = ends.high;
+                ends.high = low;
+            }
+
+            func reversed(pos ends: &Ends) -> i64 executes(pure, total)
+            {
+                let mut copy = Ends { low = ends.low, high = ends.high };
+
+                swap(&mut copy);
+
+                return copy.low;
+            }
+
+            func given(pos ends: &mut Ends) executes(pure) { swap(ends); }
+
+            func loose(pos ends: &mut Ends) writes(ends) {}
+            func not_confined() executes(pure)
+            {
+                let mut ends = Ends { low = 1, high = 2 };
+
+                loose(&mut ends);
+            }
+        "#,
+        &[("pure", "swap(ends)"), ("pure", "loose(&mut ends)")],
+    );
+}
+
+#[test]
+fn a_const_declaration_states_a_smaller_write_set() {
+    assert_exceeded(
+        r#"
+            const func one(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) { cell.value = 1; other.value = 1; }
+        "#,
+        &["other.value = 1"],
+    );
+
+    assert_eq!(
+        errors("const func outside(pos cell: &mut Cell) writes(cell, external) {}"),
+        [(DiagnosticKind::CheckingConstantWritesExternal, "external".to_owned())]
+    );
+}
+
+#[test]
+fn a_fulfillment_keeps_the_write_set_of_its_trait() {
+    assert_exceeded(
+        r#"
+            trait Change { mut func change(pos other: &mut Cell) writes(self); }
+
+            impl CellChange = Cell(Change) { mut func change(pos other: &mut Cell) { self.value = 1; } }
+            impl PairChange = Pair(Change) { mut func change(pos other: &mut Cell) { other.value = 1; } }
+            impl QuietChange = Quiet(Change) { mut func change(pos other: &mut Cell) writes(other) { other.value = 2; } }
+
+            func generic<T>(pos value: &mut T, pos other: &mut Cell) with(T: Change) writes(value) { value.change(other); }
+            func narrower<T>(pos value: &mut T, pos other: &mut Cell) with(T: Change) writes(other) { value.change(other); }
+        "#,
+        &["other.value = 1", "other.value = 2", "value.change(other)"],
+    );
+}
+
+#[test]
+fn an_atomic_operation_changes_its_storage() {
+    assert_exceeded(
+        r#"
+            func named(pos count: &core.atomic.Atomic<usize>) writes(count) { core.atomic.fetch_add<usize, 0>(count, 1); }
+            func reads(pos count: &core.atomic.Atomic<usize>) -> usize writes() { return core.atomic.load<usize, 0>(count); }
+            func unnamed(pos count: &core.atomic.Atomic<usize>) writes() { core.atomic.store<usize, 0>(count, 3); }
+            func shared() writes() { core.atomic.store<usize, 0>(&COUNT, 4); }
+        "#,
+        &[
+            "core.atomic.store<usize, 0>(count, 3)",
+            "core.atomic.store<usize, 0>(&COUNT, 4)",
+        ],
+    );
+}
+
+#[test]
+fn the_end_of_a_value_is_part_of_the_write_set() {
+    assert_exceeded(
+        r#"
+            func quiet(pos value: Quiet) writes() {}
+            func loud(pos value: Loud) writes() {}
+            func replaces(pos holder: &mut Holder) writes(holder) { holder.loud = Loud { id = 1 }; }
+        "#,
+        &["{}", "holder.loud = Loud { id = 1 }"],
+    );
+}
+
+#[test]
+fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
+    let function = |name: &str, inputs: &str, clause: &str, pointer: &str, value: u32| {
+        format!(
+            r#"
+                trusted func {name}({inputs}) {clause} uses(raw_memory, unchecked_init)
+                {{
+                    let pointer = {pointer};
+
+                    trusted writable(pointer);
+                    trusted core.memory.write<u32>(pointer, {value});
+                }}
+            "#
+        )
+    };
+
+    let mut source = r#"
+        using core.memory;
+        using core.target;
+
+        struct Slot { mut address: DataPointer<u32>; mut value: u32; }
+
+        trusted func writable(pos pointer: DataPointer<u32>) executes(pure, total)
+            ensures(
+                trusted core.memory.valid_write<u32>(pointer = pointer, count = 1),
+                trusted core.memory.aligned_for<u32>(pointer = pointer),
+            )
+        {
+        }
+
+        func given() -> DataPointer<u32> writes(external) { return core.memory.null<u32>(); }
+    "#
+    .to_owned();
+
+    for (value, (name, inputs, clause, pointer)) in (0..).zip([
+        ("named", "pos input: DataPointer<u32>", "writes(input)", "input"),
+        ("unnamed", "pos input: DataPointer<u32>", "writes()", "input"),
+        ("field", "pos slot: &Slot", "writes(slot)", "slot.address"),
+        (
+            "other_field",
+            "pos slot: &Slot, pos other: &mut Slot",
+            "writes(other)",
+            "slot.address",
+        ),
+        (
+            "borrowed",
+            "pos slot: &mut Slot",
+            "writes(slot)",
+            "core.memory.address_of_mut(&mut slot.value)",
+        ),
+        (
+            "unnamed_borrow",
+            "pos slot: &mut Slot",
+            "writes()",
+            "core.memory.address_of_mut(&mut slot.value)",
+        ),
+        ("from_outside", "", "writes(external)", "given()"),
+    ]) {
+        source.push_str(&function(name, inputs, clause, pointer, value));
+    }
+
+    assert_exceeded(
+        &source,
+        &[
+            "core.memory.write<u32>(pointer, 1)",
+            "core.memory.write<u32>(pointer, 3)",
+            "core.memory.write<u32>(pointer, 5)",
+        ],
+    );
+}
+
+#[test]
+fn a_writes_clause_names_whole_inputs_of_a_declaration() {
+    let unsupported = DiagnosticKind::CheckingAccessPathClauseUnsupported;
+
+    for (body, kind) in [
+        (
+            "func check(pos cell: &mut Cell) writes(missing) {}",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
+        (
+            "func check(pos cell: &mut Cell) writes(self) {}",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
+        ("func check(pos cell: &mut Cell) writes(cell.value) {}", unsupported),
+        ("func check(pos action: func(pos cell: &mut Cell) writes(cell)) {}", unsupported),
+        ("callable Action = func(pos cell: &mut Cell) writes();", unsupported),
+    ] {
+        assert!(
+            errors(body).iter().any(|(found, _)| *found == kind),
+            "{body}: {:?}",
+            errors(body)
+        );
+    }
+}

@@ -131,15 +131,18 @@ pub struct CallableSignature {
     result: TypeId,
 }
 
-/// An input of a callable that a `borrows(...)` clause names.
+/// The storage that an entry of a `borrows(...)` or `writes(...)` clause starts from.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum BorrowsEntry {
+pub enum AccessPathRoot {
     /// `self`.
     #[semantic(tag = 1)]
     Receiver,
     /// The parameter at this position of the declaration.
     #[semantic(tag = 2)]
     Parameter(SymbolOrdinal),
+    /// `external`, the storage outside the program.
+    #[semantic(tag = 3)]
+    External,
 }
 
 /// The immutable declaration signature template of one callable symbol.
@@ -151,7 +154,8 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     receiver: Option<ReceiverParameterSignature<I>>,
     parameters: Arc<[I::Symbol<CallableParameterSymbolId>]>,
     result: I::DeclaredType,
-    borrows: Option<Arc<[BorrowsEntry]>>,
+    borrows: Option<Arc<[AccessPathRoot]>>,
+    writes: Option<Arc<[AccessPathRoot]>>,
     has_body: bool,
 }
 
@@ -193,6 +197,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
             parameters: shared_slice(parameters),
             result,
             borrows: None,
+            writes: None,
             has_body: false,
         }
     }
@@ -205,7 +210,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
     }
 
     /// Returns a signature with the inputs that its `borrows(...)` clause names, or none when it has no clause.
-    pub fn with_borrows(mut self, borrows: Option<Arc<[BorrowsEntry]>>) -> Self {
+    pub fn with_borrows(mut self, borrows: Option<Arc<[AccessPathRoot]>>) -> Self {
         self.borrows = borrows;
 
         self
@@ -213,8 +218,21 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
 
     /// Returns the inputs that the `borrows(...)` clause names. Without a clause, the result type decides which borrows
     /// a result can keep.
-    pub fn borrows(&self) -> Option<&[BorrowsEntry]> {
+    pub fn borrows(&self) -> Option<&[AccessPathRoot]> {
         self.borrows.as_deref()
+    }
+
+    /// Returns a signature with the storage that its `writes(...)` clause names, or none when it has no clause.
+    pub fn with_writes(mut self, writes: Option<Arc<[AccessPathRoot]>>) -> Self {
+        self.writes = writes;
+
+        self
+    }
+
+    /// Returns the storage that the `writes(...)` clause names. Without a clause, a call can change anything, unless the
+    /// declaration is `const`.
+    pub fn writes(&self) -> Option<&[AccessPathRoot]> {
+        self.writes.as_deref()
     }
 
     /// Returns the complete callable type template.

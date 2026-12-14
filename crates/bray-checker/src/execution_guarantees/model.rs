@@ -44,12 +44,18 @@ pub struct ExecutionDeclaration {
     pub(crate) domains: Vec<ExecutionDomain>,
     pub(crate) requirements: Vec<bray_declarations::SyntaxAnchor>,
     pub(crate) clauses: Vec<bray_declarations::SyntaxAnchor>,
+    pub(crate) write_set: Option<bray_source::SourceSpan>,
 }
 
 impl ExecutionDeclaration {
     /// Returns all independent entry domains, including the unguarded domain.
     pub fn domains(&self) -> &[ExecutionDomain] {
         &self.domains
+    }
+
+    /// Returns where the declaration limits what a call can change.
+    pub const fn write_set(&self) -> Option<bray_source::SourceSpan> {
+        self.write_set
     }
 
     /// Returns the common invocation requirements.

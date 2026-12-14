@@ -2704,6 +2704,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingContractAssertionUnderTotal => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a declaration that always completes normally cannot assert a postcondition",
         )]),
+        DiagnosticKind::CheckingWriteSetExceeded => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this callable can change more than its declaration allows",
+        )]),
+        DiagnosticKind::CheckingConstantWritesExternal => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a const function cannot change storage outside the program",
+        )]),
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot represent this contract condition in a package interface",
         )]),
