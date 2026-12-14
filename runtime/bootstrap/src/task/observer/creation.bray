@@ -78,20 +78,7 @@ trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: b
         descriptors = &shapes[..]
     };
 
-    let permit = trusted lambda(pos owner: &Prepared)
-        requires(trusted prepared(owner = owner))
-        ensures(
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(
-                pointer = owner.input.outcome,
-                count = 1
-            ),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = owner.input.outcome)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&owner);
-
-    if !trusted bray.runtime.bootstrap.outgoing.accept(bundle, owner.input.outcome)
+    if !trusted bray.runtime.bootstrap.outgoing.accept(bundle)
     {
         return false;
     }

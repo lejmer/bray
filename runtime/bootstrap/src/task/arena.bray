@@ -154,6 +154,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
 trusted internal func arena(pos owner: &ArenaReference) -> &Arena
     requires(trusted arena_retained(owner = owner))
     ensures(trusted arena_retained(owner = owner))
+    executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
     let permit = trusted lambda(pos owner: &ArenaReference)

@@ -15,6 +15,7 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &Reference
     requires(trusted reference_slot(owner = owner))
     ensures(trusted retained(owner = result))
+    executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
     let pointer = trusted std.memory.read<DataPointer<Reference>>(std.memory.address_of<DataPointer<Reference>>(owner));
@@ -40,6 +41,7 @@ trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &R
 
 trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = owner))
+    executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
     return trusted std.memory.borrow_from<Domain, Reference>(owner, trusted owner_pointer(owner));
@@ -59,7 +61,7 @@ trusted internal func owner_pointer(pos owner: &Reference) -> DataPointer<Domain
         trusted core.memory.movement_stable<Domain>(pointer = result),
         trusted core.memory.finalization_pending<Domain>(pointer = result)
     )
-    executes(total)
+    executes(pure, total)
 {
     return owner.pointer;
 }
@@ -78,6 +80,7 @@ trusted internal func event_anchor(pos owner: &Reference, pos lease: &bray.runti
         trusted retained(owner = owner),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
+    executes(pure, total)
 {
     return
     {
@@ -104,6 +107,7 @@ trusted internal func event_state(
     let borrow_owner = trusted lambda(pos anchor: &Anchor) -> &Reference
         requires(trusted anchored(owner = anchor))
         ensures(trusted retained(owner = result))
+        executes(pure, total)
     {
         return anchor.owner;
     };

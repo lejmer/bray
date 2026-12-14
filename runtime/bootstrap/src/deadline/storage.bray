@@ -6,6 +6,7 @@ using core.target;
 using std.memory;
 using std.sync;
 using internal std.sync.spin_lock;
+using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
@@ -62,6 +63,14 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.execution.pinned(owner = &execution),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    ensures(
+        !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.retained(
+            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+        ),
+        !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.pinned(
+            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+        )
+    )
     uses(intrinsic)
 {
     let scheduler = trusted bray.runtime.bootstrap.scheduler.retain_reference(
@@ -95,6 +104,17 @@ internal func create(
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
         trusted bray.runtime.bootstrap.execution.optional_pin(owner = &execution),
         trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(
+        !(result matches Error(_)) || trusted bray.runtime.bootstrap.scheduler.retained(
+            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+        ),
+        !(result matches Error(_)) || trusted bray.runtime.bootstrap.scheduler.owned_reference(
+            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+        ),
+        !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.optional_pin(
+            owner = &bray.runtime.bootstrap.rejected_value(&result).1
+        )
     )
 {
     if !trusted bray.runtime.bootstrap.scheduler.deadline_admission(&scheduler)
@@ -236,6 +256,7 @@ trusted internal func scheduler_reference(pos owner: &Reference) -> &bray.runtim
 trusted internal func execution_reference(pos owner: &Reference) -> &bray.runtime.bootstrap.execution.Reference
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.execution.retained(owner = result))
+    writes()
     uses(intrinsic)
 {
     let execution = &(trusted domain(owner)).execution;

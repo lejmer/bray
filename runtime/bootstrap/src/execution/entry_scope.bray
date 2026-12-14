@@ -101,7 +101,7 @@ trusted internal predicate native_scope_initialized(owner: &DataPointer<u8>);
 
 @abi(c)
 trusted internal func native_scope_enter(
-    pos mut storage: DataPointer<u8>,
+    pos storage: DataPointer<u8>,
     pos bytes: usize,
     pos align: usize,
     pos isolate: u32
@@ -117,9 +117,7 @@ trusted internal func native_scope_enter(
         trusted core.target.abort();
     }
 
-    let output = trusted borrow_native_scope_output(&mut storage, bytes, align);
-
-    return trusted publish_native_scope(output, trusted entry_scope(isolate != 0));
+    return trusted publish_native_scope(&storage, trusted entry_scope(isolate != 0), bytes = bytes, align = align);
 }
 
 trusted internal func validate_native_scope(pos bytes: usize, pos align: usize)
@@ -133,48 +131,38 @@ trusted internal func validate_native_scope(pos bytes: usize, pos align: usize)
     }
 }
 
-trusted internal func borrow_native_scope_output(
-    pos storage: &mut DataPointer<u8>,
-    pos bytes: usize,
-    pos align: usize
-) -> &mut Uninit<EntryScope>
-    requires(trusted native_scope_storage(owner = &storage, bytes = bytes, align = align))
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias, layout_reinterpret)
+trusted internal func publish_native_scope(
+    pos storage: &DataPointer<u8>,
+    pos scope: EntryScope,
+    bytes: usize,
+    align: usize
+) -> u64
+    requires(
+        trusted native_scope_storage(owner = storage, bytes = bytes, align = align),
+        trusted entry_scope_owned(owner = &scope)
+    )
+    uses(raw_memory, unchecked_init, layout_reinterpret)
 {
-    let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(&storage));
-    let pointer = trusted std.memory.reinterpret<Uninit<EntryScope>, u8>(address);
+    let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(storage));
+    let pointer = trusted std.memory.reinterpret<EntryScope, u8>(address);
 
     let permit = trusted lambda(
         pos storage: &DataPointer<u8>,
-        pos pointer: DataPointer<Uninit<EntryScope>>,
-        pos bytes: usize,
-        pos align: usize
+        pos pointer: DataPointer<EntryScope>,
+        bytes: usize,
+        align: usize
     )
         requires(trusted native_scope_storage(owner = storage, bytes = bytes, align = align))
         ensures(
-            trusted core.memory.valid_write<Uninit<EntryScope>>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.initialized_as<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.epoch_current<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.synchronized_access<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.movement_stable<Uninit<EntryScope>>(pointer = pointer),
-            trusted core.memory.finalization_pending<Uninit<EntryScope>>(pointer = pointer)
+            trusted core.memory.valid_write<EntryScope>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<EntryScope>(pointer = pointer)
         )
         executes(pure, total) {};
 
-    trusted permit(&storage, pointer, bytes, align);
-
-    return trusted std.memory.borrow_mut_from<Uninit<EntryScope>, DataPointer<u8>>(storage, pointer);
-}
-
-trusted internal func publish_native_scope(pos storage: &mut Uninit<EntryScope>, pos scope: EntryScope) -> u64
-    requires(trusted entry_scope_owned(owner = &scope))
-{
     let status = scope.status;
 
-    _ = std.memory.uninit_write<EntryScope>(storage, scope);
+    trusted permit(storage, pointer, bytes = bytes, align = align);
+    trusted std.memory.write<EntryScope>(pointer, scope);
 
     // The high word publishes initialization independently from entry status.
     // A containing native boundary returns zero if construction unwinds.
@@ -439,7 +427,16 @@ trusted internal func restore_entry_execution(
 {
     trusted bray.runtime.bootstrap.host.enter_attachment_execution(previous);
 
-    let outgoing = std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, none);
+    let take = trusted lambda(
+        pos previous: &mut(bray.runtime.bootstrap.host.ExecutionOwner?)
+    ) -> bray.runtime.bootstrap.host.ExecutionOwner?
+        requires(previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous))
+        ensures(result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
+    {
+        return std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, none);
+    };
+
+    let outgoing = trusted take(previous);
     let (status, returned) = trusted bray.runtime.bootstrap.host.exchange_attachment_execution(outgoing);
 
     _ = std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, returned);

@@ -55,6 +55,30 @@ internal struct PanicReportData
     mut consumer: usize;
 }
 
+// The value that a successful operation returns.
+internal const func accepted_value<T, E>(pos result: &Result<T, E>) -> &T
+    requires(result matches Ok(_))
+    executes(pure, total)
+{
+    return match result
+    {
+        case Ok(value) { yield &value; }
+        case Error(_) { panic("missing accepted value"); }
+    };
+}
+
+// The value that a failed operation hands back to its caller.
+internal const func rejected_value<T, E>(pos result: &Result<T, E>) -> &E
+    requires(result matches Error(_))
+    executes(pure, total)
+{
+    return match result
+    {
+        case Error(value) { yield &value; }
+        case Ok(_) { panic("missing rejected value"); }
+    };
+}
+
 @abi(c)
 trusted internal func runtime_initialization() -> u32
 {

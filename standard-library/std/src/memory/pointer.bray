@@ -93,6 +93,7 @@ extern trusted func copy_overlapping<T>(
     uses(raw_memory, unchecked_init);
 
 trusted func replace_value<T>(pos storage: &mut T, pos value: T) -> T
+    writes(storage)
     executes(total)
     uses(raw_memory, unchecked_init)
 {
@@ -107,6 +108,7 @@ trusted func replace_value<T>(pos storage: &mut T, pos value: T) -> T
 /// Moves a nullable value out of a slot and leaves the slot empty.
 trusted func take_nullable<T>(pos storage: &mut(T?)) -> T?
     ensures(storage matches none)
+    writes(storage)
     executes(total)
     uses(raw_memory, unchecked_init)
 {
@@ -119,6 +121,7 @@ trusted func take_nullable<T>(pos storage: &mut(T?)) -> T?
 }
 
 trusted internal func swap_values<T>(pos left: &mut T, pos right: &mut T)
+    writes(left, right)
     executes(total)
     uses(raw_memory, unchecked_init)
 {

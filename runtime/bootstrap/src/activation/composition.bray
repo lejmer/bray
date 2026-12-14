@@ -174,28 +174,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         yield 0;
     };
 
-    let inspect_child = trusted lambda(
-        pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-        pos value: &bray.runtime.bootstrap.activation.Producer,
-        pos operation: u32,
-        pos argument: usize,
-        pos origin: u64
-    ) -> bray.runtime.bootstrap.activation.requirements.Execution?
-        requires(
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
-            trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
-        ensures(
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
-            trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition)
-        )
-    {
-        // The metadata protocol retains both owners through provider reentry.
-        // Its callback cannot dispatch the exclusively held parent or child.
-        return trusted bray.runtime.bootstrap.activation.requirements.read(value, 0, operation, argument, origin);
-    };
-
     let own = match consume trusted inspect_child(
         &mut owner.parent,
         bray.runtime.bootstrap.activation.producer_reference(&owner.request.producer),
@@ -271,13 +249,26 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         )
         uses(intrinsic)
     {
-        let producer = match consume trusted std.memory.take_nullable<bray.runtime.bootstrap.activation.Producer>(
-            &mut owner.request.producer
-        )
+        let take = trusted lambda(pos owner: &mut Composition) -> bray.runtime.bootstrap.activation.Producer
+            requires(trusted composition_pending(owner = &owner))
+            ensures(
+                owner.request.producer matches none,
+                trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition)
+            )
+            uses(intrinsic)
         {
-            case ?value { yield value; }
-            case none { yield trusted core.target.abort(); }
+            let producer = trusted std.memory.take_nullable<bray.runtime.bootstrap.activation.Producer>(
+                &mut owner.request.producer
+            );
+
+            return match consume producer
+            {
+                case ?value { yield value; }
+                case none { yield trusted core.target.abort(); }
+            };
         };
+
+        let producer = trusted take(&mut owner);
 
         let authorize = trusted lambda(pos value: &bray.runtime.bootstrap.activation.Producer, pos origin: u64)
             requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition))
@@ -374,4 +365,26 @@ internal func abandon(pos disposition: u32) -> u32
     {
         return disposition;
     }
+}
+
+// The metadata protocol retains both owners through provider reentry.
+// Its callback cannot dispatch the exclusively held parent or child.
+trusted internal func inspect_child(
+    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos value: &bray.runtime.bootstrap.activation.Producer,
+    pos operation: u32,
+    pos argument: usize,
+    pos origin: u64
+) -> bray.runtime.bootstrap.activation.requirements.Execution?
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition)
+    )
+{
+    return trusted bray.runtime.bootstrap.activation.requirements.read(value, 0, operation, argument, origin);
 }

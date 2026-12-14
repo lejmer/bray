@@ -11,6 +11,7 @@ struct Once<T>
 
     static trusted func empty() -> Self
         ensures(trusted std.sync.once.valid(&result.prepared.instance))
+        writes()
     {
         return
         {

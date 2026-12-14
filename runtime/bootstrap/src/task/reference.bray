@@ -178,6 +178,7 @@ trusted internal func native_pointer(pos owner: &Reference) -> DataPointer<Refer
 trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &Reference
     requires(trusted reference_slot(owner = owner))
     ensures(trusted retained(owner = result))
+    executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
     let pointer = trusted std.memory.read<DataPointer<Reference>>(std.memory.address_of<DataPointer<Reference>>(owner));
@@ -229,6 +230,7 @@ trusted internal func cell(pos owner: &Reference) -> &Slot
 trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard<Control>
     requires(trusted retained(owner = owner))
     ensures(trusted std.sync.spin_lock.acquired(&result.acquisition), trusted retained(owner = owner))
+    writes(owner)
     uses(intrinsic, raw_memory, unchecked_alias)
 {
     let value = trusted cell(owner);

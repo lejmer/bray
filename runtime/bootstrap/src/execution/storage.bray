@@ -146,6 +146,7 @@ trusted internal func pin(
         trusted bray.runtime.bootstrap.execution.retained(owner = &result),
         trusted pinned(owner = &result)
     )
+    writes(owner)
     uses(intrinsic)
 {
     let value = trusted domain(owner);

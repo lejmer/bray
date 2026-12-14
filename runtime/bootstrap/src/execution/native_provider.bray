@@ -10,7 +10,14 @@ trusted internal predicate native_provider_output(pointer: DataPointer<[u64; 16]
 
 trusted internal predicate native_provider_storage(pointer: DataPointer<[u64; 16]>);
 
-trusted internal predicate native_provider_owned(owner: &NativeProviderScope);
+// The scope keeps its claim while unrelated code runs, whatever its bytes hold.
+internal struct NativeProviderAcquisition {}
+
+trusted internal predicate native_provider_acquired(owner: &NativeProviderAcquisition);
+
+internal predicate native_provider_owned(owner: &NativeProviderScope) = native_provider_acquired(
+    owner = &owner.acquisition
+);
 
 internal predicate native_provider_option_owned(owner: &(NativeProviderScope?)) = owner matches none ||
     native_provider_owned(owner = native_provider_value(owner));
@@ -40,6 +47,7 @@ internal callable NativeProviderFinish =
 // Only its native constructor and consuming callback interpret these bytes.
 internal struct NativeProviderScope
 {
+    acquisition: NativeProviderAcquisition;
     storage: Uninit<[u64; 16]>;
     finish: NativeProviderFinish;
 }
@@ -139,6 +147,7 @@ trusted internal func create_native_provider(pos configuration: &Configuration) 
 
     let scope: NativeProviderScope =
     {
+        acquisition = NativeProviderAcquisition {},
         storage = storage,
         finish = native_finish
     };

@@ -16,6 +16,7 @@ trusted internal predicate frame_input(owner: &usize);
 trusted internal func root_frame(pos frame: &mut usize) -> bray.runtime.bootstrap.activation.Producer
     requires(trusted frame_input(owner = &frame))
     ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))
+    writes(frame, external)
     uses(raw_memory, intrinsic)
 {
     let address = trusted std.memory.read<usize>(std.memory.address_of<usize>(&frame));
@@ -219,7 +220,6 @@ impl bray.runtime.bootstrap.activation.Producer
         {
             ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
         }
-        uses(intrinsic)
     {
         {
             let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
@@ -271,13 +271,28 @@ impl bray.runtime.bootstrap.activation.Producer
                         return 5;
                     }
 
-                    let token = match consume trusted std.memory.take_nullable<
-                        bray.runtime.bootstrap.activation.Producer
-                    >(&mut owner.token)
+                    let take = trusted lambda(
+                        pos token: &mut(bray.runtime.bootstrap.activation.Producer?)
+                    ) -> bray.runtime.bootstrap.activation.Producer
+                        requires(
+                            token matches ?_,
+                            trusted bray.runtime.bootstrap.activation.producer_owned(
+                                owner = &bray.runtime.bootstrap.activation.producer_reference(&token).acquisition
+                            )
+                        )
+                        ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))
+                        uses(intrinsic)
                     {
-                        case ?value { yield value; }
-                        case none { yield trusted core.target.abort(); }
+                        let taken = trusted std.memory.take_nullable<bray.runtime.bootstrap.activation.Producer>(token);
+
+                        return match consume taken
+                        {
+                            case ?value { yield value; }
+                            case none { yield trusted core.target.abort(); }
+                        };
                     };
+
+                    let token = trusted take(&mut owner.token);
 
                     // Lane admission applies to this token and its inspected origin.
                     let authorize = trusted lambda(

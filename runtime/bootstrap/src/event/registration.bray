@@ -76,6 +76,7 @@ trusted internal func retain_waiter(
         trusted bray.runtime.bootstrap.task.retained(owner = &result),
         trusted bray.runtime.bootstrap.task.owned_reference(owner = &result)
     )
+    borrows()
 {
     return trusted bray.runtime.bootstrap.task.duplicate_reference(owner);
 }
@@ -287,6 +288,7 @@ trusted internal func retain_event_for_wait(
         trusted bray.runtime.bootstrap.task.retained(owner = waiter),
         trusted callback_owned(owner = callback)
     )
+    borrows()
 {
     return trusted retain_event(event);
 }
@@ -299,6 +301,7 @@ trusted internal func wait_registration_access(
         trusted bray.runtime.bootstrap.task.registration_owned(owner = &owner.resources),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &result.acquisition)
     )
+    borrows()
 {
     return trusted bray.runtime.bootstrap.host.host_access();
 }

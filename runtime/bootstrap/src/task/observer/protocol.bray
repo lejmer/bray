@@ -43,6 +43,10 @@ trusted internal func set_request_cancellation(pos owner: &mut Invocation, pos v
 trusted internal func set_quiesce_admitted(pos owner: &mut Invocation, pos value: bool)
     requires(trusted invoked(owner = &owner.acquisition.claim))
     ensures(trusted invoked(owner = &owner.acquisition.claim))
+    when(owner.acquisition.operation == 5)
+    {
+        ensures(owner.acquisition.operation == 5)
+    }
 {
     let protocol = trusted access_state(owner);
 
@@ -52,6 +56,10 @@ trusted internal func set_quiesce_admitted(pos owner: &mut Invocation, pos value
 trusted internal func set_resolve_admitted(pos owner: &mut Invocation, pos value: bool)
     requires(trusted invoked(owner = &owner.acquisition.claim))
     ensures(trusted invoked(owner = &owner.acquisition.claim))
+    when(owner.acquisition.operation == 5)
+    {
+        ensures(owner.acquisition.operation == 5)
+    }
 {
     let protocol = trusted access_state(owner);
 

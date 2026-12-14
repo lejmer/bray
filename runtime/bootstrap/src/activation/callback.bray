@@ -112,6 +112,7 @@ trusted internal func prepare_invocation(
         trusted authorized(owner = &result.acquisition),
         trusted outputs_owned(owner = &result.acquisition)
     )
+    borrows(progress, records)
     uses(intrinsic)
 {
     let (context, address) =
@@ -146,25 +147,6 @@ trusted internal func prepare_invocation(
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
         admission = 0
     };
-}
-
-// Preparation writes through the call that owns the output loan. Its caller
-// cannot separately replace the borrowed output while this invocation is live.
-trusted internal func prepare_records(pos owner: &Invocation, pos records: bray.runtime.bootstrap.ReportRecords)
-    requires(trusted authorized(owner = &owner.acquisition), trusted outputs_owned(owner = &owner.acquisition))
-    ensures(trusted authorized(owner = &owner.acquisition), trusted outputs_owned(owner = &owner.acquisition))
-    uses(raw_memory, unchecked_init)
-{
-    let writable = trusted lambda(pos owner: &Invocation)
-        requires(trusted authorized(owner = &owner.acquisition), trusted outputs_owned(owner = &owner.acquisition))
-        ensures(
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records)
-        )
-        executes(pure, total) {};
-
-    trusted writable(owner);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(owner.records, records);
 }
 
 trusted internal predicate native_invocation(pointer: DataPointer<Invocation>);

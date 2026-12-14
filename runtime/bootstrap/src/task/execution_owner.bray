@@ -42,8 +42,6 @@ trusted internal func attach_execution(
         )
         executes(pure, total) {};
 
-    trusted permit(reference, pointer);
-
     let mut guard = trusted lock_cell(reference);
     let control = trusted guard.get();
 
@@ -51,6 +49,8 @@ trusted internal func attach_execution(
     {
         trusted core.target.abort();
     }
+
+    trusted permit(reference, pointer);
 
     if trusted std.memory.read<(bray.runtime.bootstrap.execution.Reference?)>(pointer) matches ?_
     {
@@ -75,6 +75,7 @@ trusted internal func execution_reference(pos reference: &Reference) -> &bray.ru
     {
         ensures(trusted resolution_owner(owner = reference))
     }
+    writes()
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let slot = trusted cell(reference);
