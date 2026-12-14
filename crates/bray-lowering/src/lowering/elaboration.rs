@@ -6,9 +6,10 @@ use bray_ir::{
     MirOperationId, MirPlace, MirSourceAnchor, MirUnit, MirUnitBuilder,
 };
 use bray_mir_construction::MirConstructionCapability;
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeId};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
 use super::LoweringError;
+use super::end_calls::{EndCallWriter, EndCalls, owned_target};
 use super::owned::reach_owned_target;
 use crate::cleanup_outcome::CleanupOutcome;
 
@@ -43,7 +44,47 @@ pub fn elaborate_cleanup(
         reach_owned_target(builder, values, block, source, owner, call, None)
     };
 
-    bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, scalars, &reach_target)
+    bray_ir::elaborate_cleanup(MirConstructionCapability::obtain(), unit, plan, scalars, &reach_target, None)
+}
+
+/// Returns a lowered body for proofs about what the ends of its values run. It makes each finalizer and destructor in
+/// `calls` that a value end of the cleanup plan runs as a call of its own. Nothing runs this body. `storage` is the
+/// storage plan the body was lowered with.
+///
+/// # Errors
+///
+/// Returns an error when the body does not fit its identity spaces.
+pub fn expose_end_calls(
+    unit: &MirUnit,
+    plan: &MirCleanupPlan,
+    scalars: &MirCleanupScalars,
+    values: &SemanticValueStore,
+    storage: &StoragePlan,
+    calls: &EndCalls,
+) -> Result<MirUnit, MirCapacityError> {
+    let reach_target = |builder: &mut MirUnitBuilder, _: MirBlockId, source: &MirSourceAnchor, owner: &MirPlace| {
+        let call = storage
+            .owned_borrow(owner.ty(), BorrowKind::Mutable)
+            .unwrap_or_else(|| panic!("the body reached the target of {owner:?} to move a part out of it"));
+
+        let TypeData::OwnedIndirection { target, .. } = values.type_data(owner.ty()) else {
+            panic!("only an owned indirection has an owned target: {owner:?}");
+        };
+
+        owned_target(builder, source, owner, *target, call.result())
+    };
+
+    let end_calls = |builder: &mut MirUnitBuilder,
+                     block: MirBlockId,
+                     source: &MirSourceAnchor,
+                     place: &MirPlace,
+                     finalizes: bool| {
+        EndCallWriter { types: calls, source }.end(builder, block, place, finalizes, &mut Vec::new())
+    };
+
+    let capability = MirConstructionCapability::obtain();
+
+    bray_ir::elaborate_cleanup(capability, unit, plan, scalars, &reach_target, Some(&end_calls))
 }
 
 /// Removes the cleanup control flow of an elaborated body that cannot run or has no effect.

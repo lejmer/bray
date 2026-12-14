@@ -2,8 +2,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    MirBlockId, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirSourceAnchor, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
+    MirBlockId, MirOperationId, MirPlace, MirPlaceEffect, MirProjection, MirScopeEnd, MirSourceAnchor, MirStorage,
+    MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, named_place,
 };
 use bray_mir_construction::MirConstructionCapability;
 
@@ -19,6 +19,16 @@ pub type ReachOwnedTarget<'context> = &'context dyn Fn(
     &MirSourceAnchor,
     &MirPlace,
 ) -> Result<MirPlace, MirCapacityError>;
+
+/// Adds the calls that the end of the value in a place makes to the end of a block, and returns the block that follows
+/// them. The flag says whether the value's own finalizer runs.
+pub type MakeEndCalls<'context> = &'context dyn Fn(
+    &mut MirUnitBuilder,
+    MirBlockId,
+    &MirSourceAnchor,
+    &MirPlace,
+    bool,
+) -> Result<MirBlockId, MirCapacityError>;
 
 /// Applies a cleanup plan to a checked body.
 ///
@@ -37,6 +47,9 @@ pub type ReachOwnedTarget<'context> = &'context dyn Fn(
 ///
 /// What is left of an owned indirection's target ends through a pointer that `reach_target` makes.
 ///
+/// With `end_calls`, the result is a body for proofs about what the ends run. Each end comes after the calls that it
+/// makes, and the body still states which places its pointers address and where its scopes end.
+///
 /// # Errors
 ///
 /// Returns an error when a new block, storage, value or operation does not fit its identity space.
@@ -46,10 +59,13 @@ pub fn elaborate_cleanup(
     plan: &MirCleanupPlan,
     scalars: &MirCleanupScalars,
     reach_target: ReachOwnedTarget<'_>,
+    end_calls: Option<MakeEndCalls<'_>>,
 ) -> Result<MirUnit, MirCapacityError> {
     let mut builder = MirUnitBuilder::for_expansion(capability, unit);
 
-    builder.forget_addresses();
+    if end_calls.is_none() {
+        builder.forget_addresses();
+    }
 
     // Elaboration adds no frame state, so an async body keeps its layout.
     if let Some(descriptor) = unit.frame_descriptor() {
@@ -84,12 +100,25 @@ pub fn elaborate_cleanup(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let elaboration = Elaboration { unit, plan, scalars, reach_target, flags: &flags };
+    let elaboration = Elaboration {
+        unit,
+        plan,
+        scalars,
+        reach_target,
+        end_calls,
+        flags: &flags,
+    };
 
     elaboration.place_flags(&mut builder, &candidates)?;
 
+    let mut ended = BTreeMap::new();
+
     for exit in plan.exits() {
-        elaboration.exit(&mut builder, exit)?;
+        ended.extend(elaboration.exit(&mut builder, exit)?);
+    }
+
+    if end_calls.is_some() {
+        builder.set_scope_ends(elaboration.scope_ends(&builder, &ended));
     }
 
     let elaborated = builder.finish(unit.entry());
@@ -103,8 +132,13 @@ pub fn elaborate_cleanup(
     }
 
     // The flag stores stand between the body's own effects, so the operations are numbered again.
-    super::super::reconstruct_reachable(capability, &elaborated).map(|(elaborated, _)| elaborated)
+    let (numbered, _) = super::super::reconstruct_reachable(capability, &elaborated)?;
+
+    Ok(numbered)
 }
+
+/// A point between the operations of a block: the block and how many of its operations come before.
+pub(super) type BlockPoint = (MirBlockId, usize);
 
 /// The cleanup elaboration of one body.
 pub(super) struct Elaboration<'plan> {
@@ -112,6 +146,7 @@ pub(super) struct Elaboration<'plan> {
     pub(super) plan: &'plan MirCleanupPlan,
     pub(super) scalars: &'plan MirCleanupScalars,
     pub(super) reach_target: ReachOwnedTarget<'plan>,
+    pub(super) end_calls: Option<MakeEndCalls<'plan>>,
     /// The storage of each drop flag of the plan.
     pub(super) flags: &'plan [MirStorageId],
 }
@@ -277,6 +312,27 @@ impl Elaboration<'_> {
         }
 
         Ok(())
+    }
+
+    /// Returns where the scopes of the body end in the elaborated one. `ended` says where each cleanup candidate is done.
+    fn scope_ends(&self, builder: &MirUnitBuilder, ended: &BTreeMap<MirOperationId, BlockPoint>) -> Vec<MirScopeEnd> {
+        self.unit
+            .blocks_with_ids()
+            .flat_map(|(block, data)| {
+                self.unit.scope_ends(block).iter().map(move |end| {
+                    let (block, position) = match end.position().checked_sub(1).map(|last| data.operations()[last]) {
+                        Some(last) => ended.get(&last).copied().unwrap_or_else(|| {
+                            let kept = builder.block_operations(block).iter().position(|kept| *kept == last);
+
+                            (block, kept.expect("only cleanup candidates leave their block") + 1)
+                        }),
+                        None => (block, 0),
+                    };
+
+                    MirScopeEnd::new(block, position, end.storages().into())
+                })
+            })
+            .collect()
     }
 
     fn push(

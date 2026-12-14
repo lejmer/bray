@@ -365,7 +365,6 @@ impl Compilation {
         }
 
         let code = CalledCode {
-            needless_admissions: &self.empty_admissions(mir, cancellation)?,
             reporting_ends: &reporting_ends,
             defaults,
             promised,

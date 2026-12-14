@@ -7,6 +7,7 @@ use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedAsync};
 use bray_checker::body::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirUnit};
+use bray_lowering::EndCalls;
 use bray_symbols::{
     CallableExecution, CallableInstanceData, CallableSignature, ExecutionProperty, TypeAssociatedLifecycleSlot,
     TypeData, TypeId,
@@ -24,6 +25,8 @@ pub(super) struct EndEffects {
     pub(super) is_confined: bool,
     /// Whether the end may change storage that the value doesn't own.
     pub(super) changes_outside: bool,
+    /// Whether the end may release memory that the value owns.
+    pub(super) releases_memory: bool,
 }
 
 impl EndEffects {
@@ -31,11 +34,13 @@ impl EndEffects {
         report: MirCleanupReport::Nothing,
         is_confined: true,
         changes_outside: false,
+        releases_memory: false,
     };
     const UNKNOWN: Self = Self {
         report: MirCleanupReport::Failure,
         is_confined: false,
         changes_outside: true,
+        releases_memory: true,
     };
 
     /// Returns the effects of two steps together.
@@ -44,6 +49,7 @@ impl EndEffects {
             report: self.report.max(other.report),
             is_confined: self.is_confined && other.is_confined,
             changes_outside: self.changes_outside || other.changes_outside,
+            releases_memory: self.releases_memory || other.releases_memory,
         }
     }
 
@@ -80,7 +86,6 @@ impl Compilation {
         checked: &CheckedAsync,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
-        let mir = self.remove_empty_admissions(mir, cancellation)?;
         let mut reports = HashMap::new();
 
         for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
@@ -97,7 +102,7 @@ impl Compilation {
     }
 
     /// Removes the admissions of capacity for ends that report nothing, with their discharges and failure routes.
-    fn remove_empty_admissions(
+    pub(super) fn remove_empty_admissions(
         &self,
         mir: MirUnit,
         cancellation: &CancellationToken,
@@ -110,7 +115,7 @@ impl Compilation {
 
     /// Returns the admissions of capacity for ends that report nothing, and their discharges. What a value contains keeps
     /// the capacity that it got when it was made.
-    pub(super) fn empty_admissions(
+    fn empty_admissions(
         &self,
         mir: &MirUnit,
         cancellation: &CancellationToken,
@@ -259,11 +264,24 @@ impl Compilation {
         checked: &CheckedAsync,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
-        let mut effects = EndEffects::NOTHING;
-        let mut reached = HashSet::from([ty]);
-        let mut pending = vec![(ty, ending)];
+        self.end_effects_besides(&EndCalls::new(), ty, ending, checked, cancellation)
+    }
 
-        while let Some((ty, ending)) = pending.pop() {
+    /// Returns the most that ending a value of `ty` may do besides `calls`, which the body makes itself.
+    pub(super) fn end_effects_besides(
+        &self,
+        calls: &EndCalls,
+        ty: TypeId,
+        ending: ValueEnding,
+        checked: &CheckedAsync,
+        cancellation: &CancellationToken,
+    ) -> Result<EndEffects, FactQueryError> {
+        let mut effects = EndEffects::NOTHING;
+        let mut reached = HashSet::from([(ty, false)]);
+        let mut pending = vec![(ty, ending, false)];
+
+        // The call of a destructor covers the ends of the parts that it leaves.
+        while let Some((ty, mut ending, is_covered)) = pending.pop() {
             cancellation.check()?;
 
             // The body's own constraints can show that a generic value needs no cleanup.
@@ -278,8 +296,24 @@ impl Compilation {
             }
 
             let mut own = ReachedByEnd::default();
+            let made = calls.get(&ty);
 
-            effects = effects.and(self.own_end_effects(ty, ending, &mut own, cancellation)?);
+            if let Some(finalizer) = made.and_then(|made| made.finalizer.as_ref()) {
+                own.results.push(finalizer.callable.result.ty());
+                ending = ValueEnding::Destruction;
+            }
+
+            let parts_covered = is_covered || made.is_some_and(|made| made.destructor.is_some());
+            let mut own_effects = self.own_end_effects(ty, ending, &mut own, cancellation)?;
+
+            if parts_covered {
+                own_effects = EndEffects {
+                    releases_memory: own_effects.releases_memory,
+                    ..EndEffects::NOTHING
+                };
+            }
+
+            effects = effects.and(own_effects);
 
             if effects == EndEffects::UNKNOWN {
                 break;
@@ -287,9 +321,9 @@ impl Compilation {
 
             if ending != ValueEnding::Storage {
                 let ended = own.contents.into_iter().chain(own.results);
-                let reached = ended.filter(|content| reached.insert(*content));
+                let reached = ended.filter(|content| reached.insert((*content, parts_covered)));
 
-                pending.extend(reached.map(|content| (content, ValueEnding::Whole)));
+                pending.extend(reached.map(|content| (content, ValueEnding::Whole, parts_covered)));
             }
         }
 
@@ -456,6 +490,7 @@ impl Compilation {
             is_confined: false,
             // Nothing else can reach the memory that the value owned.
             changes_outside: false,
+            releases_memory: true,
         })
     }
 
@@ -484,7 +519,10 @@ impl Compilation {
             Some((_, _, callable, signature)) => {
                 reached.release.push(*callable);
 
-                self.declared_effects(signature)
+                Ok(EndEffects {
+                    releases_memory: true,
+                    ..self.declared_effects(signature)?
+                })
             }
             None => Ok(EndEffects::UNKNOWN),
         }
@@ -518,6 +556,7 @@ impl Compilation {
             report,
             is_confined: promises(ExecutionProperty::Pure) || promises(ExecutionProperty::Confined),
             changes_outside: !promises(ExecutionProperty::Pure),
+            releases_memory: false,
         })
     }
 }

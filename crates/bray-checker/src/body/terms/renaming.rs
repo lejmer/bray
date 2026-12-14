@@ -3,13 +3,14 @@ use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::TypeData;
 
 use super::analysis::{TermAnalysis, TermState};
+use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name};
 use super::reach::WrittenLoan;
-use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::parts::{component, part_of, with_elements, with_part};
 use crate::body::paths::MovePathId;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where the terms say what a place holds.
 struct Referent {
@@ -29,6 +30,38 @@ struct Referent {
     exact: bool,
 }
 
+/// What stays the same in a place that other code writes to.
+#[derive(Clone, Copy, Default)]
+struct Kept<'kept> {
+    parts: &'kept [StorageProjection],
+    /// Whether the value itself stays, so that only what its references reach can change.
+    is_settled: bool,
+}
+
+/// Returns a term whose parts borrow the same places as those of another one.
+fn with_borrows(term: ExecutionCondition, other: &ExecutionCondition) -> ExecutionCondition {
+    if borrow_name(other).is_some() {
+        return other.clone();
+    }
+
+    match other.kind() {
+        ExecutionConditionKind::Present(held) if leads_to_borrow(held) => {
+            with_borrows(part_of(&term, StorageProjection::NullableValue), held).present()
+        }
+        ExecutionConditionKind::Constructed(base, parts) => {
+            let term = with_borrows(term, base);
+
+            parts
+                .iter()
+                .filter(|(_, held)| leads_to_borrow(held))
+                .fold(term, |term, (part, held)| {
+                    with_part(&term, &[*part], with_borrows(part_of(&term, *part), held))
+                })
+        }
+        _ => term,
+    }
+}
+
 impl TermAnalysis<'_> {
     /// Renames what other code may have changed at a location.
     pub(super) fn rename_reached(&self, state: &mut TermState, location: BodyLocation) {
@@ -38,7 +71,7 @@ impl TermAnalysis<'_> {
             if place.projections().is_empty() {
                 self.store(state, location, self.facts.move_paths().root(place.storage()), None);
             } else {
-                self.rename_place(state, location, place.storage(), place.projections(), None, &[]);
+                self.rename_place(state, location, place.storage(), place.projections(), None, Kept::default());
             }
         }
     }
@@ -54,14 +87,14 @@ impl TermAnalysis<'_> {
         projections: &[MirProjection],
         stored: Option<&ExecutionCondition>,
     ) {
-        if !self.rename_place(state, location, storage, projections, stored, &[]) {
+        if !self.rename_place(state, location, storage, projections, stored, Kept::default()) {
             self.rename_borrowed(state, location);
         }
     }
 
     /// Renames each place that the loans written through at a location borrow.
     pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
-        for WrittenLoan { loan, kept } in self.reach().written(location) {
+        for WrittenLoan { loan, kept, is_settled } in self.reach().written(location) {
             let place = self.body.loans.loan(*loan).place();
 
             self.rename_place(
@@ -70,13 +103,16 @@ impl TermAnalysis<'_> {
                 place.storage(),
                 place.projections(),
                 None,
-                kept.as_deref().unwrap_or_default(),
+                Kept {
+                    parts: kept.as_deref().unwrap_or_default(),
+                    is_settled: *is_settled,
+                },
             );
         }
     }
 
     /// Gives a place what is stored there, or else a new name, and returns whether nothing else names it. Where terms
-    /// can't name the place, the whole storage on the way to it gets the new name. The parts in `kept` stay the same.
+    /// can't name the place, the whole storage on the way to it gets the new name. What `kept` says stays the same.
     fn rename_place(
         &self,
         state: &mut TermState,
@@ -84,7 +120,7 @@ impl TermAnalysis<'_> {
         storage: MirStorageId,
         projections: &[MirProjection],
         stored: Option<&ExecutionCondition>,
-        kept: &[StorageProjection],
+        kept: Kept<'_>,
     ) -> bool {
         let Some(referent) = self.referent(state, storage, projections) else {
             let paths = self.facts.move_paths();
@@ -116,8 +152,16 @@ impl TermAnalysis<'_> {
         let changed = if referent.exact {
             let old = referent.parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
 
-            kept.iter()
-                .fold(changed, |changed, part| with_part(&changed, &[*part], part_of(&old, *part)))
+            let changed = kept
+                .parts
+                .iter()
+                .fold(changed, |changed, part| with_part(&changed, &[*part], part_of(&old, *part)));
+
+            if kept.is_settled {
+                with_borrows(changed, &old)
+            } else {
+                changed
+            }
         } else {
             changed
         };

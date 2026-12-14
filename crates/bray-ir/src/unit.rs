@@ -14,7 +14,7 @@ mod validation;
 
 pub use builder::MirUnitBuilder;
 pub use elaboration::{
-    MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars, MirDropFlag, MirDropFlagStep,
+    MakeEndCalls, MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars, MirDropFlag, MirDropFlagStep,
     MirElementEnds, MirEndAction, MirExitCleanup, MirMatchedEnds, MirValueEnd, ReachOwnedTarget, elaborate_cleanup,
     possible_routes, predicate_borrows, prune_cleanup,
 };

@@ -6,7 +6,7 @@ use bray_checker::body::{BodyLocation, CallSizes, CalledWith, InputSize, Recursi
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::{DiagnosticBag, DiagnosticExecutionProofFailure};
 use bray_ir::{MirCleanupPlan, MirPlace, MirUnit};
-use bray_lowering::LoweredUnit;
+use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
 
 use super::super::super::Compilation;
@@ -223,7 +223,7 @@ impl Compilation {
     ) -> Result<Vec<CallSizes>, FactQueryError> {
         let key = &group[caller];
 
-        let (_, compared) = self.analyze_body(unit, key, cancellation, |analysis| {
+        let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, cancellation, |analysis| {
             self.with_proofs(analysis, key, cancellation, |proofs| {
                 let plan = self.planned_cleanup(analysis.mir, proofs)?;
                 let calls = self.recursive_calls(analysis.mir, plan.as_ref(), group, cancellation)?;

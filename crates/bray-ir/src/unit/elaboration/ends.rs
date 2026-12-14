@@ -5,11 +5,11 @@ use bray_symbols::BorrowKind;
 
 use crate::{
     MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupPhase, MirEdge, MirMemoryOperation, MirOperand,
-    MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 
 use super::super::{MirCapacityError, MirReverseLoop};
-use super::apply::Elaboration;
+use super::apply::{BlockPoint, Elaboration};
 use super::flags::{FlagMatch, FlagStore, match_flag};
 use super::plan::{MirElementEnds, MirEndAction, MirExitCleanup, MirMatchedEnds, MirValueEnd};
 
@@ -82,8 +82,13 @@ impl Elaboration<'_> {
         }
     }
 
-    /// Replaces an exit's candidates with its value ends, each the last effect of its own block.
-    pub(super) fn exit(&self, builder: &mut MirUnitBuilder, exit: &MirExitCleanup) -> Result<(), MirCapacityError> {
+    /// Replaces an exit's candidates with its value ends, each the last effect of its own block. Returns for each
+    /// candidate the point where its owner and those of the candidates before it are done.
+    pub(super) fn exit(
+        &self,
+        builder: &mut MirUnitBuilder,
+        exit: &MirExitCleanup,
+    ) -> Result<Vec<(MirOperationId, BlockPoint)>, MirCapacityError> {
         let unit = self.unit;
         let candidates = exit.candidates();
 
@@ -100,6 +105,7 @@ impl Elaboration<'_> {
 
         let mut shared = None;
         let mut owners = BTreeMap::new();
+        let mut ended = Vec::new();
 
         for candidate in candidates {
             let operation = unit.operation(*candidate).expect("a candidate belongs to its body");
@@ -120,6 +126,7 @@ impl Elaboration<'_> {
                 "the candidates of one exit end different storages"
             );
 
+            ended.push((*candidate, place.storage()));
             builder.remove_operation(*candidate);
         }
 
@@ -144,17 +151,33 @@ impl Elaboration<'_> {
         );
 
         let kind = builder.block_kind(block);
+        let start = (block, builder.operation_count(block));
         let mut current = block;
+        let mut done = BTreeMap::new();
 
-        for end in exit.ends() {
+        for (step, end) in exit.ends().iter().enumerate() {
+            let owner = end.place().storage();
+
             let (_, source) = owners
-                .get(&end.place().storage())
+                .get(&owner)
                 .unwrap_or_else(|| panic!("value end {end:?} belongs to an owner of its exit"));
 
             let context = EndContext { phase: *phase, collection, kind, source };
 
             current = self.end(builder, current, context, None, end)?;
+            done.insert(owner, (step + 1, (current, builder.operation_count(current))));
         }
+
+        let mut latest = (0, start);
+
+        let ended = ended
+            .into_iter()
+            .map(|(candidate, owner)| {
+                latest = done.get(&owner).map_or(latest, |done| latest.max(*done));
+
+                (candidate, latest.1)
+            })
+            .collect();
 
         if *phase == MirCleanupPhase::LifecycleResolution {
             for (storage, (place, source)) in owners {
@@ -174,7 +197,7 @@ impl Elaboration<'_> {
 
         builder.set_terminator(current, terminator.source().clone(), terminator.kind);
 
-        Ok(())
+        Ok(ended)
     }
 
     /// Adds one value end at the end of `current` and returns the block that follows it. The end's place starts at `base`,
@@ -228,6 +251,13 @@ impl Elaboration<'_> {
                     lifecycle || *single == MirEndAction::Cleanup,
                     "only a lifecycle resolution can skip a finalizer step or release storage alone"
                 );
+
+                let action = match self.end_calls {
+                    Some(end_calls) if lifecycle && *single != MirEndAction::ReleaseStorage => {
+                        end_calls(builder, action, source, &place, *single == MirEndAction::Cleanup)?
+                    }
+                    _ => action,
+                };
 
                 let collection = collection.clone();
 

@@ -10,7 +10,7 @@ use super::super::core::StorageFlowCollector;
 use super::super::effect_rows::EffectRows;
 use super::super::snapshot::ReplacementState;
 use crate::CheckerRequestContext;
-use crate::analysis::guarantee::{CleanupObservation, CleanupSelection, CleanupTransition, ExecutionState};
+use crate::analysis::guarantee::{CleanupSelection, CleanupTransition, ExecutionState};
 use crate::analysis::model::{AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
 use crate::analysis::outcomes::CleanupProgress;
 use crate::analysis::storage_flow::{
@@ -89,8 +89,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .flat_map(|owner| state.held_value_loans(owner))
             .collect();
 
-        let mut trusted = std::mem::take(&mut self.trusted);
-
         let publish = self.publish;
         let lifecycle = scope_exit.filter(|_| operation.is_normal_cleanup() || state.cleanup.is_some());
         let replacement = replacement.map(|(expression, plan)| (expression, plan.access()));
@@ -100,12 +98,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if publish {
             self.exits.record_entry(point.id(), &selected);
         }
-
-        let mut observe = |observation: CleanupObservation<'_>| {
-            if let CleanupObservation::Invocation { lifecycle, proof, .. } = observation {
-                trusted.cleanup(operation.node(), lifecycle, proof);
-            }
-        };
 
         let mut skipped = None;
 
@@ -191,21 +183,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             true
         };
 
-        let completes = domain.transition_storage_cleanup(
-            execution,
-            point,
-            &selected,
-            publish.then_some(&mut observe as &mut crate::analysis::guarantee::Observer<'_>),
-            &mut mutate,
-        );
+        let completes = domain.transition_storage_cleanup(execution, point, &selected, None, &mut mutate);
 
         state.reachable &= completes;
 
         if publish && matches!(operation, AnalysisOperationKind::ScopeExit { .. }) {
             self.exits.record_phase(point, state, selected);
         }
-
-        self.trusted = trusted;
 
         displaced
     }

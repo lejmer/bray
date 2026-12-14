@@ -36,18 +36,7 @@ pub(super) fn part_of(term: &ExecutionCondition, part: StorageProjection) -> Exe
             .clone();
     }
 
-    // A contract can't name the target of an owned indirection, so only the terms of a body do.
-    if part != StorageProjection::OwnedTarget {
-        return term.clone().project(part);
-    }
-
-    let (base, parts) = overlay(term);
-
-    match parts.iter().find(|(written, _)| *written == part) {
-        Some((_, term)) => term.clone(),
-        None if base.is_unknown() => ExecutionCondition::unknown(),
-        None => ExecutionCondition::new(ExecutionConditionKind::Projection(part, Arc::new(base.clone()))),
-    }
+    term.clone().project(part)
 }
 
 /// Returns what the element of a sequence at an index is.

@@ -11,6 +11,7 @@ use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
+use crate::body::initialization::InitializationAnalysis;
 use crate::body::loans::{BodyLoans, Loans};
 use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
@@ -53,6 +54,23 @@ impl<'body> BodyTerms<'body> {
         &self.analysis.body.loans
     }
 
+    /// Visits, for each location of a block, the inputs that the body may have moved or ended before it, among those that
+    /// have a reference in them.
+    pub(in crate::body) fn visit_gone_inputs(&self, block: MirBlockId, mut visit: impl FnMut(Vec<MovePathId>)) {
+        let TermAnalysis { unit, facts, body, .. } = self.analysis;
+
+        let inputs = unit
+            .storages_with_ids()
+            .map(|(id, _)| facts.move_paths().root(id))
+            .filter(|path| self.analysis.leads_outside(*path))
+            .collect::<Vec<_>>();
+
+        body.initialized
+            .replay(&InitializationAnalysis::new(unit, facts), unit, block, |_, state| {
+                visit(inputs.iter().copied().filter(|input| state.own_state(*input).1).collect());
+            });
+    }
+
     /// Returns the term of a value that the body can't compute from other values, such as the result of a call.
     pub fn value(&self, value: MirValueId) -> ExecutionCondition {
         self.analysis.opaque_value(value)
@@ -61,6 +79,16 @@ impl<'body> BodyTerms<'body> {
     /// Returns what the other code that an operation runs may change.
     pub(in crate::body) fn other_code(&self, operation: MirOperationId) -> &WriteSet {
         self.analysis.reach().other_code(operation)
+    }
+
+    /// Whether an operation cleans up a place that never holds a value there.
+    pub(in crate::body) fn is_idle(&self, operation: MirOperationId) -> bool {
+        self.analysis.reach().is_idle(operation)
+    }
+
+    /// Whether an operation releases memory that the value which it ends owns.
+    pub(in crate::body) fn releases_owned(&self, operation: MirOperationId) -> bool {
+        self.analysis.reach().releases_owned(operation)
     }
 
     /// Whether an operation runs code that may hand out what lies outside the body.
@@ -112,7 +140,7 @@ impl<'body> BodyTerms<'body> {
 
     /// Returns the term of an operand before the effects of a location.
     pub fn operand_at(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
-        self.state_at(location, |state| self.analysis.operand(state, operand))
+        self.at(location, |terms| terms.operand(operand))
     }
 
     /// Returns what an operand holds before the effects of a location. A borrow stands for what the borrowed place holds.
@@ -268,27 +296,51 @@ impl ArgumentTerm {
     }
 }
 
+/// What holds a value in a body.
+pub(in crate::body) enum Holder {
+    Value(MirValueId),
+    Storage,
+    /// An input with a reference in it. Its term stays when the body moves it or ends it.
+    Input(MovePathId),
+}
+
 impl TermsAt<'_> {
-    /// Visits what each storage and each value of the body holds, with its type. Only a value comes with its name.
-    pub(in crate::body) fn visit_held(&self, mut visit: impl FnMut(Option<MirValueId>, TypeId, &ExecutionCondition)) {
+    /// Visits what each storage and each value of the body holds, with its type.
+    pub(in crate::body) fn visit_held(&self, mut visit: impl FnMut(Holder, TypeId, &ExecutionCondition)) {
         let unit = self.analysis.unit;
 
-        for ((_, storage), term) in unit.storages_with_ids().zip(&self.state.storages) {
+        for ((id, storage), term) in unit.storages_with_ids().zip(&self.state.storages) {
             if let Some(term) = term {
-                visit(None, storage.ty(), term);
+                let path = self.analysis.facts.move_paths().root(id);
+
+                let holder = if self.analysis.leads_outside(path) {
+                    Holder::Input(path)
+                } else {
+                    Holder::Storage
+                };
+
+                visit(
+                    holder,
+                    storage.ty(),
+                    &self.analysis.without_inner_borrows(self.state, term.clone()),
+                );
             }
         }
 
         for (index, (value, term)) in unit.values().iter().zip(&self.state.values).enumerate() {
             if let Some(term) = term {
-                visit(Some(value_id(unit.unit(), index)), value.ty(), term);
+                let term = self.analysis.without_inner_borrows(self.state, term.clone());
+
+                visit(Holder::Value(value_id(unit.unit(), index)), value.ty(), &term);
             }
         }
     }
 
     /// Returns the term of an operand.
     pub(in crate::body) fn operand(&self, operand: &MirOperand) -> ExecutionCondition {
-        self.analysis.operand(self.state, operand)
+        let term = self.analysis.operand(self.state, operand);
+
+        self.analysis.without_inner_borrows(self.state, term)
     }
 
     /// Returns what a place holds, and for a reference what it reaches, when terms can name it.

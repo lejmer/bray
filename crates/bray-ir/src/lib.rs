@@ -62,9 +62,9 @@ pub use source::{MirSourceAnchor, MirSourceOrigin};
 pub use storage::{MirPlace, MirProjection, MirProjectionKind, MirStorage, MirStorageKind, named_place};
 pub use target::MirTargetContract;
 pub use unit::{
-    MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars, MirDropFlag,
-    MirDropFlagStep, MirElementEnds, MirEndAction, MirExecutableTemplateId, MirExitCleanup, MirGeneratedLifecycleKey,
-    MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
+    MakeEndCalls, MirCapacityError, MirCleanupPlan, MirCleanupReport, MirCleanupReports, MirCleanupScalars,
+    MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExecutableTemplateId, MirExitCleanup,
+    MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImportedExecutableKey, MirInlineParameters, MirMatchedEnds,
     MirReconstructionMappings, MirReverseLoop, MirScopeEnd, MirUnit, MirUnitBuilder, MirUnitKey, MirUnitKind,
     MirValidationError, MirValidationSite, MirValidationSubject, MirValueEnd, ReachOwnedTarget,
     append_cleanup_continuation, elaborate_cleanup, inline_call, possible_routes, predicate_borrows, prune_cleanup,

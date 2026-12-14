@@ -3,12 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
-    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperationId, MirStorageId, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirValueId,
+    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperand, MirOperationId, MirScopeEnd, MirStorageId,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
-use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
+use crate::walk::{for_each_operation_storage, for_each_terminator_storage, visit_place_operands};
 
 /// Explicit old-to-new identities produced by immutable MIR reconstruction.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -116,7 +116,7 @@ pub fn reconstruct_with_edits(
         .map(|(block, _)| vec![block])
         .collect::<Vec<_>>();
 
-    let reconstructed = rebuild_unit(
+    let mut reconstructed = rebuild_unit(
         unit,
         &runs,
         |storage| mappings.storage(storage).is_some(),
@@ -125,11 +125,48 @@ pub fn reconstruct_with_edits(
         &mappings,
     )?;
 
+    keep_marks(&mut reconstructed, unit, &mappings, terminators);
+
     if let Err(error) = reconstructed.validate() {
         panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
     }
 
     Ok((reconstructed, mappings))
+}
+
+/// Marks what the body check reads about a body in its reconstruction.
+fn keep_marks(
+    reconstructed: &mut MirUnit,
+    unit: &MirUnit,
+    mappings: &MirReconstructionMappings,
+    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
+) {
+    // The order of the new identities can differ from the old one.
+    let candidates = unit
+        .cleanup_candidates()
+        .iter()
+        .filter_map(|id| mappings.operation(*id))
+        .collect::<BTreeSet<_>>();
+
+    let checks = unit
+        .asserted_checks()
+        .iter()
+        .filter(|block| !terminators.contains_key(block))
+        .filter_map(|block| mappings.block(*block))
+        .collect::<BTreeSet<_>>();
+
+    let scope_end = |end: &MirScopeEnd| {
+        let block = mappings.block(end.block())?;
+        let before = &unit.block(end.block())?.operations()[..end.position()];
+        let position = before.iter().filter(|id| mappings.operation(**id).is_some()).count();
+        let storages = end.storages().iter().filter_map(|storage| mappings.storage(*storage));
+
+        Some(MirScopeEnd::new(block, position, storages.collect()))
+    };
+
+    reconstructed.cleanup_candidates = candidates.into_iter().collect();
+    reconstructed.asserted_checks = checks.into_iter().collect();
+    reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }
 
 /// Whether control can reach every block of a unit from its entry or where code outside the unit resumes it.
@@ -288,7 +325,20 @@ fn retained_storages(
 fn retain_storage(unit: &MirUnit, retained: &mut [bool], storage: MirStorageId) {
     let index = local_index(unit, storage.unit(), storage.to_index(), retained.len(), "storage");
 
-    retained[index] = true;
+    if std::mem::replace(&mut retained[index], true) {
+        return;
+    }
+
+    // A pointer names the place that it addresses, also when nothing else in the unit does.
+    if let Some(addressed) = unit.storages()[index].addresses() {
+        retain_storage(unit, retained, addressed.storage());
+
+        visit_place_operands(addressed, &mut |operand| {
+            if let MirOperand::Copy(place) | MirOperand::Move(place) = operand {
+                retain_storage(unit, retained, place.storage());
+            }
+        });
+    }
 }
 
 fn build_mappings(
@@ -533,6 +583,55 @@ mod tests {
         for (storage, _) in unit.storages_with_ids() {
             assert_eq!(mappings.storage(storage), Some(storage));
         }
+    }
+
+    #[test]
+    fn reconstruction_keeps_the_storage_that_only_a_pointer_names() {
+        let bound = test_bound_unit(43);
+        let source = crate::MirSourceAnchor::from(bound.key().source());
+        let ty = crate::test_support::test_type();
+
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            crate::test_support::test_target(),
+        );
+
+        let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
+
+        let mut storage = || {
+            builder
+                .push_storage(source.clone(), MirStorageKind::Temporary, ty)
+                .expect("the unit has room for a storage")
+        };
+
+        let unused = storage();
+        let owner = storage();
+        let addressed = MirPlace::new(owner, [], ty);
+
+        let pointer = builder
+            .push_address_storage(source.clone(), ty, addressed)
+            .expect("the unit has room for a storage");
+
+        push_store(&mut builder, entry, source.clone(), pointer, ty);
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+
+        let unit = builder.finish(entry);
+
+        let (reconstructed, mappings) =
+            reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)
+                .expect("the unit has room for its reconstruction");
+
+        let owner = mappings.storage(owner).expect("the pointer needs its owner");
+        let pointer = mappings.storage(pointer).expect("the unit uses the pointer");
+
+        assert_eq!(mappings.storage(unused), None);
+
+        assert_eq!(
+            reconstructed.storage(pointer).and_then(crate::MirStorage::addresses),
+            Some(&MirPlace::new(owner, [], ty))
+        );
     }
 
     #[test]

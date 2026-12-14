@@ -25,6 +25,7 @@ mod paths;
 mod promises;
 mod raw;
 mod recursion;
+mod repeated;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -51,7 +52,8 @@ pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
-    BodyLoans, BorrowRules, DeclaredInputs, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans,
+    BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, Loan, LoanAnalysis, LoanId, LoanOrigin,
+    LoanState, Loans,
 };
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,

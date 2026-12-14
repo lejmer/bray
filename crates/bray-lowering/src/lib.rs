@@ -31,8 +31,9 @@ pub use input::{
     InvokedDeclaration, LoweringInput,
 };
 pub use lowering::{
-    LoweringError, elaborate_cleanup, lay_out_receiver_record, lower_execution_requirements, lower_unit, prune_cleanup,
-    record_decided_checks, record_raw_accesses,
+    EndCall, EndCalls, EndedPart, LoweringError, TypeEndCalls, elaborate_cleanup, expose_end_calls,
+    lay_out_receiver_record, lower_execution_requirements, lower_unit, prune_cleanup, record_decided_checks,
+    record_raw_accesses,
 };
 pub use predicate::{PredicateLoweringContext, lower_predicate};
 pub use realization::{

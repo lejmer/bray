@@ -60,7 +60,7 @@ impl<'body> PromiseScan<'body> {
             start: start(unit),
             quiet_routes: possible_routes(unit, &|_, _| MirCleanupReport::Nothing),
             routes: possible_routes(unit, &|id, kind| {
-                let reports = code.reporting_ends.contains(&id) && !terms.other_code(id).is_nothing();
+                let reports = code.reporting_ends.contains(&id) && !terms.is_idle(id);
 
                 if kind.ended_type().is_some() && !reports {
                     MirCleanupReport::Nothing
@@ -137,8 +137,7 @@ impl<'body> PromiseScan<'body> {
                 panic!("cleanup candidate {id:?} is a cleanup");
             };
 
-            let runs = reached.contains(&self.facts.block(BodyLocation::Operation(*id)))
-                && !self.terms.other_code(*id).is_nothing();
+            let runs = reached.contains(&self.facts.block(BodyLocation::Operation(*id))) && !self.terms.is_idle(*id);
 
             if runs && rule(place.ty(), ValueEnding::Whole, effect)? != EndingPromise::Kept {
                 return Ok(false);
@@ -422,7 +421,7 @@ impl<'body> PromiseScan<'body> {
             ),
             // The program does what the end of a static needs, so the initializer doesn't.
             MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. } => {
-                self.initializes_static() || self.code.needless_admissions.contains(&id)
+                self.initializes_static()
             }
             // An async body hands over its result this way.
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. }) => true,

@@ -137,16 +137,11 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
 
 #[test]
 fn cleanup_checks_destructor_against_finalizer_completion() {
-    for (guarantee, execution, body, valid) in [
-        ("ensures(trusted finished(&self))", "executes(total)", "", true),
-        ("ensures(trusted finished(&self))", "", "", true),
-        (
-            "ensures(trusted finished(&self))",
-            "",
-            "if self.epoch == 2 { panic(\"stopped\"); }",
-            false,
-        ),
-        ("", "executes(total)", "", false),
+    // The destructor runs even after a finalizer that panics, which has promised nothing.
+    for (guarantee, execution, valid) in [
+        ("ensures(trusted finished(&self))", "executes(total)", true),
+        ("ensures(trusted finished(&self))", "", false),
+        ("", "executes(total)", false),
     ] {
         let source = format!(
             r#"
@@ -158,7 +153,7 @@ fn cleanup_checks_destructor_against_finalizer_completion() {
             {{
                 epoch: u64;
 
-                trusted finalize() {execution} {guarantee} {{ {body} }}
+                trusted finalize() {execution} {guarantee} {{}}
 
                 trusted destruct() requires(trusted finished(&self))
                 {{
@@ -257,7 +252,11 @@ fn recursive_owned_cleanup_does_not_require_infinite_type_expansion() {
 
 #[test]
 fn finalizer_effects_determine_destructor_evidence() {
-    for (body, valid) in [("", true), ("self.epoch = 2;", false)] {
+    for (body, promise, valid) in [
+        ("", "executes(pure)", true),
+        ("", "", false),
+        ("self.epoch = 2;", "", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -265,7 +264,7 @@ fn finalizer_effects_determine_destructor_evidence() {
             struct Owner
             {{
                 mut epoch: u64;
-                finalize() {{ {body} }}
+                finalize() {promise} {{ {body} }}
                 trusted destruct() requires(trusted live(&self))
                 {{
                 }}

@@ -1,11 +1,8 @@
-use std::collections::BTreeSet;
-
 use bray_ir::{MirBlockId, MirOperationId};
 use hashbrown::HashMap;
 
 use super::flow::EvidenceFlow;
 use super::model::{Assumptions, EvidenceId, FoundEvidence, TrustedConditions, TrustedFact};
-use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, solve_forward};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
@@ -112,7 +109,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns what the evidence says where paths meet. What only some of the paths establish holds under the condition
-    /// that execution took one of those, and only for a value that the evidence can follow from there.
+    /// that execution took one of those.
     fn met_evidence(&self, blocks: &[BlockFacts<TrustedFact>], block: MirBlockId, paths: &mut u32) -> Vec<TrustedFact> {
         let Some(edges) = self.edges.get(&block) else {
             return Vec::new();
@@ -140,22 +137,6 @@ impl TrustedConditions<'_, '_> {
             }
         }
 
-        let mut established = HashMap::<&ExecutionCondition, BTreeSet<u32>>::new();
-
-        for (fact, paths) in &held {
-            established.entry(&fact.condition).or_default().extend(paths);
-        }
-
-        let is_kept = |fact: &TrustedFact| {
-            fact.evidence.is_none_or(|id| {
-                let evidence = &self.evidence[id.index()];
-
-                !evidence.carriers.is_empty()
-                    || evidence.condition.names_owner()
-                    || established[&fact.condition].len() == edges.len()
-            })
-        };
-
         let count = u32::try_from(edges.len()).expect("the edges into a block fit in u32");
         let known = self.known.first_paths.get(&block).copied();
         let first = known.unwrap_or(*paths);
@@ -163,7 +144,6 @@ impl TrustedConditions<'_, '_> {
 
         let mut facts = held
             .iter()
-            .filter(|(fact, _)| is_kept(fact))
             .map(|(fact, paths)| {
                 if paths.len() == edges.len() {
                     return fact.clone();

@@ -13,6 +13,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{
     MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirStorageId, MirStorageKind, MirUnit,
 };
+use bray_lowering::EndCalls;
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
     CallableSymbolId, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind, TargetDependency,
@@ -161,7 +162,7 @@ impl Compilation {
 
         let mut targets = self.assumed_targets(&mir, key, cancellation)?;
 
-        let (mir, facts) = self.analyze_body(mir, key, cancellation, |analysis| {
+        let (mir, facts) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
             let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
 
             let named = called_constants(constants, mir, &clauses, predicates.values())

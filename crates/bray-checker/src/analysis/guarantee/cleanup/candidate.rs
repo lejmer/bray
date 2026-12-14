@@ -54,7 +54,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 whole,
                 represented,
                 evidence,
-                ..
             } => ReachedCleanup::Invocation {
                 access,
                 part,

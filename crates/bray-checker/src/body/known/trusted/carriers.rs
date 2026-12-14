@@ -2,12 +2,14 @@ use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::MirBlockId;
+use bray_symbols::TypeData;
 
-use super::model::{Carrier, HeldValues, TrustedConditions};
+use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, solve_backward};
+use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessAnalysis;
 use crate::body::parts::{overlay, part_of};
-use crate::body::terms::BodyTerms;
+use crate::body::terms::{BodyTerms, Holder};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Carrier {
@@ -21,11 +23,6 @@ impl Carrier {
             && !overlay(&held).1.iter().any(|(_, part)| part.contains_unknown());
 
         (is_whole && self.parts.iter().all(|part| follow(&held, part) == follow(&self.value, part))).then_some(path)
-    }
-
-    /// Whether one of the values that the body has is the carrier or contains it.
-    pub(super) fn is_held(&self, held: &[ExecutionCondition]) -> bool {
-        held.iter().any(|holder| self.part_in(holder).is_some())
     }
 
     /// Returns the carrier under the name that it has at another point of the body.
@@ -138,6 +135,25 @@ impl TrustedConditions<'_, '_> {
         })
     }
 
+    /// Whether one of these values is a carrier or contains it.
+    pub(super) fn holds(&self, held: &[HeldValue], carrier: &Carrier) -> bool {
+        held.iter().any(|held| {
+            carrier
+                .part_in(&held.value)
+                .is_some_and(|path| held.is_whole || self.is_behind_reference(&held.value, &path))
+        })
+    }
+
+    fn is_behind_reference(&self, value: &ExecutionCondition, path: &[StorageProjection]) -> bool {
+        let is_reference = |value: &ExecutionCondition| {
+            let ty = self.premises.groups.types().type_of(value);
+
+            ty.is_some_and(|ty| matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. }))
+        };
+
+        (0..=path.len()).any(|length| is_reference(&follow(value, &path[..length])))
+    }
+
     /// Finds the values that the body has at each of its points and that can be carriers.
     pub(super) fn find_held(&mut self, owners: &BodyTerms<'_>) {
         if self.evidence.iter().all(|evidence| evidence.carriers.is_empty()) {
@@ -156,21 +172,30 @@ impl TrustedConditions<'_, '_> {
                 live_before.push(live.clone());
             });
 
+            let mut gone = Vec::new();
+
+            owners.visit_gone_inputs(*block, |inputs| gone.push(inputs));
+
+            let mut gone = gone.into_iter();
             let mut previous = None;
-            let mut last = Rc::<[ExecutionCondition]>::default();
+            let mut last = Rc::<[HeldValue]>::default();
 
             owners.visit_block(*block, |location, terms| {
                 let live = live_before.pop().expect("both directions visit the same locations");
+                let gone = gone.next().expect("every visit goes through the same locations");
                 let mut values = Vec::new();
 
-                terms.visit_held(|value, ty, term| {
+                terms.visit_held(|holder, ty, term| {
                     let ty = self.premises.constants.unborrowed_type(ty);
 
-                    if !term.is_unknown()
-                        && value.is_none_or(|value| live.is_value_live(value))
-                        && !self.premises.trusted.copyable.contains(&ty)
-                    {
-                        values.push(term.clone());
+                    let is_whole = match holder {
+                        Holder::Value(value) if !live.is_value_live(value) => return,
+                        Holder::Value(_) | Holder::Storage => true,
+                        Holder::Input(path) => !gone.contains(&path),
+                    };
+
+                    if !term.is_unknown() && !self.premises.trusted.copyable.contains(&ty) {
+                        values.push(HeldValue { value: term.clone(), is_whole });
                     }
                 });
 
@@ -191,6 +216,28 @@ impl TrustedConditions<'_, '_> {
         }
 
         self.held = held;
+        self.release_consumed();
+    }
+
+    /// Frees what a call promises about a copyable part of a value that it consumed, such as a number, from that value.
+    /// The promise speaks of the time after the call.
+    fn release_consumed(&mut self) {
+        let mut evidence = std::mem::take(&mut self.evidence);
+
+        for (location, step) in &self.steps {
+            let BodyLocation::Operation(operation) = location else {
+                continue;
+            };
+
+            for id in &step.completed {
+                evidence[id.index()].carriers.retain(|carrier| {
+                    carrier.parts.iter().any(Vec::is_empty)
+                        || self.held.after.get(operation).is_none_or(|held| self.holds(held, carrier))
+                });
+            }
+        }
+
+        self.evidence = evidence;
     }
 
     /// Returns what a carrier is called after the edges from a block to another one, when the second block still has it.
@@ -203,7 +250,7 @@ impl TrustedConditions<'_, '_> {
         let held = self.held.at_start.get(&to)?;
 
         // A name that the second block gives belongs to a value from before the edge.
-        if !self.is_named_at_start(&carrier.value, to) && carrier.is_held(held) {
+        if !self.is_named_at_start(&carrier.value, to) && self.holds(held, carrier) {
             return Some(carrier.value.clone());
         }
 

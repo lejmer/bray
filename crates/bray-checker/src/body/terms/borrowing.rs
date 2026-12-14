@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
@@ -11,7 +13,84 @@ use crate::body::loans::reference_depth;
 use crate::body::paths::MovePathId;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
+/// What the borrows that were already followed stand for.
+pub(super) type Followed = HashMap<BodyValueName, ExecutionCondition>;
+
+/// Whether a term is a borrow or has one inside it.
+pub(super) fn leads_to_borrow(term: &ExecutionCondition) -> bool {
+    borrow_name(term).is_some()
+        || match term.kind() {
+            ExecutionConditionKind::Present(held) => leads_to_borrow(held),
+            ExecutionConditionKind::Constructed(base, parts) => {
+                leads_to_borrow(base) || parts.iter().any(|(_, held)| leads_to_borrow(held))
+            }
+            _ => false,
+        }
+}
+
 impl<'body> TermAnalysis<'body> {
+    /// Returns what a contract says of an input with a term: what the input holds, where each borrow, also one inside the
+    /// input, stands for what the borrowed place holds in `state`.
+    pub(super) fn observed(&self, state: &TermState, term: ExecutionCondition) -> ExecutionCondition {
+        self.follow(state, term, &mut Followed::new())
+    }
+
+    /// Returns the term of a value as others may read it. Only a term of the body itself has a borrow inside it, because
+    /// what that stands for changes with the borrowed place.
+    pub(super) fn without_inner_borrows(&self, state: &TermState, term: ExecutionCondition) -> ExecutionCondition {
+        if borrow_name(&term).is_some() {
+            term
+        } else {
+            self.observed(state, term)
+        }
+    }
+
+    /// Returns a term in which each borrow stands for what the borrowed place holds in `state`.
+    pub(super) fn follow(
+        &self,
+        state: &TermState,
+        term: ExecutionCondition,
+        followed: &mut Followed,
+    ) -> ExecutionCondition {
+        let Some(borrow) = borrow_name(&term) else {
+            return match term.kind() {
+                ExecutionConditionKind::Present(held) if leads_to_borrow(held) => {
+                    self.follow(state, held.as_ref().clone(), followed).present()
+                }
+                ExecutionConditionKind::Constructed(base, parts) if leads_to_borrow(&term) => {
+                    let parts = parts
+                        .iter()
+                        .map(|(part, held)| (*part, self.follow(state, held.clone(), followed)))
+                        .collect();
+
+                    ExecutionCondition::constructed(self.follow(state, base.as_ref().clone(), followed), parts)
+                }
+                _ => term,
+            };
+        };
+
+        // Only a body with borrow errors can have a value that leads back to itself.
+        if let Some(held) = followed.get(&borrow) {
+            return held.clone();
+        }
+
+        followed.insert(borrow, ExecutionCondition::unknown());
+
+        let held = match borrow {
+            BodyValueName::Borrow(path) => self.read(state, path),
+            BodyValueName::Reborrow(operation) => self
+                .place_through(state, self.borrowed_place(operation), followed)
+                .expect("terms can name a place that a term borrows"),
+            _ => unreachable!("only a borrow names a place"),
+        };
+
+        let held = self.follow(state, held, followed);
+
+        followed.insert(borrow, held.clone());
+
+        held
+    }
+
     /// Whether an operand is a borrow.
     pub(super) fn is_borrow(&self, operand: &MirOperand) -> bool {
         let ty = self.unit.operand_type(operand).expect("an operand belongs to its body");

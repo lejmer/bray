@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget, StorageProjection};
 use bray_ir::{MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirValueId};
-use bray_symbols::SymbolOrdinal;
+use bray_symbols::{SymbolOrdinal, TypeData};
 
 use super::analysis::{TermAnalysis, TermState};
 use super::names::BodyValueName;
@@ -31,7 +31,7 @@ impl TermAnalysis<'_> {
                 ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, Arc::new(value))),
                 Some(variant),
             ),
-            ConstructionTarget::TypeForm { .. } => return None,
+            ConstructionTarget::TypeForm { .. } => return self.boxed(state, construction, result),
         };
 
         let parts = construction.inputs().iter().filter_map(|input| {
@@ -47,6 +47,24 @@ impl TermAnalysis<'_> {
         });
 
         Some(self.with_parts(state, value, parts))
+    }
+
+    /// Returns the term of a new box, whose storage holds its first input. The elements of a box with a slice are what
+    /// the input holds, but the slice itself is another value.
+    fn boxed(
+        &self,
+        state: &TermState,
+        construction: &MirConstruction,
+        result: MirValueId,
+    ) -> Option<ExecutionCondition> {
+        let TypeData::OwnedIndirection { target, .. } = self.constants.type_data(self.value_type(result)) else {
+            return None;
+        };
+
+        let held = construction.inputs().iter().find(|input| input.ordinal() == 0)?.value();
+
+        (self.unit.operand_type(held) == Some(*target))
+            .then(|| self.with_parts(state, self.opaque_value(result), [(StorageProjection::OwnedTarget, held)]))
     }
 
     /// Returns the term of a new tuple, array or nullable value.
@@ -70,8 +88,7 @@ impl TermAnalysis<'_> {
         Some(self.with_parts(state, self.opaque_value(result), parts.zip(aggregate.operands())))
     }
 
-    /// Returns the term of a new value with parts that hold what these operands do. A part that holds a borrow keeps the
-    /// name that the new value gives it, so a term never hides a borrow inside it.
+    /// Returns the term of a new value with parts that hold what these operands do.
     fn with_parts<'a>(
         &self,
         state: &TermState,
@@ -86,14 +103,12 @@ impl TermAnalysis<'_> {
         ExecutionCondition::constructed(value, parts)
     }
 
-    /// Returns the term that a part of a value gets when it takes what has this term. A term never hides the borrow of a
-    /// move path inside it, and a borrow of a place behind a reference becomes what that place holds now.
+    /// Returns the term that a part of a value gets when it takes what has this term. A borrow of a place behind a
+    /// reference becomes what that place holds now.
     pub(super) fn contents(&self, state: &TermState, term: ExecutionCondition) -> Option<ExecutionCondition> {
         let term = match term.kind() {
             ExecutionConditionKind::BodyValue(BodyValueName::Reborrow(_), _) => self.observed(state, term),
-            ExecutionConditionKind::BodyValue(BodyValueName::Borrow(_) | BodyValueName::ReborrowAddress(_), _) => {
-                return None;
-            }
+            ExecutionConditionKind::BodyValue(BodyValueName::ReborrowAddress(_), _) => return None,
             _ => term,
         };
 

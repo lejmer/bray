@@ -8,7 +8,7 @@ mod prune;
 #[cfg(test)]
 mod tests;
 
-pub use apply::{ReachOwnedTarget, elaborate_cleanup};
+pub use apply::{MakeEndCalls, ReachOwnedTarget, elaborate_cleanup};
 pub use checks::predicate_borrows;
 pub use plan::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,

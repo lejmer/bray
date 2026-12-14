@@ -23,6 +23,7 @@ mod call_requirements;
 mod call_result_lowering;
 mod callbacks;
 mod cleanup;
+mod cleanup_contracts;
 mod cleanup_shapes;
 mod complex_literals;
 mod condition_refinements;

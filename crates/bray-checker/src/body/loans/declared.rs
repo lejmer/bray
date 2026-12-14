@@ -44,6 +44,17 @@ impl DeclaredInputs {
     }
 }
 
+/// What the end of a value may change besides the value itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EndChanges {
+    /// Nothing.
+    Nothing,
+    /// The memory that the value owns, which it releases.
+    OwnedMemory,
+    /// Anything that code outside the body can change.
+    Anything,
+}
+
 /// What the loans of a body need to know about its types and callees.
 #[derive(Clone, Copy)]
 pub struct BorrowRules<'body> {
@@ -73,6 +84,8 @@ pub struct BorrowRules<'body> {
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
     /// Whether the default value that an operation evaluates is `pure`.
     pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
+    /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
+    pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredInputs>,
 }

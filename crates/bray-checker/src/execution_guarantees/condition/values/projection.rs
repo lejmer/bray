@@ -151,6 +151,18 @@ impl ExecutionCondition {
             return value.as_ref().clone().project(projection).borrowed();
         }
 
+        // A contract can't name the target of an owned indirection, so only the terms of a body do.
+        if projection == StorageProjection::OwnedTarget {
+            return match self.kind() {
+                K::Unknown => self,
+                K::Constructed(base, fields) => fields
+                    .iter()
+                    .find(|(field, _)| *field == projection)
+                    .map_or_else(|| base.as_ref().clone().project(projection), |(_, target)| target.clone()),
+                _ => ExecutionCondition::new(K::Projection(projection, Arc::new(self))),
+            };
+        }
+
         if !projection.names_component() {
             return match self.kind() {
                 K::Constructed(_, fields) => fields

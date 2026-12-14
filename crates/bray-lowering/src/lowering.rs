@@ -2,6 +2,7 @@ mod asynchronous;
 mod block;
 mod cleanup;
 mod elaboration;
+mod end_calls;
 mod error;
 pub(crate) mod expression;
 mod guards;
@@ -18,7 +19,8 @@ mod requirements;
 mod scoped;
 
 pub use asynchronous::lower_execution_requirements;
-pub use elaboration::{elaborate_cleanup, prune_cleanup, record_decided_checks, record_raw_accesses};
+pub use elaboration::{elaborate_cleanup, expose_end_calls, prune_cleanup, record_decided_checks, record_raw_accesses};
+pub use end_calls::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 pub use error::LoweringError;
 pub use lowerer::lower_unit;
 pub use receiver::lay_out_receiver_record;
