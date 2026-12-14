@@ -68,6 +68,46 @@ A public type is part of the public API surface of its module or package.
 An internal type is accessible within its defining package. Access from a consuming package requires explicit
 internal-use acknowledgement under [visibility and reachability](../declarations/visibility-and-reachability.md).
 
+## Type requirements
+
+A `requires(...)` clause on a `struct` or `union` lists conditions that are true of every value of the type.
+
+```bray
+struct Range
+    requires(self.start <= self.end)
+{
+    mut start: u32;
+    mut end: u32;
+}
+```
+
+The conditions can be ordinary or trusted. They are about the value itself, which they name with `self`.
+
+Code that uses a whole value can rely on its type's requirements. The type's own finalizer and destructor can also rely
+on them.
+
+Code that creates a value, or changes something that a requirement depends on, must prove the requirements before the
+whole value is used again. A whole value is used when it is moved, copied, borrowed, passed, returned or stored, and
+when its finalizer or destructor runs. A declaration that receives a value by `&mut` must also prove them before it
+completes.
+
+Between those points, the requirements can be false:
+
+```bray
+func clear(pos range: &mut Range)
+{
+    range.end = 0;
+    range.start = 0;
+}
+```
+
+A finalizer must leave the requirements true. A destructor doesn't have to.
+
+[Contract reasoning](../contracts-and-trust/contract-reasoning.md) defines how the requirements are proven. They can't
+contain a [contract assertion](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions).
+
+A type declaration can't have an `ensures(...)` or `when(...)` clause.
+
 ## Navigation
 
 - [Language index](../index.md)

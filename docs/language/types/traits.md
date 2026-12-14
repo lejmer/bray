@@ -820,6 +820,14 @@ obligations, weaken guarantees, exceed the trusted capability envelope, or chang
 Generic constraints that require a trait application also require the caller-visible contracts of the trait members used
 by the constrained code.
 
+## Trait requirements
+
+A `requires(...)` clause on a trait lists conditions that are true of every value whose type implements the trait. The
+subject type's own [requirements](type-declarations.md#type-requirements) must prove them. An implementation can't add
+requirements to its subject type.
+
+Code that uses a value through a generic constraint or a trait view can rely on the trait's requirements.
+
 ## Conversion traits
 
 Plain conversion expression syntax is implemented through compiler-known traits.

@@ -30,7 +30,10 @@ ensures(
 uses(raw_memory, manual_alloc)
 ```
 
-A `requires(...)` clause lists conditions that must hold before the declaration body executes.
+A `requires(...)` clause lists conditions that must hold before the declaration body executes. On a type or trait
+declaration, it lists conditions that are true of every value, as
+[type requirements](../types/type-declarations.md#type-requirements) and
+[trait requirements](../types/traits.md#trait-requirements) define.
 
 An `ensures(...)` clause describes the state when the declaration completes normally. It can't mention an owned
 parameter that the body changes or moves.

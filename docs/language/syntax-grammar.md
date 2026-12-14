@@ -1591,11 +1591,12 @@ type-modifiers =
     [ visibility-modifier ] ;
 
 type-constraints =
-    { with-clause } ;
+    { with-clause | requires-clause } ;
 ```
 
 The declaration name follows `struct` or `union`, with any generic parameters after the type name. Header `with(...)`
-clauses establish static constraints for the type declaration.
+clauses establish static constraints for the type declaration. Header `requires(...)` clauses state
+[type requirements](types/type-declarations.md#type-requirements).
 
 Type directives apply to the primary representation declaration. Directive-specific validity is checked semantically.
 
@@ -1861,14 +1862,15 @@ trait-modifiers =
     [ visibility-modifier ] ;
 
 trait-constraints =
-    { with-clause } ;
+    { with-clause | requires-clause } ;
 
 trait-body =
     "{" { trait-member-declaration } "}" ;
 ```
 
 The declaration name follows `trait`, with any generic parameters after the name. Header `with(...)` clauses establish
-static constraints for the trait declaration.
+static constraints for the trait declaration. Header `requires(...)` clauses state
+[trait requirements](types/traits.md#trait-requirements).
 
 Visibility is the declaration header modifier. `public` is optional because it is the default.
 

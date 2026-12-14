@@ -6,6 +6,8 @@ reaching that point.
 Available conditions can come from:
 
 - parameter contracts,
+- [type requirements](../types/type-declarations.md#type-requirements) and
+  [trait requirements](../types/traits.md#trait-requirements),
 - constructor contracts,
 - function contracts,
 - finalizer contracts,
