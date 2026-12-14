@@ -41,6 +41,8 @@ impl Compilation {
             diagnostics.add_range(root?);
         }
 
+        diagnostics.add_range(self.recursion_errors(cancellation)?);
+
         for declaration in source_graph.declarations().declarations() {
             if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())
                 && matches!(

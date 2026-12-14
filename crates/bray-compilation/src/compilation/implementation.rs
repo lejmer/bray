@@ -6,6 +6,7 @@ mod index;
 mod matching;
 mod participation;
 mod query;
+mod requirements;
 mod selection;
 
 pub(in crate::compilation) use dispatch::witness_callable;

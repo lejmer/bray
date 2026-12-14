@@ -56,6 +56,7 @@ mod raw_memory_refinements;
 mod raw_pointer_storage;
 mod real_power;
 mod reborrowing;
+mod recursion;
 mod recursive_dependencies;
 mod replacement;
 mod returned_assignments;

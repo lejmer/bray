@@ -127,6 +127,7 @@ fn execution_failure_labels_render_source_level_causes() {
 
     for (cause, expected) in [
         (Cause::UnboundedLoop, "cannot prove this loop terminates"),
+        (Cause::UnboundedRecursion, "cannot prove that this recursive call terminates"),
         (Cause::Recovery, "this source contains errors"),
         (Cause::DependencyErrors, "this called function has a source error"),
         (Cause::MissingEvidence, "this function does not provide the required guarantee"),

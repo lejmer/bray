@@ -108,7 +108,7 @@ impl Compilation {
         Ok(own)
     }
 
-    /// Adds the types of the inputs that the clauses of a body speak of, from a receiver on.
+    /// Adds the types of the inputs of a body, from a receiver on.
     pub(super) fn with_input_types(
         &self,
         mut own: OwnClauses,
@@ -116,7 +116,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         // A clause already has the inputs of its declaration.
-        if key.kind() == BoundUnitKind::ContractClause || !own.as_body_clauses(false).say_something() {
+        if key.kind() == BoundUnitKind::ContractClause {
             return Ok(own);
         }
 
@@ -128,9 +128,10 @@ impl Compilation {
             return Ok(own);
         }
 
-        let callable = self.body_callable(key)?.expect("only a lambda or a declaration has clauses");
-
-        own.inputs = self.declared_inputs(callable, cancellation)?.0;
+        // Nothing else has clauses that could speak of its inputs.
+        if let Some(callable) = self.body_callable(key)? {
+            own.inputs = self.declared_inputs(callable, cancellation)?.0;
+        }
 
         Ok(own)
     }

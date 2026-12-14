@@ -497,7 +497,7 @@ fn unchanged(term: &ExecutionCondition, turn: &Turn) -> Vec<ExecutionCondition> 
 }
 
 /// Whether a value lies inside another one. What a raw pointer leads to doesn't.
-fn is_part(mut value: &ExecutionCondition, whole: &ExecutionCondition) -> bool {
+pub(super) fn is_part(mut value: &ExecutionCondition, whole: &ExecutionCondition) -> bool {
     let mut is_smaller = false;
 
     while value != whole {
@@ -506,7 +506,7 @@ fn is_part(mut value: &ExecutionCondition, whole: &ExecutionCondition) -> bool {
             // A present nullable value holds nothing but its contents.
             ExecutionConditionKind::Projection(StorageProjection::NullableValue, inner)
             | ExecutionConditionKind::Present(inner) => inner,
-            ExecutionConditionKind::Projection(_, inner) => {
+            ExecutionConditionKind::Projection(_, inner) | ExecutionConditionKind::Element(inner, _) => {
                 is_smaller = true;
 
                 inner

@@ -113,20 +113,7 @@ impl Compilation {
             ));
         }
 
-        let lowered = if self.is_visible_body(key, cancellation)? {
-            let body = self.visible_body_with_cancellation(key, cancellation)?;
-            let diagnostics = body.result().diagnostics().clone();
-
-            match body.result().value() {
-                // Callers of the function keep reading its body, so the body check gets one of its own.
-                Some(body) => Ok((body.mir.clone(), diagnostics)),
-                None => Err(diagnostics),
-            }
-        } else {
-            self.unchecked_mir(key, cancellation)?
-        };
-
-        let (mir, diagnostics) = match lowered {
+        let (mir, diagnostics) = match self.body_before_check(key, cancellation)? {
             Ok(lowered) => lowered,
             Err(diagnostics) => return Ok((DiagnosticResult::new(None, diagnostics), Box::new([]))),
         };
@@ -167,6 +154,26 @@ impl Compilation {
             DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
             Box::new([]),
         ))
+    }
+
+    /// Returns the body that the body check gets, unless it has errors already, and the diagnostics it has so far.
+    pub(super) fn body_before_check(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Result<(MirUnit, DiagnosticBag), DiagnosticBag>, FactQueryError> {
+        if !self.is_visible_body(key, cancellation)? {
+            return self.unchecked_mir(key, cancellation);
+        }
+
+        let body = self.visible_body_with_cancellation(key, cancellation)?;
+        let diagnostics = body.result().diagnostics().clone();
+
+        Ok(match body.result().value() {
+            // Callers of the function keep reading its body, so the body check gets one of its own.
+            Some(body) => Ok((body.mir.clone(), diagnostics)),
+            None => Err(diagnostics),
+        })
     }
 
     /// Lowers a unit before the body check, unless it has errors already. Also returns the diagnostics it has so far.

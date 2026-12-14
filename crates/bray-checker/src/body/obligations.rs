@@ -14,6 +14,7 @@ use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
+use super::recursion::{CallSizes, InputSize, RecursiveCall};
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
@@ -166,10 +167,11 @@ impl<'body> Obligations<'body> {
         types: BodyTypes,
         callees: &'body KnownCallees,
     ) -> Self {
-        let inputs = if clauses.say_something() {
-            BodyInput::of(unit, terms, &clauses)
-        } else {
+        // A body that proves nothing comes without the types of its inputs.
+        let inputs = if clauses.inputs.is_empty() && clauses.completion.is_none() {
             Vec::new()
+        } else {
+            BodyInput::of(unit, terms, &clauses)
         };
 
         Self {
@@ -306,6 +308,18 @@ impl<'body> Obligations<'body> {
         }
 
         self.premises.broken_promises(self.known()?, breaches)
+    }
+
+    /// Returns how the sizes of the inputs change in some calls from this body, the one at `caller` among the declarations
+    /// that call each other. `sizes` has the sizes of each of them. Calls that never happen while the body promises to be
+    /// `total` are left out.
+    pub fn call_sizes(
+        &self,
+        caller: usize,
+        sizes: &[Vec<InputSize>],
+        calls: &[RecursiveCall],
+    ) -> Result<Vec<CallSizes>, SemanticValueStoreError> {
+        self.premises.call_sizes(self.known()?, caller, sizes, calls)
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some

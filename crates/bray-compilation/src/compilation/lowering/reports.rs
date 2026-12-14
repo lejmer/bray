@@ -57,6 +57,19 @@ impl EndEffects {
     }
 }
 
+/// What else runs when a value ends.
+#[derive(Default)]
+pub(super) struct ReachedByEnd {
+    /// The types of the values inside of it that end with it.
+    pub(super) contents: Vec<TypeId>,
+    /// The types of the results that its finalizer returns, which end right away.
+    pub(super) results: Vec<TypeId>,
+    /// The finalizers and destructors that get the value itself.
+    pub(super) lifecycle: Vec<CallableInstanceData>,
+    /// The declarations that release the storage of what it owns.
+    pub(super) release: Vec<CallableInstanceData>,
+}
+
 impl Compilation {
     /// Removes the routes of a body's cleanup that no end in it can take.
     pub(super) fn prune_lowered_cleanup(
@@ -111,7 +124,7 @@ impl Compilation {
 
             let report = match owner {
                 MirOutgoingOwner::Value(ty) => {
-                    self.own_end_effects(*ty, ValueEnding::Whole, &mut Vec::new(), cancellation)?
+                    self.own_end_effects(*ty, ValueEnding::Whole, &mut ReachedByEnd::default(), cancellation)?
                         .report
                 }
                 MirOutgoingOwner::Invocation { selection, .. } => {
@@ -162,15 +175,12 @@ impl Compilation {
             return Ok(EndingPromise::Missing);
         }
 
-        let mut contents = Vec::new();
+        let mut reached = ReachedByEnd::default();
 
         if ending == ValueEnding::Whole {
             let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
 
-            if !self
-                .lifecycle_effects(ty, finalizer, &mut contents, cancellation)?
-                .keeps(effect)
-            {
+            if !self.lifecycle_effects(ty, finalizer, &mut reached, cancellation)?.keeps(effect) {
                 return Ok(EndingPromise::Missing);
             }
         }
@@ -180,7 +190,7 @@ impl Compilation {
                 .map(|effects| effects.keeps(effect))
         };
 
-        for content in contents.drain(..) {
+        for content in reached.results.drain(..) {
             if !keeps(content)? {
                 return Ok(EndingPromise::Missing);
             }
@@ -203,7 +213,7 @@ impl Compilation {
         let destructor = TypeAssociatedLifecycleSlot::Destructor;
 
         let always = self
-            .lifecycle_effects(ty, destructor, &mut contents, cancellation)?
+            .lifecycle_effects(ty, destructor, &mut reached, cancellation)?
             .keeps(effect);
 
         match (always, breaking.is_empty()) {
@@ -261,16 +271,17 @@ impl Compilation {
                 continue;
             }
 
-            let mut contents = Vec::new();
+            let mut own = ReachedByEnd::default();
 
-            effects = effects.and(self.own_end_effects(ty, ending, &mut contents, cancellation)?);
+            effects = effects.and(self.own_end_effects(ty, ending, &mut own, cancellation)?);
 
             if effects == EndEffects::UNKNOWN {
                 break;
             }
 
             if ending != ValueEnding::Storage {
-                let reached = contents.into_iter().filter(|content| reached.insert(*content));
+                let ended = own.contents.into_iter().chain(own.results);
+                let reached = ended.filter(|content| reached.insert(*content));
 
                 pending.extend(reached.map(|content| (content, ValueEnding::Whole)));
             }
@@ -279,12 +290,12 @@ impl Compilation {
         Ok(effects)
     }
 
-    /// Returns what ending a value of `ty` may do apart from the ends of its contents, whose types it adds to `contents`.
-    fn own_end_effects(
+    /// Returns what ending a value of `ty` may do apart from the ends of its contents, and adds what it runs to `reached`.
+    pub(super) fn own_end_effects(
         &self,
         ty: TypeId,
         ending: ValueEnding,
-        contents: &mut Vec<TypeId>,
+        reached: &mut ReachedByEnd,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -292,27 +303,30 @@ impl Compilation {
         match values.type_data(ty) {
             TypeData::ExactInteger { .. } | TypeData::Borrow { .. } | TypeData::Callable(_) => Ok(EndEffects::NOTHING),
             TypeData::Array { element, .. } => {
-                contents.push(*element);
+                reached.contents.push(*element);
 
                 Ok(EndEffects::NOTHING)
             }
             TypeData::Tuple(_) | TypeData::Nullable(_) => {
-                contents.extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
+                reached
+                    .contents
+                    .extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
 
                 Ok(EndEffects::NOTHING)
             }
             TypeData::Generator(element) => {
-                contents.push(*element);
+                reached.contents.push(*element);
 
                 self.deallocation_effects(cancellation)
             }
             TypeData::OwnedIndirection { storage, target } => {
-                contents.push(*target);
+                reached.contents.push(*target);
 
                 let mut effects = EndEffects::NOTHING;
 
                 for member in ["StorageBorrowMut", "StorageRelease"] {
-                    effects = effects.and(self.storage_protocol_effects(*storage, *target, member, cancellation)?);
+                    effects =
+                        effects.and(self.storage_protocol_effects(*storage, *target, member, reached, cancellation)?);
                 }
 
                 Ok(effects)
@@ -335,20 +349,22 @@ impl Compilation {
                 }
 
                 if let Some(element) = self.raw_buffer_element(*definition, *substitution, cancellation)? {
-                    contents.push(element);
+                    reached.contents.push(element);
 
                     return self.deallocation_effects(cancellation);
                 }
 
-                contents.extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
+                reached
+                    .contents
+                    .extend(self.cleanup_parts(ty)?.iter().map(bray_ir::MirProjection::result_type));
 
                 let mut effects =
-                    self.lifecycle_effects(ty, TypeAssociatedLifecycleSlot::Destructor, contents, cancellation)?;
+                    self.lifecycle_effects(ty, TypeAssociatedLifecycleSlot::Destructor, reached, cancellation)?;
 
                 if ending != ValueEnding::Destruction {
                     let finalizer = TypeAssociatedLifecycleSlot::Finalizer;
 
-                    effects = effects.and(self.lifecycle_effects(ty, finalizer, contents, cancellation)?);
+                    effects = effects.and(self.lifecycle_effects(ty, finalizer, reached, cancellation)?);
                 }
 
                 Ok(effects)
@@ -369,7 +385,7 @@ impl Compilation {
         &self,
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
-        contents: &mut Vec<TypeId>,
+        reached: &mut ReachedByEnd,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
@@ -382,8 +398,10 @@ impl Compilation {
             });
         };
 
+        reached.lifecycle.push(*callable);
+
         if slot == TypeAssociatedLifecycleSlot::Finalizer {
-            contents.push(signature.result());
+            reached.results.push(signature.result());
         }
 
         let effects = self.declared_effects(signature)?;
@@ -441,6 +459,7 @@ impl Compilation {
         storage: TypeId,
         target: TypeId,
         member: &str,
+        reached: &mut ReachedByEnd,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let member = CompilerKnownDeclarationKey::try_new(member).expect("storage protocol members have valid keys");
@@ -456,7 +475,11 @@ impl Compilation {
         )?;
 
         match selected.value() {
-            Some((_, _, _, signature)) => self.declared_effects(signature),
+            Some((_, _, callable, signature)) => {
+                reached.release.push(*callable);
+
+                self.declared_effects(signature)
+            }
             None => Ok(EndEffects::UNKNOWN),
         }
     }

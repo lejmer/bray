@@ -24,6 +24,7 @@ mod parts;
 mod paths;
 mod promises;
 mod raw;
+mod recursion;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -62,6 +63,7 @@ pub use promises::{
     PromisedEffect, PromisedEntries, ValueEnding, limits_writes,
 };
 pub use raw::{has_raw_accesses, raw_accesses};
+pub use recursion::{CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;
 pub use writes::WriteSet;

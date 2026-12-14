@@ -253,7 +253,7 @@ impl<'body> BodyPremises<'body> {
     }
 
     /// Returns the conditions that some terms state about the given inputs.
-    fn decoded(
+    pub(super) fn decoded(
         &self,
         terms: &[ConstantTermId],
         inputs: &[ExecutionCondition],
