@@ -28,17 +28,17 @@ representations preserve this as distinct recursive broadcast and lifecycle-reso
 
 Cancellation is cooperative. It is observed at suspension points, checkpoints, and cancellation-aware operations.
 Cleanup is shielded from repeated delivery and uses synchronous infallible destruction as the abnormal-exit fallback
-when graceful finalization fails. Unobserved completion values receive their full lifecycle. Suppressed failures remain
-owned until a panic report or mandatory host-reporting boundary consumes them.
+when graceful finalization fails. Unobserved completion values receive their full lifecycle. A failure that cleanup
+can't return is reported when it happens.
 
 Async representation is protected. Direct await does not semantically require task creation, scheduler mediation, source
 boxing, or source pinning. Independent task storage begins at the start boundary, while dynamically recursive suspended
 depth can require runtime-managed storage.
 
-Asynchronous behavior and execution requirements are part of behavioral contracts. `blocking_execution()` and
-`compute_execution()` describe progress-policy requirements, while `main_thread_execution()` describes the distinguished
-initial-thread requirement. Async invocation defers them, direct await checks them, and task start selects a compatible
-lane.
+Asynchronous behavior and execution requirements are part of behavioral contracts. `main_thread_execution()` and
+`same_thread_execution()` describe which thread a computation runs on. Async invocation defers them, direct await checks
+them, and task start selects a thread that satisfies them. Code needs no permission to block or to calculate for a long
+time. A thread that blocks doesn't keep other ready tasks from running while the product allows another thread.
 
 `RunResult<T>` makes a child run's normal, panicked, or cancelled terminal state explicit. Matching preserves that state
 as a value. `try` unwraps normal completion and forwards panic or cancellation into the current run. `catch` converts
@@ -56,6 +56,6 @@ Public concurrency policy, owners, protocols, combinators, and parallel algorith
 internals should be trusted Bray. Foreign or native code is confined to target mechanisms that Bray cannot perform
 without the host platform, and an ABI or `extern` boundary does not imply a foreign implementation language.
 
-The generated root frame resolves every source-owned task, thread, process, payload, and cleanup incident before
-publishing the root terminal outcome. The host then maps that outcome and shuts down runtime infrastructure and
-process-scoped resources. Normal root return never detaches child work.
+The generated root frame resolves every source-owned task, thread, process, and payload before publishing the root
+terminal outcome. The host then maps that outcome and shuts down runtime infrastructure and process-scoped resources.
+Normal root return never detaches child work.

@@ -50,7 +50,8 @@ cleanup resolves the ownership state reached by that evaluation, including any m
 Once old-value cleanup begins, replacement must restore an initialized destination before an abnormal outcome can leave
 the assignment. If that cleanup panics, resolve the remaining initialized old contents using abnormal-exit lifecycle
 rules, install the already evaluated new value, then propagate the panic. Do not repeat lifecycle operations whose
-obligations have already been resolved. Later cleanup incidents follow the ordinary suppressed-incident rules.
+obligations have already been resolved. Later cleanup failures follow the rules for [cleanup
+reports](../async-and-concurrency/cancellation.md#cleanup-reports).
 
 This rule applies equally to owned destinations and destinations reached through mutable borrows, including projected
 storage. A caller that catches the panic observes the installed replacement, never destroyed or uninitialized storage.

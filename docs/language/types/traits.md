@@ -809,6 +809,9 @@ generic satisfaction, or public API compatibility.
 
 An implementation member must satisfy the caller-visible contract of the trait member it fulfills.
 
+It can promise more than the trait member. A call to a known implementation member can rely on that. A call through the
+trait member can't.
+
 Whether an implementation member asserts a condition doesn't affect whether it satisfies the trait member. A call
 through the trait member follows the trait member's
 [contract assertions](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions). A call to a known

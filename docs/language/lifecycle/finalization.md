@@ -6,8 +6,32 @@ Finalization is used for fallible or asynchronous cleanup.
 
 Fallible or asynchronous cleanup belongs to finalization, not destruction.
 
-A value with finalization obligations must satisfy those obligations before ownership ends unless the value is
-transferred to another owner that assumes them or converted into an explicit fallback ownership form.
+A value is **unfinished** when its finalizer can return an error and the [completion
+proof](#completion-through-ordinary-operations) doesn't apply.
+
+An exit is a **failing exit** when it is:
+
+- a panic or a cancellation,
+- the propagation of a `Result.Error`,
+- a return whose result is known to be `Result.Error`.
+
+Every other exit is a **successful exit**. That includes `break`, `continue`, the end of a block, and the propagation of
+`none`.
+
+An unfinished value can't end on a successful exit. The code has to finish it or move it to another owner.
+
+The same rule applies when a value ends without an exit, for example when an assignment replaces it.
+
+On a failing exit, an unfinished value ends by itself. Its finalizer runs. An error that it returns is
+[reported](../async-and-concurrency/cancellation.md#cleanup-reports) at once. The value's destructor and the end of its
+parts then run.
+
+Generic code that ends a value of a type parameter `T` on a successful exit must state `with(disposable<T>())`. The end
+of such a value on a failing exit needs no condition. [Type
+conditions](../contracts-and-trust/static-constraints.md#type-conditions) define `disposable`.
+
+When the elements of a value end and one of them returns an error, the remaining elements still end. Each error is
+reported.
 
 Finalizer bodies have a compiler-introduced `self` binding for the whole value being finalized.
 
@@ -23,23 +47,24 @@ escape unless the finalizer contract explicitly transfers the corresponding obli
 
 A finalizer must return with the value fully initialized.
 
-The finalizer's checked postconditions determine completion state after `Result.Error`. The error remains observable
-even when those postconditions establish completion. A retryable error retains or returns the unresolved owner.
-
-A value with an unresolved finalization obligation cannot be destroyed during ordinary execution. Panic and cancellation
-cleanup can apply the language-defined abandonment fallback after attempting the finalizer.
-
 A finalizer can return `unit` or `Result<unit, E>`.
 
 A finalizer can be synchronous or asynchronous.
 
-The surrounding context must be able to drive asynchronous finalization before ownership ends, transfer the obligation,
-or convert it into an explicit fallback ownership form.
+A value with an asynchronous finalizer can end on a successful exit only in async code. On a failing exit in synchronous
+code, the thread waits until the finalizer completes.
 
 ## Completion through ordinary operations
 
-Resource-specific operations such as `flush()`, `close()`, `finish()`, or `join()` establish completion through their
-checked postconditions. Completion state can be described by an ordinary predicate.
+Resource-specific operations such as `flush()`, `close()`, `finish()`, or `join()` finish a value. Such an operation
+should consume the value. The value then no longer exists, also when the operation returns an error.
+
+```bray
+consume mut func finish() -> Result<unit, WriteError>;
+```
+
+An operation that keeps the value establishes completion through its checked postconditions. An ordinary predicate can
+describe the completion state.
 
 When available conditions prove that the selected whole-value finalizer satisfies `executes(pure, total)` and returns
 `unit` or the `Ok(unit)` case of its permitted `Result` type, its graceful step is discharged without invocation.
@@ -53,9 +78,7 @@ result disposition, destructors, release, child runs, and dependent owners retai
 result or owner is synthesized from a postcondition. A discharged async finalizer creates no inactive frame, but an
 existing `Future<T>` is never driven early or reinterpreted as synchronous execution.
 
-A synchronous scope is legal only when all remaining cleanup is synchronous and otherwise admissible. Execution-lane
-requirements remain requirements even when a graceful step has no work. Pending possibly fallible implicit
-finalization is rejected on normal ownership end until ordinary operations or ownership transfer resolve it.
+Synchronous code can reach a successful exit only when all remaining cleanup is synchronous and admissible.
 
 Moves transfer responsibility and value-dependent conditions that remain valid at the destination. Mutation invalidates
 every affected completion condition. Branch joins preserve only common available conditions. Wrapping an owner in a
@@ -67,15 +90,6 @@ completion proof unavailable.
 
 Statics, partial values, replacement, arrays, storage-policy values, and active union payloads obey the same recursive
 ownership rules. Active, initialized represented parts participate in cleanup.
-
-## Abnormal exit
-
-During panic or cancellation cleanup, a finalizer returning `Result.Error` records an owned suppressed cleanup incident
-and permits the synchronous destructor and represented-part destruction to run as the universal abnormal-exit fallback.
-This fallback is restricted to abnormal exit.
-
-Cleanup-incident ownership, reporting, ordering, and destruction are defined by
-[Cancellation](../async-and-concurrency/cancellation.md#fallible-finalization-during-abnormal-exit).
 
 ## Completion and ownership end example
 
@@ -109,11 +123,25 @@ struct Session
 }
 ```
 
-This independent function is rejected. Its input is not known to be complete, so ending ownership could require a
-fallible implicit finalizer:
+This independent function is rejected. Its input is not known to be complete, and the end of the function is a
+successful exit:
 
 ```bray
 func unfinished(pos session: Session) {}
+```
+
+This function is accepted. The propagation of an error is a failing exit, so `session` ends by itself there. The other
+exit finishes it:
+
+```bray
+func checked(pos mut session: Session, pos input: Result<unit, bool>) -> Result<unit, bool>
+{
+    try input;
+
+    session.finish();
+
+    return Ok(unit);
+}
 ```
 
 This function is accepted because `finish` establishes the condition for the finalizer's known successful, pure and

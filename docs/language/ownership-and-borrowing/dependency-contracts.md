@@ -23,26 +23,17 @@ The non-lexical storage roots include exact product instances and exact native-t
 borrow records the product and static instance that must remain available. A thread-local static borrow also records the
 attachment on which the storage exists and can be used.
 
-It can also contain an open run-transfer requirement. Such a requirement states that an owned subject and every
-dependency it can carry must remain valid if ownership or access moves to a distinct task, native thread, or
-synchronized shared owner. It identifies the destination run class and rejects creating-run borrows, incompatible thread
-affinity, unsynchronized shared mutation, and lifecycle obligations that the destination cannot drive.
-
-A structured thread owner can instead retain a creating-run borrow until the child terminates. The retained dependency
-prevents conflicting source access and prevents the owner from outliving the reached storage. A detached or otherwise
-unscoped independent run has no such owner and therefore cannot carry that borrow.
+A structured thread owner can retain a creating-run borrow until the child terminates. The retained dependency prevents
+conflicting source access and prevents the owner from outliving the reached storage. A detached or otherwise unscoped
+independent run has no such owner and therefore cannot carry that borrow.
 
 Source code doesn't write the dependency contract of each value. A declaration states the dependency contract of its
 calls through its parameter modes and types, its result type, and its `borrows(...)` and `writes(...)` clauses. A
 caller relies on that declaration and never on the callee's body. Changing a body therefore cannot change which calls
 are accepted.
 
-A generic body is checked with open dependency subjects for its type and value parameters. When an ordinary operation
-transfers a generic value to a possibly independent run or shared owner, the operation carries an open run-transfer
-requirement. The generic declaration neither assumes the value is transferable nor is rejected solely for that
-transfer. The generic declaration's contract carries that requirement. Each concrete call or movement
-instantiates it with the actual value contract and is accepted only when the destination preserves every resulting
-dependency.
+A generic body can move a value of a type parameter to another run only when its declaration states that the type is
+[transferable](../contracts-and-trust/static-constraints.md#type-conditions).
 
 This rule applies to user code and standard-library code equally. A trusted private runtime operation that creates a
 thread or publishes synchronized storage obtains the same boundary from the selected product ABI's compiler-readable
@@ -50,10 +41,6 @@ semantic contract. The private binding is associated with a closed binary ABI ro
 product-and-standard-library build. Its source name or package receives no special recognition. Ordinary wrappers
 are checked against that contract, and the substrate implementation is trusted. Public wrappers expose only their own
 declared contracts, not the private role.
-
-Open run-transfer requirements and the related synchronization, callback-root, cancellation, and visibility terms are
-semantic contract metadata. They are not source predicates, traits, compiler-known types, implicit implementations, or
-new syntax.
 
 Each expression that produces a value or access path also produces a dependency contract.
 
@@ -78,12 +65,10 @@ contracts also preserve the deferred execution contract and guaranteed normal-co
 [Flow-state merging](../expressions/expression-results.md#flow-state-merge) retains only guarantees common to every
 reachable producer.
 
-An owned cleanup report carries the dependencies of its retained error values, including incidents left behind by a
-normally completed call. A report can carry the dependencies of owned values moved into the call. It cannot retain a
-borrow that the caller lent to the call through a shared or mutable borrow parameter or receiver. A borrow lent to a
-synchronous call therefore ends at its normal return unless the call's [result dependencies](#result-dependencies) keep
-it. This rule applies equally to calls through callable values. A call through a callable value relies on the callable
-type's contract, even when the producer of the value is statically known.
+A borrow lent to a synchronous call ends at its normal return unless the [result](#result-dependencies) or the
+[storage](#stored-dependencies) that the call can change keeps it. This rule applies equally to calls through callable
+values. A call through a callable value relies on the callable type's contract, even when the producer of the value is
+statically known.
 
 Moving a value moves its dependency contract with the value.
 
@@ -115,9 +100,10 @@ Any other borrow in an input was already inside that input. It can be part of an
 the storage that a lent borrow reaches.
 
 The result can always depend on the borrows that were already inside the inputs, when its type can contain a borrow. It
-can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a place, and a
-type has one when one of its parts does. A type parameter, a type-valued trait member, and `Self` in a trait have none,
-whatever type a call selects for them, unless the declaration's `with(...)` clause equates them to a type that has one.
+can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a place, and so
+is a raw pointer. A type has a place when one of its parts does. A type parameter, a type-valued trait member, and
+`Self` in a trait have none, whatever type a call selects for them, unless the declaration's `with(...)` clause equates
+them to a type that has one.
 
 ```bray
 func take<T>(pos slot: &mut Slot<T>) -> T
@@ -160,8 +146,7 @@ has a `borrows(...)` clause.
 The result dependencies of an async callable describe its completion value. The `Future<T>` that the call creates
 depends on every input.
 
-A result can depend on product-static storage without naming it. A result that depends on thread-local static storage
-must name that static in its `borrows(...)` clause, because the dependency ties the result to the current native thread.
+A result can depend on product-static storage without naming it. A result can't depend on thread-local static storage.
 
 The kind of each dependency follows from the entry's type and the parameter's mode. A dependency through a borrow
 requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the call carries its
@@ -190,6 +175,32 @@ passes `use_left = true` can change `right` while it keeps the result.
 
 The body is checked against its declaration on every normal completion. A result that depends on a lent borrow that the
 declaration doesn't allow is rejected.
+
+## Stored dependencies
+
+A call can store a borrow in storage that it can change. It can change what a mutable borrow in its inputs reaches, and
+what lies in a [`Guarded<T>`](../targets-layout-abi-and-raw-memory/memory-field-types.md) that any borrow in its inputs
+reaches. Its [write set](../callables/effects-and-capabilities.md#write-sets) can narrow that.
+
+The call can store a borrow that was already inside its inputs in all of that storage. It can store a lent borrow only
+where the declared type of the storage has a place for a borrow of that type.
+
+```bray
+func add(pos list: &mut std.collection.List< &Item>, pos item: &Item)
+{
+    ...
+}
+```
+
+After the call, `list` depends on `item`.
+
+The body is checked against its declaration. A lent borrow that the body stores where the declaration has no place for
+it is rejected.
+
+## Values that borrow from each other
+
+Two owners in one body can hold borrows of each other. That is an error when they end and the end of either one runs a
+finalizer or a destructor. Only borrows that the body itself makes count.
 
 ## Navigation
 

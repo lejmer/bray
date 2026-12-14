@@ -53,6 +53,10 @@ The complete foreign-data contract is defined in
 The declared type must have statically known finite size and alignment for every demanded closed instance. Dynamically
 sized state is stored through a sized owner such as `box [T]`, `string`, or another sized storage representation.
 
+The declared type must be [disposable](../contracts-and-trust/static-constraints.md#type-conditions), because no code
+can finish a static when the product ends. The type of a product static must be shareable between threads, which means
+that a shared borrow of it is transferable. The content of every `Guarded<T>` in a static must be self-contained.
+
 The initializer is checked as a generic constant-expression template under the declaration's constraints. Each demanded
 closed instance evaluates that template under its exact substitution, selected implementation witnesses, and target
 profile.
@@ -82,7 +86,6 @@ static STATE: std.sync.Once<State> =
 };
 
 func state() -> &State
-    requires(blocking_execution())
 {
     return STATE.get_or_init(create_state);
 }
@@ -218,8 +221,8 @@ borrow type in source and requires no source lifetime parameter.
 The product root records the exact owning product instance and static instance that must remain live and initialized.
 
 Such a borrow can escape a function, survive a creating run, and be stored in another value when the destination
-preserves the provider-product dependency. Crossing a concurrent run boundary additionally requires the reached value's
-sharing and synchronization contract to permit that use.
+preserves the provider-product dependency. The borrow can also enter another run, because the type of a product static
+is shareable between threads.
 
 A value stored into a product static can depend only on storage rooted in the same product or in another product proven
 to outlive the stored dependency. It cannot carry a dependency on lexical storage, a task, a native-thread attachment,
@@ -249,12 +252,12 @@ For a Bray-owned native thread, the attachment spans that thread's Bray entry th
 native thread, the product attachment begins at the outermost successful attach and ends at its matching detach.
 Reattaching after a completed detach establishes a new exact attachment identity.
 
-A borrow from thread-local static storage carries both the owning product root and the exact attachment root. It can
-escape an accessor and survive ordinary calls on that attached thread. It cannot be used from another native thread.
+A borrow from thread-local static storage carries both the owning product root and the exact attachment root. It can't
+leave the body that creates it, like a borrow of a local variable. The body can lend it to calls. It cannot be used from
+another native thread.
 
-A task retaining an exact-thread-rooted dependency is pinned to that exact thread for every state in which the
-dependency is live. Moving the task or another owning value is valid only when the destination preserves the exact
-attachment, product, storage, synchronization, and cleanup requirements.
+An async body that keeps such a borrow across an `await` must declare
+[`requires(same_thread_execution())`](../async-and-concurrency/execution-requirements.md#which-thread-runs-a-task).
 
 A product static cannot retain a thread-local dependency. One thread-local static instance can retain a dependency on
 another instance from the same exact attachment or on a product static whose product outlives the attachment.
@@ -368,8 +371,7 @@ spelling.
 An edge between domains imposes domain precedence. A thread-local consumer domain completes before a product domain it
 retains, and a consumer-product domain completes before a retained provider-product domain. Independent domains may
 clean concurrently, so the language defines no global execution order between them. Each domain retains its own
-deterministic node and incident sequence, and a host reports concurrent domains as records keyed by exact domain
-identity rather than by completion arrival order.
+deterministic node order. A report from static cleanup names its domain and node.
 
 A lifecycle dependency cycle is rejected. An address-only dependency cycle with no initialization read, retained owner,
 finalizer, destructor, represented-part cleanup, or other ordering requirement can coexist for the common enclosing
@@ -395,11 +397,9 @@ A product with runtime storage follows this order:
 3. Execute roots and allow demand-driven thread-local static materialization on attached threads.
 4. Close new source entry, foreign entry, callback entry, and native-thread attachment for the teardown set.
 5. Check cleanup eligibility against in-flight runs and external roots reaching domains in the teardown set.
-6. Clean each eligible attachment domain on its exact thread, drain its dependent incidents and complete detachment.
-7. Clean eligible product domains, draining dependent incidents before releasing the dependencies they need. Each
-   consumer domain completes before a provider domain it retains.
-8. Drain any remaining cleanup incidents while their required services and providers remain available.
-9. Shut down runtime lanes, platform services, loaders, and host resources that static cleanup could require.
+6. Clean each eligible attachment domain on its exact thread and complete detachment.
+7. Clean eligible product domains. Each consumer domain completes before a provider domain it retains.
+8. Shut down runtime threads, platform services, loaders, and host resources that static cleanup could require.
 
 Step 5 does not wait for external roots to disappear. A blocked explicit shutdown attempt returns a retryable retained
 status with the caller's unresolved owner. The resident host keeps product storage and its admitted fallback duty.
@@ -407,12 +407,8 @@ Steps 6 and 7 begin only for eligible domains. They destroy consumer statics and
 waiting on those edges beforehand. Merely transferring an external owner preserves its dependency. Cleanup remains
 blocked until that dependency ends or becomes a valid internal cleanup edge in a subsequent teardown set.
 
-Cleanup incidents created within the teardown set are internal terminal work. The host drains them before their
-dependencies become unavailable. They cannot become newly escaping roots that block their own domain's cleanup.
-
-The cleanup-report sink and any required scheduler, execution lanes, platform services, allocator and provider products
-remain available until all static finalization, destruction, represented-part cleanup, and incident reporting that can
-use them are complete.
+The report handler and any required scheduler, threads, platform services, allocator and provider products remain
+available until all static finalization, destruction, and represented-part cleanup that can use them is complete.
 
 For a test product, step 4 begins only after every selected test root has resolved. Static cleanup failure is reported
 for the test product and is not assigned to an arbitrary test entry.
@@ -422,9 +418,9 @@ for the test product and is not assigned to an arbitrary test entry.
 A Bray-owned thread attaches to each entered Bray product before executing product code. Normal or abnormal thread exit
 closes its entries, resolves its runs, and cleans its thread-local statics before the native thread lifetime ends.
 
-An exported ABI entry attaches an otherwise foreign native thread before establishing the Bray run. Nested entries
-reuse the same attachment and increment its entry ownership. The matching outer detach can complete only after nested
-and asynchronous work, callbacks, pinned tasks, and exact-thread-rooted dependencies have resolved.
+An exported ABI entry attaches an otherwise foreign native thread before establishing the Bray run. Nested entries reuse
+the same attachment and increment its entry ownership. The matching outer detach can complete only after nested and
+asynchronous work, callbacks, tasks that stay on that thread, and exact-thread-rooted dependencies have resolved.
 
 Thread-local static cleanup executes on the exact attached native thread. Detach cannot transfer that work to another
 native thread.
@@ -438,20 +434,17 @@ guarantees.
 ## Cleanup failures
 
 Static values use ordinary lifecycle selection and ordering. A finalizer runs before the destructor and represented-part
-destruction.
+destruction. The type of a static is disposable, so its finalizer can't return an error. Cleanup can still panic.
 
 Cleanup for one materialized instance begins at most once. Once it begins, the cleanup owner drives that instance to
-`destroyed` exactly once, including when graceful finalization fails, panics, or is cancelled.
+`destroyed` exactly once, including when finalization panics.
 
-The static cleanup boundary catches panic and cancellation. A failed or panicked finalizer becomes an owned cleanup
-incident. The boundary then applies the language-defined abandonment fallback so synchronous destruction and
-represented-part destruction can complete exactly once.
+The static cleanup boundary catches a panic and [reports](../async-and-concurrency/cancellation.md#cleanup-reports) it.
+Synchronous destruction and represented-part destruction then complete exactly once.
 
-Cleanup continues for other eligible nodes in the domain's deterministic order. Incidents retain their domain-local
-occurrence order and node identities. Incidents from independent domains retain their exact domain identities and are
-never merged according to thread completion timing.
+Cleanup continues for other eligible nodes in the domain's deterministic order.
 
-An executable or test host maps unresolved cleanup incidents to a product-level failure after cleanup finishes. A
+An executable or test host maps a panic in static cleanup to a product-level failure after cleanup finishes. A
 shared-library unload operation reports cleanup failure through its host contract. No failure permits code or provider
 storage to unload while a dependency can still reach it.
 

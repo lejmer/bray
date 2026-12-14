@@ -84,6 +84,10 @@ Buffered construction returns the supplied source or sink alongside `IoError` on
 `IoError`. The returned writer retains the remaining buffered bytes and the sink's updated state, so retry continues
 after the committed prefix.
 
+A buffered writer has a finalizer that drains its staged bytes and can return an error. An
+[unfinished](lifecycle/finalization.md) writer can't end on a successful exit. `finish` and `finish_async` consume the
+writer, drain it, and return the error of the sink. A successful flush also finishes the writer until the next write.
+
 Flush is an explicit operation. Successful flush means that bytes buffered by the Bray wrapper have been handed to the
 underlying stream according to that stream's contract. It does not promise physical persistence unless the specific
 resource operation also provides that guarantee.
@@ -119,17 +123,13 @@ Path value equality and ordering operate on the exact native representation thro
 They do not query the filesystem or claim that two differently represented paths identify the same object. Lexical
 normalization is explicit and produces another path value.
 
-Filesystem resources are non-copyable owned values. Opening a file or directory transfers one resource obligation
-into the returned owner. `File.close` and `Directory.close`, including their asynchronous forms, borrow their owner
-mutably. Success establishes the owner's `complete` predicate. After an error, the owner retains any resource that
-the platform still holds, so the caller can retry, transfer ownership, or handle an already-completed outcome.
+Filesystem resources are non-copyable owned values. Opening a file or directory transfers one resource obligation into
+the returned owner. `File.close` and `Directory.close`, including their asynchronous forms, consume their owner and
+return the error of the platform. When an owner ends without `close`, its finalizer releases the resource and
+[reports](async-and-concurrency/cancellation.md#cleanup-reports) an error from the platform.
 
-The `complete` predicate records whether the resource obligation has been resolved. A platform operation can release
-its resource while reporting an error. That error remains observable and the completed owner is safe to destroy.
-`File.is_complete()` and `Directory.is_complete()` expose this state to ordinary code. Their checked postconditions
-connect the returned Boolean to the owner's completion predicate, including after a close error.
-Operations that require an open file or directory return an error when called on a completed owner. Ordinary scope
-exit uses [completion proofs](lifecycle/finalization.md). Abnormal exit follows the cleanup-incident rules.
+The result of closing a file does not show whether its data reached the disk. `File.sync` writes the data to the disk
+and returns an error when that fails. Source that must know calls it before the file ends.
 
 Relative filesystem paths resolve against the process-start working-directory snapshot. Bray does not provide an
 operation that mutates a process-wide current directory. A child process can instead receive an explicit working
@@ -264,14 +264,12 @@ union ExitStatus
 
 impl ChildInput
 {
-    mut func close() -> Result<unit, std.io.IoError>
-        requires(blocking_execution());
+    consume mut func close() -> Result<unit, std.io.IoError>;
 }
 
 impl ChildOutput
 {
-    mut func close() -> Result<unit, std.io.IoError>
-        requires(blocking_execution());
+    consume mut func close() -> Result<unit, std.io.IoError>;
 }
 
 impl ChildCommand
@@ -291,8 +289,7 @@ impl ChildCommand
     mut func standard_output(policy: ChildStreamPolicy) -> unit;
     mut func standard_error(policy: ChildStreamPolicy) -> unit;
 
-    consume func spawn() -> Result<ChildProcess, ChildError>
-        requires(blocking_execution());
+    consume func spawn() -> Result<ChildProcess, ChildError>;
 }
 
 impl ChildProcess
@@ -303,14 +300,11 @@ impl ChildProcess
     mut func take_standard_output() -> ChildOutput?;
     mut func take_standard_error() -> ChildOutput?;
 
-    mut func request_termination() -> Result<unit, ChildError>
-        requires(blocking_execution());
+    mut func request_termination() -> Result<unit, ChildError>;
 
-    mut func wait() -> Result<ExitStatus, ChildError>
-        requires(blocking_execution());
+    mut func wait() -> Result<ExitStatus, ChildError>;
 
-    mut func force_termination() -> Result<ExitStatus, ChildError>
-        requires(blocking_execution());
+    mut func force_termination() -> Result<ExitStatus, ChildError>;
 }
 ```
 
@@ -318,22 +312,22 @@ impl ChildProcess
 `ChildStreamPolicy.Inherit` for every standard stream. No explicit working directory means the current process's startup
 working-directory snapshot. A piped handle can be taken at most once. Inherited and null policies produce no pipe owner.
 
-`ChildInput` implements `std.io.Writer`. `ChildOutput` implements `std.io.Reader`. Their mutably borrowing `close`
-operations establish `complete` on success and preserve the platform's resource disposition on error.
+`ChildInput` implements `std.io.Writer`. `ChildOutput` implements `std.io.Reader`. Their `close` operations consume the
+pipe and return the error of the platform. When a pipe ends without `close`, its finalizer releases it and reports an
+error from the platform.
+
 `request_termination` requests termination while retaining the process owner. Successful `wait` or `force_termination`
 reaps the child, closes retained pipes, and establishes `ChildProcess.complete`. An error retains unresolved resources
-in the borrowed owner. The caller can retry or transfer that owner. Each pipe and process owner exposes
-`is_complete()`, whose checked postconditions establish whether its completion predicate holds. This also lets
-callers handle an operation that reports an error after releasing its resources. Normal scope exit requires a
-completion proof for each retained owner.
+in the borrowed owner, so the caller can retry or transfer that owner. `is_complete()` has checked postconditions that
+establish whether the completion predicate holds. A process owner without a completion proof can't end on a successful
+exit.
 `ChildProcess.id()` is observational and grants no termination, waiting, raw-handle, or shared-memory authority
 independently of the owner.
 
 `spawn` does not return an error while retaining an unowned live child. If failure occurs after operating-system
 creation, it forces termination where necessary and reaps before returning. If cancellation of the calling run is
-observed during `wait` or `force_termination`, the operation forces termination, reaps, and resolves retained
-pipes under shielding before continuing caller cancellation. A cleanup failure becomes a cleanup incident rather than
-abandoning the child.
+observed during `wait` or `force_termination`, the operation forces termination, reaps, and resolves retained pipes
+under shielding before continuing caller cancellation. A cleanup failure is reported and does not abandon the child.
 
 ## Time
 
@@ -401,11 +395,7 @@ locale services.
 Clock resolution is explicit target information. Arithmetic detects overflow and does not silently wrap. Reading either
 clock is an I/O effect and can return a typed failure when the selected service cannot provide a valid reading.
 
-Blocking waits require `blocking_execution()`. An async wait can defer that requirement into its future so that
-`start()` selects a blocking lane that meets [lane
-compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Directly awaiting such a future
-requires the current lane to permit blocking. An async wait implemented through runtime timer integration can instead
-suspend its current task without requiring a blocking lane.
+A blocking wait blocks its thread. An async wait suspends its task.
 
 ## Entropy and random generation
 
@@ -429,12 +419,11 @@ target.
 Files, terminals, processes, clocks, environment state, and entropy are external state under the language's I/O effect
 rules. Effect-free contexts cannot access them.
 
-An operation that can block its operating-system thread requires `blocking_execution()`. An async wrapper must suspend
-or arrange work on a blocking lane that meets [lane
-compatibility](async-and-concurrency/execution-requirements.md#lane-compatibility). Declaring a function `async` does
-not make a blocking platform operation nonblocking.
+Operations of the standard library that can block their thread [announce
+it](async-and-concurrency/execution-requirements.md#blocking). An async operation must suspend its task or announce the
+blocking part. Declaring a function `async` does not make a blocking platform operation nonblocking.
 
-I/O owners and values carry ordinary ownership, borrowing, dependency, affinity, capability, lifecycle, and finalization
+I/O owners and values carry ordinary ownership, borrowing, dependency, capability, lifecycle, and finalization
 contracts. Passing a resource or dependent buffer across a task, native thread, process, callback, or suspension
 boundary is valid only when the destination preserves those contracts.
 
@@ -444,22 +433,20 @@ Expected external failures are typed Bray values returned through `Result`. Publ
 categories and can retain target-specific numeric codes for inspection. Host-authored prose is not a stable semantic
 value.
 
-Compiler errors such as using an unavailable target service, calling a blocking operation without
-`blocking_execution()`, or linking a product without a required platform service are structured compiler diagnostics.
-Their localized text is not part of the runtime failure value.
+Compiler errors such as using an unavailable target service or linking a product without a required platform service are
+structured compiler diagnostics. Their localized text is not part of the runtime failure value.
 
 Malformed data, denied access, missing paths, exhausted process capacity, interrupted operations, unavailable clocks,
 and entropy failure do not permit the compiler or standard library to panic. A panic is reserved for a violated language
 or trusted-boundary invariant.
 
-Private native service bindings with a fixed C result contain uncaught panic and cancellation at that boundary.
-After local cleanup, they consume and report retained incidents and terminate. They do not unwind through the native
-caller or return an ordinary result after abnormal completion. Expected operational failures still use the declared
-status result. A service that supports cancellation as an ordinary outcome must represent it in its declared protocol.
+Private native service bindings with a fixed C result contain uncaught panic and cancellation at that boundary. After
+local cleanup, they report the failure and terminate. They do not unwind through the native caller or return an ordinary
+result after abnormal completion. Expected operational failures still use the declared status result. A service that
+supports cancellation as an ordinary outcome must represent it in its declared protocol.
 
-On ordinary completion, a fixed native entry reports and consumes retained cleanup incidents before returning its
-declared result. A native invocation carries only its explicit protocol outputs. Omitted argument defaults execute in
-the caller and retain their own Bray completion and cleanup behavior.
+A native invocation carries only its explicit protocol outputs. Omitted argument defaults execute in the caller and
+retain their own Bray completion and cleanup behavior.
 
 ## Target availability
 

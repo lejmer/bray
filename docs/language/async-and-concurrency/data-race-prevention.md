@@ -18,9 +18,9 @@ mediated by a valid synchronization contract, the program is rejected.
 Moving owned state into a started task or native thread transfers exclusive ownership to the new in-process run. After
 the move, the creating run has no access path that owns that state.
 
-Copying a value into a started task or native thread is valid only when the copied value's type contract permits use in
-that run boundary. Copyability does not imply cross-thread sharing, independent-run transfer safety, process encoding,
-atomic access, or synchronized interior mutation.
+Copying a value into a started task or native thread is valid only when its type is
+[transferable](../contracts-and-trust/static-constraints.md#type-conditions) or the run stays on the same thread.
+Copyability does not imply sharing between threads, process encoding, atomic access, or synchronized interior mutation.
 
 Capturing a shared borrow into a task or scoped thread run keeps the shared borrow active for the dependency lifetime
 carried by its owner. While that borrow is active, incompatible mutation, movement, destruction, finalization,

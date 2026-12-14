@@ -17,26 +17,25 @@ operand in the current run.
 Every lexical block is a structured task boundary. Scope exit requests cancellation for all owned unresolved tasks
 before awaiting any of them, then resolves them through ordinary reverse lifecycle order.
 
-Cancellation is cooperative, cleanup is shielded, and abnormal cleanup can fall back from failed graceful finalization
-to infallible destruction. Noncooperative work can delay scope exit indefinitely.
+Cancellation is cooperative and cleanup is shielded. A cleanup error that no code can receive is reported when it
+happens. Noncooperative work can delay scope exit indefinitely.
 
-`blocking_execution()`, `compute_execution()`, `main_thread_execution()`, and `same_thread_execution()` are ambient
-execution-context predicates. Async invocation defers them into the computation, direct await checks the current lane,
-and start selects a compatible lane.
+`main_thread_execution()` and `same_thread_execution()` are ambient predicates about the thread that runs the code.
+Async invocation defers them into the computation, direct await checks them, and start selects a thread that satisfies
+them. Code can block without declaring it.
 
 Async frames are opaque compiler-managed values. Direct await does not semantically require task allocation or scheduler
 mediation. Task-owned storage begins at `start()`. Recursive suspended depth can require dynamic storage without source
 boxing or pinning.
 
 The executable host owns the root process, main thread, and root run. A synchronous main is the root run directly. An
-async main is driven as a host-owned root task on the distinguished main-thread lane. Root cleanup resolves
-source-owned tasks, threads, processes, budgets, and cleanup incidents before terminal publication.
+async main is driven as a host-owned root task on the main thread. Root cleanup resolves source-owned tasks, threads,
+processes, and budgets before terminal publication.
 
-Host shutdown then maps the terminal record, drains reports and closes entry. Cleanup eligibility follows in-flight
-entries and external dependencies. A blocked explicit attempt returns with the caller's unresolved shutdown owner and
-preserves admitted resident fallback. Eligible cleanup follows dependency order and structural ties on the required
-exact thread, then ends runtime infrastructure and process-scoped resources. Every provider dependency retains code and
-statics together.
+Host shutdown then maps the terminal record and closes entry. Cleanup eligibility follows in-flight entries and external
+dependencies. A blocked explicit attempt returns with the caller's unresolved shutdown owner and preserves admitted
+resident fallback. Eligible cleanup follows dependency order and structural ties on the required exact thread, then ends
+runtime infrastructure and process-scoped resources. Every provider dependency retains code and statics together.
 
 The executable product selects one conforming runtime. `std.thread.Thread<T>`, `std.process.Process<T>`, parallel
 algorithms, channels, synchronization, checkpoints, timers, and concurrent combinators remain ordinary standard-library

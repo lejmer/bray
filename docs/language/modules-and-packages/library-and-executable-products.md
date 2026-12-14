@@ -107,11 +107,10 @@ completion, failed completion, panic completion, cancellation completion, and nu
 or embedding environment.
 
 For an async entrypoint, the product host invokes the entrypoint to create `Future<T>` and transfers the computation
-into the host-owned root task on the distinguished main-thread lane. Root lexical task broadcast and ordinary lifecycle
-cleanup complete before the final terminal record is published. The
-host then maps that record, drains cleanup reports, and shuts down runtime infrastructure. It does not discover source
-owners or repeat their lifecycle resolution. No source-level runtime value, runtime import, or inner async block is
-synthesized.
+into the host-owned root task on the main thread. Root lexical task broadcast and ordinary lifecycle cleanup complete
+before the final terminal record is published. The host then maps that record and shuts down runtime infrastructure. It
+does not discover source owners or repeat their lifecycle resolution. No source-level runtime value, runtime import, or
+inner async block is synthesized.
 
 The async entrypoint body is the root lexical structured task scope.
 

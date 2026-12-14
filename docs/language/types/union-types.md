@@ -608,11 +608,9 @@ union RunResult<T>
 `RunResult.Completed` carries the computation's declared result.
 
 `RunResult.Panicked` carries the panic report produced by a panic caught at the observed run boundary. The protected
-report can also own ordered suppressed panics and type-erased cleanup incidents produced while unwinding that boundary.
+report can also own later panics that happened while that boundary was unwinding.
 
 `RunResult.Cancelled` records that the observed run boundary was cancelled before normal completion. It has no payload.
-Type-erased cleanup incidents produced while reaching cancellation are transferred to the mandatory host cleanup-report
-sink when the boundary is observed or automatically resolved, as defined by the cancellation rules.
 
 A fallible computation observed through a run boundary uses `RunResult<Result<T, E>>`.
 
@@ -649,8 +647,8 @@ match result
 
 `PanicReport` is a compiler-known
 [protected-representation](../compiler-known-and-standard-library/protected-representation.md) type that preserves the
-panic message and source context carried by a panic and owns any ordered suppressed reports and cleanup incidents
-attached during cleanup. Its synchronous infallible destruction resolves all attached type-erased payloads.
+panic message and source context carried by a panic and owns any later panics attached during cleanup, in order. Its
+destruction is synchronous and infallible.
 
 `ConversionError` is the compiler-known error type selected by standard-library checked integer conversions and other
 implementations that choose it.
@@ -704,8 +702,8 @@ The compiler-known environment owns this inherent implementation. Source and sta
 extend it.
 
 A `Future<T>` carries every dependency, execution requirement, and lifecycle obligation held by its computation state.
-Ending ownership without executing the body resolves initialized frame state and requires an async cleanup context when
-that state has asynchronous finalization obligations.
+Ending ownership without executing the body resolves initialized frame state, as [async
+computations](../async-and-concurrency/async-functions-and-computations.md) defines.
 
 ## Compiler-known task handles
 

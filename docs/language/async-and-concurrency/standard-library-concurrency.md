@@ -26,11 +26,9 @@ impl Once<T>
 
     static trusted const func prepare() -> std.sync.once.Prepared<T>;
 
-    func get_or_init(pos initializer: func() -> T) -> &T
-        requires(blocking_execution());
+    func get_or_init(pos initializer: func() -> T) -> &T;
 
-    func get_or_try_init<E>(pos initializer: func() -> Result<T, E>) -> Result<(&T), E>
-        requires(blocking_execution());
+    func get_or_try_init<E>(pos initializer: func() -> Result<T, E>) -> Result<(&T), E>;
 }
 ```
 
@@ -51,8 +49,8 @@ Each awakened waiter rechecks the cell and competes to start a new attempt with 
 eligible caller becomes the next initializer while the others wait again. No priority among eligible callers is
 guaranteed. `Once<Result<T, E>>` caches a failure because the `Result` is then the successfully initialized value.
 
-Waiting is a synchronous native-thread block and is not a cancellation point. A pending cancellation request remains
-observable at the next checkpoint after the accessor returns. Panic and ordinary scope cleanup still roll back an active
+Waiting blocks the native thread and is not a cancellation point. A pending cancellation request remains observable at
+the next checkpoint after the accessor returns. Panic and ordinary scope cleanup still roll back an active
 initialization attempt before control leaves it.
 
 Direct or indirect reentry into the same `Once<T>` on its current initialization chain panics before waiting and marks
@@ -61,7 +59,7 @@ value later returned by that initializer is lifecycle-resolved, the cell returns
 propagates the reentry panic. This rule prevents a reentrant initialization cycle from becoming an indefinite self-wait.
 
 The returned borrow depends on the `Once<T>` owner. When the owner is a product static, that dependency is
-product-rooted. When it is a thread-local static, it also carries the exact native-thread attachment root. Destroying an
+product-rooted. When it is a thread-local static, the borrow can't leave the body that creates it. Destroying an
 initialized `Once<T>` lifecycle-resolves the contained `T` exactly once. Destroying an empty or rolled-back value
 destroys no `T`.
 
@@ -72,11 +70,16 @@ destroys no `T`.
 ```bray
 func cancellation_requested() -> bool;
 func checkpoint();
+func blocking() -> Blocking;
 ```
 
 `cancellation_requested()` reports the current run's request state. `checkpoint()` enters cancellation when a request is
 pending and otherwise returns normally. Executable roots, tasks, native threads, and conforming child-process roots all
 use this state.
+
+`Blocking` is a nonforgeable value for scoped use. While the body of `with _ = std.run.blocking()` runs, the current
+thread counts as blocked and other ready tasks can continue on another thread. Outside a thread that runs tasks, it has
+no effect. [Blocking](execution-requirements.md#blocking) defines when to use it.
 
 `std.task` provides these async-domain declarations:
 
@@ -159,8 +162,7 @@ impl Mutex<T>
 {
     construct(pos value: T) -> Self;
 
-    func lock() -> MutexGuard<T>
-        requires(blocking_execution());
+    func lock() -> MutexGuard<T>;
 
     func try_lock() -> MutexGuard<T>?;
 }
@@ -175,8 +177,7 @@ impl ConditionVariable
 {
     construct() -> Self;
 
-    func wait<T>(pos mut guard: MutexGuard<T>) -> MutexGuard<T>
-        requires(blocking_execution());
+    func wait<T>(pos mut guard: MutexGuard<T>) -> MutexGuard<T>;
 
     func notify_one();
     func notify_all();
@@ -186,11 +187,9 @@ impl RwLock<T>
 {
     construct(pos value: T) -> Self;
 
-    func read() -> RwLockReadGuard<T>
-        requires(blocking_execution());
+    func read() -> RwLockReadGuard<T>;
 
-    func write() -> RwLockWriteGuard<T>
-        requires(blocking_execution());
+    func write() -> RwLockWriteGuard<T>;
 
     func try_read() -> RwLockReadGuard<T>?;
     func try_write() -> RwLockWriteGuard<T>?;
@@ -210,10 +209,10 @@ impl RwLockWriteGuard<T>
 ```
 
 `Mutex<T>` admits contending callers in ticket order. `SpinLock<T>` admits them in no specified order. A spin lock keeps
-the native thread active while waiting and is intended for short critical sections. A mutex blocks the native thread and
-therefore requires `blocking_execution()` for its waiting operation. A guard exclusively owns access authority until
-explicit `unlock()` or lifecycle resolution, including scope exit during panic. Panic cleanup releases the guard, and
-the next acquisition proceeds with the value state left by the completed mutations.
+the native thread active while waiting and is intended for short critical sections. A mutex blocks the native thread
+while it waits. A guard exclusively owns access authority until explicit `unlock()` or lifecycle resolution, including
+scope exit during panic. Panic cleanup releases the guard, and the next acquisition proceeds with the value state left
+by the completed mutations.
 
 `ConditionVariable.wait` releases its supplied mutex guard, waits for a notification or a spurious wake, then reacquires
 and returns a guard for the same mutex. Callers recheck their predicate after every return. Notification changes the
@@ -232,8 +231,7 @@ impl ManualResetEvent
 {
     construct(set: bool = false) -> Self;
 
-    func wait()
-        requires(blocking_execution());
+    func wait();
 
     func set();
     func reset();
@@ -244,8 +242,7 @@ impl AutoResetEvent
 {
     construct(set: bool = false) -> Self;
 
-    func wait()
-        requires(blocking_execution());
+    func wait();
 
     func set();
 }
@@ -261,8 +258,7 @@ impl Semaphore
 {
     construct(initial: usize, maximum: usize) -> Result<Self, SemaphoreError>;
 
-    func acquire()
-        requires(blocking_execution());
+    func acquire();
 
     func try_acquire() -> bool;
     func release(count: usize = 1) -> Result<unit, SemaphoreError>;
@@ -284,8 +280,7 @@ impl Barrier
 {
     construct(participants: usize) -> Result<Self, BarrierError>;
 
-    func wait() -> BarrierWait
-        requires(blocking_execution());
+    func wait() -> BarrierWait;
 }
 ```
 
@@ -352,15 +347,13 @@ impl Receiver<T>
     consume func close();
 }
 
-func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>;
+func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>
+    with(transferable<T>(), self_contained<T>());
 ```
 
-Checking these generic declarations infers an open dependency template for `T`. Publishing a value into channel storage
-requires that the synchronized shared owner preserve the value's dependencies. Transferring an endpoint to another run
-additionally instantiates the template for that destination. A concrete use is rejected when `T` carries a creating-run
-borrow, incompatible thread affinity, unsynchronized mutation authority, or a lifecycle obligation that the receiver
-cannot resolve. This is ordinary generic dependency-contract inference, not a channel-specific trait bound or
-compiler-recognized `std` declaration.
+The messages of a channel must be transferable and self-contained. A receiver owns the messages that are waiting in the
+channel and ends them when it ends. A sender does not own them, so a message can contain a sender of its own channel
+type.
 
 `bounded(capacity)` accepts every `usize` capacity. Capacity zero creates a rendezvous channel in which a send commits
 only when it is paired with a receive. A positive capacity is the maximum number of committed messages that can await
@@ -419,11 +412,7 @@ The public `std.thread` owner type is `Thread<T>`. `ThreadFailure` is its creati
 and have no public primary construction. The public operating-system-thread declarations are:
 
 ```bray
-callable Entry<State, T> = func(pos state: State) -> T
-    requires(
-        blocking_execution(),
-        compute_execution(),
-    );
+callable Entry<State, T> = func(pos state: State) -> T;
 
 union ThreadError
 {
@@ -448,32 +437,30 @@ impl Thread<T>
     func id() -> Id;
     func wake();
 
-    consume func join() -> RunResult<T>
-        requires(blocking_execution());
+    consume func join() -> RunResult<T>;
 
-    consume func cancel() -> RunResult<T>
-        requires(blocking_execution());
+    consume func cancel() -> RunResult<T>;
 
-    finalize()
-        requires(blocking_execution());
+    finalize();
 }
 
 func start<State, T>(
     pos entry: Entry<State, T>,
     pos state: State,
-) -> Result<Thread<T>, ThreadError>;
+) -> Result<Thread<T>, ThreadError>
+    with(transferable<State>(), transferable<T>());
 
 func cancellation_requested() -> bool;
 func checkpoint();
-func park()
-    requires(blocking_execution());
+func park();
 
 func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>;
 
 async func run<State, T>(
     pos entry: Entry<State, T>,
     pos state: State,
-) -> Result<T, ThreadError>;
+) -> Result<T, ThreadError>
+    with(transferable<State>(), transferable<T>());
 ```
 
 These declarations are target-available only when `target.platform.native_threads` is true.
@@ -503,50 +490,42 @@ the implementation. `set_current_name` names the current operating-system thread
 An invalid name, conversion allocation failure, or target failure remains distinguishable through `ThreadNameError`.
 
 After waiting, automatic thread-owner finalization treats an unobserved `Completed(T)` by the payload rules below,
-accepts `Cancelled`, propagates an unobserved thread panic on ordinary exit, and records it as a suppressed child-run
-panic when another panic is already active. During cancellation through the async bridge, that suppressed report is
-delivered through the host cleanup-report sink.
+accepts `Cancelled`, and propagates an unobserved thread panic. When another panic is already active, the thread panic
+is attached to it. When the owner is being cancelled, the thread panic is [reported](cancellation.md#cleanup-reports).
 
-The generic bodies infer open independent-run requirements for `State`, the entry callable, and `T`: state and entry
-dependencies must survive transfer into the native-thread root, and the completed `T` must survive publication back to
-the thread owner. These requirements are exported and instantiated at each concrete use. The entry callable is
-non-capturing so its callable identity has no hidden local capture, but its explicit state and any declaration
-dependency still undergo the same check. Its callable contract records both execution requirements because the
-native-thread root establishes both before invoking it. An entry implementation that needs either condition therefore
-remains assignable without charging the creating run.
+The entry callable is non-capturing, so everything that enters the thread is visible in `State`.
 
 The `Thread<T>` owner is also the structured scope for dependencies transferred into its child. A borrow passed as
 explicit state remains active through that owner, which prevents conflicting source access and prevents the owner from
 outliving the borrowed storage. Joining, cancelling, or lifecycle-resolving the owner releases those dependencies only
 after the native thread has terminated.
 
-Implicit `Thread<T>` finalization on normal scope exit is valid only when the current context establishes
-`blocking_execution()` and an unobserved `Completed(T)` can be resolved synchronously and infallibly. If `T` has
-asynchronous or fallible finalization, source must consume the owner with `join()` or `cancel()` and explicitly preserve
-or handle the completed payload. During panic, synchronous infallible payload cleanup proceeds normally. Payloads
-needing asynchronous finalization cannot be owned by the public thread owner whose possible implicit cleanup path cannot
-drive them, so public `start` rejects that instantiation.
+`Thread<T>` is not self-contained, because it can hold borrows that its type doesn't show.
+
+The end of a `Thread<T>` waits for the thread and then ends its result. A `Thread<T>` is
+[disposable](../contracts-and-trust/static-constraints.md#type-conditions) when `T` is. Otherwise, source must consume
+the owner with `join()` or `cancel()` on a successful exit and handle the completed payload.
 
 Thread cancellation is observed through `std.thread.cancellation_requested()` or `std.run.cancellation_requested()`.
 `std.thread.checkpoint()` and `std.run.checkpoint()` terminate the thread run with `RunResult.Cancelled` when a request
 is pending and otherwise return normally. Native or noncooperative work can delay cancellation indefinitely. The safe
-contracts of `Entry`, `Thread`, and `start` carry every ownership, dependency, affinity, and cross-run visibility rule
-required by the transferred state.
+contracts of `Entry`, `Thread`, and `start` carry every ownership, dependency, and cross-run visibility rule required by
+the transferred state.
 
-`run` is the async bridge. It creates an operating-system thread without blocking a cooperative runtime worker and
-suspends the current task until the thread completes. Creation failure produces `Result.Error(ThreadError)`. Normal
-thread completion produces `Result.Ok(value)`. A child cancellation or panic is forwarded into the current async
-computation rather than nested inside the outer `Result`. Starting the returned computation creates the ordinary
-`Task<Result<T, ThreadError>>` observation boundary. Unlike the synchronously finalized `Thread<T>` owner, `run` can
-resolve a `T` whose lifecycle requires an async context.
+`run` is the async bridge. It creates an operating-system thread without blocking a thread that runs tasks and suspends
+the current task until the thread completes. Creation failure produces `Result.Error(ThreadError)`. Normal thread
+completion produces `Result.Ok(value)`. A child cancellation or panic is forwarded into the current async computation
+rather than nested inside the outer `Result`. Starting the returned computation creates the ordinary `Task<Result<T,
+ThreadError>>` observation boundary. Unlike the synchronously finalized `Thread<T>` owner, `run` can resolve a `T` whose
+lifecycle requires an async context.
 
 If cancellation of the current task is observed while `run` is waiting, the bridge requests native-thread cancellation
 exactly once, enters shielded cleanup, and waits for the thread to terminate before allowing current-task cancellation
 to continue. The current task remains cancelled even if the thread races to normal completion. Any completed `T` is
-lifecycle-resolved in the shielded async context. A thread panic encountered during that cancellation is recorded as a
-suppressed panic, while type-erased payload-finalization failures become cleanup incidents. A noncooperative thread can
-therefore delay task cancellation indefinitely. If no current-task cancellation is active, a thread `Cancelled` outcome
-cancels the awaiting computation and a thread `Panicked` outcome panics it.
+lifecycle-resolved in the shielded async context. A thread panic or a payload-finalization error encountered during that
+cancellation is reported. A noncooperative thread can therefore delay task cancellation indefinitely. If no current-task
+cancellation is active, a thread `Cancelled` outcome cancels the awaiting computation and a thread `Panicked` outcome
+panics it.
 
 Synchronous programs can use `start` and `Thread<T>` without selecting the async runtime. `std.thread.Thread<T>` is an
 ordinary standard-library owner rather than a compiler-known type, and there is no thread-spawn syntax.
@@ -664,8 +643,7 @@ async func start<Input, T>(
 func run_blocking<Input, T>(
     pos program: Program<Input, T>,
     pos input: Input,
-) -> Result<RunResult<T>, ProcessError>
-    requires(blocking_execution());
+) -> Result<RunResult<T>, ProcessError>;
 ```
 
 `ProtocolFingerprint` is an application-defined 256-bit identifier for the complete wire schema and protocol contract.
@@ -691,8 +669,7 @@ failure is `ProcessError.Creation(ProcessFailure)`.
 The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the
 required termination and reaping behavior. A codec is explicit. The compiler synthesizes no serialization implementation
-and does not inspect `T` to invent one. Checking the generic bodies infers the portable dependency requirements for
-encoded input and decoded output.
+and does not inspect `T` to invent one.
 
 Program process-context methods have the same snapshot, target-native text, environment-key comparison, and
 stream-policy semantics as `ChildCommand`. The typed protocol uses dedicated authenticated transport and never
@@ -716,7 +693,7 @@ reported through the protocol as observer-side `ProcessError`, not as a child `C
 The parent handshake authenticates the executable digest and the input, output, panic-report, cancellation, and protocol
 fingerprints before transferring the input. A mismatch is `ProcessError.Protocol`.
 
-`start` performs input encoding, process creation, and protocol negotiation without blocking a cooperative worker.
+`start` performs input encoding, process creation, and protocol negotiation without blocking a thread that runs tasks.
 `Result.Error` represents creation, transport, protocol, or encoding failure in the observing process.
 `Result.Ok(process)` transfers the sole source-level child-process ownership obligation to the returned `Process<T>`. If
 failure or current-run cancellation occurs after operating-system creation but before ownership is returned, `start`
@@ -742,8 +719,7 @@ payload is committed there is no later outer `ProcessError` path.
 
 If the observing run is cancelled while `join` or `cancel` is suspended, the operation requests child cancellation,
 applies the stored termination policy, reaps the child, and resolves every terminal payload under shielding before
-continuing the observing run's cancellation. A cleanup failure becomes a cleanup incident and does not abandon the
-child.
+continuing the observing run's cancellation. A cleanup failure is reported and does not abandon the child.
 
 If cooperative cancellation fails, the selected `Program` termination policy decides whether to continue waiting or
 escalate to a target-supported forced termination. Forced termination is reported by the outer process-error layer and
@@ -772,17 +748,15 @@ conforming Bray protocol can construct `RunResult.Panicked(PanicReport)`.
 
 `Process<T>` has an explicitly fallible async finalizer. If ownership ends unresolved, cleanup requests cancellation,
 waits or escalates according to the stored termination policy, reaps the operating-system child, and resolves any
-terminal payload. Because that cleanup can return `ProcessError`, implicit unresolved `Process<T>` finalization is
-rejected on normal scope exit. Source must consume the process with `join()` or `cancel()` and handle the outer
-infrastructure result. During panic or cancellation, shielded cleanup attempts the same policy. Failure becomes an owned
-cleanup incident under the ordinary abnormal-exit rules.
+terminal payload. Because that cleanup can return `ProcessError`, an unresolved `Process<T>` can't end on a successful
+exit. Source must consume the process with `join()` or `cancel()` and handle the outer infrastructure result. On a
+failing exit, shielded cleanup attempts the same policy, and a failure is reported.
 
 `Process<T>` cannot detach or transfer its ownership obligation to the operating system. It resolves only through
 `join`, `cancel`, or abnormal-exit finalization.
 
 `run_blocking` provides the synchronous composition path. It creates, waits for, observes, and reaps the child as one
-call and never publishes a `Process<T>` owner. It is available without selecting an async runtime, but cannot make
-progress on a cooperative async lane because its contract requires `blocking_execution()`. It returns
+call and never publishes a `Process<T>` owner. It is available without selecting an async runtime. It returns
 `ProcessError.Creation` without spawning when any standard stream policy is `Piped`, because the operation has no result
 surface through which to return pipe owners.
 
@@ -815,8 +789,7 @@ impl Budget<Domain>
     func try_acquire() -> Permit<Domain>?;
     async func acquire() -> Permit<Domain>;
 
-    func acquire_blocking() -> Permit<Domain>
-        requires(blocking_execution());
+    func acquire_blocking() -> Permit<Domain>;
 
     mut func split(pos maximum_active: usize) -> Result<Budget<Domain>, BudgetError>;
 }
@@ -836,8 +809,8 @@ authority. Its domain parameter prevents passing a task budget to a thread or pr
 `Permit<Domain>` authorizes one active child in that domain. The child operation retains the permit until its terminal
 outcome and payload lifecycle have been resolved.
 
-Independent budgets can collectively request more work than the machine or product can supply. Runtime task limits bound
-simultaneously executing lanes and queue excess ready tasks without changing the infallible source contract of
+Independent budgets can collectively request more work than the machine or product can supply. Runtime limits bound the
+number of threads that run tasks and queue excess ready tasks without changing the infallible source contract of
 `Future<T>.start()`. Native-thread and child-process hard limits are enforced through their recoverable creation errors.
 `Future<T>.start()` does not consult or charge a `Budget<TaskDomain>`. An operation using a budget acquires a permit
 before calling `start()`. Thread and process operations likewise acquire a permit before invoking their fallible

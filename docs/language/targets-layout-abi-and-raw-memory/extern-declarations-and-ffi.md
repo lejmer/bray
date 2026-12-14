@@ -214,9 +214,10 @@ the call returns the ABI-zero result. Cancellation also returns the ABI-zero res
 normally after either abnormal outcome. Neither panic nor cancellation unwinds into foreign code.
 
 Nested foreign entries on one native thread reuse its current product attachment. The outermost matching detach resolves
-thread-local static instances on that exact thread after all nested entries, pinned tasks, callbacks, and external
-exact-thread dependencies have resolved. Product unload closes new entry and attachment first, then drains external
-roots. Static-owned edges in the teardown set are released by consumer-before-provider cleanup before code release.
+thread-local static instances on that exact thread after all nested entries, tasks that stay on that thread, callbacks,
+and external exact-thread dependencies have resolved. Product unload closes new entry and attachment first, then drains
+external roots. Static-owned edges in the teardown set are released by consumer-before-provider cleanup before code
+release.
 
 A Bray source export does not publish a static as an ABI data symbol. `@symbol(...)` explicitly exports one ordinary
 non-generic static, while `extern static` explicitly imports provider-owned storage. Both preserve the distinction
