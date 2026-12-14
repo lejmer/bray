@@ -115,6 +115,7 @@ impl Compilation {
             carries_borrows: &|ty| types.any.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
+            stores_named: &|ty| types.stored_named.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),

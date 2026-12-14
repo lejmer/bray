@@ -6,14 +6,14 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{DeclaredBorrows, InputBorrows};
 use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::DiagnosticResult;
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirProjection, MirStorageKind,
-    MirUnit,
+    MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirProjection, MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, BorrowsEntry, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape,
-    GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SemanticValueStore, SymbolOrdinal,
-    SymbolQueryRequest, TypeData, TypeId,
+    AnySymbolId, BorrowKind, BorrowsEntry, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
+    DeclaredStorageShape, GenericArgument, NamedTypeSymbolId, ReceiverMode, SelfTypeContext, SemanticValueStore,
+    SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -23,6 +23,8 @@ use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::fulfilled_callable;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::{CancellationToken, FactQueryError};
+
+type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
 
 /// What a type is searched for.
 #[derive(Clone, Copy)]
@@ -36,6 +38,10 @@ enum Content {
     Completion,
     /// A mutable borrow of something that can contain a borrow, so code can store one there.
     StoredBorrow,
+    /// A mutable borrow of something that has a place for a borrow whatever its type parameters stand for.
+    StoredLentBorrow,
+    /// A part whose type the body doesn't know.
+    UnknownPart,
     /// A mutable borrow, so code that gets the value can change what the value leads to.
     MutableBorrow,
     /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
@@ -57,7 +63,7 @@ enum Content {
 pub(super) struct TypeContents {
     types: HashMap<TypeId, bool>,
     content: Content,
-    /// Which types behind a mutable borrow can contain a borrow.
+    /// Which types behind a mutable borrow can take in a borrow.
     targets: Option<Box<TypeContents>>,
 }
 
@@ -95,6 +101,20 @@ impl TypeContents {
         }
     }
 
+    /// Answers whether code that gets a value has a place to store a borrow in what the value leads to, whatever the
+    /// type parameters in its type stand for.
+    pub(super) fn stored_places() -> Self {
+        Self {
+            targets: Some(Box::new(Self::places())),
+            ..Self::of(Content::StoredLentBorrow)
+        }
+    }
+
+    /// Answers whether a part of a value has a type that the body doesn't know.
+    pub(super) fn unknown_parts() -> Self {
+        Self::of(Content::UnknownPart)
+    }
+
     /// Answers whether code that gets a value can replace a struct of a type as a whole.
     pub(super) fn whole(ty: TypeId, unknown_takes_borrows: bool) -> Self {
         Self::of(Content::Whole { ty, unknown_takes_borrows })
@@ -130,6 +150,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) named: TypeContents,
     /// Which types of inputs let code store a borrow in what they lead to.
     pub(super) stored: TypeContents,
+    /// Which types let code that gets a value store a borrow that the body can name in what the value leads to.
+    pub(super) stored_named: TypeContents,
     /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
     pub(super) unknown_takes_borrows: bool,
 }
@@ -146,6 +168,7 @@ impl Compilation {
         let mut any = TypeContents::borrows();
         let mut named = TypeContents::places();
         let mut stored = TypeContents::stored_borrows();
+        let mut stored_named = TypeContents::stored_places();
 
         for ty in mir
             .storages()
@@ -156,21 +179,12 @@ impl Compilation {
         {
             self.may_contain(ty, &mut any)?;
             self.may_contain(ty, &mut named)?;
+            self.may_contain(ty, &mut stored)?;
+            self.may_contain(ty, &mut stored_named)?;
 
             if let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 self.may_contain(*target, &mut any)?;
                 self.may_contain(*target, &mut named)?;
-            }
-        }
-
-        for storage in mir.storages() {
-            if !matches!(storage.kind(), MirStorageKind::Parameter(_)) {
-                continue;
-            }
-
-            self.may_contain(storage.ty(), &mut stored)?;
-
-            if let TypeData::Borrow { target, .. } = values.type_data(storage.ty()) {
                 self.may_contain(*target, &mut stored)?;
             }
         }
@@ -181,9 +195,16 @@ impl Compilation {
 
         if unknown_takes_borrows {
             named = any.clone();
+            stored_named = stored.clone();
         }
 
-        Ok(BodyBorrowTypes { any, named, stored, unknown_takes_borrows })
+        Ok(BodyBorrowTypes {
+            any,
+            named,
+            stored,
+            stored_named,
+            unknown_takes_borrows,
+        })
     }
 
     /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
@@ -197,16 +218,7 @@ impl Compilation {
         let mut completions = TypeContents::of(Content::Completion);
         let mut declared = HashMap::new();
 
-        let callees = mir.operations().iter().filter_map(|operation| match operation.kind() {
-            MirOperationKind::Call(call)
-            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => declared_callee(call),
-            _ => None,
-        });
-
-        for callable in own.into_iter().chain(callees) {
+        for callable in own.into_iter().chain(declared_calls(mir).map(|(_, callable)| callable)) {
             if let Entry::Vacant(entry) = declared.entry(callable) {
                 let borrows = self.callable_borrows(callable, &mut places, &mut completions, cancellation)?;
 
@@ -225,31 +237,14 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DeclaredBorrows, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let context = self.binding_context(cancellation)?;
 
-        let signature = |callable| {
-            context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-                .map_err(binding_query_error)
-        };
-
-        // The result of a fulfillment keeps what the trait says.
-        let contract = match callable.into_any() {
-            AnySymbolId::TraitCallableFulfillment(fulfillment) => {
-                fulfilled_callable(&context, fulfillment)?.map_or(callable, Into::into)
-            }
-            _ => callable,
-        };
-
-        let contract = signature(contract)?;
+        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
         let (has_place, completes_later) = match self.resolve_declared_type(contract.value().result(), cancellation)? {
             Some(result) => (self.may_contain(result, places)?, self.may_contain(result, completions)?),
             None => (true, true),
         };
-
-        let signature = signature(callable)?;
 
         // The clause of a fulfillment can only narrow what the trait says.
         let kept = |entry| {
@@ -286,6 +281,72 @@ impl Compilation {
         })
     }
 
+    /// Returns the signature of a callable, and the one that states which borrows its result keeps. The result of a
+    /// fulfillment keeps what the trait says.
+    fn signature_and_contract(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<(DeclaredSignature, DeclaredSignature), FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let signature = |callable| {
+            context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+                .map_err(binding_query_error)
+        };
+
+        let contract = match callable.into_any() {
+            AnySymbolId::TraitCallableFulfillment(fulfillment) => {
+                fulfilled_callable(&context, fulfillment)?.map_or(callable, Into::into)
+            }
+            _ => callable,
+        };
+
+        Ok((signature(callable)?, signature(contract)?))
+    }
+
+    /// Returns whether a call of the body returns a value of a type that the body doesn't know, which may hold a borrow
+    /// that the call is lent.
+    ///
+    /// Only a `borrows(...)` clause can say that. The callee can put the borrow into a part whose type it doesn't know
+    /// either, when it gets that part from code that knows the type.
+    pub(super) fn calls_lend_to_unknown_types(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let mut unknown = TypeContents::unknown_parts();
+
+        for (call, callable) in declared_calls(mir) {
+            if !self.may_contain(call.result().ty(), &mut unknown)? {
+                continue;
+            }
+
+            let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
+
+            let keeps_lent = contract.value().borrows().is_some_and(|kept| {
+                kept.iter()
+                    .any(|entry| signature.value().borrows().is_none_or(|borrows| borrows.contains(entry)))
+            });
+
+            if !keeps_lent {
+                continue;
+            }
+
+            let has_unknown = match self.resolve_declared_type(signature.value().result(), cancellation)? {
+                Some(result) => self.may_contain(result, &mut unknown)?,
+                None => true,
+            };
+
+            if has_unknown {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// Returns whether a value of a type can contain what `known` is about.
     pub(super) fn may_contain(&self, ty: TypeId, known: &mut TypeContents) -> Result<bool, FactQueryError> {
         self.may_contain_within(ty, &mut BTreeSet::new(), known)
@@ -317,12 +378,12 @@ impl Compilation {
                 Content::Borrow | Content::LentBorrow => true,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
-                Content::Completion => false,
+                Content::Completion | Content::UnknownPart => false,
                 Content::Whole { .. } => {
                     *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
                 Content::OutsideCode | Content::RawPointer => self.may_contain_within(*target, visiting, known)?,
-                Content::StoredBorrow => {
+                Content::StoredBorrow | Content::StoredLentBorrow => {
                     let targets = known
                         .targets
                         .as_mut()
@@ -384,7 +445,7 @@ impl Compilation {
                     self.may_contain_within(element, visiting, known)?
                 }
                 Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
-                    Content::OutsideCode => {
+                    Content::OutsideCode | Content::UnknownPart => {
                         let completion = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a future keeps the type of its completion value");
@@ -404,8 +465,12 @@ impl Compilation {
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
-                Content::Borrow | Content::MutableBorrow | Content::StoredBorrow | Content::RawPointer => true,
-                Content::LentBorrow | Content::Completion | Content::OutsideCode => false,
+                Content::Borrow
+                | Content::MutableBorrow
+                | Content::StoredBorrow
+                | Content::RawPointer
+                | Content::UnknownPart => true,
+                Content::LentBorrow | Content::StoredLentBorrow | Content::Completion | Content::OutsideCode => false,
                 Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
             },
             TypeData::Error
@@ -503,6 +568,18 @@ fn may_be_struct(values: &SemanticValueStore, ty: TypeId, whole: TypeId) -> bool
         TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => true,
         _ => false,
     }
+}
+
+/// Returns the calls of a body whose target has a declaration, with that declaration.
+fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, CallableSymbolId)> {
+    mir.operations().iter().filter_map(|operation| match operation.kind() {
+        MirOperationKind::Call(call)
+        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+            initializer: MirFrameInitializer::Callable(call),
+            ..
+        }) => Some((call, declared_callee(call)?)),
+        _ => None,
+    })
 }
 
 /// Returns the declaration that a call relies on, when its target has one.
