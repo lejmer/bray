@@ -35,6 +35,15 @@ fn separates_a_rest_entry_from_the_preceding_comma() {
 }
 
 #[test]
+fn closes_a_one_element_tuple_pattern_after_its_comma() {
+    let output = formatted("module app;func main(){let (only,)=singleton;match pair{case (first,){}}}");
+
+    assert!(output.text().contains("let (only,) = singleton;"), "{}", output.text());
+    assert!(output.text().contains("case (first,) {}"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 

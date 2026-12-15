@@ -241,6 +241,10 @@ pub(super) fn is_line_comment(kind: SyntaxKind) -> bool {
 
 fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<TokenSpacing> {
     match previous {
+        // A trailing comma outside a list layout closes its delimiter directly, as in the pattern `(only,)`.
+        SyntaxKind::CommaToken if matches!(current, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken) => {
+            return Some(no_space(FormatterRule::CommaSpacing));
+        }
         SyntaxKind::CommaToken => return Some(space(FormatterRule::CommaSpacing)),
         SyntaxKind::SemicolonToken => return Some(space(FormatterRule::SemicolonLayout)),
         SyntaxKind::ColonToken => return Some(space(FormatterRule::ColonSpacing)),
