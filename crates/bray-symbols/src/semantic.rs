@@ -84,6 +84,7 @@ pub use predicate::{
     CallableContractClause, CallableContractClauseKind, CallableContractClauseValue, CallableContractSet,
     CheckedConstraint, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintSet,
     PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary, ProofOutcome, TrustedCapabilityRequirement,
+    TypeCondition,
 };
 pub use representation::{
     DeclaredCopyContract, DeclaredLayoutMode, DeclaredStorageShape, DeclaredStructStorageMember,

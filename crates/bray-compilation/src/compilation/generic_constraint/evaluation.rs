@@ -100,12 +100,35 @@ impl Compilation {
                         diagnostics,
                     ))
                 }
+                bray_symbols::CheckedConstraintKind::Condition { condition, subject } => {
+                    let subject = self
+                        .semantic_value_store()?
+                        .substitute_type(subject, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    self.condition_outcome(condition, subject, DiagnosticBag::new(), cancellation)
+                }
             },
             GenericConstraintTemplate::TraitSatisfaction { unit, subject, application, .. } => {
                 self.evaluate_trait_satisfaction_constraint(*unit, subject, application, substitution, cancellation)
             }
             GenericConstraintTemplate::TypeEquality { left, right, .. } => {
                 self.evaluate_type_equality_constraint(left, right, substitution, cancellation)
+            }
+            GenericConstraintTemplate::Condition { condition, subject, .. } => {
+                let resolved = self.resolve_constraint_templates(
+                    subject.constant_expressions(),
+                    cancellation,
+                    |values, constants| resolve_constraint_type(values, subject, constants, substitution),
+                )?;
+
+                let (resolved, diagnostics) = resolved.into_parts();
+
+                let Some(subject) = resolved else {
+                    return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
+                };
+
+                self.condition_outcome(*condition, subject, diagnostics, cancellation)
             }
             GenericConstraintTemplate::Source { unit, expression, .. } => {
                 self.evaluate_source_predicate_constraint(*unit, *expression, substitution, cancellation)
@@ -151,6 +174,30 @@ impl Compilation {
             },
             diagnostics,
         ))
+    }
+
+    /// Decides a type condition that a declaration requires of its generic arguments. A caller whose own arguments are
+    /// still open can't be decided here, because what its declaration states isn't known.
+    fn condition_outcome(
+        &self,
+        condition: bray_symbols::TypeCondition,
+        subject: TypeId,
+        diagnostics: DiagnosticBag,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
+        let subject = self.normalize_constraint_type(subject, cancellation)?;
+        let diagnostics = diagnostics.merged(subject.diagnostics());
+        let subject = *subject.value();
+
+        let outcome = if self.type_condition_holds(condition, subject, &[], cancellation)? {
+            ProofOutcome::Proven
+        } else if self.semantic_value_store()?.type_is_concrete(subject) {
+            ProofOutcome::Disproven
+        } else {
+            ProofOutcome::Unknown
+        };
+
+        Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
     fn normalize_constraint_type(

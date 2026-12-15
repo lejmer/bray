@@ -393,6 +393,13 @@ where
             bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
                 bray_symbols::CheckedConstraint::new(constraint.ordinal(), self.normalize_predicate(predicate)?)
             }
+            bray_symbols::CheckedConstraintKind::Condition { condition, subject } => {
+                bray_symbols::CheckedConstraint::condition(
+                    constraint.ordinal(),
+                    condition,
+                    self.normalize_type(subject)?,
+                )
+            }
             bray_symbols::CheckedConstraintKind::TypeEquality { .. } => constraint,
         })
     }

@@ -2380,6 +2380,19 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRangeElementTypeMustBeInteger => {
             MessageTemplate::new(CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER)
         }
+        DiagnosticKind::CheckingTypeConditionNotSatisfied => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" doesn't satisfy "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+        ]),
+        DiagnosticKind::CheckingTypeConditionFieldNotSatisfied => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this type doesn't satisfy "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(", because field "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" has type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
         DiagnosticKind::CheckingNoCompatiblePropagationBoundary => {
             MessageTemplate::new(CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY)
         }

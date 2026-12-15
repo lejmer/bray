@@ -24,6 +24,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticGenericConstraintMismatch
     TypeEquality {
         index: u64,
     },
+    Condition {
+        index: u64,
+    },
 }
 
 impl DiagnosticGenericConstraintMismatchJson {
@@ -43,6 +46,7 @@ impl DiagnosticGenericConstraintMismatchJson {
             Mismatch::PredicateDependencies(index) => Self::PredicateDependencies { index: *index },
             Mismatch::TraitSatisfaction(index) => Self::TraitSatisfaction { index: *index },
             Mismatch::TypeEquality(index) => Self::TypeEquality { index: *index },
+            Mismatch::Condition(index) => Self::Condition { index: *index },
         }
     }
 }
@@ -149,6 +153,7 @@ const fn constraint_category_key(value: bray_diagnostics::DiagnosticConstraintCa
         bray_diagnostics::DiagnosticConstraintCategory::Predicate => "predicate",
         bray_diagnostics::DiagnosticConstraintCategory::TraitSatisfaction => "trait_satisfaction",
         bray_diagnostics::DiagnosticConstraintCategory::TypeEquality => "type_equality",
+        bray_diagnostics::DiagnosticConstraintCategory::Condition => "condition",
     }
 }
 

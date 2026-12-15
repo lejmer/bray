@@ -119,6 +119,7 @@ fn constraint_scope(template: &GenericDeclarationTemplate, key: &BoundUnitKey) -
         GenericConstraintTemplate::TypeEquality { left, right, .. } => {
             contains(left.constant_expressions()) || contains(right.constant_expressions())
         }
+        GenericConstraintTemplate::Condition { subject, .. } => contains(subject.constant_expressions()),
         GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::Resolved(_) => false,
     });
 

@@ -511,6 +511,15 @@ pub trait CheckerRequestContext: Sync {
         ty: TypeId,
     ) -> CheckerQueryResult<bool, Self::UpstreamError>;
 
+    /// Returns whether a type condition holds for a type, where `premises` are the conditions that the enclosing
+    /// generic declarations state.
+    fn type_condition_holds(
+        &self,
+        condition: bray_symbols::TypeCondition,
+        ty: TypeId,
+        premises: &[(bray_symbols::TypeCondition, TypeId)],
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Resolves a bound source anchor without exposing its source snapshot.
     ///
     /// The anchor must identify retained source at its bound revision with a valid text range.

@@ -1,0 +1,21 @@
+catalog compiler_known revision 1;
+
+scope Ambient at ambient {
+    declaration DisposableCondition {
+        implementation DisposableCondition;
+
+        surface { predicate disposable<T>(); }
+    }
+
+    declaration SelfContainedCondition {
+        implementation SelfContainedCondition;
+
+        surface { predicate self_contained<T>(); }
+    }
+
+    declaration TransferableCondition {
+        implementation TransferableCondition;
+
+        surface { predicate transferable<T>(); }
+    }
+}

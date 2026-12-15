@@ -1,5 +1,5 @@
 use bray_diagnostics::DiagnosticResult;
-use bray_symbols::{TypeData, TypeExpressionTemplate};
+use bray_symbols::{MemberLookupResult, TypeCondition, TypeData, TypeExpressionTemplate};
 use bray_syntax::{
     ExpressionSyntax, PathSyntax, SourceSyntaxNode, StaticTypeOperandSyntax, TraitApplicationSyntax,
     TypeExpressionSyntax,
@@ -7,6 +7,7 @@ use bray_syntax::{
 
 use super::core::TypeExpressionBinder;
 use crate::BindingQueryResult;
+use crate::lookup::ResolvedName;
 
 impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     /// Binds an operand that may denote a type in static constraint context.
@@ -42,6 +43,106 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         Ok(Some(DiagnosticResult::new(ty, self.diagnostics)))
     }
+}
+
+impl<Upstream> TypeExpressionBinder<'_, Upstream> {
+    /// Binds a whole item of a `with(...)` clause that states a type condition, such as `transferable<T>()`. Returns
+    /// nothing for any other item.
+    pub fn bind_type_condition(
+        mut self,
+        expression: &ExpressionSyntax,
+    ) -> BindingQueryResult<Option<(TypeCondition, DiagnosticResult<TypeExpressionTemplate>)>, Upstream> {
+        let Some((name, argument)) = type_condition_syntax(expression) else {
+            return Ok(None);
+        };
+
+        let MemberLookupResult::Found(ResolvedName::Surface(symbol)) = self.bind_path(&name)? else {
+            return Ok(None);
+        };
+
+        let Some(condition) = self
+            .symbols
+            .compiler_known_provider()
+            .role_registry()
+            .symbol_implementation(symbol)
+            .and_then(TypeCondition::of_implementation)
+        else {
+            return Ok(None);
+        };
+
+        self.check_cancellation()?;
+
+        let ty = self.bind_type(&argument)?;
+
+        Ok(Some((condition, DiagnosticResult::new(ty, self.diagnostics))))
+    }
+}
+
+/// Returns the name and the type argument of an item that has the form of a type condition: a name with one generic
+/// argument, called with no arguments.
+fn type_condition_syntax(expression: &ExpressionSyntax) -> Option<(PathSyntax, TypeExpressionSyntax)> {
+    let mut callees = expression.expressions();
+    let callee = callees.next()?;
+
+    if callees.next().is_some() || has_operation(expression) || has_operation(&callee) {
+        return None;
+    }
+
+    if callee.expressions().next().is_some() || callee.call_operations().next().is_some() {
+        return None;
+    }
+
+    let access = callee.primary_expression()?.access_expression()?;
+
+    if access.access_expressions().next().is_some() || access.member_access_operations().next().is_some() {
+        return None;
+    }
+
+    let mut calls = expression.call_operations();
+    let call = calls.next()?;
+
+    if calls.next().is_some() || call.argument_list().arguments().next().is_some() {
+        return None;
+    }
+
+    let mut lists = call.generic_argument_lists();
+    let list = lists.next()?;
+
+    if lists.next().is_some() {
+        return None;
+    }
+
+    let mut arguments = list.generic_arguments();
+    let argument = arguments.next()?;
+
+    if arguments.next().is_some() {
+        return None;
+    }
+
+    let mut types = argument.type_expressions();
+    let mut values = argument.expressions();
+
+    let argument = match (types.next(), values.next()) {
+        (Some(ty), None) => ty,
+        (None, Some(value)) => static_type_expression_syntax(&value)?,
+        _ => return None,
+    };
+
+    let mut builder = PathSyntax::builder(expression.source().clone());
+
+    builder.push_identifier_token(access.identifier_token()?);
+
+    Some((builder.build(), argument))
+}
+
+/// Returns whether an expression has an operator or a postfix operation other than a call.
+fn has_operation(expression: &ExpressionSyntax) -> bool {
+    expression.operator_token().is_some()
+        || expression.member_access_operations().next().is_some()
+        || expression.element_index_operations().next().is_some()
+        || expression.slice_index_operations().next().is_some()
+        || expression.nullable_propagation_operations().next().is_some()
+        || expression.conversion_operations().next().is_some()
 }
 
 fn static_type_expression_syntax(expression: &ExpressionSyntax) -> Option<TypeExpressionSyntax> {

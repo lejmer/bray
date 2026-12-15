@@ -8,11 +8,10 @@ use bray_diagnostics::DiagnosticResult;
 use bray_ir::MirUnit;
 use bray_symbols::{
     AccessPathRoot, AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
-    ImplementationCoherenceQuery, ReceiverMode, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    ReceiverMode, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
-use super::super::substitution::open_named_type;
 use super::borrows::{TypeContents, declared_calls};
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::fulfilled_callable;
@@ -126,11 +125,11 @@ impl Compilation {
 
             reach.push(match (values.type_data(ty), receiver.mode()) {
                 (TypeData::Borrow { kind, target }, _) => InputReach {
-                    lent: Some((*kind, self.receiver_target(*target, cancellation)?)),
+                    lent: Some((*kind, self.self_subject(*target, cancellation)?)),
                     changes: Changes::Behind(ty),
                 },
                 (_, mode) => {
-                    let subject = self.receiver_target(ty, cancellation)?;
+                    let subject = self.self_subject(ty, cancellation)?;
 
                     match mode {
                         ReceiverMode::Shared => InputReach {
@@ -167,22 +166,6 @@ impl Compilation {
         }
 
         Ok(reach)
-    }
-
-    /// Returns the type that a borrow of the receiver leads to, with the type that `Self` stands for in a named type or
-    /// an implementation.
-    fn receiver_target(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<TypeId, FactQueryError> {
-        match self.semantic_value_store()?.type_data(ty) {
-            TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
-                open_named_type(&self.binding_context(cancellation)?, *definition)
-            }
-            TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => self
-                .binding_context(cancellation)?
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(*implementation))
-                .map(|coherence| coherence.value().subject())
-                .map_err(binding_query_error),
-            _ => Ok(ty),
-        }
     }
 
     /// Whether a callable can store the borrow that it is lent at a position in what another input lets it change,

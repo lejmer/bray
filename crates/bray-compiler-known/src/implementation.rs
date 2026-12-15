@@ -198,6 +198,12 @@ define_catalog_enum! {
         MainThreadExecution => "MainThreadExecution",
         /// Tests whether the computation stays on one thread until it completes.
         SameThreadExecution => "SameThreadExecution",
+        /// Tests whether a value of a type can move to another thread.
+        TransferableCondition => "TransferableCondition",
+        /// Tests whether a value of a type holds no borrow and hides nothing that could hold one.
+        SelfContainedCondition => "SelfContainedCondition",
+        /// Tests whether a value of a type can end anywhere.
+        DisposableCondition => "DisposableCondition",
         /// Observes whether cancellation is requested for the current run.
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
         /// Propagates cancellation to the current run boundary.
@@ -462,6 +468,9 @@ mod tests {
             ImplementationHook::ComputeExecution,
             ImplementationHook::MainThreadExecution,
             ImplementationHook::SameThreadExecution,
+            ImplementationHook::TransferableCondition,
+            ImplementationHook::SelfContainedCondition,
+            ImplementationHook::DisposableCondition,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::NativeThreadExecution,

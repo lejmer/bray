@@ -96,7 +96,9 @@ impl Compilation {
 
                     *resolved
                 }
-                GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::TypeEquality { .. } => {
+                GenericConstraintTemplate::Source { .. }
+                | GenericConstraintTemplate::TypeEquality { .. }
+                | GenericConstraintTemplate::Condition { .. } => {
                     return Ok(false);
                 }
             };

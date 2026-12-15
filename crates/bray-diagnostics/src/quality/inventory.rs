@@ -797,6 +797,14 @@ impl DiagnosticKind {
             Self::CheckingRangeElementTypeMustBeInteger | Self::CheckingTypeNotConstructible => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
+            Self::CheckingTypeConditionNotSatisfied => Self::quality_source(
+                &[ActualType, DeclarationName],
+                primary_components!(&[ActualType, DeclarationName]),
+            ),
+            Self::CheckingTypeConditionFieldNotSatisfied => Self::quality_source(
+                &[DeclarationName, ReferencedName, ActualType],
+                primary_components!(&[DeclarationName, ReferencedName, ActualType]),
+            ),
             Self::CheckingInvalidConstantExpression => Self::quality_source(
                 &[ExpressionCategory],
                 note_components!(&[ExpressionCategory], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),

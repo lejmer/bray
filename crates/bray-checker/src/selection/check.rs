@@ -292,6 +292,9 @@ where
         SelectionCandidateRejectionReason::PredicateOutsideContract => {
             DiagnosticSelectionRejectionReason::PredicateOutsideContract
         }
+        SelectionCandidateRejectionReason::TypeConditionOutsideWith => {
+            DiagnosticSelectionRejectionReason::TypeConditionOutsideWith
+        }
         SelectionCandidateRejectionReason::ExpressionForm => DiagnosticSelectionRejectionReason::ExpressionForm,
         SelectionCandidateRejectionReason::RequiredImplementation => {
             DiagnosticSelectionRejectionReason::RequiredImplementation
