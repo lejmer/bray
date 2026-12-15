@@ -30,11 +30,16 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             crate::progress::run("Checking Rust formatting", || rustfmt(&root, true))?;
             crate::progress::run("Checking Rust structural style", || check_rust_style(&root, deny_warnings))?;
 
+            crate::progress::run("Checking the generated TextMate grammar", || {
+                crate::editor_grammar::check(&root)
+            })?;
+
             crate::source_format::check_workspace(&root)
         } else {
             // Rustfmt runs first so that the structural blank-line fixes apply to its final layout.
             crate::progress::run("Formatting Rust sources", || rustfmt(&root, false))?;
             crate::progress::run("Applying Rust structural style", || rust_style::fix_workspace(&root))?;
+            crate::progress::run("Generating the TextMate grammar", || crate::editor_grammar::write(&root))?;
 
             crate::source_format::write_workspace(&root)
         }

@@ -33,6 +33,13 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "grammars": [
+      {
+        "language": "bray",
+        "scopeName": "source.bray",
+        "path": "./syntaxes/bray.tmLanguage.json"
+      }
+    ],
     "configuration": {
       "title": "Bray",
       "properties": {

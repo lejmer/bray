@@ -3,7 +3,7 @@
 The Bray extension for Visual Studio Code lives in `editors/vscode`. It starts `bray lsp` for the open workspace, so
 VS Code shows the same diagnostics as `bray check`, together with hover, go to definition, references, completion,
 signature help, document symbols and semantic highlighting. It also sets up comments, brackets and indentation for
-`.bray` files.
+`.bray` files, and highlights keywords, numbers, characters, strings and comments before the language server answers.
 
 The extension is not published to a marketplace. Build it from the repository and install the package file.
 
@@ -41,3 +41,10 @@ opens it. It serves the first folder of a multi-root workspace.
 
 Turn on `bray.standardLibrarySource` only in the `standard-library` folder of the repository. The server restarts
 when a Bray setting changes.
+
+## Syntax highlighting
+
+`editors/vscode/syntaxes/bray.tmLanguage.json` is generated from the
+[lexical grammar](../language/lexical-grammar.ebnf). Do not edit it by hand. Run `cargo xtask editor grammar` after a
+change to the lexical grammar, or run `cargo xtask style`, which regenerates it too. `cargo xtask style check` and
+`cargo test -p xtask` fail when the generated file is out of date. Generating the grammar does not need Node.
