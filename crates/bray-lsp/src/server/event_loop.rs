@@ -13,10 +13,12 @@ use serde_json::{Value, json};
 
 use super::client::{
     ClientConfiguration, client_configuration, initialize_result, log_failure, log_invalid_notification,
-    publish_workspace_error, show_error,
+    publish_workspace_error, register_watched_files, show_error,
 };
 use super::requests::{PendingTask, RequestPreparationError, diagnostic_task, prepare_request, request_key};
-use crate::model::{CancellationParams, DidChangeParams, DidCloseParams, DidOpenParams, InitializeParams};
+use crate::model::{
+    CancellationParams, DidChangeParams, DidChangeWatchedFilesParams, DidCloseParams, DidOpenParams, InitializeParams,
+};
 use crate::panic::contain;
 use crate::protocol::{
     CONTENT_MODIFIED, INTERNAL_ERROR, INVALID_PARAMS, IncomingMessage, METHOD_NOT_FOUND, REQUEST_CANCELLED,
@@ -316,7 +318,11 @@ fn handle_message(
             pending.push_back(task);
         }
         IncomingMessage::Notification { method, params } => match method.as_str() {
-            "initialized" => {}
+            "initialized" => {
+                if client.registers_watched_files {
+                    register_watched_files(output)?;
+                }
+            }
             "exit" => {
                 *reader_closed = true;
 
@@ -424,6 +430,30 @@ fn handle_message(
                         "diagnostics": [],
                     }),
                 )?;
+            }
+            "workspace/didChangeWatchedFiles" => {
+                let params = match serde_json::from_value::<DidChangeWatchedFilesParams>(params) {
+                    Ok(params) => params,
+                    Err(error) => {
+                        return log_invalid_notification(
+                            output,
+                            LanguageServerDocumentNotification::DidChangeWatchedFiles,
+                            &error,
+                            client.renderer,
+                        );
+                    }
+                };
+
+                match contained_update(|| workspace.follow_file_changes(&params.changes)) {
+                    Ok(documents) => {
+                        cancel_stale_work(workspace, requests, diagnostics);
+
+                        for document in documents {
+                            queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
+                        }
+                    }
+                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
+                }
             }
             _ => {}
         },
@@ -579,10 +609,11 @@ fn queue_diagnostics(
     pending.push_back(task);
 }
 
-/// Runs a document update on the event loop and contains a compiler panic in it.
+/// Runs a document update or a project reload on the event loop and contains a compiler panic in it.
 ///
-/// After a contained panic the workspace keeps the new document text with its previous compilation, as after an
-/// update that fails with an error. The next update rebuilds the compilation from the current text.
+/// After a contained panic in a document update, the workspace keeps the new document text with its previous
+/// compilation, as after an update that fails with an error. The next update rebuilds the compilation from the current
+/// text. A reload that panics leaves the previous project in place.
 fn contained_update<T>(update: impl FnOnce() -> Result<T, WorkspaceError>) -> Result<T, WorkspaceError> {
     contain(update).unwrap_or_else(|panic| Err(WorkspaceError::Panicked(panic)))
 }
@@ -909,6 +940,77 @@ mod tests {
             "{}",
             responses[&3]
         );
+    }
+
+    #[test]
+    fn watched_project_changes_are_registered_and_republish_diagnostics() {
+        let fixture = ProjectFixture::new();
+
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
+
+        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
+            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
+        let helper = fixture.path().join("app").join("src").join("helper.bray");
+
+        std::fs::write(&helper, "module app;\n\nfunc helper() -> i32\n{\n    return 1;\n}\n")
+            .unwrap_or_else(|error| panic!("new source should write: {error}"));
+
+        let helper_uri = bray_source::SourceOrigin::file_uri_from_path(&helper)
+            .unwrap_or_else(|error| panic!("new source URI should form: {error:?}"));
+
+        let input = framed([
+            request(
+                1,
+                "initialize",
+                json!({"capabilities": {"workspace": {"didChangeWatchedFiles": {"dynamicRegistration": true}}}}),
+            ),
+            notification("initialized", json!({})),
+            notification(
+                "textDocument/didOpen",
+                json!({
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": "bray",
+                        "version": 1,
+                        "text": "module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n}\n",
+                    }
+                }),
+            ),
+            notification(
+                "workspace/didChangeWatchedFiles",
+                json!({ "changes": [{ "uri": helper_uri, "type": 1 }] }),
+            ),
+        ]);
+
+        let mut output = Vec::new();
+
+        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, execute)
+            .expect("the server serves until its input closes");
+
+        let mut output = output.as_slice();
+        let mut registrations = Vec::new();
+        let mut published = Vec::new();
+
+        while let Some(message) = read_message(&mut output).expect("server messages are framed") {
+            if message["method"] == "client/registerCapability" {
+                registrations.push(message["params"]["registrations"][0]["method"].clone());
+            } else if message["method"] == "textDocument/publishDiagnostics" && message["params"]["uri"] == uri {
+                published.push(message["params"]["diagnostics"].clone());
+            }
+        }
+
+        assert_eq!(registrations, [json!("workspace/didChangeWatchedFiles")]);
+        assert_eq!(published.last(), Some(&json!([])), "{published:?}");
     }
 
     #[test]

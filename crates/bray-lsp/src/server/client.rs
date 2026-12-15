@@ -3,10 +3,11 @@ use std::io::{self, Write};
 use bray_messages::{
     DiagnosticLocale, LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer,
 };
+use bray_project::{PACKAGE_MANIFEST_FILE_NAME, WORKSPACE_MANIFEST_FILE_NAME};
 use serde_json::{Value, json};
 
 use crate::model::InitializeParams;
-use crate::protocol::write_notification;
+use crate::protocol::{write_notification, write_request};
 use crate::workspace::WorkspaceError;
 
 const SHOW_MESSAGE: &str = "window/showMessage";
@@ -16,6 +17,8 @@ const LOG_MESSAGE: &str = "window/logMessage";
 pub(super) struct ClientConfiguration {
     pub(super) renderer: LanguageServerMessageRenderer,
     pub(super) multiline_semantic_tokens: bool,
+    /// Whether the client lets the server register the project files it watches.
+    pub(super) registers_watched_files: bool,
 }
 
 impl Default for ClientConfiguration {
@@ -23,6 +26,7 @@ impl Default for ClientConfiguration {
         Self {
             renderer: LanguageServerMessageRenderer::english(),
             multiline_semantic_tokens: false,
+            registers_watched_files: false,
         }
     }
 }
@@ -100,10 +104,39 @@ pub(super) fn client_configuration(params: &InitializeParams) -> ClientConfigura
         .and_then(|capabilities| capabilities.semantic_tokens)
         .is_some_and(|capabilities| capabilities.multiline_token_support);
 
+    let registers_watched_files = params
+        .capabilities
+        .workspace
+        .and_then(|capabilities| capabilities.did_change_watched_files)
+        .is_some_and(|capabilities| capabilities.dynamic_registration);
+
     ClientConfiguration {
         renderer: LanguageServerMessageRenderer::new(locale),
         multiline_semantic_tokens,
+        registers_watched_files,
     }
+}
+
+/// Asks the client to report changes to project manifests and Bray sources.
+pub(super) fn register_watched_files(output: &mut dyn Write) -> io::Result<()> {
+    write_request(
+        output,
+        "bray-watched-files",
+        "client/registerCapability",
+        json!({
+            "registrations": [{
+                "id": "bray-watched-files",
+                "method": "workspace/didChangeWatchedFiles",
+                "registerOptions": {
+                    "watchers": [
+                        { "globPattern": format!("**/{WORKSPACE_MANIFEST_FILE_NAME}") },
+                        { "globPattern": format!("**/{PACKAGE_MANIFEST_FILE_NAME}") },
+                        { "globPattern": "**/*.bray" },
+                    ],
+                },
+            }],
+        }),
+    )
 }
 
 pub(super) fn initialize_result() -> Value {

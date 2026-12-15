@@ -65,6 +65,7 @@ pub(crate) enum WorkspaceError {
         cause: bray_package_interface::InterfaceValidationError,
     },
     Panicked(ContainedPanic),
+    ProjectLoad(bray_diagnostics::DiagnosticBag),
 }
 
 impl WorkspaceError {
@@ -95,6 +96,7 @@ impl WorkspaceError {
             | Self::DependencyExport { .. }
             | Self::DependencyEncoding { .. } => LanguageServerMessage::DependencyUnavailable,
             Self::Panicked(_) => LanguageServerMessage::CompilerPanicked,
+            Self::ProjectLoad(_) => LanguageServerMessage::ProjectLoadFailed,
         }
     }
 
@@ -195,6 +197,13 @@ impl WorkspaceError {
                 "cause": format!("{cause:?}"),
             }),
             Self::Panicked(panic) => panic.data(),
+            Self::ProjectLoad(diagnostics) => json!({
+                "reason": "project_load",
+                "diagnostics": diagnostics
+                    .iter()
+                    .map(|diagnostic| bray_messages::DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+                    .collect::<Vec<_>>(),
+            }),
         }
     }
 }
