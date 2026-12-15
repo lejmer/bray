@@ -18,16 +18,34 @@ impl TokenSpacing {
     }
 }
 
+/// What the formatter keeps about the token it wrote last.
+#[derive(Clone, Copy, Default)]
+pub(super) struct PreviousToken {
+    pub(super) kind: Option<SyntaxKind>,
+    pub(super) operator_is_prefix: bool,
+    pub(super) generic_delimiter: bool,
+    pub(super) starts_list_entry: bool,
+    pub(super) pattern_brace: bool,
+    /// An `@` that starts a directive rather than a matrix multiplication.
+    pub(super) directive_marker: bool,
+    pub(super) closes_type_form_arguments: bool,
+}
+
 pub(super) fn token_spacing(
-    previous: Option<SyntaxKind>,
-    previous_operator_was_prefix: bool,
-    previous_was_generic_delimiter: bool,
-    previous_was_directive_marker: bool,
+    previous: PreviousToken,
     current: SyntaxKind,
     current_operator_is_prefix: bool,
     current_is_generic_delimiter: bool,
 ) -> Option<TokenSpacing> {
-    let previous = previous?;
+    let PreviousToken {
+        kind,
+        operator_is_prefix: previous_operator_was_prefix,
+        generic_delimiter: previous_was_generic_delimiter,
+        directive_marker: previous_was_directive_marker,
+        ..
+    } = previous;
+
+    let previous = kind?;
 
     // Outside a directive, `@` is the matrix multiplication operator.
     let previous_is_operator =

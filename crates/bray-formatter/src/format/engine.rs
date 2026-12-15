@@ -9,9 +9,9 @@ use bray_syntax::{
 
 use super::block::BlockParagraphs;
 use super::context::{
-    comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter, is_operator,
-    is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline, separates_member_paragraph, separation_rule,
-    token_spacing,
+    PreviousToken, comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter,
+    is_operator, is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline,
+    separates_member_paragraph, separation_rule, token_spacing,
 };
 use super::header::Headers;
 use super::line_ending;
@@ -123,13 +123,7 @@ struct Formatter<'source, 'configuration> {
     configuration: &'configuration FormatterConfiguration,
     writer: FormatWriter,
     nodes: Vec<SyntaxKind>,
-    previous_token: Option<SyntaxKind>,
-    previous_operator_was_prefix: bool,
-    previous_was_generic_delimiter: bool,
-    previous_starts_list_entry: bool,
-    previous_was_pattern_brace: bool,
-    previous_was_directive_marker: bool,
-    previous_closed_type_form_arguments: bool,
+    previous: PreviousToken,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -160,13 +154,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 configuration.is_enabled(FormatterRule::FinalNewline) || source_text.ends_with(['\r', '\n']),
             ),
             nodes: Vec::new(),
-            previous_token: None,
-            previous_operator_was_prefix: false,
-            previous_was_generic_delimiter: false,
-            previous_starts_list_entry: false,
-            previous_was_pattern_brace: false,
-            previous_was_directive_marker: false,
-            previous_closed_type_form_arguments: false,
+            previous: PreviousToken::default(),
             source_space_pending: false,
             source_line_breaks_pending: 0,
             headers: Headers::new(
@@ -195,7 +183,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             return SyntaxWalkControl::SkipChildren;
         }
 
-        if leading_separation_rule(node.kind(), self.nodes.last().copied(), self.previous_token)
+        if leading_separation_rule(node.kind(), self.nodes.last().copied(), self.previous.kind)
             .is_some_and(|rule| self.configuration.is_enabled(rule))
         {
             self.writer.request_newlines(2);
@@ -218,7 +206,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 == FormatterRule::MatchArmBodyLayout
             && let Some(empty) = compact_match_arm
         {
-            if self.previous_token == Some(SyntaxKind::CloseBraceToken) {
+            if self.previous.kind == Some(SyntaxKind::CloseBraceToken) {
                 self.writer.request_newlines(1);
             }
 
@@ -229,10 +217,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         // A construct that starts a statement or a list entry keeps that
         // line's indentation, and an operator's continuation indents the rest.
-        let indent_directives = !self.previous_starts_list_entry
+        let indent_directives = !self.previous.starts_list_entry
             && !self.writer.continues_operator()
             && !matches!(
-                self.previous_token,
+                self.previous.kind,
                 None | Some(SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken | SyntaxKind::SemicolonToken)
             );
 
@@ -302,13 +290,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let text = node.full_text();
 
         self.writer.write_exact(&text);
-        self.previous_token = last_token.map(|token| token.kind());
-        self.previous_operator_was_prefix = false;
-        self.previous_was_generic_delimiter = false;
-        self.previous_starts_list_entry = false;
-        self.previous_was_pattern_brace = false;
-        self.previous_was_directive_marker = false;
-        self.previous_closed_type_form_arguments = false;
+
+        self.previous = PreviousToken {
+            kind: last_token.map(|token| token.kind()),
+            ..PreviousToken::default()
+        };
+
         self.source_space_pending = false;
         self.source_line_breaks_pending = 0;
     }
@@ -337,7 +324,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         let operator_is_prefix = is_operator(kind)
             && !generic_delimiter
-            && self.previous_token.is_none_or(|previous| is_prefix_operator(kind, previous));
+            && self.previous.kind.is_none_or(|previous| is_prefix_operator(kind, previous));
 
         self.prepare_token(kind, operator_is_prefix, generic_delimiter, list_delimiter);
 
@@ -359,18 +346,17 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.writer.end_group();
         }
 
-        self.previous_token = Some(kind);
-        self.previous_operator_was_prefix = operator_is_prefix;
-        self.previous_was_generic_delimiter = generic_delimiter;
-
-        self.previous_starts_list_entry = is_open_delimiter(kind) && list_delimiter
-            || kind == SyntaxKind::CommaToken && self.enabled_list_layout(parent);
-
-        self.previous_was_pattern_brace = self.is_pattern_brace(kind);
-        self.previous_was_directive_marker = kind == SyntaxKind::AtToken && parent != Some(SyntaxKind::Expression);
-
-        self.previous_closed_type_form_arguments =
-            kind == SyntaxKind::CloseBracketToken && parent == Some(SyntaxKind::TypeFormArgumentList);
+        self.previous = PreviousToken {
+            kind: Some(kind),
+            operator_is_prefix,
+            generic_delimiter,
+            starts_list_entry: is_open_delimiter(kind) && list_delimiter
+                || kind == SyntaxKind::CommaToken && self.enabled_list_layout(parent),
+            pattern_brace: self.is_pattern_brace(kind),
+            directive_marker: kind == SyntaxKind::AtToken && parent != Some(SyntaxKind::Expression),
+            closes_type_form_arguments: kind == SyntaxKind::CloseBracketToken
+                && parent == Some(SyntaxKind::TypeFormArgumentList),
+        };
 
         self.write_trivia(token.trailing_trivia());
 
@@ -430,20 +416,20 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         let pattern_brace = self.is_pattern_brace(kind);
 
         let after_pattern_close =
-            self.previous_was_pattern_brace && self.previous_token == Some(SyntaxKind::CloseBraceToken);
+            self.previous.pattern_brace && self.previous.kind == Some(SyntaxKind::CloseBraceToken);
 
         let pattern_inner_space = pattern_brace && kind == SyntaxKind::CloseBraceToken
-            || self.previous_was_pattern_brace && self.previous_token == Some(SyntaxKind::OpenBraceToken);
+            || self.previous.pattern_brace && self.previous.kind == Some(SyntaxKind::OpenBraceToken);
 
         // A type form's operand type is a separate type after its argument list, as in `box[Heap] [u8]`.
         let type_form_operand =
-            self.previous_closed_type_form_arguments && self.nodes.last() == Some(&SyntaxKind::TypeExpression);
+            self.previous.closes_type_form_arguments && self.nodes.last() == Some(&SyntaxKind::TypeExpression);
 
         let block_brace = !pattern_brace
             && !after_pattern_close
             && (kind == SyntaxKind::OpenBraceToken
                 || kind == SyntaxKind::CloseBraceToken
-                || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken)));
+                || matches!(self.previous.kind, Some(SyntaxKind::CloseBraceToken)));
 
         let block_braces_enabled = self.configuration.is_enabled(FormatterRule::BlockBraces);
         let compact_match_arm_body = self.compact_match_arm_body();
@@ -451,20 +437,20 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         let preserve_block_paragraph = self.block_paragraphs.preserves_source_separation(
             kind,
-            self.previous_token,
+            self.previous.kind,
             &self.nodes,
             source_line_breaks,
             self.configuration,
         );
 
-        let trailing_comma_layout = !matches!(self.previous_token, Some(SyntaxKind::CommaToken))
+        let trailing_comma_layout = !matches!(self.previous.kind, Some(SyntaxKind::CommaToken))
             || self
                 .configuration
                 .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma);
 
         if is_close_delimiter(kind)
             && list_delimiter
-            && matches!(self.previous_token, Some(SyntaxKind::CommaToken))
+            && matches!(self.previous.kind, Some(SyntaxKind::CommaToken))
             && self
                 .configuration
                 .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma)
@@ -520,7 +506,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             && !pattern_brace
             && !after_pattern_close
             && (kind == SyntaxKind::OpenBraceToken
-                || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken))
+                || matches!(self.previous.kind, Some(SyntaxKind::CloseBraceToken))
                     && !(kind == SyntaxKind::CaseKeyword && self.writer.is_line_start())
                     && !matches!(
                         kind,
@@ -537,7 +523,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             || compact_empty_block;
 
         let preserve_member_paragraph = self.configuration.is_enabled(FormatterRule::MemberParagraphSpacing)
-            && separates_member_paragraph(kind, self.previous_token, &self.nodes, source_line_breaks);
+            && separates_member_paragraph(kind, self.previous.kind, &self.nodes, source_line_breaks);
 
         if preserve_block_paragraph || preserve_member_paragraph {
             self.writer.request_newlines(2);
@@ -546,7 +532,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         // A `with` expression binds a pattern like `let`, as in `with (file, metadata) = open(path)`. A `with(...)` clause
         // keeps its list next to the keyword.
-        let with_pattern = self.previous_token == Some(SyntaxKind::WithKeyword)
+        let with_pattern = self.previous.kind == Some(SyntaxKind::WithKeyword)
             && self.nodes.last() == Some(&SyntaxKind::IrrefutablePattern);
 
         let forced_space = pattern_inner_space && block_braces_enabled || type_form_operand || with_pattern;
@@ -558,15 +544,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         if !block_brace
             && !forced_space
-            && let Some(spacing) = token_spacing(
-                self.previous_token,
-                self.previous_operator_was_prefix,
-                self.previous_was_generic_delimiter,
-                self.previous_was_directive_marker,
-                kind,
-                operator_is_prefix,
-                generic_delimiter,
-            )
+            && let Some(spacing) = token_spacing(self.previous, kind, operator_is_prefix, generic_delimiter)
             && self.configuration.is_enabled(spacing.rule())
         {
             spacing_enforced = true;
@@ -584,7 +562,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         if !spacing_enforced {
             // A body never starts with a blank line.
-            let maximum_line_breaks = if self.previous_token == Some(SyntaxKind::OpenBraceToken) { 1 } else { 2 };
+            let maximum_line_breaks = if self.previous.kind == Some(SyntaxKind::OpenBraceToken) {
+                1
+            } else {
+                2
+            };
 
             if source_line_breaks > 0 {
                 self.writer.request_newlines(source_line_breaks.min(maximum_line_breaks));
@@ -695,12 +677,17 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             let member_paragraph = self.configuration.is_enabled(FormatterRule::MemberParagraphSpacing)
                 && separates_member_paragraph(
                     item.kind(),
-                    self.previous_token,
+                    self.previous.kind,
                     &self.nodes,
                     self.source_line_breaks_pending,
                 );
 
-            self.apply_trivia_line_breaks(if member_paragraph { 2 } else { line_breaks });
+            self.apply_trivia_line_breaks(if member_paragraph {
+                2
+            } else {
+                line_breaks
+            });
+
             line_breaks = 0;
             saw_comment = true;
 
