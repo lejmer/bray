@@ -16,7 +16,8 @@ use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
     CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
     ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState,
-    PredicateDomain, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, PredicateSignatureTemplateQuery,
+    SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -27,7 +28,7 @@ use crate::compilation::binder::{
 };
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::template::parameter_names;
+use crate::compilation::template::{parameter_names, predicate_template_inputs};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the declaration or the lambda of a body states about it.
@@ -138,12 +139,42 @@ impl Compilation {
             return Ok(own);
         }
 
+        if key.kind() == BoundUnitKind::PredicateDefinition {
+            own.inputs = self.predicate_inputs(key, cancellation)?;
+
+            return Ok(own);
+        }
+
         // Nothing else has clauses that could speak of its inputs.
         if let Some(callable) = self.body_callable(key)? {
             own.inputs = self.declared_inputs(callable, cancellation)?.0;
         }
 
         Ok(own)
+    }
+
+    /// Returns the types of the parameters of the predicate that a body defines.
+    fn predicate_inputs(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("a predicate body keeps its declaration");
+
+        let predicate = PredicateDefinitionSymbolId::try_from_any(owner).expect("a predicate body defines a predicate");
+
+        let signature = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))
+            .map_err(binding_query_error)?;
+
+        Ok(predicate_template_inputs(self, signature.value(), Vec::new())?
+            .into_iter()
+            .map(|input| input.ty)
+            .collect())
     }
 
     /// Returns the types of the inputs of a declaration, from a receiver on, and the type of its result.

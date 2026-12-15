@@ -1,74 +1,30 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use bray_symbols::{
-    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget, ExecutionProperty,
-    SemanticReference, SemanticValue, SymbolOrdinal, check_execution_proof_dependencies,
-};
+use bray_symbols::{SemanticReference, SemanticValue};
 
 use bray_diagnostics::{DiagnosticInterfaceSemanticRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 
-use super::evidence::validate_promise_domains;
 use super::reference::{local_symbol, validate_symbol_kind};
 use crate::semantic::codec::broken_rule;
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
     InterfaceCallableContract, InterfaceCallableSignature, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceValidationError, InterfaceValidationField,
-    PackageInterfaceSurface,
+    InterfaceSemantics, InterfaceType, InterfaceValidationError, PackageInterfaceSurface,
 };
-
-type Obligation = CallableExecutionObligation<SymbolOrdinal>;
 
 impl InterfaceSemantics {
     pub(super) fn validate_execution_contracts(
         &self,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        let mut graph = BTreeMap::new();
-
         for (index, contract) in self.callable_contracts.iter().enumerate() {
-            self.validate_execution_contract(contract, surface, &mut graph)
-                .map_err(|error| {
-                    super::context::semantic_record_error(
-                        error,
-                        crate::InterfaceSemanticRecordKind::CallableContracts,
-                        index,
-                    )
-                })?;
-        }
-
-        if let Some(((owner, _), failure)) = check_execution_proof_dependencies(&graph).into_iter().next() {
-            let cause = match failure {
-                bray_symbols::ExecutionProofFailure::CircularCompletion(target) => {
-                    crate::InterfaceMalformedCause::Cycle {
-                        field: InterfaceValidationField::Dependency,
-                        index: u64::from(target),
-                    }
-                }
-                bray_symbols::ExecutionProofFailure::MissingCandidate(_) => {
-                    crate::InterfaceMalformedCause::Missing { field: InterfaceValidationField::Dependency }
-                }
-            };
-
-            let error = crate::InterfaceValidationError::Malformed {
-                context: crate::InterfaceValidationContext::Section(
-                    crate::InterfaceSectionTag::SemanticRecordDirectory,
-                ),
-                cause,
-            };
-
-            let error = match self.callable_contracts.iter().position(
-                |contract| matches!(&contract.owner, InterfaceSymbolReference::Local(symbol) if symbol.raw() == owner),
-            ) {
-                Some(index) => super::context::semantic_record_error(
+            self.validate_execution_contract(contract, surface).map_err(|error| {
+                super::context::semantic_record_error(
                     error,
                     crate::InterfaceSemanticRecordKind::CallableContracts,
                     index,
-                ),
-                None => error,
-            };
-
-            return Err(error);
+                )
+            })?;
         }
 
         Ok(())
@@ -78,7 +34,6 @@ impl InterfaceSemantics {
         &self,
         contract: &InterfaceCallableContract,
         surface: &PackageInterfaceSurface,
-        graph: &mut BTreeMap<(u32, Obligation), BTreeSet<(u32, Obligation)>>,
     ) -> Result<(), InterfaceValidationError> {
         if !contract.has_execution_semantics() {
             return Ok(());
@@ -99,61 +54,19 @@ impl InterfaceSemantics {
         self.validate_promise_terms(contract.contract.phase_behaviors(), input_count, surface)?;
 
         let execution = contract.contract.execution_contract();
-        let declared = self.validate_execution_domains(execution, input_count, surface)?;
 
-        if !execution
-            .evidence
-            .windows(2)
-            .all(|pair| pair[0].obligation < pair[1].obligation)
-        {
-            return Err(broken_rule(Rule::EvidenceOrder, subject));
-        }
+        self.validate_execution_domains(execution, input_count, surface)?;
 
-        let mut supplied = BTreeSet::new();
-
-        for proof in &*execution.evidence {
-            let internal = proof.obligation.is_internal()
-                && matches!(
-                    proof.origin,
-                    CallableExecutionOrigin::CheckedBody | CallableExecutionOrigin::CompilerIntrinsic
-                );
-
-            if !internal && !declared.contains(&proof.obligation) {
-                return Err(broken_rule(Rule::EvidenceUndeclared, subject));
-            }
-
-            if !supplied.insert(proof.obligation) {
-                return Err(broken_rule(Rule::EvidenceDuplicate, subject));
-            }
-
-            let dependencies = self.validate_evidence_dependencies(proof, internal, surface)?;
-
-            if let Some(dependencies) =
-                self.validate_evidence_origin(contract, signature, proof, dependencies, surface)?
-            {
-                graph.insert((owner, proof.obligation), dependencies);
-            }
-        }
-
-        validate_promise_domains(contract, execution, subject)?;
-
-        let public = supplied.into_iter().filter(|obligation| !obligation.is_internal()).collect();
-
-        if declared != public {
-            return Err(broken_rule(Rule::EvidenceMissing, subject));
-        }
-
-        Ok(())
+        validate_promise_domains(contract, execution, subject)
     }
 
-    /// Validates the declared domains in ordinal order and returns the obligations they declare.
+    /// Validates the declared domains in ordinal order.
     fn validate_execution_domains(
         &self,
         execution: &bray_symbols::CallableExecutionContract<crate::InterfaceIds>,
         input_count: usize,
         surface: &PackageInterfaceSurface,
-    ) -> Result<BTreeSet<Obligation>, InterfaceValidationError> {
-        let mut declared = BTreeSet::new();
+    ) -> Result<(), InterfaceValidationError> {
         let mut posts = BTreeSet::new();
 
         for (index, domain) in execution.domains.iter().enumerate() {
@@ -165,16 +78,6 @@ impl InterfaceSemantics {
                 self.validate_execution_term(*term, input_count, false, surface)?;
             }
 
-            // The check of the body vouches for `confined`, so it comes without evidence.
-            let proven = domain
-                .properties
-                .iter()
-                .filter(|property| **property != ExecutionProperty::Confined);
-
-            for property in proven {
-                declared.insert(Obligation::Property(*property, Some(domain.ordinal)));
-            }
-
             for (ordinal, term) in &*domain.postconditions {
                 // A consecutive ordinal is also a new one.
                 if usize::try_from(ordinal.raw()).ok() != Some(posts.len()) || !posts.insert(*ordinal) {
@@ -182,89 +85,10 @@ impl InterfaceSemantics {
                 }
 
                 self.validate_execution_term(*term, input_count, true, surface)?;
-                declared.insert(Obligation::Postcondition(*ordinal));
             }
         }
 
-        Ok(declared)
-    }
-
-    /// Validates the targets one piece of evidence depends on and returns its local proof-graph edges.
-    fn validate_evidence_dependencies(
-        &self,
-        proof: &bray_symbols::CallableExecutionEvidence<crate::InterfaceIds>,
-        internal: bool,
-        surface: &PackageInterfaceSurface,
-    ) -> Result<BTreeSet<(u32, Obligation)>, InterfaceValidationError> {
-        let mut dependencies = BTreeSet::new();
-
-        for (target, required) in &*proof.dependencies {
-            match target {
-                CallableExecutionTarget::Callable(instance) => {
-                    self.validate_callable_instance(*instance, surface)?;
-
-                    match self.callable_instance_at(*instance)?.definition() {
-                        InterfaceSymbolReference::Local(target) => {
-                            dependencies.insert((target.raw(), *required));
-                        }
-                        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => {
-                            // The consumer validates provider evidence against its exact loaded dependency.
-                        }
-                    }
-                }
-                CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
-                    if proof.origin != CallableExecutionOrigin::CheckedBody {
-                        return Err(broken_rule(Rule::RequirementEvidenceOrigin, None));
-                    }
-
-                    if !(internal && required.is_internal() || matches!(required, Obligation::Property(_, None))) {
-                        return Err(broken_rule(Rule::RequirementEvidenceObligation, None));
-                    }
-
-                    self.type_at(*subject)?;
-
-                    let application = self.trait_application_at(*application)?;
-
-                    self.validate_callable_instance(*callable, surface)?;
-
-                    let definition = self.callable_instance_at(*callable)?.definition();
-
-                    if !super::reference::reference_is_owned_by(&definition, &application.definition(), surface)? {
-                        return Err(broken_rule(
-                            Rule::RequirementNotOwnedByApplication,
-                            declaration_subject(&definition),
-                        ));
-                    }
-
-                    // This is a premise, not evidence for the abstract member. Its exact selected
-                    // implementation is discharged when the checked provider is instantiated.
-                }
-                CallableExecutionTarget::Indirect(ty) => {
-                    let subject = Some(Subject::Type(ty.raw()));
-
-                    let InterfaceType::Callable(callable) = self.type_at(*ty)? else {
-                        return Err(broken_rule(Rule::IndirectEvidenceNotCallable, subject));
-                    };
-
-                    if *required != Obligation::Property(ExecutionProperty::Pure, None) {
-                        return Err(broken_rule(Rule::IndirectEvidenceObligation, subject));
-                    }
-
-                    let invocation = callable.phase_behaviors().invocation();
-
-                    if !(invocation.promises(ExecutionProperty::Confined)
-                        || invocation
-                            .execution_promises()
-                            .iter()
-                            .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
-                    {
-                        return Err(broken_rule(Rule::IndirectCallableNotPure, subject));
-                    }
-                }
-            }
-        }
-
-        Ok(dependencies)
+        Ok(())
     }
 
     pub(super) fn validate_execution_phase_promises(
@@ -525,6 +349,42 @@ pub(super) fn validate_projection(
         | crate::InterfaceConstantProjection::TupleElement(_)
         | crate::InterfaceConstantProjection::ArrayElementOrdinal(_) => {}
         _ => return Err(broken_rule(Rule::ProjectionKindUnsupported, None)),
+    }
+
+    Ok(())
+}
+
+/// Checks that every execution promise is backed by a declared domain with the same entry conditions.
+pub(super) fn validate_promise_domains(
+    contract: &InterfaceCallableContract,
+    execution: &bray_symbols::CallableExecutionContract<crate::InterfaceIds>,
+    subject: Option<Subject>,
+) -> Result<(), InterfaceValidationError> {
+    let requirements = precondition_terms(contract);
+
+    for promise in contract
+        .contract
+        .phase_behaviors()
+        .phases()
+        .flat_map(|behavior| behavior.execution_promises())
+    {
+        let mut entry = requirements.clone();
+
+        for predicate in promise.entry() {
+            let condition = predicate
+                .condition()
+                .ok_or_else(|| broken_rule(Rule::PromiseEntryWithoutCondition, subject))?;
+
+            entry.insert(condition);
+        }
+
+        for property in promise.properties() {
+            if !execution.domains.iter().any(|domain| {
+                domain.properties.contains(property) && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
+            }) {
+                return Err(broken_rule(Rule::PromiseWithoutDomain, subject));
+            }
+        }
     }
 
     Ok(())

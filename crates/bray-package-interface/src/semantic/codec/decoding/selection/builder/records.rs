@@ -1,5 +1,4 @@
 use bray_diagnostics::DiagnosticInterfaceDeclarationRule as Rule;
-use bray_symbols::CallableExecutionTarget;
 
 use bray_symbols::InterfaceSymbolId;
 
@@ -35,18 +34,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         if contract.has_execution_semantics() {
             // Execution validation reads the owner's signature.
             self.enqueue_owned_record(owner, InterfaceSemanticRecordKind::CallableSignature)?;
-
-            for (target, _) in contract
-                .contract
-                .execution_contract()
-                .evidence
-                .iter()
-                .flat_map(|evidence| evidence.dependencies.iter())
-            {
-                if let CallableExecutionTarget::Callable(callable) = target {
-                    self.enqueue(PendingRecord::ExecutionTarget(callable.raw()));
-                }
-            }
         }
 
         self.records.callable_contracts.insert(index, contract);
@@ -86,18 +73,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         self.records.type_requirements.insert(index, record);
 
         Ok(())
-    }
-
-    pub(super) fn include_execution_target(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        self.include_callable_instance(index)?;
-
-        let InterfaceSymbolReference::Local(target) = self.records.callable_instances.values()[&index].definition()
-        else {
-            // The consumer validates provider evidence against its exact loaded dependency.
-            return Ok(());
-        };
-
-        self.enqueue_owned_record(target, InterfaceSemanticRecordKind::CallableContracts)
     }
 
     pub(super) fn include_declaration_template(&mut self, index: u32) -> Result<(), InterfaceValidationError> {

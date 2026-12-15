@@ -172,3 +172,25 @@ trusted func exposed(pos pointer: DataPointer<u8>) uses(intrinsic, raw_memory, u
         &[("core.memory.write<u8>(pointer, 2)", &["unrelated()"])],
     );
 }
+
+#[test]
+fn a_predicate_body_checks_the_trusted_requirements_of_its_calls() {
+    assert_unproven(
+        r#"
+trusted predicate counted(count: &usize);
+
+struct Cursor requires(trusted counted(count = &self.count)) { count: usize; }
+
+trusted predicate selected(cursor: &Cursor);
+
+trusted const func selected_count(pos cursor: &Cursor) -> usize
+    requires(trusted selected(cursor = cursor))
+{
+    return cursor.count;
+}
+
+predicate unchecked(cursor: &Cursor) = selected_count(cursor) > 0;
+"#,
+        &[("selected_count(cursor)", &[])],
+    );
+}

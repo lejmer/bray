@@ -7,8 +7,8 @@ use bray_checker::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableContractsQuery, CallableExecutionContract, CallableExecutionObligation, CallableExecutionOrigin,
-    CallableInstanceData, SymbolOrdinal, SymbolQueryRequest,
+    CallableContractsQuery, CallableExecutionContract, CallableExecutionObligation, CallableInstanceData,
+    SymbolOrdinal, SymbolQueryRequest,
 };
 
 use crate::compilation::Compilation;
@@ -114,14 +114,7 @@ impl Compilation {
         let inputs = self.execution_callable_inputs(callable.definition().symbol(), cancellation)?;
 
         let selected = match required {
-            ExecutionObligation::FiniteIteration => Ok(contract
-                .evidence
-                .iter()
-                .any(|proof| {
-                    Some(proof.obligation) == portable_imported_obligation(required)
-                        && proof.origin == CallableExecutionOrigin::CheckedBody
-                })
-                .then_some(required)),
+            ExecutionObligation::FiniteIteration => Ok(None),
             ExecutionObligation::Observation
             | ExecutionObligation::Termination
             | ExecutionObligation::Property(_, _) => {
@@ -159,14 +152,7 @@ impl Compilation {
                     }
                 }
 
-                Ok(
-                    (matches!(required, ExecutionObligation::Observation | ExecutionObligation::Termination)
-                        && contract.evidence.iter().any(|proof| {
-                            Some(proof.obligation) == portable_imported_obligation(required)
-                                && proof.origin == CallableExecutionOrigin::CheckedBody
-                        }))
-                    .then_some(required),
-                )
+                Ok(None)
             }
             ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => Ok(Some(required)),
             ExecutionObligation::Postcondition(ExecutionClauseId::Source(_)) => Ok(None),
@@ -175,20 +161,6 @@ impl Compilation {
         collected.add_range(diagnostics);
 
         selected
-    }
-}
-
-pub(super) fn imported_obligation(obligation: CallableExecutionObligation<SymbolOrdinal>) -> ExecutionObligation {
-    match obligation {
-        CallableExecutionObligation::Observation => ExecutionObligation::Observation,
-        CallableExecutionObligation::Termination => ExecutionObligation::Termination,
-        CallableExecutionObligation::FiniteIteration => ExecutionObligation::FiniteIteration,
-        CallableExecutionObligation::Property(property, guard) => {
-            ExecutionObligation::Property(property, guard.map(ExecutionClauseId::Imported))
-        }
-        CallableExecutionObligation::Postcondition(post) => {
-            ExecutionObligation::Postcondition(ExecutionClauseId::Imported(post))
-        }
     }
 }
 

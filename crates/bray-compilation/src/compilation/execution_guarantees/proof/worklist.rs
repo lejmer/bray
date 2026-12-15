@@ -8,7 +8,6 @@ use bray_diagnostics::DiagnosticExecutionProofFailure as FailureCause;
 use bray_source::SourceSpan;
 use bray_symbols::CallableInstanceData;
 
-use super::super::dependency::ExecutionProofEntry;
 use super::super::failure::{execution_proof_failure, proof_owner_span, source_span};
 use super::super::imported::{ExecutionProofGraph, ExecutionProofOwner};
 use crate::compilation::Compilation;
@@ -138,7 +137,8 @@ impl Compilation {
         Ok((failure, search.assertions, search.selected_dependencies))
     }
 
-    /// Expands an imported owner through the portable evidence of its contract.
+    /// Expands an imported owner through its declared contract. The package that declares the callable checked its
+    /// body against the contract, so a declared promise holds without further proof.
     /// Returns `None` when the step records a failure instead of proof edges.
     fn expand_imported_proof(
         &self,
@@ -148,82 +148,38 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
     ) -> Result<Option<ProofExpansion>, FactQueryError> {
-        let ProofStep { required, exported: exported_owner, depth, .. } = step;
-
-        let mut dependencies = BTreeSet::new();
-        let mut valid = true;
+        let required = step.required;
 
         if self.intrinsic_projection_obligation(callable, required, cancellation)? {
-            return Ok(Some((dependencies, true)));
+            return Ok(Some((BTreeSet::new(), true)));
         }
 
         let contract = self.imported_execution_contract(callable, diagnostics, cancellation)?;
 
-        let Some(portable) = super::super::imported::portable_imported_obligation(required) else {
-            search.failure.get_or_insert(ExecutionVerificationFailure {
-                condition: None,
-                source: search.root.map(source_span),
-                cause: FailureCause::MissingEvidence,
-            });
-
-            return Ok(None);
-        };
-
-        let Some(proof) = contract.evidence.iter().find(|proof| proof.obligation == portable) else {
-            search.failure.get_or_insert(ExecutionVerificationFailure {
-                condition: None,
-                source: search.root.map(source_span),
-                cause: FailureCause::MissingEvidence,
-            });
-
-            return Ok(None);
-        };
-
-        if matches!(
-            proof.origin,
-            bray_symbols::CallableExecutionOrigin::Requirement
-                | bray_symbols::CallableExecutionOrigin::CompilerIntrinsic
-        ) {
-            search.failure.get_or_insert(ExecutionVerificationFailure {
-                condition: None,
-                source: search.root.map(source_span),
-                cause: FailureCause::MissingEvidence,
-            });
-
-            return Ok(None);
-        }
-
-        for (target, obligation) in proof.dependencies.iter() {
-            let obligation = super::super::imported::imported_obligation(*obligation);
-
-            if let Some((target, selected, body)) = self.selected_execution_target(
-                *target,
-                obligation,
-                ExecutionProofEntry::Dependency,
-                search.permit_premises,
-                &mut search.graph,
-                &mut search.assertions,
-                diagnostics,
-                cancellation,
-            )? {
-                dependencies.insert((target, selected));
-
-                if body.is_some() || matches!(target, ExecutionProofOwner::Imported(_)) {
-                    search.pending.push(ProofStep {
-                        owner: target,
-                        body,
-                        required: selected,
-                        exported: exported_owner,
-                        predicate: false,
-                        depth: depth + 1,
-                    });
-                }
-            } else {
-                valid = false;
+        let declared = match super::super::imported::portable_imported_obligation(required) {
+            Some(bray_symbols::CallableExecutionObligation::Property(property, guard)) => {
+                contract.domains.iter().any(|domain| {
+                    domain.properties.contains(&property) && guard.is_none_or(|guard| guard == domain.ordinal)
+                })
             }
+            Some(bray_symbols::CallableExecutionObligation::Postcondition(post)) => contract
+                .domains
+                .iter()
+                .any(|domain| domain.postconditions.iter().any(|(ordinal, _)| *ordinal == post)),
+            _ => false,
+        };
+
+        if !declared {
+            search.failure.get_or_insert(ExecutionVerificationFailure {
+                condition: None,
+                source: search.root.map(source_span),
+                cause: FailureCause::MissingEvidence,
+            });
+
+            return Ok(None);
         }
 
-        Ok(Some((dependencies, valid)))
+        Ok(Some((BTreeSet::new(), true)))
     }
 
     /// Expands a source owner through the checked execution candidate of its body.
@@ -407,7 +363,7 @@ impl Compilation {
                 if let Some((target, selected, body)) = self.selected_execution_target(
                     target,
                     requested,
-                    ExecutionProofEntry::Invocation(evidence),
+                    evidence,
                     search.permit_premises,
                     &mut search.graph,
                     &mut search.assertions,

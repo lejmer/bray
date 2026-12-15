@@ -2,8 +2,7 @@ use crate::semantic::codec::missing_slot;
 use crate::{
     InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceConstantTerm, InterfaceConstantTermId,
     InterfaceConstantValue, InterfaceConstantValueId, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
-    InterfaceSemantics, InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
-    InterfaceValidationError, InterfaceValidationField,
+    InterfaceSemantics, InterfaceType, InterfaceTypeId, InterfaceValidationError, InterfaceValidationField,
 };
 
 /// Looks up one table slot, or reports the slot that the table does not hold.
@@ -71,18 +70,6 @@ impl InterfaceSemantics {
             id.raw(),
             id.to_index(),
             InterfaceValidationField::CallableInstance,
-        )
-    }
-
-    pub(in crate::semantic::validation) fn trait_application_at(
-        &self,
-        id: InterfaceTraitApplicationId,
-    ) -> Result<&InterfaceTraitApplication, InterfaceValidationError> {
-        slot(
-            &self.trait_applications,
-            id.raw(),
-            id.to_index(),
-            InterfaceValidationField::TraitApplication,
         )
     }
 }

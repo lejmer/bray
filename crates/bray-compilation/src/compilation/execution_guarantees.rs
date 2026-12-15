@@ -5,7 +5,6 @@ mod conformance;
 mod declared;
 mod defaults;
 mod dependency;
-mod export;
 mod failure;
 mod imported;
 mod instantiation;

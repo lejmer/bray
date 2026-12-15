@@ -14,12 +14,6 @@ use super::imported::{ExecutionProofGraph, ExecutionProofOwner};
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// A new invocation must establish entry conditions. A checked proof edge has already done so.
-pub(super) enum ExecutionProofEntry<'a> {
-    Invocation(Option<&'a ExecutionCallEvidence>),
-    Dependency,
-}
-
 impl Compilation {
     pub(super) fn execution_dependency_target(
         &self,
@@ -115,7 +109,7 @@ impl Compilation {
         &self,
         target: CallableExecutionTarget,
         required: ExecutionObligation,
-        entry: ExecutionProofEntry<'_>,
+        evidence: Option<&ExecutionCallEvidence>,
         permit_premises: bool,
         graph: &mut ExecutionProofGraph,
         assertions: &mut BTreeSet<(SyntaxAnchor, ExecutionProperty)>,
@@ -131,27 +125,15 @@ impl Compilation {
 
                 let context = crate::compilation::checker::CompilationCheckerContext::new(binding);
 
-                let witnesses = match &entry {
-                    ExecutionProofEntry::Invocation(Some(evidence)) => evidence.implementation_witnesses(),
-                    _ => &[],
-                };
+                let witnesses = evidence.map_or(&[][..], ExecutionCallEvidence::implementation_witnesses);
 
-                let promised = matches!(entry, ExecutionProofEntry::Dependency)
-                    && self.requirement_promises(callable, required, diagnostics, cancellation)?;
-
-                // A checked dependency already proved its trait premises in the declaring module.
-                let selected = if promised {
-                    None
-                } else {
-                    context
-                        .witness_callable(callable, requirement, witnesses)
-                        .map_err(FactQueryError::from)?
-                };
+                let selected = context
+                    .witness_callable(callable, requirement, witnesses)
+                    .map_err(FactQueryError::from)?;
 
                 match selected {
                     Some((callable, _, _)) => callable,
-                    None if promised
-                        || (permit_premises && required.is_internal())
+                    None if (permit_premises && required.is_internal())
                         || self.requirement_promises(callable, required, diagnostics, cancellation)? =>
                     {
                         let owner = ExecutionProofOwner::Premise(callable, requirement);
@@ -195,7 +177,7 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                if let ExecutionProofEntry::Invocation(evidence) = entry {
+                {
                     let decode = |predicates: &[bray_symbols::PredicateSemanticSummary]| {
                         predicates
                             .iter()
@@ -262,6 +244,6 @@ impl Compilation {
             return Ok(Some((owner, required, None)));
         }
 
-        self.declared_execution_dependency(callable, required, entry, graph, assertions, diagnostics, cancellation)
+        self.declared_execution_dependency(callable, required, evidence, graph, assertions, diagnostics, cancellation)
     }
 }

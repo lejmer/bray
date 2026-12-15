@@ -95,56 +95,10 @@ define_interface_rules! {
         PreservationLengthKind => "preservation_length_kind";
         /// A callable contract with execution semantics has no callable signature.
         ExecutionContractWithoutSignature => "execution_contract_without_signature";
-        /// Execution evidence is not in strictly increasing order of its obligations.
-        EvidenceOrder => "evidence_order";
-        /// Public execution evidence proves an obligation that the contract does not declare.
-        EvidenceUndeclared => "evidence_undeclared";
-        /// Execution evidence proves the same obligation more than once.
-        EvidenceDuplicate => "evidence_duplicate";
-        /// A declared obligation has no public execution evidence.
-        EvidenceMissing => "evidence_missing";
         /// Execution domain ordinals are not consecutive from zero.
         DomainOrdinalOrder => "domain_ordinal_order";
         /// Execution postcondition ordinals are not consecutive from zero.
         PostconditionOrdinalOrder => "postcondition_ordinal_order";
-        /// Evidence that depends on a requirement does not come from a checked body.
-        RequirementEvidenceOrigin => "requirement_evidence_origin";
-        /// Evidence that depends on a requirement proves neither an internal obligation nor an unconditional property.
-        RequirementEvidenceObligation => "requirement_evidence_obligation";
-        /// A requirement dependency names a callable that the trait application does not own.
-        RequirementNotOwnedByApplication => "requirement_not_owned_by_application";
-        /// Indirect evidence names a type that is not a callable type.
-        IndirectEvidenceNotCallable => "indirect_evidence_not_callable";
-        /// Indirect evidence is required for an obligation other than unconditional purity.
-        IndirectEvidenceObligation => "indirect_evidence_obligation";
-        /// An indirectly called callable type does not promise purity.
-        IndirectCallableNotPure => "indirect_callable_not_pure";
-        /// Compiler intrinsic evidence belongs to a callable with a body.
-        IntrinsicEvidenceWithBody => "intrinsic_evidence_with_body";
-        /// Compiler intrinsic evidence has dependencies.
-        IntrinsicEvidenceWithDependencies => "intrinsic_evidence_with_dependencies";
-        /// Compiler intrinsic evidence proves an obligation that an intrinsic cannot prove.
-        IntrinsicEvidenceObligation => "intrinsic_evidence_obligation";
-        /// Requirement evidence belongs to a callable with a body.
-        RequirementOriginWithBody => "requirement_origin_with_body";
-        /// Requirement evidence belongs to a callable whose owner is not a trait.
-        RequirementOriginOwnerNotTrait => "requirement_origin_owner_not_trait";
-        /// Requirement evidence has dependencies.
-        RequirementOriginWithDependencies => "requirement_origin_with_dependencies";
-        /// Foreign assertion evidence belongs to a callable with a body.
-        ForeignAssertionWithBody => "foreign_assertion_with_body";
-        /// Foreign assertion evidence has dependencies.
-        ForeignAssertionWithDependencies => "foreign_assertion_with_dependencies";
-        /// Foreign assertion evidence belongs to a callable that is not trusted.
-        ForeignAssertionUntrusted => "foreign_assertion_untrusted";
-        /// Foreign assertion evidence belongs to a callable with deferred execution.
-        ForeignAssertionDeferred => "foreign_assertion_deferred";
-        /// Foreign assertion evidence belongs to a callable with the Bray calling convention.
-        ForeignAssertionBrayAbi => "foreign_assertion_bray_abi";
-        /// Foreign assertion evidence belongs to a callable without the trusted foreign call capability.
-        ForeignAssertionWithoutForeignCall => "foreign_assertion_without_foreign_call";
-        /// Checked body evidence belongs to a callable without a body.
-        CheckedBodyWithoutBody => "checked_body_without_body";
         /// A callable type promises execution properties without a callable contract.
         PromisesWithoutContract => "promises_without_contract";
         /// The execution properties of the callable type differ from those of its contract.

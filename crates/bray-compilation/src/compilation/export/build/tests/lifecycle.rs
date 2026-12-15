@@ -12,7 +12,7 @@ use crate::compilation::product::composed_lifecycle;
 use crate::test_support::source_function_body_key;
 use crate::{Compilation, DependencyInterfaceInput};
 
-use super::fixtures::{compilation, execution_consumer, export, with_execution};
+use super::fixtures::{compilation, execution_consumer, export};
 
 /// A consumer that takes a guard out of one variant of an imported choice and leaves the other variant empty.
 const PARTIAL_GUARD_CONSUMER: &str = r#"
@@ -200,13 +200,17 @@ fn imported_finalizers_use_verified_entry_conditions() {
 #[test]
 fn imported_finalizers_preserve_known_successful_results() {
     for execution in ["", "async "] {
-        for (result, completed) in [("Ok(unit)", true), ("Error(true)", false)] {
+        // A caller relies only on the declaration, so only a declared success completes the cleanup.
+        for (result, promise, completed) in [
+            ("Ok(unit)", "ensures(result matches Ok(_))", true),
+            ("Error(true)", "", false),
+        ] {
             let provider = compilation(&format!(
                 r#"
                 module api;
                 struct Value
                 {{
-                    {execution}finalize() -> Result<unit, bool> executes(pure, total)
+                    {execution}finalize() -> Result<unit, bool> {promise} executes(pure, total)
                     {{
                         return {result};
                     }}
@@ -339,55 +343,6 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
             assert_eq!(!selected.is_empty(), completed, "{execution}{condition}");
         }
-
-        let original = export(&provider);
-        let mut removed = 0;
-
-        let contracts = original
-            .semantics()
-            .callable_contracts()
-            .iter()
-            .map(|contract| {
-                let mut execution = contract.contract().execution_contract().clone();
-
-                let evidence = execution
-                    .evidence
-                    .iter()
-                    .filter(|proof| {
-                        if matches!(proof.obligation, bray_symbols::CallableExecutionObligation::Postcondition(_)) {
-                            removed += 1;
-
-                            false
-                        } else {
-                            true
-                        }
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>();
-
-                execution.evidence = evidence.into();
-
-                with_execution(contract, execution)
-            })
-            .collect::<Vec<_>>();
-
-        assert!(removed > 0, "provider must publish its checked result proof");
-
-        let semantics = original
-            .semantics()
-            .clone()
-            .with_contracts(original.semantics().constraints().iter().cloned(), contracts);
-
-        assert!(
-            PackageInterfaceExportBundle::try_new(
-                original.surface().clone(),
-                semantics,
-                original.language_revision(),
-                original.implementation_configuration().clone()
-            )
-            .is_err(),
-            "a result condition without its checked evidence must not be accepted"
-        );
     }
 }
 

@@ -116,9 +116,6 @@ pub(super) enum PendingRecord {
     CallableContract(u32, InterfaceSymbolId),
     CallFacts(u32),
     TypeRequirements(u32),
-    // A callable instance named by execution evidence. A local target's
-    // contract and signature join the proof graph that validation checks.
-    ExecutionTarget(u32),
     GenericDeclaration(u32),
     DeclaredType(u32),
     TypeRepresentation(u32),
@@ -408,7 +405,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 }
                 PendingRecord::CallFacts(index) => self.include_call_facts(index)?,
                 PendingRecord::TypeRequirements(index) => self.include_type_requirements(index)?,
-                PendingRecord::ExecutionTarget(index) => self.include_execution_target(index)?,
                 PendingRecord::GenericDeclaration(index) => {
                     self.include_generic_declaration(index)?;
                 }
