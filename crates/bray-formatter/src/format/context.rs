@@ -194,6 +194,7 @@ pub(super) fn is_directive(kind: SyntaxKind) -> bool {
             | SyntaxKind::LayoutDirective
             | SyntaxKind::CopyDirective
             | SyntaxKind::TagDirective
+            | SyntaxKind::ThreadLocalDirective
     )
 }
 

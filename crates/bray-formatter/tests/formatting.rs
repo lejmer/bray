@@ -83,6 +83,25 @@ fn spaces_matrix_multiplication_like_other_binary_operators() {
 }
 
 #[test]
+fn writes_the_thread_local_directive_on_its_own_line() {
+    assert_formats_to(
+        "module app;@thread_local static TOTAL:usize=0;module state{@thread_local internal static CURRENT:usize=0;}",
+        r#"
+module app;
+
+@thread_local
+static TOTAL: usize = 0;
+
+module state
+{
+    @thread_local
+    internal static CURRENT: usize = 0;
+}
+"#,
+    );
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 
