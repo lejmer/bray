@@ -45,8 +45,8 @@ boundary as `RunResult.Cancelled` unless cleanup panics or normal completion won
 cancellation was committed.
 
 Pure computation containing no checkpoint or cancellation-aware operation can delay a request indefinitely. Bray does
-not preempt arbitrary source instructions. A compiler must warn when it proves that a reachable async cycle has no
-cancellation observation opportunity. Failure to prove such a cycle does not affect program validity.
+not preempt arbitrary source instructions. A conforming implementation should warn about a reachable async cycle that
+has no cancellation observation opportunity. Such a cycle does not affect program validity.
 
 ## Cleanup shielding
 
