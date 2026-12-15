@@ -77,8 +77,7 @@ pub(in crate::compilation::export) fn build_semantics(
         return Err(error);
     }
 
-    let constant_callable_bodies =
-        constant_callable_bodies(compilation, &binder, selected, execution.value(), &mut export)?;
+    let constant_callable_bodies = constant_callable_bodies(compilation, &binder, selected, &mut export)?;
 
     let (executable_templates, runtime_requirements) = executable_templates(compilation, graph, selected, &mut export)?;
 
@@ -125,7 +124,6 @@ fn constant_callable_bodies(
     compilation: &Compilation,
     binder: &crate::compilation::binder::CompilationBindingContext<'_>,
     selected: &BTreeSet<AnySymbolId>,
-    execution: &BTreeMap<AnySymbolId, bray_symbols::CallableExecutionContract>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceConstantCallableBody>, PackageInterfaceExportError> {
     let values = export.values;
@@ -157,16 +155,7 @@ fn constant_callable_bodies(
             .map_err(super::super::callable_signature_export_error)?
             == CallableConstness::Constant;
 
-        let observed = execution.get(&symbol).is_some_and(|contract| {
-            [
-                bray_symbols::CallableExecutionObligation::Observation,
-                bray_symbols::CallableExecutionObligation::Termination,
-            ]
-            .iter()
-            .all(|role| contract.evidence.iter().any(|proof| proof.obligation == *role))
-        });
-
-        if !constant && !observed {
+        if !constant {
             continue;
         }
 

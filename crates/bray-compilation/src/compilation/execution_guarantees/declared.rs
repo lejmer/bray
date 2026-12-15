@@ -1,14 +1,15 @@
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{ExecutionCondition, execution_condition_term};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, ConstantBinaryOperation,
-    ConstantTermData, ConstantTermId, SymbolOrdinal,
+    AnySymbolId, CallableConstness, CallableDefinitionId, CallableExecutionContract, CallableExecutionDomain,
+    CallableInstanceData, CallableSignatureQuery, CallableSymbolId, ConstantBinaryOperation, ConstantTermData,
+    ConstantTermId, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use crate::compilation::{
@@ -39,12 +40,81 @@ impl Compilation {
             return self.imported_execution_contract(callable, &mut DiagnosticBag::new(), cancellation);
         };
 
+        let contract = CallableExecutionContract {
+            domains: self.declared_domains(symbol, &owner, cancellation)?.into_parts().0.into(),
+        };
+
+        self.semantic_value_store()?
+            .substitute_value(&contract, callable.substitution())
+            .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    /// Returns the execution promises of the declarations that a package exports. A declaration that promises
+    /// nothing has no entry.
+    pub(in crate::compilation) fn export_execution_contracts(
+        &self,
+        selected: &BTreeSet<AnySymbolId>,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<BTreeMap<AnySymbolId, CallableExecutionContract>>, FactQueryError> {
+        let mut contracts = BTreeMap::new();
+        let mut diagnostics = DiagnosticBag::new();
+
+        for symbol in selected.iter().copied() {
+            let Some(owner) = self.execution_contract_owner(symbol)? else {
+                continue;
+            };
+
+            let (domains, domain_diagnostics) = self.declared_domains(symbol, &owner, cancellation)?.into_parts();
+
+            diagnostics.add_range(domain_diagnostics);
+
+            if !domains.is_empty() {
+                contracts.insert(symbol, CallableExecutionContract { domains: domains.into() });
+            }
+        }
+
+        Ok(DiagnosticResult::new(contracts, diagnostics))
+    }
+
+    /// Returns the entry domains that a declaration states, without the ones whose conditions have no term. Those
+    /// promise nothing that a caller could rely on, and the diagnostics say why.
+    fn declared_domains(
+        &self,
+        symbol: AnySymbolId,
+        owner: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Vec<CallableExecutionDomain>>, FactQueryError> {
         let declaration = self.execution_declaration(owner.source().syntax())?;
         let inputs = self.execution_callable_inputs(symbol, cancellation)?;
+
+        // A `const` callable is pure and total wherever it can be called.
+        let constant = match CallableDefinitionId::try_new(symbol) {
+            Some(definition) => self.declares_constant_callable(definition, cancellation)?,
+            None => false,
+        };
+
         let mut domains = Vec::new();
+        let mut diagnostics = DiagnosticBag::new();
         let mut postconditions = 0;
 
+        diagnostics.add_range(declaration.diagnostics().iter().cloned());
+
         for (index, domain) in declaration.value().domains().iter().enumerate() {
+            let mut properties = domain
+                .properties
+                .iter()
+                .map(|property| property.property)
+                .collect::<BTreeSet<_>>();
+
+            if constant && domain.guards.is_empty() {
+                properties.extend(CallableConstness::Constant.execution_properties());
+            }
+
+            // A domain without properties or postconditions promises nothing.
+            if properties.is_empty() && domain.postconditions.is_empty() {
+                continue;
+            }
+
             let anchors = declaration
                 .value()
                 .requirements()
@@ -53,12 +123,13 @@ impl Compilation {
                 .copied()
                 .collect::<Vec<_>>();
 
-            let (conditions, diagnostics) = self
-                .domain_conditions(&owner, &inputs, &anchors, &domain.postconditions, &|_| true, cancellation)?
+            let (conditions, domain_diagnostics) = self
+                .domain_conditions(owner, &inputs, &anchors, &domain.postconditions, &|_| true, cancellation)?
                 .into_parts();
 
-            // A domain whose conditions have no term promises nothing that a caller could rely on.
-            if diagnostics.has_errors() {
+            if domain_diagnostics.has_errors() {
+                diagnostics.add_range(domain_diagnostics);
+
                 continue;
             }
 
@@ -66,7 +137,7 @@ impl Compilation {
                 .postconditions
                 .into_values()
                 .map(|term| {
-                    let ordinal = evidence_ordinal(symbol, postconditions)?;
+                    let ordinal = contract_ordinal(symbol, postconditions)?;
 
                     postconditions += 1;
 
@@ -75,18 +146,62 @@ impl Compilation {
                 .collect::<Result<Vec<_>, FactQueryError>>()?;
 
             domains.push(CallableExecutionDomain {
-                ordinal: evidence_ordinal(symbol, index)?,
+                ordinal: contract_ordinal(symbol, index)?,
                 entry: conditions.entry.into(),
-                properties: domain.properties.iter().map(|property| property.property).collect(),
+                properties: properties.into_iter().collect(),
                 postconditions: posts.into(),
             });
         }
 
-        let contract = CallableExecutionContract { domains: domains.into(), evidence: Arc::from([]) };
+        Ok(DiagnosticResult::new(domains, diagnostics))
+    }
 
-        self.semantic_value_store()?
-            .substitute_value(&contract, callable.substitution())
-            .map_err(FactQueryError::SemanticValueStore)
+    /// Returns the inputs of a callable or predicate, in the order that its conditions number them.
+    pub(in crate::compilation) fn execution_callable_inputs(
+        &self,
+        symbol: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<BoundReferenceTarget>, FactQueryError> {
+        if let Some(predicate) = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol) {
+            let context = self.binding_context(cancellation)?;
+
+            let signature = context
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(
+                    predicate,
+                ))
+                .map_err(crate::compilation::binder::binding_query_error)?;
+
+            return Ok(signature
+                .value()
+                .parameters()
+                .iter()
+                .map(|parameter| BoundReferenceTarget::Surface(parameter.parameter().into()))
+                .collect());
+        }
+
+        let Some(callable) = CallableSymbolId::try_from_any(symbol) else {
+            return Ok(Vec::new());
+        };
+
+        let context = self.binding_context(cancellation)?;
+
+        let signature = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+            .map_err(crate::compilation::binder::binding_query_error)?;
+
+        Ok(signature
+            .value()
+            .receiver()
+            .map(|receiver| BoundReferenceTarget::Surface(receiver.parameter().into()))
+            .into_iter()
+            .chain(
+                signature
+                    .value()
+                    .parameters()
+                    .iter()
+                    .map(|parameter| BoundReferenceTarget::Surface((*parameter).into())),
+            )
+            .collect())
     }
 
     /// Returns the conditions of one entry domain. `retained` selects the postconditions to keep by their source: a
@@ -169,7 +284,7 @@ impl Compilation {
     }
 }
 
-pub(super) fn evidence_ordinal(symbol: AnySymbolId, index: usize) -> Result<SymbolOrdinal, FactQueryError> {
+fn contract_ordinal(symbol: AnySymbolId, index: usize) -> Result<SymbolOrdinal, FactQueryError> {
     u32::try_from(index).map(SymbolOrdinal::new).map_err(|_| {
         SemanticQueryFailure::contract(
             SemanticQueryContext::Symbol(symbol),

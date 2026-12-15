@@ -993,21 +993,16 @@ mod tests {
     #[test]
     fn every_contract_variant_keeps_its_wire_tag() {
         use bray_symbols::{
-            CallableContractClauseKind, CallableContractClauseValue, CallableExecutionObligation,
-            CallableExecutionOrigin, CallableExecutionTarget, CheckedConstraintKind, CurrentRunCancellation,
+            CallableContractClauseKind, CallableContractClauseValue, CheckedConstraintKind, CurrentRunCancellation,
             ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
         };
 
-        type Obligation = CallableExecutionObligation<SymbolOrdinal>;
         type Constraint = CheckedConstraintKind<InterfaceIds>;
         type Clause = CallableContractClauseValue<InterfaceIds>;
-        type Target = CallableExecutionTarget<InterfaceIds>;
 
         let ty = InterfaceTypeId::new(1);
         let application = InterfaceTraitApplicationId::new(2);
-        let callable = InterfaceCallableInstanceId::new(3);
         let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(4));
-        let ordinal = SymbolOrdinal::new(5);
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
 
         assert_eq!(
@@ -1082,51 +1077,6 @@ mod tests {
             ),
             [1, 2]
         );
-
-        assert_eq!(
-            tags(
-                [
-                    Obligation::Property(ExecutionProperty::Pure, None),
-                    Obligation::Observation,
-                    Obligation::Termination,
-                    Obligation::FiniteIteration,
-                    Obligation::Postcondition(ordinal),
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4, 5]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    CallableExecutionOrigin::CheckedBody,
-                    CallableExecutionOrigin::ForeignAssertion,
-                    CallableExecutionOrigin::Requirement,
-                    CallableExecutionOrigin::CompilerIntrinsic,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3, 4]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    Target::Callable(callable),
-                    Target::Requirement { callable, requirement: (ty, application) },
-                    Target::Indirect(ty),
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2, 3]
-        );
     }
 
     #[test]
@@ -1149,14 +1099,14 @@ mod tests {
 
         assert_eq!(decode_words(&valid), Ok(contract));
 
-        // No execution domains or evidence, then one clause of ordinal, kind, tag and predicate.
-        assert_eq!(valid[..7], [0, 0, 1, 0, 1, 1, 4]);
+        // No execution domains, then one clause of ordinal, kind, tag and predicate.
+        assert_eq!(valid[..6], [0, 1, 0, 1, 1, 4]);
 
         for (word, value, defect) in [
             // A postcondition among the preconditions.
-            (4, 2, Defect::ContractClauseRole),
+            (3, 2, Defect::ContractClauseRole),
             // A clause whose predicate the invocation phase does not retain.
-            (6, 5, Defect::ContractPhasePredicates),
+            (5, 5, Defect::ContractPhasePredicates),
         ] {
             let mut words = valid.clone();
 

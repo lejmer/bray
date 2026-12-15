@@ -76,47 +76,8 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::ExecutionContractWithoutSignature => {
             "declares execution semantics for a callable that has no callable signature"
         }
-        Rule::EvidenceOrder => "lists execution evidence out of strictly increasing obligation order",
-        Rule::EvidenceUndeclared => "supplies execution evidence for an obligation that the contract does not declare",
-        Rule::EvidenceDuplicate => "supplies execution evidence for the same obligation more than once",
-        Rule::EvidenceMissing => "declares an obligation that no public execution evidence proves",
         Rule::DomainOrdinalOrder => "numbers execution domains out of consecutive order from zero",
         Rule::PostconditionOrdinalOrder => "numbers execution postconditions out of consecutive order from zero",
-        Rule::RequirementEvidenceOrigin => {
-            "depends on a requirement from evidence that does not come from a checked body"
-        }
-        Rule::RequirementEvidenceObligation => {
-            "depends on a requirement for an obligation that is neither internal nor an unconditional property"
-        }
-        Rule::RequirementNotOwnedByApplication => {
-            "depends on a requirement callable that its trait application does not own"
-        }
-        Rule::IndirectEvidenceNotCallable => "depends on an indirect call through a type that is not a callable type",
-        Rule::IndirectEvidenceObligation => {
-            "requires indirect call evidence for an obligation other than unconditional purity"
-        }
-        Rule::IndirectCallableNotPure => {
-            "depends on an indirect call through a callable type that does not promise purity"
-        }
-        Rule::IntrinsicEvidenceWithBody => "claims compiler intrinsic evidence for a callable that has a body",
-        Rule::IntrinsicEvidenceWithDependencies => "gives compiler intrinsic evidence dependencies",
-        Rule::IntrinsicEvidenceObligation => {
-            "claims compiler intrinsic evidence for an obligation outside observation, termination, finite iteration, purity and totality"
-        }
-        Rule::RequirementOriginWithBody => "claims requirement evidence for a callable that has a body",
-        Rule::RequirementOriginOwnerNotTrait => "claims requirement evidence for a callable whose owner is not a trait",
-        Rule::RequirementOriginWithDependencies => "gives requirement evidence dependencies",
-        Rule::ForeignAssertionWithBody => "asserts foreign execution evidence for a callable that has a body",
-        Rule::ForeignAssertionWithDependencies => "gives foreign assertion evidence dependencies",
-        Rule::ForeignAssertionUntrusted => "asserts foreign execution evidence for a callable that is not trusted",
-        Rule::ForeignAssertionDeferred => "asserts foreign execution evidence for a callable with deferred execution",
-        Rule::ForeignAssertionBrayAbi => {
-            "asserts foreign execution evidence for a callable with the Bray calling convention"
-        }
-        Rule::ForeignAssertionWithoutForeignCall => {
-            "asserts foreign execution evidence for a callable without the trusted foreign call capability"
-        }
-        Rule::CheckedBodyWithoutBody => "claims checked body evidence for a callable that has no body",
         Rule::PromisesWithoutContract => "promises execution properties for a callable that has no callable contract",
         Rule::PhasePropertiesMismatch => {
             "gives a callable type phase execution properties that differ from the phase execution properties of its contract"

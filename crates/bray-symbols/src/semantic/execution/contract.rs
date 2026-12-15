@@ -104,24 +104,6 @@ impl<I: SemanticIds> CallableExecutionDomain<I> {
     }
 }
 
-/// The authority supplying a declared execution promise.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum CallableExecutionOrigin {
-    /// The provider checked a Bray body and retained its selected dependencies.
-    #[semantic(tag = 1)]
-    CheckedBody,
-    /// An extern trusted declaration in a trusted module asserts the promise.
-    /// Its ABI and caller capabilities remain in the owning callable contract.
-    #[semantic(tag = 2)]
-    ForeignAssertion,
-    /// A trait requirement must be established by its selected implementation.
-    #[semantic(tag = 3)]
-    Requirement,
-    /// A compiler intrinsic whose identity and supported properties are checked by the consumer.
-    #[semantic(tag = 4)]
-    CompilerIntrinsic,
-}
-
 /// A selected proof target retaining either a callable instance or its opaque type.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub enum CallableExecutionTarget<I: SemanticIds = SymbolIds> {
@@ -141,44 +123,16 @@ pub enum CallableExecutionTarget<I: SemanticIds = SymbolIds> {
     Indirect(I::Ty),
 }
 
-/// One promise and the exact implementation evidence on which it depends.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct CallableExecutionEvidence<I: SemanticIds = SymbolIds> {
-    /// The authority that establishes this promise.
-    pub origin: CallableExecutionOrigin,
-    /// The promise established by this record.
-    pub obligation: CallableExecutionObligation<SymbolOrdinal>,
-    /// Selected implementation promises, in stable semantic order.
-    #[semantic(set)]
-    pub dependencies: Arc<[(CallableExecutionTarget<I>, CallableExecutionObligation<SymbolOrdinal>)]>,
-}
-
-impl<I: SemanticIds> CallableExecutionEvidence<I> {
-    /// Records one promise with a normalized dependency set.
-    pub fn new(
-        origin: CallableExecutionOrigin,
-        obligation: CallableExecutionObligation<SymbolOrdinal>,
-        dependencies: impl IntoIterator<Item = (CallableExecutionTarget<I>, CallableExecutionObligation<SymbolOrdinal>)>,
-    ) -> Self {
-        Self {
-            origin,
-            obligation,
-            dependencies: sorted_unique_shared_slice(dependencies),
-        }
-    }
-}
-
-/// Portable declaration domains and their separately validated implementation evidence.
+/// What a callable's declaration promises about its execution. The check of its body keeps the promises, so a
+/// caller relies on them as declared.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CallableExecutionContract<I: SemanticIds = SymbolIds> {
     /// Declared input domains, including their completion predicates.
     pub domains: Arc<[CallableExecutionDomain<I>]>,
-    /// Evidence supplied for the declared promises.
-    pub evidence: Arc<[CallableExecutionEvidence<I>]>,
 }
 
 impl<I: SemanticIds> Default for CallableExecutionContract<I> {
     fn default() -> Self {
-        Self { domains: Arc::from([]), evidence: Arc::from([]) }
+        Self { domains: Arc::from([]) }
     }
 }

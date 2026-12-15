@@ -5,7 +5,6 @@ use bray_checker::ExecutionObligation;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 
-use super::super::dependency::ExecutionProofEntry;
 use super::super::failure::source_span;
 use super::super::imported::{ExecutionProofGraph, ExecutionProofOwner};
 use crate::compilation::Compilation;
@@ -151,19 +150,15 @@ impl Compilation {
         &self,
         callable: bray_symbols::CallableInstanceData,
         required: ExecutionObligation,
-        entry: ExecutionProofEntry<'_>,
+        evidence: Option<&bray_checker::ExecutionCallEvidence>,
         graph: &mut ExecutionProofGraph,
         assertions: &mut BTreeSet<(SyntaxAnchor, bray_checker::ExecutionProperty)>,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
     ) -> Result<Option<(ExecutionProofOwner, ExecutionObligation, Option<BoundUnitKey>)>, FactQueryError> {
         let Some(anchor) = self.symbol_graph()?.declaration_syntax_anchor(callable.definition().symbol()) else {
-            let selected = match entry {
-                ExecutionProofEntry::Invocation(evidence) => {
-                    self.select_imported_execution_obligation(callable, required, evidence, diagnostics, cancellation)?
-                }
-                ExecutionProofEntry::Dependency => Some(required),
-            };
+            let selected =
+                self.select_imported_execution_obligation(callable, required, evidence, diagnostics, cancellation)?;
 
             let Some(selected) = selected else {
                 return Ok(None);
@@ -182,18 +177,15 @@ impl Compilation {
 
         let body = self.callable_body_key(callable.definition())?;
 
-        let selected = match entry {
-            ExecutionProofEntry::Invocation(evidence) => self.select_source_execution_obligation(
-                body.as_ref(),
-                Some(callable),
-                declaration.value(),
-                required,
-                evidence,
-                diagnostics,
-                cancellation,
-            )?,
-            ExecutionProofEntry::Dependency => Some(required),
-        };
+        let selected = self.select_source_execution_obligation(
+            body.as_ref(),
+            Some(callable),
+            declaration.value(),
+            required,
+            evidence,
+            diagnostics,
+            cancellation,
+        )?;
 
         let Some(selected) = selected else {
             return Ok(None);

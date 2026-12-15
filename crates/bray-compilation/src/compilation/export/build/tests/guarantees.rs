@@ -12,8 +12,8 @@ use crate::{Compilation, CompilationRequest, DependencyInterfaceInput, PackageIn
 
 use super::fixtures::{
     assert_execution_consumer_checks, compilation, compilation_from_sources,
-    compilation_from_sources_for_product_with_platform_services_and_worker_budget, execution_bundle_dependency,
-    execution_consumer, execution_dependency, export, with_execution,
+    compilation_from_sources_for_product_with_platform_services_and_worker_budget, execution_consumer,
+    execution_dependency, export, with_execution,
 };
 
 #[test]
@@ -999,77 +999,66 @@ fn generic_predicate_meanings_export_const_parameters() {
 
 #[test]
 fn conditional_finalizer_completion_exports_with_declared_postconditions() {
-    for explicit_success in ["", "ensures(result matches Ok(_))"] {
-        let source = r#"
-            module api;
+    let source = r#"
+        module api;
 
-            struct Resource
-            {
-                mut open: bool;
-                predicate complete(value: &Resource) = !value.open;
+        struct Resource
+        {
+            mut open: bool;
+            predicate complete(value: &Resource) = !value.open;
 
-                finalize() -> Result<unit, unit>
-                    ensures(result matches Error(_) || Resource.complete(value = &self))
-                    when(Resource.complete(value = &self))
-                    {
-                        executes(pure, total)
-                        CONDITIONAL_POST
-                    }
+            finalize() -> Result<unit, unit>
+                ensures(result matches Error(_) || Resource.complete(value = &self))
+                when(Resource.complete(value = &self))
                 {
-                    if self.open
-                    {
-                        return Error(unit);
-                    }
-
-                    return Ok(unit);
+                    executes(pure, total)
+                    ensures(result matches Ok(_))
                 }
-            }
-        "#
-        .replace("CONDITIONAL_POST", explicit_success);
-
-        let provider = compilation(&source);
-
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{explicit_success}: {:?}",
-            provider.check_diagnostics(),
-        );
-
-        let bundle = export(&provider);
-
-        let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
-
-        let validated = ValidatedPackageInterface::try_new(
-            artifact.bytes(),
-            InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-        )
-        .expect("fixture validated package interface must be valid");
-
-        let decoded = validated
-            .decode_semantics(bundle.surface())
-            .expect("fixture interface semantics must decode");
-
-        assert_eq!(decoded.callable_contracts(), bundle.semantics().callable_contracts());
-
-        let consumer = execution_consumer(
-            &provider,
-            r#"
-            module app;
-            using example.package.api;
-
-            func root(pos value: example.package.api.Resource)
-                requires(example.package.api.Resource.complete(value = &value))
             {
-            }
-        "#,
-        );
+                if self.open
+                {
+                    return Error(unit);
+                }
 
-        assert!(
-            !consumer.check_diagnostics().has_errors(),
-            "{explicit_success}: {:?}",
-            consumer.check_diagnostics(),
-        );
-    }
+                return Ok(unit);
+            }
+        }
+    "#;
+
+    let provider = compilation(source);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics(),);
+
+    let bundle = export(&provider);
+
+    let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
+
+    let validated = ValidatedPackageInterface::try_new(
+        artifact.bytes(),
+        InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+    )
+    .expect("fixture validated package interface must be valid");
+
+    let decoded = validated
+        .decode_semantics(bundle.surface())
+        .expect("fixture interface semantics must decode");
+
+    assert_eq!(decoded.callable_contracts(), bundle.semantics().callable_contracts());
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+        using example.package.api;
+
+        func root(pos value: example.package.api.Resource)
+            requires(example.package.api.Resource.complete(value = &value))
+        {
+        }
+    "#,
+    );
+
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics(),);
 }
 
 #[test]
@@ -1113,8 +1102,8 @@ fn imported_execution_domains_require_live_authority_and_ordinary_conditions() {
 }
 
 #[test]
-fn execution_guarantees_reject_malformed_interface_evidence() {
-    use bray_symbols::{CallableContractSet, CallableExecutionOrigin, CallablePhaseBehavior, SymbolOrdinal};
+fn execution_guarantees_reject_malformed_interface_contracts() {
+    use bray_symbols::{CallableContractSet, CallablePhaseBehavior, SymbolOrdinal};
 
     let provider = compilation(
         r#"
@@ -1135,24 +1124,14 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
 
     let original = export(&provider);
 
-    let dependency = original
-        .semantics()
-        .callable_contracts()
-        .iter()
-        .flat_map(|contract| contract.contract().execution_contract().evidence.iter())
-        .flat_map(|proof| proof.dependencies.iter())
-        .find(|(_, obligation)| obligation.property() == Some(bray_symbols::ExecutionProperty::Total))
-        .copied()
-        .expect("fixture `copied` call must succeed");
-
-    for corruption in 0..10 {
+    for corruption in 0..3 {
         let contracts = original
             .semantics()
             .callable_contracts()
             .iter()
-            .filter(|_| corruption != 8)
+            .filter(|_| corruption != 2)
             .map(|contract| {
-                if corruption == 7 {
+                if corruption == 1 {
                     let phases = contract.contract().phase_behaviors();
                     let strip = |behavior: &CallablePhaseBehavior<_>| behavior.clone().with_execution_properties([]);
 
@@ -1168,45 +1147,8 @@ fn execution_guarantees_reject_malformed_interface_evidence() {
 
                 let mut execution = contract.contract().execution_contract().clone();
 
-                if !execution.evidence.is_empty() {
-                    match corruption {
-                        0 => execution.evidence = Arc::from([]),
-                        1 => Arc::make_mut(&mut execution.domains)[0].ordinal = SymbolOrdinal::new(99),
-                        2 => {
-                            Arc::make_mut(&mut execution.evidence)[0].origin = CallableExecutionOrigin::ForeignAssertion
-                        }
-                        3 => Arc::make_mut(&mut execution.evidence)[0].origin = CallableExecutionOrigin::Requirement,
-                        4 => {
-                            for proof in Arc::make_mut(&mut execution.evidence) {
-                                for (target, _) in Arc::make_mut(&mut proof.dependencies) {
-                                    *target = bray_symbols::CallableExecutionTarget::Callable(
-                                        bray_package_interface::InterfaceCallableInstanceId::new(u32::MAX),
-                                    );
-                                }
-                            }
-                        }
-                        5 => {
-                            for proof in Arc::make_mut(&mut execution.evidence) {
-                                for (_, obligation) in Arc::make_mut(&mut proof.dependencies) {
-                                    *obligation = bray_symbols::CallableExecutionObligation::Postcondition(
-                                        SymbolOrdinal::new(99),
-                                    );
-                                }
-                            }
-                        }
-                        6 => {
-                            for proof in Arc::make_mut(&mut execution.evidence) {
-                                if proof.obligation.property() == Some(bray_symbols::ExecutionProperty::Total) {
-                                    proof.dependencies = Arc::from([dependency]);
-                                }
-                            }
-                        }
-                        9 => {
-                            Arc::make_mut(&mut execution.evidence)[0].origin =
-                                CallableExecutionOrigin::CompilerIntrinsic;
-                        }
-                        _ => unreachable!(),
-                    }
+                if corruption == 0 && !execution.domains.is_empty() {
+                    Arc::make_mut(&mut execution.domains)[0].ordinal = SymbolOrdinal::new(99);
                 }
 
                 with_execution(contract, execution)
@@ -1723,15 +1665,6 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
         assert_eq!(boundary.links()[0].kind(), bray_symbols::NativeLinkKind::Dynamic);
     }
 
-    assert!(
-        bundle
-            .semantics()
-            .callable_contracts()
-            .iter()
-            .flat_map(|contract| &*contract.contract().execution_contract().evidence)
-            .all(|proof| proof.origin == bray_symbols::CallableExecutionOrigin::ForeignAssertion)
-    );
-
     for (trust, valid) in [("trusted ", true), ("", false)] {
         let source = format!(
             r#"
@@ -1752,48 +1685,6 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
 
         bray_testing::assert_diagnostic_free(consumer.check_diagnostics(), valid, &source);
     }
-
-    let contracts = bundle.semantics().callable_contracts().iter().map(|contract| {
-        let mut execution = contract.contract().execution_contract().clone();
-
-        for proof in Arc::make_mut(&mut execution.evidence) {
-            proof.origin = bray_symbols::CallableExecutionOrigin::CompilerIntrinsic;
-        }
-
-        with_execution(contract, execution)
-    });
-
-    let forged = PackageInterfaceExportBundle::try_new(
-        bundle.surface().clone(),
-        bundle
-            .semantics()
-            .clone()
-            .with_contracts(bundle.semantics().constraints().iter().cloned(), contracts),
-        bundle.language_revision(),
-        bundle.implementation_configuration().clone(),
-    )
-    .expect("fixture package interface export bundle must be valid");
-
-    let consumer = crate::test_support::compilation_with_dependencies(
-        r#"
-            trusted module app;
-
-            using example.package.api.asserted;
-
-            trusted func caller() -> bool
-                uses(foreign_call)
-                executes(total)
-            {
-                return example.package.api.asserted();
-            }
-        "#,
-        [execution_bundle_dependency(&forged)],
-    );
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        consumer.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-    );
 }
 
 #[test]
@@ -2948,17 +2839,6 @@ fn guarded_foreign_assertions_and_postconditions_match_imported_behavior() {
     );
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
-
-    let bundle = export(&provider);
-
-    assert!(
-        bundle
-            .semantics()
-            .callable_contracts()
-            .iter()
-            .flat_map(|c| &*c.contract().execution_contract().evidence)
-            .all(|e| e.origin == bray_symbols::CallableExecutionOrigin::ForeignAssertion)
-    );
 
     for (argument, requirement, valid) in [
         ("true", "", true),
