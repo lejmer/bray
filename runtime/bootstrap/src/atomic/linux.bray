@@ -17,7 +17,6 @@ trusted internal func wait(pos address: DataPointer<u32>, pos expected: u32)
     requires(blocking_execution())
     uses(foreign_call)
 {
-
     _ = trusted std.os.linux.syscall(
         std.os.linux.SYS_FUTEX,
         address,
@@ -40,7 +39,6 @@ trusted internal func notify_one(pos address: DataPointer<u32>)
     )
     uses(foreign_call)
 {
-
     _ = trusted std.os.linux.syscall(
         std.os.linux.SYS_FUTEX,
         address,
@@ -63,7 +61,6 @@ trusted internal func notify_all(pos address: DataPointer<u32>)
     )
     uses(foreign_call)
 {
-
     _ = trusted std.os.linux.syscall(
         std.os.linux.SYS_FUTEX,
         address,

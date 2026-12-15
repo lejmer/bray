@@ -95,7 +95,6 @@ trusted internal func admit_locked(
     pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<Lease, bray.runtime.bootstrap.pool.growth.Request>
 {
-
     if pool.remaining_epochs == 0
     {
         return Ok(empty_lease());

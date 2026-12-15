@@ -208,7 +208,6 @@ trusted internal func table_value(pos table: &ProcessContextTable, pos entry: Pr
 
 internal module std.process.context_order
 {
-
     using std.process;
     using std.order;
 

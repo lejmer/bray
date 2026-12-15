@@ -369,7 +369,6 @@ trusted internal func execute_owned_native_thread<State, T>(pos mut native_start
     requires(blocking_execution(), compute_execution())
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
-
     let operation: ThreadOperation = execute_thread_entry<State, T>;
 
     let operation_context: usize = trusted core.target.expose_address<NativeThreadStart<State, T>>(

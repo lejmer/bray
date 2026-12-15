@@ -85,7 +85,6 @@ trusted internal func register_parking(pos owner: &Reference) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = trusted guard.get();
@@ -114,7 +113,6 @@ trusted internal func withdraw_parking(pos owner: &Reference, pos group: u32)
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-
     if group == 2
     {
         return;
@@ -148,7 +146,6 @@ trusted internal func notify_ready(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-
     let value = trusted domain(owner);
 
     let notifications: u32 =

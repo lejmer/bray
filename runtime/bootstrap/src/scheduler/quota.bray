@@ -28,7 +28,6 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-
     let value = trusted domain(owner);
 
     let notifications: u32 =
@@ -70,7 +69,6 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = trusted guard.get();

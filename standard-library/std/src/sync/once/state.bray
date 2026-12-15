@@ -12,7 +12,8 @@ const REENTERED: u32 = 2;
 
 const INITIALIZED: u32 = 3;
 
-@thread_local static CURRENT: core.atomic.Atomic<u8> = core.atomic.initialize<u8>(0);
+@thread_local
+static CURRENT: core.atomic.Atomic<u8> = core.atomic.initialize<u8>(0);
 
 struct Marker {}
 

@@ -14,7 +14,6 @@ struct SpinLockGuard<T>
     trusted destruct()
         executes(total)
     {
-
         core.atomic.store<u32, 2>(&self.lock.prepared.locked, 0);
     }
 

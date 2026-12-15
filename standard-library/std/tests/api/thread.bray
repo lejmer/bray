@@ -11,9 +11,11 @@ static TERMINAL_OBSERVATION: core.atomic.Atomic<u32> = core.atomic.initialize<u3
 
 static PARK_READY: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 
-@thread_local static THREAD_LOCAL_IDENTITY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+@thread_local
+static THREAD_LOCAL_IDENTITY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
-@thread_local static GENERIC_THREAD_VALUE<const N: u64>: u64 = N;
+@thread_local
+static GENERIC_THREAD_VALUE<const N: u64>: u64 = N;
 
 internal struct ThreadCleanupProbe
 {
@@ -25,7 +27,8 @@ internal struct ThreadCleanupProbe
     destruct() {}
 }
 
-@thread_local static THREAD_CLEANUP: ThreadCleanupProbe = ThreadCleanupProbe {};
+@thread_local
+static THREAD_CLEANUP: ThreadCleanupProbe = ThreadCleanupProbe {};
 
 internal func return_value(pos state: i32) -> i32
 {

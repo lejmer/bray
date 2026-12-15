@@ -30,7 +30,6 @@ struct RwLock<T>
             trusted std.sync.rw_lock.read.acquired(&result.acquisition),
         )
     {
-
         while true
         {
             let state: u32 = core.atomic.load<u32, 0>(&self.state);
@@ -72,7 +71,6 @@ struct RwLock<T>
             trusted std.sync.rw_lock.write.acquired(&result.acquisition),
         )
     {
-
         trusted internal std.sync.rw_lock.register_writer(&self.state);
 
         while true
@@ -110,7 +108,6 @@ struct RwLock<T>
             result matches none || trusted std.sync.rw_lock.read.acquired(std.sync.rw_lock.read.marker<T>(&result)),
         )
     {
-
         let state: u32 = core.atomic.load<u32, 0>(&self.state);
 
         if state & std.sync.rw_lock.READER_BLOCKED_MASK != 0 || state & std.sync.rw_lock.READER_COUNT_MASK ==
@@ -142,7 +139,6 @@ struct RwLock<T>
             result matches none || trusted std.sync.rw_lock.write.acquired(std.sync.rw_lock.write.marker<T>(&result)),
         )
     {
-
         let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
             &self.state,
             expected = 0,

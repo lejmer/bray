@@ -135,7 +135,6 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
     }
 
     {
-
         let lease = trusted bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
