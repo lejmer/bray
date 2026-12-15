@@ -236,6 +236,12 @@ fn format_english_generic_constraint_mismatch(mismatch: &DiagnosticGenericConstr
         DiagnosticGenericConstraintMismatch::TypeEquality(index) => {
             format!("generic type-equality constraint {} compares different types", ordinal(*index),)
         }
+        DiagnosticGenericConstraintMismatch::Condition(index) => {
+            format!(
+                "generic type condition {} states a different condition or type",
+                ordinal(*index)
+            )
+        }
     }
 }
 
@@ -295,6 +301,7 @@ const fn format_english_constraint_category(value: DiagnosticConstraintCategory)
         DiagnosticConstraintCategory::Predicate => "a predicate",
         DiagnosticConstraintCategory::TraitSatisfaction => "a trait requirement",
         DiagnosticConstraintCategory::TypeEquality => "a type equality",
+        DiagnosticConstraintCategory::Condition => "a type condition",
     }
 }
 

@@ -80,6 +80,12 @@ checked selection.
 Pattern analysis establishes compatibility, bindings, coverage and required operations. The body check decides whether
 those operations are valid at their point in the MIR.
 
+Type conditions are their own kind of static constraint, not constant expressions. The binder recognizes a whole
+`with` item that names a condition. One resolver answers whether a condition holds for a type by walking the type's
+parts, with the conditions that the surrounding `with` clauses state as premises. A type that contains itself counts as
+satisfying the condition while the resolver is still deciding it. Call sites, struct and union declarations, and trait
+implementations ask the same resolver. Conditions never select an implementation.
+
 ## Constants, representation and proof
 
 Constant validity and concrete evaluation are separate operations. A checked generic definition can remain open.

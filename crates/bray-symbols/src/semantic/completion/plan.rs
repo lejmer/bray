@@ -328,7 +328,7 @@ mod tests {
             .filter(|predicate| predicate.origin() == crate::SymbolOrigin::CompilerProvided)
             .count();
 
-        assert_eq!(provided_predicates, 4);
+        assert_eq!(provided_predicates, 7);
 
         assert!(plan.requests().iter().all(|request| {
             request.kind() != SymbolQueryKind::PredicateDefinition

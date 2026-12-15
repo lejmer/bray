@@ -69,6 +69,48 @@ pub enum PredicateDomain {
     Execution,
 }
 
+/// What a type condition states about a type. It follows from the parts of the type, and no declaration implements it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+#[semantic(family = Declaration)]
+pub enum TypeCondition {
+    /// A value of the type can move to another thread.
+    #[semantic(tag = 1)]
+    Transferable,
+    /// A value of the type holds no borrow and hides nothing that could hold one.
+    #[semantic(tag = 2)]
+    SelfContained,
+    /// A value of the type can end anywhere.
+    #[semantic(tag = 3)]
+    Disposable,
+}
+
+impl TypeCondition {
+    /// Returns the condition that a compiler-known predicate states, if it states one.
+    pub const fn of_implementation(hook: bray_compiler_known::ImplementationHook) -> Option<Self> {
+        match hook {
+            bray_compiler_known::ImplementationHook::TransferableCondition => Some(Self::Transferable),
+            bray_compiler_known::ImplementationHook::SelfContainedCondition => Some(Self::SelfContained),
+            bray_compiler_known::ImplementationHook::DisposableCondition => Some(Self::Disposable),
+            _ => None,
+        }
+    }
+
+    /// Returns the name of the predicate that states the condition.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Transferable => "transferable",
+            Self::SelfContained => "self_contained",
+            Self::Disposable => "disposable",
+        }
+    }
+}
+
+impl bray_diagnostics::DiagnosticNameSource for TypeCondition {
+    fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Borrowed(self.name())
+    }
+}
+
 /// A checked source-independent semantic predicate summary.
 ///
 /// The full source-shaped checked expression remains owned by `bray-bound-tree`.
@@ -191,6 +233,14 @@ pub enum CheckedConstraintKind<I: SemanticIds = SymbolIds> {
         /// The right type.
         right: I::Ty,
     },
+    /// A type condition that must hold for a subject type.
+    #[semantic(tag = 4)]
+    Condition {
+        /// What must be true of the subject.
+        condition: TypeCondition,
+        /// The type that the condition is about.
+        subject: I::Ty,
+    },
 }
 
 /// One checked generic constraint in declaration order.
@@ -226,6 +276,14 @@ impl<I: SemanticIds> CheckedConstraint<I> {
         }
     }
 
+    /// Creates a checked type-condition constraint.
+    pub const fn condition(ordinal: SymbolOrdinal, condition: TypeCondition, subject: I::Ty) -> Self {
+        Self {
+            ordinal,
+            kind: CheckedConstraintKind::Condition { condition, subject },
+        }
+    }
+
     /// Returns the stable declaration-order position within the owning constraint list.
     pub const fn ordinal(self) -> SymbolOrdinal {
         self.ordinal
@@ -240,7 +298,9 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     pub const fn predicate(self) -> Option<PredicateSemanticSummary<I>> {
         match self.kind {
             CheckedConstraintKind::Predicate(predicate) => Some(predicate),
-            CheckedConstraintKind::TraitSatisfaction { .. } | CheckedConstraintKind::TypeEquality { .. } => None,
+            CheckedConstraintKind::TraitSatisfaction { .. }
+            | CheckedConstraintKind::TypeEquality { .. }
+            | CheckedConstraintKind::Condition { .. } => None,
         }
     }
 
@@ -248,7 +308,9 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     pub const fn trait_satisfaction_requirement(self) -> Option<(I::Ty, I::TraitApplication)> {
         match self.kind {
             CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((subject, application)),
-            CheckedConstraintKind::Predicate(_) | CheckedConstraintKind::TypeEquality { .. } => None,
+            CheckedConstraintKind::Predicate(_)
+            | CheckedConstraintKind::TypeEquality { .. }
+            | CheckedConstraintKind::Condition { .. } => None,
         }
     }
 
@@ -256,7 +318,19 @@ impl<I: SemanticIds> CheckedConstraint<I> {
     pub const fn type_equality_requirement(self) -> Option<(I::Ty, I::Ty)> {
         match self.kind {
             CheckedConstraintKind::TypeEquality { left, right } => Some((left, right)),
-            CheckedConstraintKind::Predicate(_) | CheckedConstraintKind::TraitSatisfaction { .. } => None,
+            CheckedConstraintKind::Predicate(_)
+            | CheckedConstraintKind::TraitSatisfaction { .. }
+            | CheckedConstraintKind::Condition { .. } => None,
+        }
+    }
+
+    /// Returns the condition and its subject when this is a type-condition constraint.
+    pub const fn condition_requirement(self) -> Option<(TypeCondition, I::Ty)> {
+        match self.kind {
+            CheckedConstraintKind::Condition { condition, subject } => Some((condition, subject)),
+            CheckedConstraintKind::Predicate(_)
+            | CheckedConstraintKind::TraitSatisfaction { .. }
+            | CheckedConstraintKind::TypeEquality { .. } => None,
         }
     }
 }

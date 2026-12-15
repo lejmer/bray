@@ -337,6 +337,7 @@ impl Compilation {
                 bray_symbols::CheckedConstraintKind::TypeEquality { left, right } => {
                     independent_type(left)? && independent_type(right)?
                 }
+                bray_symbols::CheckedConstraintKind::Condition { subject, .. } => independent_type(subject)?,
                 bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
                     values.replace_predicate_types(predicate, &replacements)? == predicate
                 }

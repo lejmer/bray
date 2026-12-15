@@ -343,8 +343,11 @@ fn bind_callable_static_constraints(
             bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
                 CallableContractClause::new(ordinal, CallableContractClauseKind::Static, predicate)
             }
-            // Type equality is enforced by the owning generic constraint, without a value predicate.
-            bray_symbols::CheckedConstraintKind::TypeEquality { .. } => continue,
+            // Type equality and type conditions are enforced by the owning generic constraint, without a value predicate.
+            bray_symbols::CheckedConstraintKind::TypeEquality { .. }
+            | bray_symbols::CheckedConstraintKind::Condition { .. } => {
+                continue;
+            }
         };
 
         predicates.push(clause);

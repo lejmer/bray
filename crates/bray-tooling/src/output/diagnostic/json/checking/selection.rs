@@ -52,6 +52,7 @@ enum DiagnosticSelectionRejectionReasonJson {
     },
     ExpressionForm,
     PredicateOutsideContract,
+    TypeConditionOutsideWith,
     RequiredImplementation,
     RequiredLanguageOperation,
 }
@@ -188,6 +189,7 @@ impl DiagnosticSelectionRejectionReasonJson {
             },
             Reason::ExpressionForm => Self::ExpressionForm,
             Reason::PredicateOutsideContract => Self::PredicateOutsideContract,
+            Reason::TypeConditionOutsideWith => Self::TypeConditionOutsideWith,
             Reason::RequiredImplementation => Self::RequiredImplementation,
             Reason::RequiredLanguageOperation => Self::RequiredLanguageOperation,
         }

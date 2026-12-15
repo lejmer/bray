@@ -5,9 +5,28 @@ use bray_symbols::{
     SymbolQueryRequest, TypeData, TypeId,
 };
 
-use super::binder::CompilationBindingContext;
-use super::{SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory};
-use crate::fact::FactQueryError;
+use super::binder::{CompilationBindingContext, binding_query_error};
+use super::{Compilation, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory};
+use crate::fact::{CancellationToken, FactQueryError};
+
+impl Compilation {
+    /// Returns the type that `Self` stands for inside a struct, a union or an implementation. Any other type is itself.
+    pub(super) fn self_subject(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<TypeId, FactQueryError> {
+        match self.semantic_value_store()?.type_data(ty) {
+            TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) => {
+                open_named_type(&self.binding_context(cancellation)?, *definition)
+            }
+            TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => self
+                .binding_context(cancellation)?
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::ImplementationCoherenceQuery>::new(
+                    *implementation,
+                ))
+                .map(|coherence| coherence.value().subject())
+                .map_err(binding_query_error),
+            _ => Ok(ty),
+        }
+    }
+}
 
 pub(super) fn empty_substitution(
     values: &bray_symbols::SemanticValueStore,

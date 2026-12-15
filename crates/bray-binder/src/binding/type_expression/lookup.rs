@@ -179,7 +179,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         Ok(lookup)
     }
 
-    fn bind_path(&self, path: &PathSyntax) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
+    pub(super) fn bind_path(
+        &self,
+        path: &PathSyntax,
+    ) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
         let references = path
             .identifier_tokens()
             .filter_map(|token| token_text(path.source(), &token))

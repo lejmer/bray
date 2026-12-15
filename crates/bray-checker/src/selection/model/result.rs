@@ -102,6 +102,8 @@ pub enum SelectionCandidateRejectionReason {
     ExpressionForm,
     /// A contract-only predicate was called outside predicate-expression context.
     PredicateOutsideContract,
+    /// A type condition was called somewhere other than as a whole item of a `with(...)` clause.
+    TypeConditionOutsideWith,
     /// A required implementation is unavailable for this candidate.
     RequiredImplementation,
     /// A language-defined operation required by this candidate is unavailable.

@@ -34,6 +34,7 @@ pub(in crate::compilation::implementation::conformance) enum ConstraintCategory 
     Predicate,
     TraitSatisfaction,
     TypeEquality,
+    Condition,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,6 +58,9 @@ pub(in crate::compilation::implementation::conformance) enum GenericConstraintMi
         index: usize,
     },
     TypeEquality {
+        index: usize,
+    },
+    Condition {
         index: usize,
     },
 }

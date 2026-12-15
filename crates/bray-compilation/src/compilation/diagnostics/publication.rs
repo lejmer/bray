@@ -280,6 +280,7 @@ impl Compilation {
             )
         {
             sources.push(self.declared_type_representation(subject)?.diagnostics().clone());
+            sources.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
 
             sources.push(
                 self.declared_type_requirements(subject.into_any(), cancellation)?

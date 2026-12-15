@@ -339,6 +339,15 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(false)
     }
 
+    fn type_condition_holds(
+        &self,
+        condition: bray_symbols::TypeCondition,
+        ty: TypeId,
+        premises: &[(bray_symbols::TypeCondition, TypeId)],
+    ) -> CheckerQueryResult<bool> {
+        Ok(premises.contains(&(condition, ty)))
+    }
+
     fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 

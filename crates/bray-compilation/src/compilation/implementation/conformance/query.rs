@@ -109,6 +109,13 @@ impl Compilation {
             .into());
         };
 
+        diagnostics = diagnostics.merged(&self.implementation_condition_diagnostics(
+            implementation,
+            coherence.value().subject(),
+            trait_application,
+            cancellation,
+        )?);
+
         let trait_application_data = values.trait_application_data(trait_application);
 
         let trait_symbol = symbols

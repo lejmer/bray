@@ -64,6 +64,11 @@ fn bind_generic_type_constraints(
             bray_symbols::GenericConstraintTemplate::TypeEquality { .. } => {
                 resolve_type_equality_constraint(context, source, &mut diagnostics)?
             }
+            bray_symbols::GenericConstraintTemplate::Condition { condition, subject, .. } => {
+                let subject = resolve_type_template(context, subject, constraint_context(source), &mut diagnostics)?;
+
+                CheckedConstraint::condition(source.ordinal(), *condition, subject)
+            }
             bray_symbols::GenericConstraintTemplate::Source { .. } => continue,
             bray_symbols::GenericConstraintTemplate::Resolved(constraint) => {
                 if matches!(constraint.kind(), bray_symbols::CheckedConstraintKind::Predicate(_)) {

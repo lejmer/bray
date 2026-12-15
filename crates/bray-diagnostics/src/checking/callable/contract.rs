@@ -87,6 +87,8 @@ pub enum DiagnosticConstraintCategory {
     TraitSatisfaction,
     /// Two type expressions that must resolve to the same type.
     TypeEquality,
+    /// A type condition that must hold for a type.
+    Condition,
 }
 
 /// Exact difference between required and provided generic constraints.
@@ -116,6 +118,8 @@ pub enum DiagnosticGenericConstraintMismatch {
     TraitSatisfaction(u64),
     /// One side of a type equality differs at this zero-based index.
     TypeEquality(u64),
+    /// The condition or its subject differs at this zero-based index.
+    Condition(u64),
 }
 
 /// Value category of one callable contract clause.

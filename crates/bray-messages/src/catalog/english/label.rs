@@ -345,6 +345,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "this operation or its cleanup cannot establish the required execution guarantee",
         )]),
         DiagnosticLabelKind::InvalidDeclaration => MessageTemplate::new(INVALID_DECLARATION),
+        DiagnosticLabelKind::UnsatisfiedTypeCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type condition doesn't hold",
+        )]),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
         DiagnosticLabelKind::InvalidForeignBoundary => MessageTemplate::new(INVALID_FOREIGN_BOUNDARY),
         DiagnosticLabelKind::OverlappingImplementation => MessageTemplate::new(OVERLAPPING_IMPLEMENTATION),

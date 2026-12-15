@@ -201,6 +201,17 @@ fn bind_generic_declaration_template(
                         subject.value().clone(),
                         application.clone(),
                     )
+                } else if let Some((condition, subject)) =
+                    header_type_binder(context, symbol)?.bind_type_condition(&expression)?
+                {
+                    diagnostics = diagnostics.merged(subject.diagnostics());
+
+                    GenericConstraintTemplate::Condition {
+                        ordinal,
+                        unit: SyntaxAnchor::from_node(&expression),
+                        condition,
+                        subject: subject.value().clone(),
+                    }
                 } else if let Some(equality) = expression.type_equality_constraint() {
                     match (
                         header_type_binder(context, symbol)?.bind_static_type_operand(equality.left())?,

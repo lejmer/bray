@@ -253,7 +253,8 @@ impl Compilation {
                     match constraint.kind() {
                         CheckedConstraintKind::Predicate(predicate) => predicate.condition(),
                         CheckedConstraintKind::TraitSatisfaction { .. }
-                        | CheckedConstraintKind::TypeEquality { .. } => None,
+                        | CheckedConstraintKind::TypeEquality { .. }
+                        | CheckedConstraintKind::Condition { .. } => None,
                     }
                 }));
             }

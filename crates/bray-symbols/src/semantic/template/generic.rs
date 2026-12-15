@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 
 use crate::{
     CheckedConstraint, GenericOwnerId, GenericParameterSymbolId, SymbolOrdinal, TraitApplicationTemplate,
-    TypeExpressionTemplate,
+    TypeCondition, TypeExpressionTemplate,
 };
 
 use super::DeclarationExpressionTemplate;
@@ -42,6 +42,17 @@ pub enum GenericConstraintTemplate {
         left: TypeExpressionTemplate,
         /// The right type expression.
         right: TypeExpressionTemplate,
+    },
+    /// A source type condition retained for semantic checking.
+    Condition {
+        /// The constraint's stable declaration-order position.
+        ordinal: SymbolOrdinal,
+        /// The syntax occurrence that owns the constraint.
+        unit: bray_declarations::SyntaxAnchor,
+        /// What must be true of the subject.
+        condition: TypeCondition,
+        /// The type that the condition is about.
+        subject: TypeExpressionTemplate,
     },
     /// A source-independent imported constraint.
     Resolved(CheckedConstraint),
@@ -82,7 +93,8 @@ impl GenericConstraintTemplate {
         match self {
             Self::Source { ordinal, .. }
             | Self::TraitSatisfaction { ordinal, .. }
-            | Self::TypeEquality { ordinal, .. } => *ordinal,
+            | Self::TypeEquality { ordinal, .. }
+            | Self::Condition { ordinal, .. } => *ordinal,
             Self::Resolved(constraint) => constraint.ordinal(),
         }
     }
@@ -91,16 +103,19 @@ impl GenericConstraintTemplate {
     pub const fn expression(&self) -> Option<DeclarationExpressionTemplate> {
         match self {
             Self::Source { expression, .. } => Some(*expression),
-            Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } | Self::Resolved(_) => None,
+            Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } | Self::Condition { .. } | Self::Resolved(_) => {
+                None
+            }
         }
     }
 
     /// Returns the source syntax that owns the independently bound constraint unit.
     pub const fn unit_syntax(&self) -> Option<bray_declarations::SyntaxAnchor> {
         match self {
-            Self::Source { unit, .. } | Self::TraitSatisfaction { unit, .. } | Self::TypeEquality { unit, .. } => {
-                Some(*unit)
-            }
+            Self::Source { unit, .. }
+            | Self::TraitSatisfaction { unit, .. }
+            | Self::TypeEquality { unit, .. }
+            | Self::Condition { unit, .. } => Some(*unit),
             Self::Resolved(_) => None,
         }
     }
@@ -109,7 +124,7 @@ impl GenericConstraintTemplate {
     pub const fn trait_satisfaction_templates(&self) -> Option<(&TypeExpressionTemplate, &TraitApplicationTemplate)> {
         match self {
             Self::TraitSatisfaction { subject, application, .. } => Some((subject, application)),
-            Self::Source { .. } | Self::TypeEquality { .. } | Self::Resolved(_) => None,
+            Self::Source { .. } | Self::TypeEquality { .. } | Self::Condition { .. } | Self::Resolved(_) => None,
         }
     }
 
@@ -117,14 +132,27 @@ impl GenericConstraintTemplate {
     pub const fn type_equality_templates(&self) -> Option<(&TypeExpressionTemplate, &TypeExpressionTemplate)> {
         match self {
             Self::TypeEquality { left, right, .. } => Some((left, right)),
-            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::Resolved(_) => None,
+            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::Condition { .. } | Self::Resolved(_) => None,
+        }
+    }
+
+    /// Returns the condition and its retained subject template for a type-condition constraint.
+    pub const fn condition_template(&self) -> Option<(TypeCondition, &TypeExpressionTemplate)> {
+        match self {
+            Self::Condition { condition, subject, .. } => Some((*condition, subject)),
+            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } | Self::Resolved(_) => {
+                None
+            }
         }
     }
 
     /// Returns the checked constraint when supplied by a compiled interface.
     pub const fn resolved(&self) -> Option<CheckedConstraint> {
         match self {
-            Self::Source { .. } | Self::TraitSatisfaction { .. } | Self::TypeEquality { .. } => None,
+            Self::Source { .. }
+            | Self::TraitSatisfaction { .. }
+            | Self::TypeEquality { .. }
+            | Self::Condition { .. } => None,
             Self::Resolved(constraint) => Some(*constraint),
         }
     }

@@ -727,6 +727,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         CompilationCheckerContext::statically_establishes_copyability(self, context, ty)
     }
 
+    fn type_condition_holds(
+        &self,
+        condition: bray_symbols::TypeCondition,
+        ty: TypeId,
+        premises: &[(bray_symbols::TypeCondition, TypeId)],
+    ) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .type_condition_holds(condition, ty, premises, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
     fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
         checker_source(self.binding_context.compilation(), anchor)
     }

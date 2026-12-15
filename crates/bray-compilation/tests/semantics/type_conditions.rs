@@ -1,0 +1,189 @@
+//! Type conditions: what is true of a type because of its parts.
+
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+
+use crate::test_support::compilation;
+
+const CONDITIONS: &str = "
+    func send<T>(pos value: T) with(transferable<T>()) {}
+    func keep<T>(pos value: T) with(self_contained<T>()) {}
+    func drop<T>(pos value: T) with(disposable<T>()) {}
+    struct Plain { id: u64; name: string; }
+    struct Raw { address: DataPointer<u8>; }
+    struct Holder { item: &Plain; }
+    struct Window requires(main_thread_execution()) { id: u32; }
+    struct Report { id: u32; finalize() -> Result<unit, bool> { return Ok(unit); } }";
+
+/// Returns the kind of each error in a module with [`CONDITIONS`] and `declarations`, with the line of its first label,
+/// counted from the first line of `declarations`, in source order.
+fn errors(declarations: &str) -> Vec<(DiagnosticKind, isize)> {
+    let source = format!("module app;{CONDITIONS}\n{declarations}");
+    let first = isize::try_from(source.matches('\n').count() - declarations.matches('\n').count()).expect("fits");
+
+    compilation(&source)
+        .check_diagnostics()
+        .iter()
+        // A call that no candidate accepts also leaves its type unknown.
+        .filter(|diagnostic| {
+            diagnostic.severity() == SeverityKind::Error
+                && diagnostic.kind() != DiagnosticKind::CheckingCannotInferExpressionType
+        })
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error points at the source");
+            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+
+            let line = isize::try_from(source[..start].matches('\n').count()).expect("fits");
+
+            (start, diagnostic.kind(), line + 1 - first)
+        })
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .map(|(_, kind, line)| (kind, line))
+        .collect()
+}
+
+/// Checks that the only errors are calls whose arguments don't satisfy a condition, on these lines.
+fn assert_unsatisfied_calls(declarations: &str, lines: &[isize]) {
+    let expected = lines
+        .iter()
+        .map(|line| (DiagnosticKind::CheckingNoApplicableCandidate, *line))
+        .collect::<Vec<_>>();
+
+    assert_eq!(errors(declarations), expected, "{declarations}");
+}
+
+#[test]
+fn a_type_condition_follows_from_the_parts_of_a_type() {
+    let declarations = "func check(
+            pos number: u32,
+            pos plain: Plain,
+            pos raw: Raw,
+            pos address: DataPointer<u8>,
+            pos pair: (u32, Plain),
+            pos list: [Plain; 2],
+            pos maybe: Raw?,
+            pos boxed: box Plain,
+            pos window: Window,
+        ) {
+            send(number);
+            send(plain);
+            send(raw);
+            send(address);
+            send(pair);
+            send(list);
+            send(maybe);
+            send(boxed);
+            send(window);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[14, 15, 18, 20]);
+}
+
+#[test]
+fn threads_can_share_a_value_when_a_shared_borrow_of_it_is_transferable() {
+    let declarations =
+        "func check(pos plain: &Plain, pos raw: &Raw, pos changed: &mut Plain, pos raw_changed: &mut Raw) {
+            send(plain);
+            send(raw);
+            send(changed);
+            send(raw_changed);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[3, 5]);
+}
+
+#[test]
+fn a_self_contained_value_holds_no_borrow() {
+    let declarations = "func check(pos plain: Plain, pos borrowed: &Plain, pos holder: Holder, pos raw: Raw) {
+            keep(plain);
+            keep(borrowed);
+            keep(holder);
+            keep(raw);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[3, 4, 5]);
+}
+
+#[test]
+fn a_disposable_value_has_no_finalizer_that_can_fail() {
+    let declarations =
+        "func check(pos plain: Plain, pos report: Report, pos reports: [Report; 1], pos borrowed: &Report) {
+            drop(plain);
+            drop(report);
+            drop(reports);
+            drop(borrowed);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[3, 4]);
+}
+
+#[test]
+fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
+    let declarations = "struct Pair<T> { first: T; second: T; }
+        func stated<T>(pos value: T) with(transferable<T>()) { send(value); }
+        func missing<T>(pos value: T) { send(value); }
+        func follows<T>(pos value: Pair<T>) with(transferable<T>()) { send(value); }
+        func borrowed<T>(pos value: &T) with(transferable<T>()) { send(value); }
+        func shared<T>(pos value: &T) with(transferable<(&T)>()) { send(value); }
+        func other<T>(pos value: T) with(self_contained<T>()) { send(value); }";
+
+    assert_unsatisfied_calls(declarations, &[3, 5, 7]);
+}
+
+#[test]
+fn a_struct_or_union_that_states_a_condition_about_itself_is_checked_against_its_parts() {
+    let declarations = "struct Order with(transferable<Self>()) { id: u64; lines: [Plain; 4]; }
+        struct Pointing with(transferable<Self>()) { id: u64; address: DataPointer<u8>; }
+        struct Open<T> with(transferable<Self>()) { value: T; }
+        struct Stated<T> with(transferable<T>(), transferable<Self>()) { value: T; }
+        struct Node with(self_contained<Self>()) { value: u32; next: box Node?; }
+        union Shape with(self_contained<Self>()) { Square(pos side: u32); Held(pos item: &Plain); }
+        struct Watched with(transferable<Self>()) requires(main_thread_execution()) { id: u32; }
+        func check(pos order: Order) { send(order); }";
+
+    assert_eq!(
+        errors(declarations),
+        [
+            (DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, 2),
+            (DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, 3),
+            (DiagnosticKind::CheckingTypeConditionFieldNotSatisfied, 6),
+            (DiagnosticKind::CheckingTypeConditionNotSatisfied, 7),
+        ]
+    );
+}
+
+#[test]
+fn every_type_that_implements_a_trait_satisfies_what_the_trait_states_about_itself() {
+    let declarations = "trait Job with(transferable<Self>()) { func run(); }
+        trait Work { func run(); }
+        impl plain_job = Plain(Job) { func run() {} }
+        impl raw_job = Raw(Job) { func run() {} }
+        impl raw_work = Raw(Work) { func run() {} }
+        func start(pos job: box view Job, pos task: box view Work) {
+            send(job);
+            send(task);
+        }";
+
+    assert_eq!(
+        errors(declarations),
+        [
+            (DiagnosticKind::CheckingTypeConditionNotSatisfied, 4),
+            (DiagnosticKind::CheckingNoApplicableCandidate, 8),
+        ]
+    );
+}
+
+#[test]
+fn a_type_condition_is_only_a_whole_item_of_a_with_clause() {
+    let declarations = "func required<T>(pos value: T) requires(transferable<T>()) {}
+        func nested<T>(pos value: T) with(transferable<T>() || self_contained<T>()) {}";
+
+    assert_eq!(
+        errors(declarations),
+        [
+            (DiagnosticKind::CheckingIncompatibleCandidate, 1),
+            (DiagnosticKind::CheckingIncompatibleCandidate, 2),
+            (DiagnosticKind::CheckingIncompatibleCandidate, 2),
+        ]
+    );
+}

@@ -144,6 +144,30 @@ where
 
                 continue;
             }
+            CheckedConstraintKind::Condition { condition, subject } => {
+                let subject = request
+                    .semantic_values()
+                    .substitute_type(subject, obligation.substitution())
+                    .expect("checked condition substitution is valid");
+
+                let subject = normalizer.normalize_type(subject)?;
+
+                diagnostics.extend(normalizer.take_diagnostics());
+
+                let premises = active
+                    .iter()
+                    .filter_map(|constraint| match constraint {
+                        CheckedConstraintKind::Condition { condition, subject } => Some((*condition, *subject)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+
+                if !request.context().type_condition_holds(condition, subject, &premises)? {
+                    return Ok(false);
+                }
+
+                continue;
+            }
         };
 
         let subject = request

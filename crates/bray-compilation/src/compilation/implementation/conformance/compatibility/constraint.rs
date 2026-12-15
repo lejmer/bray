@@ -66,6 +66,13 @@ pub(super) fn constraints_are_compatible(
                 && substitute_requirement_type(context, Some(generic_substitution), required_right)?
                     == provided_right))
                 .then_some(GenericConstraintMismatch::TypeEquality { index }),
+            (
+                CheckedConstraintKind::Condition { condition: required, subject: required_subject },
+                CheckedConstraintKind::Condition { condition: provided, subject: provided_subject },
+            ) => (!(required == provided
+                && substitute_requirement_type(context, Some(generic_substitution), required_subject)?
+                    == provided_subject))
+                .then_some(GenericConstraintMismatch::Condition { index }),
             (requirement, fulfillment) => Some(GenericConstraintMismatch::Category {
                 index,
                 required: constraint_category(&requirement),
@@ -86,6 +93,7 @@ const fn constraint_category(kind: &CheckedConstraintKind) -> ConstraintCategory
         CheckedConstraintKind::Predicate(_) => ConstraintCategory::Predicate,
         CheckedConstraintKind::TraitSatisfaction { .. } => ConstraintCategory::TraitSatisfaction,
         CheckedConstraintKind::TypeEquality { .. } => ConstraintCategory::TypeEquality,
+        CheckedConstraintKind::Condition { .. } => ConstraintCategory::Condition,
     }
 }
 

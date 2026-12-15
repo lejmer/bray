@@ -227,6 +227,9 @@ fn diagnostic_generic_constraint_mismatch(
         GenericConstraintMismatch::TypeEquality { index } => {
             DiagnosticGenericConstraintMismatch::TypeEquality(diagnostic_count(index)?)
         }
+        GenericConstraintMismatch::Condition { index } => {
+            DiagnosticGenericConstraintMismatch::Condition(diagnostic_count(index)?)
+        }
     };
 
     Ok(mismatch)
@@ -299,6 +302,7 @@ const fn diagnostic_constraint_category(value: ConstraintCategory) -> Diagnostic
         ConstraintCategory::Predicate => DiagnosticConstraintCategory::Predicate,
         ConstraintCategory::TraitSatisfaction => DiagnosticConstraintCategory::TraitSatisfaction,
         ConstraintCategory::TypeEquality => DiagnosticConstraintCategory::TypeEquality,
+        ConstraintCategory::Condition => DiagnosticConstraintCategory::Condition,
     }
 }
 

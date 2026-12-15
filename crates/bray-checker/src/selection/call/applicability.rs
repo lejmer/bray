@@ -132,6 +132,18 @@ pub(super) fn check_candidate_applicability<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    // A whole item of a `with(...)` clause that states a type condition is no call that a unit checks.
+    if let BoundCallableTarget::Predicate(predicate) = candidate.resolution().target()
+        && request
+            .context()
+            .available_compiler_known_symbols()
+            .symbol_implementation(predicate.definition().into_any())
+            .and_then(bray_symbols::TypeCondition::of_implementation)
+            .is_some()
+    {
+        return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::TypeConditionOutsideWith);
+    }
+
     if matches!(candidate.resolution().target(), BoundCallableTarget::Predicate(_))
         && !matches!(
             request.semantic_context(),
