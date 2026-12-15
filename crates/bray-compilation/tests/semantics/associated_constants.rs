@@ -241,7 +241,7 @@ fn associated_constants_in_trait_default_aggregates_use_selected_self() {
         {
             const VALUE: usize;
             const WRAPPED: usize = Wrapper<Self>.VALUE;
-            const BORROWED: usize = Wrapper<(&Self)>.VALUE;
+            const BORROWED: usize = Wrapper<&Self>.VALUE;
             const VALUES: [i32; VALUE] = [7; VALUE];
         }
 
@@ -313,7 +313,7 @@ fn associated_constants_preserve_borrowed_trait_subjects() {
         }
 
         const FIRST: usize = capacity<Item>();
-        const SECOND: usize = capacity<(&Item)>();
+        const SECOND: usize = capacity<&Item>();
     "#,
     );
 

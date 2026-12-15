@@ -156,32 +156,20 @@ fn scan_underscore_or_invalid_identifier(snapshot: &SourceSnapshot, start: TextS
     }
 }
 
+/// Scans the longest operator or punctuation token at `start`, so a run like `<&` is `<` followed by `&`.
 fn scan_operator_or_punctuation_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
-    // Type punctuation remains valid when lookahead precedes contextual splitting.
-    let repeated = match snapshot.bytes().get(text_size_to_usize(start)..) {
-        Some([b'&', b'&', b'&', ..]) => Some((SyntaxKind::AmpersandAmpersandToken, '&')),
-        Some([b'>', b'>', b'>', ..]) => Some((SyntaxKind::GreaterGreaterToken, '>')),
-        _ => None,
-    };
-
-    if let Some((kind, character)) = repeated {
-        let end = offset_after_character(offset_after_character(start, character), character);
-
-        return TokenScan::clean(make_token(kind, start, end));
-    }
-
     let end = operator_cluster_end(snapshot, start);
-    let text = token_text(snapshot, TextRange::new(start, end));
+    let run = token_text(snapshot, TextRange::new(start, end));
 
-    match operator_or_punctuation_kind(text) {
-        Some(kind) => TokenScan::clean(make_token(kind, start, end)),
-        None => {
-            let range = TextRange::new(start, end);
-            let token = make_token(SyntaxKind::InvalidToken, start, end);
+    // Each operator character is a token by itself, and all of them are ASCII.
+    let (kind, length) = (1..=run.len())
+        .rev()
+        .find_map(|length| operator_or_punctuation_kind(&run[..length]).map(|kind| (kind, length)))
+        .expect("an operator character is a token by itself");
 
-            TokenScan::with_diagnostic(token, diagnostic::invalid_operator_or_punctuation(snapshot, range))
-        }
-    }
+    let end = text_size_from_usize(text_size_to_usize(start) + length);
+
+    TokenScan::clean(make_token(kind, start, end))
 }
 
 fn scan_invalid_identifier_like_token(snapshot: &SourceSnapshot, start: TextSize, end: TextSize) -> TokenScan {
@@ -298,10 +286,6 @@ fn operator_cluster_end(snapshot: &SourceSnapshot, start: TextSize) -> TextSize 
 
     while let Some(byte) = bytes.get(index).copied() {
         let character = char::from(byte);
-
-        if matches!(character, '.' | ':') && index > text_size_to_usize(start) && bytes[index - 1] == b'>' {
-            break;
-        }
 
         if is_operator_cluster_character(character) {
             index += 1;

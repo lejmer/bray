@@ -570,7 +570,7 @@ fn a_shared_borrow_never_becomes_a_mutable_one() {
             struct Item {{ mut id: i32; }}
             struct Slot<T> {{ mut item: T; }}
 
-            func caller(pos item: &Item, pos changed: &mut Item, pos slot: &mut Slot<(&Item)>)
+            func caller(pos item: &Item, pos changed: &mut Item, pos slot: &mut Slot<&Item>)
             {{
                 let mut shared: &Item = item;
                 let mutable: &mut Item = changed;

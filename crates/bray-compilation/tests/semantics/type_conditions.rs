@@ -124,7 +124,7 @@ fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
         func missing<T>(pos value: T) { send(value); }
         func follows<T>(pos value: Pair<T>) with(transferable<T>()) { send(value); }
         func borrowed<T>(pos value: &T) with(transferable<T>()) { send(value); }
-        func shared<T>(pos value: &T) with(transferable<(&T)>()) { send(value); }
+        func shared<T>(pos value: &T) with(transferable<&T>()) { send(value); }
         func other<T>(pos value: T) with(self_contained<T>()) { send(value); }";
 
     assert_unsatisfied_calls(declarations, &[3, 5, 7]);
@@ -193,12 +193,12 @@ fn a_written_generic_type_meets_the_with_clauses_of_its_declaration() {
     let declarations = "struct Kept<T> with(self_contained<T>()) { value: T; }
         trait Shown { func show(); }
         struct Listed<T> with(T: Shown) { value: T; }
-        struct Outer { kept: Kept<(&u32)>; listed: Listed<u32>; }
-        func parameter(pos kept: Kept<(&u32)>, pos listed: Listed<u32>) {}
-        func returned(pos kept: [Kept<(&u32)>; 1]) -> Kept<u32> { return { value = 1 }; }
+        struct Outer { kept: Kept<&u32>; listed: Listed<u32>; }
+        func parameter(pos kept: Kept<&u32>, pos listed: Listed<u32>) {}
+        func returned(pos kept: [Kept<&u32>; 1]) -> Kept<u32> { return { value = 1 }; }
         func open<T>(pos kept: Kept<T>) {}
         func local(pos number: &u32) {
-            let kept: Kept<(&u32)>? = none;
+            let kept: Kept<&u32>? = none;
             let built = Kept { value = number };
         }";
 
@@ -260,7 +260,7 @@ fn guarded_storage_holds_its_value_and_gives_its_address() {
 #[test]
 fn a_with_clause_that_always_holds_accepts_every_type() {
     let declarations = "struct Always<T> with(true) { value: T; }
-        func make(pos number: &u32) -> Always<(&u32)> { return { value = number }; }";
+        func make(pos number: &u32) -> Always<&u32> { return { value = number }; }";
 
     assert_eq!(errors(declarations), []);
 }

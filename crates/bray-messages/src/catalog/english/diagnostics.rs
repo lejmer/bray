@@ -1543,11 +1543,6 @@ const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
 ];
 
-const LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("invalid operator or punctuation "),
-    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-];
-
 const LEXICAL_MALFORMED_NUMERIC_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed numeric literal")];
 
@@ -2306,9 +2301,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::LexicalLoneCarriageReturn => MessageTemplate::new(LEXICAL_LONE_CARRIAGE_RETURN),
         DiagnosticKind::LexicalNonAsciiIdentifier => MessageTemplate::new(LEXICAL_NON_ASCII_IDENTIFIER),
         DiagnosticKind::LexicalInvalidIdentifier => MessageTemplate::new(LEXICAL_INVALID_IDENTIFIER),
-        DiagnosticKind::LexicalInvalidOperatorOrPunctuation => {
-            MessageTemplate::new(LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION)
-        }
         DiagnosticKind::LexicalMalformedNumericLiteral => MessageTemplate::new(LEXICAL_MALFORMED_NUMERIC_LITERAL),
         DiagnosticKind::LexicalInvalidNumericSuffix => MessageTemplate::new(LEXICAL_INVALID_NUMERIC_SUFFIX),
         DiagnosticKind::LexicalMalformedCharacterLiteral => MessageTemplate::new(LEXICAL_MALFORMED_CHARACTER_LITERAL),

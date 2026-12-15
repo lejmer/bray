@@ -9,7 +9,7 @@ const DECLARATIONS: &str = r#"
     struct Slot<T> { mut item: T; }
 
     func take<T>(pos slot: &mut Slot<T>) -> T { panic("not called"); }
-    func take_item(pos slot: &mut Slot<(&Item)>) -> &Item { panic("not called"); }
+    func take_item(pos slot: &mut Slot<&Item>) -> &Item { panic("not called"); }
     func get<T>(pos slot: &Slot<T>) -> &T { return &slot.item; }
     func keep<T>(pos slot: &mut Slot<T>, pos item: T) {}
 
@@ -21,7 +21,7 @@ const DECLARATIONS: &str = r#"
         mut func current() -> &Item;
     }
 
-    impl Slot<(&Item)>(Source)
+    impl Slot<&Item>(Source)
     {
         type Output = (&Item);
 
@@ -44,14 +44,14 @@ fn assert_borrows(source: &str, valid: bool) {
 #[test]
 fn a_result_keeps_a_lent_borrow_only_where_its_declared_type_has_a_place_for_one() {
     for (first, second, valid) in [
-        ("take<(&Item)>(&mut slot)", "take<(&Item)>(&mut slot)", true),
+        ("take<&Item>(&mut slot)", "take<&Item>(&mut slot)", true),
         ("take_item(&mut slot)", "take_item(&mut slot)", false),
-        ("take_item(&mut slot)", "take<(&Item)>(&mut slot)", false),
+        ("take_item(&mut slot)", "take<&Item>(&mut slot)", false),
     ] {
         assert_borrows(
             &format!(
                 r#"
-                func caller(pos slot: &mut Slot<(&Item)>) -> i32
+                func caller(pos slot: &mut Slot<&Item>) -> i32
                 {{
                     let first: &Item = {first};
                     let second: &Item = {second};
@@ -87,7 +87,7 @@ fn a_fulfillment_keeps_what_its_trait_declares() {
         assert_borrows(
             &format!(
                 r#"
-                func caller(pos slot: &mut Slot<(&Item)>) -> i32
+                func caller(pos slot: &mut Slot<&Item>) -> i32
                 {{
                     let first: &Item = slot(Source).{member}();
                     let second: &Item = slot(Source).{member}();
@@ -110,8 +110,8 @@ fn a_result_keeps_the_borrows_that_lie_inside_its_inputs() {
                 func caller() -> i32
                 {{
                     let mut item: Item = {{ id = 1 }};
-                    let mut slot: Slot<(&Item)> = {{ item = &item }};
-                    let first: &Item = take<(&Item)>(&mut slot);
+                    let mut slot: Slot<&Item> = {{ item = &item }};
+                    let first: &Item = take<&Item>(&mut slot);
 
                     {changed}
 
@@ -146,9 +146,9 @@ fn a_result_that_borrows_the_input_protects_it() {
 fn a_callee_stores_what_it_gets_by_value() {
     assert_borrows(
         r#"
-            func caller(pos slot: &mut Slot<(&Item)>, pos item: &mut Item) -> i32
+            func caller(pos slot: &mut Slot<&Item>, pos item: &mut Item) -> i32
             {
-                keep<(&Item)>(&mut slot, &item);
+                keep<&Item>(&mut slot, &item);
 
                 item.id = 2;
 
@@ -162,19 +162,19 @@ fn a_callee_stores_what_it_gets_by_value() {
 #[test]
 fn an_awaited_result_keeps_only_what_the_completion_can_hold() {
     for (result, callee, valid) in [
-        ("T", "later<(&Item)>", true),
-        ("&T", "later_item<(&Item)>", false),
+        ("T", "later<&Item>", true),
+        ("&T", "later_item<&Item>", false),
     ] {
         assert_borrows(
             &format!(
                 r#"
                 async func later<T>(pos slot: &mut Slot<T>) -> T {{ panic("not called"); }}
                 async func later_item<T>(pos slot: &mut Slot<T>) -> &T {{ panic("not called"); }}
-                async func caller(pos slot: &mut Slot<(&Item)>) -> i32
+                async func caller(pos slot: &mut Slot<&Item>) -> i32
                 {{
                     // The completion is declared as `{result}`.
                     let first = await {callee}(&mut slot);
-                    let second = await later<(&Item)>(&mut slot);
+                    let second = await later<&Item>(&mut slot);
 
                     return first.id;
                 }}
@@ -190,10 +190,10 @@ fn a_future_keeps_every_argument_until_it_completes() {
     assert_borrows(
         r#"
             async func later<T>(pos slot: &mut Slot<T>) -> T { panic("not called"); }
-            async func caller(pos slot: &mut Slot<(&Item)>) -> i32
+            async func caller(pos slot: &mut Slot<&Item>) -> i32
             {
-                let pending = later<(&Item)>(&mut slot);
-                let second: &Item = take<(&Item)>(&mut slot);
+                let pending = later<&Item>(&mut slot);
+                let second: &Item = take<&Item>(&mut slot);
                 let first = await pending;
 
                 return first.id;
@@ -226,7 +226,7 @@ fn the_completion_of_a_returned_future_keeps_what_the_future_was_lent() {
             &format!(
                 r#"
                 async func pass<T>(pos value: T) -> T {{ return value; }}
-                func prepare(pos item: &Item) -> Future<(&Item)> {{ return pass<(&Item)>(item); }}
+                func prepare(pos item: &Item) -> Future<&Item> {{ return pass<&Item>(item); }}
                 async func caller() -> i32
                 {{
                     let mut item: Item = {{ id = 1 }};
@@ -304,8 +304,8 @@ fn a_body_returns_only_lent_borrows_that_its_declaration_keeps() {
             "pos second: &Item",
         ),
         (
-            "func inner(pos slot: &Slot<(&Item)>) -> &(&Item) borrows() { return &slot.item; }",
-            "pos slot: &Slot<(&Item)>",
+            "func inner(pos slot: &Slot<&Item>) -> &(&Item) borrows() { return &slot.item; }",
+            "pos slot: &Slot<&Item>",
         ),
         (
             "struct Own { item: Item; func get() -> &Item borrows() { return &self.item; } }",
@@ -327,9 +327,9 @@ fn a_body_returns_only_lent_borrows_that_its_declaration_keeps() {
 #[test]
 fn a_body_returns_what_lies_inside_its_inputs() {
     for declaration in [
-        "func inner(pos slot: &mut Slot<(&Item)>) -> &Item borrows() { return slot.item; }",
-        "func deeper(pos slot: &Slot<(&Item)>) -> &i32 borrows() { return &slot.item.id; }",
-        "func owned(pos slot: Slot<(&Item)>) -> &Item borrows() { return slot.item; }",
+        "func inner(pos slot: &mut Slot<&Item>) -> &Item borrows() { return slot.item; }",
+        "func deeper(pos slot: &Slot<&Item>) -> &i32 borrows() { return &slot.item.id; }",
+        "func owned(pos slot: Slot<&Item>) -> &Item borrows() { return slot.item; }",
         r#"
             struct Own { mut item: (&Item); }
             trait Next { type Output; mut func next() -> Output; }
@@ -343,15 +343,15 @@ fn a_body_returns_what_lies_inside_its_inputs() {
 #[test]
 fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_it() {
     for body in [
-        "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
-        "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { keep<(&Item)>(slot, item); }",
-        "func store(pos slot: Slot<(&mut Slot<(&Item)>)>, pos item: &Item) { slot.item.item = item; }",
-        "func store(pos slot: &mut Slot<(&Item)>, pos item: &mut Item) { slot.item = &item; }",
-        "async func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
-        "func store(pos slot: &mut Slot<(&Item)>, pos other: Slot<(&Item)>) { slot.item = other.item; }",
-        "func store(mut pos slot: Slot<(&Item)>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
+        "func store(pos slot: &mut Slot<&Item>, pos item: &Item) { slot.item = item; }",
+        "func store(pos slot: &mut Slot<&Item>, pos item: &Item) { keep<&Item>(slot, item); }",
+        "func store(pos slot: Slot<(&mut Slot<&Item>)>, pos item: &Item) { slot.item.item = item; }",
+        "func store(pos slot: &mut Slot<&Item>, pos item: &mut Item) { slot.item = &item; }",
+        "async func store(pos slot: &mut Slot<&Item>, pos item: &Item) { slot.item = item; }",
+        "func store(pos slot: &mut Slot<&Item>, pos other: Slot<&Item>) { slot.item = other.item; }",
+        "func store(mut pos slot: Slot<&Item>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
         "func store<T>(pos slot: &mut Slot<T>, pos item: T) { slot.item = item; }",
-        "func store<T>(pos slot: &mut Slot<(&T)>, pos item: &T) { slot.item = item; }",
+        "func store<T>(pos slot: &mut Slot<&T>, pos item: &T) { slot.item = item; }",
     ] {
         assert_borrows(body, true);
     }
@@ -359,7 +359,7 @@ fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_i
     // A fulfillment stores only where its trait has a place, and the trait's `Self` has none.
     assert_rejected(
         "trait Keeper { mut func add(pos item: &Item); }
-        impl Slot<(&Item)>(Keeper) { mut func add(pos item: &Item) { self.item = item; } }",
+        impl Slot<&Item>(Keeper) { mut func add(pos item: &Item) { self.item = item; } }",
         DiagnosticKind::CheckingStoredLentBorrow,
         Some("pos item: &Item"),
     );
@@ -367,10 +367,10 @@ fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_i
 
 #[test]
 fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
-    const STORE: &str = "func add(pos slot: &mut Slot<(&Item)>, pos item: &Item) {}
-        func add_other(pos slot: &mut Slot<(&Item)>, pos other: &mut Slot<(&Item)>, pos item: &Item) writes(other) {}
-        func look(pos slot: &Slot<(&Item)>, pos item: &Item) -> i32 { return item.id; }
-        struct Registry { mut slot: Slot<(&Item)>; }
+    const STORE: &str = "func add(pos slot: &mut Slot<&Item>, pos item: &Item) {}
+        func add_other(pos slot: &mut Slot<&Item>, pos other: &mut Slot<&Item>, pos item: &Item) writes(other) {}
+        func look(pos slot: &Slot<&Item>, pos item: &Item) -> i32 { return item.id; }
+        struct Registry { mut slot: Slot<&Item>; }
         impl Item { func register(pos registry: &mut Registry) {} }";
 
     for (call, valid) in [
@@ -383,7 +383,7 @@ fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
                 r#"
                 {STORE}
 
-                func caller(pos slot: &mut Slot<(&Item)>, pos other: &mut Slot<(&Item)>, pos item: &mut Item) -> i32
+                func caller(pos slot: &mut Slot<&Item>, pos other: &mut Slot<&Item>, pos item: &mut Item) -> i32
                 {{
                     {call}
                     item.id = 2;
@@ -447,7 +447,7 @@ fn a_call_can_store_a_borrow_of_one_part_of_a_value_in_another() {
 #[test]
 fn a_borrow_of_body_storage_is_not_stored_where_it_outlives_the_body() {
     assert_rejected(
-        "func store(pos slot: &mut Slot<(&Item)>) { let item: Item = { id = 1 }; slot.item = &item; }",
+        "func store(pos slot: &mut Slot<&Item>) { let item: Item = { id = 1 }; slot.item = &item; }",
         DiagnosticKind::CheckingEscapingStorageDependency,
         None,
     );
@@ -617,8 +617,8 @@ fn a_default_hands_on_the_borrows_of_earlier_arguments() {
 #[test]
 fn a_generic_type_inside_itself_can_hold_a_borrow() {
     const NESTED: &str = r#"
-        func nest(pos item: &Item) -> Slot<Slot<(&Item)>> { return { item = { item = item } }; }
-        func hold(pos nested: Slot<Slot<(&Item)>>) {}
+        func nest(pos item: &Item) -> Slot<Slot<&Item>> { return { item = { item = item } }; }
+        func hold(pos nested: Slot<Slot<&Item>>) {}
     "#;
 
     assert_borrows(
@@ -635,7 +635,7 @@ fn a_generic_type_inside_itself_can_hold_a_borrow() {
 
     assert_rejected(
         &format!(
-            "{NESTED} func caller() -> Slot<Slot<(&Item)>> {{ let item: Item = {{ id = 1 }}; return nest(&item); }}"
+            "{NESTED} func caller() -> Slot<Slot<&Item>> {{ let item: Item = {{ id = 1 }}; return nest(&item); }}"
         ),
         DiagnosticKind::CheckingEscapingStorageDependency,
         None,
@@ -689,8 +689,8 @@ fn a_call_can_store_a_borrow_in_guarded_storage_behind_a_shared_borrow() {
 
             struct Cell<T> {{ value: {content}; }}
 
-            func set(pos cell: &Cell<(&u32)>, pos value: &u32) {{}}
-            func make(pos value: &u32) -> Cell<(&u32)> {{ panic("not called"); }}
+            func set(pos cell: &Cell<&u32>, pos value: &u32) {{}}
+            func make(pos value: &u32) -> Cell<&u32> {{ panic("not called"); }}
 
             func caller()
             {{

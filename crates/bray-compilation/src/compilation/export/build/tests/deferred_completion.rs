@@ -14,9 +14,9 @@ const API: &str = r"
         mut value: u32;
     }
 
-    func opaque_cell(pos value: &Cell) -> Future<(&Cell)>
+    func opaque_cell(pos value: &Cell) -> Future<&Cell>
     {
-        return pass<(&Cell)>(value);
+        return pass<&Cell>(value);
     }
 
     struct State
@@ -44,7 +44,7 @@ const API: &str = r"
         }
     }
 
-    async func retain_state_in_report(pos state: &State, pos cell: &Cell) -> Result<(&Cell), bool>
+    async func retain_state_in_report(pos state: &State, pos cell: &Cell) -> Result<&Cell, bool>
     {
         let reporter = ReportOnExit { state = state };
 
@@ -405,7 +405,7 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "union_future_retains_live_reference",
-        r"let cell: api.Cell = { value = 1 }; let input: api.Envelope<Future<(&api.Cell)>> = api.Envelope.Stored(api.pass<(&api.Cell)>(&cell)); let holder = await api.pass<api.Envelope<Future<(&api.Cell)>>>(input); match consume holder { case Stored(pending) { let value = await pending; _ = value.value; } case Empty {} }",
+        r"let cell: api.Cell = { value = 1 }; let input: api.Envelope<Future<&api.Cell>> = api.Envelope.Stored(api.pass<&api.Cell>(&cell)); let holder = await api.pass<api.Envelope<Future<&api.Cell>>>(input); match consume holder { case Stored(pending) { let value = await pending; _ = value.value; } case Empty {} }",
         true,
     ),
     (
@@ -480,12 +480,12 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "normal_reference_releases_frame_borrow",
-        r"let cell: api.Cell = { value = 1 }; let result = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<(&api.Cell)>(&cell, &mut state); } else { yield api.pass<(&api.Cell)>(&cell); }; yield await pending; }; _ = result.value;",
+        r"let cell: api.Cell = { value = 1 }; let result = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<&api.Cell>(&cell, &mut state); } else { yield api.pass<&api.Cell>(&cell); }; yield await pending; }; _ = result.value;",
         true,
     ),
     (
         "task_reference_releases_frame_borrow",
-        r"let cell: api.Cell = { value = 1 }; let outcome = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<(&api.Cell)>(&cell, &mut state); } else { yield api.opaque_cell(&cell); }; let task = pending.start(); yield await task.join(); }; match consume outcome { case Completed(value) { _ = value.value; } case Panicked(report) {} case Cancelled {} }",
+        r"let cell: api.Cell = { value = 1 }; let outcome = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<&api.Cell>(&cell, &mut state); } else { yield api.opaque_cell(&cell); }; let task = pending.start(); yield await task.join(); }; match consume outcome { case Completed(value) { _ = value.value; } case Panicked(report) {} case Cancelled {} }",
         true,
     ),
     (
@@ -503,7 +503,7 @@ const CASES: &[(&str, &str, bool)] = &[
                 }
                 else
                 {
-                    yield api.pass<Result<(&api.Cell), bool>>(Ok(&cell));
+                    yield api.pass<Result<&api.Cell, bool>>(Ok(&cell));
                 };
 
                 yield await pending;
@@ -560,22 +560,22 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "task_join_reference_escape",
-        r"let result = { let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); yield try await task.join(); }; _ = result.value;",
+        r"let result = { let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); yield try await task.join(); }; _ = result.value;",
         false,
     ),
     (
         "task_join_reference_mutation",
-        r"let mut cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); let result = try await task.join(); cell.value = 2; _ = result.value;",
+        r"let mut cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); let result = try await task.join(); cell.value = 2; _ = result.value;",
         false,
     ),
     (
         "task_join_reference_live",
-        r"let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); let result = try await task.join(); _ = result.value;",
+        r"let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); let result = try await task.join(); _ = result.value;",
         true,
     ),
     (
         "task_join_reference_match_escape",
-        r"let outcome = { let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); yield await task.join(); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
+        r"let outcome = { let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); yield await task.join(); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
         false,
     ),
     (
@@ -585,22 +585,22 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "task_cancel_reference_escape",
-        r"let result = { let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); yield try await task.cancel(); }; _ = result.value;",
+        r"let result = { let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); yield try await task.cancel(); }; _ = result.value;",
         false,
     ),
     (
         "task_cancel_reference_mutation",
-        r"let mut cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); let result = try await task.cancel(); cell.value = 2; _ = result.value;",
+        r"let mut cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); let result = try await task.cancel(); cell.value = 2; _ = result.value;",
         false,
     ),
     (
         "task_cancel_reference_live",
-        r"let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); let result = try await task.cancel(); _ = result.value;",
+        r"let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); let result = try await task.cancel(); _ = result.value;",
         true,
     ),
     (
         "task_cancel_reference_match_escape",
-        r"let outcome = { let cell: api.Cell = { value = 1 }; let task = api.pass<(&api.Cell)>(&cell).start(); yield await task.cancel(); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
+        r"let outcome = { let cell: api.Cell = { value = 1 }; let task = api.pass<&api.Cell>(&cell).start(); yield await task.cancel(); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
         false,
     ),
     (
@@ -610,12 +610,12 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "task_forwarded_reference_escape",
-        r"let outcome = { let cell: api.Cell = { value = 1 }; yield await api.task_result<(&api.Cell)>(&cell, choice); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
+        r"let outcome = { let cell: api.Cell = { value = 1 }; yield await api.task_result<&api.Cell>(&cell, choice); }; match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
         false,
     ),
     (
         "task_forwarded_reference_live",
-        r"let cell: api.Cell = { value = 1 }; let outcome = await api.task_result<(&api.Cell)>(&cell, choice); match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
+        r"let cell: api.Cell = { value = 1 }; let outcome = await api.task_result<&api.Cell>(&cell, choice); match consume outcome { case Completed(result) { _ = result.value; } case Panicked(report) {} case Cancelled {} }",
         true,
     ),
     (
@@ -842,12 +842,12 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "borrow_live",
-        r"let payload: u32 = 4; let value = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<(&u32)>(&payload, &mut state); } else { yield api.touch<(&u32)>(&payload, &mut state); }; yield await pending; }; api.observe_reference(value);",
+        r"let payload: u32 = 4; let value = { let mut state: api.State = { count = 0 }; let pending = if choice { yield api.touch<&u32>(&payload, &mut state); } else { yield api.touch<&u32>(&payload, &mut state); }; yield await pending; }; api.observe_reference(value);",
         true,
     ),
     (
         "borrow_expired",
-        r"let value = { let payload: u32 = 4; let pending = if choice { yield api.pass<(&u32)>(&payload); } else { yield api.other<(&u32)>(&payload); }; yield await pending; }; api.observe_reference(value);",
+        r"let value = { let payload: u32 = 4; let pending = if choice { yield api.pass<&u32>(&payload); } else { yield api.other<&u32>(&payload); }; yield await pending; }; api.observe_reference(value);",
         false,
     ),
     (
@@ -1612,8 +1612,8 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
 
         async func caller(pos selector: u8, pos state: &api.State, pos cell: &api.Cell)
         {{
-            let pending: Future<Result<(&api.Cell), bool>> = {selections} {{
-                yield api.only<Result<(&api.Cell), bool>>(Ok(cell), false);
+            let pending: Future<Result<&api.Cell, bool>> = {selections} {{
+                yield api.only<Result<&api.Cell, bool>>(Ok(cell), false);
             }};
             let task = pending.start();
             _ = try await task.join();

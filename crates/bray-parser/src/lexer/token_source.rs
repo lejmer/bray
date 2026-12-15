@@ -586,7 +586,7 @@ mod tests {
             LexerCachePolicy::CacheTokens,
             LexerCachePolicy::DoNotCacheTokens,
         ] {
-            let mut source = LexerTokenSource::with_cache_policy(snapshot("&&&&&T >>>>>T &&+"), policy);
+            let mut source = LexerTokenSource::with_cache_policy(snapshot("&&&&&T >>>>>T &&+ <&T"), policy);
 
             let expected = [
                 SyntaxKind::AmpersandAmpersandToken,
@@ -597,7 +597,11 @@ mod tests {
                 SyntaxKind::GreaterGreaterToken,
                 SyntaxKind::GreaterToken,
                 SyntaxKind::IdentifierToken,
-                SyntaxKind::InvalidToken,
+                SyntaxKind::AmpersandAmpersandToken,
+                SyntaxKind::PlusToken,
+                SyntaxKind::LessToken,
+                SyntaxKind::AmpersandToken,
+                SyntaxKind::IdentifierToken,
             ];
 
             for kind in expected {
@@ -605,10 +609,7 @@ mod tests {
                 assert_eq!(source.consume().kind(), kind);
             }
 
-            assert_eq!(
-                diagnostic_kinds(source.diagnostics()),
-                [DiagnosticKind::LexicalInvalidOperatorOrPunctuation]
-            );
+            assert!(source.diagnostics().is_empty());
         }
     }
 
@@ -654,22 +655,26 @@ mod tests {
     }
 
     #[test]
-    fn ellipsis_is_distinct_from_invalid_adjacent_operator_forms() {
+    fn adjacent_operators_split_into_the_longest_tokens() {
         let tokens = token_stream("=== ->> +- :: ...");
 
         assert_eq!(
             token_kinds(&*tokens),
             [
-                SyntaxKind::InvalidToken,
-                SyntaxKind::InvalidToken,
-                SyntaxKind::InvalidToken,
-                SyntaxKind::InvalidToken,
+                SyntaxKind::EqualsEqualsToken,
+                SyntaxKind::EqualsToken,
+                SyntaxKind::ArrowToken,
+                SyntaxKind::GreaterToken,
+                SyntaxKind::PlusToken,
+                SyntaxKind::MinusToken,
+                SyntaxKind::ColonToken,
+                SyntaxKind::ColonToken,
                 SyntaxKind::EllipsisToken,
                 SyntaxKind::EndOfFileToken,
             ]
         );
 
-        assert_eq!(token_texts(&tokens), ["===", "->>", "+-", "::", "...", ""]);
+        assert_eq!(token_texts(&tokens), ["==", "=", "->", ">", "+", "-", ":", ":", "...", ""]);
     }
 
     #[test]
@@ -864,7 +869,7 @@ mod tests {
 
     #[test]
     fn invalid_lexical_forms_emit_structured_diagnostics_and_recover() {
-        let source = consumed_source("a \u{feff} \r é _foo === $ z");
+        let source = consumed_source("a \u{feff} \r é _foo $ z");
 
         assert_goal_state_diagnostics(source.diagnostics());
 
@@ -890,14 +895,6 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(&invalid_identifier, DiagnosticKind::LexicalInvalidIdentifier);
 
-        let invalid_operator =
-            diagnostics_of_kind(source.diagnostics(), DiagnosticKind::LexicalInvalidOperatorOrPunctuation);
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &invalid_operator,
-            DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
-        );
-
         let invalid_character = diagnostics_of_kind(source.diagnostics(), DiagnosticKind::LexicalInvalidCharacter);
 
         bray_testing::assert_goal_state_diagnostic_kind(&invalid_character, DiagnosticKind::LexicalInvalidCharacter);
@@ -909,12 +906,11 @@ mod tests {
                 DiagnosticKind::LexicalLoneCarriageReturn,
                 DiagnosticKind::LexicalNonAsciiIdentifier,
                 DiagnosticKind::LexicalInvalidIdentifier,
-                DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
                 DiagnosticKind::LexicalInvalidCharacter,
             ]
         );
 
-        assert_eq!(source.diagnostics().len(), 6);
+        assert_eq!(source.diagnostics().len(), 5);
     }
 
     #[test]

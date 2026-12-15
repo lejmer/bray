@@ -441,9 +441,6 @@ impl DiagnosticKind {
             Self::LexicalInvalidIdentifier => {
                 Self::quality_source(&[TokenText], note_components!(&[TokenText], IdentifierSpellingMustBeValid))
             }
-            Self::LexicalInvalidOperatorOrPunctuation => {
-                Self::quality_source(&[TokenText], primary_components!(&[TokenText]))
-            }
             Self::LexicalMalformedNumericLiteral => Self::quality_source(&[], primary_components!(&[])),
             Self::LexicalInvalidNumericSuffix => {
                 Self::quality_source(&[TokenText], note_components!(&[TokenText], OnlyImaginaryNumericSuffix))

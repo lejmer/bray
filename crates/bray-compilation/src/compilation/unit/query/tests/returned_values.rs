@@ -570,13 +570,13 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
 
         using core.memory;
         trusted func identity(pos value: &bool) -> &bool uses(unchecked_init) {
-            let storage = core.memory.uninit_from<(&bool)>(value);
-            return trusted core.memory.assume_initialized<(&bool)>(storage);
+            let storage = core.memory.uninit_from<&bool>(value);
+            return trusted core.memory.assume_initialized<&bool>(storage);
         }
         trusted func bad() -> &bool uses(unchecked_init) {
             let value = true;
-            let storage = core.memory.uninit_from<(&bool)>(&value);
-            return trusted core.memory.assume_initialized<(&bool)>(storage);
+            let storage = core.memory.uninit_from<&bool>(&value);
+            return trusted core.memory.assume_initialized<&bool>(storage);
         }
     "#,
     );

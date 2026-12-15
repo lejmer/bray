@@ -192,26 +192,31 @@ fn malformed_generic_syntax_preserves_parser_diagnostics() {
 }
 
 #[test]
-fn malformed_generic_tokens_do_not_abort_diagnostic_collection() {
+fn a_borrowed_generic_argument_needs_no_parentheses() {
     let source = r#"
             module app;
 
-            func forward(pos input: Result<&bool, bool>) -> Result<bool, bool>
-            {
-                let value = try input;
+            struct Cell { value: u32; }
+            func pass<T>(pos value: T) -> T { return value; }
 
-                return Ok(true);
+            func caller(pos cell: &Cell, pos slot: Result<&&mut u32, bool>, pos number: u32) -> bool
+            {
+                let same = pass<&Cell>(cell);
+                let other: Result<&Cell, bool> = Ok(cell);
+                let wrapped = pass<Result<&Cell, bool>>(Ok(cell));
+                let shifted = number >> 2;
+
+                return number < 3 && number > 1;
             }
         "#;
 
     let application = compilation(source);
-    let diagnostics = application.check_diagnostics();
 
-    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::LexicalInvalidOperatorOrPunctuation);
-
-    let valid = compilation(&source.replace("Result<&bool, bool>", "Result<(&bool), bool>"));
-
-    assert!(valid.check_diagnostics().is_empty(), "{:?}", valid.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 }
 
 #[test]

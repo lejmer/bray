@@ -84,15 +84,6 @@ pub(super) fn invalid_identifier(snapshot: &SourceSnapshot, range: TextRange) ->
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::IdentifierSpellingMustBeValid))
 }
 
-pub(super) fn invalid_operator_or_punctuation(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    token_diagnostic(
-        snapshot,
-        DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
-        DiagnosticLabelKind::InvalidOperatorOrPunctuation,
-        range,
-    )
-}
-
 pub(super) fn malformed_numeric_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,

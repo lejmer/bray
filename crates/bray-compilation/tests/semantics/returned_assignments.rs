@@ -424,7 +424,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
         ),
         (
             r#"
-                    func forward(pos input: Result<(&bool), bool>) -> Result<bool, bool>
+                    func forward(pos input: Result<&bool, bool>) -> Result<bool, bool>
                     {
                         let value = try input;
 
@@ -434,7 +434,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
                     }
                 "#,
             "Result<bool, bool>",
-            "Result<(&bool), bool>",
+            "Result<&bool, bool>",
             "Ok(&local)",
             true,
         ),
