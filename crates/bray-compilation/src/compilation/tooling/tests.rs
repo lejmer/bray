@@ -483,3 +483,39 @@ fn position_after(source: &str, text: &str) -> TextSize {
         .checked_add(length)
         .unwrap_or_else(|| panic!("test source position must fit in TextSize"))
 }
+
+#[test]
+fn a_missing_member_name_leaves_the_receiver_type_available() {
+    let source = r#"
+    module app;
+
+    struct Point
+    {
+        x: i32;
+    }
+
+    func main()
+    {
+        let point: Point = Point { x = 1 };
+        point.
+    }
+    "#;
+
+    let compilation = compilation(source);
+
+    let receiver = compilation
+        .expression_type_at(
+            SourceId::new(0),
+            position(source, "point.\n"),
+            &CancellationToken::new(),
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("expression type query must complete: {error:?}"));
+
+    // The access syntax stays recovered, but the receiver's own type does not.
+    let (SemanticAvailability::Available(receiver) | SemanticAvailability::Recovered(Some(receiver))) = receiver else {
+        panic!("the receiver of a member access must have a type");
+    };
+
+    assert!(!receiver.is_recovered());
+}
