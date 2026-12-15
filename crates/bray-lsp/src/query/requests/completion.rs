@@ -1,12 +1,12 @@
 use super::QueryError;
-use super::presentation::{source, symbol_completion_kind};
-use crate::model::CompletionItem;
-use crate::model::Position;
+use super::presentation::{declaration_label, source, symbol_completion_kind};
+use crate::model::{CompletionItem, CompletionItemData, DeclarationReference, MarkupContent, Position};
 use crate::workspace::{DocumentSnapshot, offset_for_position};
-use bray_compilation::{CancellationToken, CompletionPosition, QueryPriority};
-use bray_source::TextSize;
-use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolKind};
-use std::collections::{BTreeMap, BTreeSet};
+use bray_compilation::{CancellationToken, CompletionCandidate, CompletionPosition, QueryPriority};
+use bray_source::{SourceIdentity, TextSize};
+use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
+use bray_tooling::format_semantic_type;
+use std::collections::BTreeMap;
 
 pub(super) fn completion(
     document: &DocumentSnapshot,
@@ -16,6 +16,7 @@ pub(super) fn completion(
     let source = source(document)?;
     let offset = offset_for_position(source, position)?;
     let compilation = document.compilation.as_ref();
+    let mut items = Items::new(document)?;
 
     // After the `.` of a member access, only the receiver's members apply.
     if let Some(members) = compilation.member_completion_candidates_at(
@@ -24,42 +25,28 @@ pub(super) fn completion(
         cancellation,
         QueryPriority::Interactive,
     )? {
-        return Ok(completion_items(
-            members
-                .into_iter()
-                .map(|member| {
-                    (
-                        member.name().to_owned(),
-                        (symbol_completion_kind(member.kind()), Some(member.kind().as_str().to_owned())),
-                    )
-                })
-                .collect(),
-        ));
+        for member in &members {
+            items.candidate(member, SortGroup::Specific);
+        }
+
+        return Ok(items.finish());
     }
 
     let position =
         compilation.completion_position_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
 
-    let mut items = BTreeMap::<String, (u32, Option<String>)>::new();
-
     for keyword in position.keywords() {
-        items.insert((*keyword).to_owned(), (KEYWORD_COMPLETION_KIND, Some("keyword".to_owned())));
+        items.keyword(keyword);
     }
 
     if matches!(position, CompletionPosition::Keywords(_)) {
-        return Ok(completion_items(items));
+        return Ok(items.finish());
     }
 
-    let specific = match &position {
-        CompletionPosition::Pattern(candidates) | CompletionPosition::Argument(candidates) => candidates.as_slice(),
-        _ => &[],
-    };
-
-    for candidate in specific {
-        items.entry(candidate.name().to_owned()).or_insert((
-            symbol_completion_kind(candidate.kind()),
-            Some(candidate.kind().as_str().to_owned()),
-        ));
+    if let CompletionPosition::Pattern(candidates) | CompletionPosition::Argument(candidates) = &position {
+        for candidate in candidates {
+            items.candidate(candidate, SortGroup::Specific);
+        }
     }
 
     for candidate in
@@ -74,71 +61,195 @@ pub(super) fn completion(
         };
 
         if accepted {
-            items.entry(candidate.name().to_owned()).or_insert((
-                symbol_completion_kind(candidate.kind()),
-                Some(candidate.kind().as_str().to_owned()),
-            ));
+            items.candidate(&candidate, SortGroup::Scope);
         }
     }
 
     // Local names are values, which a type or a pattern cannot name.
     if matches!(position, CompletionPosition::Type | CompletionPosition::Pattern(_)) {
-        return Ok(completion_items(items));
+        return Ok(items.finish());
     }
 
     let Some(unit) = compilation.bound_unit_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     else {
-        return Ok(completion_items(items));
+        return Ok(items.finish());
     };
 
     let locals = unit.value().local_symbols();
     let visible_scopes = visible_local_scopes(locals, offset);
+    let depth = |scope| visible_scopes.iter().position(|visible| *visible == scope);
+
+    let declared_before = |key: &bray_symbols::LocalSymbolKey| {
+        key.anchors()
+            .first()
+            .is_some_and(|anchor| anchor.full_range().start() <= offset)
+    };
+
+    let binding_types = compilation
+        .local_binding_types_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
+        .into_iter()
+        .collect::<BTreeMap<_, _>>();
+
+    let values = compilation.semantic_value_store()?;
+    let symbols = compilation.symbol_graph()?;
 
     for binding in locals.bindings() {
-        if visible_scopes.contains(&binding.scope())
-            && binding
-                .key()
-                .anchors()
-                .first()
-                .is_some_and(|anchor| anchor.full_range().start() <= offset)
+        if let Some(depth) = depth(binding.scope())
+            && declared_before(binding.key())
         {
-            let label = binding.name().as_str().to_owned();
+            let ty = binding_types
+                .get(&binding.id())
+                .and_then(|ty| format_semantic_type(values, symbols, *ty));
 
-            items
-                .entry(label)
-                .or_insert((6, Some(SymbolKind::LocalBinding.as_str().to_owned())));
+            items.local(binding.name().as_str(), SymbolKind::LocalBinding, ty, depth);
         }
     }
 
     for constant in locals.constants() {
-        if visible_scopes.contains(&constant.scope())
-            && constant
-                .key()
-                .anchors()
-                .first()
-                .is_some_and(|anchor| anchor.full_range().start() <= offset)
+        if let Some(depth) = depth(constant.scope())
+            && declared_before(constant.key())
         {
-            let label = constant.name().as_str().to_owned();
-
-            items
-                .entry(label)
-                .or_insert((21, Some(SymbolKind::LocalConstant.as_str().to_owned())));
+            items.local(constant.name().as_str(), SymbolKind::LocalConstant, None, depth);
         }
     }
 
     for parameter in locals.anonymous_parameters() {
-        if !visible_scopes.contains(&parameter.scope()) {
-            continue;
+        if let Some(depth) = depth(parameter.scope()) {
+            items.local(parameter.name().as_str(), SymbolKind::AnonymousCallableParameter, None, depth);
         }
-
-        let label = parameter.name().as_str().to_owned();
-
-        items
-            .entry(label)
-            .or_insert((5, Some(SymbolKind::AnonymousCallableParameter.as_str().to_owned())));
     }
 
-    Ok(completion_items(items))
+    Ok(items.finish())
+}
+
+/// Adds the documentation comments of the declaration a completion item names.
+pub(super) fn resolve_completion(document: &DocumentSnapshot, mut item: CompletionItem) -> CompletionItem {
+    let compilation = document.compilation.as_ref();
+
+    // A declaration in a source that changed since the completion no longer starts at the recorded offset.
+    item.documentation = item
+        .data
+        .declaration
+        .and_then(|declaration| {
+            let source = compilation
+                .sources()
+                .latest_for_identity(SourceIdentity::new(declaration.source))
+                .filter(|source| source.version().raw() == declaration.version)?;
+
+            compilation.declaration_documentation(source.source_id(), TextSize::new(declaration.offset))
+        })
+        .map(|value| MarkupContent { kind: "markdown", value });
+
+    item
+}
+
+/// Completion items in the order an editor shows them: the group first, then the scope distance, then the label.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum SortGroup {
+    /// What the position asks for in particular: a receiver's members, a pattern's variants or argument names.
+    Specific,
+    /// Local names, innermost scope first.
+    Local,
+    /// Members of the enclosing declarations, innermost first, and then modules.
+    Scope,
+    Keyword,
+}
+
+struct Entry {
+    kind: u32,
+    detail: Option<String>,
+    group: SortGroup,
+    distance: usize,
+    declaration: Option<DeclarationReference>,
+}
+
+/// Completion items by label. The first item added for a label wins.
+struct Items<'a> {
+    document: &'a DocumentSnapshot,
+    graph: &'a SymbolGraph,
+    entries: BTreeMap<String, Entry>,
+}
+
+impl<'a> Items<'a> {
+    fn new(document: &'a DocumentSnapshot) -> Result<Self, QueryError> {
+        Ok(Self {
+            document,
+            graph: document.compilation.symbol_graph()?,
+            entries: BTreeMap::new(),
+        })
+    }
+
+    fn candidate(&mut self, candidate: &CompletionCandidate, group: SortGroup) {
+        let Self { document, graph, entries } = self;
+
+        entries.entry(candidate.name().to_owned()).or_insert_with(|| {
+            let declaration = candidate.symbol().and_then(|symbol| {
+                let record = document
+                    .compilation
+                    .declaration_table()
+                    .declaration(graph.symbol_declaration(symbol)?)?;
+
+                Some((document.compilation.source(record.source_id())?, record))
+            });
+
+            Entry {
+                kind: symbol_completion_kind(candidate.kind()),
+                detail: Some(declaration.map_or_else(
+                    || candidate.kind().as_str().to_owned(),
+                    |(source, record)| signature(&declaration_label(source, record)),
+                )),
+                group,
+                distance: candidate.distance(),
+                declaration: declaration.map(|(source, record)| DeclarationReference {
+                    source: source.identity().raw(),
+                    version: source.version().raw(),
+                    offset: record.range().start().into(),
+                }),
+            }
+        });
+    }
+
+    fn local(&mut self, name: &str, kind: SymbolKind, ty: Option<String>, depth: usize) {
+        self.entries.entry(name.to_owned()).or_insert_with(|| Entry {
+            kind: symbol_completion_kind(kind),
+            detail: Some(ty.unwrap_or_else(|| kind.as_str().to_owned())),
+            group: SortGroup::Local,
+            distance: depth,
+            declaration: None,
+        });
+    }
+
+    fn keyword(&mut self, keyword: &str) {
+        self.entries.entry(keyword.to_owned()).or_insert(Entry {
+            kind: KEYWORD_COMPLETION_KIND,
+            detail: Some("keyword".to_owned()),
+            group: SortGroup::Keyword,
+            distance: 0,
+            declaration: None,
+        });
+    }
+
+    fn finish(self) -> Vec<CompletionItem> {
+        self.entries
+            .into_iter()
+            .map(|(label, entry)| CompletionItem {
+                sort_text: format!("{}{:04}{label}", entry.group as u8, entry.distance),
+                label,
+                kind: entry.kind,
+                detail: entry.detail,
+                documentation: None,
+                data: CompletionItemData {
+                    uri: self.document.uri.clone(),
+                    declaration: entry.declaration,
+                },
+            })
+            .collect()
+    }
+}
+
+/// Puts a declaration's text on one line.
+fn signature(label: &str) -> String {
+    label.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The LSP completion item kind of a keyword.
@@ -158,14 +269,8 @@ const fn names_type(kind: SymbolKind) -> bool {
     )
 }
 
-fn completion_items(items: BTreeMap<String, (u32, Option<String>)>) -> Vec<CompletionItem> {
-    items
-        .into_iter()
-        .map(|(label, (kind, detail))| CompletionItem { label, kind, detail })
-        .collect()
-}
-
-fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> BTreeSet<LocalScopeId> {
+/// Returns the local scopes visible at `offset`, innermost first.
+fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> Vec<LocalScopeId> {
     let innermost = locals
         .scopes()
         .iter()
@@ -177,7 +282,7 @@ fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> BTree
         .min_by_key(|scope| scope.syntax_anchor().full_range().len())
         .map(|scope| scope.id());
 
-    let mut visible = BTreeSet::new();
+    let mut visible = Vec::new();
     let mut current = innermost;
 
     while let Some(scope_id) = current {
@@ -185,7 +290,7 @@ fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> BTree
             break;
         };
 
-        visible.insert(scope_id);
+        visible.push(scope_id);
         current = scope.parent();
     }
 

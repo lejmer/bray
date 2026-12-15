@@ -800,3 +800,14 @@ fn completion_position_offers_the_keywords_that_begin_the_word() {
         crate::CompletionPosition::Keywords(keyword::MATCH_ARM)
     );
 }
+
+#[test]
+fn declaration_documentation_reads_the_documentation_comments_before_a_declaration() {
+    let source = "module app;\n/**\n * Draws a shape.\n *\n * Fills it too.\n */\n// An ordinary comment.\nfunc draw() {}\n\n/// First line.\n///   Indented line.\nfunc fill() {}\n\n// Not documentation.\nfunc plain() {}\n";
+    let compilation = compilation(source);
+    let documentation = |name: &str| compilation.declaration_documentation(SourceId::new(0), position(source, name));
+
+    assert_eq!(documentation("func draw").as_deref(), Some("Draws a shape.\n\nFills it too."));
+    assert_eq!(documentation("func fill").as_deref(), Some("First line.\n  Indented line."));
+    assert_eq!(documentation("func plain"), None);
+}

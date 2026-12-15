@@ -1,5 +1,6 @@
 mod completion;
 mod diagnostics;
+mod documentation;
 mod keyword;
 mod lookup;
 mod position;
