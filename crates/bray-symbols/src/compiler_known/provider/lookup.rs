@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_compiler_known::{CatalogDeclarationSurfaceSyntax, CatalogSurfaceElement};
+use bray_syntax::SyntaxKind;
 
 use super::CompilerKnownSymbolProvider;
 use crate::{
@@ -126,12 +127,37 @@ pub(super) fn member_name(surface: &CatalogDeclarationSurfaceSyntax, kind: Symbo
         return None;
     }
 
+    // The name is the first identifier outside the directives, which name themselves.
+    let mut directives = 0_usize;
+
     surface.elements().iter().find_map(|element| match element {
-        CatalogSurfaceElement::Token(token) if token.is_identifier() => SymbolName::try_new(token.spelling()),
-        CatalogSurfaceElement::EnterNode(_) | CatalogSurfaceElement::Token(_) | CatalogSurfaceElement::ExitNode(_) => {
+        CatalogSurfaceElement::EnterNode(kind) => {
+            directives += usize::from(is_directives(*kind));
+
             None
         }
+        CatalogSurfaceElement::ExitNode(kind) => {
+            directives -= usize::from(is_directives(*kind));
+
+            None
+        }
+        CatalogSurfaceElement::Token(token) if token.is_identifier() && directives == 0 => {
+            SymbolName::try_new(token.spelling())
+        }
+        CatalogSurfaceElement::Token(_) => None,
     })
+}
+
+const fn is_directives(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::CallableDirectives
+            | SyntaxKind::FunctionDirectives
+            | SyntaxKind::ModuleDirectives
+            | SyntaxKind::StaticDirectives
+            | SyntaxKind::TypeDirectives
+            | SyntaxKind::VariantDirectives
+    )
 }
 
 fn has_internal_visibility(surface: &CatalogDeclarationSurfaceSyntax) -> bool {
