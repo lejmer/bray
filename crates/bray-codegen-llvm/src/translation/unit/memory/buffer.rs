@@ -256,10 +256,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let destination = self.memory_pointer(destination)?;
 
-        let (source, llvm_type, value, _) = self.load_raw_buffer(source, *source_type)?;
+        let (source, _) = self.memory_aggregate_operand(source, *source_type, 3)?;
 
-        llvm(self.builder.build_store(destination, value))?;
-        llvm(self.builder.build_store(source, llvm_type.const_zero()))?;
+        llvm(self.builder.build_store(destination, source))?;
 
         Ok(())
     }

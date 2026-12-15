@@ -1617,13 +1617,20 @@ mod tests {
 
         let block = checked_memory_continuation(builder, block, source, types);
 
+        let replacement = builder
+            .push_storage(source.clone(), MirStorageKind::Local, types.raw_buffer)
+            .unwrap_or_else(|error| panic!("raw buffer storage must be valid: {error:?}"));
+
         push_memory(
             builder,
             block,
             source,
             CheckedMemoryOperationKind::RawBufferReplace { element: types.value },
-            [MirOperand::Value(buffer), MirOperand::Value(source_buffer)],
-            [types.raw_buffer_borrow, types.raw_buffer_borrow],
+            [
+                MirOperand::Value(buffer),
+                MirOperand::Move(MirPlace::new(replacement, [], types.raw_buffer)),
+            ],
+            [types.raw_buffer_borrow, types.raw_buffer],
             None,
         );
 

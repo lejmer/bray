@@ -340,7 +340,7 @@ trusted internal func reallocate_deque<T>(
         moved += 1;
     }
 
-    trusted internal std.memory.raw_buffer_replace<(T?)>(destination = &mut deque.storage, source = &mut replacement);
+    trusted internal std.memory.raw_buffer_replace<(T?)>(destination = &mut deque.storage, source = replacement);
 
     deque.head = 0;
 

@@ -130,7 +130,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
         }
     );
 
-    trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut buffer, &mut replacement);
+    trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut buffer, replacement);
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
     assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
@@ -235,7 +235,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
 
         let failure: Result<unit, PanicReport> = catch
         {
-            trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut destination, &mut replacement);
+            trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut destination, replacement);
 
             yield unit;
         };
@@ -248,7 +248,6 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
 
         assert(failed);
         assert(std.memory.initialized_count<BufferElement>(&destination) == 1);
-        assert(std.memory.initialized_count<BufferElement>(&replacement) == 0);
         assert(core.atomic.load<usize, 1>(&counts.destroyed) == 1);
     };
 

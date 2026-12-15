@@ -158,9 +158,13 @@ impl Lowerer<'_> {
         )
         .then_some(result_type);
 
-        // Deallocation consumes its owner without running the owner's lifecycle.
-        let released_owner =
-            (matches!(kind, CheckedMemoryOperationKind::Deallocate) && !released_receiver).then(|| operand_types[0]);
+        // Deallocation consumes its owner without running the owner's lifecycle. A replacement buffer passes its memory
+        // on to the buffer that it replaces.
+        let released_owner = match kind {
+            CheckedMemoryOperationKind::Deallocate if !released_receiver => Some(operand_types[0]),
+            CheckedMemoryOperationKind::RawBufferReplace { .. } => Some(operand_types[1]),
+            _ => None,
+        };
 
         let check_outcome = kind.requires_checked_outcome()
             && !matches!(
@@ -239,37 +243,31 @@ impl Lowerer<'_> {
             return Ok((block, commit.result()));
         }
 
-        let mut arguments = Vec::new();
+        let pointer = memory.operand_types()[0];
 
-        for (operand, ty) in memory.operands().iter().zip(memory.operand_types()) {
-            let storage =
-                self.builder
-                    .push_storage(Self::retained_source(source), bray_ir::MirStorageKind::Temporary, *ty)?;
+        let storage =
+            self.builder
+                .push_storage(Self::retained_source(source), bray_ir::MirStorageKind::Temporary, pointer)?;
 
-            let place = bray_ir::MirPlace::new(storage, [], *ty);
+        let buffer = bray_ir::MirPlace::new(storage, [], pointer);
 
-            self.builder.push_operation(
-                block,
-                Self::retained_source(source),
-                MirOperationKind::Store {
-                    kind: bray_ir::MirStoreKind::Initialize,
-                    destination: place.clone(),
-                    // Preserve each evaluated compact borrow through cleanup suspension.
-                    value: operand.clone(),
-                },
-                None,
-            )?;
-
-            arguments.push(place);
-        }
-
-        let pointer = arguments[0].ty();
+        self.builder.push_operation(
+            block,
+            Self::retained_source(source),
+            MirOperationKind::Store {
+                kind: bray_ir::MirStoreKind::Initialize,
+                destination: buffer.clone(),
+                // Preserve the evaluated compact borrow through cleanup suspension.
+                value: memory.operands()[0].clone(),
+            },
+            None,
+        )?;
 
         let TypeData::Borrow { target, .. } = *self.input.semantic_values().type_data(pointer) else {
             panic!("checked buffer release has a mutable owner borrow");
         };
 
-        let place = arguments[0].project(bray_ir::MirProjectionKind::Dereference, target);
+        let place = buffer.project(bray_ir::MirProjectionKind::Dereference, target);
 
         let outcome = self.create_cleanup_outcome(block, source)?;
         let retention = self.cleanup_retention(source, self.end_may_suspend(target))?;
@@ -323,7 +321,7 @@ impl Lowerer<'_> {
                 Self::retained_source(source),
                 MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
                     memory.kind().clone(),
-                    arguments.into_iter().map(MirOperand::Copy),
+                    [MirOperand::Copy(buffer), memory.operands()[1].clone()],
                     memory.operand_types().iter().copied(),
                     None,
                 ))),

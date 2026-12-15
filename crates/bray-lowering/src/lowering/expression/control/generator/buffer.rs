@@ -385,16 +385,16 @@ impl Lowerer<'_> {
                 CheckedMemoryOperationKind::RawBufferReplace { element },
                 [
                     MirOperand::Copy(Self::retained_place(buffer)),
-                    MirOperand::Copy(borrowed),
+                    MirOperand::Move(Self::retained_place(&replacement)),
                 ],
-                [buffer.ty(), buffer.ty()],
+                [buffer.ty(), owner],
                 None,
             ))),
             None,
         )?;
 
-        // Replacing transfers the backing into the existing owner. The emptied
-        // replacement no longer needs the allowance admitted for its allocation, nor a cleanup.
+        // Replacing moves the replacement into the existing owner, so it no longer needs the allowance admitted for
+        // its allocation.
         self.input_temporaries.truncate(retained);
         self.discharge_outgoing_owner(block, source, owner)?;
 
