@@ -458,7 +458,7 @@ mod tests {
             SymbolQueryRequest::<GenericConstraintsQuery>::new(pointer_owner),
         );
 
-        assert_eq!(pointer_constraints.value().constraints().len(), 1);
+        assert!(pointer_constraints.value().constraints().is_empty());
 
         let pointer_template = resolved_query(
             &binding_context,
@@ -466,7 +466,7 @@ mod tests {
         );
 
         assert_eq!(pointer_template.value().parameters().len(), 1);
-        assert_eq!(pointer_template.value().constraints().len(), 1);
+        assert!(pointer_template.value().constraints().is_empty());
 
         let storage_implementation =
             declaration::<NamedTraitImplementationSymbolId>(symbols, "HeapStorageImplementation");

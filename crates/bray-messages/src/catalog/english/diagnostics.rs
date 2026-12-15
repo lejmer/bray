@@ -2393,6 +2393,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" has type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
         ]),
+        DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" doesn't meet the with clause of its type"),
+        ]),
         DiagnosticKind::CheckingNoCompatiblePropagationBoundary => {
             MessageTemplate::new(CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY)
         }

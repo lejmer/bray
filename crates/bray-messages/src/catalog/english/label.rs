@@ -348,6 +348,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnsatisfiedTypeCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type condition doesn't hold",
         )]),
+        DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type doesn't meet the with clause of its declaration",
+        )]),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
         DiagnosticLabelKind::InvalidForeignBoundary => MessageTemplate::new(INVALID_FOREIGN_BOUNDARY),
         DiagnosticLabelKind::OverlappingImplementation => MessageTemplate::new(OVERLAPPING_IMPLEMENTATION),

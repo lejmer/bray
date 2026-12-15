@@ -71,7 +71,8 @@ name resolution, type selection, or control-flow models.
 
 The type domain owns compatibility, inference, literal adaptation, and stable result types. Expected types constrain
 expressions but do not replace independent type evidence. Generic definitions retain symbolic context, with concrete
-requests checking substitution-dependent properties on demand.
+requests checking substitution-dependent properties on demand. A written type is checked against the `with` clauses of
+each generic type it applies once the application is concrete, where it is written or where the value is built.
 
 The selection domain consumes typed candidate sets and compiler-known role bindings. Its durable results retain exact
 targets, substitutions, argument mappings, conversions, and witnesses. Candidate evidence remains distinct from a

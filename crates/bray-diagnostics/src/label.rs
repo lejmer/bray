@@ -172,6 +172,8 @@ pub enum DiagnosticLabelKind {
     InvalidDeclaration,
     /// Label for a type condition that doesn't hold.
     UnsatisfiedTypeCondition,
+    /// Label for a written type whose `with(...)` clauses don't hold.
+    UnsatisfiedTypeConstraint,
     /// The explicit policy arguments of a box type or construction.
     BoxStoragePolicy,
     /// The operation or dependency that prevents an execution guarantee.
@@ -313,6 +315,7 @@ impl DiagnosticLabelKind {
             Self::DuplicateDeclaration => "duplicate_declaration",
             Self::InvalidDeclaration => "invalid_declaration",
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
+            Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::BoxStoragePolicy => "box_storage_policy",
             Self::ExecutionGuaranteeFailure => "execution_guarantee_failure",
             Self::ForbiddenPredicateBlock => "forbidden_predicate_block",

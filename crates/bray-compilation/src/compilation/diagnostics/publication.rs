@@ -224,6 +224,7 @@ impl Compilation {
         let mut callable_order = BTreeMap::new();
         let contract_start = sources.len();
         let mut checked_contracts = BTreeMap::new();
+        let mut signatures = Vec::new();
 
         for (ordinal, callable) in source_graph
             .declarations()
@@ -235,6 +236,7 @@ impl Compilation {
         {
             callable_order.insert(callable, ordinal);
             sources.push(DiagnosticBag::new());
+            signatures.push(self.signature_type_diagnostics(callable, cancellation)?);
 
             let body = match CallableDefinitionId::try_new(callable.into_any()) {
                 Some(definition) => self.callable_body_key(definition)?,
@@ -266,6 +268,8 @@ impl Compilation {
             checked_contracts.insert(callable, contracts);
         }
 
+        sources.extend(signatures);
+
         for subject in symbols
             .structures()
             .iter()
@@ -281,6 +285,7 @@ impl Compilation {
         {
             sources.push(self.declared_type_representation(subject)?.diagnostics().clone());
             sources.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
+            sources.push(self.field_type_diagnostics(subject, cancellation)?);
 
             sources.push(
                 self.declared_type_requirements(subject.into_any(), cancellation)?

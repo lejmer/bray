@@ -148,7 +148,7 @@ scope Ambient at ambient {
     declaration DataPointer {
         representation DataPointer;
 
-        surface { struct DataPointer<T> with(true) {} }
+        surface { struct DataPointer<T> {} }
     }
 
     declaration DataPointerElement {
@@ -160,7 +160,7 @@ scope Ambient at ambient {
     declaration FunctionPointer {
         representation FunctionPointer;
 
-        surface { struct FunctionPointer<F> with(true) {} }
+        surface { struct FunctionPointer<F> {} }
     }
 
     declaration FunctionPointerContract {
@@ -172,7 +172,7 @@ scope Ambient at ambient {
     declaration DevicePointer {
         representation DevicePointer;
 
-        surface { struct DevicePointer<T> with(true) {} }
+        surface { struct DevicePointer<T> {} }
     }
 
     declaration DevicePointerElement {
@@ -218,7 +218,7 @@ scope Ambient at ambient {
     declaration Uninit {
         representation Uninit;
 
-        surface { struct Uninit<T> with(true) {} }
+        surface { struct Uninit<T> {} }
     }
 
     declaration Heap {

@@ -805,6 +805,9 @@ impl DiagnosticKind {
                 &[DeclarationName, ReferencedName, ActualType],
                 primary_components!(&[DeclarationName, ReferencedName, ActualType]),
             ),
+            Self::CheckingGenericTypeConstraintUnsatisfied => {
+                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
+            }
             Self::CheckingInvalidConstantExpression => Self::quality_source(
                 &[ExpressionCategory],
                 note_components!(&[ExpressionCategory], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
