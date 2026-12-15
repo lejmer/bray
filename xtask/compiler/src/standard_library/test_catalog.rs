@@ -608,7 +608,7 @@ mod tests {
             let source = SourceTestInventory::load(&root, product, target).expect("real source inventory");
 
             let matches = source.tests.keys().any(|identity| {
-                identity.declaration().name().as_str() == "failed_file_close_retains_the_native_handle_for_retry"
+                identity.declaration().name().as_str() == "failed_file_close_returns_the_error_and_consumes_the_file"
             });
 
             assert_eq!(matches, target.as_str().contains("windows"), "{}", target.as_str());
