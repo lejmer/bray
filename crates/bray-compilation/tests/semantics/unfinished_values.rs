@@ -34,7 +34,7 @@ const SESSION: &str = "
 /// Returns the kind and line of each error in a module with [`SESSION`] and `body`, counted from the first line of
 /// `body`.
 fn errors(body: &str) -> Vec<(DiagnosticKind, isize)> {
-    let source = format!("module app;{SESSION}\n{body}");
+    let source = format!("module app;\nusing core.memory;{SESSION}\n{body}");
     let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
 
     let line = |span: bray_source::SourceSpan| {
@@ -271,4 +271,91 @@ fn a_union_known_to_hold_a_variant_holds_only_its_payload() {
         }";
 
     assert_eq!(errors(body), []);
+}
+
+#[test]
+fn cleanup_ends_the_parts_that_it_moves_out_of_the_value_that_it_ends() {
+    let body = "struct Holder<T>
+        {
+            first: T;
+            second: Session;
+            third: Result<T, bool>;
+
+            destruct()
+            {
+                let first: T = self.first;
+                let second: Session = self.second;
+
+                match consume self.third
+                {
+                    case Ok(value) { _ = value; }
+                    case Error(_) {}
+                }
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let owned = "struct Holder<T>
+            requires(trusted core.memory.uninit_initialized<T>(storage = &self.value))
+        {
+            mut value: Uninit<T>;
+
+            trusted destruct()
+                uses(unchecked_init)
+            {
+                let value: T = trusted core.memory.move_initialized<T>(&mut self.value);
+            }
+        }";
+
+    assert_eq!(errors(owned), []);
+}
+
+#[test]
+fn cleanup_ends_other_values_as_any_other_code() {
+    let body = "struct Holder
+        {
+            count: u32;
+
+            destruct()
+            {
+                let other: Session = { complete = false };
+            }
+        }";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 6)]);
+}
+
+#[test]
+fn trusted_evidence_makes_a_value_a_part_of_the_value_that_cleanup_ends() {
+    let body = "struct Holder
+        {
+            count: u32;
+
+            trusted destruct()
+            {
+                let session: Session = trusted take(&self);
+
+                let vouch = trusted lambda(pos value: &Session, pos owner: &Holder)
+                    ensures(trusted core.memory.part_of<Session, Holder>(value = value, owner = owner))
+                    executes(pure, total) {};
+
+                vouch(&session, &self);
+            }
+        }
+
+        trusted func take(pos holder: &Holder) -> Session
+        {
+            return { complete = false };
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let finalizer = body.replace("trusted destruct()", "trusted finalize()");
+
+    assert_eq!(errors(&finalizer), []);
+
+    let unvouched = body.replace("vouch(&session, &self);", "");
+
+    assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 6)]);
 }

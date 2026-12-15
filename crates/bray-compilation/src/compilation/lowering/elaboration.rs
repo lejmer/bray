@@ -6,9 +6,9 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
     Obligations, PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows, has_raw_accesses,
-    limits_writes, mutually_borrowing_owners, raw_accesses, rejected_accesses, trusted_predicates,
-    unproven_requirement_diagnostics, unproven_value_diagnostics,
+    calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows,
+    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses, rejected_accesses,
+    trusted_predicates, unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -33,6 +33,7 @@ use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::OwnClauses;
 use super::ended::{EndedTypes, may_need_cleanup};
+use super::receiver::is_cleanup_body;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::template::predicate_template_inputs;
@@ -256,11 +257,13 @@ impl Compilation {
         let clauses = own_clauses.as_body_clauses(compile_time);
 
         let (types, callees) = if let Some((types, callees)) = found {
-            // Only trusted evidence and write sets speak of raw memory.
+            // Only trusted evidence and write sets speak of raw memory. The evidence of a finalizer or a destructor can
+            // say which values are parts of its receiver.
             let types = if calls_with_trusted_requirements(mir)
                 || clauses.promise_trusted_conditions()
                 || clauses.require_trusted_of_values()
                 || limits_writes(clauses.promises)
+                || (is_cleanup_body(key) && gets_trusted_evidence(mir, &callees))
             {
                 self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
             } else {
@@ -505,7 +508,7 @@ impl Compilation {
             borrow: &borrow,
         };
 
-        cleanup_plan(proofs.ownership, proofs.obligations, &types)
+        cleanup_plan(proofs.ownership, proofs.obligations, &types, self.cleanup_receiver(key, mir)?)
             .map(Some)
             .map_err(FactQueryError::SemanticValueStore)
     }
