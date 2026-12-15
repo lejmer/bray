@@ -63,8 +63,6 @@ pub enum BindingError<Upstream = std::convert::Infallible> {
     ModulePartRecordUnavailable(bray_declarations::ModulePartId),
     /// A declaration identity referenced by module metadata has no declaration record.
     DeclarationRecordUnavailable(bray_declarations::DeclarationId),
-    /// A contextual `Self` type was requested without an enclosing self-type context.
-    ContextualSelfUnavailable(bray_declarations::SyntaxAnchor),
     /// An operation requiring a canonical type received a deferred type template.
     UnresolvedTypeTemplate,
     /// A requested transient unit category is incompatible with its resolved owner.
@@ -172,9 +170,6 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
             Self::SymbolRecordUnavailable(symbol) => symbol.hash(state),
             Self::ModulePartRecordUnavailable(part) => part.hash(state),
             Self::DeclarationRecordUnavailable(declaration) => declaration.hash(state),
-            Self::ContextualSelfUnavailable(source) => {
-                source.hash(state);
-            }
             Self::InvalidUnitKey { source, owner } => {
                 source.hash(state);
                 owner.hash(state);
@@ -291,7 +286,6 @@ impl BindingError {
             Self::SymbolRecordUnavailable(symbol) => BindingError::SymbolRecordUnavailable(symbol),
             Self::ModulePartRecordUnavailable(part) => BindingError::ModulePartRecordUnavailable(part),
             Self::DeclarationRecordUnavailable(declaration) => BindingError::DeclarationRecordUnavailable(declaration),
-            Self::ContextualSelfUnavailable(source) => BindingError::ContextualSelfUnavailable(source),
             Self::UnresolvedTypeTemplate => BindingError::UnresolvedTypeTemplate,
             Self::InvalidUnitKey { source, owner } => BindingError::InvalidUnitKey { source, owner },
             Self::CallableParameterCountMismatch { source, callable, syntax_count, symbol_count } => {

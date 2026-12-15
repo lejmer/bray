@@ -28,6 +28,33 @@ fn unused_using_warning_names_the_dependency_and_correction() {
 }
 
 #[test]
+fn self_outside_a_type_names_the_keyword_and_where_it_belongs() {
+    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(23), TextSize::new(27)));
+
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(23),
+        DiagnosticKind::BindingSelfOutsideType,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_arg(DiagnosticArg::token_text(crate::test_support::snippet("Self")))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SelfRequiresEnclosingType));
+
+    let rendered = DiagnosticRenderer::english().render(&diagnostic);
+
+    assert_eq!(rendered.message(), "'Self' is used outside a type, trait or implementation");
+    assert_eq!(rendered.primary_span(), Some(span));
+
+    assert_eq!(
+        rendered.notes()[0].message(),
+        "Self refers to the enclosing type, trait or implementation, so use it only inside one"
+    );
+
+    assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
+}
+
+#[test]
 fn panic_argument_errors_identify_the_message_and_correction() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(25), TextSize::new(27)));
 

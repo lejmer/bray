@@ -100,6 +100,8 @@ pub enum DiagnosticNoteKind {
     GenericArgumentRequiresType,
     /// Attach generic arguments directly to a declaration name.
     GenericApplicationRequiresDeclaredName,
+    /// `Self` names the enclosing type, trait or implementation.
+    SelfRequiresEnclosingType,
     /// Type-inference recovery guidance.
     TypeInferenceNeedsConstraint,
     /// Explicit acknowledgement of an intentionally unused expression result.
@@ -227,6 +229,7 @@ impl DiagnosticNoteKind {
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
             Self::GenericApplicationRequiresDeclaredName => "generic_application_requires_declared_name",
+            Self::SelfRequiresEnclosingType => "self_requires_enclosing_type",
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",

@@ -257,14 +257,15 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         }
 
         if syntax.self_keyword().is_some() {
-            return match self.self_type {
-                Some(context) => self
-                    .intern_type(TypeData::ContextualSelf(context))
-                    .map(TypeExpressionTemplate::Resolved),
-                None => Err(BindingQueryError::Binding(BindingError::ContextualSelfUnavailable(
-                    SyntaxAnchor::from_node(syntax),
-                ))),
+            let Some(context) = self.self_type else {
+                self.diagnostics.add(super::diagnostic::self_outside_type_diagnostic(syntax));
+
+                return self.error_type_template();
             };
+
+            return self
+                .intern_type(TypeData::ContextualSelf(context))
+                .map(TypeExpressionTemplate::Resolved);
         }
 
         if syntax.ampersand_token().is_some() {
