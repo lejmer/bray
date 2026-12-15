@@ -605,3 +605,12 @@ fn member_completion_after_a_type_name_offers_what_selection_accepts() {
         Some(vec!["Circle".to_owned(), "Empty".to_owned()])
     );
 }
+
+#[test]
+fn an_unfinished_module_path_is_checked_without_a_crash() {
+    let main = "module app;\nfunc main()\n{\n    app.\n}\n";
+    let shapes = "module app.shapes;\npublic func area() -> i32 { return 1; }\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[main, shapes], WorkerBudget::serial());
+
+    assert!(!compilation.check_diagnostics().is_empty());
+}
