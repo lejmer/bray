@@ -49,7 +49,7 @@ func stop() -> never
 
 Scalars with values are copyable and have no partial state. `never` has no values. `string` is a protected named value type. `Range<T>` is a protected named copyable value type for target-available integer `T` and carries language-defined iteration. `DataPointer<T>`, result unions, futures, and tasks each follow their compiler-known contracts.
 
-The target-available scalar forms [`r16`, `r128`, `c32`, and `c256`](https://github.com/lejmer/bray/blob/develop/docs/language/compiler-known-and-standard-library/conformance-catalog.md#target-available-compiler-known-entries) enter the usable surface when their matching `target.scalar.*` properties hold.
+The target-available scalar forms [`r16`, `r128`, `c32`, and `c256`](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/conformance-catalog.md#target-available-compiler-known-entries) enter the usable surface when their matching `target.scalar.*` properties hold.
 
 ### Core type forms and composition
 

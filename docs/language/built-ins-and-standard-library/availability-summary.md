@@ -1,7 +1,7 @@
 # Availability summary
 
 This table is an [informative summary](../conventions.md#requirements-and-explanations) of the
-[compiler-known declaration](compiler-known-declarations.md), [standard-library
+[compiler-known declaration](built-in-declarations.md), [standard-library
 declaration](standard-library-declarations.md), and [recognition](standard-library-recognition.md) rules. It introduces
 no additional availability requirements.
 
@@ -32,6 +32,6 @@ declaration's contracts.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Recognized standard-library operations](recognized-standard-library-operations.md)
 - Next: [Conformance catalog](conformance-catalog.md)

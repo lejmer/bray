@@ -2,7 +2,7 @@
 
 This summary is informative. The detailed rules include:
 
-- [compiler-known declarations](compiler-known-declarations.md).
+- [compiler-known declarations](built-in-declarations.md).
 - [standard-library recognition](standard-library-recognition.md).
 - [conformance catalog](conformance-catalog.md).
 
@@ -20,5 +20,5 @@ standard-library behavior must preserve the observable semantics specified by th
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Conformance catalog](conformance-catalog.md)

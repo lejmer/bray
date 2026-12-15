@@ -60,6 +60,6 @@ declaration.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Standard-library recognition](standard-library-recognition.md)
 - Next: [Availability summary](availability-summary.md)

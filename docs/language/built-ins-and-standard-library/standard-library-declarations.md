@@ -54,6 +54,6 @@ It does not make `some`, `path`, or the final declaration name available as an u
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
-- Previous: [Compiler-known trait implementations](compiler-known-trait-implementations.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- Previous: [Compiler-known trait implementations](built-in-trait-implementations.md)
 - Next: [Standard-library recognition](standard-library-recognition.md)

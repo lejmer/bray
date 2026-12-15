@@ -2,7 +2,7 @@
 
 The catalog supplies compiler-known declarations, special values, compiler-provided behavior identities, and recognized
 standard-library identities. It is checked compiler input, separate from user packages. Language meaning remains in the
-[compiler-known specification](../language/compiler-known-and-standard-library.md).
+[compiler-known specification](../language/built-ins-and-standard-library.md).
 
 ## Ownership and representation
 

@@ -18,5 +18,5 @@ contracts. The [recognition rules](standard-library-recognition.md) define how i
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
-- Next: [Compiler-known declarations](compiler-known-declarations.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- Next: [Compiler-known declarations](built-in-declarations.md)

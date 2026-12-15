@@ -29,6 +29,6 @@ that type.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
-- Previous: [Compiler-provided declarations](compiler-provided-declarations.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- Previous: [Compiler-provided declarations](built-in-behavior.md)
 - Next: [Target profiles and properties](target-profiles-and-properties.md)

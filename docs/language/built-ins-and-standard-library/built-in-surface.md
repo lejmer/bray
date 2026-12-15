@@ -51,6 +51,6 @@ When a compiler-known entity is target-unavailable, source that uses it is rejec
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Target-conditional declarations](target-conditional-declarations.md)
-- Next: [Compiler-known trait implementations](compiler-known-trait-implementations.md)
+- Next: [Compiler-known trait implementations](built-in-trait-implementations.md)

@@ -477,6 +477,6 @@ It does not permit ambient path search or make dynamically loaded code part of t
 ## Navigation
 
 - [Language index](index.md)
-- [Compiler-known declarations and standard library recognition](compiler-known-and-standard-library.md)
+- [Compiler-known declarations and standard library recognition](built-ins-and-standard-library.md)
 - [Async and concurrency](async-and-concurrency.md)
 - [Targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md)

@@ -312,6 +312,6 @@ A same-named declaration with a different stable imported identity is ordinary c
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Availability summary](availability-summary.md)
 - Next: [Summary](summary.md)

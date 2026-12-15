@@ -176,7 +176,7 @@ The standard library fallible conversion operation is `std.convert<Target>(sourc
 
 `std.convert<Target>(source)` produces `Result<Target, E>`.
 
-[Compiler-known declarations and standard library recognition](../compiler-known-and-standard-library.md) defines
+[Compiler-known declarations and standard library recognition](../built-ins-and-standard-library.md) defines
 visibility and compiler recognition for standard-library operations.
 
 The participating `CheckedConvertTo<Target>` implementation selects `E` through its `Error` type member.

@@ -99,7 +99,7 @@ contracts.
 
 The meaning of `compiler-defined`, `target-defined`, and `implementation-defined` depends on the relevant rule.
 Compiler-provided behavior retains its specified meaning. For example, the
-[compiler-provided declaration rules](compiler-known-and-standard-library/compiler-provided-declarations.md) preserve
+[compiler-provided declaration rules](built-ins-and-standard-library/built-in-behavior.md) preserve
 observable contracts while permitting different lowering strategies. These conventions do not create additional
 categories of unspecified or undefined behavior.
 

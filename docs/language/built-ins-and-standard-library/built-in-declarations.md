@@ -48,6 +48,6 @@ target. It does not infer compiler-known behavior from names, paths, spellings, 
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Overview](overview.md)
-- Next: [Compiler-provided declarations](compiler-provided-declarations.md)
+- Next: [Compiler-provided declarations](built-in-behavior.md)

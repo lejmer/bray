@@ -19,6 +19,6 @@ ownership, borrowing, contract, and target availability rules.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
-- Previous: [Compiler-known surface](compiler-known-surface.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- Previous: [Compiler-known surface](built-in-surface.md)
 - Next: [Standard-library declarations](standard-library-declarations.md)

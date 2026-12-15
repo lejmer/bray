@@ -564,7 +564,7 @@ resulting bindings retain their capability and cleanup requirements, and success
 
 `Result<T, E>` is the compiler-known union type for recoverable domain failure and caught synchronous panic values.
 
-[Compiler-known declarations and standard library recognition](../compiler-known-and-standard-library.md) defines
+[Compiler-known declarations and standard library recognition](../built-ins-and-standard-library.md) defines
 availability and visibility behavior for compiler-known declarations and standard-library declarations.
 
 Its semantic declaration is:
@@ -646,7 +646,7 @@ match result
 ```
 
 `PanicReport` is a compiler-known
-[protected-representation](../compiler-known-and-standard-library/protected-representation.md) type that preserves the
+[protected-representation](../built-ins-and-standard-library/protected-representation.md) type that preserves the
 panic message and source context carried by a panic and owns any later panics attached during cleanup, in order. Its
 destruction is synchronous and infallible.
 

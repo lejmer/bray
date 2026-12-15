@@ -126,6 +126,6 @@ compiler-known declaration set.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
-- Previous: [Compiler-known declarations](compiler-known-declarations.md)
+- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- Previous: [Compiler-known declarations](built-in-declarations.md)
 - Next: [Protected representation](protected-representation.md)
