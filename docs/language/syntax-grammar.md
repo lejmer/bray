@@ -1115,10 +1115,14 @@ postfix-type-expression =
 type-postfix-operation =
       nullable-type-operation
     | generic-argument-list
+    | inherent-type-member-operation
     | qualified-type-member-operation ;
 
 nullable-type-operation =
     "?" ;
+
+inherent-type-member-operation =
+    "." identifier ;
 
 qualified-type-member-operation =
     "(" trait-application ")" "." identifier ;
