@@ -16,7 +16,7 @@
 
 ## Selected targets and gated source
 
-**Core model:** One immutable target profile supplies every compile-time target property for a product before source selection, layout, ABI checking, memory checking, const evaluation, and code generation. `target.*` properties are ambient compiler-known constants, while `@target(...)` includes or excludes a complete module contribution.
+**Core model:** One immutable target profile supplies every compile-time target property for a product before source selection, layout, ABI checking, memory checking, const evaluation, and code generation. `target.*` properties are ambient built-in constants, while `@target(...)` includes or excludes a complete module contribution.
 
 ```bray
 module target_example;

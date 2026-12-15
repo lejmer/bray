@@ -156,7 +156,7 @@ Named paths into another logical module require a matching `using`, within the s
 boundaries. A using covers its path and component-separated descendants, not siblings. Fully qualified spelling,
 local `internal` and `trusted` do not supply a dependency. Enabled split contributions share their logical module's
 dependencies. Independent block modules do not inherit them. Same-module references need no self-import.
-Compiler-known ambient names and `target` properties remain ambient. Named core modules require `using`.
+Built-in ambient names and `target` properties remain ambient. Named core modules require `using`.
 
 
 [`using`](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/using-declarations.md) records that the current module intentionally depends on a visible package, module, or declaration path. References remain qualified because `using` participates in checking and tooling without changing unqualified name lookup.
@@ -271,7 +271,7 @@ module counters
 }
 ```
 
-The condition is a compile-time boolean over compiler-known target properties and language-defined constants. It is evaluated before declarations from the selected source graph are available.
+The condition is a compile-time boolean over built-in target properties and language-defined constants. It is evaluated before declarations from the selected source graph are available.
 
 [`@test`](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/conditional-module-contributions.md) enables a complete module contribution only for test products. When both directives apply, every gate must enable the contribution:
 

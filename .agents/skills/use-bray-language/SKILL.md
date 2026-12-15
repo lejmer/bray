@@ -39,7 +39,7 @@ ambiguous documentation before using an existing consumer as implementation guid
 - **Requirements, conditional execution guarantees, predicates, trust, or capabilities:** [references/contracts-and-trust.md](references/contracts-and-trust.md)
 - **Construction, destruction, finalization, cleanup backing, scoped use, or partial values:** [references/lifecycle.md](references/lifecycle.md)
 - **Async functions, tasks, cancellation, product shutdown, runtime roles, synchronization, or atomics:** [references/async-and-concurrency.md](references/async-and-concurrency.md)
-- **Compiler-known declarations, protected representations, or recognized operations:** [references/built-ins.md](references/built-ins.md)
+- **Built-in declarations, protected representations, or recognized operations:** [references/built-ins.md](references/built-ins.md)
 - **Test products, test entries, test assertions, or test helpers:** [references/testing.md](references/testing.md)
 - **Standard-library modules or APIs, I/O, or platform services:** [references/standard-library.md](references/standard-library.md)
 - **Raw memory, target control, layout, FFI, or ABI:** [references/targets-layout-abi-and-raw-memory.md](references/targets-layout-abi-and-raw-memory.md)
