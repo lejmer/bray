@@ -501,7 +501,7 @@ fn add_transfer_value<C>(
 
     match operand.and_then(|expression| variables.get(&expression).copied().map(|variable| (expression, variable))) {
         Some((expression, operand)) => {
-            // A yielded value contributes to the join; the join cannot change its type.
+            // A yielded value contributes to the join, but the join cannot change its type.
             // In particular, a never-valued operand stays never when another arm yields.
             if let Some(actual) = inference.evidence(operand) {
                 inference.add_evidence(target, actual, transfer);

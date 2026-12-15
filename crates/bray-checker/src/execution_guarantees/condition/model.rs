@@ -91,7 +91,7 @@ pub enum ExecutionConditionKind {
     /// The present branch of a nullable value, retaining its contained owner.
     Present(Arc<ExecutionCondition>),
     /// An aggregate snapshot with checked component values over its immutable base.
-    /// Unlisted components retain the base identity; explicit unknown components do not.
+    /// Unlisted components retain the base identity, but explicit unknown components do not.
     Constructed(
         Arc<ExecutionCondition>,
         Arc<[(bray_bound_tree::StorageProjection, ExecutionCondition)]>,
@@ -163,7 +163,7 @@ pub enum ExecutionConditionKind {
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
     Borrowed(Arc<ExecutionCondition>),
-    /// A conditional guarantee's entry guard; captured guards have already been substituted at entry.
+    /// A conditional guarantee's entry guard. Captured guards have already been substituted at entry.
     Entry {
         condition: Arc<ExecutionCondition>,
         captured: bool,

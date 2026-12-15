@@ -224,7 +224,7 @@ pub(in crate::analysis::guarantee::flow) fn join_states(
 
     changed |= before != target.assumptions;
 
-    // Proven truth is intersected below; retain every possible carrier obligation.
+    // Proven truth is intersected below, so retain every possible carrier obligation.
     let witnesses = target
         .witnesses
         .differences(&incoming.witnesses)

@@ -385,7 +385,7 @@ fn unresolved_route_effects(
 
     match kind {
         // An unresolved carried address can reach outside its known
-        // subject; absence of a route does not establish no escape.
+        // subject. Absence of a route does not establish no escape.
         DependencyMutationKind::Escape => vec![Effect::Escape(None)],
         DependencyMutationKind::Atomic => vec![Effect::Atomic],
         _ => vec![Effect::unbounded(kind, access_type, false)],
@@ -415,8 +415,8 @@ fn push_target_effects(
             && let Effect::Mutation { address: Some(address), .. } = &effects
         {
             // A nested retirement runs after the caller's already completed
-            // exact moves. Carry that reached prestate with the retirement;
-            // the unordered effect envelope cannot establish this order.
+            // exact moves. Carry that reached prestate with the retirement.
+            // The unordered effect envelope cannot establish this order.
             let prefix = duties
                 .iter()
                 .cloned()

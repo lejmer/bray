@@ -86,7 +86,7 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::AtomicFetch { .. }
         | Operation::AtomicNotify { .. } => property == ExecutionProperty::Total,
         // Allocation, selected disposal, waiting and target-controlled execution need
-        // their own checked completion contract; this table supplies no blanket proof.
+        // their own checked completion contract. This table supplies no blanket proof.
         Operation::RawAllocate
         | Operation::RawDeallocate
         | Operation::Allocate

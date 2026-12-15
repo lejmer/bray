@@ -227,7 +227,7 @@ impl SchedulerData {
 impl Drop for SchedulerData {
     fn drop(&mut self) {
         // No concurrent operation survives the final Arc. Retire links before
-        // dropping the native bindings; their registrations may reenter Drop.
+        // dropping the native bindings, because their registrations may reenter Drop.
         let state = self.state.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         for registered in state.tasks.values() {
