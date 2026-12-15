@@ -362,3 +362,26 @@ fn trusted_code_vouches_for_a_value_that_it_returns_where_it_makes_it() {
 
     assert_eq!(trusted_errors(&format!("{OWNER}\n{declarations}")), []);
 }
+
+#[test]
+fn a_copied_pointer_keeps_what_trusted_code_established_about_it_where_paths_meet() {
+    // The destructor gives the construction cleanup paths, which meet the paths that a panic takes.
+    let declarations = "using core.memory;
+        struct Core { value: u32; }
+        struct Counted requires(trusted live(&self.marker)) {
+            marker: Marker;
+            core: core.memory.SharedOwner<Core>;
+            trusted destruct() {}
+        }
+        trusted func counted(pos pointer: DataPointer<Core>) -> Counted ensures(trusted live(&result.marker)) {
+            let vouch = trusted lambda(pos address: DataPointer<Core>)
+                ensures(trusted core.memory.shared_ownership<Core>(pointer = address))
+                executes(pure, total) {};
+
+            vouch(pointer);
+
+            return { marker = Marker {}, core = { address = pointer } };
+        }";
+
+    assert_eq!(trusted_errors(&format!("{OWNER}\n{declarations}")), []);
+}

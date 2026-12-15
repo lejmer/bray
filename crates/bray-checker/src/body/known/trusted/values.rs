@@ -9,6 +9,7 @@ use crate::body::terms::{BodyTerms, NamePoint};
 
 /// The trusted condition of a type that a goal says a value satisfies.
 pub(super) struct ValueGoal {
+    /// The value, by its owner.
     pub(super) value: ExecutionCondition,
     pub(super) declaration: AnySymbolId,
     /// `None` when the condition has no form that a body can read.
@@ -82,20 +83,12 @@ impl TrustedConditions<'_, '_> {
                     );
                 });
 
-            // Where paths meet, only the terms of owners name the values, so what the values contain is unknown there.
+            // Where paths meet, the terms of owners name the values, and each edge says what they contain.
             for target in premises.meeting_targets(*block) {
                 let named = owners.named_values(NamePoint::Meeting(target));
+                let changed = premises.meeting_values(owners, &named, *block, target, Some(premises.terms));
 
-                let changed = premises
-                    .meeting_values(owners, &named, *block, target)
-                    .into_iter()
-                    .map(|value| ChangedValue {
-                        term: value.term.without_owners(),
-                        owner: Some(value.term),
-                        ty: value.ty,
-                    });
-
-                points.extend(changed.map(|value| (BodyLocation::Terminator(*block), value)));
+                points.extend(changed.into_iter().map(|value| (BodyLocation::Terminator(*block), value)));
             }
         }
 
@@ -124,7 +117,7 @@ impl TrustedConditions<'_, '_> {
                 self.goals.push(Goal { location, required, evidence: Vec::new() });
 
                 found.push(ValueGoal {
-                    value: value.term.clone(),
+                    value: owner[0].clone(),
                     declaration: requirement.declaration,
                     condition: *condition,
                 });

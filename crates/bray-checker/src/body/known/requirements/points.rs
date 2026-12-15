@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use bray_bound_tree::ConversionTarget;
 use bray_ir::{
@@ -10,6 +11,7 @@ use bray_symbols::{PredicateDomain, SymbolKind};
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, Seen, ValueTerms, Where};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, solve_backward, solve_forward};
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
@@ -118,6 +120,35 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
     }
 }
 
+/// Returns what a value contains, as far as its owner tells what the body made or changed. A place that the body moved a
+/// value out of holds none, although what it last held is still known, and a value that a name stands for didn't change
+/// since the name, although what it contains is known.
+fn owned_contents(contents: &ExecutionCondition, owner: &ExecutionCondition) -> ExecutionCondition {
+    use ExecutionConditionKind::{Constructed, Present};
+
+    if owner.is_unknown() {
+        return ExecutionCondition::unknown();
+    }
+
+    match (contents.kind(), owner.kind()) {
+        (Constructed(base, parts), Constructed(_, owned)) => {
+            let parts = parts
+                .iter()
+                .map(|(part, held)| {
+                    let owner = owned.iter().find(|(owned, _)| owned == part);
+
+                    (*part, owner.map_or_else(|| held.clone(), |(_, owner)| owned_contents(held, owner)))
+                })
+                .collect();
+
+            ExecutionCondition::new(Constructed(Arc::clone(base), parts))
+        }
+        (Present(held), Present(owned)) => ExecutionCondition::new(Present(Arc::new(owned_contents(held, owned)))),
+        (Constructed(..) | Present(_), _) => owner.clone(),
+        _ => contents.clone(),
+    }
+}
+
 /// Whether a storage holds a value of the body itself, which ends with the body unless it moves the value on.
 const fn is_own(kind: &MirStorageKind) -> bool {
     matches!(
@@ -154,13 +185,14 @@ impl BodyPremises<'_> {
     }
 
     /// Returns the changed values that get a new name at `target`, as they are on the edges from `block`. `named` are the
-    /// values that `terms` name there.
+    /// values that `terms` name there. When `terms` tell owners apart, `contents` says what the values contain.
     pub(in crate::body::known) fn meeting_values(
         &self,
         terms: &BodyTerms<'_>,
         named: &[NamedValue],
         block: MirBlockId,
         target: MirBlockId,
+        contents: Option<&BodyTerms<'_>>,
     ) -> Vec<ChangedValue> {
         let types = self.groups.types();
 
@@ -177,12 +209,19 @@ impl BodyPremises<'_> {
         }
 
         for (_, met) in terms.met_values(target).iter().filter(|(from, _)| *from == block) {
-            for (named, ty) in &named {
-                let incoming = replace(named, &|term| {
-                    met.iter().find(|(name, _)| name == term).map(|(_, held)| held.clone())
-                });
+            let names = met.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
+            let contained = contents.map(|contents| contents.entered(block, target, &names));
+            let incoming = |held: &[(ExecutionCondition, ExecutionCondition)], named| {
+                replace(named, &|term| held.iter().find(|(name, _)| name == term).map(|(_, held)| held.clone()))
+            };
 
-                let seen = Seen { term: incoming, owner: None };
+            for (named, ty) in &named {
+                let owner = incoming(met, named);
+
+                let seen = match &contained {
+                    Some(contained) => Seen { term: owned_contents(&incoming(contained, named), &owner), owner: Some(owner) },
+                    None => Seen { term: owner, owner: None },
+                };
 
                 self.add_changed(&seen, *ty, Where::Anywhere, &mut changed);
             }
