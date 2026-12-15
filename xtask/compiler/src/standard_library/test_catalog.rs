@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use bray_base::lowercase_hex;
-use bray_compilation::{Compilation, CompilationOptions, SelectedTarget, WorkerBudget};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_declarations::{DeclarationKind, DeclarationName, SyntaxAnchor};
 use bray_project::ProjectProduct;
 use bray_source::{LineIndex, SourceSpan};
@@ -63,12 +63,16 @@ impl SourceTestInventory {
             )));
         }
 
-        let request = bray_tooling::compilation_request_from_file_arguments(
-            product.identity().package().clone(),
+        let sources = bray_tooling::source_inputs_from_file_arguments(
             product.sources().iter().map(|path| path.beneath(workspace)),
+        )
+        .map_err(|error| failure(format!("could not load product sources: {error:?}")))?;
+
+        let request = CompilationRequest::with_options(
+            product.identity().package().clone(),
+            sources,
             CompilationOptions::new(WorkerBudget::default(), product.kind(), SelectedTarget::for_native(target)),
         )
-        .map_err(|error| failure(format!("could not load product sources: {error:?}")))?
         .with_standard_library_source_authority();
 
         let compilation =
