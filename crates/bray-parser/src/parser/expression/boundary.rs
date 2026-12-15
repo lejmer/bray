@@ -34,11 +34,15 @@ impl Parser {
         })
     }
 
+    /// An infix operator that can also start an operand, such as `-` in `low < 0 && high > -1`, continues a comparison
+    /// rather than an explicit generic application.
     fn at_explicit_generic_application_continuation(&mut self) -> bool {
         let kind = self.peek().kind();
         let mut no_outer_boundary = |_parser: &mut Parser| false;
+        let starts_comparison_operand = at_infix_operator(kind) && EXPRESSION_START_KINDS.contains(&kind);
 
-        postfix_operation_start(kind).is_some() || self.at_primary_tail_boundary(&mut no_outer_boundary)
+        postfix_operation_start(kind).is_some()
+            || !starts_comparison_operand && self.at_primary_tail_boundary(&mut no_outer_boundary)
     }
 
     pub(in crate::parser::expression) fn should_parse_slice_index_operation(&mut self) -> bool {

@@ -527,6 +527,26 @@ mod tests {
     }
 
     #[test]
+    fn comparisons_with_prefix_operands_are_not_generic_applications() {
+        for (text, operator) in [
+            ("scalar < 10 && scalar > -10;", SyntaxKind::AmpersandAmpersandToken),
+            ("left < right && right > &other;", SyntaxKind::AmpersandAmpersandToken),
+        ] {
+            let sources = source_store([text]);
+            let snapshot = source(&sources, 0);
+            let mut parser = Parser::new(snapshot);
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+
+            let expression = parser.parse_expression_until(&mut boundary);
+            let diagnostics = parser.finish();
+
+            assert_eq!(expression.operator_token().map(|token| token.kind()), Some(operator), "{text}");
+            assert!(expression.generic_argument_lists().next().is_none(), "{text}");
+            assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
     fn parser_recovers_missing_generic_call_argument_separators() {
         let sources = source_store(["target<Result 4>(value);"]);
         let snapshot = source(&sources, 0);
