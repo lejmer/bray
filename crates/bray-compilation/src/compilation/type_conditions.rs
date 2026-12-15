@@ -563,8 +563,9 @@ impl<'compilation> ConditionSearch<'compilation> {
             (TypeCondition::SelfContained, MemoryField::SharedOwner) => {
                 self.holds(condition, content)? && !self.may_hold_trait_view(content, &mut BTreeSet::new())?
             }
-            // The content of guarded storage is its field, and the pointer types don't end what they point to.
-            (TypeCondition::SelfContained, MemoryField::Guarded) | (TypeCondition::Disposable, _) => return Ok(None),
+            // Owners end what they hold. Guarded storage holds its field, and a shared pointer ends nothing.
+            (TypeCondition::SelfContained, MemoryField::Guarded) | (_, MemoryField::SharedPointer) => return Ok(None),
+            (TypeCondition::Disposable, _) => self.holds(condition, content)?,
         };
 
         Ok(Some(holds))

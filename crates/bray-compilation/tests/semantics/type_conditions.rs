@@ -245,6 +245,25 @@ fn memory_field_types_take_their_conditions_from_what_they_point_to() {
 }
 
 #[test]
+fn an_owner_of_memory_is_disposable_only_when_what_it_holds_is() {
+    let declarations = "func check(
+            pos owned: core.memory.OwnedPointer<Report>,
+            pos owner: core.memory.SharedOwner<Report>,
+            pos guarded: core.memory.Guarded<Report>,
+            pos uninit: Uninit<Report>,
+            pos shared: core.memory.SharedPointer<Report>,
+        ) {
+            drop(owned);
+            drop(owner);
+            drop(guarded);
+            drop(uninit);
+            drop(shared);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[8, 9, 10, 11]);
+}
+
+#[test]
 fn guarded_storage_holds_its_value_and_gives_its_address() {
     let declarations = "const START: core.memory.Guarded<u32> = core.memory.guarded<u32>(1);
         func address(pos storage: &core.memory.Guarded<Plain>) -> DataPointer<Plain> {
