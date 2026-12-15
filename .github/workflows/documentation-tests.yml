@@ -5,6 +5,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'docs/**'
+      # The prose check reads every tracked Markdown file, including agent skills.
+      - '**/*.md'
+      - '.agents/**'
 
 permissions:
   contents: read

@@ -11,6 +11,5 @@ Keep each language reference concise, evidence-backed, and independently useful.
 - Describe Bray through the forms it actually provides. Prefer a positive rule that names the correct construct or selection mechanism, and avoid naming hypothetical syntax solely to reject it.
 - Make every example follow the repository's [Bray source style guide](https://github.com/lejmer/bray/blob/develop/docs/contributing/bray-style-guide.md).
 - Maximize semantic coverage per line, not brevity per line. Keep meaningful names, semantic paragraphs, and enough structure for a human to scan correctly.
-- Use periods, commas, or explicit conjunctions in prose. Do not use semicolons or em dashes outside code examples.
 - Open with one dense, task-relevant orientation sentence and close with a short `Remember` line covering the decisive semantics and common traps. Use `Why` only when a feature has a non-obvious selection rationale.
 - Verify every addition against authoritative repository sources. Update stale entries to describe the current language, not compatibility guidance or implementation history.
