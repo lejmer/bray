@@ -44,6 +44,29 @@ fn closes_a_one_element_tuple_pattern_after_its_comma() {
 }
 
 #[test]
+fn keeps_record_patterns_on_their_line() {
+    assert_formats_to(
+        "module app;func main(){let Point{x,y=vertical}=point;let {id,name,..}:User=user;match value{case Point{x=0.0,y}{record(y);}case ?{id,..}{record(id);}case box(Envelope{header,..}){record(header);}}}",
+        r#"
+module app;
+
+func main()
+{
+    let Point { x, y = vertical } = point;
+    let { id, name, .. }: User = user;
+
+    match value
+    {
+        case Point { x = 0.0, y } { record(y); }
+        case ?{ id, .. } { record(id); }
+        case box(Envelope { header, .. }) { record(header); }
+    }
+}
+"#,
+    );
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 
@@ -2734,13 +2757,13 @@ func last() {}
 
 #[test]
 fn keeps_boxed_binding_pattern_closers_together() {
-    let source = "module app;\nfunc boxed(pos pair: box Pair)\n{\n    let box(Pair { left, .. }) = pair;\n}\n";
+    let source = "module app;\n\nfunc boxed(pos pair: box Pair)\n{\n    let box(Pair { left, .. }) = pair;\n}\n";
 
     for ending in ["\n", "\r\n"] {
         let input = source.replace('\n', ending);
         let output = formatted(&input);
 
-        assert!(output.text().contains(&format!("    }}) = pair;{ending}")), "{}", output.text());
+        assert_eq!(output.text(), input);
 
         assert_eq!(syntax_tokens(&input), syntax_tokens(output.text()));
         assert_valid_and_idempotent(&output);
@@ -2749,17 +2772,13 @@ fn keeps_boxed_binding_pattern_closers_together() {
 
 #[test]
 fn keeps_boxed_match_pattern_closers_together() {
-    let source = "module app;\nfunc observe(pos pair: box Pair)\n{\n    match pair\n    {\n        case box(Pair { left, .. }) { return; }\n    }\n}\n";
+    let source = "module app;\n\nfunc observe(pos pair: box Pair)\n{\n    match pair\n    {\n        case box(Pair { left, .. }) { return; }\n    }\n}\n";
 
     for ending in ["\n", "\r\n"] {
         let input = source.replace('\n', ending);
         let output = formatted(&input);
 
-        assert!(
-            output.text().contains(&format!("        }}){ending}        {{")),
-            "{}",
-            output.text()
-        );
+        assert_eq!(output.text(), input);
 
         assert_eq!(syntax_tokens(&input), syntax_tokens(output.text()));
         assert_valid_and_idempotent(&output);

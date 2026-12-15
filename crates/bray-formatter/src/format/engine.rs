@@ -127,6 +127,7 @@ struct Formatter<'source, 'configuration> {
     previous_operator_was_prefix: bool,
     previous_was_generic_delimiter: bool,
     previous_starts_list_entry: bool,
+    previous_was_pattern_brace: bool,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -161,6 +162,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_operator_was_prefix: false,
             previous_was_generic_delimiter: false,
             previous_starts_list_entry: false,
+            previous_was_pattern_brace: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
             headers: Headers::new(
@@ -300,6 +302,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_operator_was_prefix = false;
         self.previous_was_generic_delimiter = false;
         self.previous_starts_list_entry = false;
+        self.previous_was_pattern_brace = false;
         self.source_space_pending = false;
         self.source_line_breaks_pending = 0;
     }
@@ -357,6 +360,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_starts_list_entry = is_open_delimiter(kind) && list_delimiter
             || kind == SyntaxKind::CommaToken && self.enabled_list_layout(parent);
 
+        self.previous_was_pattern_brace = self.is_pattern_brace(kind);
+
         self.write_trivia(token.trailing_trivia());
 
         self.finish_token(kind, parent, list_delimiter, operator_is_prefix, generic_delimiter);
@@ -411,9 +416,20 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.writer.request_newlines(1);
         }
 
-        let block_brace = kind == SyntaxKind::OpenBraceToken
-            || kind == SyntaxKind::CloseBraceToken
-            || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken));
+        // The braces of a record pattern stay on the pattern's line with one space inside, as in `Point { x, y }`.
+        let pattern_brace = self.is_pattern_brace(kind);
+
+        let after_pattern_close =
+            self.previous_was_pattern_brace && self.previous_token == Some(SyntaxKind::CloseBraceToken);
+
+        let pattern_inner_space = pattern_brace && kind == SyntaxKind::CloseBraceToken
+            || self.previous_was_pattern_brace && self.previous_token == Some(SyntaxKind::OpenBraceToken);
+
+        let block_brace = !pattern_brace
+            && !after_pattern_close
+            && (kind == SyntaxKind::OpenBraceToken
+                || kind == SyntaxKind::CloseBraceToken
+                || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken)));
 
         let block_braces_enabled = self.configuration.is_enabled(FormatterRule::BlockBraces);
         let compact_match_arm_body = self.compact_match_arm_body();
@@ -476,7 +492,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             }
 
             self.writer.request_optional_break(!arm.empty);
-        } else if kind == SyntaxKind::CloseBraceToken && block_braces_enabled {
+        } else if kind == SyntaxKind::CloseBraceToken && block_braces_enabled && !pattern_brace {
             if self.configuration.is_enabled(FormatterRule::Indentation) {
                 self.writer.decrease_indent();
             }
@@ -487,6 +503,8 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 self.writer.request_optional_break(true);
             }
         } else if block_braces_enabled
+            && !pattern_brace
+            && !after_pattern_close
             && (kind == SyntaxKind::OpenBraceToken
                 || matches!(self.previous_token, Some(SyntaxKind::CloseBraceToken))
                     && !(kind == SyntaxKind::CaseKeyword && self.writer.is_line_start())
@@ -494,11 +512,6 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                         kind,
                         SyntaxKind::SemicolonToken | SyntaxKind::CommaToken | SyntaxKind::CloseBraceToken
                     ))
-            && !(kind == SyntaxKind::CloseParenToken
-                && matches!(
-                    self.nodes.last(),
-                    Some(SyntaxKind::IrrefutablePattern | SyntaxKind::CasePattern)
-                ))
         {
             self.writer.request_newlines(1);
         }
@@ -514,7 +527,13 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             spacing_enforced = true;
         }
 
+        if pattern_inner_space && block_braces_enabled {
+            self.writer.request_space();
+            spacing_enforced = true;
+        }
+
         if !block_brace
+            && !(pattern_inner_space && block_braces_enabled)
             && let Some(spacing) = token_spacing(
                 self.previous_token,
                 self.previous_operator_was_prefix,
@@ -577,7 +596,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
                 self.writer.request_optional_break(!arm.empty);
             }
-            SyntaxKind::OpenBraceToken if self.configuration.is_enabled(FormatterRule::BlockBraces) => {
+            SyntaxKind::OpenBraceToken
+                if self.configuration.is_enabled(FormatterRule::BlockBraces) && !self.is_pattern_brace(kind) =>
+            {
                 if self.configuration.is_enabled(FormatterRule::Indentation) {
                     self.writer.increase_indent();
                 }
@@ -696,6 +717,14 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         self.continuations.push(owner);
         self.writer.begin_continuation();
+    }
+
+    fn is_pattern_brace(&self, kind: SyntaxKind) -> bool {
+        matches!(kind, SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken)
+            && matches!(
+                self.nodes.last(),
+                Some(SyntaxKind::IrrefutablePattern | SyntaxKind::CasePattern)
+            )
     }
 
     fn compact_match_arm_body(&self) -> Option<CompactMatchArm> {
