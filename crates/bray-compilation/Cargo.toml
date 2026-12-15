@@ -48,6 +48,7 @@ bray-package-interface = { path = "../bray-package-interface", features = ["test
 bray-standard-library = { path = "../bray-standard-library", features = ["test-support"] }
 bray-testing = { path = "../bray-testing", features = ["mir-unit", "runtime-artifact"] }
 serde_json = "1"
+spec-grammar = { path = "../../tools/spec-grammar" }
 
 [lints]
 workspace = true

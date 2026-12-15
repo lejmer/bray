@@ -19,15 +19,11 @@ use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 pub enum CompletionPosition {
     /// A position that accepts any visible name but no keyword, such as after an operand.
     Any,
-    /// The start of a module item. It accepts the keywords that begin an item.
-    Item,
-    /// The start of a block item. It accepts any visible name and the keywords that begin a statement or an
-    /// expression.
-    Statement,
-    /// The start of an expression. It accepts any visible name and the keywords that begin an expression.
-    Expression,
-    /// The start of a match arm. It accepts `case`.
-    MatchArm,
+    /// A position that only a keyword can begin, such as the start of an item, a type member or a match arm. It
+    /// accepts these keywords.
+    Keywords(&'static [&'static str]),
+    /// The start of an expression or a block item. It accepts any visible name and these keywords.
+    Expression(&'static [&'static str]),
     /// A type position. It accepts types, type parameters and modules.
     Type,
     /// A case pattern. It accepts the variants of the union the pattern matches, and the types and modules
@@ -43,10 +39,8 @@ impl CompletionPosition {
     pub const fn keywords(&self) -> &'static [&'static str] {
         match self {
             Self::Any => &[],
-            Self::Item => keyword::ITEM,
-            Self::Statement => keyword::STATEMENT,
-            Self::Expression | Self::Argument(_) => keyword::EXPRESSION,
-            Self::MatchArm => keyword::MATCH_ARM,
+            Self::Keywords(keywords) | Self::Expression(keywords) => keywords,
+            Self::Argument(_) => keyword::EXPRESSION,
             Self::Type => keyword::TYPE,
             Self::Pattern(_) => keyword::PATTERN,
         }
@@ -56,10 +50,8 @@ impl CompletionPosition {
 /// The syntax that decides a completion position.
 pub(super) enum PositionSyntax {
     Any,
-    Item,
-    Statement,
-    Expression,
-    MatchArm,
+    Keywords(&'static [&'static str]),
+    Expression(&'static [&'static str]),
     Type,
     Pattern {
         pattern: SyntaxAnchor,
@@ -81,10 +73,8 @@ impl Compilation {
     ) -> Result<CompletionPosition, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || match self.position_syntax_at(source_id, position) {
             PositionSyntax::Any => Ok(CompletionPosition::Any),
-            PositionSyntax::Item => Ok(CompletionPosition::Item),
-            PositionSyntax::Statement => Ok(CompletionPosition::Statement),
-            PositionSyntax::Expression => Ok(CompletionPosition::Expression),
-            PositionSyntax::MatchArm => Ok(CompletionPosition::MatchArm),
+            PositionSyntax::Keywords(keywords) => Ok(CompletionPosition::Keywords(keywords)),
+            PositionSyntax::Expression(keywords) => Ok(CompletionPosition::Expression(keywords)),
             PositionSyntax::Type => Ok(CompletionPosition::Type),
             // A pattern whose type is not known yet accepts any name.
             PositionSyntax::Pattern { pattern } => Ok(self

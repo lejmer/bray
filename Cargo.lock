@@ -307,6 +307,7 @@ dependencies = [
  "bray-testing",
  "serde",
  "serde_json",
+ "spec-grammar",
 ]
 
 [[package]]

@@ -46,8 +46,7 @@ pub(super) fn completion(
         items.insert((*keyword).to_owned(), (KEYWORD_COMPLETION_KIND, Some("keyword".to_owned())));
     }
 
-    // Only a keyword can begin a module item or a match arm.
-    if matches!(position, CompletionPosition::Item | CompletionPosition::MatchArm) {
+    if matches!(position, CompletionPosition::Keywords(_)) {
         return Ok(completion_items(items));
     }
 
@@ -67,11 +66,8 @@ pub(super) fn completion(
         compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     {
         let accepted = match position {
-            CompletionPosition::Any
-            | CompletionPosition::Statement
-            | CompletionPosition::Expression
-            | CompletionPosition::Argument(_) => true,
-            CompletionPosition::Item | CompletionPosition::MatchArm => false,
+            CompletionPosition::Any | CompletionPosition::Expression(_) | CompletionPosition::Argument(_) => true,
+            CompletionPosition::Keywords(_) => false,
             CompletionPosition::Type => names_type(candidate.kind()),
             // A pattern names a variant through its union, its module, or the subject itself.
             CompletionPosition::Pattern(_) => matches!(candidate.kind(), SymbolKind::Module | SymbolKind::Union),

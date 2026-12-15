@@ -3,6 +3,7 @@ use bray_diagnostics::DiagnosticKind;
 use bray_source::{SourceId, SourceVersion, TextSize};
 
 use super::SemanticAvailability;
+use super::keyword;
 use crate::fact::{CancellationToken, FactCellTestEvent, QueryPriority};
 use crate::test_support::{
     FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
@@ -695,7 +696,7 @@ fn completion_position_recognizes_a_type_position() {
 
     assert_eq!(
         completion_position(POSITION_SOURCE, "return "),
-        crate::CompletionPosition::Expression
+        crate::CompletionPosition::Expression(keyword::EXPRESSION)
     );
 }
 
@@ -733,7 +734,7 @@ fn completion_position_offers_the_parameters_that_no_argument_names() {
 
     assert_eq!(
         completion_position(POSITION_SOURCE, "scale + s"),
-        crate::CompletionPosition::Expression
+        crate::CompletionPosition::Expression(keyword::EXPRESSION)
     );
 }
 
@@ -756,23 +757,46 @@ fn completion_position_offers_the_variants_of_a_payload_field_union() {
 
 #[test]
 fn completion_position_offers_the_keywords_that_begin_the_word() {
-    let source = "module app;\nfu\nfunc main(flag: bool)\n{\n    le\n    let a: i32 = 1 + i;\n    let b: i32 = a m;\n    match flag\n    {\n        ca\n    }\n}\n";
+    let source = "module app;\nfu\nstruct Point\n{\n    x: i32;\n    co\n}\ntrait Shape\n{\n    ty\n}\nfunc main(flag: bool, values: [i32; 2])\n{\n    le\n    let a: i32 = 1 + i;\n    let b: i32 = a m;\n    match co\n    {\n        ca\n    }\n    for value in mu\n    {\n    }\n}\n";
 
-    let item = completion_position(source, "\nfu");
+    let keywords = |text: &str| completion_position(source, text).keywords();
 
-    assert_eq!(item, crate::CompletionPosition::Item);
-    assert!(item.keywords().contains(&"func"));
+    assert_eq!(
+        completion_position(source, "\nfu"),
+        crate::CompletionPosition::Keywords(keyword::SOURCE_UNIT)
+    );
 
-    let statement = completion_position(source, "    le");
+    assert!(keywords("\nfu").contains(&"func"));
 
-    assert_eq!(statement, crate::CompletionPosition::Statement);
-    assert!(statement.keywords().contains(&"let") && statement.keywords().contains(&"return"));
+    assert_eq!(
+        completion_position(source, "    co"),
+        crate::CompletionPosition::Keywords(keyword::STRUCT_BODY)
+    );
 
-    let expression = completion_position(source, "1 + i");
+    assert!(keywords("    co").contains(&"consume") && keywords("    co").contains(&"const"));
+    assert!(keywords("    ty").contains(&"type"));
 
-    assert_eq!(expression, crate::CompletionPosition::Expression);
-    assert!(expression.keywords().contains(&"if") && !expression.keywords().contains(&"let"));
+    assert_eq!(
+        completion_position(source, "    le"),
+        crate::CompletionPosition::Expression(keyword::STATEMENT)
+    );
+
+    assert!(keywords("    le").contains(&"let") && keywords("    le").contains(&"return"));
+
+    assert_eq!(
+        completion_position(source, "1 + i"),
+        crate::CompletionPosition::Expression(keyword::EXPRESSION)
+    );
+
+    assert!(keywords("1 + i").contains(&"if") && !keywords("1 + i").contains(&"let"));
+
+    assert!(keywords("match co").contains(&"consume"));
+    assert!(keywords("in mu").contains(&"mut") && keywords("in mu").contains(&"move"));
 
     assert_eq!(completion_position(source, "a m"), crate::CompletionPosition::Any);
-    assert_eq!(completion_position(source, "        ca"), crate::CompletionPosition::MatchArm);
+
+    assert_eq!(
+        completion_position(source, "        ca"),
+        crate::CompletionPosition::Keywords(keyword::MATCH_ARM)
+    );
 }
