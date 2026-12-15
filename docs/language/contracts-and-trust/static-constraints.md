@@ -138,8 +138,10 @@ Threads can share a value of type `T` when `&T` is transferable.
 - A type with a finalizer that is async or returns `Result` is not disposable.
 - `Future<T>` and `Task<T>` are not disposable.
 - A `box` of a trait view is disposable. Forming one requires the type of the stored value to be disposable.
-- Every other type is disposable when all its parts are. Borrows and pointers have no parts for this rule, because they
-  don't end what they reach.
+- `OwnedPointer<T>`, `SharedOwner<T>`, `Guarded<T>` and `Uninit<T>` are disposable when `T` is, because the value that
+  holds one ends what it holds.
+- Every other type is disposable when all its parts are. Borrows, raw pointers and `SharedPointer<T>` have no parts for
+  this rule, because they don't end what they reach.
 
 ## Navigation
 
