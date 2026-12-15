@@ -80,6 +80,16 @@ module std.memory;
 using core.memory;
 
 struct RawBuffer<T>
+    requires(
+        self.initialized <= self.capacity,
+        self.capacity == 0 || trusted core.memory.owned_allocation(
+            pointer = core.memory.byte_address<T>(self.pointer.address),
+            bytes = stride_of<T>() * self.capacity,
+            align = align_of<T>(),
+        ),
+        trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
+        trusted core.memory.initialized_range_as<T>(pointer = self.pointer.address, count = self.initialized),
+    )
 {
     pointer: core.memory.OwnedPointer<T>;
     capacity: usize;
@@ -92,11 +102,7 @@ struct RawBuffer<T>
 func capacity<T>(pos buffer: &RawBuffer<T>) -> usize;
 
 func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
-    ensures(
-        result == buffer.initialized,
-        result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = result),
-    );
+    ensures(result == buffer.initialized);
 
 func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
 
@@ -179,8 +185,7 @@ zero. The selected target layout supplies the alignment for non-zero bulk transf
 Observing `buffer.pointer.address`, `buffer.capacity`, or `buffer.initialized` does not transfer ownership of the
 allocation or initialized elements.
 
-Constructing a `RawBuffer<T>` value from arbitrary field values is rejected unless the surrounding trusted context
-establishes the required allocation ownership, valid-write, and initialized-prefix conditions for those fields.
+Code that builds a `RawBuffer<T>` from its fields proves its requirement, as for any type requirement.
 
 Field construction transfers the allocation authority into the linear owner. Copying the pointer and counts cannot
 reuse that authority to construct another owner.
