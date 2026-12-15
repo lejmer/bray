@@ -4,7 +4,7 @@ ABI directive syntax follows the [callable directives grammar](../syntax-grammar
 
 A callable ABI is the representation and call-entry contract used when a callable crosses an ABI boundary.
 
-Ordinary Bray calls use the compiler-defined default callable ABI, which is not an external ABI contract. The
+Ordinary Bray calls use an implementation-defined default callable ABI, which is not an external ABI contract. The
 `@abi(...)` directive selects an explicit callable ABI for a callable declaration or callable type form.
 
 ```bray
@@ -86,7 +86,7 @@ accepted by the selected C ABI.
 
 Borrow types, slices, default-layout products, default-layout unions, trait-view types, owned-indirection types, async
 computations, task handles, and callable values without the selected foreign ABI contract need an explicit ABI wrapper
-or lowering declaration before they can cross a foreign ABI boundary.
+or conversion before they can cross a foreign ABI boundary.
 
 `@abi(...)` does not change ownership, borrowing, lifetime, panic, contract, trusted capability, generic, overload, or
 evaluation rules.
@@ -117,12 +117,13 @@ argument, or exported Bray variadic implementation is invalid.
 The fixed parameters are checked normally. Every trailing call argument is positional, is evaluated in source order, and
 must have a foreign ABI representation accepted in the selected target's variadic position.
 
-The compiler applies the exact default argument promotions required by the selected ABI. For the C ABI this includes
-integer promotions and promotion of `r32` to `r64`. No Bray borrow, owned value, trait view, protected representation,
-task, async computation, or default-layout aggregate is implicitly converted into a variadic representation.
+Arguments in a variadic position receive the exact default argument promotions required by the selected ABI. For the C
+ABI this includes integer promotions and promotion of `r32` to `r64`. No Bray borrow, owned value, trait view, protected
+representation, task, async computation, or default-layout aggregate is implicitly converted into a variadic
+representation.
 
 Target ABI classification determines register, stack, alignment, and aggregate passing. Unsupported promoted types and
-target combinations are rejected before code generation.
+target combinations are rejected.
 
 ## Navigation
 

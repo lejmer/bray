@@ -87,7 +87,7 @@ Their failures are handled by the [abnormal-exit cleanup rules](../lifecycle/sco
 
 ## Cost transparency
 
-Compiler inspection information for an async callable must make these properties available:
+A conforming implementation must report these properties for each async callable:
 
 - total retained computation storage size and alignment for each concrete compiled instantiation,
 - values retained across each suspension point,
@@ -96,8 +96,8 @@ Compiler inspection information for an async callable must make these properties
 - dynamic-storage sites introduced for recursion or representation erasure,
 - execution requirements.
 
-This information supports compiler inspection and diagnostics. It is not a source-visible layout guarantee. Optimization
-can change it without changing the callable's source contract unless an explicit ABI rule states otherwise.
+This report is not a source-visible layout guarantee. The reported values can differ between conforming implementations
+and their versions without changing the callable's source contract, unless an explicit ABI rule states otherwise.
 
 ## Navigation
 

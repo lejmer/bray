@@ -50,11 +50,10 @@ conflict is rejected rather than resolved through a precedence rule.
 
 A package has a package identity supplied outside Bray source.
 
-The compiler receives package identity from the package and build layer.
+The package and build layer supplies the package identity.
 
 A package identity consists of one or more names separated by `.`. Each name starts with a lowercase ASCII letter and
-continues with lowercase ASCII letters, decimal digits, `_`, or `-`. The spelling is exact and is not normalized by the
-toolchain.
+continues with lowercase ASCII letters, decimal digits, `_`, or `-`. The spelling is exact and is never normalized.
 
 Package identity determines how other packages refer to the compiled package.
 
@@ -66,8 +65,8 @@ Package identity is not a module declaration.
 
 Package identity is not introduced by writing a source declaration with the same name.
 
-The package identity `std` and identities beneath the `std` package namespace are reserved for toolchain-selected
-standard-library packages. User and vendored packages cannot claim them.
+The package identity `std` and identities beneath the `std` package namespace are reserved for the standard-library
+packages that the package and build layer selects. User and vendored packages cannot claim them.
 
 Package dependencies are declared by the package and build layer, not by module declarations.
 

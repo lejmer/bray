@@ -1,12 +1,12 @@
 # Standard-library concurrency and parallelism
 
-Concurrency and parallelism facilities above the compiler-known computation, task, and run-outcome boundary are ordinary
+Concurrency and parallelism facilities above the built-in computation, task, and run-outcome boundary are ordinary
 standard-library declarations. They live under `std`, participate in ordinary visibility and `using` rules, and are not
 recognized by name by the language.
 
 Every public declaration written in this chapter is normative. Its module, name, generic parameters, ownership
-modifiers, result, and contracts are exact. Representation details and lowering are not language-visible and cannot
-change the public contract.
+modifiers, result, and contracts are exact. Representation details are not language-visible and cannot change the public
+contract.
 
 These are [required declarations](../conventions.md#required-declarations) under the specification conventions.
 
@@ -94,8 +94,8 @@ execute before the calling task resumes. Native-thread helpers under `std.thread
 
 ## Atomic storage
 
-`std.atomic` provides the ordinary safe wrapper `Atomic<T>` over protected compiler-provided atomic storage.
-Its value-specific surface belongs to the owner:
+`std.atomic` provides the ordinary safe wrapper `Atomic<T>` over protected built-in atomic storage. Its value-specific
+surface belongs to the owner:
 
 ```bray
 impl Atomic<T>
@@ -128,17 +128,17 @@ impl Atomic<T>
 }
 
 func fence(order: FenceOrder);
-func compiler_fence(order: FenceOrder);
+func single_thread_fence(order: FenceOrder);
 ```
 
-`Atomic<T>(value)` is the primary construction form. Hardware and compiler fences remain module functions because they
-do not act on one atomic owner. Strong and weak compare-exchange remain separately named methods.
+`Atomic<T>(value)` is the primary construction form. `fence` and `single_thread_fence` remain module functions because
+they do not act on one atomic owner. Strong and weak compare-exchange remain separately named methods.
 
 The copyable policy unions `LoadOrder`, `StoreOrder`, `ReadModifyWriteOrder`, `FenceOrder`, and `CompareExchangeOrder`
-make invalid operation and ordering combinations unrepresentable. Their ordinary exhaustive dispatch invokes
-compiler-provided primitives with closed ordering constants. These declarations are not recognized by module or
-declaration name. Exact ordering, target, wait, and synchronization behavior is defined by
-[Atomic operation contracts](atomic-operation-contracts.md).
+make invalid operation and ordering combinations unrepresentable. Their ordinary exhaustive dispatch invokes built-in
+primitives with closed ordering constants. These declarations are not recognized by module or declaration name. Exact
+ordering, target, wait, and synchronization behavior is defined by [Atomic operation
+contracts](atomic-operation-contracts.md).
 
 ## Synchronization owners
 
@@ -529,13 +529,13 @@ cancellation is active, a thread `Cancelled` outcome cancels the awaiting comput
 panics it.
 
 Synchronous programs can use `start` and `Thread<T>` without selecting the async runtime. `std.thread.Thread<T>` is an
-ordinary standard-library owner rather than a compiler-known type, and there is no thread-spawn syntax.
+ordinary standard-library owner rather than a built-in type, and there is no thread-spawn syntax.
 
 ## Child processes
 
 `std.process.Process<T>` is the ordinary standard-library owner for a child process whose selected completion protocol
-can produce a value of type `T`. Process binding is explicit and does not depend on compiler reflection, synthesized
-serialization, or a compiler-recognized entrypoint shape.
+can produce a value of type `T`. Process binding is explicit and does not depend on reflection, synthesized
+serialization, or a recognized entry point shape.
 
 The public `std.process` owner and descriptor types are `Executable`, `Codec<T>`, `TerminationPolicy`,
 `Program<Input, T>`, `Process<T>`, and `ProcessFailure`. They are nonforgeable and have no public primary construction.
@@ -669,8 +669,8 @@ failure is `ProcessError.Creation(ProcessFailure)`.
 
 The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the
-required termination and reaping behavior. A codec is explicit. The compiler synthesizes no serialization implementation
-and does not inspect `T` to invent one.
+required termination and reaping behavior. A codec is explicit. No serialization implementation is synthesized, and `T`
+is not inspected to invent one.
 
 Program process-context methods have the same snapshot, target-native text, environment-key comparison, and
 stream-policy semantics as `ChildCommand`. The typed protocol uses dedicated authenticated transport and never
@@ -684,12 +684,12 @@ codec-defined stable numeric category. `ProcessFailure.native_code()` returns a 
 supplied one and `none` otherwise. Target codes are inspection data and do not change the enclosing stable
 `ProcessError` variant.
 
-A conforming child executable uses an ordinary async entrypoint that directly awaits
-`std.process.serve(worker, input_codec, output_codec)`. `serve` authenticates the parent protocol, decodes the input,
-and directly awaits `worker(input)` in the child executable root. Normal completion encodes `T`. A worker or child-root
-panic or cancellation is transmitted as the corresponding run outcome. No language directive, compiler-known process
-type, callable reflection, or synthesized child-entry form exists. An input-decoding or output-encoding error is
-reported through the protocol as observer-side `ProcessError`, not as a child `Completed(T)`.
+A conforming child executable uses an ordinary async entrypoint that directly awaits `std.process.serve(worker,
+input_codec, output_codec)`. `serve` authenticates the parent protocol, decodes the input, and directly awaits
+`worker(input)` in the child executable root. Normal completion encodes `T`. A worker or child-root panic or
+cancellation is transmitted as the corresponding run outcome. No language directive, built-in process type, callable
+reflection, or synthesized child-entry form exists. An input-decoding or output-encoding error is reported through the
+protocol as observer-side `ProcessError`, not as a child `Completed(T)`.
 
 The parent handshake authenticates the executable digest and the input, output, panic-report, cancellation, and protocol
 fingerprints before transferring the input. A mismatch is `ProcessError.Protocol`.

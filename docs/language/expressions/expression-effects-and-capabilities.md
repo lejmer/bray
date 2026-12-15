@@ -1,7 +1,6 @@
 # Expression effects and capabilities
 
-The compiler checks an expression's effects and required capabilities against the authority available at that program
-point.
+An expression's effects and required capabilities are checked against the authority available at that program point.
 
 An expression can use only the effects and capabilities available from:
 

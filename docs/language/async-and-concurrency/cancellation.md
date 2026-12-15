@@ -24,7 +24,7 @@ func checkpoint();
 
 These declarations belong to `std.run`. `cancellation_requested()` reports the current run's logical request state.
 `checkpoint()` enters cancellation when a request is pending and otherwise returns normally. Neither declaration is
-compiler-known.
+built-in.
 
 Each run domain adds its own observation operations:
 
@@ -45,8 +45,8 @@ boundary as `RunResult.Cancelled` unless cleanup panics or normal completion won
 cancellation was committed.
 
 Pure computation containing no checkpoint or cancellation-aware operation can delay a request indefinitely. Bray does
-not preempt arbitrary source instructions. A compiler must warn when it proves that a reachable async cycle has no
-cancellation observation opportunity. Failure to prove such a cycle does not affect program validity.
+not preempt arbitrary source instructions. A conforming implementation should warn about a reachable async cycle that
+has no cancellation observation opportunity. Such a cycle does not affect program validity.
 
 ## Cleanup shielding
 
@@ -79,7 +79,7 @@ lifecycle declaration, parameter, or modifier exists.
 
 A lifecycle body that needs to select graceful behavior can call `std.run.cancellation_requested()`. Task- and
 thread-specific helpers delegate to the same logical state. These functions are ordinary standard-library declarations,
-not keywords or compiler-known source names.
+not keywords or built-in source names.
 
 ## Navigation
 

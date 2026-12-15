@@ -156,7 +156,7 @@ Renaming a public field is a public API change.
 ## Field order
 
 Field declaration order is semantically relevant for deterministic destruction and any rule that explicitly refers to
-declaration order. It can also affect compiler-chosen layout, though default layout remains compiler-defined.
+declaration order. It can also affect the default layout, though default layout remains implementation-defined.
 
 Construction expressions and product patterns match fields by name. Their field order does not determine field
 identity.
@@ -312,8 +312,8 @@ A field default is a
 [declaration-owned runtime default](../declarations/declaration-owned-expressions.md#runtime-defaults). It is checked
 even when every current construction supplies that field explicitly.
 
-The compiler checks a field default for type, ownership, initialization, effects, capabilities, finalization, and
-flow-sensitive contracts. The default cannot reference sibling fields or `self`.
+A field default is checked for type, ownership, initialization, effects, capabilities, finalization, and flow-sensitive
+contracts. The default cannot reference sibling fields or `self`.
 
 A field default is evaluated when that field is omitted during construction. Its effects become effects of the
 construction expression. Finalization obligations created by an evaluated default become obligations of the constructed
@@ -384,13 +384,13 @@ Copying a field requires the field type to satisfy the copy contract.
 
 ## Disjoint field access
 
-Two field access paths into the same product value are disjoint when the compiler can prove they reach distinct fields
-and no type-form or representation rule makes them overlap.
+Two field access paths into the same product value are disjoint when it is provable that they reach distinct fields and
+no type-form or representation rule makes them overlap.
 
 Disjoint field access can permit simultaneous operations on distinct fields under
 [borrow compatibility](../ownership-and-borrowing/borrow-rules.md).
 
-For example, the compiler can reason separately about:
+For example, these field access paths are disjoint:
 
 ```bray
 point.x
@@ -446,8 +446,7 @@ A field move from such a product is valid only when every reachable path re-init
 - the product is moved, copied, consumed, borrowed, or observed as a complete value,
 - ownership of the product can end.
 
-If the compiler cannot prove that the product becomes fully initialized before one of those events, the field move is
-rejected.
+If it is not provable that the product becomes fully initialized before one of those events, the field move is rejected.
 
 Partial product storage resolves only initialized fields.
 

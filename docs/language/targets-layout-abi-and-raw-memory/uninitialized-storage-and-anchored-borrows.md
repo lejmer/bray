@@ -69,9 +69,9 @@ and suspended async frames. Moving the owner moves the root. Invalidating the al
 movement guarantee, or finalization state invalidates the borrow. A mutable capability cannot be reused while a
 dependent borrow remains active.
 
-Library type names have no special compiler meaning. A synchronization guard, mapped region, foreign owner, in-place
-output, or allocation wrapper supplies authority by storing the owner or scoped capability and calling the same
-compiler-known operations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
+Library type names have no special meaning. A synchronization guard, mapped region, foreign owner, in-place output, or
+allocation wrapper supplies authority by storing the owner or scoped capability and calling the same built-in
+operations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
 
 `std.memory.Output<T>` owns protected storage for one direct output. `InPlace<T>` borrows an existing protected slot for
 scoped construction. Their safe `write` paths commit a language value. Trusted native boundaries use `pointer` followed
@@ -88,16 +88,16 @@ release, or another applicable owner boundary.
 The initialization predicate observes a shared protected slot. Committing or moving its value still requires exclusive
 storage authority.
 
-## Foreign outputs and optimization
+## Foreign outputs and unobservable bookkeeping
 
 A native output writes through `uninit_pointer_mut`. Trusted boundary code validates the native result and establishes
 initialization before committing the value. Failure leaves the storage uninitialized, so cleanup does not observe or
 destroy a fake `T`. This supports types whose valid representation cannot be all zero bits.
 
-Optimization may remove storage and state bookkeeping only when the observable initialization, move, destruction,
-dependency, epoch, alias, synchronization, and finalization rules remain equivalent. It must not speculate a read from
-uninitialized storage, invent an initialized value, hoist access outside its guard or mapping, or detach a borrow from
-its dependency root.
+Storage and state bookkeeping that the program cannot observe need not exist at run time, as long as the observable
+initialization, move, destruction, dependency, epoch, alias, synchronization, and finalization behavior stays the same.
+A conforming implementation must never read uninitialized storage that the program does not read, invent an initialized
+value, perform an access outside its guard or mapping, or detach a borrow from its dependency root.
 
 ## See also
 

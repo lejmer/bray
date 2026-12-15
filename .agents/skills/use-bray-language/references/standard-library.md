@@ -2,7 +2,7 @@
 
 Bray's standard library is the ordinary `std` package. It provides public modules for common data handling, memory, concurrency, I/O, platform services, interoperability, and testing. The package is explicit rather than ambient, and selected declarations receive compiler-recognized behavior only through stable declaration identity.
 
-**General specifications:** [Standard-library declarations](https://github.com/lejmer/bray/blob/develop/docs/language/compiler-known-and-standard-library/standard-library-declarations.md), [standard-library recognition](https://github.com/lejmer/bray/blob/develop/docs/language/compiler-known-and-standard-library/standard-library-recognition.md), and [recognized operations](https://github.com/lejmer/bray/blob/develop/docs/language/compiler-known-and-standard-library/recognized-standard-library-operations.md)
+**General specifications:** [Standard-library declarations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-declarations.md), [standard-library recognition](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/standard-library-recognition.md), and [recognized operations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/recognized-standard-library-operations.md)
 
 ## Public module map
 
@@ -69,7 +69,7 @@ Open dynamic libraries with `DynamicLibrary.open`, resolve typed symbols through
 
 Use `std.thread.start` and consume the returned owner with `join` or `cancel` for synchronous native-thread work. The owner retains transferred borrows until termination. `wake` publishes one coalescing token for the child to consume with `park`, and `set_current_name` reports invalid names, allocation failure, and platform failure separately. Use `std.thread.run` as the async bridge.
 
-`std.platform` is an internal implementation module, not part of the public standard-library surface. The compiler-provided `core` namespace is also separate from `std`. Consult [compiler-known declarations](compiler-known.md) when a task concerns protected representations or compiler-provided operations rather than ordinary library APIs.
+`std.platform` is an internal implementation module, not part of the public standard-library surface. The built-in `core` namespace is also separate from `std`. Consult [built-in declarations](built-ins.md) when a task concerns protected representations or built-in operations rather than ordinary library APIs.
 
 Internal allocation, owned-text, and character helpers are Bray declarations under `std.runtime`. Public code uses their owning `std.memory`, `std.string`, and `std.character` surfaces.
 

@@ -122,7 +122,7 @@ where
         | ImplementationHook::PointerFromExposedAddress
         | ImplementationHook::PointerAddressEqual
         | ImplementationHook::PointerAddressLess
-        | ImplementationHook::CompilerFence
+        | ImplementationHook::SingleThreadFence
         | ImplementationHook::HardwareFence
         | ImplementationHook::CatastrophicAbort
         | ImplementationHook::DebuggerTrap
@@ -144,7 +144,7 @@ where
         | ImplementationHook::AtomicFetchOr
         | ImplementationHook::AtomicFetchXor
         | ImplementationHook::AtomicFence
-        | ImplementationHook::AtomicCompilerFence
+        | ImplementationHook::AtomicSingleThreadFence
         | ImplementationHook::AtomicWait
         | ImplementationHook::AtomicNotifyOne
         | ImplementationHook::AtomicNotifyAll => panic!(

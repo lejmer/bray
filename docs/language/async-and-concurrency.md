@@ -6,7 +6,7 @@ synchronization, atomics, native threads, child processes, parallel algorithms, 
 concurrency surface.
 
 The async-specific syntax consists only of the `async` modifier and the `await` expression. Starting, joining, and
-cancelling tasks use ordinary methods on compiler-known owned types.
+cancelling tasks use ordinary methods on built-in owned types.
 
 ---
 

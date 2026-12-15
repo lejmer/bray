@@ -1,6 +1,6 @@
 # Starting tasks
 
-`Future<T>` has this compiler-provided inherent method surface:
+`Future<T>` has this built-in inherent method surface:
 
 ```bray
 impl Future<T>
@@ -9,7 +9,7 @@ impl Future<T>
 }
 ```
 
-The bodyless form describes a compiler-provided declaration and is not source syntax that packages can write.
+The bodyless form describes a built-in declaration and is not source syntax that packages can write.
 
 The receiver is evaluated before the empty argument list according to ordinary method-call order. `start()` consumes the
 owned inactive computation, creates an independently running task, and returns its sole source-level `Task<T>` owner.

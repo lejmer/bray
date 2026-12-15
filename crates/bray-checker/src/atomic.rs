@@ -31,7 +31,7 @@ pub(crate) const fn atomic_hook(hook: ImplementationHook) -> bool {
             | ImplementationHook::AtomicFetchOr
             | ImplementationHook::AtomicFetchXor
             | ImplementationHook::AtomicFence
-            | ImplementationHook::AtomicCompilerFence
+            | ImplementationHook::AtomicSingleThreadFence
             | ImplementationHook::AtomicWait
             | ImplementationHook::AtomicNotifyOne
             | ImplementationHook::AtomicNotifyAll
@@ -55,7 +55,7 @@ pub(crate) const fn diagnostic_hook(hook: ImplementationHook) -> Option<Diagnost
         Hook::AtomicFetchOr => Operation::AtomicFetchOr,
         Hook::AtomicFetchXor => Operation::AtomicFetchXor,
         Hook::AtomicFence => Operation::AtomicFence,
-        Hook::AtomicCompilerFence => Operation::AtomicCompilerFence,
+        Hook::AtomicSingleThreadFence => Operation::AtomicSingleThreadFence,
         Hook::AtomicWait => Operation::AtomicWait,
         Hook::AtomicNotifyOne => Operation::AtomicNotifyOne,
         Hook::AtomicNotifyAll => Operation::AtomicNotifyAll,
@@ -158,11 +158,11 @@ where
             kind: fetch_kind(hook),
             order: *order,
         },
-        (Hook::AtomicFence | Hook::AtomicCompilerFence, [AtomicGenericArgument::Order(order)])
+        (Hook::AtomicFence | Hook::AtomicSingleThreadFence, [AtomicGenericArgument::Order(order)])
             if order.valid_for_fence() =>
         {
             Kind::Fence {
-                compiler_only: hook == Hook::AtomicCompilerFence,
+                compiler_only: hook == Hook::AtomicSingleThreadFence,
                 order: *order,
             }
         }
@@ -438,7 +438,7 @@ where
         Hook::AtomicFetchAdd | Hook::AtomicFetchSub => operations.fetch_arithmetic(),
         Hook::AtomicFetchAnd | Hook::AtomicFetchOr | Hook::AtomicFetchXor => operations.fetch_bitwise(),
         Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll => support.wait_notify(),
-        Hook::AtomicFence | Hook::AtomicCompilerFence => request.selected_target().properties().atomics().any(),
+        Hook::AtomicFence | Hook::AtomicSingleThreadFence => request.selected_target().properties().atomics().any(),
         _ => false,
     }
 }

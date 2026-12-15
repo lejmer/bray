@@ -1,6 +1,6 @@
 # Manual allocation
 
-The compiler-known manual allocation declarations are under `core.memory`.
+The built-in manual allocation declarations are under `core.memory`.
 
 ```bray
 using core.memory;

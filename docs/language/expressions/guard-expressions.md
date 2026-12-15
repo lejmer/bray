@@ -77,8 +77,8 @@ If a construct requires exhaustive coverage, statically unknown guard coverage d
 
 If coverage would be complete only by assuming a statically unknown guard, the construct is rejected.
 
-For constructs that do not require exhaustive coverage, a statically unknown guard can produce a warning when it affects
-coverage reasoning.
+For constructs that do not require exhaustive coverage, a conforming implementation may warn about a statically unknown
+guard that affects coverage reasoning.
 
 In a consuming match, structural matching and guard evaluation happen by observation first.
 

@@ -13,6 +13,6 @@ properties used by availability expressions.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../compiler-known-and-standard-library.md)
+- [Built-in and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Target profiles and properties](target-profiles-and-properties.md)
-- Next: [Compiler-known surface](compiler-known-surface.md)
+- Next: [Built-in surface](built-in-surface.md)

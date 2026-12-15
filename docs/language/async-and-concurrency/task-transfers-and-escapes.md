@@ -15,9 +15,9 @@ A transfer is valid only when the destination owner:
 - preserves deferred execution and lifecycle requirements,
 - can perform asynchronous finalization if ownership can end while the task remains unresolved.
 
-A task depending on local storage can move to an enclosing or sibling owner only when dependency analysis proves that
-the new owner resolves before that storage ends. A task owning all captured state can be returned or stored without a
-borrow dependency, but it still has a task-resolution obligation.
+A task depending on local storage can move to an enclosing or sibling owner only when it is provable that the new owner
+resolves before that storage ends. A task owning all captured state can be returned or stored without a borrow
+dependency, but it still has a task-resolution obligation.
 
 There is no detached-safe exception. Escaping work is expressed only by ordinary movement of `Task<T>` into an owner
 whose declared contract can preserve all dependencies.

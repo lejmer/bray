@@ -54,14 +54,14 @@ For user-declared product and union types, the effective layout contract comes f
 when one is declared.
 
 For user-declared product and union types without an explicit layout directive, the effective layout contract is the
-compiler-selected default layout for the selected target profile.
+implementation-defined default layout for the selected target profile.
 
-For compiler-known type forms and compiler-known protected-representation types, the effective layout contract is
-defined by the language rule that owns that type form or type.
+For built-in type forms and built-in protected-representation types, the effective layout contract is defined by the
+language rule that owns that type form or type.
 
 The helper result for an explicit layout contract is stable according to that layout contract.
 
-The helper result for compiler-defined default layout is valid for the selected target profile but does not create
+The helper result for implementation-defined default layout is valid for the selected target profile but does not create
 public ABI stability.
 
 `MemoryLayout` values produced by `layout_of` carry the standard-library allocation-layout contract for their `bytes`

@@ -141,11 +141,11 @@ scope CoreAtomic at core.atomic {
         surface { func fence<const ORDER: usize>() -> unit; }
     }
 
-    declaration AtomicCompilerFence {
+    declaration AtomicSingleThreadFence {
         availability Atomics;
-        implementation AtomicCompilerFence;
+        implementation AtomicSingleThreadFence;
 
-        surface { func compiler_fence<const ORDER: usize>() -> unit; }
+        surface { func single_thread_fence<const ORDER: usize>() -> unit; }
     }
 
     declaration AtomicWait {

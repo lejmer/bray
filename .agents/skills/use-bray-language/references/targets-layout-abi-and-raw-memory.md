@@ -16,7 +16,7 @@
 
 ## Selected targets and gated source
 
-**Core model:** One immutable target profile supplies every compile-time target property for a product before source selection, layout, ABI checking, memory checking, const evaluation, and code generation. `target.*` properties are ambient compiler-known constants, while `@target(...)` includes or excludes a complete module contribution.
+**Core model:** One immutable target profile supplies every compile-time target property for a product before source selection, layout, ABI checking, memory checking, const evaluation, and code generation. `target.*` properties are ambient built-in constants, while `@target(...)` includes or excludes a complete module contribution.
 
 ```bray
 module target_example;
@@ -479,7 +479,7 @@ trusted func observe_register(pos pointer: DataPointer<u32>) -> (u32, usize)
 
     _ = trusted core.target.address_less<u32>(core.memory.null<u32>(), pointer);
 
-    trusted core.target.compiler_fence(MemoryOrder.Release);
+    trusted core.target.single_thread_fence(MemoryOrder.Release);
     trusted core.target.hardware_fence(MemoryOrder.AcquireRelease);
     trusted core.target.spin_loop_hint();
 
@@ -516,7 +516,7 @@ trusted func impossible() -> never
 
 Address exposure discards provenance. Reconstruction restores only an address-shaped raw pointer and establishes none of the conditions required for access. `address_equal` and `address_less` compare target-width exposed addresses, not provenance or allocation identity.
 
-A compiler fence restricts optimizer movement but creates no hardware synchronization edge. A hardware fence emits target synchronization. Both reject `Relaxed`. `spin_loop_hint` neither yields a task nor observes cancellation. `abort` skips cleanup and propagation, `debugger_trap` may continue after debugger resumption, and `unreachable` terminates a violated trusted reachability claim.
+A single-thread fence orders observations on the current thread, including code that interrupts it, and creates no hardware synchronization edge. A hardware fence performs a target synchronization fence. Both reject `Relaxed`. `spin_loop_hint` neither yields a task nor observes cancellation. `abort` skips cleanup and propagation, `debugger_trap` may continue after debugger resumption, and `unreachable` terminates a violated trusted reachability claim.
 
 ## Inline assembly
 

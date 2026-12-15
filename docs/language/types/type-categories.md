@@ -29,9 +29,9 @@ explicitly sized and aligned opaque storage.
 
 Union types are closed alternatives with one semantic active variant.
 
-Compiler-known result types are named union types with language-defined variant contracts.
+Built-in result types are named union types with language-defined variant contracts.
 
-The compiler-known `Future<T>` computation and `Task<T>` handle types are protected linear ownership types with
+The built-in `Future<T>` computation and `Task<T>` handle types are protected linear ownership types with
 language-defined async and run-boundary contracts.
 
 Tuple types are fixed-size ordered product types.
@@ -47,7 +47,7 @@ Nullable types are produced by the postfix nullable type form `T?`.
 
 Borrow types are produced by `&T` and `&mut T`.
 
-Raw pointer types are produced by the compiler-known generic types `DataPointer<T>` and `FunctionPointer<F>`.
+Raw pointer types are produced by the built-in generic types `DataPointer<T>` and `FunctionPointer<F>`.
 
 Trait-view types are produced by the `view` type form.
 
@@ -55,7 +55,7 @@ Owned-indirection types are produced by the `box` type form.
 
 Callable types are produced by the `func(...) -> ...` type form.
 
-The compiler-known `string` type is a named protected-representation value type, not a scalar type.
+The built-in `string` type is a named protected-representation value type, not a scalar type.
 
 The scalar and literal rules define the exact scalar type set, literal typing, scalar operation behavior, and scalar
 conversion rules.
@@ -64,8 +64,8 @@ conversion rules.
 `FunctionPointer<F>`, raw pointer validity, raw memory operations, raw memory trusted predicates, and raw pointer
 standard-library helpers.
 
-All other categories listed here are defined by the product, union, compiler-known result union, compiler-known async
-computation, compiler-known task handle, and type-form sections of this chapter.
+All other categories listed here are defined by the product, union, built-in result union, built-in async computation,
+built-in task handle, and type-form sections of this chapter.
 
 ## Navigation
 

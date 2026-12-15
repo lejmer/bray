@@ -34,7 +34,7 @@ Operating-system threads created through the standard library participate throug
 contract of `std.thread.Thread<T>`. Thread start establishes a release-to-acquire edge into the native entry root.
 `join`, `cancel`, automatic thread-owner finalization, and `std.thread.run` terminal observation establish the
 corresponding completion edge back to the observer. That owner is an ordinary standard-library type, not a separate
-compiler-known thread category.
+built-in thread category.
 
 Child processes do not share the Bray memory model merely because they share an operating-system parent. Their typed
 input and output protocols create value-transfer and terminal-observation edges. Shared memory, inherited handles, or

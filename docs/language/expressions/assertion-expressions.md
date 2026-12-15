@@ -38,7 +38,7 @@ before the panic is raised.
 
 When a passing assertion has a message expression, the message expression is not evaluated.
 
-When a failing assertion has no message expression, the panic report uses the compiler-defined assertion-failure
+When a failing assertion has no message expression, the panic report uses an implementation-defined assertion-failure
 message.
 
 An assertion expression has type `unit` on its normal continuation.

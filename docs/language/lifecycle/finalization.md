@@ -39,7 +39,7 @@ finalizer or a destructor follows the same rules as anywhere else.
 When the elements of a value end and one of them returns an error, the remaining elements still end. Each error is
 reported.
 
-Finalizer bodies have a compiler-introduced `self` binding for the whole value being finalized.
+Finalizer bodies have a implicit `self` binding for the whole value being finalized.
 
 That binding is an implicit mutable receiver. Finalization does not consume the receiver because a successful or failed
 finalizer leaves the value fully initialized and owned until its lifecycle obligation is resolved.
@@ -73,8 +73,8 @@ An operation that keeps the value establishes completion through its checked pos
 describe the completion state.
 
 When available conditions prove that the selected whole-value finalizer satisfies `executes(pure, total)` and returns
-`unit` or the `Ok(unit)` case of its permitted `Result` type, its graceful step is discharged without invocation.
-The compiler applies this rule before optimization, in both debug and optimized builds.
+`unit` or the `Ok(unit)` case of its permitted `Result` type, its graceful step is discharged without invocation. This
+rule always applies.
 
 Note: These are the general [conditional execution guarantees](../contracts-and-trust/execution-guarantees.md),
 not a second finalizer body.

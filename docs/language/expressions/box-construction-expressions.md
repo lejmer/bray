@@ -33,8 +33,8 @@ box[S] T
 
 For sized `T`, the storage policy type must satisfy `Storage<T>`.
 
-`Storage` is the exact compiler-known trait assigned to owned-indirection construction. A trait with the same name does
-not define `box(...)` behavior. The compiler recognizes the type-form construction contract itself, while storage-policy
+`Storage` is the exact built-in trait assigned to owned-indirection construction. A trait with the same name does not
+define `box(...)` behavior. The type-form construction contract itself is language-defined, while storage-policy
 implementation selection remains ordinary trait implementation selection.
 
 For `box[S] view TraitApplication`, the storage policy type must satisfy `Storage<U>` for the sized concrete source type

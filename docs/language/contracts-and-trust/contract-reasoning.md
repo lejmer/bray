@@ -67,11 +67,11 @@ Those rules are defined in [Contract and borrow validity](../ownership-and-borro
 A condition observes its semantic arguments and the dependency subjects exposed by their contracts. Keeping a resource
 alive and requiring its contents to remain unchanged are distinct dependencies.
 
-For a predicate with a body, the selected observations determine which changes can affect the condition. For a
-compiler-known predicate, its specified meaning determines the additional storage, allocation, capability and epoch
-dependencies. For an opaque user-defined predicate, all state reachable through its semantic arguments that its
-contract permits it to observe is conservatively relevant. Unknown raw-pointer reachability does not imply an empty
-observation set. An opaque predicate cannot silently depend on unrelated mutable ambient state.
+For a predicate with a body, the selected observations determine which changes can affect the condition. For a built-in
+predicate, its specified meaning determines the additional storage, allocation, capability and epoch dependencies. For
+an opaque user-defined predicate, all state reachable through its semantic arguments that its contract permits it to
+observe is conservatively relevant. Unknown raw-pointer reachability does not imply an empty observation set. An opaque
+predicate cannot silently depend on unrelated mutable ambient state.
 
 An immutable marker can identify a historical trusted introduction without observing mutable payload contents.
 Its evidence remains attached to the complete witness that carries it. Marker equality or ordinary field copying
@@ -221,9 +221,9 @@ overlap as a conflict.
 
 ## Isolation and identity
 
-`same` and `isolated` are ambient compiler-provided predicate declarations. They have no package path, require no
-`using`, and can appear in any predicate expression. Rule 12 under
-[required evidence](#required-evidence-and-proof-limits) states when they hold.
+`same` and `isolated` are ambient built-in predicate declarations. They have no package path, require no `using`, and
+can appear in any predicate expression. Rule 12 under [required evidence](#required-evidence-and-proof-limits) states
+when they hold.
 
 `same(a, b)` means that `a` and `b` reach exactly the same storage. Its parameters are positional because the predicate
 is symmetric. A declaration states with it that its result is a particular place:

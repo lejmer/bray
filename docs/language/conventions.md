@@ -1,6 +1,6 @@
 # Specification conventions
 
-These conventions apply to every chapter and its child sections. They cover the grammar references, compiler-known
+These conventions apply to every chapter and its child sections. They cover the grammar references, built-in
 declarations, and standard-library contracts in this specification.
 
 ## Requirements and explanations
@@ -59,10 +59,10 @@ the rule. Rejection is distinct from a runtime panic, cancellation, or returned 
 
 ### Required declarations
 
-A code block is normative when its introduction identifies required declarations or declarations provided by a
-compiler-known scope or standard-library module. The block specifies the declarations and their contracts.
-Bodyless declarations can describe compiler-provided operations. The rules for those declarations determine their
-availability and whether packages can write the bodyless form as source.
+A code block is normative when its introduction identifies required declarations or declarations provided by a built-in
+scope or standard-library module. The block specifies the declarations and their contracts. Bodyless declarations can
+describe built-in operations. The rules for those declarations determine their availability and whether packages can
+write the bodyless form as source.
 
 The introducing text and declaration rules distinguish examples from required declarations, regardless of code-block
 formatting. Grammar productions specify source structure. The [syntax grammar](syntax-grammar.md#ebnf-notation) defines
@@ -70,23 +70,32 @@ grammar notation, and semantic rules constrain which parsed forms are valid.
 
 ## Validity, execution, and implementation
 
-A source-validity rule determines which program forms the compiler accepts in a stated context. Phrases such as
-`is rejected`, `is invalid`, and `is a compile-time error` identify an invalid form. These phrases alone do not specify
-diagnostic wording, diagnostic order, or error recovery. Separate rules state any diagnostic or checking-phase
-requirements.
+A source-validity rule determines which program forms are valid in a stated context. Phrases such as `is rejected`, `is
+invalid`, and `is a compile-time error` identify an invalid form. These phrases do not specify how or in what order a
+conforming implementation reports a rejection.
 
 An execution rule describes evaluation, results, effects, control flow, and obligations such as ownership and cleanup.
 A rule that specifies a panic, cancellation, or typed failure describes that outcome. The rule does not imply
 compile-time rejection. Checking steps are distinct from runtime operations, as described by
 [expression evaluation order](expressions/expression-evaluation-order.md).
 
-Conformance requirements can apply to the compiler, compiled interfaces, linker, runtime, product host, or standard
-library. Requirements to preserve identity, contracts, proof information, or observable behavior need not describe a
-runtime step. A reference to compiler work does not make a rule implementation advice.
+A **conforming implementation** accepts every valid program within the resource limits the rules permit, rejects every
+invalid program, and gives each valid program the observable behavior this specification defines. It includes everything
+that checks source, produces compiled interfaces, links products, hosts products, and supplies the standard library.
+This specification does not divide it into parts.
 
-An implementation strategy describes how the compiler, runtime, or standard library can meet a requirement. A permitted
-choice of lowering strategy, representation, or optimization must preserve the required behavior and contracts.
-A strategy is required only when the rule that specifies it says so.
+Conformance requirements apply to a conforming implementation, including its compiled interfaces, linked products,
+product host, and standard library. Requirements to preserve identity, contracts, proof information, or observable
+behavior need not describe a runtime step.
+
+A fact is **provable** when the rules of this specification establish it from the program, the selected target profile,
+and the available conditions. [Contract
+reasoning](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) states the rules for
+conditions. A fact that is not provable is unknown, not false.
+
+An implementation strategy describes how a conforming implementation can meet a requirement. A permitted choice of
+strategy or representation must preserve the required behavior and contracts. A strategy is required only when the rule
+that specifies it says so.
 
 ## Target and implementation choices
 
@@ -97,11 +106,10 @@ properties](targets-layout-abi-and-raw-memory/target-profiles-and-properties.md)
 ABI](targets-layout-abi-and-raw-memory/callable-abi.md) state the relevant representation freedoms and explicit
 contracts.
 
-The meaning of `compiler-defined`, `target-defined`, and `implementation-defined` depends on the relevant rule.
-Compiler-provided behavior retains its specified meaning. For example, the
-[compiler-provided declaration rules](compiler-known-and-standard-library/compiler-provided-declarations.md) preserve
-observable contracts while permitting different lowering strategies. These conventions do not create additional
-categories of unspecified or undefined behavior.
+The meaning of `target-defined` and `implementation-defined` depends on the relevant rule. Built-in behavior retains its
+specified meaning. For example, the [built-in behavior rules](built-ins-and-standard-library/built-in-behavior.md)
+preserve observable contracts while permitting different implementation strategies. These conventions do not create
+additional categories of unspecified or undefined behavior.
 
 ## Rule references
 

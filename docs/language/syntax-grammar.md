@@ -114,7 +114,7 @@ module-level-declaration =
 Function declarations include ordinary function declarations and extern callable declarations.
 
 Conversion behavior is declared through implementation declarations because conversions are defined by satisfying the
-compiler-known conversion traits.
+built-in conversion traits.
 
 Other declaration contexts are named separately and are defined with the grammar for the constructs that contain them.
 
@@ -570,7 +570,7 @@ supplies the constructed struct type. Otherwise it is an empty block expression.
 [Type-form construction expressions](expressions/type-form-construction-expressions.md) defines construction checking.
 [Box construction](expressions/box-construction-expressions.md) defines storage and ownership.
 
-A `type-form-construction-expression` is a compiler-recognized construction expression associated with a type form.
+A `type-form-construction-expression` is a language-defined construction expression associated with a type form.
 
 ```ebnf
 type-form-construction-expression =

@@ -48,10 +48,10 @@ let bytes: Range<u8> = 2..6;
 let defaults_to_i32 = 0..4;
 ```
 
-The result type is the compiler-known protected-representation type `Range<T>`. `Range<T>` has a language-defined copy
+The result type is the built-in protected-representation type `Range<T>`. `Range<T>` has a language-defined copy
 contract and has no partial state or lifecycle obligations.
 
-The `..` form is compiler-defined range construction and selects no operator trait.
+The `..` form is built-in range construction and selects no operator trait.
 
 The expression's effects and capability requirements come from evaluating its bounds.
 
@@ -62,7 +62,7 @@ strictly less than `end`.
 
 When `start >= end`, the range is empty.
 
-The compiler provides exact implementations for:
+Bray provides exact implementations for:
 
 ```text
 Range<T>(Iterator)
@@ -97,8 +97,8 @@ for index in move bounds
 The range cardinality is the mathematical integer value `max(end - start, 0)`. This contract introduces no arithmetic
 overflow in the endpoint type.
 
-When the compiler can prove both bounds, it can prove the exact cardinality. A constant range such as `0..4` therefore
-supplies the exact cardinality required by a fixed-array generator.
+When both bounds are provable, the exact cardinality is provable. A constant range such as `0..4` therefore supplies the
+exact cardinality required by a fixed-array generator.
 
 ```bray
 let doubled: [i32; 4] =

@@ -11,9 +11,9 @@ Witness values are introduced by ordinary declaration mechanisms:
 - trusted functions,
 - trusted constructors,
 - trusted lifecycle declarations,
-- [compiler-known declarations](../compiler-known-and-standard-library/compiler-known-declarations.md),
-- [recognized standard-library declarations](../compiler-known-and-standard-library/standard-library-recognition.md)
-  whose language-defined contracts establish trusted guarantees.
+- [built-in declarations](../built-ins-and-standard-library/built-in-declarations.md), - [recognized standard-library
+declarations](../built-ins-and-standard-library/standard-library-recognition.md) whose language-defined contracts
+establish trusted guarantees.
 
 A declaration introduces a witness value when its successful result carries trusted guarantees in `ensures(...)` and
 those conditions are tied to the returned value, its fields, its owned storage, its borrows, or its dependency contract.
@@ -140,9 +140,9 @@ A snapshot of changing state is not a protected interval. A device status observ
 justify an ordinary borrow unless the resource protocol prevents invalidation during that borrow. An API may instead
 provide a fallible operation, retained permission or owned snapshot under its ordinary contract.
 
-The trusted author is responsible for external protocol properties that ordinary checking cannot derive. The compiler
-checks complete-carrier provenance, exact resource relationships, ownership, dependency retention, borrowing and
-lifecycle use. Release cannot retire permission while a dependent borrow remains active. Cancellation request alone
+The trusted author is responsible for external protocol properties that ordinary checking cannot derive. Ordinary
+checking covers complete-carrier provenance, exact resource relationships, ownership, dependency retention, borrowing
+and lifecycle use. Release cannot retire permission while a dependent borrow remains active. Cancellation request alone
 cannot retire a resource still used by another run or a device. Abnormal paths retain their cleanup obligations and do
 not obtain normal-completion postconditions.
 

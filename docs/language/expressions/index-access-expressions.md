@@ -52,8 +52,7 @@ Omitted slice boundaries do not evaluate an expression.
 
 Index access with `[]` is asserted access.
 
-When the indexing contract has bounds or validity requirements, the compiler can discharge those requirements from
-compile-time conditions.
+When the indexing contract has bounds or validity requirements, available compile-time conditions can discharge them.
 
 If an asserted index requirement is checked at runtime and fails, the access panics.
 
@@ -181,7 +180,7 @@ A custom indexing contract defines:
 - the conditions established by successful access,
 - the panic condition for failed asserted access.
 
-Custom element indexing uses compiler-known shared and mutable contracts:
+Custom element indexing uses built-in shared and mutable contracts:
 
 ```bray
 trait ElementIndex<Selector>
@@ -221,7 +220,7 @@ trait MutableSliceIndex<Bound>
 }
 ```
 
-The compiler recognizes these exact trait, associated `Output`, and callable declarations by language-defined identity.
+These exact trait, associated `Output`, and callable declarations are identified by language-defined identity.
 Declarations with matching names do not become indexing protocols.
 
 For element indexing, the selector expression supplies `Selector`. For slice indexing, present boundaries supply `Bound`

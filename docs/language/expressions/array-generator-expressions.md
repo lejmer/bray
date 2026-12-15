@@ -39,8 +39,8 @@ The iteration body is a block expression in yield-capable array-generator contex
 nearest enclosing array generator region.
 
 A fixed-size array generator must yield exactly one element per iteration and exactly `N` total elements, where `N` is
-the resulting array length. That length may be zero when the source has zero iterations. The compiler must prove the
-required cardinality or reject the expression.
+the resulting array length. That length may be zero when the source has zero iterations. The expression is rejected
+unless the required cardinality is provable.
 
 The yielded value is checked against the array element type.
 
@@ -59,11 +59,11 @@ corresponding ownership, destruction, and finalization rules.
 `continue` targets the nearest iteration region. `break` exits that region and must supply `unit`, because the generator
 iteration expression inside an array generator completes as `unit`.
 
-In a fixed-size array generator, any control-flow path that continues an iteration before yielding that iteration’s
-required element is rejected unless the compiler can prove the required yield still occurs.
+In a fixed-size array generator, any control-flow path that continues an iteration before yielding that iteration's
+required element is rejected unless it is provable that the required yield still occurs.
 
 In a fixed-size array generator, any control-flow path that breaks the iteration before yielding every required element
-is rejected unless the compiler can prove the required yield count is still satisfied.
+is rejected unless it is provable that the required yield count is still satisfied.
 
 Nested yield-capable regions capture their own yields.
 
@@ -87,8 +87,8 @@ supplies the outer array generator.
 
 Nested array generator expressions are checked recursively.
 
-The compiler checks the effects and capabilities required by the source expression, selected `Iterable` and `Iterator`
-operations, pattern operation, iteration body, and yielded expressions against the surrounding context.
+The effects and capabilities required by the source expression, selected `Iterable` and `Iterator` operations, pattern
+operation, iteration body, and yielded expressions are checked against the surrounding context.
 
 Each evaluation of an array generator evaluates its source expression once before iteration, including its effects.
 The iteration body's effects occur once per executed iteration.

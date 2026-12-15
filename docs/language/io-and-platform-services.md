@@ -32,9 +32,8 @@ These modules can use internal trusted declarations to reach the selected target
 `std` surface, require explicit internal-use acknowledgement from consuming packages, and do not change the
 semantics specified here.
 
-The compiler does not recognize these modules by spelling. Their declarations remain ordinary standard-library
-declarations unless another language rule explicitly identifies a particular declaration as compiler-known or
-recognized.
+These modules are not recognized by spelling. Their declarations remain ordinary standard-library declarations unless
+another language rule explicitly identifies a particular declaration as built-in or recognized.
 
 ## Byte streams
 
@@ -214,8 +213,7 @@ Waiting, requesting cooperative termination, forcing termination where supported
 termination request does not itself resolve ownership. An error path cannot abandon a live or unreaped child.
 
 Process creation, capacity, permission, transport, signalling, waiting, and reaping failures are typed operational
-failures. A normal nonzero exit status or target termination status is process outcome data rather than a compiler
-panic.
+failures. A normal nonzero exit status or target termination status is process outcome data rather than a panic.
 
 The higher-level `std.process.Process<T>` contract adds authenticated Bray protocol behavior and yields `RunResult<T>`
 only for a conforming Bray child. Its encoding, decoding, panic-report, cancellation, and commit-ordering rules are
@@ -343,7 +341,7 @@ Algorithms requiring elapsed-time ordering use the monotonic clock instead.
 
 A date and local date-time use the proleptic Gregorian calendar without identifying an instant. Invalid fields are
 rejected rather than normalized. A UTC offset identifies one fixed displacement from UTC but is not a named timezone. A
-named timezone uses the IANA timezone rules shipped with the selected Bray toolchain.
+named timezone uses the IANA timezone rules shipped with the selected standard library.
 
 Converting an absolute timestamp through a timezone always produces one local date-time and offset. Converting a local
 date-time through a timezone explicitly reports whether it is unique, occurs twice during a backward transition, or does
@@ -354,8 +352,8 @@ elapsed amount. Calendar-period arithmetic changes calendar fields and can requi
 timezone-transition policy. Adding 24 hours is not assumed to be equivalent to adding one local calendar day.
 
 Strict RFC 3339 and ISO 8601 interchange is locale-independent. Named-zone behavior and timezone aliases use the
-toolchain's pinned timezone database, so compilation and execution do not depend on the host's database version or
-perform runtime downloads.
+selected standard library's pinned timezone database, so compilation and execution do not depend on the host's database
+version or perform runtime downloads.
 
 ```bray
 using std.time;
@@ -383,9 +381,9 @@ let ordinary = std.time.TimeOfDay(23, 59, 59);
 let invalid = std.time.TimeOfDay(23, 59, 60);
 ```
 
-Both calls are accepted source. `ordinary` contains `Result.Ok`, while `invalid` contains `Result.Error` because
-its seconds field is outside the civil-time range. The invalid field is a typed construction failure, not a panic or
-an unsupported-target diagnostic. [Construction](lifecycle/construction.md) distinguishes a returned error from a
+Both calls are accepted source. `ordinary` contains `Result.Ok`, while `invalid` contains `Result.Error` because its
+seconds field is outside the civil-time range. The invalid field is a typed construction failure, not a panic or a
+rejection for an unsupported target. [Construction](lifecycle/construction.md) distinguishes a returned error from a
 constructed value.
 
 Parsing consumes the complete input unless an explicitly named prefix parser is used. `TimeError.InvalidFormat` reports
@@ -427,18 +425,18 @@ I/O owners and values carry ordinary ownership, borrowing, dependency, capabilit
 contracts. Passing a resource or dependent buffer across a task, native thread, process, callback, or suspension
 boundary is valid only when the destination preserves those contracts.
 
-## Failures and diagnostics
+## Failures
 
 Expected external failures are typed Bray values returned through `Result`. Public failure values expose stable
 categories and can retain target-specific numeric codes for inspection. Host-authored prose is not a stable semantic
 value.
 
-Compiler errors such as using an unavailable target service or linking a product without a required platform service are
-structured compiler diagnostics. Their localized text is not part of the runtime failure value.
+Using an unavailable target service or linking a product without a required platform service is rejected before the
+product runs. Such a rejection is not a runtime failure value.
 
 Malformed data, denied access, missing paths, exhausted process capacity, interrupted operations, unavailable clocks,
-and entropy failure do not permit the compiler or standard library to panic. A panic is reserved for a violated language
-or trusted-boundary invariant.
+and entropy failure do not permit a panic from the standard library or from built-in operations. A panic is reserved for
+a violated language or trusted-boundary invariant.
 
 Private native service bindings with a fixed C result contain uncaught panic and cancellation at that boundary. After
 local cleanup, they report the failure and terminate. They do not unwind through the native caller or return an ordinary
@@ -450,7 +448,7 @@ retain their own Bray completion and cleanup behavior.
 
 ## Target availability
 
-The following compiler-known boolean target properties describe platform-service availability:
+The following built-in boolean target properties describe platform-service availability:
 
 ```bray
 target.platform.process_context
@@ -477,6 +475,6 @@ It does not permit ambient path search or make dynamically loaded code part of t
 ## Navigation
 
 - [Language index](index.md)
-- [Compiler-known declarations and standard library recognition](compiler-known-and-standard-library.md)
+- [Built-in declarations and standard library recognition](built-ins-and-standard-library.md)
 - [Async and concurrency](async-and-concurrency.md)
 - [Targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md)

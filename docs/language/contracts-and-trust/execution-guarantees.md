@@ -56,8 +56,8 @@ A selected call takes part in pure execution when its declaration promises `exec
 declaration promises `executes(confined)` and every entry of its write set, at the call, reaches only storage that
 belongs exclusively to the current computation. Either promise can be unguarded or in a `when(...)` group whose guard is
 available at the call. Checked `const` eligibility establishes `confined`, so a call to a `const` function takes part
-under the same write-set condition. The callee's body is never consulted. Compiler-known operations supply their
-specified semantics directly.
+under the same write-set condition. The callee's body is never consulted. Built-in operations supply their specified
+semantics directly.
 
 Computing with a supplied timestamp or seed can be pure. Obtaining fresh entropy or advancing generator state
 observable outside the current computation is impure. A generator confined to the computation follows the local
@@ -187,10 +187,9 @@ not turn an ordinary postcondition or an execution-property promise into an unch
 declaration can assert guarantees across the foreign boundary. Those assertions carry the declaration's trust
 obligations.
 
-A declaration's guards, guarantees, and execution properties are part of its contract, and callers rely only on
-them. Foreign assertions remain distinguished from checked Bray guarantees and preserve `extern`, module trust, ABI,
-`foreign_call`, and caller-obligation contracts. Compiler-known declarations must also satisfy their closed role
-contracts.
+A declaration's guards, guarantees, and execution properties are part of its contract, and callers rely only on them.
+Foreign assertions remain distinguished from checked Bray guarantees and preserve `extern`, module trust, ABI,
+`foreign_call`, and caller-obligation contracts. Built-in declarations must also satisfy their closed role contracts.
 
 Callable conversions may forget guarantees. Every guarantee in the target contract must follow from the source
 contract. Trait implementations establish each required guarantee on its required input domain and may provide
@@ -207,8 +206,8 @@ its postconditions become available after normal completion. Explicit `await` re
 requirements, task-start boundaries, cancellation checkpoints, and ownership obligations follow the ordinary async
 rules.
 
-The [finalization rules](../lifecycle/finalization.md) use verified `pure` and `total` execution with a known `unit`
-or `Ok(unit)` outcome to discharge an already-completed whole-value graceful step before optimization.
+The [finalization rules](../lifecycle/finalization.md) use verified `pure` and `total` execution with a known `unit` or
+`Ok(unit)` outcome to discharge an already-completed whole-value graceful step.
 
 ## Constant eligibility example
 

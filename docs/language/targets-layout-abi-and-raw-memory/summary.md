@@ -6,8 +6,8 @@ This summary is informative. The detailed rules include:
 - [layout contracts](layout-contracts.md).
 - [callable abi](callable-abi.md).
 
-Target profiles supply compiler-known properties for the selected target, and `@target(...)` gates module contributions
-using target-selection expressions. Default physical layout is compiler-defined rather than public ABI. `@layout(...)`
+Target profiles supply built-in properties for the selected target, and `@target(...)` gates module contributions using
+target-selection expressions. Default physical layout is implementation-defined rather than public ABI. `@layout(...)`
 provides explicit product and union layout contracts.
 
 Bodyless structs describe incomplete or explicitly sized opaque storage. `[T; ..]` permits a flexible final `@layout(c)`
@@ -26,8 +26,8 @@ also constrains `@thread_local` statics.
 entries intended for contract `F`. Both are copyable addresses that can be null or unusable and confer no access,
 callability, ownership, or lifetime authority. Ordinary APIs represent absence with `T?` and `none`.
 
-The compiler-known `core.memory` scope is reserved. Its raw memory operations require trusted guarantees, capabilities,
-or both. Ordinary `std.memory` wrappers expose those contracts without making raw memory ambient. `Uninit<T>` provides
+The built-in `core.memory` scope is reserved. Its raw memory operations require trusted guarantees, capabilities, or
+both. Ordinary `std.memory` wrappers expose those contracts without making raw memory ambient. `Uninit<T>` provides
 protected storage without creating a `T`, and trusted raw-to-borrow operations retain an explicit owner or scoped
 capability as the borrow's dependency root.
 

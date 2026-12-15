@@ -160,13 +160,13 @@ where
             LiteralText::new(request, literals, *feature, Parameter::Feature)
                 .map(|feature| CheckedMemoryOperationKind::TargetFeatureEnabled { feature: feature.value() })
         }
-        ImplementationHook::CompilerFence | ImplementationHook::HardwareFence => {
+        ImplementationHook::SingleThreadFence | ImplementationHook::HardwareFence => {
             let ([], [order]) = (types, arguments) else {
                 panic!("fences take one order argument and no type arguments, got {types:?} {arguments:?}");
             };
 
             fence_order(request, selections, *order)?.map(|order| CheckedMemoryOperationKind::Fence {
-                compiler_only: hook == ImplementationHook::CompilerFence,
+                compiler_only: hook == ImplementationHook::SingleThreadFence,
                 order,
             })
         }

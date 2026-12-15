@@ -15,7 +15,7 @@ let total = left + right;
 
 Unary and binary tokens, precedence, and associativity are fixed by the language.
 
-Overloadable unary and binary token behavior is provided by compiler-known operator traits.
+Overloadable unary and binary token behavior is provided by built-in operator traits.
 
 Source code does not bind arbitrary functions, methods, or traits to unary or binary tokens.
 
@@ -75,7 +75,7 @@ pattern-bearing forms, `try`, `catch`, `await`, and lifecycle forms are separate
 
 They are not unary or binary expression tokens.
 
-The overloadable token set is defined by the compiler-known [operator traits](../types/traits.md#operator-traits).
+The overloadable token set is defined by the built-in [operator traits](../types/traits.md#operator-traits).
 
 The expression:
 

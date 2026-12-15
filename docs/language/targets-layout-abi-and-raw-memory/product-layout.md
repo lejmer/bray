@@ -1,10 +1,10 @@
 # Product layout
 
-The default physical layout of a product type is compiler-defined.
+The default physical layout of a product type is implementation-defined.
 
-The compiler can choose a layout that preserves Bray semantics.
+Any layout that preserves Bray semantics is permitted.
 
-Field declaration order is part of the semantic representation, but default physical layout is selected by the compiler.
+Field declaration order is part of the semantic representation, but default physical layout is not.
 
 Product layout is declared with `@layout(...)` immediately before the `struct` declaration.
 
@@ -119,10 +119,10 @@ trailing field offset.
 
 ## C bitfield bindings
 
-C bitfields do not introduce a Bray field category or a `@bitfield` directive. A target-exact binding generator
-represents each allocation unit as ordinary explicitly laid-out backing storage and emits ordinary checked mask and
-shift accessors. This preserves the fact that a C bitfield has no independent address or borrow identity while keeping
-target compiler layout policy out of the core field model.
+C bitfields do not introduce a Bray field category or a `@bitfield` directive. A target-exact C bitfield binding
+represents each allocation unit as ordinary explicitly laid-out backing storage with ordinary checked mask and shift
+accessors. This preserves the fact that a C bitfield has no independent address or borrow identity while keeping the
+target C ABI's bitfield layout rules out of the core field model.
 
 Product layout does not change field names, field order as semantic representation, ownership, borrowing,
 initialization, lifecycle behavior, construction, field access, pattern matching, method resolution, or trait

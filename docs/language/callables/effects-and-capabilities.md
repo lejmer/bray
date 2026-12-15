@@ -165,8 +165,8 @@ I/O is any interaction with external state outside the Bray abstract machine, in
 connections, devices, clocks, environment state, fresh entropy, and foreign callbacks with externally visible behavior.
 Deterministic computation from an explicitly supplied timestamp or seed is not itself I/O.
 
-I/O enters Bray through compiler-known, standard-library, foreign, or user declarations whose contracts describe the
-resource, capability, ownership, borrowing, finalization, and panic behavior involved.
+I/O enters Bray through built-in, standard-library, foreign, or user declarations whose contracts describe the resource,
+capability, ownership, borrowing, finalization, and panic behavior involved.
 
 Constant-evaluation context, predicate-expression context, static constraint context, and other effect-free contexts
 require callables without I/O.
@@ -193,8 +193,8 @@ boundary. `catch` does not intercept it.
 
 No source-level `cancel` effect modifier or callable-type clause exists. Like panic propagation, current-run
 cancellation does not change overload selection or callable assignment compatibility. Current-run cancellation remains
-an effect of the body and must be accounted for in effect-free contexts, diagnostics, and compiled declarations.
-The absence of this effect does not guarantee that arbitrary foreign or catastrophic host termination cannot occur.
+an effect of the body and must be accounted for in effect-free contexts and compiled declarations. The absence of this
+effect does not guarantee that arbitrary foreign or catastrophic host termination cannot occur.
 
 An `async` callable type carries suspendable execution and cooperative request-observation participation. This means its
 computation can be cancelled by its owning task or root according to the async observation rules. It is separate from
@@ -217,14 +217,13 @@ operation, or `try RunResult`.
 That authority is represented by the parameter, receiver, or field type that carries the task obligation.
 
 Cancellation authority is represented through task, thread, process, and host ownership contracts. Current-run
-cancellation propagation is represented in checked control flow and body-effect metadata, not by another keyword.
+cancellation propagation is part of checked control flow and of the body's effects, not another keyword.
 
-`main_thread_execution()` and `same_thread_execution()` are compiler-provided context predicates used in
-`requires(...)`. For synchronous calls they are immediate preconditions. Async invocation defers them into `Future<T>`
-because invocation does not execute the body. Direct await checks them and task start selects a thread that satisfies
-them. The same phase distinction applies to body effects and capabilities: direct await requires them from the current
-execution context, while task start proves that the selected thread and every dependency transferred into the task
-satisfy them.
+`main_thread_execution()` and `same_thread_execution()` are built-in context predicates used in `requires(...)`. For
+synchronous calls they are immediate preconditions. Async invocation defers them into `Future<T>` because invocation
+does not execute the body. Direct await checks them and task start selects a thread that satisfies them. The same phase
+distinction applies to body effects and capabilities: direct await requires them from the current execution context,
+while task start proves that the selected thread and every dependency transferred into the task satisfy them.
 
 ### Effects in callable types
 

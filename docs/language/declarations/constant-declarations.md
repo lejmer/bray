@@ -92,15 +92,15 @@ A compile-time constant expression can use:
   target profile,
 - tuple, array, nullable, product, and union variant construction whose components are constant expressions and whose
   selected construction is valid for the constant-evaluation destination,
-- unary and binary expressions whose operands are constant expressions and whose selected operation is compiler-known
-  and valid in constant-initializer context,
+- unary and binary expressions whose operands are constant expressions and whose selected operation is built-in and
+valid in constant-initializer context,
 - calls to const callables whose arguments are constant expressions and whose callable contract is valid in
   constant-initializer context,
 - field access, tuple projection, and array element access over constant expressions when the selected sub-value is
   itself valid as a constant.
 
-A compile-time constant expression is evaluated by the compiler using ordinary Bray expression semantics in a restricted
-constant-evaluation context.
+A compile-time constant expression is evaluated before the program runs, using ordinary Bray expression semantics in a
+restricted constant-evaluation context.
 
 A constant declaration destination requires a freely materializable constant value and therefore rejects unique runtime
 identity, runtime-owned resource state, finalization obligations, destructor side effects, and mutable storage identity.
@@ -128,9 +128,9 @@ address-only cycles follow the static lifecycle rules.
 Control-flow expressions are valid in constant-evaluation context only when their selected path can be evaluated without
 runtime storage, runtime effects, or runtime dispatch.
 
-A const callable can use loops and selected iteration when the compiler proves termination and every selected
-operation is valid in constant-evaluation context. Mutation must remain confined to the computation's own storage.
-A locally stored cursor does not establish that the storage it reaches is local.
+A const callable can use loops and selected iteration when its termination is provable and every selected operation is
+valid in constant-evaluation context. Mutation must remain confined to the computation's own storage. A locally stored
+cursor does not establish that the storage it reaches is local.
 
 A total iterator step does not by itself establish finite iteration. The traversal must also have a checked finite
 progress argument. These requirements apply to selected iterable operations used by loops, generators and Boolean
@@ -139,7 +139,7 @@ folds.
 Finite aggregate construction is still valid when every element or field initializer is itself a valid compile-time
 constant expression.
 
-Only compiler-known operations and const callables explicitly defined as valid in constant-initializer context can be
+Only built-in operations and const callables explicitly defined as valid in constant-initializer context can be
 evaluated by a constant initializer.
 
 For unary and binary expressions in constant-initializer context, the selected operation must be a built-in operation
@@ -162,8 +162,8 @@ A constant initializer that evaluates to `never`, panics, fails a contract, fail
 overflows after conversion into the declared type, cannot prove termination, exceeds implementation resource limits, or
 depends on a target property unavailable for the selected target profile is rejected.
 
-Implementation resource limits for constant evaluation must be deterministic for a compiler invocation and must cause
-compile-time rejection, not runtime behavior.
+Implementation resource limits for constant evaluation must be deterministic for a given program, selected target
+profile, and set of limits. Exceeding one causes compile-time rejection, not runtime behavior.
 
 Target properties can participate in constant evaluation.
 

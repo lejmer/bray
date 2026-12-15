@@ -3,12 +3,12 @@
 An atomic operation is an operation whose declaration contract states that it atomically observes or mutates a specific
 storage location.
 
-The protected `core.atomic.Atomic<T>` representation and its primitive operations are compiler-provided. `std.atomic` is
-an ordinary safe wrapper module and is not recognized by declaration name.
+The protected `core.atomic.Atomic<T>` representation and its primitive operations are built-in. `std.atomic` is an
+ordinary safe wrapper module and is not recognized by declaration name.
 
 `Atomic<T>` is available only when `T` has an eligible integer, Boolean, raw-pointer, transparent, or plain-storage
 representation and the selected target provides the required atomic operation and alignment. Unsupported types and
-targets are rejected during checking. The compiler never implements an unavailable atomic operation with a lock.
+targets are rejected during checking. Atomic operations are never emulated with locks.
 
 An atomic operation contract must state:
 
@@ -19,7 +19,7 @@ An atomic operation contract must state:
 - the memory ordering used by the operation,
 - the failure ordering for compare-exchange style operations,
 - the trusted guarantees and trusted implementation capabilities required when the operation reaches raw memory or
-  target intrinsics,
+target instructions,
 - the panic, cancellation, destruction, finalization, and condition-invalidation behavior.
 
 The required atomic ordering meanings are:
@@ -38,7 +38,7 @@ Load and wait accept relaxed, acquire, and sequentially consistent ordering. Sto
 sequentially consistent ordering. A fence cannot be relaxed. Exchange, fetch, and successful compare-exchange accept
 every ordering. The compare-exchange failure ordering must be no stronger than its success ordering and cannot be
 release or acquire-release. Every order is a closed compile-time `usize` argument. Values outside the five
-language-defined orders are diagnosed before code generation.
+language-defined orders are rejected.
 
 Strong compare-exchange fails only when the observed value differs from the expected value. Weak compare-exchange may
 also fail spuriously. Both return the observed value and a Boolean success flag. Fetch operations return the value that

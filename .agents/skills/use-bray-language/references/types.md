@@ -16,9 +16,9 @@
 
 **Core model:** A type is the complete semantic contract for a value or access path, including valid operations, representation, initialization, ownership, borrowing, mutation, destruction, finalization, capabilities, effects, and public compatibility.
 
-The following independent fragments assume referenced support declarations and compiler-known types are in scope. Empty bodies intentionally keep the focus on the accepted type surfaces.
+The following independent fragments assume referenced support declarations and built-in types are in scope. Empty bodies intentionally keep the focus on the accepted type surfaces.
 
-### Scalar and compiler-known named types
+### Scalar and built-in named types
 
 ```bray
 module type_example;
@@ -47,9 +47,9 @@ func stop() -> never
 }
 ```
 
-Scalars with values are copyable and have no partial state. `never` has no values. `string` is a protected named value type. `Range<T>` is a protected named copyable value type for target-available integer `T` and carries language-defined iteration. `DataPointer<T>`, result unions, futures, and tasks each follow their compiler-known contracts.
+Scalars with values are copyable and have no partial state. `never` has no values. `string` is a protected named value type. `Range<T>` is a protected named copyable value type for target-available integer `T` and carries language-defined iteration. `DataPointer<T>`, result unions, futures, and tasks each follow their built-in contracts.
 
-The target-available scalar forms [`r16`, `r128`, `c32`, and `c256`](https://github.com/lejmer/bray/blob/develop/docs/language/compiler-known-and-standard-library/conformance-catalog.md#target-available-compiler-known-entries) enter the usable surface when their matching `target.scalar.*` properties hold.
+The target-available scalar forms [`r16`, `r128`, `c32`, and `c256`](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/conformance-catalog.md#target-available-built-in-entries) enter the usable surface when their matching `target.scalar.*` properties hold.
 
 ### Core type forms and composition
 
@@ -94,7 +94,7 @@ func composed_types(
 
 Grouping parentheses do not create a type. A one-element tuple requires its trailing comma. The default `box T` is identical to `box[Heap] T`, while another storage policy changes type identity. Unsized slices and trait views must appear behind a borrow or owned indirection.
 
-Fixed arrays and slice access paths have compiler-provided `length() -> usize` and `is_empty() -> bool` methods. A fixed array returns its compile-time extent. A slice returns the runtime extent carried by its indirection.
+Fixed arrays and slice access paths have built-in `length() -> usize` and `is_empty() -> bool` methods. A fixed array returns its compile-time extent. A slice returns the runtime extent carried by its indirection.
 `bytes<N>` is identical to `[u8; N]`. Local `let` bindings can write `bytes` when a byte string, element-list array,
 integer-count repeated array, or already typed byte array supplies the extent. Other repeated counts need `bytes<N>`.
 A byte string has that fixed array type, including `bytes<0>` for `b""`. Indexing yields `u8`, and `&value[..]`
@@ -380,7 +380,7 @@ Trait satisfaction requires an explicit participating implementation for the exa
 
 ## Language-integration contracts
 
-Compiler-known traits connect ordinary implementations to selected language forms:
+Built-in traits connect ordinary implementations to selected language forms:
 
 | Surface           | Exact contract                                                                                                                                                                                                                                                                                              |
 |-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -409,7 +409,7 @@ impl Vec2Add = Vec2(Add<Vec2>)
 }
 ```
 
-Overloadable tokens use a closed compiler-known trait set whose shared-receiver operations preserve both operands. `==` calls `Equatable<Rhs>.equals`, `!=` uses its Boolean inverse, and `<`, `<=`, `>`, and `>=` derive from `Comparable<Rhs>.compare` and its `Ordering` result.
+Overloadable tokens use a closed built-in trait set whose shared-receiver operations preserve both operands. `==` calls `Equatable<Rhs>.equals`, `!=` uses its Boolean inverse, and `<`, `<=`, `>`, and `>=` derive from `Comparable<Rhs>.compare` and its `Ordering` result.
 
 ## Choose the type form by intent
 
@@ -430,4 +430,4 @@ Overloadable tokens use a closed compiler-known trait set whose shared-receiver 
 | Request implicit value copying        | [`@copy`](https://github.com/lejmer/bray/blob/develop/docs/language/types/copy-contracts.md)                                                               | Copying is compiler-derived, infallible, and available only when the concrete representation has no conflicting obligations. |
 | Attach whole-value lifecycle behavior | [`construct`, `finalize`, `destruct`, `enter`, or `exit`](https://github.com/lejmer/bray/blob/develop/docs/language/types/lifecycle-declarations.md)       | Lifecycle declarations belong to the named type surface and interact with every represented value obligation.                |
 
-**Remember:** Named types preserve identity, generic arguments are explicit and invariant, structural forms carry their own ownership and storage rules, traits require explicit implementations, views require an indirection boundary, and operators exist only through their exact compiler-known contracts.
+**Remember:** Named types preserve identity, generic arguments are explicit and invariant, structural forms carry their own ownership and storage rules, traits require explicit implementations, views require an indirection boundary, and operators exist only through their exact built-in contracts.

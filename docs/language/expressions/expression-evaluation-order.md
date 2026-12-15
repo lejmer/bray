@@ -85,7 +85,7 @@ resolution have no runtime evaluation order.
 
 ## Observable behavior
 
-The compiler may reorder implementation work only when the reordering preserves observable Bray semantics.
+A conforming implementation may reorder its work only when the reordering preserves observable Bray semantics.
 
 Observable Bray semantics include effects, ownership, borrowing, mutation authority, destruction, finalization,
 capability checking, trusted obligations, contract-checking results, and control-flow outcomes.

@@ -35,8 +35,8 @@ async body is checked as producing `T`, and only an async callable invocation ca
 representation. An ordinary function can accept, move, store, or return an existing `Future<T>` value but cannot
 construct one directly.
 
-`Future<T>` is compiler-known, protected-representation, owned, move-only, and not directly constructible. It contains
-the inactive computation frame and every owned value, borrow, capability, contract dependency, execution requirement,
+`Future<T>` is built-in, protected-representation, owned, move-only, and not directly constructible. It contains the
+inactive computation frame and every owned value, borrow, capability, contract dependency, execution requirement,
 effect, and lifecycle obligation required to execute or discard that frame. It also carries the body's normal-completion
 postcondition template. Direct await applies that template only after normal completion. A started task preserves it
 only for a `RunResult.Completed` refinement.

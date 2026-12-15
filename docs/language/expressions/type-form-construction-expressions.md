@@ -5,9 +5,9 @@ grammar](../syntax-grammar.md#type-form-construction-expressions).
 
 A **type-form construction expression** is a construction expression associated with a type form.
 
-A type form is a compiler-recognized type-level construct.
+A type form is a language-defined type-level construct.
 
-The `box` type form defines construction behavior because constructing owned indirection requires compiler-recognized
+The `box` type form defines construction behavior because constructing owned indirection requires language-defined
 semantics.
 
 `box` is the sole type form with construction expression syntax.
@@ -44,12 +44,11 @@ subject type.
 
 A type-form construction expression is not an ordinary function call.
 
-A type-form construction expression is checked by the compiler according to the construction behavior defined for that
-type form.
+A type-form construction expression is checked according to the construction behavior defined for that type form.
 
 The construction behavior can invoke ordinary declarations, trait behavior, lifecycle declarations, storage behavior,
-trusted declarations, and contract clauses, but the type-form construction expression itself remains a
-compiler-recognized expression form.
+trusted declarations, and contract clauses, but the type-form construction expression itself remains a language-defined
+expression form.
 
 No other type form has type-form construction expression syntax. Type syntax alone never creates construction syntax.
 
@@ -60,9 +59,9 @@ If evaluation exits before construction completes, already-initialized values, p
 temporaries, and acquired capabilities are handled by the corresponding control-flow, ownership, destruction,
 finalization, and capability rules.
 
-The compiler checks each required construction operation for type, ownership, initialization, effects, and capabilities,
-including trusted capabilities. Values and storage created by those operations retain their destruction and
-finalization obligations under the selected construction contract.
+Each required construction operation is checked for type, ownership, initialization, effects, and capabilities,
+including trusted capabilities. Values and storage created by those operations retain their destruction and finalization
+obligations under the selected construction contract.
 
 A type-form construction expression can establish conditions at that program point according to the construction
 behavior of the type form.

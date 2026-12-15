@@ -10,9 +10,8 @@ using geometry.shapes;
 using std.convert;
 ```
 
-A named cross-module reference requires a matching dependency declaration and appropriate access to its target.
-An internal path also requires acknowledgement under [accessibility and ambient
-names](#accessibility-and-ambient-names). Tooling can use the same explicit dependency information.
+A named cross-module reference requires a matching dependency declaration and appropriate access to its target. An
+internal path also requires acknowledgement under [accessibility and ambient names](#accessibility-and-ambient-names).
 
 A `using` declaration creates neither unqualified names nor aliases. It does not silently extend overload sets,
 implementation overload families, operators, conversions, behavioral contracts, or other polymorphic behavior.
@@ -74,10 +73,10 @@ acknowledgement. Local `internal` can acknowledge access at a reference after it
 Neither local `internal` nor `trusted` supplies a missing dependency declaration. Package-wide internal
 acknowledgement does not grant access to internal declarations.
 
-Compiler-known names provided directly in the ambient scope remain available without `using`, including the
-specified scalar, type-form, predicate and capability names. Compiler-known `target` properties are ambient,
-including in contribution gates. Named modules such as `core.memory` require `using`. Standard-library and runtime
-source follow the same dependency rules as other source.
+Built-in names provided directly in the ambient scope remain available without `using`, including the specified scalar,
+type-form, predicate and capability names. Built-in `target` properties are ambient, including in contribution gates.
+Named modules such as `core.memory` require `using`. Standard-library and runtime source follow the same dependency
+rules as other source.
 
 ## Qualified dependency example
 

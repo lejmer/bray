@@ -459,7 +459,7 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
 
     let rows = [
         (X86_64LinuxGnu, "let enabled = core.target.feature_enabled([[text]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal", ""),
-        (X86_64LinuxGnu, "core.target.compiler_fence([[MemoryOrder.Relaxed]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "relaxed_fence", ""),
+        (X86_64LinuxGnu, "core.target.single_thread_fence([[MemoryOrder.Relaxed]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "relaxed_fence", ""),
         (X86_64LinuxGnu, "core.target.hardware_fence([[order]]);".to_owned(), DiagnosticKind::CheckingInvalidTargetControlContract, "fence_order_not_written_in_place", ""),
         (X86_64LinuxGnu, string_variable("template"), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal", "the 'template' argument is not a compile-time literal"),
         (X86_64LinuxGnu, string_variable("constraints"), DiagnosticKind::CheckingInvalidTargetControlContract, "not_literal", "the 'constraints' argument is not a compile-time literal"),

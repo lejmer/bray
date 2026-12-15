@@ -176,16 +176,15 @@ The standard library fallible conversion operation is `std.convert<Target>(sourc
 
 `std.convert<Target>(source)` produces `Result<Target, E>`.
 
-[Compiler-known declarations and standard library recognition](../compiler-known-and-standard-library.md) defines
-visibility and compiler recognition for standard-library operations.
+[Built-in declarations and standard library recognition](../built-ins-and-standard-library.md) defines visibility and
+recognition for standard-library operations.
 
 The participating `CheckedConvertTo<Target>` implementation selects `E` through its `Error` type member.
 
 The standard library provides `std.numeric.IntegerCheckedConversion` for integer sources and targets. Consumers make
-that implementation, the source and target `std.numeric.Integer` and `std.numeric.IntegerBits` implementations,
-and the target `std.numeric.IntegerFromBits` implementation visible with `using` declarations.
-It selects the compiler-known `ConversionError` type and returns `ConversionError.OutOfRange` when the value does not
-fit.
+that implementation, the source and target `std.numeric.Integer` and `std.numeric.IntegerBits` implementations, and the
+target `std.numeric.IntegerFromBits` implementation visible with `using` declarations. It selects the built-in
+`ConversionError` type and returns `ConversionError.OutOfRange` when the value does not fit.
 
 Other fallible conversions may select their own error types.
 
@@ -259,8 +258,8 @@ For `std.convert<T>(source)`, the target type is the explicit type argument.
 The expected type of the surrounding expression does not select the target type, error type, or conversion
 implementation.
 
-The source type, target type, selected conversion operation, and compiler-known conversion member name can select a
-conversion implementation.
+The source type, target type, selected conversion operation, and built-in conversion member name can select a conversion
+implementation.
 
 Result type, expected type, and type-valued member outputs do not select a conversion implementation.
 
@@ -278,9 +277,9 @@ construction, or pattern matching.
 Fallible conversion calls do not create implicit conversions for calls, assignments, operators, overload selection,
 construction, or pattern matching.
 
-After selection, the compiler checks that the source value or access path satisfies the conversion contract's type,
-ownership, initialization, effect, and capability requirements. Values created or consumed by the conversion retain
-their destruction and finalization obligations under [expression ownership](expression-ownership.md).
+After selection, the source value or access path is checked against the conversion contract's type, ownership,
+initialization, effect, and capability requirements. Values created or consumed by the conversion retain their
+destruction and finalization obligations under [expression ownership](expression-ownership.md).
 
 A conversion expression can require conditions declared by the selected conversion contract.
 

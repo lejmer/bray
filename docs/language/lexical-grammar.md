@@ -133,9 +133,9 @@ Line comments and line documentation comments end before the line break or at en
 
 Block comments can nest.
 
-Documentation comments are retained as structured trivia for documentation tooling. A contiguous group immediately
-before a declaration, separated from it only by whitespace and ordinary comments, documents that declaration. They are
-valid before the first module declaration in a source unit.
+Documentation comments are retained as structured trivia. A contiguous group immediately before a declaration, separated
+from it only by whitespace and ordinary comments, documents that declaration. They are valid before the first module
+declaration in a source unit.
 
 ---
 
@@ -243,8 +243,8 @@ keyword =
 
 `self` and `Self` are distinct keywords.
 
-Built-in scalar and compiler-known type names such as `i32`, `bool`, `char`, `string`, and `never` are compiler-known
-declarations, not lexical keywords.
+Built-in type names such as `i32`, `bool`, `char`, `string`, and `never` name built-in declarations, not lexical
+keywords.
 
 ---
 

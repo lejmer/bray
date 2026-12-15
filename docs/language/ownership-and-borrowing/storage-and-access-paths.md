@@ -45,8 +45,8 @@ initialized, [borrow compatibility](borrow-rules.md) permits the move, and its
 Access paths compose component by component. Each component is checked using the type, capability, initialization, and
 ownership state produced by the preceding component.
 
-Two access paths are disjoint when the compiler proves that they cannot reach overlapping storage. Disjointness can be
-proven through distinct product fields, tuple elements, active union payload fields, array elements, slice ranges, and
+Two access paths are disjoint when it is provable that they cannot reach overlapping storage. Disjointness can be proven
+through distinct product fields, tuple elements, active union payload fields, array elements, slice ranges, and
 type-form projections whose rules guarantee non-overlap. If overlap cannot be proven statically, the access paths are
 treated as potentially overlapping.
 

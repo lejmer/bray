@@ -97,7 +97,8 @@ A target profile accepts only the link kinds it supports.
 `@symbol(...)` can attach to an extern callable or static declaration, an ABI-qualified Bray callable exported as a
 native symbol, or a non-generic Bray static exported as a native data symbol.
 
-For extern declarations, `@symbol(...)` identifies the symbol that the linker or loader must resolve.
+For extern declarations, `@symbol(...)` identifies the symbol that must be resolved when the product is linked or
+loaded.
 
 For exported Bray callable and static declarations, `@symbol(...)` names the native symbol made visible to foreign code.
 
@@ -228,9 +229,9 @@ storage when a foreign API needs an explicit state pointer. Construction consume
 exported ABI callable receives the opaque context as its first parameter and uses the trusted recognized
 `std.ffi.callback_state<State>(context)` operation to borrow the live state.
 
-The compiler accepts `callback_state` only when the context expression is the matching live parameter of the exported
-entry and the state type is the one owned by the registered context. The resulting borrow cannot escape the invocation
-or outlive the context owner. This operation does not capture enclosing state or create a bound callable.
+A `callback_state` call is valid only when the context expression is the matching live parameter of the exported entry
+and the state type is the one owned by the registered context. The resulting borrow cannot escape the invocation or
+outlive the context owner. This operation does not capture enclosing state or create a bound callable.
 
 A retained registration must deregister first, prevent new invocations, and wait for in-flight entries before resolving
 the context owner. Invocation after the foreign provider has released the context violates the foreign API contract

@@ -68,8 +68,8 @@ func main() -> Result<unit, StartupError>
 
 At most one `@entrypoint` directive can appear in a single executable product source graph.
 
-When an executable product source graph contains no explicit `@entrypoint`, the compiler resolves a standard entry point
-by looking for exactly one module-level function named `main` that satisfies the entry point contract.
+When an executable product source graph contains no explicit `@entrypoint`, its standard entry point is the module-level
+function named `main` that satisfies the entry point contract.
 
 If no valid entry point exists, the executable product is rejected.
 

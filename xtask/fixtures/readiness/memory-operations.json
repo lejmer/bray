@@ -361,8 +361,8 @@
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/target/control.rs", "item": "UnitTranslator::translate_address_comparison", "handles": "PointerAddressComparison::Less" }
     },
     {
-      "name": "CompilerFence",
-      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_core_operation", "handles": "ImplementationHook::CompilerFence" },
+      "name": "SingleThreadFence",
+      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_core_operation", "handles": "ImplementationHook::SingleThreadFence" },
       "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/target/control.rs", "item": "UnitTranslator::translate_fence" }
     },
@@ -493,8 +493,8 @@
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/target/control.rs", "item": "UnitTranslator::translate_fence" }
     },
     {
-      "name": "AtomicCompilerFence",
-      "checker": { "path": "crates/bray-checker/src/atomic.rs", "item": "atomic_hook", "handles": "ImplementationHook::AtomicCompilerFence" },
+      "name": "AtomicSingleThreadFence",
+      "checker": { "path": "crates/bray-checker/src/atomic.rs", "item": "atomic_hook", "handles": "ImplementationHook::AtomicSingleThreadFence" },
       "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/target/control.rs", "item": "UnitTranslator::translate_fence" }
     },

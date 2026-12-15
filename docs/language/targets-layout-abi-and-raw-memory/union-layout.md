@@ -2,11 +2,11 @@
 
 A union has a semantic active variant tag.
 
-The compiler chooses the default physical tag representation and payload layout.
+The default physical tag representation and payload layout are implementation-defined.
 
-The default layout can use representation optimizations when Bray semantics are preserved.
+The default layout can use any representation that preserves Bray semantics.
 
-Default layout is compiler-defined.
+Default layout is implementation-defined.
 
 Union layout is declared with `@layout(...)` immediately before the `union` declaration.
 
@@ -87,7 +87,7 @@ obligation. A trusted single-variant projection or pattern can establish the sel
 scope.
 
 An ordinary match cannot branch on an unrepresented tag. It is valid only when one exact active variant is already
-known, in which case no runtime discriminant read is emitted.
+known, in which case the match reads no runtime discriminant.
 
 The `@tag(value)` directive declares a physical tag value for a union variant.
 

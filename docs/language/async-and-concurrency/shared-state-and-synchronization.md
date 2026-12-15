@@ -25,7 +25,7 @@ synchronization state, and dependency contract.
 
 Library synchronization declarations are ordinary declarations. Their safe public contracts carry dependency, scoped
 capability, and synchronization-edge information through ordinary type and callable contracts. Channel, mutex, and event
-declaration names are not compiler-recognized and use no special call syntax.
+declaration names are not recognized and use no special call syntax.
 
 ## Navigation
 

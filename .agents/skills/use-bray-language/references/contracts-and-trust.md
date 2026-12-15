@@ -18,7 +18,7 @@
 
 **Core model:** `requires(...)` states conditions needed before execution, `ensures(...)` states guarantees after normal completion, `with(...)` constrains generic declarations at compile time, and `uses(...)` lists the exact trusted implementation capabilities exercised by a trusted body.
 
-The examples assume referenced support types, traits, and compiler-known declarations are in scope. Their bodies are intentionally small so the contract surface remains visible.
+The examples assume referenced support types, traits, and built-in declarations are in scope. Their bodies are intentionally small so the contract surface remains visible.
 
 ```bray
 trusted module contract_example;

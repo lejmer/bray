@@ -163,11 +163,11 @@ scope CoreTargetControl at core.target {
         }
     }
 
-    declaration CompilerFence {
-        implementation CompilerFence;
+    declaration SingleThreadFence {
+        implementation SingleThreadFence;
 
         surface {
-            trusted func compiler_fence(pos order: MemoryOrder) -> unit uses(intrinsic);
+            trusted func single_thread_fence(pos order: MemoryOrder) -> unit uses(intrinsic);
         }
     }
 

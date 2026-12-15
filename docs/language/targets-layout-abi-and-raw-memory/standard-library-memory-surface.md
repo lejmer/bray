@@ -15,9 +15,10 @@ The raw-memory-facing standard-library surface consists of:
 All `std.memory` declarations use ordinary import and path visibility rules. An unavailable name is rejected by ordinary
 name resolution. Recognition does not make a declaration ambient.
 
-Once a declaration is visible, the compiler can recognize its stable standard-library identity for checking,
-optimization, const evaluation, target availability, and trusted guarantee propagation. A visible declaration with the
-same name but a different identity is checked as an ordinary declaration.
+Once a declaration is visible, its stable standard-library identity is recognized for checking, const evaluation, target
+availability, and trusted guarantee propagation. A conforming implementation can also use that identity in any way that
+preserves the declaration's semantics. A visible declaration with the same name but a different identity is checked as
+an ordinary declaration.
 
 A `std.memory` declaration that directly wraps a `core.memory` declaration must preserve that declaration's trusted
 capability, trusted predicate, ownership, borrowing, initialization, destruction, finalization, aliasing, panic,
@@ -48,11 +49,11 @@ publish writable, initialized, exclusive access to storage protected by their co
 construction follows successful exclusive acquisition, and consuming release ends that authority. Their guarantees
 depend on the guard and protected lock remaining live. An inactive guard cannot produce storage access.
 
-The internal trusted `slice_pointer<T>` and `slice_pointer_mut<T>` helpers produce an address for a checked prefix
-of an initialized slice. They check the requested element count against the slice length before returning. Shared
-slices establish readable, aligned, initialized storage for that prefix. Mutable slices also establish writable
-storage. An empty prefix returns the null pointer and grants no access to an element. Their Bray bodies use the
-ordinary slice bounds and address operations. These helpers require no compiler-known identity or native implementation.
+The internal trusted `slice_pointer<T>` and `slice_pointer_mut<T>` helpers produce an address for a checked prefix of an
+initialized slice. They check the requested element count against the slice length before returning. Shared slices
+establish readable, aligned, initialized storage for that prefix. Mutable slices also establish writable storage. An
+empty prefix returns the null pointer and grants no access to an element. Their Bray bodies use the ordinary slice
+bounds and address operations. These helpers require no built-in identity or native implementation.
 
 These addresses retain the ordinary raw-pointer copy and lifetime rules. Their trusted access conditions depend on
 the source storage and capability remaining valid. The address itself does not extend the source borrow or lifetime.
@@ -184,9 +185,9 @@ search structure and do not establish initialization authority over a separate b
 replacement therefore cannot turn absent storage into a usable element. Remaining present elements retain ordinary
 buffer ownership and cleanup even when search metadata is inconsistent or an earlier element's cleanup panics.
 
-The result of an anchored borrow retains the exact authority argument as a dependency. The compiler does not recognize
-synchronization guard, mapped region, output wrapper, or foreign owner names. Ordinary library products build safe
-accessors by storing authority and using these operations.
+The result of an anchored borrow retains the exact authority argument as a dependency. Synchronization guard, mapped
+region, output wrapper, and foreign owner names are not recognized. Ordinary library products build safe accessors by
+storing authority and using these operations.
 
 `Output<T>` owns one protected output slot. `InPlace<T>` borrows an existing protected slot for scoped construction.
 Their safe `write` operations commit Bray values. Native boundaries use the trusted pointer and value-extraction methods

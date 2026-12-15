@@ -141,6 +141,6 @@ wrapping, or saturation policy. Those policies require explicit operations.
 ## Related chapters
 
 - [Language index](index.md)
-- [Compiler-known declarations](compiler-known-and-standard-library.md)
+- [Built-in declarations](built-ins-and-standard-library.md)
 - [Memory and allocation](targets-layout-abi-and-raw-memory/standard-library-memory-surface.md)
 - [I/O and platform services](io-and-platform-services.md)

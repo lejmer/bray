@@ -18,7 +18,7 @@ Trusted caller obligations must come from at least one of:
 - an enclosing trusted obligation,
 - a live trusted witness value,
 - a trusted declaration that establishes the condition,
-- a compiler-recognized trusted source.
+- a built-in declaration or recognized standard-library declaration whose contract establishes the condition.
 
 Trusted caller obligations must not appear from nowhere.
 
