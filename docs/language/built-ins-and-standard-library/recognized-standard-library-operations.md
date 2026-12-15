@@ -27,13 +27,14 @@ establish the selected input requirements. The `const` modifier does not itself 
 `std.numeric.round_to` accepts the recognized `std.numeric.RoundingRule` union.
 
 The public string API consists of `string.length()`, `string.is_empty()`, `string.get(index)`, `string.slice(start,
-end)`, `string.characters()`, `string.as_bytes()`, `string.from_utf8(bytes)`, and `Equatable<string>`. These are
-ordinary standard-library implementations over the built-in `string` type.
+end)`, `string.characters()`, `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library
+implementations over the built-in `string` type. String equality and ordering are
+[built-in implementations](built-in-trait-implementations.md#built-in-implementations).
 
 Their exact implementation and member identities are recognized, together with the internal primitive declarations that
-implement scalar counting, emptiness, equality, scalar access and slicing, UTF-8 byte observation, and validated UTF-8
-decoding. A public member is never replaced because of its spelling. The member's ordinary Bray body selects the
-recognized internal primitive.
+implement scalar counting, emptiness, scalar access and slicing, UTF-8 byte observation, and validated UTF-8 decoding. A
+public member is never replaced because of its spelling. The member's ordinary Bray body selects the recognized internal
+primitive.
 
 The public character API consists of `char.code_point()`, `char.from_code_point(value)`, `char.encode_utf8()`,
 `char.is_alphabetic()`, `char.is_numeric()`, and `char.is_whitespace()`. `std.character.Utf8Encoding.as_slice()` returns

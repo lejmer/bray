@@ -19,8 +19,9 @@ declaration](built-in-declarations.md), [standard-library declaration](standard-
 | Type conditions, such as `transferable<T>()`         | yes                                  | no                     |
 | Built-in modules, such as `core.memory` | no, a matching `using` is required | yes |
 | `target` properties                                  | yes                                  | no                     |
-| Built-in traits | yes, when target-available | no | | User implementations of built-in traits | only in the coherence
-domain | when external |
+| Built-in traits                                      | yes, when target-available           | no                     |
+| Built-in implementations, such as `u32(Equatable<u32>)` | yes, in every coherence domain    | no                     |
+| User implementations of built-in traits              | only in the coherence domain         | when external          |
 | Recognized standard-library functions                | no                                   | yes                    |
 | Recognized standard-library types                    | no                                   | yes                    |
 | Ordinary user declarations                           | only in their declaration scope      | yes                    |

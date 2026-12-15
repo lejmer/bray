@@ -2042,10 +2042,7 @@ inherent-implementation-subject =
     implementation-named-subject ;
 
 implementation-subject =
-    [ implementation-borrow-prefix ] implementation-named-subject ;
-
-implementation-borrow-prefix =
-    "&" [ "mut" ] ;
+    type-expression ;
 
 implementation-named-subject =
     path [ generic-argument-list ] ;
@@ -2053,11 +2050,11 @@ implementation-named-subject =
 
 An inherent implementation subject is a named type subject.
 
-A trait implementation subject can be a named subject, a generic named subject, an inferred implementation parameter
-subject, or an implementation-eligible borrow subject.
+A trait implementation subject is a type expression. It can be a named subject, a generic named subject, an inferred
+implementation parameter subject, or a type-form subject such as `&Subject`, `Subject?`, `(A, B)`, or `[T]`.
 
-The grammar accepts `&Subject` and `&mut Subject` as borrow-subject forms. Which type forms are implementation-eligible
-is checked by type rules.
+The subject ends before the first parenthesized trait application that isn't followed by `.`. A parenthesized trait
+application followed by `.` is a qualified type member inside the subject.
 
 ### Implementation bodies
 
@@ -2159,13 +2156,10 @@ overload-modifiers =
 
 implementation-overload-subject =
       implementation-overload-named-subject
-    | grouped-implementation-overload-borrow-subject ;
+    | grouped-type-expression ;
 
 implementation-overload-named-subject =
     path ;
-
-grouped-implementation-overload-borrow-subject =
-    "(" implementation-borrow-prefix implementation-overload-named-subject ")" ;
 ```
 
 Overload modifiers are shared by callable and implementation overload declarations.
@@ -2174,7 +2168,7 @@ An implementation overload declaration groups named trait implementations under 
 
 The subject before the trait parentheses names the shared implementing subject declaration.
 
-Borrow subjects use the grouped forms `(&Subject)` and `(&mut Subject)`.
+A type-form subject is grouped, as in `(&Subject)`, `(Subject?)`, or `((A, B))`.
 
 The path inside the trait parentheses names the shared trait declaration, not a concrete trait application.
 

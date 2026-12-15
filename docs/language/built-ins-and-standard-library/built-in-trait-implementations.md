@@ -15,6 +15,69 @@ or similar-looking members.
 Implementations of built-in traits obey ordinary implementation visibility, coherence, overload-family, import,
 ownership, borrowing, contract, and target availability rules.
 
+## Built-in implementations
+
+Bray provides the implementations in this section as built-in behavior. They participate in every coherence domain
+without a `using` declaration. A source implementation therefore can't have the exact coherence key of one of them.
+
+### Scalar types and strings
+
+For each target-available integer type `T`, `T(Equatable<T>)` compares values, and `T(Comparable<T>)` orders them by
+size.
+
+`bool(Equatable<bool>)` and `bool(Comparable<bool>)` order `false` before `true`.
+
+`char(Equatable<char>)` and `char(Comparable<char>)` compare code points.
+
+`string(Equatable<string>)` holds when both strings contain the same characters in the same order.
+`string(Comparable<string>)` compares characters by code point from the start. The first pair that differs decides. When
+one string is a prefix of the other, the shorter string comes first.
+
+For each target-available real type `T`, `T(Equatable<T>)` uses IEEE equality. Positive and negative zero are equal,
+and NaN is unequal to every value, itself included. `T(Comparable<T>)` uses IEEE ordering, and `compare` returns no
+value when either operand is NaN. Its `TOTAL_ORDER` is `false`.
+
+For each target-available complex type `T`, `T(Equatable<T>)` holds when both components are equal under IEEE equality.
+Complex types have no `Comparable` implementation.
+
+Every other implementation in this section has `TOTAL_ORDER` set to `true`. These implementations promise `pure` and
+`total`.
+
+### Type forms
+
+Each implementation for a type form exists when its parts have the implementation that it uses. Its `TOTAL_ORDER` is
+`true` when the `TOTAL_ORDER` of every part is `true`. It promises `pure` or `total` when the implementations of its
+parts do.
+
+The parts are compared from left to right, and the comparison stops at the first pair that decides the result. For
+`Comparable`, a pair decides when its `compare` returns anything other than `Equal`. A pair that returns no value makes
+the whole `compare` return no value.
+
+- **Nullable types.** `T?(Equatable<U?>)` exists when `T: Equatable<U>`. Two absent values are equal, two present values
+  are equal when their contents are, and an absent value is unequal to a present one. `T?(Comparable<U?>)` puts an
+  absent value before every present value and compares two present values by their contents.
+- **Tuples.** `(T1, T2, ..., Tn)(Equatable<(U1, U2, ..., Un)>)` exists when each `Ti: Equatable<Ui>`. Two tuples are
+  equal when every pair of elements is equal. `Comparable` compares the elements by position.
+- **Arrays.** `[T; N](Equatable<[U; N]>)` and `[T; N](Comparable<[U; N]>)` compare the elements by position.
+- **Slices.** `[T](Equatable<[U]>)` holds when both slices have the same length and every pair of elements is equal.
+  `[T](Comparable<[U]>)` compares the elements by position. When one slice is a prefix of the other, the shorter slice
+  comes first.
+- **Owned indirection.** `box[S] T(Equatable<box[R] U>)` and `box[S] T(Comparable<box[R] U>)` compare the contents. The
+  storage policies take no part.
+- **Borrows.** `&T(Equatable<&U>)`, `&mut T(Equatable<&mut U>)`, and the matching `Comparable` implementations compare
+  the values that the borrows reach, not their addresses.
+
+Trait views and callable types have no built-in `Equatable` or `Comparable` implementation.
+
+```bray
+let pair = (1, "one");
+let same = pair == (1, "one");
+let first: u32? = none;
+let ordered = first < 7;
+```
+
+`same` is `true`. `ordered` is `true`, because an absent value comes before a present one.
+
 ## Navigation
 
 - [Language index](../index.md)

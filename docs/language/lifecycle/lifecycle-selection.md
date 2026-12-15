@@ -33,8 +33,7 @@ Finalization and destruction do not depend on which trait view or trait implemen
 For named type subjects, finalization and destruction behavior is provided by the type's type-wide lifecycle
 declarations.
 
-For implementation-eligible type-form subjects, finalization and destruction behavior is the lifecycle behavior produced
-by that type form.
+For type-form subjects, finalization and destruction behavior is the lifecycle behavior produced by that type form.
 
 Scope enter selection uses the initializer value or access path of the `with` expression.
 

@@ -85,7 +85,7 @@ A consuming receiver method makes the receiver's old access path unavailable aft
 A method call resolves through the receiver type and mode, inherent implementations, participating trait
 implementations, visible declarations, static constraints, target availability, and overload rules.
 
-Trait implementation participation for implementation-eligible type-form subjects follows
+Trait implementation participation for type-form subjects follows
 [Trait method resolution](../types/implementations.md#trait-method-resolution).
 
 ```bray
