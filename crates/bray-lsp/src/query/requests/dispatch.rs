@@ -279,7 +279,9 @@ mod tests {
 
         let labels = completion.iter().map(|item| item.label.as_str()).collect::<Vec<_>>();
 
-        assert!(labels.contains(&"Point"), "{labels:?}");
+        for expected in ["Point", "i32", "bool", "usize"] {
+            assert!(labels.contains(&expected), "{labels:?}");
+        }
 
         assert!(
             !labels.iter().any(|label| ["count", "main", "unrelated"].contains(label)),
