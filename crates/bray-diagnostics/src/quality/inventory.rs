@@ -810,7 +810,9 @@ impl DiagnosticKind {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingMutuallyBorrowingOwners => Self::quality_source(&[], primary_components!(&[])),
-            Self::CheckingValueKeptAcrossAwait => {
+            Self::CheckingValueKeptAcrossAwait
+            | Self::CheckingTriedValueNotResult
+            | Self::CheckingPropagatedValueNotNullable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingInvalidConstantExpression => Self::quality_source(

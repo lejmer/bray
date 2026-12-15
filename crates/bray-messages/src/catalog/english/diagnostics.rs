@@ -2413,6 +2413,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingNoCompatiblePropagationBoundary => {
             MessageTemplate::new(CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY)
         }
+        DiagnosticKind::CheckingTriedValueNotResult => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`try` needs a `Result` or a `RunResult`, but found "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
+        DiagnosticKind::CheckingPropagatedValueNotNullable => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`?` needs a nullable value, but found "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
         DiagnosticKind::CheckingInvalidConstantExpression => MessageTemplate::new(CHECKING_INVALID_CONSTANT_EXPRESSION),
         DiagnosticKind::CheckingNonMaterializableConstant => MessageTemplate::new(CHECKING_NON_MATERIALIZABLE_CONSTANT),
         DiagnosticKind::CheckingInvalidConstantOperation => MessageTemplate::new(CHECKING_INVALID_CONSTANT_OPERATION),
