@@ -5,6 +5,8 @@
 #[cfg(feature = "build-identity")]
 mod build_identity;
 mod command_line;
+#[cfg(feature = "analysis")]
+mod compilation_inputs;
 mod compiler_request;
 #[cfg(feature = "analysis")]
 mod inspection;
@@ -27,6 +29,10 @@ mod toolchain;
 #[cfg(feature = "build-identity")]
 pub use build_identity::reusable_build_identity_mismatch_diagnostics;
 pub use command_line::{CommandLineText, CommandLineTextParser};
+#[cfg(feature = "analysis")]
+pub use compilation_inputs::{
+    ProductCompilationInputs, direct_product_dependencies, product_dependencies, standard_library_root_argument,
+};
 pub use compiler_request::{COMPILER_REQUEST_ARGUMENT, encode_compiler_request, read_compiler_request};
 #[cfg(feature = "analysis")]
 pub use inspection::{
@@ -53,9 +59,7 @@ pub use product::{
 #[cfg(feature = "compiler")]
 pub use runtime::{RuntimeArtifactLoadError, load_runtime_artifact};
 #[cfg(feature = "analysis")]
-pub use source::{
-    SourceInputError, compilation_request_from_file_arguments, source_input_digest, source_inputs_from_file_arguments,
-};
+pub use source::{SourceInputError, source_input_digest, source_inputs_from_file_arguments};
 pub use status::exit_code_from_diagnostics;
 #[cfg(feature = "compiler")]
 pub use toolchain::{LlvmToolPathError, llvm_tool_path};

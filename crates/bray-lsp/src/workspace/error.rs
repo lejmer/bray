@@ -12,7 +12,7 @@ pub(crate) enum WorkspaceError {
         path: PathBuf,
         cause: std::io::Error,
     },
-    CompilationRequest(bray_diagnostics::DiagnosticBag),
+    SourceInput(bray_tooling::SourceInputError),
     CompilationLoad(bray_compilation::CompilationLoadError),
     CompilationOrder {
         pending: Vec<ProductIdentity>,
@@ -71,7 +71,7 @@ impl WorkspaceError {
     pub(crate) const fn message(&self) -> LanguageServerMessage {
         match self {
             Self::SourceRead { .. }
-            | Self::CompilationRequest(_)
+            | Self::SourceInput(_)
             | Self::CompilationLoad(_)
             | Self::CompilationOrder { .. }
             | Self::GenerationExhausted { .. } => LanguageServerMessage::CompilationFailed,
@@ -107,9 +107,9 @@ impl WorkspaceError {
                 "path": format!("{path:?}"),
                 "cause": cause.to_string(),
             }),
-            Self::CompilationRequest(diagnostics) => json!({
-                "reason": "compilation_request",
-                "cause": format!("{diagnostics:?}"),
+            Self::SourceInput(cause) => json!({
+                "reason": "source_input",
+                "cause": format!("{cause:?}"),
             }),
             Self::CompilationLoad(cause) => json!({
                 "reason": "compilation_load",

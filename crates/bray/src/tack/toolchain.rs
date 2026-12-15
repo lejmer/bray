@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
+use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
 
 use crate::tack::error::operation_diagnostics;
@@ -36,8 +37,9 @@ impl Toolchain {
         Ok(Self { root })
     }
 
-    pub(super) fn standard_library_root(&self) -> PathBuf {
-        self.library_root().join(STANDARD_LIBRARY_DIRECTORY)
+    pub(super) fn standard_library_root(&self) -> StandardLibraryRoot {
+        StandardLibraryRoot::try_new(self.library_root().join(STANDARD_LIBRARY_DIRECTORY))
+            .expect("the selected toolchain root is absolute")
     }
 
     pub(super) fn runtime_metadata(&self, target: &TargetIdentity) -> PathBuf {
@@ -98,7 +100,7 @@ mod tests {
             .unwrap_or_else(|| panic!("test target should be valid"));
 
         assert_eq!(
-            toolchain.standard_library_root(),
+            toolchain.standard_library_root().path(),
             root.join("lib").join("bray").join("standard-library")
         );
 

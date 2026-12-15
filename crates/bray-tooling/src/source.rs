@@ -3,13 +3,11 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub use bray_compilation::source_input_digest;
-use bray_compilation::{CompilationOptions, CompilationRequest};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::PackageIdentity;
 
 const FILE_ARGUMENT_SOURCE_VERSION: SourceVersion = SourceVersion::new(0);
 
@@ -74,24 +72,6 @@ impl SourceInputError {
     }
 }
 
-/// Builds a compilation request for `package_identity` from file arguments read at the driver boundary.
-///
-/// Source identities are assigned deterministically by file argument order,
-/// starting at zero. Each file input receives source version zero.
-pub fn compilation_request_from_file_arguments<I, P>(
-    package_identity: PackageIdentity,
-    file_arguments: I,
-    options: CompilationOptions,
-) -> Result<CompilationRequest, DiagnosticBag>
-where
-    I: IntoIterator<Item = P>,
-    P: Into<PathBuf>,
-{
-    let sources = source_inputs_from_file_arguments(file_arguments).map_err(|error| error.into_diagnostic_bag())?;
-
-    Ok(CompilationRequest::with_options(package_identity, sources, options))
-}
-
 /// Reads file arguments as bytes and converts them into source inputs.
 ///
 /// Source identities are assigned deterministically by file argument order,
@@ -136,19 +116,14 @@ mod tests {
     use std::io::ErrorKind;
     use std::path::PathBuf;
 
-    use bray_compilation::{Compilation, CompilationOptions, WorkerBudget};
     use bray_diagnostics::{
         DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
         DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
     };
-    use bray_source::{SourceId, SourceIdentity, SourceVersion};
+    use bray_source::{SourceIdentity, SourceVersion};
     use bray_testing::TemporaryFile;
 
-    use super::{
-        SourceInputError, compilation_request_from_file_arguments, source_identity_for_input_index,
-        source_inputs_from_file_arguments,
-    };
-    use crate::test_support::package_identity;
+    use super::{SourceInputError, source_identity_for_input_index, source_inputs_from_file_arguments};
 
     #[test]
     fn file_arguments_are_loaded_as_raw_file_source_inputs() {
@@ -180,38 +155,6 @@ mod tests {
     }
 
     #[test]
-    fn file_arguments_build_compilation_requests_with_options() {
-        let file = TemporaryFile::write("main.bray", b"module main\n");
-
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            bray_compilation::SelectedTarget::baseline(),
-        );
-
-        let request = match compilation_request_from_file_arguments(
-            package_identity(),
-            [file.path().to_path_buf()],
-            options.clone(),
-        ) {
-            Ok(request) => request,
-            Err(error) => panic!("compilation request should build: {error:?}"),
-        };
-
-        assert_eq!(request.options(), &options);
-        assert_eq!(request.sources().len(), 1);
-
-        let compilation = match Compilation::load(request) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("compilation should load driver file input: {error:?}"),
-        };
-
-        assert_eq!(compilation.source_count(), 1);
-
-        assert_eq!(compilation.source_text(SourceId::new(0)), Some("module main\n"));
-    }
-
-    #[test]
     fn file_argument_read_errors_report_input_index_path_and_kind() {
         let directory = bray_testing::temporary_directory();
         let missing_path = directory.path().join("missing.bray");
@@ -238,17 +181,9 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let missing_path = directory.path().join("missing.bray");
 
-        let diagnostics = match compilation_request_from_file_arguments(
-            package_identity(),
-            [missing_path.clone()],
-            CompilationOptions::new(
-                WorkerBudget::serial(),
-                bray_symbols::ProductKind::Library,
-                bray_compilation::SelectedTarget::baseline(),
-            ),
-        ) {
-            Ok(request) => panic!("missing file should fail to build a request: {request:?}"),
-            Err(diagnostics) => diagnostics,
+        let diagnostics = match source_inputs_from_file_arguments([missing_path.clone()]) {
+            Ok(inputs) => panic!("missing file should fail to load: {inputs:?}"),
+            Err(error) => error.into_diagnostic_bag(),
         };
 
         assert_eq!(diagnostics.len(), 1, "expected one diagnostic");

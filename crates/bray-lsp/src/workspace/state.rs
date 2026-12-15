@@ -4,6 +4,7 @@ use crate::model::ContentChange;
 use bray_compilation::{Compilation, WorkerBudget};
 use bray_project::ProjectGraph;
 use bray_source::{SourceId, SourceIdentity, SourceSnapshot};
+use bray_standard_library::StandardLibraryRoot;
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,6 +36,7 @@ pub(crate) struct Workspace {
     pub(super) root: PathBuf,
     pub(super) graph: Arc<ProjectGraph>,
     pub(super) target: TargetIdentity,
+    pub(super) standard_library: Option<StandardLibraryRoot>,
     pub(super) worker_budget: WorkerBudget,
     pub(super) products: BTreeMap<ProductIdentity, ProductState>,
     documents: BTreeMap<String, DocumentOwner>,
@@ -58,12 +60,14 @@ impl Workspace {
         root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
         target: TargetIdentity,
+        standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
     ) -> Self {
         Self {
             root: root.into(),
             graph,
             target,
+            standard_library,
             worker_budget,
             products: BTreeMap::new(),
             documents: BTreeMap::new(),
@@ -290,6 +294,7 @@ mod tests {
             fixture.path(),
             Arc::new(graph),
             target,
+            None,
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
         );
 
@@ -361,7 +366,7 @@ mod tests {
         let other_uri = bray_source::SourceOrigin::file_uri_from_path(&other)
             .unwrap_or_else(|error| panic!("second source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
 
         workspace
             .open_document(main_uri.clone(), 1, fixture.source_text.to_owned())
@@ -506,7 +511,7 @@ mod tests {
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
 
         let opened = workspace
             .open_document(uri.clone(), 1, fixture.source_text.to_owned())

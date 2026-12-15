@@ -9,10 +9,10 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
 };
 use bray_tooling::{
-    InspectionError, InspectionOutput, OutputFormat, compilation_request_from_file_arguments,
+    InspectionError, InspectionOutput, OutputFormat, ProductCompilationInputs, SourceInputError,
     exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
     render_lowered_inspection, render_mir_inspection, render_source_inspection, render_symbol_inspection,
-    render_syntax_inspection, render_token_inspection,
+    render_syntax_inspection, render_token_inspection, source_inputs_from_file_arguments,
 };
 
 use crate::command::{DriverCommand, DriverCommandKind, DriverInvocation, DriverOptions};
@@ -432,11 +432,16 @@ pub(super) fn compilation_request(
 ) -> Result<CompilationRequest, DiagnosticBag> {
     let configuration = options.compilation();
 
-    let mut request = compilation_request_from_file_arguments(
+    let sources = source_inputs_from_file_arguments(files).map_err(SourceInputError::into_diagnostic_bag)?;
+
+    let inputs = ProductCompilationInputs::new(
         configuration.source_package().clone(),
-        files,
-        options.compilation_options(),
-    )?;
+        options.package_source_authority(),
+        options.standard_library_root().cloned(),
+        configuration.platform_services().to_vec(),
+    );
+
+    let mut request = inputs.compilation_request(sources, options.compilation_options());
 
     if options
         .expected_source_digest()
@@ -448,17 +453,12 @@ pub(super) fn compilation_request(
         ));
     }
 
-    if options.package_source_authority().is_standard_library() {
-        request = request.with_standard_library_source_authority();
-    }
-
     let dependencies = configuration
         .dependencies()
         .iter()
         .map(crate::command::DriverDependencyInterface::input);
 
     request = request.with_dependency_interfaces(dependencies);
-    request = request.with_platform_services(configuration.platform_services().iter().cloned());
     request = request.with_runtime_roles(configuration.runtime_roles().iter().cloned());
 
     if let Some(profile) = options.profile() {
@@ -466,11 +466,6 @@ pub(super) fn compilation_request(
         request = request
             .with_profile(profile)
             .with_profile_product(configuration.product().clone());
-    }
-
-    if let Some(root) = options.standard_library_root() {
-        // Compilation requests retain the selected immutable bundle-root identity.
-        request = request.with_standard_library_root(root.clone());
     }
 
     request = request.with_native_implementations(
