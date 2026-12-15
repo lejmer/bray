@@ -32,7 +32,7 @@ Before editing anything under `docs/design/`, read and follow [docs/design/AGENT
 
 ## Writing issues, pull requests, and documentation
 
-Write issue and PR descriptions and comments, and documentation, so they stand on their own and remain useful long term. Do not include chat history, short-lived task or environment details, local filesystem paths, or temporary build and artifact locations. Use stable repository references and canonical issue or PR links when needed. Use brief, simple language.
+Write issue and PR descriptions and comments, and documentation, so they stand on their own and remain useful long term. Do not include chat history, short-lived task or environment details, local filesystem paths, or temporary build and artifact locations. Use stable repository references and canonical issue or PR links when needed. Use brief, simple language. Issues, review comments and other comments follow the same prose rules that the checks apply to documentation.
 
 For pull requests, follow the title and description format in [Work on Bray Issues](.agents/skills/work-on-bray-issues/SKILL.md#write-pull-requests).
 

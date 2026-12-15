@@ -152,6 +152,8 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Use diagnostic codes, severities, spans, labels, notes, suggestions, related locations, message IDs, and typed message
   arguments.
 - User-facing text must be rendered through the locale-aware `bray-messages` infrastructure.
+- Message text follows the prose rules for comments and documentation. It must not use a semicolon, an em dash, an
+  emoji or another symbol that a keyboard does not type. No check reads message text, so review enforces this.
 - Prefer precise terms such as normalized, stable, shared, or authoritative. Use "canonical" only
   when it names a defined uniqueness or normalization property.
 - CLI and LSP output must use localized messages.
