@@ -911,6 +911,63 @@ fn a_pinned_computation_is_resumed_cancelled_and_cleaned_up_on_its_thread() {
 
 #[test]
 #[ignore = "tier:native"]
+fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
+    let (_, plan) = runtime_native_plan(
+        r#"
+            module app;
+
+            struct Raw { address: DataPointer<u8>; }
+
+            async func pause() {}
+
+            async func pinned(pos raw: Raw)
+            {
+                await pause();
+                _ = raw;
+            }
+
+            async func free(pos count: u64)
+            {
+                await pause();
+                _ = count;
+            }
+
+            async func main() -> i32
+            {
+                try await pinned({ address = core.memory.null<u8>() }).start().join();
+                try await free(3).start().join();
+
+                return 0;
+            }
+        "#,
+    );
+
+    let frames = plan
+        .units()
+        .iter()
+        .flat_map(|unit| unit.instances())
+        .filter_map(|instance| instance.mir().frame_descriptor())
+        .filter(|frame| {
+            frame.states()[0].retention().operation_requirements()[0]
+                .contains(&bray_runtime_interface::ExecutionLaneRequirement::SameThread)
+        })
+        .collect::<Vec<_>>();
+
+    let [pinned] = frames.as_slice() else {
+        panic!("only the computation with an input that can't move stays on its thread: {frames:?}");
+    };
+
+    for state in pinned.states() {
+        assert!(
+            state.retention().operation_requirements()[0]
+                .contains(&bray_runtime_interface::ExecutionLaneRequirement::SameThread),
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
     let (_, plan) = runtime_native_plan(
         r#"
