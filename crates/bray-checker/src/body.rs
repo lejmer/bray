@@ -9,6 +9,7 @@ mod completion;
 mod conflicts;
 mod dataflow;
 mod dense;
+mod derived;
 mod diagnostic;
 mod elaboration;
 mod escapes;
@@ -41,7 +42,7 @@ pub use callees::{
     CalledBody, ConstantCallee, KnownCallees, called_constants, constant_facts, declared_facts, selection_facts,
     trusted_predicates,
 };
-pub use cleanup::{PathCleanup, ValueEnd, cleanup_order};
+pub use cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;
 pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,

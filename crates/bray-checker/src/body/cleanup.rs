@@ -1,9 +1,80 @@
-use bray_ir::MirStorageId;
+use std::collections::{HashMap, HashSet};
+
+use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};
+use bray_symbols::{PredicateDefinitionSymbolId, TypeId};
+
+use super::derived::derived_values;
 
 use super::dense::DenseSet;
 use super::initialization::InitializationState;
 use super::loans::{Loan, LoanOrigin, LoanState, Loans};
 use super::paths::{MovePathId, MovePaths};
+
+/// The value that a finalizer or a destructor ends. The parts of it that the body moves out end with it, so ending one
+/// isn't a successful exit.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CleanupReceiver {
+    /// The storage of the receiver.
+    pub storage: MirStorageId,
+    /// The trusted predicate `part_of`, which says of another value that it was a part of the receiver.
+    pub part_of: Option<PredicateDefinitionSymbolId>,
+    /// The memory field types of the body whose values own the memory that they point to.
+    pub memory_owners: HashSet<TypeId>,
+}
+
+impl CleanupReceiver {
+    /// Returns the receiver's storage and the storages whose every value the body moved out of it, out of memory that
+    /// it owns, or out of another such storage.
+    pub(super) fn moved_parts(&self, unit: &MirUnit) -> HashSet<MirStorageId> {
+        let owns_memory = |place: &MirPlace| {
+            place
+                .projections()
+                .iter()
+                .any(|part| self.memory_owners.contains(&part.source_type()))
+        };
+
+        // A pointer that the body copies out of memory that the receiver owns, into a storage of its own.
+        let mut copied = HashMap::new();
+
+        for (_, operation) in unit.operations_with_ids() {
+            if let MirOperationKind::Store { destination, value: MirOperand::Copy(place), .. } = operation.kind()
+                && destination.projections().is_empty()
+                && owns_memory(place)
+            {
+                copied.insert(destination.storage(), place.storage());
+            }
+        }
+
+        derived_values(unit, HashSet::from([self.storage]), |kind, origins| {
+            let MirOperationKind::Memory(memory) = kind else {
+                return None;
+            };
+
+            let source = |operand: &MirOperand| match operand {
+                MirOperand::Copy(place) | MirOperand::Move(place) => Some(place.storage()),
+                MirOperand::Value(value) => origins.get(value).copied(),
+                _ => None,
+            };
+
+            match (memory.kind(), memory.operands().first()?) {
+                (CheckedMemoryOperationKind::Read { .. }, MirOperand::Copy(pointer)) if owns_memory(pointer) => {
+                    Some(pointer.storage())
+                }
+                (CheckedMemoryOperationKind::Read { .. }, MirOperand::Copy(pointer)) => {
+                    copied.get(&pointer.storage()).copied()
+                }
+                (
+                    CheckedMemoryOperationKind::RawBufferPop { .. }
+                    | CheckedMemoryOperationKind::UninitMove { .. }
+                    | CheckedMemoryOperationKind::UninitAssumeInitialized { .. },
+                    owner,
+                ) => source(owner),
+                _ => None,
+            }
+        })
+    }
+}
 
 /// Whether a value ends when its owner's scope ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

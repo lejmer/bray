@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
@@ -8,7 +8,7 @@ use bray_ir::{
 use bray_symbols::{SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
-use super::cleanup::{PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
+use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::initialization::InitializationAnalysis;
@@ -108,11 +108,13 @@ pub fn mutually_borrowing_owners(
 /// elaboration only removes its candidate. A value behind a dereference, an index or a slice always holds one.
 ///
 /// It also returns the values that end on a successful exit although their end can return an error. A return is a
-/// failing exit when its result is known to be an error.
+/// failing exit when its result is known to be an error. In a finalizer or a destructor, a part of the `receiver` ends
+/// with it and is none of those.
 pub fn cleanup_plan(
     ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
     types: &CleanupTypes<'_>,
+    receiver: Option<CleanupReceiver>,
 ) -> Result<(MirCleanupPlan, Vec<UnfinishedEnd>), SemanticValueStoreError> {
     let BodyOwnership {
         unit,
@@ -134,6 +136,12 @@ pub fn cleanup_plan(
         depth: 0,
         successful: None,
         unfinished: Vec::new(),
+        receiver: receiver.map(|receiver| {
+            let ty = unit.storage(receiver.storage).expect("a receiver belongs to its body").ty();
+            let parts = receiver.moved_parts(unit);
+
+            (MirPlace::new(receiver.storage, [], ty), parts, receiver)
+        }),
     };
 
     let mut exits = Vec::new();
@@ -243,9 +251,28 @@ struct ValueEnds<'plan> {
     /// The first candidate of the exit whose ends are being added, when it is a successful exit.
     successful: Option<MirOperationId>,
     unfinished: Vec<UnfinishedEnd>,
+    /// The value that a finalizer or a destructor ends, with the storages that hold the parts it moved out of it.
+    receiver: Option<(MirPlace, HashSet<MirStorageId>, CleanupReceiver)>,
 }
 
 impl ValueEnds<'_> {
+    /// Whether a value is a part of the value that a finalizer or a destructor ends.
+    fn is_part(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+        let Some((owner, parts, receiver)) = &self.receiver else {
+            return Ok(false);
+        };
+
+        if parts.contains(&place.storage()) {
+            return Ok(true);
+        }
+
+        let Some(part_of) = receiver.part_of else {
+            return Ok(false);
+        };
+
+        self.obligations.vouches_part(at, place, owner, part_of)
+    }
+
     /// Adds the ends of the value in `place`, whose move path is `path`, in the order they run.
     fn resolve(
         &mut self,
@@ -568,6 +595,7 @@ impl ValueEnds<'_> {
         // part known to be `none`, or the payload of a variant that a union doesn't hold, holds nothing that ends.
         if let Some(exit) = self.successful
             && phase == MirCleanupPhase::LifecycleResolution
+            && !self.is_part(at, place)?
         {
             for path in (self.types.unfinished_parts)(place.ty(), !complete) {
                 let part = MirPlace::new(
@@ -677,7 +705,7 @@ mod tests {
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let ownership = BodyOwnership::new(&unit, &facts, &loans);
 
-        let (plan, _) = cleanup_plan(&ownership, &obligations, types).expect("test clauses decode");
+        let (plan, _) = cleanup_plan(&ownership, &obligations, types, None).expect("test clauses decode");
 
         (unit, plan)
     }
