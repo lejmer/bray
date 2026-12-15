@@ -43,8 +43,8 @@ consumed into an unawaited join or cancel computation remains represented by tha
 and is resolved through its owner's cleanup.
 
 Automatic task cleanup can suspend the exiting task and has no finite completion-time guarantee. A child that does not
-cooperate with cancellation can delay scope exit indefinitely. Runtime inspection must expose which task is preventing
-cleanup and its last known suspension or checkpoint state.
+cooperate with cancellation can delay scope exit indefinitely. A conforming implementation must be able to report which
+task is preventing cleanup and that task's last known suspension or checkpoint state.
 
 ## Navigation
 
