@@ -15,8 +15,8 @@ pub(super) fn completion(
     cancellation: &CancellationToken,
 ) -> Result<Vec<CompletionItem>, QueryError> {
     let source = source(document)?;
-    let offset = offset_for_position(source, position)?;
     let compilation = document.compilation.as_ref();
+    let offset = compilation.completion_offset(document.source_id, offset_for_position(source, position)?);
     let mut items = Items::new(document)?;
 
     // After the `.` of a member access, only the receiver's members apply.

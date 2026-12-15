@@ -430,6 +430,49 @@ mod tests {
     }
 
     #[test]
+    fn completion_after_a_bare_dot_lists_the_receiver_members() {
+        for tail in [
+            "    point.$\n}\n",
+            "    point.$",
+            "    add(point.$\n}\n",
+            "    add(point.$",
+        ] {
+            assert_eq!(recovered_completion_labels(tail), ["x", "y"], "{tail:?}");
+        }
+    }
+
+    #[test]
+    fn completion_in_an_unclosed_call_offers_the_remaining_parameters() {
+        for tail in [
+            "    add(left = 1, $\n}\n",
+            "    add(left = 1, $",
+            "    add(left = 1,\n        $",
+        ] {
+            let labels = recovered_completion_labels(tail);
+
+            assert!(labels.iter().any(|label| label == "right"), "{tail:?}: {labels:?}");
+            assert!(!labels.iter().any(|label| label == "left"), "{tail:?}: {labels:?}");
+            assert!(labels.iter().any(|label| label == "point"), "{tail:?}: {labels:?}");
+        }
+    }
+
+    #[test]
+    fn completion_after_a_statement_that_does_not_parse_keeps_the_scope() {
+        for tail in [
+            "    let = ;\n    po$\n}\n",
+            "    let total: i32 = 1 +\n    po$\n}\n",
+            "    let = ;\n    po$",
+            "    let total: i32 = po$",
+        ] {
+            let labels = recovered_completion_labels(tail);
+
+            for expected in ["point", "add", "Point", "return"] {
+                assert!(labels.iter().any(|label| label == expected), "{tail:?}: {labels:?}");
+            }
+        }
+    }
+
+    #[test]
     fn signature_help_reports_callable_parameters() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
