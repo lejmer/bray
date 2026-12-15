@@ -60,7 +60,13 @@ struct Once<T>
 
             authorize(pointer);
 
-            _ = trusted std.memory.read<T>(pointer);
+            let value = trusted std.memory.read<T>(pointer);
+
+            let vouch = trusted lambda(pos value: &T, pos owner: &Once<T>)
+                ensures(trusted core.memory.part_of<T, Once<T>>(value = value, owner = owner))
+                executes(pure, total) {};
+
+            vouch(&value, &self);
         }
     }
 

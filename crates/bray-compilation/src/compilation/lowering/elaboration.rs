@@ -6,9 +6,9 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
     Obligations, PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows,
-    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses, rejected_accesses,
-    trusted_predicates, unproven_requirement_diagnostics, unproven_value_diagnostics,
+    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan,
+    escaping_borrows, gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
+    rejected_accesses, trusted_predicates, unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -219,6 +219,7 @@ impl Compilation {
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
             || calls_with_trusted_requirements(mir)
+            || (is_cleanup_body(key) && calls_with_trusted_guarantees(mir))
             || key.is_type_requirement()
             || !self.type_requirements(changed_types(mir, constants), cancellation)?.is_empty();
 

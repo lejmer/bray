@@ -1,12 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
-use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirStorageId, MirUnit, MirValueId};
+use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirStorageId, MirUnit, MirValueId};
 
-/// Returns `roots` with the storages whose every value is moved, copied or borrowed out of one of them. `produced` says
-/// out of which storage another operation's result comes, given the storages that borrowed values come out of.
+/// Returns `roots` with the storages whose every value is moved, copied or borrowed out of one of them. A move or a copy
+/// counts when `follows` accepts its place. `produced` says out of which storage another operation's result comes, given
+/// the storages that borrowed values come out of.
 pub(super) fn derived_values(
     unit: &MirUnit,
     roots: HashSet<MirStorageId>,
+    follows: impl Fn(&MirPlace) -> bool,
     produced: impl Fn(&MirOperationKind, &HashMap<MirValueId, MirStorageId>) -> Option<MirStorageId>,
 ) -> HashSet<MirStorageId> {
     let mut origins = unit
@@ -34,7 +36,7 @@ pub(super) fn derived_values(
             && destination.projections().is_empty()
         {
             let source = match value {
-                MirOperand::Move(place) | MirOperand::Copy(place) => Some(place.storage()),
+                MirOperand::Move(place) | MirOperand::Copy(place) => follows(place).then_some(place.storage()),
                 MirOperand::Value(value) => origins.get(value).copied(),
                 _ => None,
             };

@@ -121,18 +121,20 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
     })
 }
 
-/// Whether a body gets values that trusted evidence can stand for: from calls that promise it, or from default values.
-pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
-    let is_promised = |call: ContractCall<'_>| {
-        let guarantees = call.behaviors.body().predicate_guarantees();
-
-        guarantees
+/// Whether a body calls a callable that promises a trusted condition.
+pub fn calls_with_trusted_guarantees(unit: &MirUnit) -> bool {
+    unit.operations().iter().filter_map(ContractCall::of).any(|call| {
+        call.behaviors
+            .body()
+            .predicate_guarantees()
             .iter()
             .any(|guarantee| guarantee.domain() == PredicateDomain::Trusted)
-    };
+    })
+}
 
-    unit.operations().iter().filter_map(ContractCall::of).any(is_promised)
-        || callees.all_facts().any(|facts| !facts.evidence().is_empty())
+/// Whether a body gets values that trusted evidence can stand for: from calls that promise it, or from default values.
+pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
+    calls_with_trusted_guarantees(unit) || callees.all_facts().any(|facts| !facts.evidence().is_empty())
 }
 
 /// Whether the body of a caller must prove what a callee requires.
@@ -356,24 +358,27 @@ impl<'body> Obligations<'body> {
         part: &MirPlace,
     ) -> Result<bool, SemanticValueStoreError> {
         for (position, payload) in part.projections().iter().enumerate() {
-            let (MirProjectionKind::ActiveUnionPayloadField { variant, .. }
-            | MirProjectionKind::ActiveUnionPayloadElement { variant, .. }) = payload.kind()
-            else {
-                continue;
-            };
-
-            let union = MirPlace::new(
+            let around = MirPlace::new(
                 part.storage(),
                 part.projections()[..position].iter().cloned(),
                 payload.source_type(),
             );
 
-            let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union));
+            let empty = match payload.kind() {
+                MirProjectionKind::ActiveUnionPayloadField { variant, .. }
+                | MirProjectionKind::ActiveUnionPayloadElement { variant, .. } => {
+                    let held = self.premises.terms.operand_at(location, &MirOperand::Copy(around));
 
-            let inactive =
-                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![held.matches_variant(*variant)]);
+                    let inactive =
+                        ExecutionCondition::operation(BoundOperator::LogicalNot, vec![held.matches_variant(*variant)]);
 
-            if self.holds(location, &inactive)? {
+                    self.holds(location, &inactive)?
+                }
+                MirProjectionKind::NullableValue => self.is_absent(location, around)?,
+                _ => false,
+            };
+
+            if empty {
                 return Ok(true);
             }
         }
@@ -382,6 +387,11 @@ impl<'body> Obligations<'body> {
             return Ok(false);
         }
 
+        self.is_absent(location, part.clone())
+    }
+
+    /// Returns whether a nullable is known to be `none` at a location.
+    fn is_absent(&self, location: BodyLocation, part: MirPlace) -> Result<bool, SemanticValueStoreError> {
         let held = self.premises.terms.observed_at(location, &MirOperand::Copy(part.clone()));
         let absent = absent(self.premises.constants, part.ty());
 

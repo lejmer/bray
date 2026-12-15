@@ -226,7 +226,9 @@ structs and tuples, the payload members of union variants, or the value itself w
 check then asks the solver about each part where the value ends. A nullable known to be `none`, or a payload of a
 variant that the union doesn't hold, holds nothing that ends. Terms model nullable queries such as `is_absent()` for
 this, and a task cancellation step keeps the terms of the value it reaches, because cancelling tasks changes nothing
-that a term names.
+that a term names. A value behind a drop flag is there only on some ways to its end. The check asks about it at the
+latest points before the end where it is there on every way through them, so a nullable payload that one branch of a
+`match` moved out and the other branch knows to be absent ends nothing.
 
 In a finalizer or a destructor, a part of the receiver ends with it, so its end is never a successful exit. A storage
 holds a part when every value that the body stores into it comes out of the receiver, out of memory that a field of the

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};
@@ -34,45 +34,48 @@ impl CleanupReceiver {
                 .any(|part| self.memory_owners.contains(&part.source_type()))
         };
 
-        // A pointer that the body copies out of memory that the receiver owns, into a storage of its own.
-        let mut copied = HashMap::new();
+        // The storages whose values are pointers that the body copied out of memory that the receiver owns.
+        let pointers = derived_values(
+            unit,
+            HashSet::from([self.storage]),
+            |place| place.storage() != self.storage || owns_memory(place),
+            |_, _| None,
+        );
 
-        for (_, operation) in unit.operations_with_ids() {
-            if let MirOperationKind::Store { destination, value: MirOperand::Copy(place), .. } = operation.kind()
-                && destination.projections().is_empty()
-                && owns_memory(place)
-            {
-                copied.insert(destination.storage(), place.storage());
-            }
-        }
+        derived_values(
+            unit,
+            HashSet::from([self.storage]),
+            |_| true,
+            |kind, origins| {
+                let MirOperationKind::Memory(memory) = kind else {
+                    return None;
+                };
 
-        derived_values(unit, HashSet::from([self.storage]), |kind, origins| {
-            let MirOperationKind::Memory(memory) = kind else {
-                return None;
-            };
+                let source = |operand: &MirOperand| match operand {
+                    MirOperand::Copy(place) | MirOperand::Move(place) => Some(place.storage()),
+                    MirOperand::Value(value) => origins.get(value).copied(),
+                    _ => None,
+                };
 
-            let source = |operand: &MirOperand| match operand {
-                MirOperand::Copy(place) | MirOperand::Move(place) => Some(place.storage()),
-                MirOperand::Value(value) => origins.get(value).copied(),
-                _ => None,
-            };
-
-            match (memory.kind(), memory.operands().first()?) {
-                (CheckedMemoryOperationKind::Read { .. }, MirOperand::Copy(pointer)) if owns_memory(pointer) => {
-                    Some(pointer.storage())
+                match (memory.kind(), memory.operands().first()?) {
+                    (
+                        CheckedMemoryOperationKind::Read { .. },
+                        MirOperand::Copy(pointer) | MirOperand::Move(pointer),
+                    ) if owns_memory(pointer)
+                        || (pointer.storage() != self.storage && pointers.contains(&pointer.storage())) =>
+                    {
+                        Some(self.storage)
+                    }
+                    (
+                        CheckedMemoryOperationKind::RawBufferPop { .. }
+                        | CheckedMemoryOperationKind::UninitMove { .. }
+                        | CheckedMemoryOperationKind::UninitAssumeInitialized { .. },
+                        owner,
+                    ) => source(owner),
+                    _ => None,
                 }
-                (CheckedMemoryOperationKind::Read { .. }, MirOperand::Copy(pointer)) => {
-                    copied.get(&pointer.storage()).copied()
-                }
-                (
-                    CheckedMemoryOperationKind::RawBufferPop { .. }
-                    | CheckedMemoryOperationKind::UninitMove { .. }
-                    | CheckedMemoryOperationKind::UninitAssumeInitialized { .. },
-                    owner,
-                ) => source(owner),
-                _ => None,
-            }
-        })
+            },
+        )
     }
 }
 

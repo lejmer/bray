@@ -60,21 +60,32 @@ struct Owner<T>
 
         if owners == 1
         {
-            let messages: std.memory.RawBuffer<T> =
+            // The queued messages end before the shared allocation does.
             {
-                let mut state = shared.state.lock();
-                let channel: &mut std.channel.ChannelState<T> = state.get();
+                let messages: std.memory.RawBuffer<T> =
+                {
+                    let mut state = shared.state.lock();
+                    let channel: &mut std.channel.ChannelState<T> = state.get();
 
-                let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
-                    ensures(trusted std.channel.owner.valid(marker))
+                    let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+                        ensures(trusted std.channel.owner.valid(marker))
+                        executes(pure, total) {};
+
+                    authorize_state(&channel.instance);
+
+                    let messages = trusted channel.take_storage();
+
+                    yield messages;
+                };
+
+                let vouch = trusted lambda(pos value: &std.memory.RawBuffer<T>, pos owner: &Owner<T>)
+                    ensures(
+                        trusted core.memory.part_of<std.memory.RawBuffer<T>, Owner<T>>(value = value, owner = owner)
+                    )
                     executes(pure, total) {};
 
-                authorize_state(&channel.instance);
-
-                let messages = trusted channel.take_storage();
-
-                yield messages;
-            };
+                vouch(&messages, &self);
+            }
 
             let pointer = self.core.address;
 

@@ -128,7 +128,18 @@ internal struct NativeThreadStart<State, T>
     {
         if !std.memory.is_null<TransferredThreadValue<ThreadStart<State, T>>>(self.work)
         {
-            _ = trusted internal take_transferred_value<ThreadStart<State, T>>(self.work);
+            let work = trusted internal take_transferred_value<ThreadStart<State, T>>(self.work);
+
+            let vouch = trusted lambda(pos value: &ThreadStart<State, T>, pos owner: &NativeThreadStart<State, T>)
+                ensures(
+                    trusted core.memory.part_of<ThreadStart<State, T>, NativeThreadStart<State, T>>(
+                        value = value,
+                        owner = owner,
+                    )
+                )
+                executes(pure, total) {};
+
+            vouch(&work, &self);
         }
     }
 }
@@ -208,13 +219,18 @@ struct Thread<T>
             {
                 case RunResult.Completed(value)
                 {
-                    _ = value;
+                    let vouch = trusted lambda(pos value: &T, pos owner: &Thread<T>)
+                        ensures(trusted core.memory.part_of<T, Thread<T>>(value = value, owner = owner))
+                        executes(pure, total) {};
+
+                    vouch(&value, &self);
                 }
                 case RunResult.Cancelled {}
                 case RunResult.Panicked(report)
                 {
-                    let panicked: RunResult<T> = .Panicked(report);
-                    _ = try panicked;
+                    let panicked: RunResult<unit> = .Panicked(report);
+
+                    try panicked;
                 }
             }
         }

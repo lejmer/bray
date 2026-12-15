@@ -75,9 +75,9 @@ impl Compilation {
                 | CheckedMemoryOperationKind::RawBufferInitializedSliceMut
                 | CheckedMemoryOperationKind::RawBufferSparePointer { .. }
                 | CheckedMemoryOperationKind::RawBufferSetInitializedCount
-                | CheckedMemoryOperationKind::RawBufferRelease { .. } => 1,
-                CheckedMemoryOperationKind::RawBufferReplace { .. }
-                | CheckedMemoryOperationKind::RawBufferRelocate { .. } => 2,
+                | CheckedMemoryOperationKind::RawBufferRelease { .. }
+                | CheckedMemoryOperationKind::RawBufferReplace { .. } => 1,
+                CheckedMemoryOperationKind::RawBufferRelocate { .. } => 2,
                 _ => continue,
             };
 
