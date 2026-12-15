@@ -6,6 +6,7 @@ use std::sync::Arc;
 use bray_compilation::{CancellationToken, WorkerBudget};
 use bray_messages::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
 use bray_project::ProjectGraph;
+use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
 use crossbeam_channel::Sender;
 use serde_json::{Value, json};
@@ -34,17 +35,20 @@ pub struct LanguageServer {
     workspace_root: PathBuf,
     graph: Arc<ProjectGraph>,
     target: TargetIdentity,
+    standard_library: Option<StandardLibraryRoot>,
     worker_budget: WorkerBudget,
 }
 
 impl LanguageServer {
     /// Creates a server for one validated project graph.
     ///
-    /// `workspace_root` must be absolute, because every source path and document URI is formed beneath it.
+    /// `workspace_root` must be absolute, because every source path and document URI is formed beneath it. Products
+    /// that consume the standard library compile against the `standard_library` bundle, as `bray check` does.
     pub fn new(
         workspace_root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
         target: TargetIdentity,
+        standard_library: Option<StandardLibraryRoot>,
         worker_budget: WorkerBudget,
     ) -> Self {
         let workspace_root = workspace_root.into();
@@ -54,13 +58,24 @@ impl LanguageServer {
             "the language server needs an absolute workspace root, got {workspace_root:?}"
         );
 
-        Self { workspace_root, graph, target, worker_budget }
+        Self {
+            workspace_root,
+            graph,
+            target,
+            standard_library,
+            worker_budget,
+        }
     }
 
     /// Serves Language Server Protocol messages until the peer exits or closes input.
     pub fn run(self, input: Box<dyn Read + Send>, output: &mut dyn Write) -> io::Result<()> {
-        let mut workspace =
-            Workspace::new(self.workspace_root, Arc::clone(&self.graph), self.target, self.worker_budget);
+        let mut workspace = Workspace::new(
+            self.workspace_root,
+            Arc::clone(&self.graph),
+            self.target,
+            self.standard_library,
+            self.worker_budget,
+        );
 
         run_event_loop(input, output, &mut workspace, self.worker_budget.get(), execute)
     }
@@ -644,6 +659,7 @@ mod tests {
             fixture.path(),
             Arc::new(graph),
             target,
+            None,
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
         );
 
@@ -777,7 +793,7 @@ mod tests {
         std::thread::spawn(move || {
             let mut output = Vec::new();
 
-            let result = LanguageServer::new(root, Arc::new(graph), target, WorkerBudget::serial())
+            let result = LanguageServer::new(root, Arc::new(graph), target, None, WorkerBudget::serial())
                 .run(Box::new(reader), &mut output);
 
             let _ = sender.send(result);
@@ -843,7 +859,7 @@ mod tests {
             request(3, "textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } })),
         ]);
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
         let mut output = Vec::new();
 
         run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, panic_on_hover)
@@ -921,7 +937,7 @@ mod tests {
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
 
         let document = workspace
             .open_document(uri, 1, fixture.source_text.to_owned())

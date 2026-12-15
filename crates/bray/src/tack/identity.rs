@@ -59,7 +59,7 @@ pub(super) fn test_product_build_evidence(
     let standard_library_root = toolchain.standard_library_root();
 
     let standard_library =
-        bray_emitter::build_input_path_digest(&standard_library_root).map_err(identity_digest_diagnostics)?;
+        bray_emitter::build_input_path_digest(standard_library_root.path()).map_err(identity_digest_diagnostics)?;
 
     let runtime_metadata = toolchain.runtime_metadata(target);
 

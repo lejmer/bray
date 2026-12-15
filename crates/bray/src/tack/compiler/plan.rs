@@ -52,7 +52,7 @@ impl<'project> ProjectCompiler<'project> {
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
     ) -> Result<BuildProgressPlan, DiagnosticBag> {
         let product = self.project_product(planned)?;
-        let dependencies = self.transitive_dependencies(product, planned.target())?;
+        let dependencies = bray_tooling::product_dependencies(self.graph, product, planned.target());
 
         let output_directory = self.output_directory(product.identity(), planned.target_name(), configuration);
 

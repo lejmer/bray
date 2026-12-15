@@ -12,7 +12,7 @@ use bray_diagnostics::{
 };
 use bray_lsp::LanguageServer;
 use bray_project::load_project_graph;
-use bray_tooling::{CommandLineText, OutputFormat, clap_styles, write_diagnostics};
+use bray_tooling::{CommandLineText, OutputFormat, clap_styles, standard_library_root_argument, write_diagnostics};
 use clap::Parser;
 
 fn main() -> ExitCode {
@@ -57,7 +57,17 @@ fn main() -> ExitCode {
         ));
     };
 
-    let server = LanguageServer::new(workspace_root, Arc::new(graph), target, worker_budget);
+    let standard_library = match cli
+        .standard_library_root
+        .as_deref()
+        .map(standard_library_root_argument)
+        .transpose()
+    {
+        Ok(standard_library) => standard_library,
+        Err(diagnostics) => return write_failure(diagnostics),
+    };
+
+    let server = LanguageServer::new(workspace_root, Arc::new(graph), target, standard_library, worker_budget);
 
     match server.run(Box::new(io::stdin()), &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
@@ -123,6 +133,8 @@ struct Cli {
     target: CommandLineText,
     #[arg(long = "cpu-count", value_name = "N")]
     cpu_count: Option<usize>,
+    #[arg(long = "standard-library-root", value_name = "DIRECTORY")]
+    standard_library_root: Option<PathBuf>,
 }
 
 #[cfg(test)]

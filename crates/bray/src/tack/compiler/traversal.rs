@@ -323,7 +323,7 @@ impl<'project> ProjectCompiler<'project> {
         evidence: Option<&crate::tack::identity::TestProductBuildEvidence>,
         configuration: Option<TackBuildConfiguration>,
     ) -> Result<bool, DiagnosticBag> {
-        let dependencies = self.direct_dependencies(product, target)?;
+        let dependencies = bray_tooling::direct_product_dependencies(self.graph, product, target);
 
         for dependency in dependencies {
             if !self.ensure_dependency(&dependency, target, outputs, progress, evidence, configuration)? {

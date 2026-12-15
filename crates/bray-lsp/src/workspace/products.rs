@@ -6,10 +6,11 @@ use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, encode_package_interface,
 };
 use bray_project::ProjectProduct;
-use bray_source::SourceOrigin;
+use bray_source::{SourceInput, SourceOrigin};
 use bray_symbols::ProductIdentity;
 use bray_tooling::{
-    compilation_request_from_file_arguments, package_interface_export_request, project_interface_path, selected_target,
+    ProductCompilationInputs, direct_product_dependencies, package_interface_export_request, product_dependencies,
+    project_interface_path, selected_target, source_inputs_from_file_arguments,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -49,7 +50,7 @@ impl Workspace {
 
         let product = self.project_product(identity).cloned().ok_or(WorkspaceError::ProductNotFound)?;
 
-        for dependency in self.product_dependencies(&product)? {
+        for dependency in direct_product_dependencies(&self.graph, &product, &self.target) {
             self.ensure_product_loaded(&dependency)?;
         }
 
@@ -61,24 +62,13 @@ impl Workspace {
     }
 
     fn load_product(&mut self, product: ProjectProduct) -> Result<ProductState, WorkspaceError> {
-        let selected_target = selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?;
-
         if !product.targets().contains(&self.target) {
             return Err(WorkspaceError::UnsupportedTarget);
         }
 
-        let files = product
-            .sources()
-            .iter()
-            .map(|source| source.beneath(&self.root))
-            .collect::<Vec<_>>();
-
-        let options = CompilationOptions::new(self.worker_budget, product.kind(), selected_target.clone());
-
-        let mut request = compilation_request_from_file_arguments(product.identity().package().clone(), files, options)
-            .map_err(WorkspaceError::CompilationRequest)?;
-
-        request = self.configure_request(request, &product)?;
+        let files = product.sources().iter().map(|source| source.beneath(&self.root));
+        let sources = source_inputs_from_file_arguments(files).map_err(WorkspaceError::SourceInput)?;
+        let request = self.compilation_request(&product, sources)?;
 
         let compilation = Compilation::load(request).map_err(WorkspaceError::CompilationLoad)?;
 
@@ -113,10 +103,12 @@ impl Workspace {
         let dependencies = products
             .iter()
             .map(|(identity, product)| {
-                self.product_dependencies(product)
-                    .map(|dependencies| (identity.clone(), dependencies))
+                (
+                    identity.clone(),
+                    direct_product_dependencies(&self.graph, product, &self.target),
+                )
             })
-            .collect::<Result<BTreeMap<_, _>, _>>()?;
+            .collect::<BTreeMap<_, _>>();
 
         let mut affected = BTreeSet::from([changed.clone()]);
 
@@ -169,16 +161,7 @@ impl Workspace {
         let state = self.products.get(&identity).ok_or(WorkspaceError::ProductNotFound)?;
 
         let sources = state.sources.iter().map(WorkspaceSource::input).collect::<Vec<_>>();
-
-        let options = CompilationOptions::new(
-            self.worker_budget,
-            product.kind(),
-            selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?,
-        );
-
-        let request = CompilationRequest::with_options(identity.package().clone(), sources, options);
-
-        let request = self.configure_request(request, product)?;
+        let request = self.compilation_request(product, sources)?;
 
         let previous = self
             .products
@@ -199,12 +182,20 @@ impl Workspace {
         Ok(())
     }
 
-    fn configure_request(
+    /// Builds the product's compilation request from the same inputs that `bray check` selects, with the live
+    /// interfaces of its workspace dependencies.
+    fn compilation_request(
         &self,
-        mut request: CompilationRequest,
         product: &ProjectProduct,
+        sources: Vec<SourceInput>,
     ) -> Result<CompilationRequest, WorkspaceError> {
-        request = request.with_dependency_interfaces(self.dependency_interfaces(product)?);
+        let target = selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?;
+        let options = CompilationOptions::new(self.worker_budget, product.kind(), target);
+
+        let mut request =
+            ProductCompilationInputs::for_project_product(&self.graph, product, self.standard_library.as_ref())
+                .compilation_request(sources, options)
+                .with_dependency_interfaces(self.dependency_interfaces(product)?);
 
         if product.kind() == bray_symbols::ProductKind::Library {
             let Some(package) = self.graph.package(product.identity().package()) else {
@@ -221,13 +212,9 @@ impl Workspace {
     }
 
     fn dependency_interfaces(&self, product: &ProjectProduct) -> Result<Vec<DependencyInterfaceInput>, WorkspaceError> {
-        product
-            .dependencies()
+        product_dependencies(&self.graph, product, &self.target)
             .iter()
-            .filter(|dependency| dependency.is_active_for(&self.target))
-            .map(|dependency| {
-                let identity = dependency.product();
-
+            .map(|identity| {
                 let interface_product = InterfaceProductIdentity::try_new(identity.name())
                     .ok_or_else(|| WorkspaceError::InvalidDependencyIdentity(identity.clone()))?;
 
@@ -270,14 +257,5 @@ impl Workspace {
             .iter()
             .flat_map(|package| package.products())
             .find(|product| product.identity() == identity)
-    }
-
-    fn product_dependencies(&self, product: &ProjectProduct) -> Result<Vec<ProductIdentity>, WorkspaceError> {
-        Ok(product
-            .dependencies()
-            .iter()
-            .filter(|dependency| dependency.is_active_for(&self.target))
-            .map(|dependency| dependency.product().clone())
-            .collect())
     }
 }

@@ -309,6 +309,43 @@ mod tests {
     }
 
     #[test]
+    fn diagnostics_match_the_check_diagnostics_located_in_the_document() {
+        let document =
+            document("module app;\nfunc main() {\n    1;\n    let value: Int32 = true;\n    missing();\n}\n");
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let published = diagnostics(&document, &cancellation)
+            .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
+
+        let source = document
+            .compilation
+            .sources()
+            .get(document.source_id)
+            .unwrap_or_else(|| panic!("test source should exist"));
+
+        let mut checked = document
+            .compilation
+            .check_diagnostics()
+            .iter()
+            .filter_map(|diagnostic| {
+                let span = diagnostic.primary_span()?;
+                let range = super::super::presentation::lsp_range(source, span.range())?;
+
+                (span.source_id() == document.source_id).then_some((diagnostic.kind().code().raw(), range))
+            })
+            .collect::<Vec<_>>();
+
+        let mut served = published.items.iter().map(|item| (item.code, item.range)).collect::<Vec<_>>();
+
+        checked.sort_by_key(|(code, range)| (*code, range.start.line, range.start.character));
+        served.sort_by_key(|(code, range)| (*code, range.start.line, range.start.character));
+
+        assert!(checked.len() >= 3, "fixture should report several diagnostics: {checked:?}");
+        assert_eq!(served, checked);
+    }
+
+    #[test]
     fn recovered_parameter_names_keep_every_query_available() {
         // `consume` is a keyword on purpose. The parser recovers it as a parameter without a
         // name, which leaves `consume` without a complete callable signature.

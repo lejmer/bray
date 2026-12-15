@@ -3,12 +3,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bray_compilation::{CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
-};
+use bray_diagnostics::{DiagnosticBag, DiagnosticId};
 use bray_messages::command_help as help;
-use bray_standard_library::StandardLibraryRoot;
 use bray_tooling::{InspectionTarget, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -224,7 +220,11 @@ impl CliOptions {
 
         let compilation = self.compilation.into_configuration()?;
 
-        let standard_library_root = self.standard_library_root.map(parse_standard_library_root).transpose()?;
+        let standard_library_root = self
+            .standard_library_root
+            .as_deref()
+            .map(bray_tooling::standard_library_root_argument)
+            .transpose()?;
 
         let options = DriverOptions::new(
             worker_budget,
@@ -270,35 +270,6 @@ impl From<CliProfileMode> for CompilationProfileMode {
             CliProfileMode::Trace => Self::Trace,
         }
     }
-}
-
-fn parse_standard_library_root(root: PathBuf) -> Result<StandardLibraryRoot, DiagnosticBag> {
-    let root = std::path::absolute(&root).map_err(|error| {
-        project_command_failure(DiagnosticProjectCommandFailure::Io {
-            operation: DiagnosticProjectOperation::ToolchainRoot,
-            path: root.clone(),
-            error: DiagnosticIoErrorKind::from(error.kind()),
-        })
-    })?;
-
-    StandardLibraryRoot::try_new(&root).ok_or_else(|| invalid_standard_library_root(root))
-}
-
-fn invalid_standard_library_root(path: PathBuf) -> DiagnosticBag {
-    DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
-        )),
-    )
-}
-
-fn project_command_failure(failure: DiagnosticProjectCommandFailure) -> DiagnosticBag {
-    DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0)))
 }
 
 #[derive(Debug, Subcommand)]

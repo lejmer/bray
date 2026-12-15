@@ -4,8 +4,9 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_project::ProjectProduct;
-use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
+use bray_symbols::{ProductIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind, TargetOutputName};
+use bray_tooling::{ProductCompilationInputs, product_dependencies};
 
 use super::graph::is_public_standard_library;
 use super::traversal::ProjectCompiler;
@@ -34,7 +35,8 @@ impl<'project> ProjectCompiler<'project> {
             .requires_runtime(product)
             .then(|| self.toolchain.runtime_metadata(target));
 
-        let uses_standard_library_source = self.graph.source_authority().is_standard_library();
+        let standard_library = self.toolchain.standard_library_root();
+        let inputs = ProductCompilationInputs::for_project_product(self.graph, product, Some(&standard_library));
 
         request
             .arg("--cpu-count")
@@ -44,7 +46,7 @@ impl<'project> ProjectCompiler<'project> {
             .arg("--package")
             .arg(product.identity().package().as_str())
             .arg("--source-package")
-            .arg(source_package(product).as_str())
+            .arg(inputs.source_package().as_str())
             .arg("--package-version")
             .arg(self.project_package(product.identity().package())?.version().to_string())
             .arg("--product")
@@ -54,25 +56,24 @@ impl<'project> ProjectCompiler<'project> {
             .arg("--target")
             .arg(target.as_str());
 
-        if consumes_standard_library(product) {
-            let root = self.toolchain.standard_library_root().into_os_string();
+        // A product of the standard library workspace compiles the library from source, but its runtime still comes
+        // from the toolchain bundle.
+        let standard_library_root = inputs.standard_library_root().or_else(|| {
+            (inputs.source_authority().is_standard_library()
+                && action.requires_runtime(product)
+                && !is_public_standard_library(product.identity()))
+            .then_some(&standard_library)
+        });
 
-            let root_argument = if uses_standard_library_source {
-                action.requires_runtime(product).then_some("--standard-library-root")
-            } else {
-                Some("--standard-library-root")
-            };
-
-            if let Some(root_argument) = root_argument {
-                request.arg(root_argument).arg(root);
-            }
+        if let Some(root) = standard_library_root {
+            request.arg("--standard-library-root").arg(root.path());
         }
 
-        if uses_standard_library_source {
+        if inputs.source_authority().is_standard_library() {
             request.arg("--standard-library-source");
         }
 
-        for binding in product.platform_services() {
+        for binding in inputs.platform_services() {
             request
                 .arg("--platform-service")
                 .arg(format!("{}={}", binding.role().as_str(), binding.dotted_path()));
@@ -179,7 +180,7 @@ impl<'project> ProjectCompiler<'project> {
         target: &TargetIdentity,
         configuration: Option<TackBuildConfiguration>,
     ) -> Result<Vec<DependencyArtifact>, DiagnosticBag> {
-        self.transitive_dependencies(product, target)?
+        product_dependencies(self.graph, product, target)
             .into_iter()
             .map(|identity| self.dependency_artifact(identity, target, configuration))
             .collect()
@@ -233,22 +234,6 @@ impl<'project> ProjectCompiler<'project> {
     }
 }
 
-fn source_package(product: &ProjectProduct) -> PackageIdentity {
-    if product.tested_library().is_none() {
-        return product.identity().package().clone();
-    }
-
-    PackageIdentity::try_new(format!(
-        "{}.tests.{}",
-        product.identity().package().as_str(),
-        product.identity().name()
-    ))
-    .expect("validated project product must form a nonempty source package identity")
-}
-
-fn consumes_standard_library(product: &ProjectProduct) -> bool {
-    !is_public_standard_library(product.identity())
-}
 struct DependencyArtifact {
     identity: ProductIdentity,
     interface: PathBuf,

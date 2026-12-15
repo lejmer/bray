@@ -18,6 +18,7 @@ analysis = [
     "dep:bray-parser",
     "dep:bray-project",
     "dep:bray-runtime-interface",
+    "dep:bray-standard-library",
     "dep:bray-symbols",
     "dep:bray-syntax",
     "dep:bray-target",
@@ -50,6 +51,7 @@ bray-parser = { path = "../bray-parser", optional = true }
 bray-project = { path = "../bray-project", optional = true }
 bray-runtime-interface = { path = "../bray-runtime-interface", optional = true }
 bray-source = { path = "../bray-source" }
+bray-standard-library = { path = "../bray-standard-library", optional = true }
 bray-symbols = { path = "../bray-symbols", optional = true }
 bray-syntax = { path = "../bray-syntax", optional = true }
 bray-target = { path = "../bray-target", optional = true }

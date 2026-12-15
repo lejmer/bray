@@ -6,6 +6,7 @@ use bray_diagnostics::{
     DiagnosticProjectSelectionProblem,
 };
 use bray_project::ProjectGraph;
+use bray_standard_library::StandardLibraryRoot;
 use bray_tooling::{CommandLineText, OutputFormat};
 
 use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
@@ -16,11 +17,12 @@ use crate::tack::tool::{Tool, ToolExecutor, ToolRequest};
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "the language server needs the loaded graph and tool settings without a toolchain, plus its protocol input and output streams"
+    reason = "the language server needs the loaded graph, the standard library bundle and tool settings, plus its protocol input and output streams"
 )]
 pub(super) fn run_language_server(
     workspace_root: PathBuf,
     graph: &ProjectGraph,
+    standard_library: &StandardLibraryRoot,
     worker_count: usize,
     target: Option<&CommandLineText>,
     output_format: OutputFormat,
@@ -50,7 +52,9 @@ pub(super) fn run_language_server(
         .arg("--target")
         .arg(target.name())
         .arg("--cpu-count")
-        .arg(worker_count.to_string());
+        .arg(worker_count.to_string())
+        .arg("--standard-library-root")
+        .arg(standard_library.path());
 
     match executor.serve(request, input, protocol_output) {
         Ok(output) => result_from_output(output, output_format),

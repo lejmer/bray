@@ -292,6 +292,7 @@ fn execute_invocation_with_progress(
         return run_language_server(
             workspace_root,
             &graph,
+            &toolchain.standard_library_root(),
             worker_count,
             target.as_ref(),
             output_format,
@@ -1724,6 +1725,13 @@ mod tests {
 
         assert_eq!(request.tool, Tool::LanguageServer);
         assert!(has_argument_pair(&request.arguments, "--target", "native"));
+
+        assert!(
+            request.arguments.windows(2).any(|pair| pair[0] == "--standard-library-root"
+                && Path::new(&pair[1]).ends_with(Path::new("lib").join("bray").join("standard-library"))),
+            "the language server should get the toolchain's standard library: {:?}",
+            request.arguments
+        );
     }
 
     #[test]
