@@ -355,3 +355,10 @@ fn an_unproven_requirement_names_the_condition_and_the_type() {
         "{declared}"
     );
 }
+
+#[test]
+fn trusted_code_vouches_for_a_value_that_it_returns_where_it_makes_it() {
+    let declarations = "trusted func made() -> Owner ensures(trusted live(&result.marker)) { return { marker = Marker {} }; }";
+
+    assert_eq!(trusted_errors(&format!("{OWNER}\n{declarations}")), []);
+}

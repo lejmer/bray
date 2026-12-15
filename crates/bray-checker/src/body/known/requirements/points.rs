@@ -300,6 +300,11 @@ impl BodyPremises<'_> {
                     successor
                         .for_each_place_effect(|storage, inside, effect| add_effect(storage, inside, effect, used));
 
+                    // A block that only this edge enters reads an argument as the same value, and uses it there.
+                    if self.facts.entry_count(successor.target()) == 1 {
+                        return;
+                    }
+
                     for argument in successor.arguments() {
                         argument.for_each_operand(|operand| self.add_used_operand(operand, terms, used));
                     }
