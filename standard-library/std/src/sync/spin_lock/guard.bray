@@ -6,12 +6,12 @@ using std.memory;
 using internal std.sync.spin_lock;
 
 struct SpinLockGuard<T>
+    requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
 {
     lock: &SpinLock<T>;
     acquisition: std.sync.spin_lock.Marker;
 
     trusted destruct()
-        requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
         executes(total)
         uses(raw_memory, unchecked_alias)
     {

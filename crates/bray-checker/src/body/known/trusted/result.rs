@@ -66,6 +66,7 @@ impl BodyPremises<'_> {
         let goals = completions.goals(&conditions, &required)?;
 
         conditions.goals.extend(goals);
+        conditions.rely_on_types()?;
 
         let (_, _, unproven) = conditions.prove_goals();
 

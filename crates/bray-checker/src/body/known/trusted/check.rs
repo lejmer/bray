@@ -1,16 +1,17 @@
-use bray_symbols::SemanticValueStoreError;
+use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 
 use super::completions::Completions;
 use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::known::find::{BodyPremises, KnownFacts};
-use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement};
+use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 
 impl BodyPremises<'_> {
-    /// Returns the trusted requirements of the body's calls and the trusted promises of its own declaration that no
-    /// evidence establishes.
+    /// Returns the trusted requirements of the body's calls, the trusted promises of its own declaration and the trusted
+    /// requirements of the types of values that the body changes that no evidence establishes.
     ///
-    /// Evidence comes from the body's own `requires` and from what its calls promise. Only evidence proves a trusted
+    /// Evidence comes from the body's own `requires`, from what its calls promise and from what the types of the values
+    /// that it names require. Only evidence proves a trusted
     /// condition, and it ends where an operation can change what it speaks of or where the value that carries it is
     /// gone. An acknowledgement doesn't establish anything, so it makes no difference here.
     pub(in crate::body) fn unproven_trusted_clauses(
@@ -26,12 +27,23 @@ impl BodyPremises<'_> {
             .filter(|(_, promise)| promise.trusted)
             .collect::<Vec<_>>();
 
-        if !promises.is_empty() {
-            let required = promises.iter().map(|(_, promise)| promise.condition).collect::<Vec<_>>();
-            let goals = Completions::of(self, &owners).goals(&conditions, &required)?;
+        let promised_values = !self.clauses.vouched.is_empty() && self.requires_of_values(PredicateDomain::Trusted);
 
-            conditions.goals.extend(goals);
+        if !promises.is_empty() || promised_values {
+            let completions = Completions::of(self, &owners);
+            let required = promises.iter().map(|(_, promise)| promise.condition).collect::<Vec<_>>();
+
+            conditions.goals.extend(completions.goals(&conditions, &required)?);
+
+            if promised_values {
+                conditions.vouched = completions.vouched(&conditions, self.clauses.vouched)?;
+            }
         }
+
+        let promised = conditions.goals.len();
+        let values = conditions.add_value_goals(&owners)?;
+
+        conditions.rely_on_types()?;
 
         let (found, assumptions, unproven) = conditions.prove_goals();
 
@@ -51,9 +63,28 @@ impl BodyPremises<'_> {
 
         let flow = found.flow(&conditions, &assumptions);
         let mut clauses = UnprovenClauses::default();
+        let mut reported_values = Vec::new();
 
         for number in reported {
             let goal = &conditions.goals[number];
+
+            if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
+                let unproven = UnprovenValue {
+                    source: source(self.unit, goal.location),
+                    declaration: value.declaration,
+                    condition: value.condition,
+                    trusted: true,
+                };
+
+                // The first place where a value lacks what its type requires says all there is to say.
+                if !reported_values.contains(&(&value.value, value.condition)) {
+                    reported_values.push((&value.value, value.condition));
+                    clauses.values.push(unproven);
+                }
+
+                continue;
+            }
+
             let evidence_ends = flow.evidence_ends(&found, goal, &owners);
 
             match number.checked_sub(calls) {

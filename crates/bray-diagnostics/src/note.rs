@@ -178,6 +178,8 @@ pub enum DiagnosticNoteKind {
     CompileTimeRequirementEvidenceRequired,
     /// Prove the compound execution condition from entry authority or a value branch.
     ExecutionRequirementEvidenceRequired,
+    /// Require of a type's own finalizer or destructor only what the type requires of every value.
+    LifecycleRequirementFromType,
     /// Start work that an async execution root lane cannot run so the runtime selects a compatible lane.
     StartOnCompatibleLane,
     /// Supply constant values that establish the selected callable requirements.
@@ -264,6 +266,7 @@ impl DiagnosticNoteKind {
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
+            Self::LifecycleRequirementFromType => "lifecycle_requirement_from_type",
             Self::StartOnCompatibleLane => "start_on_compatible_lane",
             Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",
             Self::TrustedWitnessTransferRequired => "trusted_witness_transfer_required",

@@ -117,13 +117,13 @@ internal struct Context
 internal struct ViewAcquisition {}
 
 internal struct Current
+    requires(trusted view_owned(owner = &self.acquisition))
 {
     acquisition: ViewAcquisition;
     pointer: DataPointer<Context>;
     status: u32;
 
     trusted destruct()
-        requires(trusted view_owned(owner = &self.acquisition))
         executes(total)
         when(std.memory.is_null<Context>(self.pointer))
         {

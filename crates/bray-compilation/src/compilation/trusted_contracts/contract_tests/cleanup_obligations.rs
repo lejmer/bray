@@ -87,6 +87,7 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
             r#"
             trusted module app;
             struct Owner
+                requires(trusted live(&self))
             {{
                 mut epoch: u64;
                 trusted destruct() requires(trusted live(&self))
@@ -135,44 +136,6 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
     }
 }
 
-#[test]
-fn cleanup_checks_destructor_against_finalizer_completion() {
-    // The destructor runs even after a finalizer that panics, which has promised nothing.
-    for (guarantee, execution, valid) in [
-        ("ensures(trusted finished(&self))", "executes(total)", true),
-        ("ensures(trusted finished(&self))", "", false),
-        ("", "executes(total)", false),
-    ] {
-        let source = format!(
-            r#"
-            trusted module app;
-
-            trusted predicate finished(value: &Owner);
-
-            struct Owner
-            {{
-                epoch: u64;
-
-                trusted finalize() {execution} {guarantee} {{}}
-
-                trusted destruct() requires(trusted finished(&self))
-                {{
-                }}
-            }}
-
-            func caller(pos epoch: u64)
-            {{
-                let value: Owner = {{ epoch = epoch }};
-            }}
-        "#
-        );
-
-        let compilation = compilation(&source);
-
-        assert_cleanup_outcome(compilation.check_diagnostics(), valid, &source);
-    }
-}
-
 #[track_caller]
 fn assert_cleanup_outcome(diagnostics: &bray_diagnostics::DiagnosticBag, valid: bool, source: &str) {
     bray_testing::assert_goal_state_diagnostic_outcome(
@@ -185,9 +148,9 @@ fn assert_cleanup_outcome(diagnostics: &bray_diagnostics::DiagnosticBag, valid: 
         assert!(
             diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
                 matches!(argument.value(), bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation)
-                if obligation.kind == bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement)
+                if obligation.kind == bray_diagnostics::DiagnosticContractObligationKind::TypeRequirement)
             })),
-            "{source}: expected a cleanup requirement failure, got {diagnostics:?}"
+            "{source}: expected a type requirement failure, got {diagnostics:?}"
         );
     }
 }
@@ -199,6 +162,7 @@ fn represented_child_cleanup_checks_its_trusted_requirements() {
         trusted module app;
         trusted predicate live(value: &Child);
         struct Child
+            requires(trusted live(&self))
         {
             byte: u8;
             trusted destruct() requires(trusted live(&self))
@@ -251,20 +215,17 @@ fn recursive_owned_cleanup_does_not_require_infinite_type_expansion() {
 }
 
 #[test]
-fn finalizer_effects_determine_destructor_evidence() {
-    for (body, promise, valid) in [
-        ("", "executes(pure)", true),
-        ("", "", false),
-        ("self.epoch = 2;", "", false),
-    ] {
+fn a_finalizer_leaves_what_the_type_requires() {
+    for (body, valid) in [("", true), ("self.epoch = 2;", false)] {
         let source = format!(
             r#"
             trusted module app;
             trusted predicate live(value: &Owner);
             struct Owner
+                requires(trusted live(&self))
             {{
                 mut epoch: u64;
-                finalize() {promise} {{ {body} }}
+                finalize() executes(total) {{ {body} }}
                 trusted destruct() requires(trusted live(&self))
                 {{
                 }}

@@ -258,6 +258,7 @@ impl Compilation {
             // Only trusted evidence and write sets speak of raw memory.
             let types = if calls_with_trusted_requirements(mir)
                 || clauses.promise_trusted_conditions()
+                || clauses.require_trusted_of_values()
                 || limits_writes(clauses.promises)
             {
                 self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
@@ -469,6 +470,14 @@ impl Compilation {
                 self.check_unit(key, cancellation, |request| unproven_value_diagnostics(request, &values))?;
 
             errors = errors.merged(&unproven);
+        }
+
+        let unfollowed = obligations
+            .unfollowed_requirements()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if !unfollowed.is_empty() {
+            errors = errors.merged(&self.unfollowed_requirement_errors(key, own_clauses, &unfollowed, cancellation)?);
         }
 
         let changed = changed.filter(|changed| !changed.is_empty());

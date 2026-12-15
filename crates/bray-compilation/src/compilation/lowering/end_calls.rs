@@ -9,9 +9,7 @@ use bray_checker::body::{EndChanges, TypeRequirements, ValueEnding, changed_type
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirEndAction, MirUnit};
 use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
-use bray_symbols::{
-    BorrowKind, CallablePhaseBehaviors, PredicateDomain, TypeAssociatedLifecycleSlot, TypeData, TypeId,
-};
+use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -258,18 +256,10 @@ fn ended_values(plan: &MirCleanupPlan) -> BTreeSet<TypeId> {
     types
 }
 
-/// Returns what a finalizer or destructor declares that a proof about its call can use. The code that runs the call
-/// checks asserted requirements.
+/// Returns what a type's own finalizer or destructor declares that a proof about its call can use. What it requires
+/// follows from what the type requires of every value, which the value satisfies wherever it ends.
 fn provable(behaviors: &CallablePhaseBehaviors) -> CallablePhaseBehaviors {
-    let requirements = behaviors
-        .invocation()
-        .predicate_requirements()
-        .iter()
-        .copied()
-        .filter(|requirement| requirement.assertion().is_none() && requirement.domain() != PredicateDomain::Execution)
-        .collect::<Vec<_>>();
-
     let guarantees = behaviors.body().predicate_guarantees().iter().copied();
 
-    behaviors.clone().with_predicates(requirements, guarantees)
+    behaviors.clone().with_predicates(Vec::new(), guarantees)
 }

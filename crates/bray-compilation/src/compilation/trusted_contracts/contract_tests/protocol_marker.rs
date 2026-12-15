@@ -304,6 +304,7 @@ fn shared_marker_borrows_preserve_the_original_owner_without_mutable_authority()
             }}
             trusted predicate live(value: &Marker);
             struct Owner
+                requires(trusted live(&self.marker))
             {{
                 marker: Marker;
                 trusted destruct() requires(trusted live(&self.marker)) executes(total)

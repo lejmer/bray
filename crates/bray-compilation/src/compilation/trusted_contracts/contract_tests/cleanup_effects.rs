@@ -3,49 +3,9 @@ use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
-fn cleanup_keeps_completion_guarantees_for_represented_children() {
-    // Creating a value whose end can fail may fail itself, and then the parts end without its finalizer.
-    for (guarantee, valid) in [("ensures(trusted live(&self.child))", true), ("", false)] {
-        let source = format!(
-            r#"
-            trusted module app;
-            trusted predicate live(value: &Child);
-            struct Child
-            {{
-                value: u32;
-                trusted destruct() requires(trusted live(&self)) executes(total)
-                {{
-                }}
-            }}
-            struct Parent
-            {{
-                child: Child;
-                trusted finalize() {guarantee} executes(total) {{}}
-            }}
-            func caller()
-            {{
-                let value: Parent =
-                {{
-                    child =
-                    {{
-                        value = 1
-                    }}
-                }};
-            }}
-        "#
-        );
-
-        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
-    }
-}
-
-#[test]
 fn cleanup_effects_follow_the_actual_borrowed_receiver() {
-    for (effect, promise, valid) in [
-        ("", "executes(pure)", true),
-        ("", "", false),
-        ("self.slot.epoch = 2;", "", false),
-    ] {
+    // A destructor that changes what its borrow leads to has to leave what the type of that value requires.
+    for (effect, valid) in [("", true), ("self.slot.epoch = 2;", false)] {
         for cleanup in [
             "{ let writer: Writer = { slot = &mut owner }; }",
             "if flag { let writer: Writer = { slot = &mut owner }; } else { let writer: Writer = { slot = &mut owner }; }",
@@ -55,6 +15,7 @@ fn cleanup_effects_follow_the_actual_borrowed_receiver() {
                 trusted module app;
                 trusted predicate live(value: &Owner);
                 struct Owner
+                    requires(trusted live(&self))
                 {{
                     mut epoch: u64;
                     trusted destruct() requires(trusted live(&self))
@@ -64,7 +25,7 @@ fn cleanup_effects_follow_the_actual_borrowed_receiver() {
                 struct Writer
                 {{
                     slot: &mut Owner;
-                    destruct() {promise}
+                    destruct()
                     {{
                         {effect}
                     }}
@@ -1008,6 +969,7 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
             trusted predicate live(marker: &Marker);
 
             struct Owner
+                requires(trusted live(&self.marker))
             {{
                 marker: Marker;
                 count: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);

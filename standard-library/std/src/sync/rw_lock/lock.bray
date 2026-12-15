@@ -6,6 +6,7 @@ using std.memory;
 using internal std.sync.rw_lock;
 
 struct RwLock<T>
+    requires(trusted std.sync.rw_lock.valid(&self.instance))
 {
     instance: std.sync.rw_lock.Marker;
     storage: Uninit<std.sync.rw_lock.State<T>>;
@@ -26,7 +27,6 @@ struct RwLock<T>
     }
 
     trusted destruct()
-        requires(trusted std.sync.rw_lock.valid(&self.instance))
         uses(raw_memory, unchecked_init)
     {
         let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);

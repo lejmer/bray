@@ -356,7 +356,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 r#"
                 trusted module app;
                 trusted predicate live(owner: &Owner);
-                struct Owner {{
+                struct Owner requires(trusted live(owner = &self)) {{
                     ready: bool;
                     trusted destruct() requires(trusted live(owner = &self)) {guarantee} {{ {body} }}
                 }}

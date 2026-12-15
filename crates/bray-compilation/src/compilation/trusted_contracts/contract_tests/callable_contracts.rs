@@ -129,7 +129,12 @@ fn invoking_a_callable_does_not_publish_its_code_address() {
 #[test]
 fn callable_fields_do_not_expose_their_containing_owner() {
     for abi in ["", "@abi(c)"] {
-        for (operation, valid) in [("touch(&owner);", true), ("mutate(&mut owner);", false)] {
+        // A callee that changes the owner leaves what its type requires, and a value that the caller makes doesn't.
+        for (operation, valid) in [
+            ("touch(&owner);", true),
+            ("mutate(&mut owner);", true),
+            ("owner = { marker = Marker {}, callback = inert };", false),
+        ] {
             let application = compilation(&format!(
                 r#"
                 trusted module app;
@@ -139,6 +144,7 @@ fn callable_fields_do_not_expose_their_containing_owner() {
                 trusted predicate live(marker: &Marker);
                 callable Callback = {abi} func();
                 struct Owner
+                    requires(trusted live(&self.marker))
                 {{
                     marker: Marker;
                     callback: Callback;

@@ -69,6 +69,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                 value: u32;
             }}
             struct Owner
+                requires(trusted held(&self.marker))
             {{
                 marker: Marker;
                 {mutable}data: u64;

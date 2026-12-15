@@ -65,7 +65,11 @@ impl TrustedConditions<'_, '_> {
             }
 
             let standing = found.standing_at(&flow, location);
-            let mut conditions = Vec::new();
+            let mut conditions = self.vouched.get(&location).cloned().unwrap_or_default();
+
+            for (number, _) in &together {
+                conditions.extend(self.assumed.get(*number).into_iter().flatten().cloned());
+            }
 
             self.premises
                 .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| {

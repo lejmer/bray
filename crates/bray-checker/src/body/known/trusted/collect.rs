@@ -44,6 +44,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             ended_at_end: HashMap::new(),
             required: HashMap::new(),
             goals: Vec::new(),
+            assumed: Vec::new(),
+            vouched: HashMap::new(),
             guards: Vec::new(),
             requirements: Vec::new(),
             edges: HashMap::new(),
@@ -51,6 +53,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         };
 
         conditions.add_entry(owners)?;
+        conditions.add_input_requirements(owners)?;
         conditions.add_statics(owners)?;
         conditions.add_edges(owners);
 

@@ -183,7 +183,18 @@ the solver decides them with the language's fixed proof rules.
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition
 mentions, as long as the body didn't make that value or change a part of it. A value that the body makes or changes
 owes them where the body next uses it whole, and where the body is done with it while others can still reach it. Only
-those points cost a proof, so a body that changes no such value pays nothing for them.
+those points cost a proof, so a body that changes no such value pays nothing for them. A move that lowering adds is no
+use: through a temporary, into the storage of the result, or into a value that an operation builds from it. A new value
+that the body stores in a variable is made there, so its first use is a later one.
+
+Trusted requirements follow the same points. Their trusted parts speak of values by owner, so the check walks the terms
+of contents and the terms that tell owners apart together. The ordinary parts of a condition read the first, and only
+trusted evidence proves the trusted parts. A proof assumes a trusted requirement of a value only while the body still
+has the value, because the requirement speaks of its owner, and a number read from a value that has ended proves
+nothing. Where a trusted declaration completes, what it vouches for in its trusted
+`ensures` counts as evidence, so it can return a value that it made. A type's own finalizer and destructor may
+require only what follows from the type's requirements. The check of their declaration proves that once, so code that
+ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.
 
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation
 looks up the context its diagnostic needs only then.

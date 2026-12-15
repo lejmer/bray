@@ -14,12 +14,12 @@ trusted internal predicate native_acquisition();
 trusted internal predicate acquired(owner: &Owner);
 
 internal struct Owner
+    requires(self.status != bray.runtime.bootstrap.STATUS_SUCCESS || trusted acquired(owner = &self))
 {
     mut status: u32;
     mut identity: u64;
 
     trusted destruct()
-        requires(self.status != bray.runtime.bootstrap.STATUS_SUCCESS || trusted acquired(owner = &self))
         when(self.status != bray.runtime.bootstrap.STATUS_SUCCESS)
         {
             executes(pure, total)

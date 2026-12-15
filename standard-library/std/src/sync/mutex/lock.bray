@@ -7,6 +7,7 @@ using internal std.sync.mutex;
 using internal std.sync.tickets;
 
 struct Mutex<T>
+    requires(trusted std.sync.mutex.valid(&self.instance))
 {
     instance: std.sync.mutex.Marker;
     storage: Uninit<std.sync.mutex.State<T>>;
@@ -27,7 +28,6 @@ struct Mutex<T>
     }
 
     trusted destruct()
-        requires(trusted std.sync.mutex.valid(&self.instance))
         uses(raw_memory, unchecked_init)
     {
         let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.storage);

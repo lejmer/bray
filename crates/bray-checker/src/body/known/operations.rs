@@ -37,7 +37,7 @@ pub(super) struct BlockPass<'pass, 'body> {
     operations: Vec<OperationFacts>,
     unproven: Vec<UnprovenRequirement>,
     postconditions: Vec<UnprovenPostcondition>,
-    pub(super) values: ValueChecks,
+    pub(super) values: ValueChecks<'pass, 'body>,
     pub(super) failed: Vec<ExecutionCondition>,
     /// What holds so far. Most blocks prove nothing, so the first proof collects it.
     pub(super) facts: Option<Facts>,
@@ -94,7 +94,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             operations: Vec::new(),
             unproven: Vec::new(),
             postconditions: Vec::new(),
-            values: ValueChecks::default(),
+            values: ValueChecks::new(premises, block),
             failed: Vec::new(),
             facts: None,
             started: None,

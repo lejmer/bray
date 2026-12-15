@@ -2384,7 +2384,7 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
             r#"
             trusted module api;
             trusted predicate live<T>(owner: &Owner<T>);
-            struct Owner<T> {{
+            struct Owner<T> requires(trusted live<T>(owner = &self)) {{
                 value: bool;
                 ready: bool;
                 trusted destruct() requires(trusted live<T>(owner = &self)) {guarantee} {{ {body} }}

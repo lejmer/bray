@@ -6,6 +6,7 @@ using std.memory;
 using std.sync;
 
 struct Attempt<T>
+    requires(trusted acquired(&self.acquisition))
 {
     once: &std.sync.Once<T>;
     thread: &core.atomic.Atomic<u8>;
@@ -20,7 +21,6 @@ struct Attempt<T>
     }
 
     trusted destruct()
-        requires(trusted acquired(&self.acquisition))
         ensures(trusted valid(&self.once.prepared.instance))
         executes(total)
     {

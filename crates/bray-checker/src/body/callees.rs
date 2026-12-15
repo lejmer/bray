@@ -448,12 +448,16 @@ pub(super) fn conditions_read<'a>(
         .chain(own.constraints)
         .chain(own.promises.iter().flat_map(|promise| &promise.entry))
         .chain(own.completion.iter().flat_map(|completion| completion.established))
+        .chain(own.vouched)
         .copied()
         .chain(own.ensures.iter().filter_map(|promise| promise.condition))
         .map(|condition| (condition, own.inputs.len()))
         .collect::<BTreeSet<_>>();
 
-    let required = own.types.values().flat_map(|requirement| &requirement.conditions);
+    let required = own
+        .types
+        .values()
+        .flat_map(|requirement| requirement.conditions.iter().chain(&requirement.trusted));
 
     conditions.extend(required.filter_map(|condition| Some(((*condition)?, 1))));
 

@@ -7,12 +7,12 @@ using internal std.sync.mutex;
 using internal std.sync.tickets;
 
 struct MutexGuard<T>
+    requires(trusted std.sync.mutex.acquired(&self.acquisition))
 {
     mutex: &Mutex<T>;
     acquisition: std.sync.mutex.Marker;
 
     trusted destruct()
-        requires(trusted std.sync.mutex.acquired(&self.acquisition))
         ensures(trusted std.sync.mutex.valid(&self.mutex.instance))
         executes(total)
         uses(raw_memory, unchecked_alias)

@@ -29,6 +29,7 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
             }}
             trusted predicate acquired(owner: &HostAccess);
             struct HostAccess
+                requires(trusted acquired(&self))
             {{
                 mut owner: &HostOwner;
                 mut lock: &core.atomic.Atomic<u32>;

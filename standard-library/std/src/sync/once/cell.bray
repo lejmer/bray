@@ -6,6 +6,7 @@ using std.memory;
 using internal std.sync.once;
 
 struct Once<T>
+    requires(trusted std.sync.once.valid(&self.prepared.instance))
 {
     prepared: std.sync.once.Prepared<T>;
 
@@ -37,7 +38,6 @@ struct Once<T>
     }
 
     trusted destruct()
-        requires(trusted std.sync.once.valid(&self.prepared.instance))
         uses(raw_memory)
     {
         let state = trusted self.state();

@@ -5,7 +5,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, Postcondition, PredicateCondition, TypeRequirements, UnprovenPostcondition, WriteSet,
-    changed_input_diagnostic, unproven_postcondition_diagnostics,
+    changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
 use bray_declarations::SyntaxAnchor;
@@ -40,6 +40,8 @@ pub(super) struct OwnClauses {
     pub(super) types: TypeRequirements,
     pub(super) requires: Vec<ConstantTermId>,
     pub(super) ensures: Vec<Postcondition>,
+    /// The trusted promises that the author of a trusted declaration vouches for.
+    pub(super) vouched: Vec<ConstantTermId>,
     /// What the body follows, when it is itself a postcondition.
     pub(super) completion: Option<CompletionPremises>,
     /// Whether there is any postcondition, also one that isn't for the body to prove.
@@ -60,6 +62,7 @@ impl OwnClauses {
             types: &self.types,
             requires: &self.requires,
             ensures: &self.ensures,
+            vouched: &self.vouched,
             completion: self.completion.as_ref().map(CompletionPremises::as_clauses),
             promises: &self.promises.promises,
             compile_time,
@@ -94,6 +97,7 @@ impl Compilation {
                 .collect();
 
             own.ensures = own_promises(guarantees.iter().copied(), is_trusted).collect();
+            own.vouched = vouched_promises(guarantees.iter().copied(), is_trusted).collect();
             own.has_postconditions = !guarantees.is_empty();
         } else if let Some(callable) = self.body_callable(key)? {
             let clauses = self.predicate_clauses(callable, cancellation)?;
@@ -105,6 +109,7 @@ impl Compilation {
             let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
 
             own.ensures = own_promises(promises.clone(), is_trusted).collect();
+            own.vouched = vouched_promises(promises.clone(), is_trusted).collect();
             own.has_postconditions = promises.count() > 0;
         } else if key.kind() == BoundUnitKind::ContractClause {
             return self.clause_premises(key, cancellation);
@@ -255,6 +260,73 @@ impl Compilation {
         Ok(contract_argument_names(receiver, &parameters))
     }
 
+    /// Returns an error for each requirement of a type's own finalizer or destructor, by its position in `requires`, that
+    /// doesn't follow from what the type requires of every value.
+    pub(super) fn unfollowed_requirement_errors(
+        &self,
+        key: &BoundUnitKey,
+        own: &OwnClauses,
+        unfollowed: &[usize],
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let callable = self.body_callable(key)?.expect("a finalizer or destructor is a callable");
+
+        let sources =
+            self.clause_sources(callable, CallableContractClauseKind::Requires, cancellation, |predicate| {
+                observed_condition(predicate).is_some()
+            })?;
+
+        let unfollowed = unfollowed
+            .iter()
+            .map(|position| (own.requires[*position], sources[*position]))
+            .collect::<Vec<_>>();
+
+        let values = self.semantic_value_store()?;
+
+        let TypeData::Named { definition, .. } = values.type_data(values.unborrowed_type(own.inputs[0])) else {
+            panic!("a finalizer or destructor belongs to a declared type");
+        };
+
+        let names = self.input_names(key, cancellation)?;
+
+        self.check_unit(key, cancellation, |request| {
+            unfollowed_requirement_diagnostics(request, definition.into_any(), &unfollowed, &names)
+        })
+    }
+
+    /// Returns where the source states each clause of a kind that `keep` accepts, in order.
+    fn clause_sources(
+        &self,
+        callable: CallableSymbolId,
+        kind: CallableContractClauseKind,
+        cancellation: &CancellationToken,
+        keep: impl Fn(&PredicateSemanticSummary) -> bool,
+    ) -> Result<Vec<SourceSpan>, FactQueryError> {
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(callable))
+            .map_err(binding_query_error)?;
+
+        let CallableContractTemplate::Source(source) = template.value() else {
+            panic!("the declaration of a checked body has source");
+        };
+
+        let clauses = self.predicate_clauses(callable, cancellation)?;
+
+        Ok(predicates(&clauses, kind)
+            .filter(|(_, predicate)| keep(predicate))
+            .map(|(clause, _)| {
+                let expression = source
+                    .expressions()
+                    .iter()
+                    .find(|expression| expression.ordinal() == clause.ordinal())
+                    .expect("a bound clause comes from the template of its declaration");
+
+                source_span(expression.expression().syntax())
+            })
+            .collect())
+    }
+
     /// Returns where the source states each promise in `ensures`.
     fn promise_sources(
         &self,
@@ -266,28 +338,9 @@ impl Compilation {
         let is_trusted = self.is_trusted_body(key)?;
 
         if let Some(callable) = self.body_callable(key)? {
-            let template = context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(callable))
-                .map_err(binding_query_error)?;
-
-            let CallableContractTemplate::Source(source) = template.value() else {
-                panic!("the declaration of a checked body has source");
-            };
-
-            let clauses = self.predicate_clauses(callable, cancellation)?;
-
-            return Ok(predicates(&clauses, CallableContractClauseKind::Ensures)
-                .filter(|(_, predicate)| is_own_promise(predicate, is_trusted))
-                .map(|(clause, _)| {
-                    let expression = source
-                        .expressions()
-                        .iter()
-                        .find(|expression| expression.ordinal() == clause.ordinal())
-                        .expect("a bound clause comes from the template of its declaration");
-
-                    source_span(expression.expression().syntax())
-                })
-                .collect());
+            return self.clause_sources(callable, CallableContractClauseKind::Ensures, cancellation, |predicate| {
+                is_own_promise(predicate, is_trusted)
+            });
         }
 
         // The type of a lambda doesn't keep the order of its promises.
@@ -520,6 +573,16 @@ fn own_promises(
     promises
         .filter(move |promise| is_own_promise(promise, is_trusted))
         .map(|promise| postcondition(&promise))
+}
+
+/// Returns the conditions of the trusted promises that the author of a trusted declaration vouches for.
+fn vouched_promises(
+    promises: impl Iterator<Item = PredicateSemanticSummary>,
+    is_trusted: bool,
+) -> impl Iterator<Item = ConstantTermId> {
+    promises
+        .filter(move |promise| is_trusted && promise.domain() == PredicateDomain::Trusted)
+        .filter_map(|promise| promise.condition())
 }
 
 pub(super) fn postcondition(promise: &PredicateSemanticSummary) -> Postcondition {

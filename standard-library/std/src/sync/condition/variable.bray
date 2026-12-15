@@ -8,6 +8,7 @@ using internal std.sync.spin_lock;
 using internal std.sync.condition;
 
 struct ConditionVariable
+    requires(trusted std.sync.condition.valid(&self.instance))
 {
     instance: std.sync.condition.Marker;
     storage: Uninit<SpinLock<std.sync.condition.Queue>>;
@@ -31,7 +32,6 @@ struct ConditionVariable
     }
 
     trusted destruct()
-        requires(trusted std.sync.condition.valid(&self.instance))
         uses(raw_memory)
     {
         let authorize = trusted lambda(pos pointer: DataPointer<SpinLock<std.sync.condition.Queue>>)

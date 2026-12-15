@@ -36,6 +36,8 @@ pub struct BodyClauses<'body> {
     pub requires: &'body [ConstantTermId],
     /// The conditions that the body has to establish wherever it completes normally.
     pub ensures: &'body [Postcondition],
+    /// The trusted conditions that the author of a trusted declaration vouches for wherever it completes normally.
+    pub vouched: &'body [ConstantTermId],
     /// What the body follows, when it is itself a postcondition. It speaks of the inputs where the declaration
     /// completes, while `requires` speaks of them where the declaration starts.
     pub completion: Option<CompletionClauses<'body>>,
@@ -59,6 +61,11 @@ impl BodyClauses<'_> {
     /// Whether the body promises something that only trusted evidence can prove.
     pub fn promise_trusted_conditions(&self) -> bool {
         self.ensures.iter().any(|promise| promise.trusted)
+    }
+
+    /// Whether a type of the body's values requires something of them that only trusted evidence can prove.
+    pub fn require_trusted_of_values(&self) -> bool {
+        self.types.values().any(|requirement| !requirement.trusted.is_empty())
     }
 
     /// Whether the clauses name any condition, so the inputs matter.
@@ -174,6 +181,8 @@ pub struct UnprovenValue {
     pub declaration: AnySymbolId,
     /// The condition over the value. `None` when it has no form that a body can read, so nothing proves it.
     pub condition: Option<ConstantTermId>,
+    /// Whether only trusted evidence can prove it.
+    pub trusted: bool,
 }
 
 /// What a body doesn't prove of the contracts that it has to keep.
@@ -267,16 +276,26 @@ impl<'body> Obligations<'body> {
             unproven.values.extend(known.unproven_values().cloned());
         }
 
-        if calls_with_trusted_requirements(unit) || clauses.promise_trusted_conditions() {
+        if calls_with_trusted_requirements(unit)
+            || clauses.promise_trusted_conditions()
+            || self.premises.requires_of_values(PredicateDomain::Trusted)
+        {
             let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
 
             unproven.requirements.extend(trusted.requirements);
             unproven.postconditions.extend(trusted.postconditions);
+            unproven.values.extend(trusted.values);
         }
 
         unproven.requirements = without_repeated_cleanups(unit, self.premises.facts, unproven.requirements);
 
         Ok(unproven)
+    }
+
+    /// Returns the positions of the requirements of a type's own finalizer or destructor that don't follow from what the
+    /// type requires of every value.
+    pub fn unfollowed_requirements(&self) -> Result<Vec<usize>, SemanticValueStoreError> {
+        self.premises.unfollowed_requirements()
     }
 
     /// Returns what a caller knows about the body of a `const` function once a call to it completes.

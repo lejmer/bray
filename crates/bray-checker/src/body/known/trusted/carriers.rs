@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::MirBlockId;
-use bray_symbols::TypeData;
+use bray_symbols::{PredicateDomain, TypeData};
 
 use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, solve_backward};
@@ -144,6 +144,30 @@ impl TrustedConditions<'_, '_> {
         })
     }
 
+    /// Returns the values that the body has at a point.
+    pub(super) fn held_at(&self, location: BodyLocation) -> &[HeldValue] {
+        let block = self.premises.facts.block(location);
+        let operations = self.premises.block(block).operations();
+
+        let previous = match location {
+            BodyLocation::Operation(operation) => {
+                let position = operations.iter().position(|id| *id == operation);
+
+                position
+                    .and_then(|position| position.checked_sub(1))
+                    .map(|position| operations[position])
+            }
+            BodyLocation::Terminator(_) => operations.last().copied(),
+        };
+
+        let held = match previous {
+            Some(operation) => self.held.after.get(&operation),
+            None => self.held.at_start.get(&block),
+        };
+
+        held.map_or(&[], |held| held)
+    }
+
     fn is_behind_reference(&self, value: &ExecutionCondition, path: &[StorageProjection]) -> bool {
         let is_reference = |value: &ExecutionCondition| {
             let ty = self.premises.groups.types().type_of(value);
@@ -156,7 +180,10 @@ impl TrustedConditions<'_, '_> {
 
     /// Finds the values that the body has at each of its points and that can be carriers.
     pub(super) fn find_held(&mut self, owners: &BodyTerms<'_>) {
-        if self.evidence.iter().all(|evidence| evidence.carriers.is_empty()) {
+        // What a type requires of a value holds only while the body has the value.
+        if self.evidence.iter().all(|evidence| evidence.carriers.is_empty())
+            && !self.premises.requires_of_values(PredicateDomain::Trusted)
+        {
             return;
         }
 

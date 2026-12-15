@@ -7,6 +7,10 @@
 mod changed;
 mod goals;
 mod implied;
+mod lifecycle;
+mod points;
 
+pub(super) use changed::{ChangedValue, ValueTerms};
 pub(super) use goals::{DecidedValues, ValueChecks};
 pub(in crate::body) use implied::ImpliedFacts;
+pub(super) use points::ValuePoints;

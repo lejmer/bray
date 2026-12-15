@@ -5,6 +5,10 @@ using std.channel.owner;
 using std.run;
 
 struct Sender<T>
+    requires(
+        trusted std.channel.owner.live(&self.owner.instance),
+        trusted std.channel.owner.sender(&self.owner.instance)
+    )
 {
     owner: std.channel.owner.Owner<T>;
 
@@ -22,10 +26,6 @@ struct Sender<T>
     }
 
     trusted destruct()
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
         ensures(trusted std.channel.owner.live(&self.owner.instance))
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -237,6 +237,10 @@ struct Sender<T>
 }
 
 struct Receiver<T>
+    requires(
+        trusted std.channel.owner.live(&self.owner.instance),
+        trusted std.channel.owner.receiver(&self.owner.instance)
+    )
 {
     owner: std.channel.owner.Owner<T>;
 
@@ -254,10 +258,6 @@ struct Receiver<T>
     }
 
     trusted destruct()
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
         ensures(trusted std.channel.owner.live(&self.owner.instance))
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
