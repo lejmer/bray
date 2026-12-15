@@ -129,6 +129,7 @@ struct Formatter<'source, 'configuration> {
     previous_starts_list_entry: bool,
     previous_was_pattern_brace: bool,
     previous_was_directive_marker: bool,
+    previous_closed_type_form_arguments: bool,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -165,6 +166,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_starts_list_entry: false,
             previous_was_pattern_brace: false,
             previous_was_directive_marker: false,
+            previous_closed_type_form_arguments: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
             headers: Headers::new(
@@ -306,6 +308,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_starts_list_entry = false;
         self.previous_was_pattern_brace = false;
         self.previous_was_directive_marker = false;
+        self.previous_closed_type_form_arguments = false;
         self.source_space_pending = false;
         self.source_line_breaks_pending = 0;
     }
@@ -365,6 +368,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         self.previous_was_pattern_brace = self.is_pattern_brace(kind);
         self.previous_was_directive_marker = kind == SyntaxKind::AtToken && parent != Some(SyntaxKind::Expression);
+
+        self.previous_closed_type_form_arguments =
+            kind == SyntaxKind::CloseBracketToken && parent == Some(SyntaxKind::TypeFormArgumentList);
 
         self.write_trivia(token.trailing_trivia());
 
@@ -428,6 +434,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
 
         let pattern_inner_space = pattern_brace && kind == SyntaxKind::CloseBraceToken
             || self.previous_was_pattern_brace && self.previous_token == Some(SyntaxKind::OpenBraceToken);
+
+        // A type form's operand type is a separate type after its argument list, as in `box[Heap] [u8]`.
+        let type_form_operand =
+            self.previous_closed_type_form_arguments && self.nodes.last() == Some(&SyntaxKind::TypeExpression);
 
         let block_brace = !pattern_brace
             && !after_pattern_close
@@ -531,13 +541,15 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             spacing_enforced = true;
         }
 
-        if pattern_inner_space && block_braces_enabled {
+        let forced_space = pattern_inner_space && block_braces_enabled || type_form_operand;
+
+        if forced_space {
             self.writer.request_space();
             spacing_enforced = true;
         }
 
         if !block_brace
-            && !(pattern_inner_space && block_braces_enabled)
+            && !forced_space
             && let Some(spacing) = token_spacing(
                 self.previous_token,
                 self.previous_operator_was_prefix,

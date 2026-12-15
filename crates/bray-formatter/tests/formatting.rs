@@ -102,6 +102,33 @@ module state
 }
 
 #[test]
+fn separates_a_type_form_operand_from_its_argument_list() {
+    let output = formatted(
+        "module app;func main(){let bytes:box[Heap][u8]=box[Heap]([1,2]);let optional:box[Heap](Value?)=wrap();let point:box[Heap]Point=make();}",
+    );
+
+    assert!(
+        output.text().contains("let bytes: box[Heap] [u8] = box[Heap]([1, 2]);"),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        output.text().contains("let optional: box[Heap] (Value?) = wrap();"),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        output.text().contains("let point: box[Heap] Point = make();"),
+        "{}",
+        output.text()
+    );
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 
