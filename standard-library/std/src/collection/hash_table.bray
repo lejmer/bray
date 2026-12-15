@@ -312,16 +312,12 @@ trusted internal func hash_table_reallocate<Item>(
 
     trusted internal std.memory.raw_buffer_replace<usize>(
         destination = &mut table.buckets,
-        source = &mut replacement.buckets,
+        source = replacement.buckets,
     );
 
-    trusted internal std.memory.raw_buffer_replace<(Item?)>(
-        destination = &mut table.items,
-        source = &mut replacement.items,
-    );
+    trusted internal std.memory.raw_buffer_replace<(Item?)>(destination = &mut table.items, source = replacement.items);
 
     table.count = replacement.count;
-    replacement.count = 0;
 
     return Ok(unit);
 }

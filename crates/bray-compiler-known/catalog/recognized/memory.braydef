@@ -758,7 +758,7 @@ scope StandardMemory at std.memory {
         surface {
             trusted internal func raw_buffer_replace<T>(
                 pos destination: &mut RawBuffer<T>,
-                pos source: &mut RawBuffer<T>,
+                pos source: RawBuffer<T>,
             ) -> unit
                 uses(manual_alloc);
         }

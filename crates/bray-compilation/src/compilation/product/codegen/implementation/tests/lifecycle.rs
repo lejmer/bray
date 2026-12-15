@@ -147,7 +147,7 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
         trusted async func replace_suspending(
             pos destination: &mut std.memory.RawBuffer<Suspending>,
-            pos source: &mut std.memory.RawBuffer<Suspending>,
+            pos source: std.memory.RawBuffer<Suspending>,
         )
             uses(manual_alloc)
         {

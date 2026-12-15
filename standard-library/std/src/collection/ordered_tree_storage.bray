@@ -71,13 +71,10 @@ trusted internal func ordered_tree_reallocate<Item>(
 
     trusted internal std.memory.raw_buffer_replace<OrderedTreeNode>(
         destination = &mut tree.nodes,
-        source = &mut replacement_nodes,
+        source = replacement_nodes,
     );
 
-    trusted internal std.memory.raw_buffer_replace<(Item?)>(
-        destination = &mut tree.items,
-        source = &mut replacement_items,
-    );
+    trusted internal std.memory.raw_buffer_replace<(Item?)>(destination = &mut tree.items, source = replacement_items);
 
     trusted ordered_tree_rebuild_free<Item>(&mut tree);
 

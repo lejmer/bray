@@ -89,6 +89,7 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::RawBufferSparePointer { .. }
             | CheckedMemoryOperationKind::RawBufferSetInitializedCount
             | CheckedMemoryOperationKind::RawBufferRelease { .. }
+            | CheckedMemoryOperationKind::RawBufferReplace { .. }
             | CheckedMemoryOperationKind::ByteBufferFill
             | CheckedMemoryOperationKind::ByteBufferRead
             | CheckedMemoryOperationKind::SequenceLength
@@ -114,7 +115,6 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => (types[1] == pointee, true),
             CheckedMemoryOperationKind::Copy { .. }
             | CheckedMemoryOperationKind::RawAllocate
-            | CheckedMemoryOperationKind::RawBufferReplace { .. }
             | CheckedMemoryOperationKind::RawBufferRelocate { .. } => (types[0] == types[1], true),
             CheckedMemoryOperationKind::RawDeallocate => (types[1] == types[2], true),
             CheckedMemoryOperationKind::RawBufferAllocate => (types.iter().all(|ty| *ty == types[0]), true),

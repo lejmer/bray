@@ -151,10 +151,7 @@ extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, coun
 extern trusted internal func raw_buffer_release<T>(pos buffer: &mut RawBuffer<T>) -> unit
     uses(manual_alloc);
 
-extern trusted internal func raw_buffer_replace<T>(
-    pos destination: &mut RawBuffer<T>,
-    pos source: &mut RawBuffer<T>,
-) -> unit
+extern trusted internal func raw_buffer_replace<T>(pos destination: &mut RawBuffer<T>, pos source: RawBuffer<T>) -> unit
     uses(manual_alloc);
 
 extern trusted internal func raw_buffer_relocate<T>(
@@ -238,7 +235,7 @@ trusted internal func grow_raw_buffer<T>(
     authorize(&buffer, &replacement);
 
     trusted raw_buffer_relocate<T>(source = &mut buffer, destination = &mut replacement);
-    trusted raw_buffer_replace<T>(destination = &mut buffer, source = &mut replacement);
+    trusted raw_buffer_replace<T>(destination = &mut buffer, source = replacement);
 
     return Ok(unit);
 }

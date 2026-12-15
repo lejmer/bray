@@ -315,14 +315,14 @@ trusted func raw_buffer_replace_preserves_destructor_panic()
 {
     let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = trusted internal initialized_panicking_buffer();
 
-    let mut replacement: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
+    let replacement: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
         std.memory.RawBuffer<PanickingBufferElement>,
         std.memory.MemoryLayoutError,
     >(trusted std.memory.RawBuffer<PanickingBufferElement>(capacity = 0));
 
     trusted internal std.memory.raw_buffer_replace<PanickingBufferElement>(
         destination = &mut buffer,
-        source = &mut replacement,
+        source = replacement,
     );
 }
 
