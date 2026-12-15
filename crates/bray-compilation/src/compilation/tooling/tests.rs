@@ -811,3 +811,29 @@ fn declaration_documentation_reads_the_documentation_comments_before_a_declarati
     assert_eq!(documentation("func fill").as_deref(), Some("First line.\n  Indented line."));
     assert_eq!(documentation("func plain"), None);
 }
+
+#[test]
+fn a_position_at_the_end_of_an_unfinished_source_is_in_its_last_declaration() {
+    let source = "module app;\nfunc main()\n{\n    let total: i32 = to";
+    let compilation = compilation(source);
+    let end = TextSize::try_from(source.len()).unwrap_or_else(|_| panic!("test source length must fit in TextSize"));
+
+    let declaration = match compilation.declaration_at(
+        SourceId::new(0),
+        end,
+        &CancellationToken::new(),
+        QueryPriority::Interactive,
+    ) {
+        Ok(SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration))) => {
+            declaration
+        }
+        other => panic!("the end of the source must be in `main`: {other:?}"),
+    };
+
+    let record = compilation
+        .declaration_table()
+        .declaration(declaration)
+        .unwrap_or_else(|| panic!("a found declaration has a record"));
+
+    assert_eq!(record.range().start(), position(source, "func main"));
+}
