@@ -21,9 +21,15 @@ another symbol that a keyboard does not type. Mathematical operators and arrows 
 inline code spans are not prose. Rust comments follow the same rules through the [style
 check](coding-conventions.md#automated-structural-checks).
 
-The specification check requires the language specification's entry point, `docs/language/index.md`, to exist as a file. Removing the
-entry point or its containing specification directory fails the check. It does not validate specification content or
-completeness. More specific documentation tests can be added separately.
+The specification checks require the entry point `docs/language/index.md`. Every link in the specification must stay
+inside the repository, and every linked or backticked repository path must be tracked by Git. The prose must not name
+an implementation, such as `brayc`, HIR, MIR, LLVM, rustc or a workspace crate.
+
+The use-bray-language reference checks require specification links to use absolute
+`https://github.com/lejmer/bray/blob/develop/docs/language/` URLs, and each reference to end with a `**Remember:**`
+line. Every `bray` code block must parse and already be formatted. A block without a source module declaration is
+checked after one. An example that uses syntax the specification defines but the parser does not accept yet is listed
+in `AWAITING_PARSER_SUPPORT`, and the check fails once the parser accepts it.
 
 The suite lives in `xtask/tests/documentation/`. Add Rust tests and modules there as new documentation checks are needed.
 The `xtask` package depends only on the parser and formatter crates, so documentation CI does not build the rest of the

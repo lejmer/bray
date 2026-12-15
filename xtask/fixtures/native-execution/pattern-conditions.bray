@@ -151,11 +151,7 @@ func main() -> i32
         value = 13
     };
 
-    if !(owned matches Owned
-    {
-        value = 13
-    }
-    )
+    if !(owned matches Owned { value = 13 })
     {
         return 13;
     }
@@ -168,18 +164,14 @@ func main() -> i32
     let tuple: (i32, bool) = (1, true);
     let array: [i32; 2] = [2, 3];
 
-    if !(tuple matches (1, true)) || !(array matches [2,..])
+    if !(tuple matches (1, true)) || !(array matches [2, ..])
     {
         return 15;
     }
 
     counter.calls = 0;
 
-    if let
-    {
-        value,..
-    }
-    = Probe
+    if let { value, .. } = Probe
     {
         counter = &mut counter,
         value = 7
@@ -201,11 +193,7 @@ func main() -> i32
         counter = &mut counter,
         value = 0
     }
-    ) matches
-    {
-        value = 1,..
-    }
-    {
+    ) matches { value = 1, .. } {
         return 18;
     }
 
@@ -218,11 +206,7 @@ func main() -> i32
 
     let mut attempts: i32 = 0;
 
-    while let
-    {
-        value = 0 | 1,..
-    }
-    = Probe
+    while let { value = 0 | 1, .. } = Probe
     {
         value = attempts,
         counter = &mut counter
@@ -245,11 +229,7 @@ func main() -> i32
         return 21;
     }
 
-    while let
-    {
-        value,..
-    }
-    = Probe
+    while let { value, .. } = Probe
     {
         counter = &mut counter,
         value = 7
@@ -273,11 +253,7 @@ func main() -> i32
         return 24;
     }
 
-    if let
-    {
-        value,..
-    }
-    = Probe
+    if let { value, .. } = Probe
     {
         counter = &mut counter,
         value = 7
@@ -294,11 +270,7 @@ func main() -> i32
         }
     }
 
-    if false && let
-    {
-        value,..
-    }
-    = Probe
+    if false && let { value, .. } = Probe
     {
         counter = &mut counter,
         value = 7
@@ -318,20 +290,12 @@ func main() -> i32
         calls = 0
     };
 
-    if let
-    {
-        value,..
-    }
-    = Probe
+    if let { value, .. } = Probe
     {
         counter = &mut counter,
         value = 7
     }
-    && let
-    {
-        value = next,..
-    }
-    = Probe
+    && let { value = next, .. } = Probe
     {
         counter = &mut other,
         value = value + 1
@@ -355,11 +319,7 @@ func main() -> i32
 
     attempts = 0;
 
-    while let
-    {
-        value,..
-    }
-    = Probe
+    while let { value, .. } = Probe
     {
         counter = &mut counter,
         value = attempts
@@ -383,11 +343,7 @@ func main() -> i32
 
 func probe_return(pos counter: &mut Counter) -> i32
 {
-    if let
-    {
-        value,..
-    }
-    = Probe
+    if let { value, .. } = Probe
     {
         counter = counter,
         value = 8

@@ -67,7 +67,6 @@ trusted internal func accept_locked(
     pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
-
     let maximum: usize = std.numeric.USIZE_MAX;
 
     if bundle.records > maximum - pool.credits

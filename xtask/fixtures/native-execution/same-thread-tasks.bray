@@ -8,7 +8,8 @@ struct Counter
     value: core.atomic.Atomic<usize>;
 }
 
-@thread_local static LOCAL: Counter =
+@thread_local
+static LOCAL: Counter =
 {
     value = core.atomic.initialize<usize>(0)
 };

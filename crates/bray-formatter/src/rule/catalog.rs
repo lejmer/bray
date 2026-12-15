@@ -85,6 +85,11 @@ rules! {
         [BlockParagraphSeparation], [],
         [], [];
 
+    MemberParagraphSpacing, "member-paragraph-spacing",
+        "Paragraph spacing inside struct, union, trait and implementation bodies.", true, 29,
+        [MemberParagraphSeparation], [],
+        [], [];
+
     MatchCaseSpacing, "match-case-spacing",
         "Spacing between adjacent match cases.", true, 18,
         [MatchCaseSeparation, BlockParagraphSeparation], [],

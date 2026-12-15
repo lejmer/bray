@@ -90,17 +90,14 @@ extern trusted static mut NATIVE_COUNTER: std.ffi.c.UnsignedInt;
 static EMPTY_BUFFER<T, const N: usize>: Buffer<T, N>
     with(T: Copyable) = Buffer<T, N>.empty();
 
-predicate within(value: usize, limit: usize) =
-    value <= limit;
+predicate within(value: usize, limit: usize) = value <= limit;
 
 trusted predicate valid_address<T>(pointer: DataPointer<T>);
 
-callable Mapper<T, U> =
-    func(pos value: T) -> U;
+callable Mapper<T, U> = func(pos value: T) -> U;
 
 callable OrderedPredicate<T>
-    with(T: Comparable<T>) =
-    func(pos left: &T, pos right: &T) -> bool;
+    with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
 
 func identity<T>(pos value: T) -> T
 {
@@ -201,8 +198,7 @@ struct ValueBox<T, const N: usize>
 
     const CAPACITY: usize = N;
 
-    predicate has_room(count: usize) =
-        count < N;
+    predicate has_room(count: usize) = count < N;
 
     construct(pos value: T) -> Self
     {
@@ -239,14 +235,14 @@ struct ValueBox<T, const N: usize>
 
     consume func into_value() -> T
     {
-        return consume self.value;
+        return self.value;
     }
 
     consume mut func normalized() -> Self
     {
         self.updates = 0;
 
-        return consume self;
+        return self;
     }
 
     func format_compact() -> string
@@ -277,18 +273,23 @@ impl Resource
 
     const INVALID_HANDLE: Handle = 0;
 
-    predicate open(value: &Self) =
-        value.handle != INVALID_HANDLE;
+    predicate open(value: &Self) = value.handle != INVALID_HANDLE;
 
     construct(pos handle: Handle) -> Self
         requires(handle != INVALID_HANDLE)
     {
-        return { handle = handle };
+        return
+        {
+            handle = handle,
+        };
     }
 
     construct closed() -> Self
     {
-        return { handle = INVALID_HANDLE };
+        return
+        {
+            handle = INVALID_HANDLE,
+        };
     }
 
     async finalize() -> Result<unit, CleanupError>
@@ -327,8 +328,7 @@ trait Collection<T>
 
     predicate valid(value: &Self);
 
-    predicate accepts(value: &T) =
-        true;
+    predicate accepts(value: &T) = true;
 
     func length() -> usize;
 
@@ -338,13 +338,19 @@ trait Collection<T>
     }
 
     mut func push(pos value: T);
+
     consume func finish() -> Item;
+
     consume mut func normalize() -> Self;
+
     static func empty() -> Self;
 
     async finalize() -> Result<unit, CleanupError>;
+
     destruct();
+
     enter() -> Lease;
+
     exit(pos lease: Lease);
 }
 
@@ -365,8 +371,7 @@ impl ResourceFastInspect = Resource(Inspect<Fast>)
 
     const VERSION: usize = 1;
 
-    predicate ready(value: &Self) =
-        value.handle != 0;
+    predicate ready(value: &Self) = value.handle != 0;
 
     func inspect() -> Output
     {
@@ -380,8 +385,7 @@ impl ResourceSafeInspect = Resource(Inspect<Safe>)
 
     const VERSION: usize = 1;
 
-    predicate ready(value: &Self) =
-        value.handle != 0;
+    predicate ready(value: &Self) = value.handle != 0;
 
     func inspect() -> Output
     {

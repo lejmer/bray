@@ -74,7 +74,8 @@ static BORROWING: BorrowingResource =
     value = 73
 };
 
-@thread_local static THREAD_BORROWING: BorrowingResource =
+@thread_local
+static THREAD_BORROWING: BorrowingResource =
 {
     value = 73
 };

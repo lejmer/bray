@@ -50,13 +50,42 @@ pub fn check_markdown_prose(text: &str) -> Vec<ProseFinding> {
     check_markdown_lines(text.split('\n'))
 }
 
+/// The prose of a Markdown text and its inline code.
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct MarkdownProse {
+    /// Each line with its code replaced by spaces. Fence lines, fenced lines and inline code spans become spaces of the
+    /// same byte length, so prose keeps its byte columns.
+    pub lines: Vec<String>,
+    /// The zero-based line where each inline code span starts, and the span's code.
+    pub inline_code: Vec<(usize, String)>,
+}
+
+/// Separates the prose of a Markdown text from its code. Line endings may be LF or CRLF.
+pub fn markdown_prose(text: &str) -> MarkdownProse {
+    markdown_prose_lines(text.split('\n'))
+}
+
 /// Checks Markdown given as lines, such as the bodies of consecutive Rust comments.
 pub fn check_markdown_lines<'text>(lines: impl IntoIterator<Item = &'text str>) -> Vec<ProseFinding> {
     let mut findings = Vec::new();
+
+    for (line, prose) in markdown_prose_lines(lines).lines.iter().enumerate() {
+        for (column, character) in prose.char_indices() {
+            if let Some(violation) = character_violation(character) {
+                findings.push(ProseFinding { line, column, violation });
+            }
+        }
+    }
+
+    findings
+}
+
+fn markdown_prose_lines<'text>(lines: impl IntoIterator<Item = &'text str>) -> MarkdownProse {
+    let mut prose = MarkdownProse::default();
     let mut fence: Option<(char, usize)> = None;
     let mut paragraph = Paragraph::default();
 
-    for (line, text) in lines.into_iter().enumerate() {
+    for text in lines {
         let text = text.strip_suffix('\r').unwrap_or(text);
         let content = text.trim_start_matches([' ', '\t', '>']);
 
@@ -67,29 +96,30 @@ pub fn check_markdown_lines<'text>(lines: impl IntoIterator<Item = &'text str>) 
                 fence = None;
             }
 
-            continue;
-        }
-
-        if let Some((open, _)) = fence_run(content) {
-            paragraph.check(&mut findings);
+            prose.lines.push(" ".repeat(text.len()));
+        } else if let Some((open, _)) = fence_run(content) {
+            paragraph.flush(&mut prose);
             fence = open.chars().next().map(|marker| (marker, open.len()));
+            prose.lines.push(" ".repeat(text.len()));
         } else if content.trim().is_empty() {
-            paragraph.check(&mut findings);
+            paragraph.flush(&mut prose);
+            prose.lines.push(text.to_owned());
         } else {
-            paragraph.push(line, text);
+            paragraph.push(prose.lines.len(), text);
+            prose.lines.push(String::new());
         }
     }
 
-    paragraph.check(&mut findings);
+    paragraph.flush(&mut prose);
 
-    findings
+    prose
 }
 
 /// Consecutive lines of Markdown text. A code span may continue onto later lines of its paragraph.
 #[derive(Default)]
 struct Paragraph {
     text: String,
-    /// The checked line and paragraph offset where each paragraph line starts.
+    /// The output line and paragraph offset where each paragraph line starts.
     lines: Vec<(usize, usize)>,
 }
 
@@ -103,25 +133,41 @@ impl Paragraph {
         self.text.push_str(text);
     }
 
-    fn check(&mut self, findings: &mut Vec<ProseFinding>) {
+    /// Writes each paragraph line to its output line with its code spans replaced by spaces, and records the spans.
+    fn flush(&mut self, prose: &mut MarkdownProse) {
+        let mut masked = String::with_capacity(self.text.len());
         let mut position = 0;
 
         while let Some(character) = self.text[position..].chars().next() {
             if character == '`' {
-                position = code_span_end(&self.text, position);
+                let end = code_span_end(&self.text, position);
+                let run = backtick_run(&self.text[position..]);
+
+                if end > position + run {
+                    let span = self.text[position + run..end - run].replace('\n', " ");
+                    let index = self.lines.partition_point(|&(_, start)| start <= position) - 1;
+
+                    prose.inline_code.push((self.lines[index].0, span.trim().to_owned()));
+                }
+
+                for code in self.text[position..end].chars() {
+                    match code {
+                        '\n' => masked.push('\n'),
+                        _ => masked.extend(std::iter::repeat_n(' ', code.len_utf8())),
+                    }
+                }
+
+                position = end;
 
                 continue;
             }
 
-            if let Some(violation) = character_violation(character) {
-                let index = self.lines.partition_point(|&(_, start)| start <= position) - 1;
-
-                let (line, start) = self.lines[index];
-
-                findings.push(ProseFinding { line, column: position - start, violation });
-            }
-
+            masked.push(character);
             position += character.len_utf8();
+        }
+
+        for (&(line, _), text) in self.lines.iter().zip(masked.split('\n')) {
+            prose.lines[line] = text.to_owned();
         }
 
         self.text.clear();
@@ -182,7 +228,7 @@ fn is_mathematical_notation(character: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ProseFinding, ProseViolation, check_markdown_prose};
+    use super::{MarkdownProse, ProseFinding, ProseViolation, check_markdown_prose, markdown_prose};
 
     fn violations(text: &str) -> Vec<ProseViolation> {
         check_markdown_prose(text)
@@ -237,6 +283,21 @@ mod tests {
         assert!(violations("Na\u{EF}ve caf\u{E9}, \u{3BB} calculus, x\u{B2}.\n").is_empty());
         assert!(violations("2 \u{D7} 3 \u{2264} 7 and 5 \u{2192} 6, \u{2200}x \u{2208} S.\n").is_empty());
         assert!(violations("Code may use `\u{1F600}` freely.\n").is_empty());
+    }
+
+    #[test]
+    fn prose_keeps_byte_columns_and_blanks_code() {
+        let text = "Use `\u{E9};\nwraps` then ; here.\r\n```\r\nfence\r\n```\r\n";
+
+        assert_eq!(
+            markdown_prose(text),
+            MarkdownProse {
+                lines: ["Use     ", "       then ; here.", "   ", "     ", "   ", ""]
+                    .map(str::to_owned)
+                    .to_vec(),
+                inline_code: vec![(0, "\u{E9}; wraps".to_owned())],
+            }
+        );
     }
 
     #[test]

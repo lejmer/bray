@@ -119,7 +119,6 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
     }
     uses(intrinsic)
 {
-
     let unused =
     {
         let mut guard = trusted lock_cell(reference);

@@ -155,8 +155,7 @@ union Response<T>
     with(T: Copyable)
 {
     Accepted(pos value: T);
-    Retry(pos value: T, mut attempts: usize = 1)
-        requires(attempts > 0);
+    Retry(pos value: T, mut attempts: usize = 1);
     Rejected;
 }
 
@@ -201,8 +200,7 @@ trait Collection<Item, const LIMIT: usize>
 
     predicate valid(value: &Self);
 
-    predicate empty(value: &Self) =
-        !valid(value);
+    predicate empty(value: &Self) = !valid(value);
 
     func count() -> usize;
 
@@ -223,8 +221,11 @@ trait Collection<Item, const LIMIT: usize>
 trait Managed<Lease>
 {
     finalize() -> Result<unit, CleanupError>;
+
     destruct();
+
     enter() -> Result<Lease, EnterError>;
+
     exit(scoped: Lease) -> unit;
 }
 ```
@@ -241,11 +242,7 @@ func first<I>(pos mut iterator: I) -> I(Iterator).Element?
 }
 
 func same_element<A, B>(left: A, right: B)
-    with(
-        A: Iterator,
-        B: Iterator,
-        A(Iterator).Element == B(Iterator).Element,
-    ) {}
+    with(A: Iterator, B: Iterator, A(Iterator).Element == B(Iterator).Element) {}
 
 func write_generic<S>(pos sink: S, pos message: string)
     with(S: Sink)
@@ -263,8 +260,7 @@ func selected_capacity() -> usize
     return PacketBuffer(HasCapacity).CAPACITY;
 }
 
-predicate selected_valid(value: &PacketBuffer) =
-    PacketBuffer(BufferContract).valid(value);
+predicate selected_valid(value: &PacketBuffer) = PacketBuffer(BufferContract).valid(value);
 ```
 
 Traits are compile-time behavioral contracts, not storable value types. Generic constraints retain the concrete type. A `view TraitApplication` hides it and dispatches through one implementation witness. Qualified members use `Subject(Trait).Member`, with grouped subjects such as `(&T)(Iterable).Element` for borrow implementations.
@@ -285,7 +281,7 @@ impl Sequence<T>
 
     static func empty() -> Self
     {
-        return Self.create();
+        return Sequence { length = 0 };
     }
 }
 

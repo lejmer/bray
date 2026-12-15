@@ -218,7 +218,6 @@ trusted internal func wake_registration(
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-
     let value = trusted domain(owner);
 
     let notifications: u32 =
@@ -270,7 +269,6 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-
     let value = trusted domain(owner);
 
     let notifications: u32 =

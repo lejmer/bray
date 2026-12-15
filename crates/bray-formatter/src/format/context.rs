@@ -18,15 +18,38 @@ impl TokenSpacing {
     }
 }
 
+/// What the formatter keeps about the token it wrote last.
+#[derive(Clone, Copy, Default)]
+pub(super) struct PreviousToken {
+    pub(super) kind: Option<SyntaxKind>,
+    pub(super) operator_is_prefix: bool,
+    pub(super) generic_delimiter: bool,
+    pub(super) starts_list_entry: bool,
+    pub(super) pattern_brace: bool,
+    /// An `@` that starts a directive rather than a matrix multiplication.
+    pub(super) directive_marker: bool,
+    pub(super) closes_type_form_arguments: bool,
+}
+
 pub(super) fn token_spacing(
-    previous: Option<SyntaxKind>,
-    previous_operator_was_prefix: bool,
-    previous_was_generic_delimiter: bool,
+    previous: PreviousToken,
     current: SyntaxKind,
     current_operator_is_prefix: bool,
     current_is_generic_delimiter: bool,
 ) -> Option<TokenSpacing> {
-    let previous = previous?;
+    let PreviousToken {
+        kind,
+        operator_is_prefix: previous_operator_was_prefix,
+        generic_delimiter: previous_was_generic_delimiter,
+        directive_marker: previous_was_directive_marker,
+        ..
+    } = previous;
+
+    let previous = kind?;
+
+    // Outside a directive, `@` is the matrix multiplication operator.
+    let previous_is_operator =
+        is_operator(previous) || previous == SyntaxKind::AtToken && !previous_was_directive_marker;
 
     let generic = (current_is_generic_delimiter || previous_was_generic_delimiter).then_some(TokenSpacing {
         rule: FormatterRule::GenericDelimiterSpacing,
@@ -38,7 +61,7 @@ pub(super) fn token_spacing(
         rule: FormatterRule::RangeSpacing,
         uses_space: previous == SyntaxKind::DotDotToken
             && matches!(current, SyntaxKind::PlusToken | SyntaxKind::MinusToken)
-            || previous == SyntaxKind::SemicolonToken,
+            || matches!(previous, SyntaxKind::SemicolonToken | SyntaxKind::CommaToken),
     });
 
     let leading_dot_pattern = current == SyntaxKind::DotToken
@@ -51,9 +74,9 @@ pub(super) fn token_spacing(
         || current == SyntaxKind::DotToken && (can_end_expression(previous) || previous_was_generic_delimiter))
         .then_some(no_space(FormatterRule::MemberAccessSpacing));
 
-    let directive = (previous == SyntaxKind::AtToken).then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
+    let directive = previous_was_directive_marker.then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
 
-    let previous_operator = (is_operator(previous) && !leading_dot_pattern).then_some(TokenSpacing {
+    let previous_operator = (previous_is_operator && !leading_dot_pattern).then_some(TokenSpacing {
         rule: if previous_operator_was_prefix {
             FormatterRule::PrefixOperatorSpacing
         } else {
@@ -63,7 +86,7 @@ pub(super) fn token_spacing(
     });
 
     let uses_space =
-        !current_operator_is_prefix || is_word(previous) || (is_operator(previous) && !previous_operator_was_prefix);
+        !current_operator_is_prefix || is_word(previous) || (previous_is_operator && !previous_operator_was_prefix);
 
     let current_operator = is_operator(current).then_some(TokenSpacing {
         rule: if current_operator_is_prefix && !uses_space {
@@ -189,6 +212,7 @@ pub(super) fn is_directive(kind: SyntaxKind) -> bool {
             | SyntaxKind::LayoutDirective
             | SyntaxKind::CopyDirective
             | SyntaxKind::TagDirective
+            | SyntaxKind::ThreadLocalDirective
     )
 }
 
@@ -207,6 +231,45 @@ pub(super) fn is_callable_declaration(kind: SyntaxKind) -> bool {
             | SyntaxKind::TraitDestructorRequirementDeclaration
             | SyntaxKind::TraitScopeEnterRequirementDeclaration
             | SyntaxKind::TraitScopeExitRequirementDeclaration
+    )
+}
+
+/// Whether a blank line in the source separates two members of a struct, union, trait or implementation body.
+///
+/// The author's blank lines group related members. Blank lines right after `{` and before `}` are not kept.
+pub(super) fn separates_member_paragraph(
+    current: SyntaxKind,
+    previous: Option<SyntaxKind>,
+    nodes: &[SyntaxKind],
+    line_breaks: u8,
+) -> bool {
+    line_breaks >= 2
+        && current != SyntaxKind::CloseBraceToken
+        && matches!(previous, Some(SyntaxKind::SemicolonToken | SyntaxKind::CloseBraceToken))
+        && nodes
+            .iter()
+            .rev()
+            .copied()
+            .find(|&kind| is_declaration_body(kind) || is_executable_body(kind))
+            .is_some_and(is_declaration_body)
+}
+
+const fn is_declaration_body(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::StructBody | SyntaxKind::UnionBody | SyntaxKind::TraitBody | SyntaxKind::ImplementationBody
+    )
+}
+
+const fn is_executable_body(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::BlockExpression
+            | SyntaxKind::CallableBodyBlockExpression
+            | SyntaxKind::MatchBody
+            | SyntaxKind::StructConstructionBody
+            | SyntaxKind::ModuleBody
+            | SyntaxKind::SourceUnit
     )
 }
 
@@ -241,6 +304,10 @@ pub(super) fn is_line_comment(kind: SyntaxKind) -> bool {
 
 fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<TokenSpacing> {
     match previous {
+        // A trailing comma outside a list layout closes its delimiter directly, as in the pattern `(only,)`.
+        SyntaxKind::CommaToken if matches!(current, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken) => {
+            return Some(no_space(FormatterRule::CommaSpacing));
+        }
         SyntaxKind::CommaToken => return Some(space(FormatterRule::CommaSpacing)),
         SyntaxKind::SemicolonToken => return Some(space(FormatterRule::SemicolonLayout)),
         SyntaxKind::ColonToken => return Some(space(FormatterRule::ColonSpacing)),

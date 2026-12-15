@@ -71,7 +71,6 @@ trusted internal func invoke(
     }
     uses(intrinsic)
 {
-
     let header = trusted read(cursor);
 
     if operation == 5 && (header.phase != bray.runtime.bootstrap.activation.COMMITTED || header.child != 0)

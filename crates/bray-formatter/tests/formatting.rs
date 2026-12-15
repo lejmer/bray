@@ -26,6 +26,224 @@ fn formats_discard_shorthand_and_preserves_its_comments() {
 }
 
 #[test]
+fn separates_a_rest_entry_from_the_preceding_comma() {
+    let output = formatted("module app;func main(){match value{case Data(header,..){}case .Failed(code=code,..){}}}");
+
+    assert!(output.text().contains("case Data(header, ..) {}"), "{}", output.text());
+    assert!(output.text().contains("case .Failed(code = code, ..) {}"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
+fn closes_a_one_element_tuple_pattern_after_its_comma() {
+    let output = formatted("module app;func main(){let (only,)=singleton;match pair{case (first,){}}}");
+
+    assert!(output.text().contains("let (only,) = singleton;"), "{}", output.text());
+    assert!(output.text().contains("case (first,) {}"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
+fn keeps_record_patterns_on_their_line() {
+    assert_formats_to(
+        "module app;func main(){let Point{x,y=vertical}=point;let {id,name,..}:User=user;match value{case Point{x=0.0,y}{record(y);}case ?{id,..}{record(id);}case box(Envelope{header,..}){record(header);}}}",
+        r#"
+module app;
+
+func main()
+{
+    let Point { x, y = vertical } = point;
+    let { id, name, .. }: User = user;
+
+    match value
+    {
+        case Point { x = 0.0, y } { record(y); }
+        case ?{ id, .. } { record(id); }
+        case box(Envelope { header, .. }) { record(header); }
+    }
+}
+"#,
+    );
+}
+
+#[test]
+fn spaces_matrix_multiplication_like_other_binary_operators() {
+    let output = formatted("module app;@test func main(){let product=left@right;let chained=sample()@ sample();}");
+
+    assert!(output.text().contains("@test\nfunc main()"), "{}", output.text());
+    assert!(output.text().contains("let product = left @ right;"), "{}", output.text());
+
+    assert!(
+        output.text().contains("let chained = sample() @ sample();"),
+        "{}",
+        output.text()
+    );
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
+fn removes_a_blank_line_at_the_start_of_a_body() {
+    assert_formats_to(
+        "module app;\n\nfunc main()\n{\n\n    let value = 1;\n}\n\nstruct Point\n{\n\n    x: u32;\n}\n",
+        r#"
+module app;
+
+func main()
+{
+    let value = 1;
+}
+
+struct Point
+{
+    x: u32;
+}
+"#,
+    );
+}
+
+#[test]
+fn keeps_one_blank_line_between_member_groups() {
+    let source = r#"
+module app;
+
+trait Collection<T>
+{
+    type Item;
+    const CAPACITY: usize;
+
+
+    predicate valid(value: &Self);
+
+    // Members that read the collection.
+    func length() -> usize;
+}
+
+struct Point
+{
+    x: u32;
+    y: u32;
+
+    z: u32;
+
+}
+
+union Shape
+{
+    Circle(radius: u32);
+
+    Square(side: u32);
+}
+"#;
+
+    assert_formats_to(
+        source,
+        r#"
+module app;
+
+trait Collection<T>
+{
+    type Item;
+    const CAPACITY: usize;
+
+    predicate valid(value: &Self);
+
+    // Members that read the collection.
+    func length() -> usize;
+}
+
+struct Point
+{
+    x: u32;
+    y: u32;
+
+    z: u32;
+}
+
+union Shape
+{
+    Circle(radius: u32);
+
+    Square(side: u32);
+}
+"#,
+    );
+
+    let configuration = FormatterConfiguration::default().with_rule(FormatterRule::MemberParagraphSpacing, false);
+    let output = formatted_with_configuration(source.trim_start(), &configuration);
+
+    assert!(
+        output.text().contains("    const CAPACITY: usize;\n    predicate"),
+        "{}",
+        output.text()
+    );
+
+    assert!(output.text().contains("    y: u32;\n    z: u32;"), "{}", output.text());
+}
+
+#[test]
+fn writes_the_thread_local_directive_on_its_own_line() {
+    assert_formats_to(
+        "module app;@thread_local static TOTAL:usize=0;module state{@thread_local internal static CURRENT:usize=0;}",
+        r#"
+module app;
+
+@thread_local
+static TOTAL: usize = 0;
+
+module state
+{
+    @thread_local
+    internal static CURRENT: usize = 0;
+}
+"#,
+    );
+}
+
+#[test]
+fn separates_a_type_form_operand_from_its_argument_list() {
+    let output = formatted(
+        "module app;func main(){let bytes:box[Heap][u8]=box[Heap]([1,2]);let optional:box[Heap](Value?)=wrap();let point:box[Heap]Point=make();}",
+    );
+
+    assert!(
+        output.text().contains("let bytes: box[Heap] [u8] = box[Heap]([1, 2]);"),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        output.text().contains("let optional: box[Heap] (Value?) = wrap();"),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        output.text().contains("let point: box[Heap] Point = make();"),
+        "{}",
+        output.text()
+    );
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
+fn separates_a_with_expression_pattern_from_its_keyword() {
+    let output = formatted(
+        "module app;func main(){with(file,metadata)=open(path){read(file);}}func sorted<T>()with(T:Comparable<T>){}",
+    );
+
+    assert!(
+        output.text().contains("with (file, metadata) = open(path)"),
+        "{}",
+        output.text()
+    );
+
+    assert!(output.text().contains("with(T: Comparable<T>)"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 
@@ -2716,13 +2934,13 @@ func last() {}
 
 #[test]
 fn keeps_boxed_binding_pattern_closers_together() {
-    let source = "module app;\nfunc boxed(pos pair: box Pair)\n{\n    let box(Pair { left, .. }) = pair;\n}\n";
+    let source = "module app;\n\nfunc boxed(pos pair: box Pair)\n{\n    let box(Pair { left, .. }) = pair;\n}\n";
 
     for ending in ["\n", "\r\n"] {
         let input = source.replace('\n', ending);
         let output = formatted(&input);
 
-        assert!(output.text().contains(&format!("    }}) = pair;{ending}")), "{}", output.text());
+        assert_eq!(output.text(), input);
 
         assert_eq!(syntax_tokens(&input), syntax_tokens(output.text()));
         assert_valid_and_idempotent(&output);
@@ -2731,17 +2949,13 @@ fn keeps_boxed_binding_pattern_closers_together() {
 
 #[test]
 fn keeps_boxed_match_pattern_closers_together() {
-    let source = "module app;\nfunc observe(pos pair: box Pair)\n{\n    match pair\n    {\n        case box(Pair { left, .. }) { return; }\n    }\n}\n";
+    let source = "module app;\n\nfunc observe(pos pair: box Pair)\n{\n    match pair\n    {\n        case box(Pair { left, .. }) { return; }\n    }\n}\n";
 
     for ending in ["\n", "\r\n"] {
         let input = source.replace('\n', ending);
         let output = formatted(&input);
 
-        assert!(
-            output.text().contains(&format!("        }}){ending}        {{")),
-            "{}",
-            output.text()
-        );
+        assert_eq!(output.text(), input);
 
         assert_eq!(syntax_tokens(&input), syntax_tokens(output.text()));
         assert_valid_and_idempotent(&output);

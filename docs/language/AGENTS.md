@@ -9,4 +9,4 @@ implementation only for a duty, as [conventions](conventions.md#validity-executi
 not write "the implementation" for it, because that phrase names `impl` declarations. Say built-in for declarations and
 behavior that the language supplies.
 
-Never mention files that are not tracked by Git. Never link to anything outside the repo.
+The documentation tests reject links outside the repository and repository paths that Git does not track.

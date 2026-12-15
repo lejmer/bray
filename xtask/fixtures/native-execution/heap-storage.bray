@@ -33,20 +33,14 @@ func take_box(pos guard: box Guard) {}
 
 func take_partial(pos pair: box Pair)
 {
-    let box(Pair
-    {
-        left,..
-    }) = pair;
+    let box(Pair { left, .. }) = pair;
 
     take_guard(left);
 }
 
 func panic_partial(pos pair: box Pair)
 {
-    let box(Pair
-    {
-        left,..
-    }) = pair;
+    let box(Pair { left, .. }) = pair;
 
     take_guard(left);
     panic("heap partial cleanup");
@@ -56,13 +50,7 @@ func observe(pos guard: &box Guard) -> i32
 {
     match guard
     {
-        case box(Guard
-        {
-            counter,..
-        })
-        {
-            return counter.value;
-        }
+        case box(Guard { counter, .. }) { return counter.value; }
     }
 }
 

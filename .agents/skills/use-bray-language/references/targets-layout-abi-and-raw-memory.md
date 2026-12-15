@@ -22,9 +22,13 @@
 module target_example;
 
 const TARGET_NAME: string = target.identity.NAME;
+
 const POINTER_BYTES: usize = target.pointer.BYTES;
+
 const LITTLE_ENDIAN: bool = target.endian.LITTLE;
+
 const C_ABI_AVAILABLE: bool = target.abi.C;
+
 const NATIVE_THREADS_AVAILABLE: bool = target.platform.native_threads;
 
 @target(target.atomic.U64 && target.atomic.U64_ALWAYS_LOCK_FREE)
@@ -34,10 +38,7 @@ module counter_backend
 
     func add(pos counter: &std.atomic.Atomic<u64>, amount: u64) -> u64
     {
-        return counter.fetch_add(
-            amount,
-            order = std.atomic.ReadModifyWriteOrder.AcquireRelease,
-        );
+        return counter.fetch_add(amount, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
     }
 }
 
@@ -52,6 +53,7 @@ module counter_backend
     func add(pos counter: &mut Counter, amount: u64) -> u64
     {
         let previous = counter.value;
+
         counter.value += amount;
 
         return previous;
@@ -158,7 +160,9 @@ union NativeValue
 }
 
 const VECTOR_BYTES: usize = std.memory.size_of<Vector>();
+
 const VECTOR_ALIGNMENT: usize = std.memory.align_of<Vector>();
+
 const VECTOR_STRIDE: usize = std.memory.stride_of<Vector>();
 
 func allocation_layout(count: usize) -> Result<std.memory.MemoryLayout, std.memory.MemoryLayoutError>
@@ -333,7 +337,7 @@ func construct_output<T>(pos value: T) -> T
 {
     let mut output: std.memory.Output<T> = std.memory.Output<T>();
 
-    return consume output.write(value);
+    return output.write(value);
 }
 
 trusted func construct_in_place<T>(pos value: T) -> T
@@ -535,7 +539,7 @@ func alternate() -> never
 trusted func increment(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let output: (i32, ) = trusted core.target.assembly<(i32, ), (i32, )>(
+    let output: (i32,) = trusted core.target.assembly<(i32,), (i32,)>(
         template = "",
         constraints = "+reg",
         clobbers = "",
@@ -550,7 +554,7 @@ trusted func increment(pos value: i32) -> i32
 trusted func choose(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let output: (i32, ) = trusted core.target.branching_assembly<(i32, ), (i32, ), (func() -> never, )>(
+    let output: (i32,) = trusted core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
         template = "",
         constraints = "+reg,label",
         clobbers = "",
@@ -566,7 +570,7 @@ trusted func choose(pos value: i32) -> i32
 trusted func halt()
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    trusted core.target.diverging_assembly<(i32, )>(
+    trusted core.target.diverging_assembly<(i32,)>(
         template = "ud2",
         constraints = "reg",
         clobbers = "",

@@ -16,7 +16,7 @@ owned by the rule. Disabling a spacing rule preserves source spacing at its sele
 - `RecoveryPreservation`: preserve recovered source before any configurable rule.
 - `SyntaxRewrites`: `simplify-nested-if`.
 - `CommentOwnership`: `comment-placement`.
-- `StructuralLayout`: `match-arm-body-layout`, `semicolon-layout`, `parenthesized-list-layout`, `bracketed-list-layout`, `indentation`, `block-braces`, `module-item-spacing`, `callable-member-spacing`, `directive-line-breaks`, `match-case-spacing`, `block-paragraph-spacing`, `struct-construction-layout`, `overload-arm-layout`, `generic-list-layout`, `trailing-comma-layout`.
+- `StructuralLayout`: `match-arm-body-layout`, `semicolon-layout`, `parenthesized-list-layout`, `bracketed-list-layout`, `indentation`, `block-braces`, `module-item-spacing`, `callable-member-spacing`, `directive-line-breaks`, `match-case-spacing`, `block-paragraph-spacing`, `struct-construction-layout`, `overload-arm-layout`, `generic-list-layout`, `trailing-comma-layout`, `member-paragraph-spacing`.
 - `TokenSpacing`: `generic-delimiter-spacing`, `range-spacing`, `member-access-spacing`, `directive-marker-spacing`, `comma-spacing`, `colon-spacing`, `semicolon-layout`, `prefix-operator-spacing`, `operator-spacing`, `parenthesized-list-layout`, `bracketed-list-layout`, `word-spacing`.
 - `Wrapping`: `line-wrapping`.
 - `Serialization`: `line-ending-style`, `final-newline`.
@@ -71,6 +71,14 @@ Paragraph spacing inside executable blocks.
 Default: `true`. Order: `19`.
 
 - Own `BlockParagraphSeparation` in `StructuralLayout`.
+
+### `member-paragraph-spacing`
+
+Paragraph spacing inside struct, union, trait and implementation bodies.
+
+Default: `true`. Order: `29`.
+
+- Own `MemberParagraphSeparation` in `StructuralLayout`.
 
 ### `match-case-spacing`
 

@@ -56,7 +56,8 @@ static SECOND: Guard = Guard
     value = 2
 };
 
-@thread_local static THREAD: Guard = Guard
+@thread_local
+static THREAD: Guard = Guard
 {
     value = 4
 };

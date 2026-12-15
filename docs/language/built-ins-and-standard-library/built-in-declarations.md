@@ -9,10 +9,10 @@ availability rules. This includes the specified scalar, type-form, predicate and
 References into named built-in modules, such as `core.memory`, `core.atomic` and `core.target`, require a matching
 `using` under the ordinary cross-module dependency rules. The ambient `target` path is distinct from `core.target`.
 
-Language-defined identity identifies these declarations, while ordinary path resolution and overload selection
-determine which declaration a source use selects. Their contracts govern type, ownership, borrowing, effect, and
-contract checking. Implementations remain subject to [coherence](../types/implementations.md#trait-coherence), and code
-generation must preserve the [specified observable behavior](conformance-catalog.md).
+Language-defined identity identifies these declarations, while ordinary path resolution and overload selection determine
+which declaration a source use selects. Their contracts govern type, ownership, borrowing, effect, and contract
+checking. Implementations remain subject to [coherence](../types/implementations.md#trait-coherence), and a conforming
+implementation must preserve the [specified observable behavior](conformance-catalog.md).
 
 Built-in declarations occupy their specified declaration scopes before source declarations are checked. Ambient names
 enter each module's ordinary lookup directly.

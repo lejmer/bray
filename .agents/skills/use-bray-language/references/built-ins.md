@@ -20,7 +20,9 @@ Built-in identities are supplied independently of package dependencies. A `using
 
 ```bray
 const ENABLED: bool = true;
+
 const DISABLED: bool = false;
+
 const NO_PORT: u16? = none;
 
 func complete() -> unit
@@ -30,7 +32,7 @@ func complete() -> unit
 
 func transfer_pointer<T>(pos pointer: DataPointer<T>) -> DataPointer<T>
 {
-    return consume pointer;
+    return pointer;
 }
 
 func retain_range(pos range: Range<i32>) -> Range<i32>
@@ -40,7 +42,7 @@ func retain_range(pos range: Range<i32>) -> Range<i32>
 
 func transfer_future<T>(pos pending: Future<T>) -> Future<T>
 {
-    return consume pending;
+    return pending;
 }
 
 async func finish_task<T>(pos task: Task<T>) -> RunResult<T>

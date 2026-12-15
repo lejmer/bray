@@ -4,6 +4,8 @@ use super::workspace::RustWorkspace;
 
 const GRAMMAR: &str = "docs/language/syntax-grammar.ebnf";
 const COVERAGE: &str = "crates/bray-parser/tests/fixtures/parser-coverage.md";
+const PENDING: &str = "pending ";
+const OWNER_ISSUE: &str = "](https://linear.app/bray-lang/issue/BRA-";
 const LEXICAL_TERMINALS: &[&str] = &[
     "identifier",
     "tuple-element-index",
@@ -61,9 +63,12 @@ fn validate(grammar: &str, coverage: &str, functions: &[String], tests: &[&str])
             return Err(format!("unknown parser coverage row: {}", row.name));
         }
 
-        require_anchors(row.name, "production", row.parser, functions.iter().map(String::as_str))?;
-
-        require_anchors(row.name, "executable test", row.tests, tests.iter().copied())?;
+        if let Some(pending) = row.parser.strip_prefix(PENDING) {
+            require_pending(row.name, pending, row.tests, functions)?;
+        } else {
+            require_anchors(row.name, "production", row.parser, functions.iter().map(String::as_str))?;
+            require_anchors(row.name, "executable test", row.tests, tests.iter().copied())?;
+        }
     }
 
     if actual != nonterminals {
@@ -107,6 +112,34 @@ fn coverage_rows(coverage: &str) -> Result<Vec<CoverageRow<'_>>, String> {
     Ok(rows)
 }
 
+/// A grammar form that the parser does not accept yet links its owner issue and names the parser function that issue
+/// will add. The row fails once that function exists, so it moves to ordinary coverage with the parser change.
+fn require_pending(row: &str, cell: &str, tests: &str, functions: &[String]) -> Result<(), String> {
+    if !cell.contains(OWNER_ISSUE) {
+        return Err(format!("pending parser coverage {row} must link its owner issue: {cell}"));
+    }
+
+    if tests != "pending" {
+        return Err(format!("pending parser coverage {row} must not list tests: {tests}"));
+    }
+
+    let anchors = cell.split('`').skip(1).step_by(2).collect::<Vec<_>>();
+
+    let [anchor] = anchors.as_slice() else {
+        return Err(format!(
+            "pending parser coverage {row} must name one future parser function: {cell}"
+        ));
+    };
+
+    if functions.iter().any(|function| matches_anchor(function, anchor)) {
+        return Err(format!(
+            "parser coverage {row} is pending, but its parser function {anchor} exists"
+        ));
+    }
+
+    Ok(())
+}
+
 fn is_nonterminal_name(name: &str) -> bool {
     name.starts_with(|character: char| character.is_ascii_lowercase())
         && name
@@ -129,9 +162,7 @@ fn require_anchors<'source>(
     for anchor in fragments.iter().skip(1).step_by(2) {
         let matches = candidates
             .clone()
-            .filter(|candidate| {
-                *candidate == *anchor || candidate.strip_suffix(*anchor).is_some_and(|prefix| prefix.ends_with("::"))
-            })
+            .filter(|candidate| matches_anchor(candidate, anchor))
             .collect::<Vec<_>>();
 
         match matches.as_slice() {
@@ -148,6 +179,10 @@ fn require_anchors<'source>(
     }
 
     Ok(())
+}
+
+fn matches_anchor(candidate: &str, anchor: &str) -> bool {
+    candidate == anchor || candidate.strip_suffix(anchor).is_some_and(|prefix| prefix.ends_with("::"))
 }
 
 #[cfg(test)]
@@ -294,6 +329,39 @@ mod tests {
             &tests,
         )
         .expect("qualified production owner");
+    }
+
+    #[test]
+    fn pending_rows_link_their_owner_and_fail_once_the_parser_function_exists() {
+        let pending = |cell: &str, tests: &str| {
+            COVERAGE.replace(
+                "| `module` | `Parser::module` token set | `module_case` |",
+                &format!("| `module` | {cell} | {tests} |"),
+            )
+        };
+
+        let owned = "pending [BRA-1](https://linear.app/bray-lang/issue/BRA-1): `Parser::parse_module`";
+
+        check(&pending(owned, "pending")).expect("pending row without a parser function");
+
+        for (cell, tests, expected) in [
+            ("pending `Parser::parse_module`", "pending", "must link its owner issue"),
+            (owned, "`module_case`", "must not list tests"),
+            (
+                "pending [BRA-1](https://linear.app/bray-lang/issue/BRA-1)",
+                "pending",
+                "must name one future parser function",
+            ),
+            (
+                "pending [BRA-1](https://linear.app/bray-lang/issue/BRA-1): `Parser::module`",
+                "pending",
+                "is pending, but its parser function Parser::module exists",
+            ),
+        ] {
+            let error = check(&pending(cell, tests)).expect_err("invalid pending row");
+
+            assert!(error.contains(expected), "{error}");
+        }
     }
 
     #[test]
