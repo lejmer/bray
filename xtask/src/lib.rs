@@ -3,6 +3,7 @@
 //! Repository tasks that do not link the Bray compiler, and helpers shared with `xtask-compiler`.
 
 pub mod command;
+mod editor;
 mod formatter_reference;
 pub mod json;
 pub mod progress;

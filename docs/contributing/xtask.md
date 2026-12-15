@@ -6,14 +6,16 @@ user-facing commands.
 
 ## Format and check a change
 
-| Task                                               | Command                    |
-|----------------------------------------------------|----------------------------|
-| Apply formatting fixes and structural style checks | `cargo xtask style`        |
-| Check style without changing files                 | `cargo xtask style check`  |
-| Format maintained Bray sources                     | `cargo xtask format`       |
-| Check Bray formatting without changing files       | `cargo xtask format check` |
-| Run structural readiness audits                    | `cargo xtask readiness`    |
-| Exercise native products                           | `cargo xtask composition`  |
+| Task                                               | Command                      |
+|----------------------------------------------------|------------------------------|
+| Apply formatting fixes and structural style checks | `cargo xtask style`          |
+| Check style without changing files                 | `cargo xtask style check`    |
+| Format maintained Bray sources                     | `cargo xtask format`         |
+| Check Bray formatting without changing files       | `cargo xtask format check`   |
+| Run structural readiness audits                    | `cargo xtask readiness`      |
+| Exercise native products                           | `cargo xtask composition`    |
+| Build the VS Code extension                        | `cargo xtask editor build`   |
+| Package the VS Code extension                      | `cargo xtask editor package` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
 the root and `fuzz` workspaces, applies the structural fixes and formats Bray source. Bray formatting covers the standard
