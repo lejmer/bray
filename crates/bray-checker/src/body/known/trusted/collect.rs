@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError, TypeId,
 };
 
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
@@ -341,12 +341,19 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let mut found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
-        // A call gives its result as a value that satisfies what its type requires.
-        if let (Some(result), Some(owner)) = (after.last(), owned.after.last())
-            && let Some(ty) = premises.groups.types().type_of(result)
-            && ContractCall::of(premises.operation(call.operation)).is_some()
-        {
-            found.extend(self.add_value_requirements(premises.constants.unborrowed_type(ty), result, owner)?);
+        // A call gives its result, and each input that it changes, as values that satisfy what their types require.
+        if ContractCall::of(premises.operation(call.operation)).is_some() {
+            for (index, (value, owner)) in after.iter().zip(&owned.after).enumerate() {
+                let is_result = index + 1 == after.len();
+
+                let Some(ty) = premises.groups.types().type_of(value) else {
+                    continue;
+                };
+
+                if is_result || before.get(index) != Some(value) {
+                    found.extend(self.add_value_requirements(premises.constants.unborrowed_type(ty), value, owner)?);
+                }
+            }
         }
 
         let step = self.steps.entry(BodyLocation::Operation(call.operation)).or_default();
@@ -510,13 +517,17 @@ impl BodyPremises<'_> {
 
         let requires = call.behaviors.invocation().predicate_requirements().iter().any(is_trusted);
 
-        let promises = call.completes
-            && (call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
-                || operation.result().is_some_and(|result| {
-                    let ty = self.unit.value(result).expect("a result belongs to its body").ty();
+        let is_required = |ty: TypeId| !self.required_parts(self.constants.unborrowed_type(ty)).is_empty();
 
-                    !self.required_parts(self.constants.unborrowed_type(ty)).is_empty()
-                }));
+        let gives_required = operation
+            .result()
+            .map(|result| self.unit.value(result).expect("a result belongs to its body").ty())
+            .into_iter()
+            .chain(call.arguments().into_iter().flatten().filter_map(|argument| self.unit.operand_type(argument)))
+            .any(is_required);
+
+        let promises =
+            call.completes && (call.behaviors.body().predicate_guarantees().iter().any(is_trusted) || gives_required);
 
         requires || promises
     }

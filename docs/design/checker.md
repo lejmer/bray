@@ -268,7 +268,7 @@ that speaks only of raw memory follows the value to that name, or to the value t
 parts that it speaks of stay the same, because a
 change of the memory ends it on its own. What the type of a value that the body gets requires of it, and what the types
 of the parts of it that the body uses require of those, is evidence where the body gets the value: at the start for an
-input, and after a call for its result. A merge can then keep it through a loop that writes the value's elements. A call
+input, and after a call for its result and for each input that the call changes. A merge can then keep it through a loop that writes the value's elements. A call
 keeps it, because code that can't replace a value keeps the requirements of every value that it reaches. A call that can
 replace the input gives it a new name without those parts, and that ends the evidence. Where
 a trusted declaration completes, what it vouches for in its trusted `ensures` counts as evidence, so it can return a
