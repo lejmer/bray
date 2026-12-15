@@ -104,6 +104,9 @@ types.
 
 A **built-in type** is a type whose identity and semantics are defined by the language.
 
+A **built-in declaration** is a declaration whose identity and contract are defined by the language. [Built-in
+declarations](built-ins-and-standard-library/built-in-declarations.md) states the rules.
+
 A **standard-library type** is supplied by a standard-library package and must be made visible through normal source
 structure.
 

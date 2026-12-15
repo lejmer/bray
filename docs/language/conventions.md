@@ -80,9 +80,19 @@ A rule that specifies a panic, cancellation, or typed failure describes that out
 compile-time rejection. Checking steps are distinct from runtime operations, as described by
 [expression evaluation order](expressions/expression-evaluation-order.md).
 
-Conformance requirements can apply to the compiler, compiled interfaces, linker, runtime, product host, or standard
-library. Requirements to preserve identity, contracts, proof information, or observable behavior need not describe a
-runtime step. A reference to compiler work does not make a rule implementation advice.
+A **conforming implementation** accepts every valid program within the resource limits the rules permit, rejects every
+invalid program, and gives each valid program the observable behavior this specification defines. It includes everything
+that checks source, produces compiled interfaces, links products, hosts products, and supplies the standard library.
+This specification does not divide it into parts.
+
+Conformance requirements apply to a conforming implementation, including its compiled interfaces, linked products,
+product host, and standard library. Requirements to preserve identity, contracts, proof information, or observable
+behavior need not describe a runtime step.
+
+A fact is **provable** when the rules of this specification establish it from the program, the selected target profile,
+and the available conditions. [Contract
+reasoning](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) states the rules for
+conditions. A fact that is not provable is unknown, not false.
 
 An implementation strategy describes how the compiler, runtime, or standard library can meet a requirement. A permitted
 choice of lowering strategy, representation, or optimization must preserve the required behavior and contracts.
