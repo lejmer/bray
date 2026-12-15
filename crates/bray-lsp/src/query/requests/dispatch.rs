@@ -216,6 +216,44 @@ mod tests {
     }
 
     #[test]
+    fn completion_after_a_member_access_lists_only_the_receiver_members() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "struct Point\n",
+            "{\n",
+            "    x: i32;\n",
+            "    y: i32;\n",
+            "}\n",
+            "\n",
+            "impl Point\n",
+            "{\n",
+            "    func length() -> i32\n",
+            "    {\n",
+            "        return self.x;\n",
+            "    }\n",
+            "}\n",
+            "\n",
+            "func unrelated() {}\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    let point: Point = Point { x = 1, y = 2 };\n",
+            "    point.\n",
+            "}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let completion = completion(&document, Position { line: 21, character: 10 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        let labels = completion.iter().map(|item| item.label.as_str()).collect::<Vec<_>>();
+
+        assert_eq!(labels, ["length", "x", "y"]);
+    }
+
+    #[test]
     fn signature_help_reports_callable_parameters() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();

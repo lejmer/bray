@@ -337,6 +337,11 @@ impl TypeAssociatedSurface {
         self.members.iter().find(|member| member.id == id)
     }
 
+    /// Returns direct members followed by inherent implementation members, in canonical declaration order.
+    pub fn members(&self) -> &[TypeAssociatedMember] {
+        &self.members
+    }
+
     type_associated_member_accessors!();
 
     /// Returns all lifecycle declarations in canonical declaration order.

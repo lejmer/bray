@@ -72,7 +72,7 @@ impl Compilation {
     }
 
     /// Selects the member that `selector` names on `receiver`, for the member access at `site`.
-    fn resolve_member_selector(
+    pub(super) fn resolve_member_selector(
         &self,
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
@@ -430,7 +430,7 @@ impl Compilation {
         .map_err(|error| implementation_match_query_error(implementation.into(), error))
     }
 
-    fn compiler_provided_surface(
+    pub(super) fn compiler_provided_surface(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         key: &'static str,

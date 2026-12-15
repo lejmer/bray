@@ -5,7 +5,7 @@ use crate::provider::symbol_key_from_provider;
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol,
+    MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol,
     PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
     StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
     UnionPayloadDefaultProviderSymbolId,
@@ -202,6 +202,11 @@ macro_rules! define_imported_symbol_skeleton {
             /// Returns declaration-level visibility when the symbol has one.
             pub fn symbol_visibility(&self, symbol: AnySymbolId) -> Option<MemberVisibility> {
                 crate::provider::symbol_visibility_from_provider(self, symbol)
+            }
+
+            /// Returns the ordinary members of one imported owner in enumeration order.
+            pub fn members(&self, owner: AnySymbolId) -> &[MemberEntry<AnySymbolId>] {
+                self.member_indexes.get(&owner).map_or(&[], MemberLookupIndex::members)
             }
 
             /// Returns one imported member's ordinary name.

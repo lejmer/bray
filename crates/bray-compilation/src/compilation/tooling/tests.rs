@@ -519,3 +519,78 @@ fn a_missing_member_name_leaves_the_receiver_type_available() {
 
     assert!(!receiver.is_recovered());
 }
+
+const MEMBER_SOURCE: &str = r#"
+module app;
+
+struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+impl Point
+{
+    func length() -> i32
+    {
+        return self.x;
+    }
+}
+
+trait Shape
+{
+    func area() -> i32;
+}
+
+impl Point(Shape)
+{
+    func area() -> i32
+    {
+        return self.y;
+    }
+}
+
+func unrelated() {}
+
+func main()
+{
+    let point: Point = Point { x = 1, y = 2 };
+    let first: i32 = point.x;
+    point.
+}
+"#;
+
+#[test]
+fn member_completion_lists_fields_methods_and_trait_members_of_the_receiver() {
+    let compilation = compilation(MEMBER_SOURCE);
+
+    for position in [
+        position_after(MEMBER_SOURCE, "= point."),
+        position_after(MEMBER_SOURCE, "    point."),
+    ] {
+        let names = member_completion_names(&compilation, position)
+            .unwrap_or_else(|| panic!("a member access must offer member completion"));
+
+        assert_eq!(names, ["area", "length", "x", "y"]);
+    }
+}
+
+#[test]
+fn member_completion_does_not_apply_outside_a_member_name() {
+    let compilation = compilation(MEMBER_SOURCE);
+
+    assert!(member_completion_names(&compilation, position(MEMBER_SOURCE, "point.x")).is_none());
+    assert!(member_completion_names(&compilation, position(MEMBER_SOURCE, "let first")).is_none());
+}
+
+fn member_completion_names(compilation: &crate::Compilation, position: TextSize) -> Option<Vec<String>> {
+    compilation
+        .member_completion_candidates_at(
+            SourceId::new(0),
+            position,
+            &CancellationToken::new(),
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("member completion must complete: {error:?}"))
+        .map(|candidates| candidates.iter().map(|candidate| candidate.name().to_owned()).collect())
+}

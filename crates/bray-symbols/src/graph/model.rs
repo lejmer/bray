@@ -230,6 +230,14 @@ macro_rules! define_symbol_graph {
                 }
             }
 
+            /// Returns the ordinary members of one source or compiler-known owner in enumeration order.
+            pub fn members(&self, owner: AnySymbolId) -> &[crate::MemberEntry<AnySymbolId>] {
+                match self.member_indexes.get(&owner) {
+                    Some(index) => index.members(),
+                    None => self.compiler_known.members(owner),
+                }
+            }
+
             /// Returns one source or compiler-known member's ordinary name.
             pub fn member_name(&self, member: AnySymbolId) -> Option<&crate::SymbolName> {
                 let owner = self.containing_symbol(member)?;
