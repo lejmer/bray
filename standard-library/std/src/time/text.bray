@@ -70,7 +70,7 @@ trusted internal func fill_temporal_value(
 ) -> (std.platform.PlatformStatus, u32, usize)
     ensures(
         result.2 <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.2),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.2),
     )
     uses(foreign_call, raw_memory)
 {

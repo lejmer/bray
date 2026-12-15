@@ -537,7 +537,7 @@ scope StandardMemory at std.memory {
         owner StandardRawBuffer;
         identity name pointer;
 
-        surface { pointer: DataPointer<T>; }
+        surface { pointer: core.memory.OwnedPointer<T>; }
     }
 
     declaration StandardRawBufferCapacity {
@@ -626,7 +626,7 @@ scope StandardMemory at std.memory {
                 ensures(
                     result == buffer.initialized,
                     result <= buffer.capacity,
-                    trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = result),
+                    trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = result),
                 );
         }
     }
@@ -704,7 +704,7 @@ scope StandardMemory at std.memory {
                 requires(
                     count <= buffer.capacity,
                     trusted core.memory.initialized_range_as<T>(
-                        pointer = buffer.pointer,
+                        pointer = buffer.pointer.address,
                         count = count,
                     ),
                 )
@@ -773,9 +773,9 @@ scope StandardMemory at std.memory {
                     destination.initialized == 0,
                     source.initialized <= destination.capacity,
                     trusted core.memory.non_overlapping<T>(
-                        left = source.pointer,
+                        left = source.pointer.address,
                         left_count = source.initialized,
-                        right = destination.pointer,
+                        right = destination.pointer.address,
                         right_count = source.initialized,
                     ),
                 )

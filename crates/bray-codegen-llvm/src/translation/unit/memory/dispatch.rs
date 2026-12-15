@@ -86,7 +86,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CheckedMemoryOperationKind::RawBufferInitializedCount => {
                 self.translate_raw_buffer_field(memory, 2).map(Some)
             }
-            CheckedMemoryOperationKind::RawBufferPointer => self.translate_raw_buffer_field(memory, 0).map(Some),
+            CheckedMemoryOperationKind::RawBufferPointer => self.translate_raw_buffer_address(memory).map(Some),
             CheckedMemoryOperationKind::RawBufferInitializedSlice
             | CheckedMemoryOperationKind::RawBufferInitializedSliceMut => {
                 self.translate_raw_buffer_slice(operation, memory).map(Some)
@@ -396,6 +396,8 @@ mod tests {
         slice: TypeId,
         array: TypeId,
         array_borrow: TypeId,
+        /// The owned pointer that buffers hold their memory in.
+        owned_pointer: TypeId,
     }
 
     #[test]
@@ -1683,6 +1685,7 @@ mod tests {
         let slice = intern_type(&store, TypeData::tuple([raw_buffer_borrow]));
         let array = intern_type(&store, TypeData::tuple([slice]));
         let array_borrow = intern_type(&store, TypeData::tuple([array]));
+        let owned_pointer = intern_type(&store, TypeData::tuple([array_borrow]));
 
         MemoryTypes {
             value,
@@ -1710,6 +1713,7 @@ mod tests {
             slice,
             array,
             array_borrow,
+            owned_pointer,
         }
     }
 
@@ -2091,6 +2095,11 @@ mod tests {
                 ),
             ),
             CodegenTypeMapping::new(
+                types.owned_pointer,
+                layout(8, align8),
+                CodegenTypeKind::aggregate([CodegenFieldLayout::new(None, types.pointer, 0)]),
+            ),
+            CodegenTypeMapping::new(
                 types.allocation,
                 layout(24, align8),
                 CodegenTypeKind::aggregate([
@@ -2104,7 +2113,7 @@ mod tests {
                 types.raw_buffer,
                 layout(24, align8),
                 CodegenTypeKind::aggregate([
-                    CodegenFieldLayout::new(None, types.pointer, 0),
+                    CodegenFieldLayout::new(None, types.owned_pointer, 0),
                     CodegenFieldLayout::new(None, types.usize, 8),
                     CodegenFieldLayout::new(None, types.usize, 16),
                 ]),

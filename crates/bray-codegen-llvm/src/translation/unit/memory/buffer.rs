@@ -20,7 +20,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (buffer, llvm_type, owner, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
 
-        let pointer = self.memory_aggregate_pointer(owner, &fields, 0)?;
+        let pointer = self.memory_owner_address(owner, &fields)?;
         let initialized = self.memory_aggregate_integer(owner, &fields, 2)?;
 
         let pointer = self.dynamic_offset_pointer(pointer, initialized, self.memory_layout(element).size())?;
@@ -55,7 +55,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (buffer, llvm_type, owner, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
 
-        let pointer = self.memory_aggregate_pointer(owner, &fields, 0)?;
+        let pointer = self.memory_owner_address(owner, &fields)?;
         let initialized = self.memory_aggregate_integer(owner, &fields, 2)?;
 
         let initialized = llvm(self.builder.build_int_sub(
@@ -77,6 +77,23 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )?;
 
         Ok(value)
+    }
+
+    pub(super) fn translate_raw_buffer_address(
+        &mut self,
+        memory: &MirMemoryOperation,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let [buffer] = memory.operands() else {
+            panic!("checked MIR memory translation violated an established compiler contract");
+        };
+
+        let [buffer_type] = memory.operand_types() else {
+            panic!("checked MIR memory translation violated an established compiler contract");
+        };
+
+        let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+
+        self.memory_owner_address(value, &fields).map(Into::into)
     }
 
     pub(super) fn translate_raw_buffer_field(
@@ -114,7 +131,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
 
-        let pointer = self.memory_aggregate_pointer(value, &fields, 0)?;
+        let pointer = self.memory_owner_address(value, &fields)?;
         let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
         let result = self.operation_result_type(operation);
 
@@ -136,7 +153,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
 
-        let pointer = self.memory_aggregate_pointer(value, &fields, 0)?;
+        let pointer = self.memory_owner_address(value, &fields)?;
         let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
         let stride = self.memory_layout(element).size();
 
@@ -171,7 +188,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(), CodegenFailure> {
         let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, buffer_type)?;
 
-        let pointer = self.memory_aggregate_pointer(value, &fields, 0)?;
+        let pointer = self.memory_owner_address(value, &fields)?;
         let capacity = self.memory_aggregate_integer(value, &fields, 1)?;
         let stride = self.memory_layout(element).size();
 
@@ -265,10 +282,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let (destination, destination_llvm_type, destination_value, destination_fields) =
             self.load_raw_buffer(destination, *destination_type)?;
 
-        let source_pointer = self.memory_aggregate_pointer(source_value, &source_fields, 0)?;
+        let source_pointer = self.memory_owner_address(source_value, &source_fields)?;
         let initialized = self.memory_aggregate_integer(source_value, &source_fields, 2)?;
 
-        let destination_pointer = self.memory_aggregate_pointer(destination_value, &destination_fields, 0)?;
+        let destination_pointer = self.memory_owner_address(destination_value, &destination_fields)?;
 
         let layout = self.memory_layout(element);
 

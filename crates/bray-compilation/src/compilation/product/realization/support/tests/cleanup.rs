@@ -395,7 +395,7 @@ using core.memory;
 
 using core.memory;
 
- using internal std.memory; func forge() -> std.memory.RawBuffer<u8> { return { pointer = core.memory.null<u8>(), capacity = 1, initialized = 0 }; }"#,
+ using internal std.memory; func forge() -> std.memory.RawBuffer<u8> { return { pointer = { address = core.memory.null<u8>() }, capacity = 1, initialized = 0 }; }"#,
     ] {
         let compilation = Compilation::load(
             CompilationRequest::new(crate::test_support::package_identity(), vec![source_input(source, 0)])
@@ -460,9 +460,10 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_range_as<T>(pointer = pointer, count = 0),
+                    trusted core.memory.sole_ownership<T>(pointer = pointer),
                 )
             {
-                return { pointer = pointer, capacity = capacity, initialized = 0 };
+                return { pointer = { address = pointer }, capacity = capacity, initialized = 0 };
             }
         ", 0)],
     ).with_dependency_interfaces([dependency])).expect("imported storage consumer must load");
@@ -498,9 +499,10 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_range_as<T>(pointer = pointer, count = initialized),
+                    trusted core.memory.sole_ownership<T>(pointer = pointer),
                 )
             {{
-                return {{ pointer = pointer, capacity = capacity, initialized = initialized }};
+                return {{ pointer = {{ address = pointer }}, capacity = capacity, initialized = initialized }};
             }}
         "
         );
@@ -534,7 +536,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
     let dependency = super::lifecycle_fixtures::standard_memory_dependency();
 
     for owner in [
-        "let first: std.memory.RawBuffer<u8> = { pointer = pointer, capacity = capacity, initialized = 0 };",
+        "let first: std.memory.RawBuffer<u8> = { pointer = { address = pointer }, capacity = capacity, initialized = 0 };",
         "let first: std.memory.RawAllocation = { pointer = pointer, bytes = std.memory.stride_of<u8>() * capacity, align = std.memory.align_of<u8>() };",
     ] {
         let source = format!(
@@ -549,10 +551,11 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
                     trusted core.memory.valid_write<u8>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<u8>(pointer = pointer),
                     trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = 0),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {{
                 {owner}
-                return {{ pointer = pointer, capacity = capacity, initialized = 0 }};
+                return {{ pointer = {{ address = pointer }}, capacity = capacity, initialized = 0 }};
             }}
         "
         );
