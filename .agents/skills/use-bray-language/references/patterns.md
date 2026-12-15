@@ -54,6 +54,7 @@ func destructure(
     pos leading: [i32; 4],
     pos edges: [i32; 4],
     pos boxed_message: box Message,
+    pos reading: Reading,
 )
 {
     _ = unit;
@@ -74,8 +75,10 @@ func destructure(
     let [start, .., end] = edges;
 
     let box(message) = boxed_message;
+    let .Sample(sensor, value = measured) = reading;
 
     inspect(counter, only, number, text, x, vertical, id, name, first, second, third, head, start, end, message);
+    inspect(sensor, measured);
 }
 ```
 
@@ -169,9 +172,24 @@ func product_patterns(pos point: Point, pos user: User)
         case { id, .. } { record_user(id); }
     }
 }
+
+func shape_patterns(pos pair: (i32, bool), pos samples: [i32; 3])
+{
+    match pair
+    {
+        case (0, true) { record("zero and set"); }
+        case (_, _) { record("other pair"); }
+    }
+
+    match samples
+    {
+        case [0, ..] { record("starts at zero"); }
+        case [_, _, last] { record_integer(last); }
+    }
+}
 ```
 
-Variant payload entries may be positional only for `pos` fields. Positional entries precede named entries, named fields may appear in any order, shorthand `field` means `field = field`, and `..` explicitly accepts unlisted fields without binding them.
+`Reading` is a union with the single variant `Sample(pos sensor: u16, value: r64)`, so its variant pattern is irrefutable. Variant payload entries may be positional only for `pos` fields. Positional entries precede named entries, named fields may appear in any order, shorthand `field` means `field = field`, and `..` explicitly accepts unlisted fields without binding them.
 
 ### Nullable, boxed, and alternative patterns
 
@@ -199,6 +217,15 @@ func inspect_lookup(pos lookup: Lookup)
     {
         case Loaded(value) | Cached(value) { inspect(value); }
         case Missing | Failed { record("unavailable"); }
+    }
+}
+
+func inspect_cached(pos lookup: Lookup?)
+{
+    match lookup
+    {
+        case ?(Loaded(value) | Cached(value)) { inspect(value); }
+        case _ { record("unavailable"); }
     }
 }
 ```
