@@ -10,9 +10,9 @@ use super::super::find::{BodyPremises, Fact};
 use super::super::paths::not;
 use super::super::promises::compare;
 use crate::body::callees::visit_parts;
-use crate::body::dataflow::BackwardResults;
+use crate::body::dataflow::{BackwardResults, ForwardResults};
 use crate::body::dense::DenseIndex;
-use crate::body::initialization::starts_initialized;
+use crate::body::initialization::{InitializationState, starts_initialized};
 use crate::body::liveness::LivenessState;
 use crate::body::terms::{BodyValueName, NamePoint, NamedValue, value_name};
 use crate::execution_guarantees::decode_condition;
@@ -26,6 +26,8 @@ pub(in crate::body) struct ImpliedFacts {
     named: RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
     /// Where the references in the body's storage may still be used.
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
+    /// Which storage of the body may hold a value, at the entry of each block.
+    pub(super) initialized: OnceCell<ForwardResults<InitializationState>>,
 }
 
 impl BodyPremises<'_> {

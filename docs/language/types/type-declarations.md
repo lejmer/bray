@@ -88,9 +88,9 @@ Code that uses a whole value can rely on its type's requirements. The type's own
 on them.
 
 Code that creates a value, or changes something that a requirement depends on, must prove the requirements before the
-whole value is used again. A whole value is used when it is moved, copied, borrowed, passed, returned or stored, and
-when its finalizer or destructor runs. A declaration that receives a value by `&mut` must also prove them before it
-completes.
+whole value is used again. A whole value is used when it is moved, copied, borrowed, passed, returned, stored or
+replaced, and when its finalizer or destructor runs. A value that the code doesn't use again must still meet them when
+the body completes normally. A declaration that receives a value by `&mut` must also prove them before it completes.
 
 Between those points, the requirements can be false:
 

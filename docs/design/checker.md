@@ -182,8 +182,10 @@ the solver decides them with the language's fixed proof rules.
 
 A type's requirements are both premises and obligations. A proof may assume them of any value that a condition
 mentions, as long as the body didn't make that value or change a part of it. A value that the body makes or changes
-owes them where the body next uses it whole, and where the body is done with it while others can still reach it. Only
-those points cost a proof, so a body that changes no such value pays nothing for them. A move that lowering adds is no
+owes them where the body next uses it whole or replaces it, and where the body is done with it while others can still
+reach it. A value that stays in the body's own storage until a normal completion owes them there, so a value that is
+never used again is still checked. The initialization state at that completion tells which storage still holds a whole
+value, so a value that the body moved on is not checked twice. Only those points cost a proof, so a body that changes no such value pays nothing for them. A move that lowering adds is no
 use: through a temporary, into the storage of the result, or into a value that an operation builds from it. A new value
 that the body stores in a variable is made there, so its first use is a later one.
 
