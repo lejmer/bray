@@ -175,6 +175,12 @@ clause says what the result can borrow from, and the language's defaults fill in
 facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
 contract of the callable type in the same way.
 
+What a callee can store follows from its declaration too. Lowering records for each borrow that a call lends whether the
+result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
+reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. The
+types of the trait declaration decide this for a fulfillment, and a type parameter is no such part. The caller then adds
+the loan to what each changeable input leads to, and the callee's body may store the borrow in storage of its caller.
+
 ### Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on

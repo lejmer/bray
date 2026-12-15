@@ -364,7 +364,7 @@ impl<'body> Loans<'body> {
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
-                declared.input(position) != InputBorrows::Lent { kept: false }
+                !matches!(declared.input(position), InputBorrows::Lent { kept: false, .. })
             }
             LoanOrigin::Contents(_) => true,
         }
@@ -375,7 +375,11 @@ impl<'body> Loans<'body> {
         match self.loan(loan).origin() {
             // An input that the caller keeps is only there for this body to look at.
             LoanOrigin::Borrow(_) => self.outlives_body(loan) && !self.borrows_lent_storage(loan),
-            LoanOrigin::Lent(_) => false,
+            LoanOrigin::Lent(position) => {
+                let declared = self.rules.body.expect("only a declaration says that an input is lent");
+
+                matches!(declared.input(position), InputBorrows::Lent { stored: true, .. })
+            }
             LoanOrigin::Contents(_) => true,
         }
     }

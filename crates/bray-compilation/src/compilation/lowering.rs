@@ -3,6 +3,7 @@ mod bounds;
 mod clauses;
 mod conditions;
 mod constants;
+mod declared_inputs;
 mod elaboration;
 mod end_calls;
 mod ended;

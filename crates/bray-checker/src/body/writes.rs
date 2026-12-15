@@ -80,7 +80,7 @@ impl WriteSet {
     }
 
     /// Whether the code may change what the input at a position leads to.
-    pub(in crate::body) fn includes(&self, position: u32) -> bool {
+    pub fn includes(&self, position: u32) -> bool {
         match &self.inputs {
             WrittenInputs::Listed(inputs) => inputs.binary_search(&position).is_ok(),
             WrittenInputs::Mutable | WrittenInputs::All => true,

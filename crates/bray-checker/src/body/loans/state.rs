@@ -37,10 +37,12 @@ impl Held {
 pub(super) struct HandedOver {
     /// The loans that the input holds.
     pub(super) leads_to: DenseSet<LoanId>,
-    /// The loans that the callee may pass on to anything it reaches.
+    /// The loans that the callee may store in what it can change.
     pub(super) passed_on: DenseSet<LoanId>,
     /// Whether the callee can store a borrow that the body can name in what the input leads to.
     pub(super) stores_named: bool,
+    /// Whether the callee may change what the input leads to at all.
+    pub(super) is_changed: bool,
 }
 
 /// Which loans each storage and value may hold at one point of a body.
@@ -309,7 +311,7 @@ impl LoanState {
     pub(super) fn store_by_callee(&mut self, loans: &Loans<'_>, inputs: &[HandedOver]) {
         let mut stored = Vec::new();
 
-        for (target, into) in inputs.iter().enumerate() {
+        for (target, into) in inputs.iter().enumerate().filter(|(_, into)| into.is_changed) {
             let written = self
                 .mutable(loans, &into.leads_to)
                 .iter()

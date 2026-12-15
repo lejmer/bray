@@ -11,10 +11,14 @@ use crate::body::writes::WriteSet;
 pub enum InputBorrows {
     /// The input isn't taken by borrow. The callee owns what it gets, so it can return it and store it.
     Owned,
-    /// The call lends a borrow. The callee can't store it, and the result holds it only when it is `kept`.
+    /// The call lends a borrow. The result holds it only when it is `kept`, and the callee stores it only when it is
+    /// `stored`.
     Lent {
         /// Whether the result can keep the borrow.
         kept: bool,
+        /// Whether the callee can store the borrow in what its inputs let it change, because a type there has a place for
+        /// it.
+        stored: bool,
     },
 }
 
