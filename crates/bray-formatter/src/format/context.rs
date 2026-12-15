@@ -38,7 +38,7 @@ pub(super) fn token_spacing(
         rule: FormatterRule::RangeSpacing,
         uses_space: previous == SyntaxKind::DotDotToken
             && matches!(current, SyntaxKind::PlusToken | SyntaxKind::MinusToken)
-            || previous == SyntaxKind::SemicolonToken,
+            || matches!(previous, SyntaxKind::SemicolonToken | SyntaxKind::CommaToken),
     });
 
     let leading_dot_pattern = current == SyntaxKind::DotToken

@@ -26,6 +26,15 @@ fn formats_discard_shorthand_and_preserves_its_comments() {
 }
 
 #[test]
+fn separates_a_rest_entry_from_the_preceding_comma() {
+    let output = formatted("module app;func main(){match value{case Data(header,..){}case .Failed(code=code,..){}}}");
+
+    assert!(output.text().contains("case Data(header, ..) {}"), "{}", output.text());
+    assert!(output.text().contains("case .Failed(code = code, ..) {}"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 
