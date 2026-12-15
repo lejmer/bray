@@ -162,8 +162,8 @@ A constant initializer that evaluates to `never`, panics, fails a contract, fail
 overflows after conversion into the declared type, cannot prove termination, exceeds implementation resource limits, or
 depends on a target property unavailable for the selected target profile is rejected.
 
-Implementation resource limits for constant evaluation must be deterministic for a compiler invocation and must cause
-compile-time rejection, not runtime behavior.
+Implementation resource limits for constant evaluation must be deterministic for a given program, selected target
+profile, and set of limits. Exceeding one causes compile-time rejection, not runtime behavior.
 
 Target properties can participate in constant evaluation.
 
