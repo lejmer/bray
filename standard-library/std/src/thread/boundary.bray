@@ -102,7 +102,7 @@ trusted internal func allocate_thread_value<T>(pos value: T) -> DataPointer<Tran
     };
 
     let pointer: DataPointer<TransferredThreadValue<T>> = trusted std.memory.reinterpret<TransferredThreadValue<T>, u8>(
-        owner.allocation.pointer
+        owner.allocation.pointer.address
     );
 
     let authorize = trusted lambda(pos destination: DataPointer<TransferredThreadValue<T>>)

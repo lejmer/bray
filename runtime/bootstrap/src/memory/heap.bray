@@ -13,6 +13,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
             align = align
         ),
         std.memory.is_null<u8>(result) || trusted core.memory.valid_write<u8>(pointer = result, count = bytes),
+        std.memory.is_null<u8>(result) || trusted core.memory.sole_ownership<u8>(pointer = result),
     )
 {
     return trusted internal std.runtime.memory.try_allocate(bytes, align);
@@ -25,12 +26,12 @@ trusted internal func try_allocation(pos bytes: usize, align: usize) -> std.memo
         result matches none || allocation_value(&result).bytes == bytes,
         result matches none || allocation_value(&result).align == align,
         result matches none || trusted core.memory.owned_allocation(
-            pointer = allocation_value(&result).pointer,
+            pointer = allocation_value(&result).pointer.address,
             bytes = bytes,
             align = align
         ),
         result matches none || trusted core.memory.valid_write<u8>(
-            pointer = allocation_value(&result).pointer,
+            pointer = allocation_value(&result).pointer.address,
             count = bytes
         )
     )
@@ -44,7 +45,10 @@ trusted internal func try_allocation(pos bytes: usize, align: usize) -> std.memo
 
     let allocation: std.memory.RawAllocation =
     {
-        pointer = pointer,
+        pointer =
+        {
+            address = pointer
+        },
         bytes = bytes,
         align = align
     };

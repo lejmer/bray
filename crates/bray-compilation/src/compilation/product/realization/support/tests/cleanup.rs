@@ -390,7 +390,7 @@ fn imported_raw_storage_formation_requires_allocation_ownership() {
 
 using core.memory;
 
- using internal std.memory; func forge() -> std.memory.RawAllocation { return { pointer = core.memory.null<u8>(), bytes = 8, align = 8 }; }"#,
+ using internal std.memory; func forge() -> std.memory.RawAllocation { return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 }; }"#,
         r#"trusted module app;
 
 using core.memory;
@@ -419,9 +419,12 @@ using core.memory;
             using core.memory;
             using internal std.memory;
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+                requires(
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
+                )
             {
-                return { pointer = pointer, bytes = bytes, align = align };
+                return { pointer = { address = pointer }, bytes = bytes, align = align };
             }
         "#,
                 0,
@@ -537,7 +540,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
 
     for owner in [
         "let first: std.memory.RawBuffer<u8> = { pointer = { address = pointer }, capacity = capacity, initialized = 0 };",
-        "let first: std.memory.RawAllocation = { pointer = pointer, bytes = std.memory.stride_of<u8>() * capacity, align = std.memory.align_of<u8>() };",
+        "let first: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = std.memory.stride_of<u8>() * capacity, align = std.memory.align_of<u8>() };",
     ] {
         let source = format!(
             r"

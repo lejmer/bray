@@ -336,7 +336,7 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.sync.spin_lock.valid(&result.3.prepared.instance),
             trusted std.sync.spin_lock.valid(&result.4.prepared.instance),
             trusted core.memory.owned_allocation(
-                pointer = result.5.pointer,
+                pointer = result.5.pointer.address,
                 bytes = result.5.bytes,
                 align = result.5.align
             ),

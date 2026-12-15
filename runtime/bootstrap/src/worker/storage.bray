@@ -193,11 +193,14 @@ trusted internal func initialize(
         allocation.bytes == std.memory.stride_of<Domain>(),
         allocation.align == std.memory.align_of<Domain>(),
         trusted core.memory.owned_allocation(
-            pointer = allocation.pointer,
+            pointer = allocation.pointer.address,
             bytes = std.memory.stride_of<Domain>(),
             align = std.memory.align_of<Domain>()
         ),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = std.memory.stride_of<Domain>()),
+        trusted core.memory.valid_write<u8>(
+            pointer = allocation.pointer.address,
+            count = std.memory.stride_of<Domain>()
+        ),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
         trusted bray.runtime.bootstrap.execution.optional_pin(owner = &execution)
@@ -208,7 +211,10 @@ trusted internal func initialize(
     let typed = trusted lambda(pos allocation: &std.memory.RawAllocation) -> DataPointer<Domain>
         requires(
             allocation.align == std.memory.align_of<Domain>(),
-            trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = std.memory.stride_of<Domain>())
+            trusted core.memory.valid_write<u8>(
+                pointer = allocation.pointer.address,
+                count = std.memory.stride_of<Domain>()
+            )
         )
         ensures(
             trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
@@ -216,7 +222,7 @@ trusted internal func initialize(
         )
         uses(layout_reinterpret)
     {
-        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer);
+        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
     };
 
     let pointer = trusted typed(&allocation);
@@ -405,7 +411,7 @@ trusted internal func destroy_storage(pos owner: Reference)
         ensures(
             trusted std.sync.spin_lock.valid(&result.1.prepared.instance),
             trusted core.memory.owned_allocation(
-                pointer = result.2.pointer,
+                pointer = result.2.pointer.address,
                 bytes = result.2.bytes,
                 align = result.2.align
             ),
