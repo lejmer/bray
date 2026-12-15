@@ -1,4 +1,4 @@
-Bray has exactly three optimization levels: **`None`, `Basic`, and `Full`**. Development builds use `Basic`; release builds use `Full`.
+Bray has exactly three optimization levels: **`None`, `Basic`, and `Full`**. Development builds use `Basic`, and release builds use `Full`.
 
 `Basic` applies Bray's own bounded optimizations. The LLVM backend runs no optimization pipeline for it and selects instructions as it does for `None`, which keeps development builds fast.
 
@@ -10,13 +10,25 @@ Below, **Level means the minimum level we recommend for future implementation**,
 | `Basic` | Cheap, bounded transformations suitable for development builds. Also enabled under `Full`.                                |
 | `Full`  | More involved analysis, specialization, or transformations that can increase compilation cost or complicate debugging.    |
 
-**Status:** **Missing** means we have a concrete implementation gap; **Extend** means relevant machinery already exists; **Candidate** means a plausible optimization needing a focused legality and benefit investigation.
+**Status:** **Missing** means we have a concrete implementation gap. **Extend** means relevant machinery already exists. **Candidate** means a plausible optimization needing a focused legality and benefit investigation.
 
-This is a comprehensive inventory of optimization families. It covers generated execution, memory use, and binary size; individual peepholes should belong under these families.
+This is a comprehensive inventory of optimization families. It covers generated execution, memory use, and binary size. Individual peepholes should belong under these families.
 
 **Already implemented**
 
-We should keep these off the “missing” list: generic specialization and static implementation selection; scalar constant/copy propagation; branch pruning; local pure scalar expression elimination; bounded direct MIR inlining; small union discriminants; zero-size argument omission; demand-based native selection; native library reuse; ThinLTO; and static I/O bulk lowering.
+We should keep these off the "missing" list:
+
+- generic specialization and static implementation selection
+- scalar constant/copy propagation
+- branch pruning
+- local pure scalar expression elimination
+- bounded direct MIR inlining
+- small union discriminants
+- zero-size argument omission
+- demand-based native selection
+- native library reuse
+- ThinLTO
+- static I/O bulk lowering
 
 LLVM already handles ordinary instruction simplification, register allocation, vectorization, loop transformations, and eligible tail recursion. The opportunities below need semantic information, representation decisions, or dependency pruning that Bray must supply.
 
@@ -29,7 +41,7 @@ LLVM generally cannot change a layout after Bray has committed to its offsets an
 | 1 | **Pointer and scalar niche filling.** Represent absence using proven invalid values: null for eligible borrows, spare boolean representations, invalid character values, or unused union tags. | `None` | Missing   |
 | 2 | **Propagate and allocate niches through aggregates and nested nullable/union types.** Track remaining niches rather than adding a fresh tag at every layer.                                    | `None` | Missing   |
 | 3 | **Remove redundant single-variant union tags.** Preserve the semantic variant without storing an unnecessary discriminant.                                                                     | `None` | Missing   |
-| 4 | **Reorder default-layout product fields to reduce padding.** Preserve semantic declaration and destruction order; respect explicit layout contracts.                                           | `None` | Missing   |
+| 4 | **Reorder default-layout product fields to reduce padding.** Preserve semantic declaration and destruction order. Respect explicit layout contracts.                                           | `None` | Missing   |
 | 5 | **Optimize default union payload field layout.** Reduce padding within variants and therefore the maximum payload size.                                                                        | `None` | Missing   |
 | 6 | **Compact compiler-owned state.** Use appropriately sized discriminants and packed internal flags where independent addressing is unnecessary.                                                 | `None` | Candidate |
 
@@ -48,12 +60,12 @@ LLVM can remove some copies, but often lacks the ownership and lifetime facts ne
 | 9  | **Scalar replacement of owned aggregates.** Keep components separate when whole-object storage is unnecessary, while preserving cleanup and dependency tracking.     | `Full`  | Candidate |
 | 10 | **Promote eligible nonescaping owned allocations to stack or enclosing storage.** Requires allocation, identity, storage-policy, and failure semantics to permit it. | `Full`  | Candidate |
 | 11 | **Coallocate compiler-managed backing.** Combine related frame, bookkeeping, and cleanup allocations when their lifetimes permit it.                                 | `Full`  | Extend    |
-| 12 | **Reuse exclusively owned buffers.** Consume an input buffer as an operation’s destination when capacity and ownership permit.                                       | `Full`  | Candidate |
+| 12 | **Reuse exclusively owned buffers.** Consume an input buffer as an operation's destination when capacity and ownership permit.                                       | `Full`  | Candidate |
 | 13 | **Cancel redundant local string retain/release pairs.** Use ownership facts to remove otherwise observable atomic operations.                                        | `Basic` | Missing   |
 | 14 | **Optimize reference-count placement across branches and calls.** Avoid retaining merely to cross a boundary that can preserve borrowed or transferred ownership.    | `Full`  | Candidate |
 | 15 | **Elide reference counting or atomics for proven unique or confined ownership.** Requires proof over every relevant alias and transfer.                              | `Full`  | Candidate |
 
-Custom `Storage` implementations can execute observable code. “The box does not escape” is therefore insufficient justification for deleting its construction or release.
+Custom `Storage` implementations can execute observable code. "The box does not escape" is therefore insufficient justification for deleting its construction or release.
 
 **Cleanup, finalization, and failure transport**
 
@@ -61,7 +73,7 @@ Bray owns the meaning of these operations. LLVM sees the resulting calls, state,
 
 | #  | Optimization                                                                                                                                                                 | Level   | Status    |
 |----|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|-----------|
-| 16 | **Prune cleanup scaffolding after concrete specialization.** Remove state and helpers that remain after a type’s cleanup becomes trivial.                                    | `Basic` | Extend    |
+| 16 | **Prune cleanup scaffolding after concrete specialization.** Remove state and helpers that remain after a type's cleanup becomes trivial.                                    | `Basic` | Extend    |
 | 17 | **Eliminate unnecessary initialization and cleanup flags.** Replace runtime flags with proven initialization, active-variant, and partial-move state.                        | `Full`  | Candidate |
 | 18 | **Use caller or enclosing-frame storage for cleanup capacity.** Avoid separately managed backing where existing storage satisfies the contract.                              | `Full`  | Extend    |
 | 19 | **Reuse cleanup and incident storage across disjoint lifetimes.** Preserve admission guarantees and ownership of retained outcomes.                                          | `Full`  | Candidate |
@@ -74,7 +86,7 @@ Completion-based finalizer discharge already exists as a semantic rule. That sho
 
 **Contracts, checks, patterns, and semantic facts**
 
-Some of these enable LLVM optimizations; others must happen earlier so unnecessary helpers and dependencies never enter the native program.
+Some of these enable LLVM optimizations. Others must happen earlier so unnecessary helpers and dependencies never enter the native program.
 
 | #  | Optimization                                                                                                                                                             | Level   | Status    |
 |----|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------|-----------|
@@ -88,9 +100,9 @@ Some of these enable LLVM optimizations; others must happen earlier so unnecessa
 | 31 | **Share pattern tests and projections across match arms.** Build better decision structures while preserving guard order, borrowing, and consumption.                    | `Full`  | Candidate |
 | 32 | **Partially evaluate eligible runtime calls with constant inputs.** Reuse constant-evaluation machinery under bounded work and the correct execution contract.           | `Full`  | Extend    |
 
-For rows 28–29, emitting already established facts can happen at every level. Expensive new analysis to discover additional facts should need its own `Basic` or `Full` policy.
+For rows 28 and 29, emitting already established facts can happen at every level. Expensive new analysis to discover additional facts should need its own `Basic` or `Full` policy.
 
-Bray already emits some ABI attributes. The opportunity is broader, evidence-backed coverage—not blanket `noalias` on mutable-looking pointers.
+Bray already emits some ABI attributes. The opportunity is broader, evidence-backed coverage, not blanket `noalias` on mutable-looking pointers.
 
 **Dispatch and specialization**
 
@@ -108,7 +120,7 @@ Bray lambdas do not capture enclosing locals, so conventional closure-environmen
 
 **Async and protected frames**
 
-LLVM cannot reconstruct Bray’s suspension, cancellation, stable-address, and cleanup rules from ordinary runtime calls.
+LLVM cannot reconstruct Bray's suspension, cancellation, stable-address, and cleanup rules from ordinary runtime calls.
 
 | #  | Optimization                                                                                                                                                    | Level  | Status    |
 |----|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|--------|-----------|
@@ -119,11 +131,11 @@ LLVM cannot reconstruct Bray’s suspension, cancellation, stable-address, and c
 | 42 | **Eliminate representation erasure for closed future flows.** Keep concrete storage and dispatch through known producers, merges, parameters, and returns.      | `Full` | Extend    |
 | 43 | **Fuse eligible direct-await transitions.** Remove redundant state changes, descriptor accesses, and callback boundaries within the same run.                   | `Full` | Extend    |
 | 44 | **Optimize recursive async storage when depth is provably bounded.** Use bounded enclosing storage rather than a general dynamic representation.                | `Full` | Candidate |
-| 45 | **Improve task/control/frame coallocation.** Use the runtime’s permitted allocation strategy without introducing separate allocations unnecessarily.            | `None` | Extend    |
+| 45 | **Improve task/control/frame coallocation.** Use the runtime's permitted allocation strategy without introducing separate allocations unnecessarily.            | `None` | Extend    |
 
 Direct await already has its own execution mechanism. It is not missing as a feature. The outstanding work concerns its costs and coverage.
 
-The current [frame layout](/crates/bray-codegen-llvm/src/translation/frame/core.rs:130) assigns separate storage fields; lifetime-based overlap is a concrete gap.
+The current [frame layout](/crates/bray-codegen-llvm/src/translation/frame/core.rs:130) assigns separate storage fields. Lifetime-based overlap is a concrete gap.
 
 **Generators, strings, formatting, and bulk operations**
 
@@ -139,7 +151,7 @@ These involve operation-level semantics or library algorithms that LLVM generall
 | 51 | **Reuse established text-validity proofs.** Avoid repeated encoding validation while the relevant storage remains unchanged.                                           | `Basic` | Candidate |
 | 52 | **Remove unnecessary native encoding conversions and copies.** Exploit matching representations, termination, ownership, and lifetime contracts.                       | `Full`  | Extend    |
 
-Generator fusion has a particularly important restriction: Bray specifies that **production completes before consumption begins**, including for `all` and `any`. Converting an effectful generator into a lazy loop would change the language’s behavior.
+Generator fusion has a particularly important restriction: Bray specifies that **production completes before consumption begins**, including for `all` and `any`. Converting an effectful generator into a lazy loop would change the language's behavior.
 
 Similarly, bulk comparison cannot generally compare aggregate padding or replace floating-point equality with byte equality.
 
@@ -162,8 +174,8 @@ Here, `None` means improving the ordinary runtime implementation or demand resol
 
 Our initial order should be:
 
-1. **Niche filling and default aggregate layout**—clear missing capabilities with broad memory and cache implications.
-2. **Direct destination construction and retain/release elimination**—avoid work LLVM often cannot legally remove.
-3. **Frame liveness and slot reuse**—reduce async storage and admission costs.
+1. **Niche filling and default aggregate layout**: clear missing capabilities with broad memory and cache implications.
+2. **Direct destination construction and retain/release elimination**: avoid work LLVM often cannot legally remove.
+3. **Frame liveness and slot reuse**: reduce async storage and admission costs.
 4. **Stronger semantic facts reaching LLVM**, followed by effect-based call specialization.
 5. **Constant-argument specialization and broader devirtualization**, with strict compilation and code-growth budgets.

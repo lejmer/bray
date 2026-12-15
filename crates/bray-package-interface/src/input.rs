@@ -165,7 +165,7 @@ impl PackageArtifactInput {
 
                     self.validate_metadata_digest(*artifact.artifact_hash())?;
 
-                    // A complete read owns immutable bytes; share its parsed metadata with later demands.
+                    // A complete read owns immutable bytes, so share its parsed metadata with later demands.
                     let _ = self.implementation.set(Ok(artifact));
                 }
 

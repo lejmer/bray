@@ -127,7 +127,7 @@ pub(crate) fn lookup_dependency_declared(
     let current = symbols.module(module).expect("dependency scope has a module identity");
 
     // Catalog contracts bind their explicit references within the same closed
-    // compiler-owned environment; they have no source using declarations.
+    // compiler-owned environment. They have no source using declarations.
     if current.origin() == bray_symbols::SymbolOrigin::CompilerKnown && namespace.owner() == current.owner() {
         return true;
     }

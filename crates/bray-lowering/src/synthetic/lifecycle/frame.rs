@@ -62,7 +62,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             let guard = MirPlace::new(guard, [], boolean);
 
             // Resume establishes the active-target guard before work. State zero
-            // broadcasts the whole borrow; consuming destruction retires it once.
+            // broadcasts the whole borrow, and consuming destruction retires it once.
             self.push_lifecycle_operation(
                 builder,
                 entry,

@@ -77,7 +77,7 @@ pub fn can_access_symbol(
 
 /// Checks a typed member reference in its original lexical scope.
 ///
-/// Imported definitions retain their own binding scope; callers receive only the access explicitly
+/// Imported definitions retain their own binding scope. Callers receive only the access explicitly
 /// recorded on their reference or acknowledged by a checked using declaration in their module.
 pub fn check_member_access<C>(
     context: &C,

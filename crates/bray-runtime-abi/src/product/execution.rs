@@ -18,7 +18,7 @@ pub struct NativeProductCleanupResult {
 /// Bray owns admission, eligibility, ordering and the terminal state. These callbacks
 /// retain only execution resources and run work selected by that state. A descriptor
 /// without these consumers carries no factory and selects no execution implementation.
-/// Copying this boundary record does not duplicate resource ownership; release the
+/// Copying this boundary record does not duplicate resource ownership. Release the
 /// acquired resource once after its last callback completes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

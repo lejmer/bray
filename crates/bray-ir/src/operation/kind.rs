@@ -58,9 +58,9 @@ pub enum MirOutgoingOwner {
 pub enum MirOperationKind {
     /// Attach an owned incident report to a retained report in place.
     SuppressReport {
-        /// Retained report that receives the incident; it may be empty.
+        /// Retained report that receives the incident. It may be empty.
         report: MirPlace,
-        /// Disjoint incident report; it becomes empty.
+        /// Disjoint incident report, which becomes empty.
         incident: MirPlace,
         /// Selected private report-suppression ABI role.
         runtime: MirRuntimeReference,

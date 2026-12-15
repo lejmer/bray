@@ -633,7 +633,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return llvm(self.builder.build_struct_gep(layout, pointer, 1, "representation.field"));
         }
 
-        // LLVM's safe array construction API has u32 extents; larger layouts retain
+        // LLVM's safe array construction API has u32 extents. Larger layouts retain
         // the same numerical address without imposing another source layout limit.
         let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 

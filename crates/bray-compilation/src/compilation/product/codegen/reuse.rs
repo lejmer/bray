@@ -109,7 +109,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        // The cached implementation error is borrowed; planning retains its exact cause.
+        // The cached implementation error is borrowed, so planning retains its exact cause.
         let implementation = implementation
             .as_ref()
             .map_err(|error| NativeProductPlanningError::from(crate::fact::FactQueryError::from(error.clone())))?;
