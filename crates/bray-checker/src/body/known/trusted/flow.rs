@@ -4,7 +4,7 @@ use std::rc::Rc;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 
 use super::carriers::follow;
-use super::model::{Assumptions, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
+use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::body::parts::overlay;
 use crate::body::terms::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -38,9 +38,9 @@ impl EvidenceFlow<'_, '_> {
     }
 
     /// Ends the evidence that has a carrier which isn't among the values that the body has. A write that the check
-    /// doesn't follow, or a merge of paths after one, gives a value a new name, but the body still has the value.
-    /// Evidence that speaks only of raw memory follows it to that name where the parts that it speaks of stay the same,
-    /// because a change of the memory ends such evidence on its own.
+    /// doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new name, but the body
+    /// still has the value. Evidence that speaks only of raw memory follows it to that name where the parts that it
+    /// speaks of stay the same, because a change of the memory ends such evidence on its own.
     pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
         let held = held.map_or(&[][..], |held| &**held);
 
@@ -60,12 +60,9 @@ impl EvidenceFlow<'_, '_> {
                         return Some(name.clone());
                     }
 
-                    let renamed = &held.iter().find(|value| is_renamed(&value.value, name))?.value;
-                    // A merge names a value by itself, and the value that the body has there says what its parts are.
-                    let is_same = overlay(renamed).0 == overlay(name).0
-                        || carrier.parts.iter().all(|part| follow(renamed, part) == follow(name, part));
+                    let renamed = renamed(held, carrier, name)?;
 
-                    (is_same && self.conditions.speaks_of_memory(&evidence.condition)).then(|| renamed.clone())
+                    self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
                 })
                 .collect::<Option<Rc<[_]>>>();
 
@@ -321,6 +318,31 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
 
 /// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
 /// name stands for.
+/// Returns the new name of the value that a carrier names, when the body gave it or a value that holds it one, and the
+/// parts that the carrier speaks of stay the same.
+fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> Option<ExecutionCondition> {
+    let mut root = name;
+    let mut path = Vec::new();
+
+    while let ExecutionConditionKind::Projection(part, whole) = root.kind() {
+        path.push(*part);
+        root = whole;
+    }
+
+    path.reverse();
+
+    held.iter().find_map(|value| {
+        let is_root = overlay(&value.value).0 == overlay(root).0 || is_renamed(&value.value, root);
+        let current = follow(&value.value, &path);
+
+        // A merge names a value by itself, and the value that the body has there says what its parts are.
+        let is_same = overlay(&current).0 == overlay(name).0
+            || carrier.parts.iter().all(|part| follow(&current, part) == follow(name, part));
+
+        (is_root && is_same).then_some(current)
+    })
+}
+
 fn is_renamed(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
     let stored = |term: &ExecutionCondition| match overlay(term).0.kind() {
         ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),

@@ -265,7 +265,8 @@ input still owns that memory when the body changes it, so the goal of its own re
 on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
 that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
 that speaks only of raw memory follows the value to that name when the parts that it speaks of stay the same, because a
-change of the memory ends it on its own. A call keeps what the type of an input requires of it, because code that can't
+change of the memory ends it on its own. What the type of an input requires of it, and what the types of the fields that
+the body uses require of those, is evidence from the start of the body. A call keeps it, because code that can't
 replace a value keeps the requirements of every value that it reaches. A call that can replace the input gives it a new
 name without those parts, and that ends the evidence. Where
 a trusted declaration completes, what it vouches for in its trusted `ensures` counts as evidence, so it can return a
