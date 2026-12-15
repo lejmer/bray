@@ -449,7 +449,7 @@ func start<State, T>(
     pos entry: Entry<State, T>,
     pos state: State,
 ) -> Result<Thread<T>, ThreadError>
-    with(transferable<State>(), transferable<T>());
+    with(transferable<State>(), self_contained<State>(), transferable<T>());
 
 func cancellation_requested() -> bool;
 func checkpoint();

@@ -30,6 +30,12 @@ Generic code that ends a value of a type parameter `T` on a successful exit must
 of such a value on a failing exit needs no condition. [Type
 conditions](../contracts-and-trust/static-constraints.md#type-conditions) define `disposable`.
 
+A finalizer or a destructor ends the parts of the value that it ends. A value is such a part when the body moved it out
+of a field of `self` or out of memory that a field of `self` owns, or when trusted evidence
+`core.memory.part_of(value = &value, owner = &self)` says so. Ending a part isn't a successful exit. The exit where the
+enclosing value ended decides, and an error that the part's end returns is reported at once. Every other end inside a
+finalizer or a destructor follows the same rules as anywhere else.
+
 When the elements of a value end and one of them returns an error, the remaining elements still end. Each error is
 reported.
 

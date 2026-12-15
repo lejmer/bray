@@ -78,7 +78,7 @@ follows from a stated one.
 
 ```bray
 func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thread<T>, ThreadError>
-    with(transferable<State>(), transferable<T>());
+    with(transferable<State>(), self_contained<State>(), transferable<T>());
 ```
 
 A `with(...)` clause of a `struct` or `union` can state a type condition about `Self`. It is checked against the parts
