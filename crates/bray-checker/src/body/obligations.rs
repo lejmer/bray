@@ -121,18 +121,20 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
     })
 }
 
-/// Whether a body gets values that trusted evidence can stand for: from calls that promise it, or from default values.
-pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
-    let is_promised = |call: ContractCall<'_>| {
-        let guarantees = call.behaviors.body().predicate_guarantees();
-
-        guarantees
+/// Whether a body calls a callable that promises a trusted condition.
+pub fn calls_with_trusted_guarantees(unit: &MirUnit) -> bool {
+    unit.operations().iter().filter_map(ContractCall::of).any(|call| {
+        call.behaviors
+            .body()
+            .predicate_guarantees()
             .iter()
             .any(|guarantee| guarantee.domain() == PredicateDomain::Trusted)
-    };
+    })
+}
 
-    unit.operations().iter().filter_map(ContractCall::of).any(is_promised)
-        || callees.all_facts().any(|facts| !facts.evidence().is_empty())
+/// Whether a body gets values that trusted evidence can stand for: from calls that promise it, or from default values.
+pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
+    calls_with_trusted_guarantees(unit) || callees.all_facts().any(|facts| !facts.evidence().is_empty())
 }
 
 /// Whether the body of a caller must prove what a callee requires.

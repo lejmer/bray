@@ -382,3 +382,29 @@ fn a_condition_about_a_type_holds_for_the_types_stated_equal_to_it() {
 
     assert_eq!(errors(body), []);
 }
+
+#[test]
+fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
+    let body = "struct Holder<T>
+        {
+            count: u32;
+
+            trusted destruct()
+            {
+                let item: T = trusted take<T>(&self);
+
+                let vouch = trusted lambda(pos value: &T, pos owner: &Holder<T>)
+                    ensures(trusted core.memory.part_of<T, Holder<T>>(value = value, owner = owner))
+                    executes(pure, total) {};
+
+                vouch(&item, &self);
+            }
+        }
+
+        trusted func take<T>(pos holder: &Holder<T>) -> T
+        {
+            panic(\"none\");
+        }";
+
+    assert_eq!(errors(body), []);
+}
