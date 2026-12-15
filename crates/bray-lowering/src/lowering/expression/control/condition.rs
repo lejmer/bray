@@ -29,15 +29,10 @@ impl Lowerer<'_> {
             return Ok(LoweredExpression::continuing(current, None, source));
         }
 
-        if let BoundExpression::Structured(entry) = entry {
-            match entry.kind() {
-                BoundStructuredExpressionKind::Assertion => {
-                    return self.lower_clause_entry(entry.operands()[0], current);
-                }
-                // Ordinary proofs don't use what only trust establishes.
-                BoundStructuredExpressionKind::TrustBoundary => return self.lower_expression(id, current),
-                _ => {}
-            }
+        if let BoundExpression::Structured(entry) = entry
+            && entry.kind() == BoundStructuredExpressionKind::Assertion
+        {
+            return self.lower_clause_entry(entry.operands()[0], current);
         }
 
         let scope = self.begin_condition_scope(id);

@@ -128,8 +128,18 @@ impl BodyPremises<'_> {
         let at = BodyLocation::Terminator(from);
 
         match terminator {
+            // A count that a trusted condition speaks of is within the size limit where the condition holds.
             MirTerminatorKind::Branch { condition, then_edge, .. } => {
-                vec![(self.terms.operand_at(at, condition), then_edge.target() == to)]
+                let condition = self.terms.operand_at(at, condition);
+                let holds = then_edge.target() == to;
+
+                let bounds = if holds {
+                    self.groups.types().size_bounds(self.constants, &condition)
+                } else {
+                    Vec::new()
+                };
+
+                std::iter::once((condition, holds)).chain(bounds.into_iter().map(|bound| (bound, true))).collect()
             }
             MirTerminatorKind::PatternBranch { subject, predicate, matched, .. } => self
                 .pattern_test(at, subject, *predicate)

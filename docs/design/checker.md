@@ -265,15 +265,20 @@ input still owns that memory when the body changes it, so the goal of its own re
 on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
 that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
 that speaks only of raw memory follows the value to that name, or to the value that the body moved it into, when the
-parts that it speaks of stay the same, because a
-change of the memory ends it on its own. What the type of a value that the body gets requires of it, and what the types
-of the parts of it that the body uses require of those, is evidence where the body gets the value: at the start for an
-input, and after a call for its result and for each input that the call changes. A merge can then keep it through a loop that writes the value's elements. A call
-keeps it, because code that can't replace a value keeps the requirements of every value that it reaches. A call that can
-replace the input gives it a new name without those parts, and that ends the evidence. Where
-a trusted declaration completes, what it vouches for in its trusted `ensures` counts as evidence, so it can return a
-value that it made. A type's own finalizer and destructor may
-require only what follows from the type's requirements. The check of their declaration proves that once, so code that
+parts that it speaks of stay the same, because a change of the memory ends it on its own. What the type of a value that
+the body gets requires of it, and what the types of the parts of it that the body uses require of those, is evidence
+where the body gets the value: at the start for an input, and after a call for its result and for each input that the
+call changes. A merge can then keep it through a loop that writes the value's elements. A call keeps it, because code
+that can't replace a value keeps the requirements of every value that it reaches. A call that can replace the input gives
+it a new name without those parts, and that ends the evidence. Where a trusted declaration completes, what it vouches
+for in its trusted `ensures` counts as evidence, so it can return a value that it made.
+
+A condition in a list relies on the conditions before it, trusted ones included. A call of a trusted predicate in a
+clause stands for the trusted condition, so where it holds, the counts that it speaks of and the bytes they cover are
+within the size limit. A later condition can then multiply them without an overflow, as the requirement of a raw buffer
+does for the bytes of its allocation.
+
+A type's own finalizer and destructor may require only what follows from the type's requirements. The check of their declaration proves that once, so code that
 ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.
 
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation

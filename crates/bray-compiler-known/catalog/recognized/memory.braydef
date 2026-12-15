@@ -535,7 +535,20 @@ scope StandardMemory at std.memory {
         identity name RawBuffer;
         availability Allocation;
 
-        surface { struct RawBuffer<T> {} }
+        surface {
+            struct RawBuffer<T>
+                requires(
+                    self.initialized <= self.capacity,
+                    trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
+                    self.capacity == 0 || trusted core.memory.owned_allocation(
+                        pointer = core.memory.byte_address<T>(self.pointer.address),
+                        bytes = stride_of<T>() * self.capacity,
+                        align = align_of<T>(),
+                    ),
+                    trusted core.memory.initialized_range_as<T>(pointer = self.pointer.address, count = self.initialized),
+                )
+            {}
+        }
     }
 
     declaration StandardRawBufferPointer {
@@ -628,11 +641,7 @@ scope StandardMemory at std.memory {
 
         surface {
             func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
-                ensures(
-                    result == buffer.initialized,
-                    result <= buffer.capacity,
-                    trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = result),
-                );
+                ensures(result == buffer.initialized);
         }
     }
 
