@@ -511,7 +511,7 @@ fn associated_constants_round_trip_with_arguments_and_trait_requirements() {
             const VALUE: usize;
             const DOUBLE: usize = VALUE + VALUE;
             const WRAPPED: usize = Wrapper<Self>.VALUE;
-            const BORROWED: usize = Wrapper<(&Self)>.VALUE;
+            const BORROWED: usize = Wrapper<&Self>.VALUE;
             const VALUES: [i32; VALUE] = [8; VALUE];
         }
 

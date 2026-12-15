@@ -84,10 +84,10 @@ fn returned_values_reject_local_storage_dependencies() {
             module app;
             struct Holder<T> { mut value: T; }
             func set<T>(pos target: &mut Holder<T>, pos value: T) { target.value = value; }
-            func bad(pos caller: &bool, pos condition: bool) -> Holder<(&bool)> {
+            func bad(pos caller: &bool, pos condition: bool) -> Holder<&bool> {
                 let local = true;
-                let mut result: Holder<(&bool)> = { value = caller };
-                if condition { set<(&bool)>(&mut result, &local); }
+                let mut result: Holder<&bool> = { value = caller };
+                if condition { set<&bool>(&mut result, &local); }
                 return result;
             }
         "#,
@@ -95,12 +95,12 @@ fn returned_values_reject_local_storage_dependencies() {
             module app;
             struct Holder<T> { mut value: T; }
             func set<T>(pos target: &mut Holder<T>, pos value: T) { target.value = value; }
-            func replace(pos first: &bool, pos second: &bool) -> Holder<(&bool)> {
-                let mut result: Holder<(&bool)> = { value = first };
-                set<(&bool)>(&mut result, second);
+            func replace(pos first: &bool, pos second: &bool) -> Holder<&bool> {
+                let mut result: Holder<&bool> = { value = first };
+                set<&bool>(&mut result, second);
                 return result;
             }
-            func bad(pos caller: &bool) -> Holder<(&bool)> {
+            func bad(pos caller: &bool) -> Holder<&bool> {
                 let local = true;
                 return replace(caller, &local);
             }

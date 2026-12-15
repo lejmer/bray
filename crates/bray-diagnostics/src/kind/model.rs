@@ -161,8 +161,6 @@ define_diagnostic_kinds! {
     LexicalNonAsciiIdentifier,
     /// Source input contains an identifier spelling that is not valid.
     LexicalInvalidIdentifier,
-    /// Source input contains an operator or punctuation spelling that is not valid.
-    LexicalInvalidOperatorOrPunctuation,
     /// Source input contains a malformed numeric literal spelling.
     LexicalMalformedNumericLiteral,
     /// Source input contains a numeric suffix other than imaginary `i`.
@@ -828,7 +826,6 @@ impl DiagnosticKind {
             Self::LexicalLoneCarriageReturn => 2003,
             Self::LexicalNonAsciiIdentifier => 2004,
             Self::LexicalInvalidIdentifier => 2005,
-            Self::LexicalInvalidOperatorOrPunctuation => 2006,
             Self::LexicalMalformedNumericLiteral => 2007,
             Self::LexicalInvalidNumericSuffix => 2008,
             Self::LexicalMalformedCharacterLiteral => 2009,
@@ -1205,7 +1202,6 @@ impl DiagnosticKind {
             Self::LexicalLoneCarriageReturn => "lexical_lone_carriage_return",
             Self::LexicalNonAsciiIdentifier => "lexical_non_ascii_identifier",
             Self::LexicalInvalidIdentifier => "lexical_invalid_identifier",
-            Self::LexicalInvalidOperatorOrPunctuation => "lexical_invalid_operator_or_punctuation",
             Self::LexicalMalformedNumericLiteral => "lexical_malformed_numeric_literal",
             Self::LexicalInvalidNumericSuffix => "lexical_invalid_numeric_suffix",
             Self::LexicalMalformedCharacterLiteral => "lexical_malformed_character_literal",

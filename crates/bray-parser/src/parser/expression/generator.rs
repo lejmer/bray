@@ -100,7 +100,7 @@ mod tests {
 
             assert_eq!(
                 diagnostic_kinds(&diagnostics),
-                [DiagnosticKind::LexicalInvalidOperatorOrPunctuation],
+                [DiagnosticKind::SyntaxUnexpectedToken],
                 "{source_text}"
             );
         }

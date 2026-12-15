@@ -1603,17 +1603,17 @@ fn owned_cases() -> Vec<(String, String, bool)> {
         ),
         (
             "suspending_replaced_borrow",
-            "let outer: u32 = 4; let mut outer_state: api.State = { count = 0 }; let result = { let payload: u32 = 5; let mut state: api.State = { count = 0 }; let mut pending = api.select_await<(&u32)>(&outer, choice, &mut outer_state); pending = api.select_await<(&u32)>(&payload, choice, &mut state); yield await pending; }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
+            "let outer: u32 = 4; let mut outer_state: api.State = { count = 0 }; let result = { let payload: u32 = 5; let mut state: api.State = { count = 0 }; let mut pending = api.select_await<&u32>(&outer, choice, &mut outer_state); pending = api.select_await<&u32>(&payload, choice, &mut state); yield await pending; }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
             false,
         ),
         (
             "suspending_borrow_active",
-            "let payload: u32 = 4; let result = { let mut state: api.State = { count = 0 }; yield await api.select_await<(&u32)>(&payload, choice, &mut state); }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
+            "let payload: u32 = 4; let result = { let mut state: api.State = { count = 0 }; yield await api.select_await<&u32>(&payload, choice, &mut state); }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
             true,
         ),
         (
             "suspending_borrow_expired",
-            "let result = { let payload: u32 = 4; let mut state: api.State = { count = 0 }; yield await api.select_await<(&u32)>(&payload, choice, &mut state); }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
+            "let result = { let payload: u32 = 4; let mut state: api.State = { count = 0 }; yield await api.select_await<&u32>(&payload, choice, &mut state); }; match consume result { case .Value(value) { api.observe_borrow(value); } case .Empty {} }",
             false,
         ),
         (

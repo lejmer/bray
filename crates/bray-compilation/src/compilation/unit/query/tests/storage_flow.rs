@@ -121,7 +121,7 @@ fn inactive_generic_cleanup_discharges_trivial_capture_report_dependencies() {
         func discard<T>(pos value: T) { let pending = hold<T>(value); }
         func caller() {
             let value: bool = true;
-            discard<(&bool)>(&value);
+            discard<&bool>(&value);
         }
     "#,
     );
