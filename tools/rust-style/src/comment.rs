@@ -3,8 +3,8 @@
 use ra_ap_syntax::{AstNode, SyntaxKind, SyntaxToken, ast};
 
 use super::diagnostic::{Diagnostic, Rule};
-use super::prose::{ProseViolation, check_markdown_lines};
 use super::source::text_size;
+use prose_style::{ProseViolation, check_markdown_lines};
 
 pub(super) fn check(file: &ast::SourceFile) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();

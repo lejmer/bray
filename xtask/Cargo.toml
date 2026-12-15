@@ -24,6 +24,7 @@ tempfile = "3"
 unicode-width = "0.2"
 
 [dev-dependencies]
+prose-style = { path = "../tools/prose-style" }
 regex-lite = "0.1"
 
 [[bin]]

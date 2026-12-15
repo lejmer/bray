@@ -1,5 +1,3 @@
-//! Character rules for prose in Markdown documents, Rust comments and pull request descriptions.
-//!
 //! Markdown code is not prose. Fenced code blocks and inline code spans may use any character. Rust comments follow the
 //! same rule, because rustdoc reads them as Markdown, so code in a comment must be backticked.
 
@@ -53,7 +51,7 @@ pub fn check_markdown_prose(text: &str) -> Vec<ProseFinding> {
 }
 
 /// Checks Markdown given as lines, such as the bodies of consecutive Rust comments.
-pub(super) fn check_markdown_lines<'text>(lines: impl IntoIterator<Item = &'text str>) -> Vec<ProseFinding> {
+pub fn check_markdown_lines<'text>(lines: impl IntoIterator<Item = &'text str>) -> Vec<ProseFinding> {
     let mut findings = Vec::new();
     let mut fence: Option<(char, usize)> = None;
     let mut paragraph = Paragraph::default();

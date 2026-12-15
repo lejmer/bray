@@ -92,7 +92,7 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/develop' }}
       - name: Run the task runner and tool tests
-        run: cargo test --profile ci -p xtask -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
+        run: cargo test --profile ci -p xtask -p prose-style -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
 
   # The VS Code extension is the only part of the repository that needs Node. The task runner
   # drives npm, so this job builds and packages the extension the same way contributors do.

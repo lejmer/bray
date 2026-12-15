@@ -9,6 +9,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+prose-style = { path = "../prose-style" }
 ra_ap_syntax = "0.0.343"
 rayon = "1.11.0"
 tempfile = "3"

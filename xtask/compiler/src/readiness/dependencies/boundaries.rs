@@ -42,8 +42,8 @@ enum Rule {
     /// Among the compiler crates under `crates/`, the package may depend only on these and the compiler crates they
     /// already depend on, so it never waits for a rebuild of any other compiler crate.
     CompilerCratesOnly(&'static [&'static str]),
-    /// The package must not depend on any workspace package.
-    NoWorkspacePackages,
+    /// Among workspace packages, the package may depend only on these.
+    WorkspacePackagesOnly(&'static [&'static str]),
     /// The package must not have any production dependency.
     NoDependencies,
     /// Only these packages may take a production dependency on the package.
@@ -140,8 +140,10 @@ const BOUNDARIES: &[(&str, Rule)] = &[
         ]),
     ),
     ("crates/bray-mir-construction", Rule::NoDependencies),
-    // Rust style enforcement is project-independent.
-    ("tools/rust-style", Rule::NoWorkspacePackages),
+    // Rust style enforcement is project-independent. It shares the prose rules with documentation and message checks.
+    ("tools/rust-style", Rule::WorkspacePackagesOnly(&["prose-style"])),
+    // Compiler crate tests and tools share the prose rules without pulling in dependencies.
+    ("tools/prose-style", Rule::NoDependencies),
     // Repository tasks run without waiting for a rebuild of the checker, code generation, or LLVM.
     ("xtask", Rule::CompilerCratesOnly(&["bray-parser", "bray-formatter"])),
 ];
@@ -184,9 +186,9 @@ fn require_boundary(workspace: &RustWorkspace, directory: &str, rule: Rule) -> R
                     )
                 })
         }
-        Rule::NoWorkspacePackages => package
+        Rule::WorkspacePackagesOnly(allowed) => package
             .production()
-            .find(|name| metadata.is_workspace_package(name))
+            .find(|name| metadata.is_workspace_package(name) && !allowed.contains(name))
             .map(|name| format!("{directory} must not depend on workspace package {name}")),
         Rule::NoDependencies => package
             .production()
@@ -427,6 +429,20 @@ mod tests {
             audit_fixture(&[
                 ("tools/rust-style", &manifest.replace("[dependencies]", "[dev-dependencies]")),
                 ("bray-base", ""),
+            ]),
+            Ok(())
+        );
+
+        let prose = r#"
+            [dependencies]
+            prose-style = { path = "../prose-style" }
+        "#;
+
+        assert_eq!(
+            audit_fixture(&[
+                ("tools/rust-style", prose),
+                ("tools/prose-style", ""),
+                ("bray-base", "")
             ]),
             Ok(())
         );

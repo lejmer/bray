@@ -1,4 +1,4 @@
-use rust_style::check_markdown_prose;
+use prose_style::check_markdown_prose;
 
 use crate::repository::{root, tracked_files};
 
