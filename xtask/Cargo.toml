@@ -15,6 +15,7 @@ workspace = true
 bray-formatter = { path = "../crates/bray-formatter" }
 bray-llvm-toolchain = { path = "../tools/llvm-toolchain" }
 bray-source = { path = "../crates/bray-source" }
+prose-style = { path = "../tools/prose-style" }
 rust-style = { path = "../tools/rust-style" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -24,7 +25,6 @@ tempfile = "3"
 unicode-width = "0.2"
 
 [dev-dependencies]
-prose-style = { path = "../tools/prose-style" }
 regex-lite = "0.1"
 
 [[bin]]

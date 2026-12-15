@@ -1,0 +1,27 @@
+name: Pull request format
+
+# Checks the title, description, labels and base branch against CONTRIBUTING.md. The check reads only the event
+# payload, so a label or description edit reruns it without new commits.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-format-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request-format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Check the pull request format
+        run: cargo xtask pull-request check "$GITHUB_EVENT_PATH"

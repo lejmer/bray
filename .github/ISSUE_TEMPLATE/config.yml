@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/lejmer/bray/discussions
+    about: Ask questions and discuss ideas in GitHub Discussions.
+  - name: Language and governance proposals
+    url: https://github.com/lejmer/bray/blob/develop/beps/README.md
+    about: Propose language, library, tooling or governance changes through a Bray Enhancement Proposal.
