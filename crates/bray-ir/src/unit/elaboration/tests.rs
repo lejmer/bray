@@ -77,7 +77,7 @@ impl Body {
             MirOperationKind::Cleanup { phase, place: owner.clone(), collection: None },
         );
 
-        self.builder.mark_cleanup_candidate(block);
+        self.builder.mark_cleanup_candidate(block, crate::MirCleanupExit::Successful);
 
         candidate
     }

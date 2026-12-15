@@ -70,13 +70,6 @@ internal struct OrderedTree<Item>
 
         return Ok(tree);
     }
-
-    trusted destruct()
-    {
-        let mut nodes = self.nodes;
-        let mut items = self.items;
-        _ = trusted ordered_tree_clear_storage<Item>(&mut nodes, &mut items);
-    }
 }
 
 internal func ordered_tree_empty_node() -> OrderedTreeNode

@@ -289,7 +289,7 @@ fn constraints_compare_the_results_of_calls() {
             func part<const N: u32>() with(paired(N).left == 7) {}
             func holds() { called<7>(); part<7>(); }
             func fails() { called<8>(); }
-            func typed<I>(pos source: I) with(I: Iterable, I(Iterable).Element == &u32) {}
+            func typed<I>(pos source: I) with(I: Iterable, I(Iterable).Element == &u32, disposable<I>()) {}
         "#,
         &[
             (DiagnosticKind::CheckingCannotInferExpressionType, "called"),

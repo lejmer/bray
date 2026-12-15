@@ -258,19 +258,13 @@ pub enum FinalizerCompletion {
     Completed,
 }
 
-/// Checks implicit finalization against its certified completion and current execution context.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "cleanup admission combines its selected action, certified execution context and completion proof"
-)]
-/// Abnormal exit permits unresolved fallible duties, but cannot create an async execution root.
+/// Checks that implicit finalization that isn't complete runs where its execution can.
 pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
     request: crate::CheckerUnitView<'_, C>,
     node: bray_bound_tree::AnyBoundNodeId,
     ty: TypeId,
     cleanup: &crate::ExecutionCleanup,
     synchronous: bool,
-    normal: bool,
     completion: FinalizerCompletion,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
 ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
@@ -290,18 +284,17 @@ pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
             | BoundUnitRoot::AnonymousCallable { execution: CallableExecution::Asynchronous, .. }
     );
 
-    let unit_result =
-        crate::representation::type_representation(request, cleanup.result) == Some(RepresentationRole::Unit);
-
-    let kind = if normal && !unit_result && completion == FinalizerCompletion::Unresolved {
-        DiagnosticKind::CheckingUnresolvedFinalization
-    } else if !synchronous && !asynchronous && !cleanup.caller_continuation {
-        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable
-    } else {
+    if synchronous || asynchronous || cleanup.caller_continuation {
         return Ok(());
-    };
+    }
 
-    report_finalization(request, node, ty, kind, diagnostics)
+    report_finalization(
+        request,
+        node,
+        ty,
+        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        diagnostics,
+    )
 }
 
 pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(

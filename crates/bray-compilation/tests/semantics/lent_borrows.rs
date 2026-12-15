@@ -11,7 +11,7 @@ const DECLARATIONS: &str = r#"
     func take<T>(pos slot: &mut Slot<T>) -> T { panic("not called"); }
     func take_item(pos slot: &mut Slot<&Item>) -> &Item { panic("not called"); }
     func get<T>(pos slot: &Slot<T>) -> &T { return &slot.item; }
-    func keep<T>(pos slot: &mut Slot<T>, pos item: T) {}
+    func keep<T>(pos slot: &mut Slot<T>, pos item: T) with(disposable<T>()) {}
 
     trait Source
     {
@@ -69,7 +69,7 @@ fn a_result_keeps_a_lent_borrow_only_where_its_declared_type_has_a_place_for_one
 fn a_type_parameter_is_no_place_for_a_lent_borrow_in_a_generic_caller() {
     assert_borrows(
         r#"
-            func caller<T>(pos slot: &mut Slot<T>) -> T
+            func caller<T>(pos slot: &mut Slot<T>) -> T with(disposable<T>())
             {
                 let first: T = take<T>(&mut slot);
                 let second: T = take<T>(&mut slot);
@@ -350,7 +350,7 @@ fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_i
         "async func store(pos slot: &mut Slot<&Item>, pos item: &Item) { slot.item = item; }",
         "func store(pos slot: &mut Slot<&Item>, pos other: Slot<&Item>) { slot.item = other.item; }",
         "func store(mut pos slot: Slot<&Item>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
-        "func store<T>(pos slot: &mut Slot<T>, pos item: T) { slot.item = item; }",
+        "func store<T>(pos slot: &mut Slot<T>, pos item: T) with(disposable<T>()) { slot.item = item; }",
         "func store<T>(pos slot: &mut Slot<&T>, pos item: &T) { slot.item = item; }",
     ] {
         assert_borrows(body, true);
@@ -539,7 +539,7 @@ fn a_value_of_an_unknown_type_takes_in_a_borrow_only_through_a_trait() {
 fn an_operator_only_borrows_its_operands() {
     assert_borrows(
         r#"
-            func larger<Value>(pos left: Value, pos right: Value) -> Value with(Value: Comparable<Value>)
+            func larger<Value>(pos left: Value, pos right: Value) -> Value with(Value: Comparable<Value>, disposable<Value>())
             {
                 if left >= right { return left; }
 

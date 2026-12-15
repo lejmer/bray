@@ -85,8 +85,36 @@ impl Compilation {
         Ok(untransferable)
     }
 
+    /// Returns whether the end of a value of `ty` can return an error that no code receives, given what the enclosing
+    /// declarations state.
+    pub(in crate::compilation) fn end_can_fail(
+        &self,
+        ty: TypeId,
+        premises: &[(TypeCondition, TypeId)],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let mut search = ConditionSearch::new(self, premises, cancellation);
+
+        search.errors_only = true;
+
+        Ok(!search.holds(TypeCondition::Disposable, ty)?)
+    }
+
+    /// Returns whether the finalizer of a type can return an error.
+    pub(in crate::compilation) fn finalizer_can_fail(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let mut search = ConditionSearch::new(self, &[], cancellation);
+
+        search.errors_only = true;
+
+        Ok(!search.ends_anywhere(ty)?)
+    }
+
     /// Returns the type conditions that the generic declarations around a unit state.
-    fn stated_type_conditions(
+    pub(in crate::compilation) fn stated_type_conditions(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
         cancellation: &CancellationToken,
@@ -296,6 +324,11 @@ struct ConditionSearch<'compilation> {
     cancellation: &'compilation CancellationToken,
     known: BTreeMap<(TypeCondition, TypeId), bool>,
     visiting: BTreeSet<(TypeCondition, TypeId)>,
+    /// How deep the parts of a type may nest. A type whose parts grow with each level, such as a struct that holds itself
+    /// with a larger type argument, never repeats, and past this depth it doesn't meet the condition.
+    depth: usize,
+    /// Whether `disposable` asks only that an end returns no error, so that an asynchronous end counts as one.
+    errors_only: bool,
 }
 
 impl<'compilation> ConditionSearch<'compilation> {
@@ -310,6 +343,8 @@ impl<'compilation> ConditionSearch<'compilation> {
             cancellation,
             known: BTreeMap::new(),
             visiting: BTreeSet::new(),
+            depth: compilation.semantic_recursion_limit(),
+            errors_only: false,
         }
     }
 
@@ -322,6 +357,10 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         if let Some(holds) = self.known.get(&goal) {
             return Ok(*holds);
+        }
+
+        if self.visiting.len() >= self.depth {
+            return Ok(false);
         }
 
         if !self.visiting.insert(goal) {
@@ -369,7 +408,9 @@ impl<'compilation> ConditionSearch<'compilation> {
 
                 self.holds(condition, *target)
             }
-            // A generator's type doesn't show what it holds.
+            // The end of a generator ends the elements that it holds. Its type doesn't show whether it holds borrows or
+            // values that can't move.
+            TypeData::Generator(element) if condition == TypeCondition::Disposable => self.holds(condition, *element),
             TypeData::Generator(_) => Ok(false),
             TypeData::TraitView(application) => {
                 let definition = values.trait_application_data(*application).definition();
@@ -471,13 +512,14 @@ impl<'compilation> ConditionSearch<'compilation> {
                     self.holds(condition, self.shared(argument())?)?
                 }
                 RepresentationRole::Uninit => self.holds(condition, argument())?,
-                RepresentationRole::Future => false,
+                RepresentationRole::Future => self.errors_only && condition == TypeCondition::Disposable,
                 RepresentationRole::Task => match condition {
                     TypeCondition::Transferable if access == Access::Shared => {
                         self.holds(condition, self.shared(argument())?)?
                     }
                     TypeCondition::Transferable => self.holds(condition, argument())?,
-                    TypeCondition::SelfContained | TypeCondition::Disposable => false,
+                    TypeCondition::Disposable => self.errors_only,
+                    TypeCondition::SelfContained => false,
                 },
                 role if role.numeric_kind().is_some() => true,
                 RepresentationRole::ScalarBool
@@ -674,7 +716,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             .type_representation(values, callable.result())
             == Some(RepresentationRole::Result);
 
-        Ok(callable.execution() == CallableExecution::Synchronous && !returns_error)
+        Ok((self.errors_only || callable.execution() == CallableExecution::Synchronous) && !returns_error)
     }
 
     /// Whether a struct or union states `requires(main_thread_execution())`, so that its values never leave the main

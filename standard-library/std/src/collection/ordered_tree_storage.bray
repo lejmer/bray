@@ -49,10 +49,6 @@ trusted internal func ordered_tree_reallocate<Item>(
             &mut replacement_nodes
         );
 
-        let destination_slots: &mut [(Item?)] = trusted std.memory.initialized_slice_mut<(Item?)>(
-            &mut replacement_items
-        );
-
         let source_capacity: usize = ordered_tree_capacity<Item>(&tree);
         let mut index: usize = 0;
 
@@ -64,7 +60,7 @@ trusted internal func ordered_tree_reallocate<Item>(
             {
                 let item: Item = trusted internal std.collection.slot.take<Item>(&mut tree.items, index = index);
 
-                destination_slots[index] = item;
+                trusted internal std.collection.slot.write<Item>(&mut replacement_items, item, index = index);
 
                 destination_nodes[index] = node;
             }
@@ -298,6 +294,7 @@ trusted internal func ordered_tree_take_for_iteration<Item>(pos tree: &mut Order
 }
 
 trusted internal func ordered_tree_clear<Item>(pos tree: &mut OrderedTree<Item>)
+    with(disposable<Item>())
 {
     tree.free = trusted ordered_tree_clear_storage<Item>(&mut tree.nodes, &mut tree.items);
     tree.root = none;
@@ -308,6 +305,7 @@ trusted internal func ordered_tree_clear_storage<Item>(
     pos nodes: &mut std.memory.RawBuffer<OrderedTreeNode>,
     pos items: &mut std.memory.RawBuffer<(Item?)>
 ) -> usize?
+    with(disposable<Item>())
     uses(raw_memory)
 {
     let slot_capacity: usize = std.memory.capacity<OrderedTreeNode>(&nodes);

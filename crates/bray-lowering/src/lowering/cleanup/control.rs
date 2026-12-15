@@ -21,6 +21,8 @@ enum CleanupEntry {
     Ordinary {
         coverage: ParameterScopeCleanup,
         exit: AnyBoundNodeId,
+        /// Whether the exit completes the callable with its result.
+        returning: bool,
     },
     Panic(MirOperand),
     Cancellation(MirOperand),
@@ -111,7 +113,11 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             self.active_scopes.len().saturating_sub(1),
-            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
+            CleanupEntry::Ordinary {
+                coverage: ParameterScopeCleanup::Whole,
+                exit,
+                returning: false,
+            },
             CleanupDestination::Goto(continuation),
             None,
         )?;
@@ -132,7 +138,11 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             scope_depth,
-            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
+            CleanupEntry::Ordinary {
+                coverage: ParameterScopeCleanup::Whole,
+                exit,
+                returning: false,
+            },
             CleanupDestination::Goto(target),
             value,
         )
@@ -163,7 +173,11 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             0,
-            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Whole, exit },
+            CleanupEntry::Ordinary {
+                coverage: ParameterScopeCleanup::Whole,
+                exit,
+                returning: true,
+            },
             destination,
             value,
         )
@@ -192,7 +206,11 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             0,
-            CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Locals, exit },
+            CleanupEntry::Ordinary {
+                coverage: ParameterScopeCleanup::Locals,
+                exit,
+                returning: true,
+            },
             CleanupDestination::Goto(continuation),
             value,
         )?;
@@ -238,7 +256,11 @@ impl<'unit> Lowerer<'unit> {
                 current,
                 source,
                 0,
-                CleanupEntry::Ordinary { coverage: ParameterScopeCleanup::Locals, exit },
+                CleanupEntry::Ordinary {
+                    coverage: ParameterScopeCleanup::Locals,
+                    exit,
+                    returning: false,
+                },
                 CleanupDestination::Goto(continuation),
                 None,
             )?;
@@ -478,9 +500,16 @@ impl<'unit> Lowerer<'unit> {
                 &scopes,
                 None,
             ),
-            CleanupEntry::Ordinary { coverage, exit } => {
-                self.finish_ordinary_cleanup(current, source, destination, value, exit, scope_depth, coverage)
-            }
+            CleanupEntry::Ordinary { coverage, exit, returning } => self.finish_ordinary_cleanup(
+                current,
+                source,
+                destination,
+                value,
+                exit,
+                scope_depth,
+                coverage,
+                returning,
+            ),
         }
     }
 

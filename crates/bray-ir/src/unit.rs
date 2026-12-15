@@ -26,7 +26,7 @@ pub use model::{
 };
 pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
 pub use reverse_loop::MirReverseLoop;
-pub use scope::MirScopeEnd;
+pub use scope::{MirCleanupExit, MirScopeEnd};
 pub use shields::unobservable_shields;
 pub use splice::{MirInlineParameters, append_cleanup_continuation, inline_call};
 pub use validation::{MirValidationError, MirValidationSite, MirValidationSubject};

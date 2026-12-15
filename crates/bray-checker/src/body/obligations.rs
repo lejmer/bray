@@ -2,11 +2,11 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::BoundSourceAnchor;
-use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
+use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
-    PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId,
+    PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
     UnionVariantSymbolId,
 };
 
@@ -17,7 +17,7 @@ use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedF
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall};
 use super::repeated::without_repeated_cleanups;
-use super::terms::BodyTerms;
+use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
 use super::values::TypeRequirements;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
@@ -332,16 +332,67 @@ impl<'body> Obligations<'body> {
         variant: UnionVariantSymbolId,
     ) -> Result<bool, SemanticValueStoreError> {
         let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union.clone()));
-        let goal = held.matches_variant(variant);
 
-        if self.premises.prove(&mut self.facts_at(location)?, &goal) {
+        self.holds(location, &held.matches_variant(variant))
+    }
+
+    /// Returns whether a part of a value is known to hold nothing at a location: a nullable that is `none`, or a part
+    /// of the payload of a union variant that the union doesn't hold.
+    pub(super) fn holds_nothing(
+        &self,
+        location: BodyLocation,
+        part: &MirPlace,
+    ) -> Result<bool, SemanticValueStoreError> {
+        for (position, payload) in part.projections().iter().enumerate() {
+            let (MirProjectionKind::ActiveUnionPayloadField { variant, .. }
+            | MirProjectionKind::ActiveUnionPayloadElement { variant, .. }) = payload.kind()
+            else {
+                continue;
+            };
+
+            let union = MirPlace::new(
+                part.storage(),
+                part.projections()[..position].iter().cloned(),
+                payload.source_type(),
+            );
+
+            let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union));
+
+            let inactive =
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![held.matches_variant(*variant)]);
+
+            if self.holds(location, &inactive)? {
+                return Ok(true);
+            }
+        }
+
+        if !matches!(self.premises.constants.type_data(part.ty()), TypeData::Nullable(_)) {
+            return Ok(false);
+        }
+
+        let held = self.premises.terms.observed_at(location, &MirOperand::Copy(part.clone()));
+        let absent = absent(self.premises.constants, part.ty());
+
+        // A value that the body set to `none` itself is the literal.
+        if held == absent {
             return Ok(true);
         }
 
-        // A merge on the way may keep the variant.
+        self.holds(
+            location,
+            &ExecutionCondition::operation(BoundOperator::Equal, vec![held, absent]),
+        )
+    }
+
+    /// Returns whether a condition holds at a location, also where it holds on every path into a merge on the way.
+    fn holds(&self, location: BodyLocation, goal: &ExecutionCondition) -> Result<bool, SemanticValueStoreError> {
+        if self.premises.prove(&mut self.facts_at(location)?, goal) {
+            return Ok(true);
+        }
+
         let known = self.premises.find_with_merges(self.premises.find()?, vec![goal.clone()])?;
 
-        Ok(self.premises.prove(&mut self.premises.at(&known, location), &goal))
+        Ok(self.premises.prove(&mut self.premises.at(&known, location), goal))
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.

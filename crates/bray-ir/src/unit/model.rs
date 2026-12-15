@@ -232,6 +232,8 @@ pub struct MirUnit {
     pub(super) frame_descriptor: Option<MirFrameDescriptor>,
     pub(super) cleanup_continuation: Option<crate::MirCleanupContinuation>,
     pub(super) cleanup_candidates: Arc<[MirOperationId]>,
+    /// How control leaves at each cleanup candidate, in the order of the candidates.
+    pub(super) cleanup_exits: Arc<[crate::MirCleanupExit]>,
     pub(super) asserted_checks: Arc<[MirBlockId]>,
     pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
@@ -294,6 +296,16 @@ impl MirUnit {
     /// Returns whether an operation is a cleanup candidate.
     pub fn is_cleanup_candidate(&self, operation: MirOperationId) -> bool {
         self.cleanup_candidates.binary_search(&operation).is_ok()
+    }
+
+    /// Returns how control leaves at a cleanup candidate.
+    pub fn cleanup_exit(&self, candidate: MirOperationId) -> crate::MirCleanupExit {
+        let index = self
+            .cleanup_candidates
+            .binary_search(&candidate)
+            .unwrap_or_else(|_| panic!("{candidate:?} is a cleanup candidate of {:?}", self.key));
+
+        self.cleanup_exits[index]
     }
 
     /// Returns the blocks that end in an asserted check the body check has not decided yet, in block order.

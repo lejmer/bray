@@ -113,7 +113,7 @@ struct OrderedMap<Key, Value>
 
     /// Inserts an entry and returns the replaced value when the key was already present.
     trusted mut func insert(pos key: Key, pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
-        with(Key: Comparable<Key>)
+        with(Key: Comparable<Key>, disposable<Key>())
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, &key);
 
@@ -152,7 +152,7 @@ struct OrderedMap<Key, Value>
 
     /// Removes `key` and returns its value when present.
     trusted mut func remove(pos key: &Key) -> Value?
-        with(Key: Comparable<Key>)
+        with(Key: Comparable<Key>, disposable<Key>())
     {
         let entry: (Key, Value) = (trusted self.remove_entry(key))?;
         let (_, value) = entry;
@@ -236,6 +236,7 @@ struct OrderedMap<Key, Value>
 
     /// Removes all entries while retaining the allocation.
     trusted mut func clear()
+        with(disposable<Key>(), disposable<Value>())
     {
         trusted ordered_tree_clear<OrderedMapItem<Key, Value>>(&mut self.tree);
     }

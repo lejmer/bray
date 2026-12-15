@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_mir_construction::MirConstructionCapability;
 
 use crate::{
-    MirBlockId, MirCapacityError, MirFrameDescriptor, MirOperand, MirOperationId, MirScopeEnd, MirStorageId,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirCapacityError, MirCleanupExit, MirFrameDescriptor, MirOperand, MirOperationId, MirScopeEnd,
+    MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
@@ -142,11 +142,20 @@ fn keep_marks(
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
 ) {
     // The order of the new identities can differ from the old one.
+    let exit = |exit| match exit {
+        MirCleanupExit::Returning(storage) => MirCleanupExit::Returning(
+            mappings
+                .storage(storage)
+                .expect("a reconstruction keeps the storage of a returned value"),
+        ),
+        exit => exit,
+    };
+
     let candidates = unit
         .cleanup_candidates()
         .iter()
-        .filter_map(|id| mappings.operation(*id))
-        .collect::<BTreeSet<_>>();
+        .filter_map(|id| Some((mappings.operation(*id)?, exit(unit.cleanup_exit(*id)))))
+        .collect::<BTreeMap<_, _>>();
 
     let checks = unit
         .asserted_checks()
@@ -164,7 +173,8 @@ fn keep_marks(
         Some(MirScopeEnd::new(block, position, storages.collect()))
     };
 
-    reconstructed.cleanup_candidates = candidates.into_iter().collect();
+    reconstructed.cleanup_candidates = candidates.keys().copied().collect();
+    reconstructed.cleanup_exits = candidates.into_values().collect();
     reconstructed.asserted_checks = checks.into_iter().collect();
     reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }

@@ -168,7 +168,7 @@ func generic<T>(pos value: &mut T)
 {{
 }}
 
-func take<T>(pos value: T)
+func take<T>(pos value: T) with(disposable<T>())
 {{
 }}
 
@@ -262,7 +262,7 @@ func increment(pos counter: &mut Counter)
     counter.value += 1;
 }}
 
-func take<T>(pos value: T)
+func take<T>(pos value: T) with(disposable<T>())
 {{
 }}
 

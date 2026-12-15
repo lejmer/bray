@@ -1,8 +1,8 @@
 use bray_bound_tree::AnyBoundNodeId;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind,
-    MirTerminatorKind,
+    MirBlockId, MirCleanupExit, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::TypeId;
 
@@ -18,12 +18,14 @@ pub(super) struct OrdinaryExit<'a> {
     pub(super) exit: AnyBoundNodeId,
     pub(super) coverage: ParameterScopeCleanup,
     pub(super) pending: Option<&'a MirPlace>,
+    /// Whether the exit completes the callable with the pending value.
+    pub(super) returning: bool,
 }
 
 impl Lowerer<'_> {
     #[expect(
         clippy::too_many_arguments,
-        reason = "ordinary exits join their destination, depth, exit node, coverage, and retained value"
+        reason = "ordinary exits join their destination, depth, exit node, coverage, retained value, and completion"
     )]
     pub(super) fn finish_ordinary_cleanup(
         &mut self,
@@ -34,6 +36,7 @@ impl Lowerer<'_> {
         exit: AnyBoundNodeId,
         scope_depth: usize,
         coverage: ParameterScopeCleanup,
+        returning: bool,
     ) -> Result<(), LoweringError> {
         let pending = match value {
             Some((value, ty)) => {
@@ -61,7 +64,12 @@ impl Lowerer<'_> {
             None => None,
         };
 
-        let ordinary = OrdinaryExit { exit, coverage, pending: pending.as_ref() };
+        let ordinary = OrdinaryExit {
+            exit,
+            coverage,
+            pending: pending.as_ref(),
+            returning,
+        };
 
         // A panic in the cleanup of scopes inside a catch reaches that catch, so each crossed
         // catch ends a segment of the exit and dispatches the segment's collection.
@@ -121,7 +129,14 @@ impl Lowerer<'_> {
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
         let previous = self.cleanup_outcome.replace(outcome);
 
-        let resolved = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, Some(ordinary));
+        let exit = match ordinary.pending {
+            Some(pending) if ordinary.returning => MirCleanupExit::Returning(pending.storage()),
+            _ => MirCleanupExit::Successful,
+        };
+
+        let resolved = self.with_cleanup_exit(exit, |lowerer| {
+            lowerer.resolve_cleanup(broadcast, source, &scopes, &temporaries, Some(ordinary))
+        });
 
         let outcome = std::mem::replace(&mut self.cleanup_outcome, previous)
             .expect("an ordinary exit segment keeps its collection");

@@ -492,7 +492,9 @@ trusted internal func observe_thread<T>(
 
     if caller_cancelled && propagate_caller_cancellation
     {
-        trusted internal resolve_thread_outcome_during_cancellation<T>(outcome);
+        // The value of a completed thread ends with the cancellation.
+        let completed: T? = trusted internal resolve_thread_outcome_during_cancellation<T>(outcome);
+
         std.run.checkpoint();
         panic("requested run cancellation was not propagated");
     }
@@ -566,20 +568,20 @@ trusted internal func request_thread_cancellation(pos control: &ThreadControl)
     control.cancellation.notify_all();
 }
 
-trusted internal func resolve_thread_outcome_during_cancellation<T>(pos outcome: RunResult<T>)
+/// Reports the panic of a thread whose outcome a cancelled caller can't use, and returns the value of a completed one.
+trusted internal func resolve_thread_outcome_during_cancellation<T>(pos outcome: RunResult<T>) -> T?
 {
     match consume outcome
     {
-        case RunResult.Completed(value)
-        {
-            _ = value;
-        }
-        case RunResult.Cancelled {}
+        case RunResult.Completed(value) { return value; }
+        case RunResult.Cancelled { return none; }
         case RunResult.Panicked(report)
         {
             let status: u32 = internal report_native_thread_panic(report);
 
             assert(status == 0, "a suppressed native thread panic could not be reported");
+
+            return none;
         }
     }
 }

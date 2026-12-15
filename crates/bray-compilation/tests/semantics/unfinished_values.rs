@@ -1,0 +1,274 @@
+//! Values whose finalizer can return an error, and the exits where they end.
+
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+
+use crate::test_support::compilation;
+
+const SESSION: &str = "
+    struct Session
+    {
+        mut complete: bool;
+
+        mut func finish()
+            ensures(self.complete)
+        {
+            self.complete = true;
+        }
+
+        finalize() -> Result<unit, bool>
+            when(self.complete)
+            {
+                executes(pure, total)
+                ensures(result matches Ok(_))
+            }
+        {
+            if self.complete
+            {
+                return Ok(unit);
+            }
+
+            return Error(false);
+        }
+    }";
+
+/// Returns the kind and line of each error in a module with [`SESSION`] and `body`, counted from the first line of
+/// `body`.
+fn errors(body: &str) -> Vec<(DiagnosticKind, isize)> {
+    let source = format!("module app;{SESSION}\n{body}");
+    let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
+
+    let line = |span: bray_source::SourceSpan| {
+        let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+
+        isize::try_from(source[..start].matches('\n').count()).expect("fits") + 1 - first
+    };
+
+    compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| (diagnostic.kind(), diagnostic.primary_span().map_or(0, line)))
+        .collect()
+}
+
+#[test]
+fn an_unfinished_value_cant_end_on_a_successful_exit() {
+    assert_eq!(
+        errors("func unfinished(pos session: Session) {}"),
+        [(DiagnosticKind::CheckingUnresolvedFinalization, 1)]
+    );
+}
+
+#[test]
+fn an_unfinished_value_ends_by_itself_on_a_failing_exit() {
+    let body = "func checked(pos mut session: Session, pos input: Result<unit, bool>) -> Result<unit, bool>
+        {
+            try input;
+
+            session.finish();
+
+            return Ok(unit);
+        }";
+
+    assert_eq!(errors(body), []);
+}
+
+#[test]
+fn a_finished_value_ends_on_a_successful_exit() {
+    let body = "func completed(pos mut session: Session)
+        {
+            session.finish();
+        }";
+
+    assert_eq!(errors(body), []);
+}
+
+#[test]
+fn a_return_is_a_failing_exit_only_when_its_result_is_known_to_be_an_error() {
+    let failing = "func give_up(pos session: Session) -> Result<unit, bool>
+        {
+            return Error(true);
+        }";
+
+    assert_eq!(errors(failing), []);
+
+    let successful = failing.replace("Error(true)", "Ok(unit)");
+
+    assert_eq!(errors(&successful), [(DiagnosticKind::CheckingUnresolvedFinalization, 3)]);
+}
+
+#[test]
+fn the_propagation_of_none_is_a_successful_exit() {
+    let body = "func absent(pos session: Session, pos input: u8?) -> u8?
+        {
+            let value: u8 = input?;
+
+            return value;
+        }";
+
+    assert!(
+        errors(body).contains(&(DiagnosticKind::CheckingUnresolvedFinalization, 3)),
+        "{:?}",
+        errors(body)
+    );
+}
+
+#[test]
+fn a_value_known_to_be_none_holds_nothing_that_ends() {
+    let body = "func maybe(pos input: Session?) -> u8
+        {
+            if input matches none
+            {
+                return 0;
+            }
+
+            return 1;
+        }";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
+
+    let replaced = "func present(pos session: Session) -> Session?
+        {
+            let mut result: Session? = none;
+
+            result = session;
+
+            return result;
+        }";
+
+    assert_eq!(errors(replaced), []);
+
+    let generic = "func present<T>(pos value: T) -> T?
+        {
+            let mut result: T? = none;
+
+            result = value;
+
+            return result;
+        }";
+
+    assert_eq!(errors(generic), []);
+
+    let asserted = "func replace(pos slot: &mut Session?, pos session: Session)
+        {
+            assert(slot.is_absent());
+
+            slot = session;
+        }";
+
+    assert_eq!(errors(asserted), []);
+}
+
+#[test]
+fn a_replaced_value_ends_unfinished() {
+    let body = "func replace(pos mut session: Session, pos other: Session)
+        {
+            session = other;
+            session.finish();
+        }";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 3)]);
+}
+
+#[test]
+fn a_value_whose_part_is_unfinished_is_unfinished() {
+    let body = "struct Holder { session: Session; }
+
+        func hold(pos holder: Holder) {}";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 3)]);
+
+    let emptied = "struct Holder { mut session: Session?; count: u32; }
+
+        func empty(pos holder: &mut Holder) ensures(holder.session matches none) { holder.session = none; }
+
+        func hold(pos session: Session)
+        {
+            let mut holder: Holder = { session = session, count = 0 };
+
+            empty(&mut holder);
+        }";
+
+    assert_eq!(errors(emptied), [(DiagnosticKind::CheckingUnresolvedFinalization, 3)]);
+}
+
+#[test]
+fn generic_code_ends_a_value_on_a_successful_exit_only_when_its_type_is_disposable() {
+    let body = "func discard<T>(pos value: T) {}";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 1)]);
+
+    let disposable = "func discard<T>(pos value: T) with(disposable<T>()) {}";
+
+    assert_eq!(errors(disposable), []);
+
+    let failing = "func discard<T>(pos value: T, pos input: Result<unit, bool>) -> Result<unit, bool>
+        {
+            try input;
+
+            return Error(false);
+        }";
+
+    assert_eq!(errors(failing), []);
+}
+
+#[test]
+fn an_async_body_that_returns_its_input_leaves_nothing_unfinished() {
+    for body in [
+        "async func pass(pos session: Session) -> Session { return session; }",
+        "async func pass<T>(pos value: T) -> T { return value; }",
+    ] {
+        assert_eq!(errors(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_union_holds_only_its_active_variant() {
+    let body = "union Slot
+        {
+            Taken(pos holder: Holder);
+            Free(pos count: u32);
+        }
+
+        struct Holder { session: Session; }
+
+        func close(pos session: Session) -> u32
+        {
+            let mut open: Session = session;
+
+            open.finish();
+
+            return 0;
+        }
+
+        func size(pos slot: Slot) -> u32
+        {
+            match consume slot
+            {
+                case Slot.Taken(holder) { let Holder { session } = holder; return close(session); }
+                case Slot.Free(free) { return free; }
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+}
+
+#[test]
+fn a_union_known_to_hold_a_variant_holds_only_its_payload() {
+    let body = "union Slot
+        {
+            Taken(pos session: Session);
+            Free;
+        }
+
+        func check(pos slot: Slot)
+        {
+            match slot
+            {
+                case Slot.Free {}
+                case Slot.Taken(_) { panic(\"taken\"); }
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+}

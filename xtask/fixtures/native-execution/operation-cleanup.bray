@@ -890,7 +890,7 @@ trusted func verify_denied_generator_growth(pos completed: usize)
 }
 
 func count_cursor<I>(pos mut cursor: I) -> usize
-    with(I: Iterator)
+    with(I: Iterator, disposable<I>(), disposable<I(Iterator).Element>())
 {
     let mut count: usize = 0;
 

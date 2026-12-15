@@ -150,6 +150,7 @@ trusted func pop<T>(pos list: &mut List<T>) -> T?
 }
 
 trusted func insert<T>(pos list: &mut List<T>, pos value: T, index: usize) -> Result<bool, std.memory.MemoryLayoutError>
+    with(disposable<T>())
 {
     let current_length: usize = list.storage.initialized;
 
@@ -196,6 +197,7 @@ trusted func remove<T>(pos list: &mut List<T>, index: usize) -> T?
 }
 
 trusted func truncate<T>(pos list: &mut List<T>, new_length: usize) -> unit
+    with(disposable<T>())
 {
     while list.storage.initialized > new_length
     {
@@ -204,6 +206,7 @@ trusted func truncate<T>(pos list: &mut List<T>, new_length: usize) -> unit
 }
 
 trusted func clear<T>(pos list: &mut List<T>) -> unit
+    with(disposable<T>())
 {
     trusted truncate<T>(list, new_length = 0);
 }

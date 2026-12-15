@@ -662,7 +662,7 @@ fn diverging_catch_operands_take_the_expected_success_type() {
         let source = format!(
             r#"module app;
 
-func observe<T>(pos result: Result<T, PanicReport>) {{}}
+func observe<T>(pos result: Result<T, PanicReport>) with(disposable<T>()) {{}}
 
 func main()
 {{
@@ -701,4 +701,27 @@ fn a_lambda_in_a_default_value_does_not_replace_the_body() {
         "{:#?}",
         compilation.check_diagnostics()
     );
+}
+
+#[test]
+fn a_propagated_value_must_have_a_form_that_propagates() {
+    for (body, kind) in [
+        (
+            "func given(pos input: u8) -> Result<u8, bool> { let value: u8 = try input; return Ok(value); }",
+            DiagnosticKind::CheckingTriedValueNotResult,
+        ),
+        (
+            "func given(pos input: u8?) -> Result<u8, bool> { let value: u8 = try input; return Ok(value); }",
+            DiagnosticKind::CheckingTriedValueNotResult,
+        ),
+        (
+            "func given(pos input: u8) -> u8? { let value: u8 = input?; return value; }",
+            DiagnosticKind::CheckingPropagatedValueNotNullable,
+        ),
+    ] {
+        let source = format!("module app; {body}");
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
+    }
 }

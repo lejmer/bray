@@ -316,7 +316,7 @@ impl Lowerer<'_> {
                 None,
             )?;
 
-            self.builder.mark_cleanup_candidate(block);
+            self.builder.mark_cleanup_candidate(block, self.cleanup_exit);
         }
 
         let continuation = self

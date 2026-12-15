@@ -285,7 +285,7 @@ fn terminal_destructor_keeps_generic_inherited_tail_and_consumed_local_distinct(
             r#"
             module app;
 
-            struct Owner<T>
+            struct Owner<T> with(disposable<T>())
             {{
                 value: T;
 

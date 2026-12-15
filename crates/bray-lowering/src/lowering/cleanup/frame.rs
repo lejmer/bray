@@ -213,9 +213,14 @@ impl Lowerer<'_> {
         let previous = self.cleanup_outcome.replace(outcome);
         let mut block = entry;
 
-        for step in steps {
-            block = self.push_cleanup_step(block, source, MirCleanupPhase::TaskCancellation, step, None)?;
-        }
+        // A broadcast runs only when the frame is cancelled.
+        self.with_cleanup_exit(bray_ir::MirCleanupExit::Failing, |lowerer| {
+            for step in steps {
+                block = lowerer.push_cleanup_step(block, source, MirCleanupPhase::TaskCancellation, step, None)?;
+            }
+
+            Ok::<_, LoweringError>(())
+        })?;
 
         self.builder.set_terminator(
             block,

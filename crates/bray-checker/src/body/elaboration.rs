@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use bray_ir::{
-    MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
-    MirUnit, MirUnitId, MirValueEnd,
+    MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
+    MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
+    MirStorageId, MirUnit, MirUnitId, MirValueEnd,
 };
-use bray_symbols::{SemanticValueStoreError, TypeId};
+use bray_symbols::{SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
 use super::cleanup::{PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
@@ -24,12 +24,27 @@ pub struct CleanupTypes<'body> {
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
     /// Whether the end of a value of a type may do anything.
     pub needs_cleanup: &'body dyn Fn(TypeId) -> bool,
+    /// The paths to the parts of a value of a type whose end can return an error that no code receives. An empty path
+    /// stands for the value itself. With `false`, only the parts count, because the value's own finalizer step is
+    /// complete.
+    pub unfinished_parts: &'body dyn Fn(TypeId, bool) -> Vec<Vec<MirProjection>>,
+    /// The error variant of a `Result` type.
+    pub error_variant: &'body dyn Fn(TypeId) -> Option<UnionVariantSymbolId>,
     /// The boolean type of a drop flag entry.
     pub flag: TypeId,
     /// The type of an array of drop flag entries of a type, with one entry for each element of an array type.
     pub flags: &'body dyn Fn(TypeId, TypeId) -> Result<TypeId, SemanticValueStoreError>,
     /// The type of a shared borrow of a type.
     pub borrow: &'body dyn Fn(TypeId) -> Result<TypeId, SemanticValueStoreError>,
+}
+
+/// A value that ends on a successful exit although its end can return an error that no code receives.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnfinishedEnd {
+    /// The first cleanup candidate of the exit.
+    pub exit: MirOperationId,
+    /// The value that ends.
+    pub place: MirPlace,
 }
 
 /// Two owners that end at one scope exit while each may hold a borrow of the other.
@@ -91,11 +106,14 @@ pub fn mutually_borrowing_owners(
 /// The plan says from the body check's results which values may end there, in which order, behind which drop flag, and
 /// whether a value's finalizer step is already complete. A value that holds nothing on any path has no end, so
 /// elaboration only removes its candidate. A value behind a dereference, an index or a slice always holds one.
+///
+/// It also returns the values that end on a successful exit although their end can return an error. A return is a
+/// failing exit when its result is known to be an error.
 pub fn cleanup_plan(
     ownership: &BodyOwnership<'_>,
     obligations: &Obligations<'_>,
     types: &CleanupTypes<'_>,
-) -> Result<MirCleanupPlan, SemanticValueStoreError> {
+) -> Result<(MirCleanupPlan, Vec<UnfinishedEnd>), SemanticValueStoreError> {
     let BodyOwnership {
         unit,
         facts,
@@ -114,6 +132,8 @@ pub fn cleanup_plan(
         flags: HashMap::new(),
         drop_flags: Vec::new(),
         depth: 0,
+        successful: None,
+        unfinished: Vec::new(),
     };
 
     let mut exits = Vec::new();
@@ -124,6 +144,21 @@ pub fn cleanup_plan(
             let at = BodyLocation::Operation(first);
             let mut decided = Vec::new();
             let mut order = Vec::new();
+
+            let successful = match unit.cleanup_exit(first) {
+                MirCleanupExit::Successful => true,
+                MirCleanupExit::Failing | MirCleanupExit::Enclosing => false,
+                MirCleanupExit::Returning(storage) => {
+                    let ty = unit.storage(storage).expect("a returned value belongs to its body").ty();
+
+                    match (types.error_variant)(ty) {
+                        Some(error) => !obligations.holds_variant(at, &MirPlace::new(storage, [], ty), error)?,
+                        None => true,
+                    }
+                }
+            };
+
+            ends.successful = successful.then_some(first);
 
             initialized.replay(&initialization, unit, *block, |location, state| {
                 if location == at {
@@ -191,7 +226,7 @@ pub fn cleanup_plan(
         );
     }
 
-    Ok(MirCleanupPlan::new(exits, ends.drop_flags))
+    Ok((MirCleanupPlan::new(exits, ends.drop_flags), ends.unfinished))
 }
 
 /// Turns the cleanup of move paths into the ends of places.
@@ -205,6 +240,9 @@ struct ValueEnds<'plan> {
     drop_flags: Vec<MirDropFlag>,
     /// How many element loops and owned targets the ends being added run in.
     depth: usize,
+    /// The first candidate of the exit whose ends are being added, when it is a successful exit.
+    successful: Option<MirOperationId>,
+    unfinished: Vec<UnfinishedEnd>,
 }
 
 impl ValueEnds<'_> {
@@ -526,6 +564,27 @@ impl ValueEnds<'_> {
                 None => false,
             };
 
+        // An unfinished value can't end where the code goes on normally. A complete finalizer step leaves the parts. A
+        // part known to be `none`, or the payload of a variant that a union doesn't hold, holds nothing that ends.
+        if let Some(exit) = self.successful
+            && phase == MirCleanupPhase::LifecycleResolution
+        {
+            for path in (self.types.unfinished_parts)(place.ty(), !complete) {
+                let part = MirPlace::new(
+                    place.storage(),
+                    place.projections().iter().chain(&path).cloned(),
+                    path.last().map_or(place.ty(), MirProjection::result_type),
+                );
+
+                // A value in an element loop or an owned target has no name the obligations know.
+                if !(self.depth == 0 && self.obligations.holds_nothing(at, &part)?) {
+                    self.unfinished.push(UnfinishedEnd { exit, place: place.clone() });
+
+                    break;
+                }
+            }
+        }
+
         let action = if complete {
             MirEndAction::Destroy
         } else {
@@ -617,7 +676,8 @@ mod tests {
 
         let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| true));
         let ownership = BodyOwnership::new(&unit, &facts, &loans);
-        let plan = cleanup_plan(&ownership, &obligations, types).expect("test clauses decode");
+
+        let (plan, _) = cleanup_plan(&ownership, &obligations, types).expect("test clauses decode");
 
         (unit, plan)
     }
@@ -630,6 +690,8 @@ mod tests {
             finalizer: &|_| None,
             parts: &|_| Vec::new(),
             needs_cleanup: &|_| true,
+            unfinished_parts: &|_, _| Vec::new(),
+            error_variant: &|_| None,
             flag: values
                 .intern_type(bray_symbols::TypeData::tuple([]))
                 .expect("the unit type interns"),

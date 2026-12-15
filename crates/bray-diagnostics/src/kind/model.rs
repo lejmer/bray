@@ -341,6 +341,10 @@ define_diagnostic_kinds! {
     CheckingRangeElementTypeMustBeInteger,
     /// No enclosing boundary accepts the propagated value.
     CheckingNoCompatiblePropagationBoundary,
+    /// The operand of `try` is neither a `Result` nor a `RunResult`.
+    CheckingTriedValueNotResult,
+    /// The operand of `?` isn't nullable.
+    CheckingPropagatedValueNotNullable,
     /// An expression is not permitted in compile-time constant context.
     CheckingInvalidConstantExpression,
     /// A constant definition contains a value with runtime identity or lifecycle obligations.
@@ -920,6 +924,8 @@ impl DiagnosticKind {
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
+            Self::CheckingTriedValueNotResult => 7161,
+            Self::CheckingPropagatedValueNotNullable => 7162,
             Self::CheckingInvalidConstantExpression => 7003,
             Self::CheckingNonMaterializableConstant => 7122,
             Self::CheckingInvalidConstantOperation => 7013,
@@ -1298,6 +1304,8 @@ impl DiagnosticKind {
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,
+            Self::CheckingTriedValueNotResult => "checking_tried_value_not_result",
+            Self::CheckingPropagatedValueNotNullable => "checking_propagated_value_not_nullable",
             Self::CheckingInvalidConstantExpression => "checking_invalid_constant_expression",
             Self::CheckingNonMaterializableConstant => "checking_non_materializable_constant",
             Self::CheckingInvalidConstantOperation => "checking_invalid_constant_operation",

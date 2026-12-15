@@ -32,7 +32,7 @@ pub struct MirUnitBuilder {
     kind: MirUnitKind,
     frame_descriptor: Option<MirFrameDescriptor>,
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
-    cleanup_candidates: Vec<MirOperationId>,
+    cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: Vec<MirBlockId>,
     scope_ends: Vec<MirScopeEnd>,
     blocks: Vec<MirBlockBuilder>,
@@ -586,7 +586,8 @@ impl MirUnitBuilder {
 
     /// Marks the last effect of a block as a cleanup candidate: the cleanup of an owner whose scope ends there, or of
     /// a value that an assignment replaces, which cleanup elaboration replaces with the ends the body check decides.
-    pub fn mark_cleanup_candidate(&mut self, block: MirBlockId) {
+    /// `exit` says how control leaves there.
+    pub fn mark_cleanup_candidate(&mut self, block: MirBlockId, exit: crate::MirCleanupExit) {
         let operation = *self.blocks[self.block_index(block)]
             .operations
             .last()
@@ -600,7 +601,7 @@ impl MirUnitBuilder {
             self.operations[index].kind
         );
 
-        self.cleanup_candidates.push(operation);
+        self.cleanup_candidates.push((operation, exit));
     }
 
     /// Marks the branch that ends a block as an asserted check: its condition must hold for the body to go on, and where
@@ -670,10 +671,11 @@ impl MirUnitBuilder {
             frame_descriptor: self.frame_descriptor,
             cleanup_continuation: self.cleanup_continuation,
             cleanup_candidates: {
-                self.cleanup_candidates.sort_unstable();
+                self.cleanup_candidates.sort_unstable_by_key(|(candidate, _)| *candidate);
 
-                self.cleanup_candidates.into()
+                self.cleanup_candidates.iter().map(|(candidate, _)| *candidate).collect()
             },
+            cleanup_exits: self.cleanup_candidates.iter().map(|(_, exit)| *exit).collect(),
             asserted_checks: {
                 self.asserted_checks.sort_unstable();
 
@@ -733,7 +735,7 @@ impl MirUnitBuilder {
             }
         }
 
-        for candidate in &mut self.cleanup_candidates {
+        for (candidate, _) in &mut self.cleanup_candidates {
             *candidate = mappings[candidate.to_index().expect("cleanup candidate has a local slot")]
                 .expect("a cleanup candidate stays in its block");
         }

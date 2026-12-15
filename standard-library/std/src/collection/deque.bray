@@ -25,26 +25,6 @@ struct Deque<T>
         );
     }
 
-    trusted destruct()
-    {
-        let mut storage = self.storage;
-        let slot_capacity = std.memory.capacity<(T?)>(&storage);
-        let mut remaining = self.count;
-
-        while remaining > 0
-        {
-            remaining -= 1;
-
-            let index = internal std.collection.ring.index(
-                head = self.head,
-                storage_capacity = slot_capacity,
-                logical_index = remaining,
-            );
-
-            _ = trusted internal std.collection.slot.take<T>(&mut storage, index = index);
-        }
-    }
-
     func length() -> usize
     {
         return self.count;
@@ -215,6 +195,7 @@ struct Deque<T>
     }
 
     trusted mut func clear()
+        with(disposable<T>())
     {
         while self.count > 0
         {
@@ -333,7 +314,7 @@ trusted internal func reallocate_deque<T>(
     pos deque: &mut Deque<T>,
     new_capacity: usize
 ) -> Result<unit, std.memory.MemoryLayoutError>
-    uses(manual_alloc, raw_memory)
+    uses(manual_alloc)
 {
     let mut replacement: std.memory.RawBuffer<(T?)> = try trusted internal std.memory.nullable_buffer<T>(
         capacity = new_capacity
@@ -353,9 +334,8 @@ trusted internal func reallocate_deque<T>(
         );
 
         let value: T = trusted internal std.collection.slot.take<T>(&mut deque.storage, index = source_index);
-        let slots: &mut [(T?)] = trusted std.memory.initialized_slice_mut<(T?)>(&mut replacement);
 
-        slots[moved] = value;
+        trusted internal std.collection.slot.write<T>(&mut replacement, value, index = moved);
 
         moved += 1;
     }

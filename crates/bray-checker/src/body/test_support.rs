@@ -170,7 +170,7 @@ impl Body {
             )
             .expect("test operation fits");
 
-        self.builder.mark_cleanup_candidate(block);
+        self.builder.mark_cleanup_candidate(block, bray_ir::MirCleanupExit::Successful);
     }
 
     /// Places a cleanup candidate that may suspend the frame. `broadcast` cancels the frame's tasks meanwhile.
@@ -196,7 +196,7 @@ impl Body {
             )
             .expect("test operation fits");
 
-        self.builder.mark_cleanup_candidate(block);
+        self.builder.mark_cleanup_candidate(block, bray_ir::MirCleanupExit::Successful);
     }
 
     /// Ends `block` by suspending the frame until it resumes in `resume`. `broadcast` cancels the frame's tasks meanwhile.

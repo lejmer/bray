@@ -76,6 +76,7 @@ fn an_immutable_field_stays_while_other_code_changes_the_rest() {
 
             func of_an_unknown_type<T>(pos slot: &mut Slot<T>, pos next: T)
                 requires(slot.id > 5)
+                with(disposable<T>())
             {
                 value<T>(slot) = next;
                 high(slot.id);
@@ -126,6 +127,7 @@ fn a_field_is_forgotten_when_other_code_can_change_it() {
 
             func maybe_the_same_type<T>(pos second: &mut Outer, pos other: &mut T, pos next: T)
                 requires(second.id > 5)
+                with(disposable<T>())
             {
                 choose<T>(second, other) = next;
                 high(second.id);

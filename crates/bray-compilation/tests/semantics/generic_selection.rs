@@ -127,7 +127,7 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
         "{\n",
         "    return convert<Item, bool>(input, true);\n",
         "}\n",
-        "func convert<T, U>(pos value: T, pos other: U) -> T\n",
+        "func convert<T, U>(pos value: T, pos other: U) -> T with(disposable<U>())\n",
         "{\n",
         "    return value;\n",
         "}\n",

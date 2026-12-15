@@ -16,7 +16,7 @@ fn growing_owned_cleanup_shapes_report_the_configured_limit() {
                         next: (box Node<(T,)>)?;
                     }}
 
-                    func discard<T>(pos value: T) {{}}
+                    func discard<T>(pos value: T) with(disposable<T>()) {{}}
 
                     func main()
                     {{
@@ -98,7 +98,7 @@ fn exact_recursive_cleanup_shapes_close_without_expanding_forever() {
             next: (box Node<T>)?;
         }
 
-        func discard<T>(pos value: T) {}
+        func discard<T>(pos value: T) with(disposable<T>()) {}
 
         func main()
         {
@@ -118,24 +118,15 @@ fn exact_recursive_cleanup_shapes_close_without_expanding_forever() {
 }
 
 #[test]
-fn recursive_cleanup_keeps_later_substitutions_obligations() {
-    for (payload, contract, body, valid) in [
-        ("Owner", "", "await pause();", false),
-        ("Owner", " executes(pure, total)", "", true),
-        ("Future<unit>", "", "await pause();", false),
-    ] {
+fn a_recursive_type_is_disposable_only_when_its_later_substitutions_are() {
+    for (payload, valid) in [("Owner", false), ("Future<unit>", false), ("u64", true)] {
         let application = compilation(&format!(
             r#"
             module app;
 
-            async func pause() {{}}
-
             struct Owner
             {{
-                async finalize(){contract}
-                {{
-                    {body}
-                }}
+                async finalize() {{}}
             }}
 
             struct Node<T, U>
@@ -144,7 +135,7 @@ fn recursive_cleanup_keeps_later_substitutions_obligations() {
                 next: (box Node<U, U>)?;
             }}
 
-            func discard<T>(pos value: T) {{}}
+            func discard<T>(pos value: T) with(disposable<T>()) {{}}
 
             async func main()
             {{
@@ -164,10 +155,7 @@ fn recursive_cleanup_keeps_later_substitutions_obligations() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
+            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
         }
     }
 }

@@ -35,3 +35,18 @@ impl MirScopeEnd {
         &self.storages
     }
 }
+
+/// How control leaves the scopes whose owners a cleanup candidate ends.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MirCleanupExit {
+    /// Control goes on in the body or completes it without a result that could be an error, or an assignment replaces
+    /// a value.
+    Successful,
+    /// The callable completes with the value in this storage. The exit fails when that value is known to be an error.
+    Returning(MirStorageId),
+    /// A panic or a cancellation.
+    Failing,
+    /// The end of an enclosing value goes on: a destructor's receiver leaves its remaining parts to its owner, and the
+    /// exit where that value ended already decided how they end.
+    Enclosing,
+}
