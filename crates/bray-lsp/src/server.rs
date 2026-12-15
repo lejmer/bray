@@ -17,6 +17,7 @@ use crate::model::{
     CancellationParams, DidChangeParams, DidCloseParams, DidOpenParams, DocumentParams, InitializeParams,
     ReferenceParams, TextDocumentPositionParams,
 };
+use crate::panic::contain;
 use crate::protocol::{
     CONTENT_MODIFIED, INTERNAL_ERROR, INVALID_PARAMS, IncomingMessage, METHOD_NOT_FOUND, REQUEST_CANCELLED,
     read_messages, write_error, write_error_with_data, write_notification, write_result,
@@ -27,6 +28,9 @@ use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, Workspa
 const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
 const SHOW_MESSAGE: &str = "window/showMessage";
 const LOG_MESSAGE: &str = "window/logMessage";
+
+/// Answers one query against one document snapshot. Tests replace it to inject failures.
+type QueryExecutor = fn(&DocumentSnapshot, Query, &CancellationToken) -> Result<Value, QueryError>;
 
 /// Bray language server for one validated project graph.
 pub struct LanguageServer {
@@ -61,7 +65,7 @@ impl LanguageServer {
         let mut workspace =
             Workspace::new(self.workspace_root, Arc::clone(&self.graph), self.target, self.worker_budget);
 
-        run_event_loop(input, output, &mut workspace, self.worker_budget.get())
+        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), execute)
     }
 }
 
@@ -122,6 +126,7 @@ fn run_event_loop(
     output: &mut dyn Write,
     workspace: &mut Workspace,
     worker_count: usize,
+    executor: QueryExecutor,
 ) -> io::Result<()> {
     let (sender, receiver) = crossbeam_channel::unbounded();
 
@@ -143,7 +148,7 @@ fn run_event_loop(
 
             active += 1;
 
-            spawn_task(task, sender.clone());
+            spawn_task(task, sender.clone(), executor);
         }
 
         if reader_closed && active == 0 && pending.is_empty() {
@@ -211,9 +216,10 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
     });
 }
 
-fn spawn_task(task: PendingTask, sender: Sender<Event>) {
+fn spawn_task(task: PendingTask, sender: Sender<Event>, executor: QueryExecutor) {
     std::thread::spawn(move || {
-        let result = execute(&task.document, task.query, &task.cancellation);
+        let result = contain(|| executor(&task.document, task.query, &task.cancellation))
+            .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
         let completed = CompletedTask {
             id: task.id,
@@ -353,11 +359,13 @@ fn handle_message(
                     }
                 };
 
-                match workspace.open_document(
-                    params.text_document.uri,
-                    params.text_document.version,
-                    params.text_document.text,
-                ) {
+                match contained_update(|| {
+                    workspace.open_document(
+                        params.text_document.uri,
+                        params.text_document.version,
+                        params.text_document.text,
+                    )
+                }) {
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
@@ -377,11 +385,13 @@ fn handle_message(
                     }
                 };
 
-                match workspace.change_document(
-                    &params.text_document.uri,
-                    params.text_document.version,
-                    &params.content_changes,
-                ) {
+                match contained_update(|| {
+                    workspace.change_document(
+                        &params.text_document.uri,
+                        params.text_document.version,
+                        &params.content_changes,
+                    )
+                }) {
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
@@ -406,7 +416,7 @@ fn handle_message(
                 cancel_document_requests(requests, &uri);
                 cancel_document_diagnostics(diagnostics, &uri);
 
-                match workspace.close_document(&uri) {
+                match contained_update(|| workspace.close_document(&uri)) {
                     Ok(affected) => {
                         cancel_stale_work(workspace, requests, diagnostics);
 
@@ -531,6 +541,21 @@ fn publish_completed(
     output: &mut dyn Write,
     renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
+    // A panic is a compiler bug, so it is reported even when its result is cancelled or stale.
+    if let Err(QueryError::Panicked(panic)) = &task.result {
+        return match task.id {
+            Some(id) => write_error_with_data(
+                output,
+                id,
+                INTERNAL_ERROR,
+                LanguageServerMessage::CompilerPanicked,
+                panic.data(),
+                renderer,
+            ),
+            None => show_error(output, LanguageServerMessage::CompilerPanicked, renderer),
+        };
+    }
+
     if task.cancellation.is_cancelled() || matches!(task.result, Err(QueryError::Cancelled)) {
         if let Some(id) = task.id {
             return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled, renderer);
@@ -672,9 +697,25 @@ fn log_invalid_notification(
     )
 }
 
+/// Runs a document update on the event loop and contains a compiler panic in it.
+///
+/// After a contained panic the workspace keeps the new document text with its previous compilation, as after an
+/// update that fails with an error. The next update rebuilds the compilation from the current text.
+fn contained_update<T>(update: impl FnOnce() -> Result<T, WorkspaceError>) -> Result<T, WorkspaceError> {
+    contain(update).unwrap_or_else(|panic| Err(WorkspaceError::Panicked(panic)))
+}
+
 fn publish_workspace_error(
     output: &mut dyn Write,
     error: WorkspaceError,
+    renderer: LanguageServerMessageRenderer,
+) -> io::Result<()> {
+    show_error(output, error.message(), renderer)
+}
+
+fn show_error(
+    output: &mut dyn Write,
+    message: LanguageServerMessage,
     renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
     write_notification(
@@ -682,7 +723,7 @@ fn publish_workspace_error(
         SHOW_MESSAGE,
         json!({
             "type": 1,
-            "message": renderer.render(error.message()),
+            "message": renderer.render(message),
         }),
     )
 }
@@ -785,14 +826,17 @@ mod tests {
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
 
-    use bray_compilation::WorkerBudget;
+    use bray_compilation::{CancellationToken, WorkerBudget};
     use bray_project::load_project_graph;
     use serde_json::{Value, json};
 
-    use super::{InFlightDiagnostics, LanguageServer, PendingTask, queue_diagnostics};
+    use super::{
+        InFlightDiagnostics, LanguageServer, PendingTask, contained_update, queue_diagnostics, run_event_loop,
+    };
     use crate::protocol::read_message;
+    use crate::query::{Query, QueryError, execute};
     use crate::test_support::ProjectFixture;
-    use crate::workspace::Workspace;
+    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
 
     #[test]
     fn undecodable_document_notifications_are_logged_with_their_cause() {
@@ -1028,6 +1072,100 @@ mod tests {
         assert!(result.is_ok(), "exit should not wait for another transport read");
 
         assert!(!read_after_exit.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_panicking_request_gets_an_error_and_later_requests_are_answered() {
+        fn panic_on_hover(
+            document: &DocumentSnapshot,
+            query: Query,
+            cancellation: &CancellationToken,
+        ) -> Result<Value, QueryError> {
+            assert!(!matches!(query, Query::Hover(_)), "injected hover panic");
+
+            execute(document, query, cancellation)
+        }
+
+        let fixture = ProjectFixture::new();
+
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
+
+        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
+            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+
+        let input = framed([
+            request(1, "initialize", json!({"capabilities": {}})),
+            notification(
+                "textDocument/didOpen",
+                json!({
+                    "textDocument": {
+                        "uri": uri,
+                        "languageId": "bray",
+                        "version": 1,
+                        "text": fixture.source_text,
+                    }
+                }),
+            ),
+            request(2, "textDocument/hover", position_params(&uri, 9, 23)),
+            request(3, "textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } })),
+        ]);
+
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
+        let mut output = Vec::new();
+
+        run_event_loop(Box::new(Cursor::new(input)), &mut output, &mut workspace, 1, panic_on_hover)
+            .expect("the server serves until its input closes");
+
+        let mut output = output.as_slice();
+        let mut responses = BTreeMap::new();
+
+        while let Some(message) = read_message(&mut output).expect("server messages are framed") {
+            if let Some(id) = message["id"].as_u64() {
+                responses.insert(id, message);
+            }
+        }
+
+        let failed = &responses[&2]["error"];
+
+        assert_eq!(failed["code"], super::INTERNAL_ERROR);
+
+        assert_eq!(
+            failed["message"],
+            "The compiler stopped on an internal error. This is a compiler bug."
+        );
+
+        assert_eq!(failed["data"]["reason"], "panic");
+        assert_eq!(failed["data"]["message"], "injected hover panic");
+
+        assert!(
+            failed["data"]["location"]
+                .as_str()
+                .is_some_and(|location| location.starts_with(file!())),
+            "{failed}"
+        );
+
+        assert!(
+            responses[&3]["result"].as_array().is_some_and(|symbols| !symbols.is_empty()),
+            "{}",
+            responses[&3]
+        );
+    }
+
+    #[test]
+    fn a_panicking_document_update_fails_with_the_panic() {
+        let failed = contained_update(|| -> Result<(), WorkspaceError> { panic!("injected update panic") })
+            .expect_err("the update panics");
+
+        assert_eq!(failed.message(), bray_messages::LanguageServerMessage::CompilerPanicked);
+        assert_eq!(failed.data()["message"], "injected update panic");
     }
 
     #[test]

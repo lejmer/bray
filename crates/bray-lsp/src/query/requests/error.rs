@@ -1,3 +1,4 @@
+use crate::panic::ContainedPanic;
 use crate::workspace::WorkspaceError;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_compilation::FactQueryError;
@@ -17,6 +18,7 @@ pub(crate) enum QueryError {
     },
     Workspace(WorkspaceError),
     Serialization(serde_json::Error),
+    Panicked(ContainedPanic),
 }
 
 impl QueryError {
@@ -57,6 +59,7 @@ impl QueryError {
                 "reason": "serialization",
                 "cause": cause.to_string(),
             }),
+            Self::Panicked(panic) => panic.data(),
         }
     }
 }
