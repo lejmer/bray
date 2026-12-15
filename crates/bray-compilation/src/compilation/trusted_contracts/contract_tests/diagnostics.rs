@@ -99,7 +99,7 @@ fn inline_callback_conditions_show_a_snippet_without_the_function_body() {
 
     let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
 
-    assert!(rendered.message().contains("lambda() -> u32…"), "{}", rendered.message());
+    assert!(rendered.message().contains("lambda() -> u32..."), "{}", rendered.message());
     assert!(!rendered.message().contains('\n') && !rendered.message().contains("12345"));
 }
 

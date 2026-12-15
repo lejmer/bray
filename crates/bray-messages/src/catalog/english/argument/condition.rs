@@ -60,7 +60,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
                     .iter()
                     .map(|argument| match argument {
                         DiagnosticTypeArgument::Type(ty) => super::source::format_english_type(ty),
-                        DiagnosticTypeArgument::Constant => "…".to_owned(),
+                        DiagnosticTypeArgument::Constant => "...".to_owned(),
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -99,7 +99,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         }
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
-        DiagnosticCondition::Elided => "…".to_owned(),
+        DiagnosticCondition::Elided => "...".to_owned(),
     }
 }
 
@@ -229,10 +229,10 @@ mod tests {
         assert_eq!(
             rendered,
             format!(
-                "requires_each_operand(lambda(pos value: u32) -> u32…, {}…, {}…, \"{}…\", true)",
-                "λ".repeat(79),
-                "1".repeat(79),
-                "s".repeat(79)
+                "requires_each_operand(lambda(pos value: u32) -> u32..., {}..., {}..., \"{}...\", true)",
+                "λ".repeat(77),
+                "1".repeat(77),
+                "s".repeat(77)
             )
         );
 
