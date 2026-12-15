@@ -23,6 +23,10 @@ pub struct CompletionCandidate {
 }
 
 impl CompletionCandidate {
+    pub(super) fn new(name: impl Into<String>, kind: SymbolKind) -> Self {
+        Self { name: name.into(), kind }
+    }
+
     /// Returns the visible ordinary name.
     pub fn name(&self) -> &str {
         &self.name
@@ -77,7 +81,13 @@ impl Compilation {
                     && matches!(origin, Some(SymbolOrigin::Imported | SymbolOrigin::CompilerKnown))
                     && graph.symbol_visibility(symbol).is_none_or(|visibility| visibility.is_public());
 
-                if !is_visible_member && !is_global_module {
+                // The compiler-known environment declares names that every module sees, such as `i32`.
+                let environment = AnySymbolId::from(graph.compiler_known_environment().id());
+
+                let is_ambient = graph.containing_symbol(symbol) == Some(environment)
+                    && graph.symbol_visibility(symbol).is_none_or(|visibility| visibility.is_public());
+
+                if !is_visible_member && !is_global_module && !is_ambient {
                     continue;
                 }
 

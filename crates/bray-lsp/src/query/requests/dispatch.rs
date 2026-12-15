@@ -254,6 +254,42 @@ mod tests {
     }
 
     #[test]
+    fn completion_in_a_type_position_lists_only_types_and_modules() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "struct Point\n",
+            "{\n",
+            "    x: i32;\n",
+            "}\n",
+            "\n",
+            "func unrelated() {}\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    let count: i32 = 1;\n",
+            "    let point: Po\n",
+            "}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let completion = completion(&document, Position { line: 12, character: 17 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        let labels = completion.iter().map(|item| item.label.as_str()).collect::<Vec<_>>();
+
+        for expected in ["Point", "i32", "bool", "usize"] {
+            assert!(labels.contains(&expected), "{labels:?}");
+        }
+
+        assert!(
+            !labels.iter().any(|label| ["count", "main", "unrelated"].contains(label)),
+            "{labels:?}"
+        );
+    }
+
+    #[test]
     fn signature_help_reports_callable_parameters() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();

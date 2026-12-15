@@ -8,7 +8,7 @@ use crate::test_support::{
     FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
     compilation_with_sources_and_worker_budget,
 };
-use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+use crate::{CompilationOptions, CompletionCandidate, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
 const SOURCE: &str = r#"
     module app;
@@ -665,4 +665,87 @@ fn using_path_completion_lists_what_the_module_path_can_name() {
     );
 
     assert!(member_completion_names(&compilation, position_after(main, "using app")).is_none());
+}
+
+const POSITION_SOURCE: &str = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nfunc area(shape: Shape, scale: i32) -> i32\n{\n    return 0;\n}\nfunc typed(shape: Shape)\n{\n    let t: Sh = shape;\n}\nfunc qualified(shape: Shape)\n{\n    match shape\n    {\n        case Shape.Ci { }\n    }\n}\nfunc dotted(shape: Shape)\n{\n    match shape\n    {\n        case .Em { }\n    }\n}\nfunc bare(shape: Shape)\n{\n    match shape\n    {\n        case Ci { }\n        case Circle(radius = r) { }\n    }\n}\nfunc named(shape: Shape)\n{\n    area(shape = shape, sc);\n}\nfunc first(shape: Shape)\n{\n    area(sca);\n}\nfunc expression(shape: Shape, scale: i32)\n{\n    area(shape, scale + s);\n}\nfunc returned() -> i32\n{\n    return 0;\n}\n";
+
+fn completion_position(source: &str, text: &str) -> crate::CompletionPosition {
+    compilation(source)
+        .completion_position_at(
+            SourceId::new(0),
+            position_after(source, text),
+            &CancellationToken::new(),
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("completion position must complete: {error:?}"))
+}
+
+fn candidate_names(candidates: &[CompletionCandidate]) -> Vec<&str> {
+    candidates.iter().map(CompletionCandidate::name).collect()
+}
+
+#[test]
+fn completion_position_recognizes_a_type_position() {
+    assert_eq!(
+        completion_position(POSITION_SOURCE, "let t: Sh"),
+        crate::CompletionPosition::Type
+    );
+
+    assert_eq!(completion_position(POSITION_SOURCE, "let t: "), crate::CompletionPosition::Type);
+    assert_eq!(completion_position(POSITION_SOURCE, "return "), crate::CompletionPosition::Any);
+}
+
+#[test]
+fn completion_position_offers_the_subject_variants_in_a_match_arm_pattern() {
+    for text in ["case Shape.Ci", "case .Em", "case Ci"] {
+        let crate::CompletionPosition::Pattern(variants) = completion_position(POSITION_SOURCE, text) else {
+            panic!("a match arm pattern is a pattern position after {text:?}");
+        };
+
+        assert_eq!(candidate_names(&variants), ["Circle", "Empty"], "after {text:?}");
+    }
+
+    // A payload field that is not a union offers no variants.
+    assert_eq!(
+        completion_position(POSITION_SOURCE, "radius = r"),
+        crate::CompletionPosition::Pattern(Vec::new())
+    );
+}
+
+#[test]
+fn completion_position_offers_the_parameters_that_no_argument_names() {
+    let crate::CompletionPosition::Argument(parameters) = completion_position(POSITION_SOURCE, "shape = shape, sc")
+    else {
+        panic!("an argument name is an argument position");
+    };
+
+    assert_eq!(candidate_names(&parameters), ["scale"]);
+
+    let crate::CompletionPosition::Argument(parameters) = completion_position(POSITION_SOURCE, "area(sca") else {
+        panic!("an argument name is an argument position");
+    };
+
+    assert_eq!(candidate_names(&parameters), ["shape", "scale"]);
+
+    assert_eq!(
+        completion_position(POSITION_SOURCE, "scale + s"),
+        crate::CompletionPosition::Any
+    );
+}
+
+#[test]
+fn completion_position_offers_the_variants_of_a_payload_field_union() {
+    let source = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nunion Outer\n{\n    Wrap(shape: Shape);\n}\nfunc f(outer: Outer)\n{\n    match outer\n    {\n        case Wrap(shape = Ci) { }\n        case Wr { }\n    }\n}\n";
+
+    let crate::CompletionPosition::Pattern(variants) = completion_position(source, "shape = Ci") else {
+        panic!("a payload field's pattern is a pattern position");
+    };
+
+    assert_eq!(candidate_names(&variants), ["Circle", "Empty"]);
+
+    let crate::CompletionPosition::Pattern(variants) = completion_position(source, "case Wr") else {
+        panic!("a match arm's pattern is a pattern position");
+    };
+
+    assert_eq!(candidate_names(&variants), ["Wrap"]);
 }
