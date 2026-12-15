@@ -73,11 +73,20 @@ fn applies(condition: &ExecutionCondition, predicate: PredicateDefinitionSymbolI
 }
 
 /// Whether an argument of evidence names the value of a term. Evidence speaks of the owners of the values that the body
-/// names, and of the same parts of them.
+/// names, and of the same parts of them. A value whose field the body wrote is the value it was with that field
+/// replaced.
 fn names(argument: &ExecutionCondition, term: &ExecutionCondition) -> bool {
     match (argument.kind(), term.kind()) {
         (ExecutionConditionKind::Projection(part, argument), ExecutionConditionKind::Projection(term_part, term)) => {
             part == term_part && names(argument, term)
+        }
+        (ExecutionConditionKind::Constructed(argument, fields), ExecutionConditionKind::Constructed(term, term_fields)) => {
+            names(argument, term)
+                && fields.len() == term_fields.len()
+                && fields
+                    .iter()
+                    .zip(term_fields.iter())
+                    .all(|((field, value), (term_field, term_value))| field == term_field && names(value, term_value))
         }
         _ => body_name(argument).is_some_and(|name| body_name(term) == Some(name)),
     }

@@ -555,3 +555,37 @@ fn a_matched_nullable_ends_only_where_its_payload_is_still_there() {
 
     assert_eq!(errors(body), []);
 }
+
+#[test]
+fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
+    let body = "struct Holder<T>
+        {
+            mut active: bool;
+
+            trusted destruct()
+            {
+                if self.active
+                {
+                    self.active = false;
+                    let item: T? = trusted take<T>(&self);
+
+                    let vouch = trusted lambda(pos value: &T?, pos owner: &Holder<T>)
+                        ensures(trusted core.memory.part_of<T?, Holder<T>>(value = value, owner = owner))
+                        executes(pure, total) {};
+
+                    vouch(&item, &self);
+                }
+            }
+        }
+
+        trusted func take<T>(pos holder: &Holder<T>) -> T?
+        {
+            panic(\"none\");
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let unvouched = body.replace("vouch(&item, &self);", "");
+
+    assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
+}
