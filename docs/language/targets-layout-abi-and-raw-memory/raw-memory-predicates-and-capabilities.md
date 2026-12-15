@@ -39,6 +39,8 @@ trusted predicate shared_ownership<T>(pointer: DataPointer<T>);
 trusted predicate cleanup_taken_over<T>(value: &T);
 
 trusted predicate part_of<T, Owner>(value: &T, owner: &Owner);
+
+trusted predicate finished<T>(value: &T);
 ```
 
 `valid_read` means the range can be read as raw storage for `count` values of `T`.
@@ -80,6 +82,9 @@ representation, and retains every provider dependency needed to call it.
 doesn't.
 
 `part_of` means that `value` was a part of `owner`, so ending it ends that part.
+
+`finished` means that the end of `value` can't return an error, for example because trusted code moved out everything
+whose end could.
 
 `shared_alias_valid` and `exclusive_alias_valid` state that creating the corresponding language borrow preserves
 ordinary alias rules. `epoch_current` ties the pointer to its current allocation or mapping epoch. `synchronized_access`

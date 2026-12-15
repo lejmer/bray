@@ -9,6 +9,9 @@ Fallible or asynchronous cleanup belongs to finalization, not destruction.
 A value is **unfinished** when its finalizer can return an error and the [completion
 proof](#completion-through-ordinary-operations) doesn't apply.
 
+Trusted evidence `core.memory.finished(value = &value)` says that the end of the value can't return an error, because
+nothing that it still holds can. Such a value isn't unfinished, and the end of its parts can't return an error either.
+
 An exit is a **failing exit** when it is:
 
 - a panic or a cancellation,

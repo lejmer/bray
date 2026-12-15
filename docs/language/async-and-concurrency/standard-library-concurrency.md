@@ -344,7 +344,7 @@ impl Receiver<T>
 {
     async func receive() -> ReceiveResult<T>;
     func try_receive() -> TryReceiveResult<T>;
-    consume func close();
+    consume func close() with(disposable<T>());
 }
 
 func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>
@@ -379,7 +379,9 @@ registered waiters but do not impose an order on operations that race before reg
 Consuming `Sender.close()` closes that sender endpoint. The receiver reports `Closed` only after every sender endpoint
 is closed or destroyed and every committed message has been received. Consuming `Receiver.close()` closes the receive
 side and causes every uncommitted send to recover its value as `Closed`. Closing the receiver lifecycle-resolves every
-queued message before returning. Destroying an endpoint has the same closure effect as consuming `close()`.
+queued message before returning. Because it ends the queued messages, `close` asks for `disposable<T>()`. When
+`receive()` returns `Closed`, the receiver holds no messages, so it can end on a successful exit even when `T` isn't
+disposable. Destroying an endpoint has the same closure effect as consuming `close()`.
 
 The safe synchronization and channel contracts establish the cross-run visibility edges described by
 [shared state and synchronization](shared-state-and-synchronization.md).
