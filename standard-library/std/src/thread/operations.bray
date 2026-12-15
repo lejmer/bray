@@ -40,7 +40,10 @@ trusted internal func start_with_completion<State, T>(
     return Ok(
         {
             owner = owner,
-            storage = { address = storage },
+            storage =
+            {
+                address = storage
+            },
             identity =
             {
                 value = identity

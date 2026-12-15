@@ -41,11 +41,14 @@ struct SpinLock<T>
         )
         writes(self)
     {
-
         // A fixed order would make the lock wait for threads that have no processor.
         while true
         {
-            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.prepared.locked, expected = 0, desired = 1);
+            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
+                &self.prepared.locked,
+                expected = 0,
+                desired = 1
+            );
 
             if acquired
             {

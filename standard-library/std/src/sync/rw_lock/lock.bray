@@ -119,11 +119,7 @@ struct RwLock<T>
             return none;
         }
 
-        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-            &self.state,
-            expected = state,
-            desired = state + 1
-        );
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.state, expected = state, desired = state + 1);
 
         if !acquired
         {

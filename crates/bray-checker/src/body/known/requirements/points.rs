@@ -11,12 +11,12 @@ use bray_symbols::{PredicateDomain, SymbolKind};
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, Seen, ValueTerms, Where};
-use crate::{ExecutionCondition, ExecutionConditionKind};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, solve_backward, solve_forward};
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::LivenessAnalysis;
 use crate::body::terms::{BodyTerms, NamedValue, WrittenPlace};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Finds where the values that a block makes or changes have to satisfy what their types require, as a pass goes through
 /// the block. The terms can tell the values apart by what they contain or by their owner.
@@ -137,7 +137,10 @@ fn owned_contents(contents: &ExecutionCondition, owner: &ExecutionCondition) -> 
                 .map(|(part, held)| {
                     let owner = owned.iter().find(|(owned, _)| owned == part);
 
-                    (*part, owner.map_or_else(|| held.clone(), |(_, owner)| owned_contents(held, owner)))
+                    (
+                        *part,
+                        owner.map_or_else(|| held.clone(), |(_, owner)| owned_contents(held, owner)),
+                    )
                 })
                 .collect();
 
@@ -211,15 +214,21 @@ impl BodyPremises<'_> {
         for (_, met) in terms.met_values(target).iter().filter(|(from, _)| *from == block) {
             let names = met.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>();
             let contained = contents.map(|contents| contents.entered(block, target, &names));
+
             let incoming = |held: &[(ExecutionCondition, ExecutionCondition)], named| {
-                replace(named, &|term| held.iter().find(|(name, _)| name == term).map(|(_, held)| held.clone()))
+                replace(named, &|term| {
+                    held.iter().find(|(name, _)| name == term).map(|(_, held)| held.clone())
+                })
             };
 
             for (named, ty) in &named {
                 let owner = incoming(met, named);
 
                 let seen = match &contained {
-                    Some(contained) => Seen { term: owned_contents(&incoming(contained, named), &owner), owner: Some(owner) },
+                    Some(contained) => Seen {
+                        term: owned_contents(&incoming(contained, named), &owner),
+                        owner: Some(owner),
+                    },
                     None => Seen { term: owner, owner: None },
                 };
 

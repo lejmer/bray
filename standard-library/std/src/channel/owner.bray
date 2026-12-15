@@ -32,7 +32,10 @@ trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelC
     return
     {
         instance = std.channel.owner.Marker {},
-        core = { address = pointer },
+        core =
+        {
+            address = pointer
+        },
     };
 }
 
