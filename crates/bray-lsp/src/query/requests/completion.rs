@@ -42,9 +42,18 @@ pub(super) fn completion(
 
     let mut items = BTreeMap::<String, (u32, Option<String>)>::new();
 
+    for keyword in position.keywords() {
+        items.insert((*keyword).to_owned(), (KEYWORD_COMPLETION_KIND, Some("keyword".to_owned())));
+    }
+
+    // Only a keyword can begin a module item or a match arm.
+    if matches!(position, CompletionPosition::Item | CompletionPosition::MatchArm) {
+        return Ok(completion_items(items));
+    }
+
     let specific = match &position {
         CompletionPosition::Pattern(candidates) | CompletionPosition::Argument(candidates) => candidates.as_slice(),
-        CompletionPosition::Any | CompletionPosition::Type => &[],
+        _ => &[],
     };
 
     for candidate in specific {
@@ -58,7 +67,11 @@ pub(super) fn completion(
         compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     {
         let accepted = match position {
-            CompletionPosition::Any | CompletionPosition::Argument(_) => true,
+            CompletionPosition::Any
+            | CompletionPosition::Statement
+            | CompletionPosition::Expression
+            | CompletionPosition::Argument(_) => true,
+            CompletionPosition::Item | CompletionPosition::MatchArm => false,
             CompletionPosition::Type => names_type(candidate.kind()),
             // A pattern names a variant through its union, its module, or the subject itself.
             CompletionPosition::Pattern(_) => matches!(candidate.kind(), SymbolKind::Module | SymbolKind::Union),
@@ -131,6 +144,9 @@ pub(super) fn completion(
 
     Ok(completion_items(items))
 }
+
+/// The LSP completion item kind of a keyword.
+const KEYWORD_COMPLETION_KIND: u32 = 14;
 
 /// Returns whether a symbol of `kind` names a type, a type parameter or a module, which a type position accepts.
 const fn names_type(kind: SymbolKind) -> bool {

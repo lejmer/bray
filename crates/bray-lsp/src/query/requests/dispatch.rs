@@ -290,6 +290,38 @@ mod tests {
     }
 
     #[test]
+    fn completion_offers_the_keywords_that_begin_the_word() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "fu\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    le\n",
+            "}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let item = completion(&document, Position { line: 2, character: 2 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        assert!(item.iter().all(|item| item.kind == 14), "{item:?}");
+        assert!(item.iter().any(|item| item.label == "func"), "{item:?}");
+
+        let statement = completion(&document, Position { line: 6, character: 6 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        assert!(
+            statement.iter().any(|item| item.label == "let" && item.kind == 14),
+            "{statement:?}"
+        );
+
+        assert!(statement.iter().any(|item| item.label == "main"), "{statement:?}");
+    }
+
+    #[test]
     fn signature_help_reports_callable_parameters() {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();

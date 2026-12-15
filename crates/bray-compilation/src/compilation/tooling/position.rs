@@ -9,6 +9,7 @@ use bray_syntax::{
 };
 
 use super::completion::CompletionCandidate;
+use super::keyword;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
@@ -16,8 +17,17 @@ use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 /// What a source position accepts, for completion that does not follow a `.`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CompletionPosition {
-    /// A position that accepts any visible name, such as an expression.
+    /// A position that accepts any visible name but no keyword, such as after an operand.
     Any,
+    /// The start of a module item. It accepts the keywords that begin an item.
+    Item,
+    /// The start of a block item. It accepts any visible name and the keywords that begin a statement or an
+    /// expression.
+    Statement,
+    /// The start of an expression. It accepts any visible name and the keywords that begin an expression.
+    Expression,
+    /// The start of a match arm. It accepts `case`.
+    MatchArm,
     /// A type position. It accepts types, type parameters and modules.
     Type,
     /// A case pattern. It accepts the variants of the union the pattern matches, and the types and modules
@@ -28,9 +38,28 @@ pub enum CompletionPosition {
     Argument(Vec<CompletionCandidate>),
 }
 
+impl CompletionPosition {
+    /// Returns the keywords that the grammar allows to begin the word at this position.
+    pub const fn keywords(&self) -> &'static [&'static str] {
+        match self {
+            Self::Any => &[],
+            Self::Item => keyword::ITEM,
+            Self::Statement => keyword::STATEMENT,
+            Self::Expression | Self::Argument(_) => keyword::EXPRESSION,
+            Self::MatchArm => keyword::MATCH_ARM,
+            Self::Type => keyword::TYPE,
+            Self::Pattern(_) => keyword::PATTERN,
+        }
+    }
+}
+
 /// The syntax that decides a completion position.
-enum PositionSyntax {
+pub(super) enum PositionSyntax {
     Any,
+    Item,
+    Statement,
+    Expression,
+    MatchArm,
     Type,
     Pattern {
         pattern: SyntaxAnchor,
@@ -52,6 +81,10 @@ impl Compilation {
     ) -> Result<CompletionPosition, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || match self.position_syntax_at(source_id, position) {
             PositionSyntax::Any => Ok(CompletionPosition::Any),
+            PositionSyntax::Item => Ok(CompletionPosition::Item),
+            PositionSyntax::Statement => Ok(CompletionPosition::Statement),
+            PositionSyntax::Expression => Ok(CompletionPosition::Expression),
+            PositionSyntax::MatchArm => Ok(CompletionPosition::MatchArm),
             PositionSyntax::Type => Ok(CompletionPosition::Type),
             // A pattern whose type is not known yet accepts any name.
             PositionSyntax::Pattern { pattern } => Ok(self
@@ -232,7 +265,10 @@ impl Compilation {
             SyntaxWalkControl::Continue
         });
 
-        found
+        match found {
+            PositionSyntax::Any => keyword::word_start_position(source_unit, text, position),
+            found => found,
+        }
     }
 }
 

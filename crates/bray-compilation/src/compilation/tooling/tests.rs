@@ -692,7 +692,11 @@ fn completion_position_recognizes_a_type_position() {
     );
 
     assert_eq!(completion_position(POSITION_SOURCE, "let t: "), crate::CompletionPosition::Type);
-    assert_eq!(completion_position(POSITION_SOURCE, "return "), crate::CompletionPosition::Any);
+
+    assert_eq!(
+        completion_position(POSITION_SOURCE, "return "),
+        crate::CompletionPosition::Expression
+    );
 }
 
 #[test]
@@ -729,7 +733,7 @@ fn completion_position_offers_the_parameters_that_no_argument_names() {
 
     assert_eq!(
         completion_position(POSITION_SOURCE, "scale + s"),
-        crate::CompletionPosition::Any
+        crate::CompletionPosition::Expression
     );
 }
 
@@ -748,4 +752,27 @@ fn completion_position_offers_the_variants_of_a_payload_field_union() {
     };
 
     assert_eq!(candidate_names(&variants), ["Wrap"]);
+}
+
+#[test]
+fn completion_position_offers_the_keywords_that_begin_the_word() {
+    let source = "module app;\nfu\nfunc main(flag: bool)\n{\n    le\n    let a: i32 = 1 + i;\n    let b: i32 = a m;\n    match flag\n    {\n        ca\n    }\n}\n";
+
+    let item = completion_position(source, "\nfu");
+
+    assert_eq!(item, crate::CompletionPosition::Item);
+    assert!(item.keywords().contains(&"func"));
+
+    let statement = completion_position(source, "    le");
+
+    assert_eq!(statement, crate::CompletionPosition::Statement);
+    assert!(statement.keywords().contains(&"let") && statement.keywords().contains(&"return"));
+
+    let expression = completion_position(source, "1 + i");
+
+    assert_eq!(expression, crate::CompletionPosition::Expression);
+    assert!(expression.keywords().contains(&"if") && !expression.keywords().contains(&"let"));
+
+    assert_eq!(completion_position(source, "a m"), crate::CompletionPosition::Any);
+    assert_eq!(completion_position(source, "        ca"), crate::CompletionPosition::MatchArm);
 }
