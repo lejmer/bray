@@ -5,19 +5,21 @@ use std::sync::Arc;
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit};
 use bray_symbols::{
-    CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty, PredicateDomain,
-    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId, UnionVariantSymbolId,
+    AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
+    PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeId,
+    UnionVariantSymbolId,
 };
 
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall};
 use super::repeated::without_repeated_cleanups;
 use super::terms::BodyTerms;
 use super::types::BodyTypes;
+use super::values::TypeRequirements;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -28,6 +30,8 @@ pub struct BodyClauses<'body> {
     pub constraints: &'body [ConstantTermId],
     /// The types of the inputs that the conditions speak of, from a receiver on.
     pub inputs: &'body [TypeId],
+    /// What the types of the body's values require of them.
+    pub types: &'body TypeRequirements,
     /// The conditions that hold when the body starts.
     pub requires: &'body [ConstantTermId],
     /// The conditions that the body has to establish wherever it completes normally.
@@ -160,6 +164,18 @@ pub struct UnprovenPostcondition {
     pub evidence_ends: Vec<BoundSourceAnchor>,
 }
 
+/// Something that a type requires of every value, when a body creates or changes a value and nothing proves it where the
+/// value is used next.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnprovenValue {
+    /// Where the value has to satisfy it, in a body that has source.
+    pub source: Option<BoundSourceAnchor>,
+    /// The declaration of the type.
+    pub declaration: AnySymbolId,
+    /// The condition over the value. `None` when it has no form that a body can read, so nothing proves it.
+    pub condition: Option<ConstantTermId>,
+}
+
 /// What a body doesn't prove of the contracts that it has to keep.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UnprovenClauses {
@@ -167,6 +183,8 @@ pub struct UnprovenClauses {
     pub requirements: Vec<UnprovenRequirement>,
     /// What the body's own declaration promises, once for each completion that lacks it.
     pub postconditions: Vec<UnprovenPostcondition>,
+    /// What the types of the values that the body creates or changes require.
+    pub values: Vec<UnprovenValue>,
 }
 
 /// Decides obligations of one body from the conditions on the paths that reach them.
@@ -211,6 +229,7 @@ impl<'body> Obligations<'body> {
                 length: types.length,
                 trusted: types.trusted,
                 callees: CalleeBodies::new(constants, callees),
+                implied: ImpliedFacts::default(),
             },
             known: OnceCell::new(),
         }
@@ -237,11 +256,15 @@ impl<'body> Obligations<'body> {
         let BodyPremises { unit, clauses, .. } = &self.premises;
         let mut unproven = UnprovenClauses::default();
 
-        if calls_with_requirements(unit, clauses.compile_time) || !clauses.ensures.is_empty() {
+        if calls_with_requirements(unit, clauses.compile_time)
+            || !clauses.ensures.is_empty()
+            || !clauses.types.is_empty()
+        {
             let known = self.known()?;
 
             unproven.requirements.clone_from(&known.unproven);
             unproven.postconditions.clone_from(&known.postconditions);
+            unproven.values.extend(known.unproven_values().cloned());
         }
 
         if calls_with_trusted_requirements(unit) || clauses.promise_trusted_conditions() {

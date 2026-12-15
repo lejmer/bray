@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, Postcondition, called_constants,
-    declared_facts, gets_trusted_evidence, selection_facts,
+    BodyClauses, BodyTypes, CalledBody, ConstantCallee, KnownCallees, Obligations, Postcondition, TypeRequirements,
+    called_constants, declared_facts, gets_trusted_evidence, selection_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -153,6 +153,7 @@ impl Compilation {
         let clauses = BodyClauses {
             constraints: &constraints,
             inputs: &inputs,
+            types: &TypeRequirements::new(),
             requires: &contract.requires,
             ensures: &contract.ensures,
             completion: None,
@@ -568,6 +569,7 @@ impl Compilation {
         let clauses = BodyClauses {
             constraints: &[],
             inputs: &inputs,
+            types: &TypeRequirements::new(),
             requires: &contract.requires,
             ensures: &contract.ensures,
             completion: None,

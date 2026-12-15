@@ -389,6 +389,11 @@ fn uncheckable_contract_assertions_name_the_kind_of_condition() {
             "a runtime check cannot establish an execution requirement, so it cannot be asserted",
             "this is an execution requirement",
         ),
+        (
+            bray_diagnostics::DiagnosticUncheckableCondition::TypeRequirement,
+            "a runtime check cannot establish a requirement on every value of a type, so it cannot be asserted",
+            "this is a requirement on every value of a type",
+        ),
     ] {
         let diagnostic = Diagnostic::new(
             DiagnosticId::new(0),

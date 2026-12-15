@@ -28,6 +28,8 @@ struct Referent {
     followed: bool,
     /// Whether the parts lead all the way to the place.
     exact: bool,
+    /// How many projections come after the last one that terms can name.
+    rest: usize,
 }
 
 /// What stays the same in a place that other code writes to.
@@ -201,6 +203,8 @@ impl TermAnalysis<'_> {
 
             let (root, named, parts) = self.parts(path);
 
+            let depth = parts.len();
+
             return Some(Referent {
                 root,
                 whole: Vec::new(),
@@ -209,6 +213,7 @@ impl TermAnalysis<'_> {
                 slice: false,
                 followed: true,
                 exact: named == path && tracked == projections.len(),
+                rest: projections.len() - depth,
             });
         };
 
@@ -260,7 +265,15 @@ impl TermAnalysis<'_> {
             slice,
             followed: borrowed.is_some() && !is_behind_reference(&behind[1..]),
             exact,
+            rest: behind.len() - reachable.len(),
         })
+    }
+
+    /// Returns how many of the projections of a place terms follow when something writes there. `storage` and
+    /// `projections` name the place without lowering's pointers.
+    pub(super) fn followed(&self, state: &TermState, storage: MirStorageId, projections: &[MirProjection]) -> usize {
+        self.referent(state, storage, projections)
+            .map_or(0, |referent| projections.len() - referent.rest)
     }
 }
 

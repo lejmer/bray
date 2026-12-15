@@ -29,6 +29,8 @@ pub enum DiagnosticContractObligationKind {
     CleanupRequirement,
     /// A promise at normal completion.
     Postcondition,
+    /// A condition that a type requires of every value.
+    TypeRequirement,
     /// A compiler-only execution-context requirement.
     ExecutionRequirement,
 }
@@ -182,6 +184,8 @@ pub enum DiagnosticUncheckableCondition {
     Trusted,
     /// An execution requirement, which the execution context establishes.
     ExecutionRequirement,
+    /// A requirement on every value of a type, which no single call checks.
+    TypeRequirement,
 }
 
 impl DiagnosticUncheckableCondition {
@@ -190,6 +194,7 @@ impl DiagnosticUncheckableCondition {
         match self {
             Self::Trusted => "trusted",
             Self::ExecutionRequirement => "execution_requirement",
+            Self::TypeRequirement => "type_requirement",
         }
     }
 }

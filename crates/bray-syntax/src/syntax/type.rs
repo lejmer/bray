@@ -8,7 +8,7 @@ use super::variant::UnionVariantDeclarationSyntax;
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, GenericParameterListSyntax,
-    PredicateDeclarationSyntax, SyntaxKind, SyntaxToken, WithClauseSyntax,
+    PredicateDeclarationSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -535,6 +535,14 @@ define_source_syntax_node! {
                 push_with_clause;
                 ty: WithClauseSyntax;
                 kind: SyntaxKind::WithClause;
+            },
+            {
+                /// Returns `requires(...)` clauses in source order.
+                requires_clauses;
+                /// Appends a `requires(...)` clause.
+                push_requires_clause;
+                ty: RequiresClauseSyntax;
+                kind: SyntaxKind::RequiresClause;
             }
         ],
     }
@@ -631,6 +639,14 @@ define_source_syntax_node! {
                 push_with_clause;
                 ty: WithClauseSyntax;
                 kind: SyntaxKind::WithClause;
+            },
+            {
+                /// Returns `requires(...)` clauses in source order.
+                requires_clauses;
+                /// Appends a `requires(...)` clause.
+                push_requires_clause;
+                ty: RequiresClauseSyntax;
+                kind: SyntaxKind::RequiresClause;
             }
         ],
     }

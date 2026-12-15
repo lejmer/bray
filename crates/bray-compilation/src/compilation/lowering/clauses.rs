@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
-    BodyClauses, Postcondition, PredicateCondition, UnprovenPostcondition, WriteSet, changed_input_diagnostic,
-    unproven_postcondition_diagnostics,
+    BodyClauses, Postcondition, PredicateCondition, TypeRequirements, UnprovenPostcondition, WriteSet,
+    changed_input_diagnostic, unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
 use bray_declarations::SyntaxAnchor;
@@ -36,6 +36,8 @@ pub(super) struct OwnClauses {
     /// The conditions over constants that the generic declarations around the body require.
     pub(super) constraints: Vec<ConstantTermId>,
     pub(super) inputs: Vec<TypeId>,
+    /// What the types of the body's values require of them.
+    pub(super) types: TypeRequirements,
     pub(super) requires: Vec<ConstantTermId>,
     pub(super) ensures: Vec<Postcondition>,
     /// What the body follows, when it is itself a postcondition.
@@ -55,6 +57,7 @@ impl OwnClauses {
         BodyClauses {
             constraints: &self.constraints,
             inputs: &self.inputs,
+            types: &self.types,
             requires: &self.requires,
             ensures: &self.ensures,
             completion: self.completion.as_ref().map(CompletionPremises::as_clauses),

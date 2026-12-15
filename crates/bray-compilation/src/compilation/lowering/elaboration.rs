@@ -6,8 +6,9 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
     Obligations, PredicateCondition, UnprovenClauses, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_requirements, changed_inputs, cleanup_plan, escaping_borrows, has_raw_accesses, limits_writes,
-    raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
+    calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows, has_raw_accesses,
+    limits_writes, raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
+    unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
@@ -215,9 +216,11 @@ impl Compilation {
             || !mir.asserted_checks().is_empty()
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
-            || calls_with_trusted_requirements(mir);
+            || calls_with_trusted_requirements(mir)
+            || key.is_type_requirement()
+            || !self.type_requirements(changed_types(mir, constants), cancellation)?.is_empty();
 
-        let own_clauses = if needs_proofs {
+        let mut own_clauses = if needs_proofs {
             let mut own_clauses = self.with_input_types(own_clauses, key, cancellation)?;
 
             own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
@@ -227,15 +230,31 @@ impl Compilation {
             OwnClauses::default()
         };
 
-        let clauses = own_clauses.as_body_clauses(compile_time);
+        // What a type requires can speak of values of other types, which require something too.
+        let found = loop {
+            if !needs_proofs {
+                break None;
+            }
 
-        let (types, callees) = if needs_proofs {
+            let clauses = own_clauses.as_body_clauses(compile_time);
             let callees = self.known_callees(analysis, &clauses, key, cancellation)?;
 
             let types = self.check_unit(key, cancellation, |request| {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
             })?;
 
+            let required = self.type_requirements(types.described().iter().copied(), cancellation)?;
+
+            if required == own_clauses.types {
+                break Some((types, callees));
+            }
+
+            own_clauses.types = required;
+        };
+
+        let clauses = own_clauses.as_body_clauses(compile_time);
+
+        let (types, callees) = if let Some((types, callees)) = found {
             // Only trusted evidence and write sets speak of raw memory.
             let types = if calls_with_trusted_requirements(mir)
                 || clauses.promise_trusted_conditions()
@@ -429,7 +448,7 @@ impl Compilation {
         let BodyProofs { own_clauses, obligations, compile_time, .. } = *proofs;
         let mut errors = DiagnosticBag::new();
 
-        let UnprovenClauses { requirements, postconditions } =
+        let UnprovenClauses { requirements, postconditions, values } =
             obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
         if !requirements.is_empty() {
@@ -443,6 +462,13 @@ impl Compilation {
                     compile_time,
                 )
             })?;
+        }
+
+        if !values.is_empty() {
+            let unproven =
+                self.check_unit(key, cancellation, |request| unproven_value_diagnostics(request, &values))?;
+
+            errors = errors.merged(&unproven);
         }
 
         let changed = changed.filter(|changed| !changed.is_empty());

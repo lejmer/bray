@@ -274,6 +274,10 @@ fn reuse_mapped_cells(
         CompilationFactKey::DeclaredTypeRepresentation(*key)
     });
 
+    reuse!(declared_type_requirements, |key| {
+        CompilationFactKey::DeclaredTypeRequirements(*key)
+    });
+
     reuse!(implementation_candidate_sets, |key| {
         CompilationFactKey::ImplementationCandidateSet(*key)
     });

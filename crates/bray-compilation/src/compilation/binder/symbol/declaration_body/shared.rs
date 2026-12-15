@@ -285,6 +285,10 @@ pub(super) fn contract_assertion(
     });
 
     let uncheckable = match entry.domain {
+        // No call would run the check, because the condition holds for every value.
+        _ if bound.key().is_type_requirement() => {
+            Some(bray_diagnostics::DiagnosticUncheckableCondition::TypeRequirement)
+        }
         bray_symbols::PredicateDomain::Value => None,
         bray_symbols::PredicateDomain::Trusted => Some(bray_diagnostics::DiagnosticUncheckableCondition::Trusted),
         bray_symbols::PredicateDomain::Execution => {

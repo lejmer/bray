@@ -145,6 +145,7 @@ wire_tags!(InterfaceSemanticRecordKind {
     12 => InterfaceSemanticRecordKind::Runtime,
     13 => InterfaceSemanticRecordKind::DeclaredType,
     14 => InterfaceSemanticRecordKind::CallFacts,
+    15 => InterfaceSemanticRecordKind::TypeRequirements,
 });
 
 wire_tags!(RuntimeCapability {

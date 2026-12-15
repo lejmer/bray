@@ -31,9 +31,10 @@ pub(in crate::compilation) use contract::{
     contract_target_inputs,
 };
 pub(in crate::compilation) use declaration_body::{
-    ContractClauseEntries, bind_callable_clause_unit, callable_clause_conditions, callable_clause_header,
+    ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_clause_header,
     callable_postcondition_sources, callable_requirement_source, checked_callable_type_contracts,
-    checked_source_expression, clauses_in_force, extend_dependency_contract_with_statics, static_dependency_root,
+    checked_source_expression, clause_header, clauses_in_force, extend_dependency_contract_with_statics,
+    static_dependency_root,
 };
 pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
 pub(in crate::compilation) use environment::{
@@ -42,5 +43,5 @@ pub(in crate::compilation) use environment::{
 };
 pub(in crate::compilation) use imported::{
     imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_implementation,
-    imported_target_dependencies,
+    imported_target_dependencies, imported_type_requirements,
 };

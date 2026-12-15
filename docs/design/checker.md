@@ -180,6 +180,11 @@ demand, not by a dataflow over every program point. An obligation slices its pat
 conditions, assertion edges, and the `ensures` of callees on the way. Contract clauses keep one normalized form, and
 the solver decides them with the language's fixed proof rules.
 
+A type's requirements are both premises and obligations. A proof may assume them of any value that a condition
+mentions, as long as the body didn't make that value or change a part of it. A value that the body makes or changes
+owes them where the body next uses it whole, and where the body is done with it while others can still reach it. Only
+those points cost a proof, so a body that changes no such value pays nothing for them.
+
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation
 looks up the context its diagnostic needs only then.
 

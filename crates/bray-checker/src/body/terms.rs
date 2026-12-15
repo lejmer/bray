@@ -2,8 +2,10 @@
 
 mod analysis;
 mod borrowing;
+mod changes;
 mod construction;
 mod exposed;
+mod named;
 mod names;
 mod reach;
 mod renaming;
@@ -12,6 +14,9 @@ mod solving;
 
 pub(super) use analysis::calculates_exactly;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};
+pub(super) use changes::WrittenPlace;
+pub(super) use construction::created_parts;
+pub(super) use named::{NamePoint, NamedValue, value_name};
 pub use names::BodyValueName;
 pub(super) use names::{constant_term, value_id};
 pub(super) use reach::{calls_constant, changes, evaluates_default, is_constant_callable, stops_the_body};

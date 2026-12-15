@@ -221,7 +221,7 @@ impl Compilation {
         let callable =
             owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable || owner.callable_type_header().is_some();
 
-        let references = if callable {
+        let references = if callable || owner.is_type_requirement() {
             self.execution_unit_inputs(owner, cancellation)?
         } else {
             Vec::new()
@@ -259,7 +259,7 @@ impl Compilation {
                 // The guards of a callable clause's groups are conditions of its domain. An asserted
                 // entry is certified on its own, so it carries the span of its entry.
                 for entry in clause.entries.iter().filter(|entry| !entry.guard) {
-                    let condition = if callable {
+                    let condition = if !references.is_empty() {
                         bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
                             .map(|term| bray_checker::execution_condition_from_term(values, term, &references))
                             .transpose()?

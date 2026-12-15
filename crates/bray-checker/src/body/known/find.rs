@@ -7,10 +7,11 @@ use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
 use super::operations::{BlockPass, ContractCall};
+use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
-use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
+use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 use crate::body::terms::BodyTerms;
 use crate::body::types::TrustedTypes;
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
@@ -30,8 +31,10 @@ pub(in crate::body) struct KnownFacts {
     pub(in crate::body) unproven: Vec<UnprovenRequirement>,
     /// What the body's own declaration promises and the facts don't prove where the body completes.
     pub(in crate::body) postconditions: Vec<UnprovenPostcondition>,
+    /// Which of the values that the body changes satisfy what their types require.
+    pub(super) values: DecidedValues,
     /// The conditions that the body asked about and that the facts don't prove.
-    failed: Vec<ExecutionCondition>,
+    pub(super) failed: Vec<ExecutionCondition>,
     /// How many alternatives of the body's merges have a path condition.
     pub(super) paths: u32,
     /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
@@ -89,6 +92,14 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) trusted: TrustedTypes,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
+    pub(in crate::body) implied: ImpliedFacts,
+}
+
+impl KnownFacts {
+    /// Returns what the types of values require and the body doesn't prove.
+    pub(in crate::body) fn unproven_values(&self) -> impl Iterator<Item = &UnprovenValue> {
+        self.values.unproven()
+    }
 }
 
 impl BodyPremises<'_> {
@@ -97,7 +108,7 @@ impl BodyPremises<'_> {
         let mut known = self.find_keeping(&KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
-        if known.unproven.is_empty() && known.postconditions.is_empty() {
+        if known.unproven.is_empty() && known.postconditions.is_empty() && known.unproven_values().next().is_none() {
             return Ok(known);
         }
 
@@ -112,6 +123,7 @@ impl BodyPremises<'_> {
             blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
             unproven: Vec::new(),
             postconditions: Vec::new(),
+            values: DecidedValues::default(),
             failed: Vec::new(),
             paths: 0,
             first_paths: HashMap::new(),
@@ -147,7 +159,10 @@ impl BodyPremises<'_> {
             known.blocks[block_index(*block)].operations = found.operations;
             known.unproven.extend(found.unproven);
             known.postconditions.extend(found.postconditions);
+            known.values.extend(found.values);
             known.failed.extend(found.failed);
+
+            self.check_meeting_values(&mut known, *block)?;
         }
 
         Ok(known)
@@ -191,30 +206,30 @@ impl BodyPremises<'_> {
         }
     }
 
-    /// Adds a fact with what holds because it names calls to `const` functions.
+    /// Adds a fact with what holds because of the calls and the values that it names.
     pub(in crate::body) fn add(&self, facts: &mut Facts, fact: &Fact) {
         if facts.add(fact) {
-            self.add_calls(facts, &fact.0);
+            self.add_implied(facts, &fact.0);
         }
     }
 
-    /// Adds what holds because a condition names calls to `const` functions.
-    fn add_calls(&self, facts: &mut Facts, condition: &ExecutionCondition) {
-        for fact in &*self.callees.named_by(condition) {
+    /// Adds what holds because of the calls and the values that a condition names.
+    pub(super) fn add_implied(&self, facts: &mut Facts, condition: &ExecutionCondition) {
+        for fact in &*self.implied_by(condition) {
             facts.add(fact);
         }
     }
 
     /// Decides a condition from facts. `None` means that they neither prove nor refute it.
     pub(in crate::body) fn decide(&self, facts: &mut Facts, goal: &ExecutionCondition) -> Option<bool> {
-        self.add_calls(facts, goal);
+        self.add_implied(facts, goal);
 
         facts.decide(goal, &self.groups)
     }
 
     /// Whether facts prove a condition.
     pub(in crate::body) fn prove(&self, facts: &mut Facts, goal: &ExecutionCondition) -> bool {
-        self.add_calls(facts, goal);
+        self.add_implied(facts, goal);
 
         facts.prove(goal, &self.groups)
     }

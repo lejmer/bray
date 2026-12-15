@@ -5,7 +5,7 @@ use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, Int
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
-    TraitApplicationTemplate, UnevaluatedDefaultTemplate,
+    PredicateSemanticSummary, TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -216,6 +216,24 @@ pub(in crate::compilation) fn imported_call_facts(
         records => Err(invalid_imported_record_set(
             address,
             InterfaceSemanticRecordKind::CallFacts,
+            records,
+        )),
+    }
+}
+
+/// Returns what an imported type or trait requires of every value.
+pub(in crate::compilation) fn imported_type_requirements(
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<Vec<PredicateSemanticSummary>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::TypeRequirements)?;
+
+    match result.value().as_ref() {
+        [] => Ok(Vec::new()),
+        [ImportedSemanticRecord::TypeRequirements(record)] => Ok(record.requirements().to_vec()),
+        records => Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::TypeRequirements,
             records,
         )),
     }

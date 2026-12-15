@@ -37,6 +37,7 @@ impl InternState<'_> {
 
         let callable_contracts = self.convert_records(&semantics.callable_contracts, symbols)?;
         let call_facts = self.convert_records(&semantics.call_facts, symbols)?;
+        let type_requirements = self.convert_records(&semantics.type_requirements, symbols)?;
         let coherence = self.convert_coherence(semantics, symbols)?;
         let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
@@ -68,6 +69,7 @@ impl InternState<'_> {
             constraints: constraints.into(),
             callable_contracts: callable_contracts.into(),
             call_facts: call_facts.into(),
+            type_requirements: type_requirements.into(),
             implementations: implementations.into(),
             coherence: coherence.into(),
             target_dependencies: target_dependencies.into(),

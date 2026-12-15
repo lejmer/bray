@@ -22,6 +22,7 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
         DiagnosticContractObligationKind::CallRequirement => "call requirement",
         DiagnosticContractObligationKind::CleanupRequirement => "cleanup requirement",
         DiagnosticContractObligationKind::Postcondition => "postcondition",
+        DiagnosticContractObligationKind::TypeRequirement => "type requirement",
         DiagnosticContractObligationKind::ExecutionRequirement => "execution-context requirement",
     };
 
@@ -149,6 +150,7 @@ pub(super) const fn format_uncheckable_condition(
     match condition {
         bray_diagnostics::DiagnosticUncheckableCondition::Trusted => "a trusted condition",
         bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement => "an execution requirement",
+        bray_diagnostics::DiagnosticUncheckableCondition::TypeRequirement => "a requirement on every value of a type",
     }
 }
 

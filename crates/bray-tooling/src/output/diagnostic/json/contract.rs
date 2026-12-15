@@ -40,6 +40,7 @@ impl ContractObligationJson {
                 DiagnosticContractObligationKind::CallRequirement => "call_requirement",
                 DiagnosticContractObligationKind::CleanupRequirement => "cleanup_requirement",
                 DiagnosticContractObligationKind::Postcondition => "postcondition",
+                DiagnosticContractObligationKind::TypeRequirement => "type_requirement",
                 DiagnosticContractObligationKind::ExecutionRequirement => "execution_requirement",
             },
             required: ConditionJson::from_condition(&value.required),

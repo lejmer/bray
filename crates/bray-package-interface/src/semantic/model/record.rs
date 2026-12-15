@@ -75,6 +75,8 @@ pub enum InterfaceSemanticRecordKind {
     CallableContracts,
     /// What callers know about a visible body.
     CallFacts,
+    /// What is true of every value of a type.
+    TypeRequirements,
     /// Source-independent checked declaration-owned template.
     DeclarationTemplate,
     /// Public implementation subject and applied trait.
@@ -100,6 +102,7 @@ impl InterfaceSemanticRecordKind {
             Self::GenericConstraint => "generic_constraint",
             Self::CallableContracts => "callable_contracts",
             Self::CallFacts => "call_facts",
+            Self::TypeRequirements => "type_requirements",
             Self::DeclarationTemplate => "declaration_template",
             Self::Implementation => "implementation",
             Self::TargetProperty => "target_property",

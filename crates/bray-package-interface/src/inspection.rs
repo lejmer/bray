@@ -149,6 +149,8 @@ pub enum InterfaceInspectionRecordKind {
     CallableContracts,
     /// What callers know about visible bodies.
     CallFacts,
+    /// What is true of every value of types.
+    TypeRequirements,
     /// Callable signature semantics.
     CallableSignatures,
     /// Generic declaration semantics.
@@ -197,6 +199,7 @@ impl InterfaceInspectionRecordKind {
             Self::Constraints => "constraints",
             Self::CallableContracts => "callable_contracts",
             Self::CallFacts => "call_facts",
+            Self::TypeRequirements => "type_requirements",
             Self::CallableSignatures => "callable_signatures",
             Self::GenericDeclarations => "generic_declarations",
             Self::CallableParameterDefaults => "callable_parameter_defaults",

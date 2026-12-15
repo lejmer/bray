@@ -464,8 +464,9 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
 
                 assert!(subject.structured_output_source().contains("value = 42"), "{subject}");
             }
-            DiagnosticContractObligationKind::ExecutionRequirement => {
-                unreachable!("this fixture checks value contracts")
+            DiagnosticContractObligationKind::ExecutionRequirement
+            | DiagnosticContractObligationKind::TypeRequirement => {
+                unreachable!("this fixture checks the contracts of calls")
             }
         }
 

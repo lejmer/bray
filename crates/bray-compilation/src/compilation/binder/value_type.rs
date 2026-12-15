@@ -29,25 +29,23 @@ pub(in crate::compilation) fn bind_declared_value_type_templates(
 
     binding.bind_visible_generic_const_parameters()?;
 
-    if unit.key().callable_type_header().is_some() {
-        let header = super::symbol::callable_clause_header(context, unit.key())?;
+    if unit.key().has_local_inputs() {
+        let header = super::symbol::clause_header(context, unit.key())?;
 
         binding.diagnostics.add_range(header.diagnostics().iter().cloned());
 
         for local in unit.local_symbols().bindings() {
             if let Some(ordinal) = local.key().ordinal() {
-                let parameter =
-                    &header.value().parameters()[usize::try_from(ordinal.raw()).expect("clause ordinal fits host")];
+                let ty = header.value().inputs[usize::try_from(ordinal.raw()).expect("clause ordinal fits host")];
 
-                binding.add_evidence(local_value(local.id().into()), TypeExpressionTemplate::Resolved(parameter.ty()));
+                binding.add_evidence(local_value(local.id().into()), TypeExpressionTemplate::Resolved(ty));
             }
         }
 
-        for result in unit.local_symbols().postcondition_results() {
-            binding.add_evidence(
-                local_value(result.id().into()),
-                TypeExpressionTemplate::Resolved(header.value().result()),
-            );
+        if let Some(ty) = header.value().result {
+            for result in unit.local_symbols().postcondition_results() {
+                binding.add_evidence(local_value(result.id().into()), TypeExpressionTemplate::Resolved(ty));
+            }
         }
     } else {
         binding.bind_unit_surface()?;

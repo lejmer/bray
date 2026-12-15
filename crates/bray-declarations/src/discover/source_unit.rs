@@ -668,7 +668,7 @@ mod tests {
 
      using core.io;
 
- @copy public struct Resource<T> with(copyable) { public mut value: T; } @test @abi("C") public async trusted func main<T, const N: Int>(pos value: Int = 1, mut tail: Bool,) -> Unit requires(valid) ensures(done) with(static_ok) uses(core.io) {} public callable Mapper<T> with(copyable) = func(value: T) -> Bool; union Maybe { @tag(1) Some(pos value: Int); } }"#;
+ @copy public struct Resource<T> with(copyable) requires(valid) { public mut value: T; } @test @abi("C") public async trusted func main<T, const N: Int>(pos value: Int = 1, mut tail: Bool,) -> Unit requires(valid) ensures(done) with(static_ok) uses(core.io) {} public callable Mapper<T> with(copyable) = func(value: T) -> Bool; union Maybe { @tag(1) Some(pos value: Int); } }"#;
 
         let sources = source_store([source_text]);
         let snapshot = source(&sources, 0);
@@ -700,6 +700,11 @@ mod tests {
         assert_eq!(anchor_kinds(resource.surface().directives()), [SyntaxKind::CopyDirective]);
 
         assert_eq!(anchor_kinds(resource.surface().constraints()), [SyntaxKind::WithClause]);
+
+        assert_eq!(
+            anchor_kinds(resource.surface().contract_clauses()),
+            [SyntaxKind::RequiresClause]
+        );
 
         let field = identifier_declaration(resource.children(), "value");
 

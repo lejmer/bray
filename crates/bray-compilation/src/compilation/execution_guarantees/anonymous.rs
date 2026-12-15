@@ -9,7 +9,7 @@ impl Compilation {
         owner: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Vec<BoundReferenceTarget>, FactQueryError> {
-        if owner.callable_type_header().is_some() {
+        if owner.has_local_inputs() {
             let bound = self.bound_unit_with_cancellation(owner.clone(), cancellation)?;
 
             let mut parameters = bound

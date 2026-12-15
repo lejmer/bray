@@ -395,12 +395,8 @@ pub fn bind_callable_type_clause<C>(
     context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    parameters: &[(
-        bray_symbols::CallableParameterName,
-        bray_symbols::TypeId,
-        bray_declarations::SyntaxAnchor,
-    )],
-    result: bray_symbols::TypeId,
+    parameters: &[(bray_symbols::SymbolName, bray_symbols::TypeId, bray_declarations::SyntaxAnchor)],
+    result: Option<bray_symbols::TypeId>,
     expressions: Vec<ExpressionSyntax>,
 ) -> Result<(BoundUnitComputation, Vec<bray_bound_tree::BoundReferenceTarget>), BoundUnitBindingError<C::UpstreamError>>
 where
@@ -416,20 +412,13 @@ where
         true,
         has_result,
         |binder, root| {
-            if let Some(symbol) = binder.unit().postcondition_result(root) {
+            if let (Some(symbol), Some(result)) = (binder.unit().postcondition_result(root), result) {
                 binder.record_value_type(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), result);
             }
 
             for (ordinal, (name, ty, anchor)) in parameters.iter().enumerate() {
-                let reference = super::support::push_contract_parameter(
-                    binder,
-                    root,
-                    ordinal,
-                    bray_symbols::SymbolName::try_new(name.as_str())
-                        .expect("checked callable parameter has a nonempty name"),
-                    *anchor,
-                )
-                .map_err(map_binding_error)?;
+                let reference = super::support::push_contract_parameter(binder, root, ordinal, name.clone(), *anchor)
+                    .map_err(map_binding_error)?;
 
                 binder.record_value_type(reference, *ty);
                 references.push(reference);

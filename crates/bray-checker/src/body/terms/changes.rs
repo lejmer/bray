@@ -1,0 +1,299 @@
+use std::collections::{HashMap, HashSet};
+
+use bray_ir::{
+    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
+    MirTerminatorKind, MirValueId,
+};
+use bray_symbols::BorrowKind;
+
+use super::analysis::TermAnalysis;
+use super::reach::{WrittenLoan, changes, stops_the_body};
+use super::solved::{BodyTerms, TermsAt};
+use crate::ExecutionCondition;
+use crate::body::dataflow::BodyLocation;
+use crate::body::dense::DenseIndex;
+use crate::body::liveness::LivenessState;
+use crate::body::loans::{Holder, LoanAnalysis, LoanId, is_behind_reference};
+use crate::body::parts::{component, with_part};
+
+/// A borrow that goes through a reference, and what holds it.
+enum Through {
+    Loan(LoanId),
+    /// A borrow that lowering makes to reach a place, with the value and the storage that hold it.
+    Lowered(Vec<Holder>),
+}
+
+/// A place that a location writes to.
+#[derive(Clone, Debug)]
+pub(in crate::body) struct WrittenPlace {
+    pub(in crate::body) storage: MirStorageId,
+    pub(in crate::body) projections: Box<[MirProjection]>,
+    /// What the write leaves there, when the body knows it.
+    pub(in crate::body) stored: Option<ExecutionCondition>,
+}
+
+impl WrittenPlace {
+    /// Returns the place that a number of projections lead to on the way to this one.
+    fn before(&self, terms: &TermsAt<'_>, projections: usize) -> MirPlace {
+        let ty = match self.projections[..projections].last() {
+            Some(projection) => projection.result_type(),
+            None => terms
+                .analysis
+                .unit
+                .storage(self.storage)
+                .expect("a written storage belongs to its body")
+                .ty(),
+        };
+
+        MirPlace::new(self.storage, self.projections[..projections].iter().cloned(), ty)
+    }
+}
+
+impl BodyTerms<'_> {
+    /// Returns the places that others can write to once the body completes at a location with a result, because the
+    /// result or something outside the body holds a mutable borrow that the body made of them.
+    pub(in crate::body) fn lent_places(
+        &self,
+        location: BodyLocation,
+        result: Option<&MirOperand>,
+    ) -> Vec<WrittenPlace> {
+        let TermAnalysis { unit, facts, body, .. } = self.analysis;
+
+        let loans = &body.loans;
+        let analysis = LoanAnalysis::new(unit, facts, loans);
+        let mut lent = Vec::new();
+
+        body.held.replay(&analysis, unit, facts.block(location), |at, state| {
+            if at != location {
+                return;
+            }
+
+            let mut held = state.stored_outside().clone();
+
+            if let Some(result) = result {
+                held.union_with(&analysis.operand(state, result));
+            }
+
+            for loan in held.iter().map(|loan| loans.loan(loan)) {
+                if loan.is_made_by_body() && loan.kind() == BorrowKind::Mutable {
+                    let place = loan.place();
+
+                    let (storage, projections) = facts.move_paths().named(place.storage(), place.projections());
+
+                    lent.push(WrittenPlace {
+                        storage,
+                        projections: projections.into(),
+                        stored: None,
+                    });
+                }
+            }
+        });
+
+        lent
+    }
+
+    /// Returns the storages whose references the body may still use from each location of a block on, given what each
+    /// location may still read: the storages that it reads, and those that a borrow which is still read goes through.
+    /// A borrow that lowering makes to reach a place has no loan, so its result and the storage that it goes to hold
+    /// it.
+    pub(in crate::body) fn references_in_use(
+        &self,
+        block: MirBlockId,
+        live: &HashMap<BodyLocation, LivenessState>,
+    ) -> HashMap<BodyLocation, HashSet<MirStorageId>> {
+        let TermAnalysis { unit, facts, body, .. } = self.analysis;
+
+        let loans = &body.loans;
+        let analysis = LoanAnalysis::new(unit, facts, loans);
+        let paths = facts.move_paths();
+        let mut in_use = HashMap::new();
+
+        let mut stored = HashMap::<MirValueId, Vec<Holder>>::new();
+
+        for operation in unit.operations() {
+            if let MirOperationKind::Store { destination, value: MirOperand::Value(value), .. } = operation.kind()
+                && destination.projections().is_empty()
+            {
+                stored.entry(*value).or_default().push(Holder::Storage(destination.storage()));
+            }
+        }
+
+        // The borrows that go through a reference in each storage.
+        let mut through = HashMap::<MirStorageId, Vec<Through>>::new();
+
+        for operation in unit.operations() {
+            let (MirOperationKind::Borrow { place, .. }, Some(result)) = (operation.kind(), operation.result()) else {
+                continue;
+            };
+
+            let (named, projections) = paths.named(place.storage(), place.projections());
+
+            if !is_behind_reference(&projections) {
+                continue;
+            }
+
+            let borrow = loans.created_by(result).map_or_else(
+                || {
+                    let mut holders = vec![Holder::Value(result)];
+
+                    holders.extend(stored.get(&result).into_iter().flatten().copied());
+
+                    Through::Lowered(holders)
+                },
+                Through::Loan,
+            );
+
+            through.entry(named).or_default().push(borrow);
+        }
+
+        body.held.replay(&analysis, unit, block, |location, state| {
+            let live = &live[&location];
+
+            let is_live = |holder: &Holder| match holder {
+                Holder::Storage(storage) => live.is_storage_live(*storage),
+                Holder::Value(value) => live.is_value_live(*value),
+            };
+
+            let mut used = unit
+                .storages_with_ids()
+                .map(|(id, _)| id)
+                .filter(|id| live.is_storage_live(*id))
+                .collect::<HashSet<_>>();
+
+            for (id, through) in &through {
+                let is_used = through.iter().any(|borrow| match borrow {
+                    Through::Loan(loan) => state.holders(loans, *loan).iter().any(is_live),
+                    Through::Lowered(holders) => holders.iter().any(is_live),
+                });
+
+                if is_used {
+                    used.insert(*id);
+                }
+            }
+
+            in_use.insert(location, used);
+        });
+
+        in_use
+    }
+}
+
+impl TermsAt<'_> {
+    /// Returns what a storage holds. A borrow in it stands for itself.
+    pub(in crate::body) fn held_in(&self, storage: MirStorageId) -> &ExecutionCondition {
+        let root = self.analysis.facts.move_paths().root(storage);
+
+        self.state.storages[root.index()]
+            .as_ref()
+            .unwrap_or_else(|| panic!("read of {storage:?} happens where the body reaches"))
+    }
+
+    /// Returns the places that a location writes to, without those that it only moves a value out of or ends.
+    pub(in crate::body) fn written_places(&self, location: BodyLocation) -> Vec<WrittenPlace> {
+        let analysis = self.analysis;
+        let paths = analysis.facts.move_paths();
+        let mut written = Vec::new();
+
+        let mut add = |storage, projections: &[MirProjection], stored| {
+            let (storage, projections) = paths.named(storage, projections);
+
+            written.push(WrittenPlace { storage, projections: projections.into(), stored });
+        };
+
+        let contents = |term| analysis.contents(self.state, term);
+
+        let others_write = match location {
+            BodyLocation::Operation(id) => {
+                let operation = analysis.unit.operation(id).expect("a location lies in its body").kind();
+
+                operation.for_each_place_effect(|storage, projections, effect| {
+                    let stored = match operation {
+                        MirOperationKind::Store { value, .. } => contents(analysis.operand(self.state, value)),
+                        _ => None,
+                    };
+
+                    if writes(effect) {
+                        add(storage, projections, stored);
+                    }
+                });
+
+                if let Some((place, stored)) = analysis.raw_write(self.state, operation) {
+                    add(place.storage(), place.projections(), contents(stored));
+                }
+
+                analysis.reach().changes_exposed(id)
+            }
+            BodyLocation::Terminator(block) => {
+                let terminator: &MirTerminatorKind = analysis
+                    .unit
+                    .block(block)
+                    .expect("a location lies in its body")
+                    .terminator()
+                    .kind();
+
+                terminator.for_each_place_effect(|storage, projections, effect| {
+                    if writes(effect) {
+                        add(storage, projections, None);
+                    }
+                });
+
+                stops_the_body(terminator)
+            }
+        };
+
+        for WrittenLoan { loan, is_settled, .. } in analysis.reach().written(location) {
+            if !is_settled {
+                let place = analysis.body.loans.loan(*loan).place();
+
+                add(place.storage(), place.projections(), None);
+            }
+        }
+
+        if others_write {
+            for place in analysis.reach().exposed(location) {
+                add(place.storage(), place.projections(), None);
+            }
+        }
+
+        written
+    }
+
+    /// Returns how many of the projections of a written place terms follow. The rest of the way changes something that
+    /// only the whole before it names.
+    pub(in crate::body) fn followed(&self, written: &WrittenPlace) -> usize {
+        self.analysis.followed(self.state, written.storage, &written.projections)
+    }
+
+    /// Returns what a value holds after a write to a part of it, where `before` is the number of projections that lead
+    /// to the value.
+    pub(in crate::body) fn with_written(&self, written: &WrittenPlace, before: usize) -> ExecutionCondition {
+        let mut parts = Vec::new();
+        let mut is_named = true;
+
+        for projection in &written.projections[before..] {
+            match component(projection.kind()) {
+                Some(part) => parts.push(part),
+                // The term of a reference stands for what it reaches.
+                None if *projection.kind() == MirProjectionKind::Dereference => {}
+                None => {
+                    is_named = false;
+
+                    break;
+                }
+            }
+        }
+
+        let stored = written
+            .stored
+            .clone()
+            .filter(|_| is_named)
+            .unwrap_or_else(ExecutionCondition::unknown);
+
+        with_part(&self.place(&written.before(self, before)), &parts, stored)
+    }
+}
+
+/// Whether an effect leaves another value in a place.
+fn writes(effect: MirPlaceEffect) -> bool {
+    changes(effect) && !matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End)
+}

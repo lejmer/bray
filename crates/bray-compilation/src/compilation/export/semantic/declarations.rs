@@ -5,16 +5,16 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    ImportedCallFacts, InterfaceCallFacts, InterfaceCallableParameterDefault, InterfaceCallableSignature,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfacePredicateDefinition, InterfaceTypeRepresentation,
+    ImportedCallFacts, ImportedTypeRequirements, InterfaceCallFacts, InterfaceCallableParameterDefault,
+    InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
     CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue, CallableSignatureQuery, CallableSymbolId,
     CheckedConstraintKind, DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldDefaultValue, SymbolQueryRequest,
-    UnionPayloadDefaultValue,
+    GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, SelfTypeContext, StructFieldDefaultValue,
+    SymbolQueryRequest, UnionPayloadDefaultValue,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -35,6 +35,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) parameter_defaults: Vec<InterfaceCallableParameterDefault>,
     pub(super) constraints: Vec<InterfaceConstraint>,
     pub(super) call_facts: Vec<InterfaceCallFacts>,
+    pub(super) type_requirements: Vec<InterfaceTypeRequirements>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -348,6 +349,34 @@ pub(super) fn export_call_facts(
     let record = ImportedCallFacts::new(symbol, body.facts().clone());
 
     semantics.call_facts.push(export.value(&record)?);
+
+    Ok(())
+}
+
+/// Exports what a type or a trait requires of every value.
+pub(super) fn export_type_requirements(
+    compilation: &Compilation,
+    symbol: AnySymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    let Some(SelfTypeContext::NamedType(_) | SelfTypeContext::Trait(_)) = SelfTypeContext::try_new(symbol) else {
+        return Ok(());
+    };
+
+    let requirements = compilation
+        .declared_type_requirements(symbol, &compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?;
+
+    if requirements.diagnostics().has_errors() {
+        return Err(incomplete(symbol));
+    }
+
+    if !requirements.value().is_empty() {
+        let record = ImportedTypeRequirements::new(symbol, requirements.value().clone());
+
+        semantics.type_requirements.push(export.value(&record)?);
+    }
 
     Ok(())
 }

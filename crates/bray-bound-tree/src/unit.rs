@@ -358,6 +358,21 @@ impl BoundUnitKey {
         }
     }
 
+    /// Whether this unit is a clause that says what is true of every value of a type or of every implementing type.
+    pub fn is_type_requirement(&self) -> bool {
+        matches!(
+            self.data(),
+            BoundUnitKeyData::ContractClause(key)
+                if matches!(key.owner().kind(), SymbolKind::Struct | SymbolKind::Union | SymbolKind::Trait)
+        )
+    }
+
+    /// Whether the inputs of this clause are local symbols of its own unit. Other clauses read the inputs of a declared
+    /// callable.
+    pub fn has_local_inputs(&self) -> bool {
+        self.callable_type_header().is_some() || self.is_type_requirement()
+    }
+
     /// Creates a key for a module contribution target-selection expression.
     ///
     /// Returns `None` unless the owner is a logical module.

@@ -1,12 +1,60 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{ConstructionInputId, ConstructionTarget, StorageProjection};
-use bray_ir::{MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirValueId};
+use bray_bound_tree::{ConstructionInputId, ConstructionTarget, ConversionTarget, StorageProjection};
+use bray_ir::{
+    MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirOperation, MirOperationKind, MirValueId,
+};
 use bray_symbols::{SymbolOrdinal, TypeData};
 
 use super::analysis::{TermAnalysis, TermState};
 use super::names::BodyValueName;
 use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// Returns the parts of the value that an operation creates.
+pub(in crate::body) fn created_parts(operation: &MirOperation) -> Vec<StorageProjection> {
+    match operation.kind() {
+        MirOperationKind::Construct(construction) => {
+            let target = construction.target();
+
+            construction
+                .inputs()
+                .iter()
+                .filter_map(|input| constructed_part(target, input.input()))
+                .chain(matches!(target, ConstructionTarget::TypeForm { .. }).then_some(StorageProjection::OwnedTarget))
+                .collect()
+        }
+        MirOperationKind::Aggregate(aggregate) => match aggregate.kind() {
+            MirAggregateKind::NullablePresent => vec![StorageProjection::NullableValue],
+            kind => aggregate_part(kind)
+                .map(|part| (0..).map(part).take(aggregate.operands().len()).collect())
+                .unwrap_or_default(),
+        },
+        MirOperationKind::Convert { conversion, .. } if *conversion.target() == ConversionTarget::NullablePresent => {
+            vec![StorageProjection::NullableValue]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Returns the part of a new struct or union value that an input fills.
+fn constructed_part(target: ConstructionTarget, input: ConstructionInputId) -> Option<StorageProjection> {
+    match (input, target) {
+        (ConstructionInputId::StructField(field), _) => Some(StorageProjection::ProductField(field)),
+        (ConstructionInputId::UnionPayloadField(field), ConstructionTarget::UnionVariant(variant)) => {
+            Some(StorageProjection::ActiveUnionPayloadField { variant, field })
+        }
+        _ => None,
+    }
+}
+
+/// Returns how the parts of a new tuple or array follow from their positions.
+fn aggregate_part(kind: MirAggregateKind) -> Option<fn(u32) -> StorageProjection> {
+    match kind {
+        MirAggregateKind::Tuple => Some(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position))),
+        MirAggregateKind::Array => Some(|position| StorageProjection::ElementFromStart(SymbolOrdinal::new(position))),
+        MirAggregateKind::NullablePresent | MirAggregateKind::RepeatedArray | MirAggregateKind::Range => None,
+    }
+}
 
 impl TermAnalysis<'_> {
     /// Returns the term of a nullable value that holds what an operand does.
@@ -25,26 +73,18 @@ impl TermAnalysis<'_> {
     ) -> Option<ExecutionCondition> {
         let value = self.opaque_value(result);
 
-        let (value, variant) = match construction.target() {
-            ConstructionTarget::Struct(_) => (value, None),
-            ConstructionTarget::UnionVariant(variant) => (
-                ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, Arc::new(value))),
-                Some(variant),
-            ),
+        let value = match construction.target() {
+            ConstructionTarget::Struct(_) => value,
+            ConstructionTarget::UnionVariant(variant) => {
+                ExecutionCondition::new(ExecutionConditionKind::Tagged(variant, Arc::new(value)))
+            }
             ConstructionTarget::TypeForm { .. } => return self.boxed(state, construction, result),
         };
 
-        let parts = construction.inputs().iter().filter_map(|input| {
-            let part = match (input.input(), variant) {
-                (ConstructionInputId::StructField(field), _) => StorageProjection::ProductField(field),
-                (ConstructionInputId::UnionPayloadField(field), Some(variant)) => {
-                    StorageProjection::ActiveUnionPayloadField { variant, field }
-                }
-                _ => return None,
-            };
-
-            Some((part, input.value()))
-        });
+        let parts = construction
+            .inputs()
+            .iter()
+            .filter_map(|input| Some((constructed_part(construction.target(), input.input())?, input.value())));
 
         Some(self.with_parts(state, value, parts))
     }
@@ -74,16 +114,11 @@ impl TermAnalysis<'_> {
         aggregate: &MirAggregate,
         result: MirValueId,
     ) -> Option<ExecutionCondition> {
-        let part = match aggregate.kind() {
-            MirAggregateKind::Tuple => StorageProjection::TupleElement,
-            MirAggregateKind::Array => StorageProjection::ElementFromStart,
-            MirAggregateKind::NullablePresent => {
-                return Some(self.present(state, &aggregate.operands()[0], result));
-            }
-            MirAggregateKind::RepeatedArray | MirAggregateKind::Range => return None,
-        };
+        if aggregate.kind() == MirAggregateKind::NullablePresent {
+            return Some(self.present(state, &aggregate.operands()[0], result));
+        }
 
-        let parts = (0..).map(|position| part(SymbolOrdinal::new(position)));
+        let parts = (0..).map(aggregate_part(aggregate.kind())?);
 
         Some(self.with_parts(state, self.opaque_value(result), parts.zip(aggregate.operands())))
     }

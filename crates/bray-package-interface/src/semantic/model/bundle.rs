@@ -8,6 +8,7 @@ use super::{
     InterfaceImplementationInstance, InterfaceImplementationRecord, InterfacePredicateDefinition,
     InterfaceRuntimeRequirement, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSourceProvenance,
     InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
+    InterfaceTypeRequirements,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -24,6 +25,7 @@ pub struct InterfaceSemantics {
     pub(crate) constraints: Arc<[InterfaceConstraint]>,
     pub(crate) callable_contracts: Arc<[InterfaceCallableContract]>,
     pub(crate) call_facts: Arc<[InterfaceCallFacts]>,
+    pub(crate) type_requirements: Arc<[InterfaceTypeRequirements]>,
     pub(crate) callable_signatures: Arc<[InterfaceCallableSignature]>,
     pub(crate) generic_declarations: Arc<[InterfaceGenericDeclaration]>,
     pub(crate) callable_parameter_defaults: Arc<[InterfaceCallableParameterDefault]>,
@@ -92,6 +94,16 @@ impl InterfaceSemantics {
     /// Replaces what callers know about visible bodies, in canonical owner order.
     pub fn with_call_facts(mut self, call_facts: impl IntoIterator<Item = InterfaceCallFacts>) -> Self {
         self.call_facts = call_facts.into_iter().collect();
+
+        self
+    }
+
+    /// Replaces what is true of every value of types, in canonical owner order.
+    pub fn with_type_requirements(
+        mut self,
+        type_requirements: impl IntoIterator<Item = InterfaceTypeRequirements>,
+    ) -> Self {
+        self.type_requirements = type_requirements.into_iter().collect();
 
         self
     }
@@ -210,6 +222,11 @@ impl InterfaceSemantics {
         &self.call_facts
     }
 
+    /// Returns what is true of every value of types, in canonical owner order.
+    pub fn type_requirements(&self) -> &[InterfaceTypeRequirements] {
+        &self.type_requirements
+    }
+
     /// Returns callable signatures in canonical owner order.
     pub fn callable_signatures(&self) -> &[InterfaceCallableSignature] {
         &self.callable_signatures
@@ -310,6 +327,17 @@ impl InterfaceSemantics {
                 section: crate::InterfaceSectionTag::Contracts,
                 record: checked_record(index),
             });
+
+        let type_requirements =
+            self.type_requirements
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner.clone(),
+                    kind: InterfaceSemanticRecordKind::TypeRequirements,
+                    section: crate::InterfaceSectionTag::Contracts,
+                    record: checked_record(index),
+                });
 
         let callable_signatures =
             self.callable_signatures
@@ -435,6 +463,7 @@ impl InterfaceSemantics {
         let mut entries: Vec<_> = constraints
             .chain(callable_contracts)
             .chain(call_facts)
+            .chain(type_requirements)
             .chain(callable_signatures)
             .chain(generic_declarations)
             .chain(callable_parameter_defaults)

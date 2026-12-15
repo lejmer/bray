@@ -49,11 +49,13 @@ impl Parser {
     }
 
     fn parse_trait_constraints(&mut self, builder: &mut TraitDeclarationSyntaxBuilder) {
-        self.parse_with_clauses(builder, Parser::at_trait_constraint_boundary);
+        self.parse_value_constraints(builder, Parser::at_trait_constraint_boundary);
     }
 
     fn at_trait_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at(SyntaxKind::RequiresKeyword)
+            || self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
+            || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn parse_trait_body(&mut self) -> TraitBodySyntax {
@@ -182,6 +184,22 @@ mod tests {
         assert_eq!(declaration.skipped_syntax().count(), 0);
         assert_eq!(declaration.trait_body().full_text(), "{}");
 
+        assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_parses_trait_requirements() {
+        let source = "module main; trait Ranged with(copyable) requires(self.start() <= self.end()) {}";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let declaration = source_unit.trait_declarations().next().expect("the trait parses");
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(declaration.requires_clauses().count(), 1);
+        assert_eq!(declaration.with_clauses().count(), 1);
+        assert_eq!(declaration.trait_body().full_text(), "{}");
         assert!(result.diagnostics().is_empty());
     }
 

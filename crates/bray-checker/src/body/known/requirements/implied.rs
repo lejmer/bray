@@ -1,0 +1,264 @@
+use std::cell::{OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_ir::{MirOperationKind, MirUnitKey, MirValueOrigin};
+use bray_symbols::{AnySymbolId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeData, TypeId};
+
+use super::super::find::{BodyPremises, Fact};
+use super::super::paths::not;
+use super::super::promises::compare;
+use crate::body::callees::visit_parts;
+use crate::body::dataflow::BackwardResults;
+use crate::body::dense::DenseIndex;
+use crate::body::initialization::starts_initialized;
+use crate::body::liveness::LivenessState;
+use crate::body::terms::{BodyValueName, NamePoint, NamedValue, value_name};
+use crate::execution_guarantees::decode_condition;
+use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// What the proofs of one body found out about the values that conditions name.
+#[derive(Default)]
+pub(in crate::body) struct ImpliedFacts {
+    /// What holds because each condition names values and calls.
+    conditions: RefCell<HashMap<ExecutionCondition, Rc<[Fact]>>>,
+    named: RefCell<HashMap<NamePoint, Rc<[NamedValue]>>>,
+    /// Where the references in the body's storage may still be used.
+    pub(super) live: OnceCell<BackwardResults<LivenessState>>,
+}
+
+impl BodyPremises<'_> {
+    /// Returns what holds because a condition names calls to `const` functions, and values whose types require
+    /// something.
+    pub(in crate::body::known) fn implied_by(&self, condition: &ExecutionCondition) -> Rc<[Fact]> {
+        if self.clauses.types.is_empty() {
+            return self.callees.named_by(condition);
+        }
+
+        if let Some(found) = self.implied.conditions.borrow().get(condition) {
+            return Rc::clone(found);
+        }
+
+        let mut found = Vec::new();
+        let mut seen = HashSet::new();
+        let mut pending = vec![(condition.clone(), Vec::new())];
+
+        while let Some((condition, declarations)) = pending.pop() {
+            let called = self.callees.named_by(&condition);
+            let called = called.iter().map(|(condition, _)| condition);
+
+            for condition in std::iter::once(&condition).chain(called.clone()) {
+                visit_parts(condition, &mut |value| {
+                    if seen.contains(value) {
+                        return;
+                    }
+
+                    let Some((declaration, required)) = self.required_of(value, &declarations) else {
+                        return;
+                    };
+
+                    seen.insert(value.clone());
+
+                    for condition in required {
+                        let declarations = declarations.iter().copied().chain([declaration]).collect::<Vec<_>>();
+
+                        pending.push((condition.clone(), declarations));
+                        found.push((condition, true));
+                    }
+                });
+            }
+
+            found.extend(called.map(|condition| (condition.clone(), true)));
+        }
+
+        let found = Rc::<[Fact]>::from(found);
+
+        self.implied
+            .conditions
+            .borrow_mut()
+            .insert(condition.clone(), Rc::clone(&found));
+
+        found
+    }
+
+    /// Returns what holds for a part of a condition because it names a value whose type requires something, with the
+    /// declaration of the type.
+    ///
+    /// The requirements of `declarations` led to that part. What one of them says about another value of its own type
+    /// is left out, because a chain of such values needn't end.
+    fn required_of(
+        &self,
+        value: &ExecutionCondition,
+        declarations: &[AnySymbolId],
+    ) -> Option<(AnySymbolId, Vec<ExecutionCondition>)> {
+        let name = value_name(value)?;
+        let ty = self.constants.unborrowed_type(self.groups.types().type_of(value)?);
+
+        let requirement = self
+            .clauses
+            .types
+            .get(&ty)
+            .filter(|requirement| !declarations.contains(&requirement.declaration))?;
+
+        let known_parts = self.known_parts(value, name)?;
+        let missing = self.missing(value)?;
+
+        let required = self
+            .requirements(value, ty)
+            .expect("checked conditions belong to this semantic store")
+            .iter()
+            .flat_map(|condition| self.held(condition))
+            .map(|(condition, _)| or(missing.clone(), condition))
+            .chain(known_parts)
+            .collect();
+
+        Some((requirement.declaration, required))
+    }
+
+    /// Returns what the parts of a named value are, or `None` when nothing says that the value satisfies what its type
+    /// requires.
+    fn known_parts(&self, value: &ExecutionCondition, name: BodyValueName) -> Option<Vec<ExecutionCondition>> {
+        match name {
+            BodyValueName::Entry(path) => {
+                let storage = self.unit.storages().get(path.index())?;
+
+                (starts_initialized(storage.kind()) && !self.is_own_value(value)).then(Vec::new)
+            }
+            BodyValueName::Unused(_) => (!self.is_own_value(value)).then(Vec::new),
+            BodyValueName::Value(id) => {
+                let origin = self.unit.value(id).expect("a named value belongs to its body").origin();
+
+                // The body proves the requirements of a value that it creates.
+                let is_new = matches!(
+                    origin,
+                    MirValueOrigin::Operation(operation)
+                        if matches!(self.operation(operation).kind(), MirOperationKind::Construct(_))
+                );
+
+                (!is_new).then(Vec::new)
+            }
+            BodyValueName::Written(..) | BodyValueName::Joined(..) => {
+                let named = self.named_at(NamePoint::of(name)?);
+
+                named
+                    .iter()
+                    .find(|named| leads_to(&named.term, value))
+                    .map(|named| named.known_parts().collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a term is the value that the body itself is a requirement on. The body can't rely on what it states.
+    pub(super) fn is_own_value(&self, value: &ExecutionCondition) -> bool {
+        matches!(self.unit.key(), MirUnitKey::Bound(key) if key.is_type_requirement())
+            && matches!(
+                value.kind(),
+                ExecutionConditionKind::BodyValue(BodyValueName::Entry(_) | BodyValueName::Unused(_), _)
+            )
+    }
+
+    /// Returns the values that places hold at a point and that get their name there.
+    pub(super) fn named_at(&self, point: NamePoint) -> Rc<[NamedValue]> {
+        if let Some(found) = self.implied.named.borrow().get(&point) {
+            return Rc::clone(found);
+        }
+
+        let found = Rc::<[NamedValue]>::from(self.terms.named_values(point));
+
+        self.implied.named.borrow_mut().insert(point, Rc::clone(&found));
+
+        found
+    }
+
+    /// Returns what a type with requirements requires of a value.
+    pub(super) fn requirements(
+        &self,
+        value: &ExecutionCondition,
+        ty: TypeId,
+    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+        self.clauses.types[&ty]
+            .conditions
+            .iter()
+            .map(|condition| match condition {
+                Some(condition) => decode_condition(self.constants, *condition, std::slice::from_ref(value)),
+                None => Ok(ExecutionCondition::unknown()),
+            })
+            .collect()
+    }
+
+    /// Returns the conditions under which a term names no value, because it is a part that the value around it needn't
+    /// have. `None` means that no condition says it.
+    pub(super) fn missing(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
+        let mut missing = Vec::new();
+        let mut value = value;
+
+        let type_of = |value| Some(self.constants.unborrowed_type(self.groups.types().type_of(value)?));
+
+        loop {
+            value = match value.kind() {
+                ExecutionConditionKind::Projection(part, owner) => {
+                    match part {
+                        StorageProjection::ProductField(_)
+                        | StorageProjection::TupleElement(_)
+                        | StorageProjection::OwnedTarget => {}
+                        StorageProjection::NullableValue => {
+                            let absent = ConstantValueData::new(type_of(owner)?, ConstantValueKind::NullableAbsent);
+
+                            missing.push(compare(
+                                BoundOperator::Equal,
+                                owner.as_ref().clone(),
+                                ExecutionCondition::new(ExecutionConditionKind::Literal(absent.into())),
+                            ));
+                        }
+                        StorageProjection::ActiveUnionPayloadField { variant, .. } => {
+                            missing.push(not(owner.as_ref().clone().matches_variant(*variant)));
+                        }
+                        // An array has the element whatever its length is.
+                        StorageProjection::ElementFromStart(_)
+                            if matches!(self.constants.type_data(type_of(owner)?), TypeData::Array { .. }) => {}
+                        _ => return None,
+                    }
+
+                    owner
+                }
+                ExecutionConditionKind::Element(sequence, index) => {
+                    let length = self.length(sequence, type_of(sequence)?)?;
+
+                    missing.push(compare(BoundOperator::GreaterEqual, index.as_ref().clone(), length));
+
+                    sequence
+                }
+                _ => return Some(missing),
+            };
+        }
+    }
+}
+
+/// Whether a term is a value, or a part of it.
+fn leads_to(value: &ExecutionCondition, term: &ExecutionCondition) -> bool {
+    let mut term = term;
+
+    loop {
+        if term == value {
+            return true;
+        }
+
+        match term.kind() {
+            ExecutionConditionKind::Projection(_, owner) | ExecutionConditionKind::Element(owner, _) => term = owner,
+            _ => return false,
+        }
+    }
+}
+
+/// Returns that one of some conditions holds, or the last one.
+pub(super) fn or(mut others: Vec<ExecutionCondition>, condition: ExecutionCondition) -> ExecutionCondition {
+    if others.is_empty() {
+        return condition;
+    }
+
+    others.push(condition);
+
+    ExecutionCondition::operation(BoundOperator::LogicalOr, others)
+}

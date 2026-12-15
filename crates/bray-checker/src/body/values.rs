@@ -1,0 +1,60 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_symbols::{AnySymbolId, BorrowKind, ConstantTermId, SemanticValueStore, TypeId};
+
+/// What the declarations of types require of every value, for each type that requires something.
+pub type TypeRequirements = BTreeMap<TypeId, TypeRequirement>;
+
+/// What the declaration of one type requires of every value.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypeRequirement {
+    /// The declaration with the clauses.
+    pub declaration: AnySymbolId,
+    /// The conditions, over the value as their only input. `None` is one that has no form that a body can read, so
+    /// nothing proves it.
+    pub conditions: Vec<Option<ConstantTermId>>,
+}
+
+/// Returns the types of the values that a body creates or whose parts it may change itself. Only such a value can stop
+/// satisfying what its type requires.
+pub fn changed_types(unit: &MirUnit, values: &SemanticValueStore) -> BTreeSet<TypeId> {
+    let mut changed = BTreeSet::new();
+
+    let mut visit = |storage: MirStorageId, projections: &[MirProjection], effect: MirPlaceEffect| {
+        let changes = !matches!(
+            effect,
+            MirPlaceEffect::Read | MirPlaceEffect::End | MirPlaceEffect::Borrow(BorrowKind::Shared)
+        );
+
+        let Some((_, around)) = projections.split_last().filter(|_| changes) else {
+            return;
+        };
+
+        let storage = unit.storage(storage).expect("an effect is on storage of its body");
+
+        changed.extend(
+            std::iter::once(storage.ty())
+                .chain(around.iter().map(MirProjection::result_type))
+                .map(|ty| values.unborrowed_type(ty)),
+        );
+    };
+
+    for operation in unit.operations() {
+        operation.kind().for_each_place_effect(&mut visit);
+    }
+
+    for block in unit.blocks() {
+        block.terminator().kind().for_each_place_effect(&mut visit);
+    }
+
+    let created = unit
+        .operations()
+        .iter()
+        .filter(|operation| matches!(operation.kind(), MirOperationKind::Construct(_)))
+        .filter_map(|operation| unit.value(operation.result()?));
+
+    changed.extend(created.map(|value| value.ty()));
+
+    changed
+}
