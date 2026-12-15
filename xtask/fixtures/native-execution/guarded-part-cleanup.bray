@@ -211,10 +211,7 @@ func dispose_box(pos pair: box[InlineStorage<FinalizingPair>] FinalizingPair) {}
 
 func boxed(pos pair: box[InlineStorage<Pair>] Pair)
 {
-    let box(Pair
-    {
-        left,..
-    }) = pair;
+    let box(Pair { left, .. }) = pair;
 
     take(left);
 }
@@ -223,10 +220,7 @@ func take(pos guard: Guard) {}
 
 func boxed_panic(pos pair: box[InlineStorage<Pair>] Pair)
 {
-    let box(Pair
-    {
-        left,..
-    }) = pair;
+    let box(Pair { left, .. }) = pair;
 
     take(left);
     panic("partial owned cleanup");
@@ -236,13 +230,7 @@ func observe_box(pos pair: box[InlineStorage<Pair>] Pair) -> i32
 {
     match pair
     {
-        case box(Pair
-        {
-            left,..
-        })
-        {
-            return left.counter.value;
-        }
+        case box(Pair { left, .. }) { return left.counter.value; }
     }
 }
 
@@ -259,13 +247,7 @@ func observe_borrowed_box(pos pair: &box[InlineStorage<Pair>] Pair) -> i32
 {
     match pair
     {
-        case box(Pair
-        {
-            left,..
-        })
-        {
-            return left.counter.value;
-        }
+        case box(Pair { left, .. }) { return left.counter.value; }
     }
 }
 
@@ -294,21 +276,8 @@ func guarded(pos pair: Pair, pos flag: bool)
 {
     match consume pair
     {
-        case Pair
-        {
-            left,..
-        }
-        when left.counter.value >= 0 && flag
-        {
-            take(left);
-        }
-        case Pair
-        {
-            right,..
-        }
-        {
-            take(right);
-        }
+        case Pair { left, .. } when left.counter.value >= 0 && flag { take(left); }
+        case Pair { right, .. } { take(right); }
     };
 }
 
@@ -378,7 +347,7 @@ func payload(pos choice: Choice)
 {
     match consume choice
     {
-        case Pair(left,..) { take(left); }
+        case Pair(left, ..) { take(left); }
         case Empty {}
     };
 }
@@ -387,13 +356,7 @@ func nullable(pos pair: Pair?)
 {
     match consume pair
     {
-        case ?Pair
-        {
-            left,..
-        }
-        {
-            take(left);
-        }
+        case ?Pair { left, .. } { take(left); }
         case none {}
     };
 }

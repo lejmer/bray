@@ -24,12 +24,14 @@ internal struct Consumer
     }
 }
 
-@thread_local internal static PROVIDER: Provider =
+@thread_local
+internal static PROVIDER: Provider =
 {
     value = 17
 };
 
-@thread_local internal static CONSUMER: Consumer =
+@thread_local
+internal static CONSUMER: Consumer =
 {
     provider = &PROVIDER
 };

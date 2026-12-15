@@ -48,7 +48,8 @@ internal static PRODUCT: Guard =
     counter = &COUNTER
 };
 
-@thread_local internal static THREAD: Guard =
+@thread_local
+internal static THREAD: Guard =
 {
     counter = &COUNTER
 };
