@@ -501,8 +501,6 @@ explicit state remains active through that owner, which prevents conflicting sou
 outliving the borrowed storage. Joining, cancelling, or lifecycle-resolving the owner releases those dependencies only
 after the native thread has terminated.
 
-`Thread<T>` is not self-contained, because it can hold borrows that its type doesn't show.
-
 The end of a `Thread<T>` waits for the thread and then ends its result. A `Thread<T>` is
 [disposable](../contracts-and-trust/static-constraints.md#type-conditions) when `T` is. Otherwise, source must consume
 the owner with `join()` or `cancel()` on a successful exit and handle the completed payload.
