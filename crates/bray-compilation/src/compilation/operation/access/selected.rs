@@ -7,7 +7,7 @@ use bray_checker::{ImplementationSelectionEvidence, OperationCandidate, Operatio
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext,
-    TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -44,7 +44,7 @@ impl Compilation {
         receiver: BoundExpressionId,
         raw_receiver_type: TypeId,
         receiver_type: TypeId,
-        name: &str,
+        name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let binding_context = site.binding_context;
@@ -77,7 +77,7 @@ impl Compilation {
                 let definition = application.definition();
 
                 let MemberLookupResult::Found(member) = binding_context
-                    .lookup_member(definition.into(), name)
+                    .lookup_member(definition.into(), name.as_str())
                     .map_err(binding_query_error)?
                 else {
                     continue;
@@ -145,12 +145,13 @@ impl Compilation {
                 definition: NamedTypeSymbolId::Union(union),
                 substitution,
             } = values.type_data(receiver_type)
-                && let fields = payload_fields(binding_context, *union, name)?
+                && let fields = payload_fields(binding_context, *union, name.as_str())?
                 && !fields.is_empty()
             {
                 return self.resolve_payload_field(
                     site,
                     (*union, &fields),
+                    name,
                     *substitution,
                     unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
                     diagnostics,
@@ -471,6 +472,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::BindingUnresolvedName,
                 ));
             }
@@ -488,13 +490,21 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
 
                 return Ok(None);
             }
 
-            return self.resolve_trait_constant_member_operation(site, receiver_type, application, member, diagnostics);
+            return self.resolve_trait_constant_member_operation(
+                site,
+                receiver_type,
+                application,
+                member,
+                name,
+                diagnostics,
+            );
         }
 
         if let AnySymbolId::TraitTypeMember(type_member) = trait_member {
@@ -506,6 +516,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
 

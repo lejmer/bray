@@ -20,6 +20,7 @@ impl Compilation {
         receiver: bray_symbols::TypeId,
         application: bray_symbols::TraitApplicationId,
         member: bray_symbols::TraitConstantMemberSymbolId,
+        name: &bray_symbols::SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let context = site.binding_context;
@@ -99,6 +100,7 @@ impl Compilation {
                 diagnostics.add(super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
             }

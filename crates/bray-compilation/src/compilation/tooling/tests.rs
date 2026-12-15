@@ -594,3 +594,14 @@ fn member_completion_names(compilation: &crate::Compilation, position: TextSize)
         .unwrap_or_else(|error| panic!("member completion must complete: {error:?}"))
         .map(|candidates| candidates.iter().map(|candidate| candidate.name().to_owned()).collect())
 }
+
+#[test]
+fn member_completion_after_a_type_name_offers_what_selection_accepts() {
+    let source = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nfunc main()\n{\n    let s: Shape = Shape.\n}\n";
+    let compilation = compilation(source);
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(source, "= Shape.")),
+        Some(vec!["Circle".to_owned(), "Empty".to_owned()])
+    );
+}

@@ -4,7 +4,8 @@ use bray_checker::resolve_type_expression_template;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, StructFieldTypeQuery,
-    SymbolQueryContract, SymbolQueryRequest, TypeAssociatedMemberOrigin, TypeData, TypeExpressionTemplate, TypeId,
+    SymbolName, SymbolQueryContract, SymbolQueryRequest, TypeAssociatedMemberOrigin, TypeData, TypeExpressionTemplate,
+    TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -131,7 +132,7 @@ impl Compilation {
                     semantics,
                     receiver,
                     receiver_type,
-                    name.as_str(),
+                    name,
                     diagnostics,
                 )?,
             };
@@ -140,6 +141,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::BindingUnresolvedName,
                 ));
             }
@@ -173,7 +175,7 @@ impl Compilation {
                     receiver,
                     raw_receiver_type,
                     receiver_type,
-                    name.as_str(),
+                    name,
                     diagnostics,
                 )?;
 
@@ -181,6 +183,7 @@ impl Compilation {
                     diagnostics.add(super::super::query::member_selection_diagnostic(
                         unit,
                         expression,
+                        name,
                         DiagnosticKind::BindingUnresolvedName,
                     ));
                 }
@@ -232,7 +235,7 @@ impl Compilation {
         } else {
             let Some(target) = self.resolve_direct_member_target(
                 site,
-                member,
+                (member, name),
                 member_substitution,
                 receiver_type,
                 unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
@@ -255,6 +258,7 @@ impl Compilation {
             bray_symbols::UnionSymbolId,
             &[(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)],
         ),
+        name: &SymbolName,
         substitution: bray_symbols::GenericSubstitutionId,
         qualifier: bool,
         diagnostics: &mut DiagnosticBag,
@@ -270,6 +274,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     if qualifier {
                         DiagnosticKind::CheckingNoApplicableCandidate
                     } else {
@@ -311,7 +316,7 @@ impl Compilation {
     fn resolve_direct_member_target(
         &self,
         site: &OperationSite<'_, '_>,
-        member: AnySymbolId,
+        (member, name): (AnySymbolId, &SymbolName),
         substitution: bray_symbols::GenericSubstitutionId,
         receiver: TypeId,
         qualifier: bool,
@@ -326,6 +331,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
 
@@ -349,6 +355,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
 
@@ -361,6 +368,7 @@ impl Compilation {
                 diagnostics.add(super::super::query::member_selection_diagnostic(
                     unit,
                     expression,
+                    name,
                     DiagnosticKind::CheckingNoApplicableCandidate,
                 ));
 
