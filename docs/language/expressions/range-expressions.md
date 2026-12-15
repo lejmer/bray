@@ -88,7 +88,7 @@ let bounds: Range<i32> = 2..6;
 
 for index in move bounds
 {
-    consume(index);
+    take(index);
 }
 ```
 
