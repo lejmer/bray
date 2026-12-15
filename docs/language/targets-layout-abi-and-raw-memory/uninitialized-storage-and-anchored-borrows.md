@@ -94,10 +94,10 @@ A native output writes through `uninit_pointer_mut`. Trusted boundary code valid
 initialization before committing the value. Failure leaves the storage uninitialized, so cleanup does not observe or
 destroy a fake `T`. This supports types whose valid representation cannot be all zero bits.
 
-Optimization may remove storage and state bookkeeping only when the observable initialization, move, destruction,
-dependency, epoch, alias, synchronization, and finalization rules remain equivalent. It must not speculate a read from
-uninitialized storage, invent an initialized value, hoist access outside its guard or mapping, or detach a borrow from
-its dependency root.
+Storage and state bookkeeping that the program cannot observe need not exist at run time, as long as the observable
+initialization, move, destruction, dependency, epoch, alias, synchronization, and finalization behavior stays the same.
+A conforming implementation must never read uninitialized storage that the program does not read, invent an initialized
+value, perform an access outside its guard or mapping, or detach a borrow from its dependency root.
 
 ## See also
 
