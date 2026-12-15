@@ -33,14 +33,6 @@ internal struct HashTable<Item>
             }
         );
     }
-
-    trusted destruct()
-    {
-        let mut buckets = self.buckets;
-        let mut items = self.items;
-
-        trusted hash_table_clear_storage<Item>(&mut buckets, &mut items);
-    }
 }
 
 internal func hash_table_bucket_capacity(pos bucket_count: usize) -> usize
@@ -381,6 +373,7 @@ trusted internal func hash_table_close_hole<Item>(pos table: &mut HashTable<Item
 }
 
 trusted internal func hash_table_clear<Item>(pos table: &mut HashTable<Item>)
+    with(disposable<Item>())
 {
     trusted hash_table_clear_storage<Item>(&mut table.buckets, &mut table.items);
 
@@ -391,6 +384,7 @@ trusted internal func hash_table_clear_storage<Item>(
     pos buckets: &mut std.memory.RawBuffer<usize>,
     pos items: &mut std.memory.RawBuffer<(Item?)>
 )
+    with(disposable<Item>())
 {
     let bucket_count = std.memory.capacity<usize>(&buckets);
     let mut index: usize = 0;

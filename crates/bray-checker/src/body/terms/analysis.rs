@@ -5,14 +5,15 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, StorageProjection};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperation, MirOperationId,
-    MirOperationKind, MirPlace, MirPlaceEffect, MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirImmediateValue, MirNullableQuery,
+    MirNullableQueryKind, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
+    MirPredicateReference, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirSuccessor,
+    MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
 };
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
 
 use super::borrowing::Followed;
-use super::names::{BodyValueName, body_value, constant_term, slot, value_id};
+use super::names::{BodyValueName, absent, body_value, constant_term, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
@@ -264,11 +265,26 @@ impl<'body> TermAnalysis<'body> {
                 }),
             MirOperationKind::Memory(memory) => self.address(state, memory, result),
             MirOperationKind::Call(call) if self.reading == Reading::Contents => self.predicate(state, call),
+            MirOperationKind::NullableQuery(query) if self.reading == Reading::Contents => {
+                Some(self.nullable_state(state, query))
+            }
             _ => None,
         };
 
         term.filter(|term| !term.is_unknown())
             .unwrap_or_else(|| self.opaque_value(result))
+    }
+
+    /// Returns whether a nullable value is present or absent, as a comparison of what it holds with `none`.
+    fn nullable_state(&self, state: &TermState, query: &MirNullableQuery) -> ExecutionCondition {
+        let held = self.observed(state, self.operand(state, query.operand()));
+
+        let operator = match query.kind() {
+            MirNullableQueryKind::IsAbsent => BoundOperator::Equal,
+            MirNullableQueryKind::IsPresent => BoundOperator::NotEqual,
+        };
+
+        ExecutionCondition::operation(operator, vec![held, absent(self.constants, query.nullable_type())])
     }
 
     /// Returns the operator that an operation applies, and what it gives for what the operands hold, with exact integers.
@@ -655,9 +671,17 @@ impl ForwardAnalysis for TermAnalysis<'_> {
 
         let raw_write = self.raw_write(state, operation.kind());
 
-        self.apply_effects(state, location, stored.as_ref(), |visit| {
-            operation.kind().for_each_place_effect(visit)
-        });
+        // Cancelling the tasks a value holds changes nothing that a term names, such as whether the value is `none`.
+        let cancels = matches!(
+            operation.kind(),
+            MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, .. }
+        );
+
+        if !cancels {
+            self.apply_effects(state, location, stored.as_ref(), |visit| {
+                operation.kind().for_each_place_effect(visit)
+            });
+        }
 
         if self.reach().changes_exposed(id) {
             self.rename_reached(state, location);

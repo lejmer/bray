@@ -90,6 +90,8 @@ pub(super) struct Lowerer<'unit> {
     pub(super) capture_cleanup: Option<(MirFrameStateId, MirFrameStateId)>,
     pub(super) broadcast_outcome: Option<(crate::cleanup_outcome::CleanupOutcome, MirBlockId)>,
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
+    /// How control leaves at the cleanup candidates being placed.
+    pub(super) cleanup_exit: bray_ir::MirCleanupExit,
     pub(super) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
     /// The receiver of the destructor being lowered, which the destructor's owner ends after the body.
     pub(super) consumed_receiver: Option<StorageIdentityId>,
@@ -166,6 +168,7 @@ impl<'unit> Lowerer<'unit> {
             capture_cleanup: None,
             broadcast_outcome: None,
             cleanup_outcome: None,
+            cleanup_exit: bray_ir::MirCleanupExit::Successful,
             pending_reports: None,
             consumed_receiver,
             abnormal_cleanup_machine: None,

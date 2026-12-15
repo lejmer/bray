@@ -31,7 +31,7 @@ mod service;
 mod storage;
 pub use storage::{
     escaping_borrow_diagnostics, kept_value_diagnostics, mutual_borrow_diagnostics, projected_storage_type,
-    rejected_access_diagnostics,
+    rejected_access_diagnostics, unfinished_end_diagnostics,
 };
 mod target;
 mod target_control;

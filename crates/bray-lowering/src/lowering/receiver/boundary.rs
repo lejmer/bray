@@ -65,7 +65,7 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        self.builder.mark_cleanup_candidate(tail);
+        self.builder.mark_cleanup_candidate(tail, bray_ir::MirCleanupExit::Enclosing);
 
         self.builder.set_terminator(
             tail,

@@ -112,7 +112,7 @@ fn nullable_values_select_and_lower_state_queries() {
     let compilation = compilation(
         r#"module app;
 
-func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
+func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool) with(disposable<T>())
 {
     return (
         value.is_present(),

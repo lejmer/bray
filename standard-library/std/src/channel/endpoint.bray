@@ -133,6 +133,9 @@ struct Sender<T>
 
                 if channel.capacity == 0 && channel.send_waiters.is_head_completed(registration.ticket)
                 {
+                    // A receiver completes a rendezvous only after an earlier pass stored the message.
+                    assert(pending.storage.is_absent(), "a completed rendezvous left its message pending");
+
                     channel.send_waiters.pop_head();
                     trusted registration.complete();
 

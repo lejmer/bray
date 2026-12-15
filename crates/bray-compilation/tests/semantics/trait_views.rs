@@ -417,7 +417,7 @@ fn borrowed_trait_view_checks_cleanup_before_erasing_unused_members() {
             marker: i32;
         }
 
-        impl sink_dispose = Sink<T>(Dispose<T>)
+        impl sink_dispose = Sink<T>(Dispose<T>) with(disposable<T>())
         {
             func dispose(pos value: T)
             {
@@ -438,7 +438,7 @@ fn borrowed_trait_view_checks_cleanup_before_erasing_unused_members() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+        bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
     );
 }
 
@@ -753,18 +753,18 @@ fn borrowed_trait_view_checks_cleanup_of_unused_default_providers() {
                 }}
             }}
 
-            func discard<T>(pos value: T)
+            func discard<T>(pos value: T) with(disposable<T>())
             {{
             }}
 
-            func demand<T>() -> i32
+            func demand<T>() -> i32 with(disposable<T>())
             {{
                 let handler: func(pos value: T) = discard<T>;
 
                 return 0;
             }}
 
-            trait Value<T>
+            trait Value<T> with(disposable<T>())
             {{
                 func read(value: i32 = demand<T>()) -> i32;
             }}

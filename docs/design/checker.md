@@ -210,6 +210,22 @@ after it is not kept. A value that came in through a parameter, moved or borrowe
 declaration already shows its type. Each remaining value must be transferable, as the type conditions that the enclosing
 declarations state let the check prove. The answer is cached per type, so a body pays once for each type it keeps.
 
+### Cleanup plans
+
+Lowering marks where a value may end and says how control leaves there: it goes on, it completes the body with a
+result, or it fails with a panic or a cancellation. The check decides which values end at each mark. A finalizer step
+that the completion proof covers is skipped, so only the parts end. A value whose end can return an error that no code
+receives may not end where control goes on. A completion with a result counts as failing only when the result is known
+to be an error, which is one question to the same solver that decides obligations.
+
+Whether an end can fail is a type question with the type conditions of the enclosing declarations as premises, asked
+once for each type that ends. Its answer is a list of paths to the smallest parts whose end can fail: the fields of
+structs and tuples, the payload members of union variants, or the value itself when its own finalizer can fail. The
+check then asks the solver about each part where the value ends. A nullable known to be `none`, or a payload of a
+variant that the union doesn't hold, holds nothing that ends. Terms model nullable queries such as `is_absent()` for
+this, and a task cancellation step keeps the terms of the value it reaches, because cancelling tasks changes nothing
+that a term names.
+
 ### Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on

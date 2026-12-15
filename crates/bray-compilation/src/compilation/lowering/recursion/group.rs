@@ -225,7 +225,10 @@ impl Compilation {
 
         let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, cancellation, |analysis| {
             self.with_proofs(analysis, key, cancellation, |proofs| {
-                let plan = self.planned_cleanup(analysis.mir, proofs)?;
+                let plan = self
+                    .planned_cleanup(key, analysis.mir, proofs, cancellation)?
+                    .map(|(plan, _)| plan);
+
                 let calls = self.recursive_calls(analysis.mir, plan.as_ref(), group, cancellation)?;
 
                 for call in &calls {

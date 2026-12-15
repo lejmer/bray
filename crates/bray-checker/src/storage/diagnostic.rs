@@ -223,6 +223,42 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// Reports the values that end on a successful exit although their end can return an error that no code receives.
+pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unit: &bray_ir::MirUnit,
+    unfinished: &[crate::body::UnfinishedEnd],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for crate::body::UnfinishedEnd { exit, place } in unfinished {
+        let operation = unit.operation(*exit).expect("an exit belongs to its body");
+
+        let bray_ir::MirSourceAnchor::Source(source) = operation.source() else {
+            panic!("the exit of an unfinished value has source, but it is {:?}", operation.source());
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingUnresolvedFinalization,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                request.context(),
+                place.ty(),
+            )?))
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization)),
+        );
+    }
+
+    Ok(diagnostics)
+}
+
 /// Returns the purpose that a message gives an access, from what the access does to its place.
 const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
     match effect {

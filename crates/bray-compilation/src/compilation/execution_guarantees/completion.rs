@@ -81,9 +81,9 @@ impl Compilation {
         let mut whole = std::collections::BTreeMap::new();
         let mut outcomes = Vec::new();
 
-        for ((node, access, _, slot, normal), cleanup) in candidate.cleanup_candidates() {
+        for ((node, access, _, slot, _), cleanup) in candidate.cleanup_candidates() {
             if slot == bray_symbols::TypeAssociatedLifecycleSlot::Destructor {
-                outcomes.push((node, access, normal, slot, cleanup, FinalizerCompletion::Infallible));
+                outcomes.push((node, access, slot, cleanup, FinalizerCompletion::Infallible));
 
                 continue;
             }
@@ -123,7 +123,7 @@ impl Compilation {
                 completion
             };
 
-            outcomes.push((node, access, normal, slot, cleanup, completion));
+            outcomes.push((node, access, slot, cleanup, completion));
 
             if cleanup.whole {
                 whole
@@ -152,7 +152,7 @@ impl Compilation {
 
         let mut destruction = std::collections::BTreeMap::new();
 
-        for (node, access, normal, slot, cleanup, completion) in outcomes {
+        for (node, access, slot, cleanup, completion) in outcomes {
             let completion = if completion == FinalizerCompletion::Completed
                 && cleanup.whole
                 && !completed.contains(&CompletedFinalizer::Storage { exit: node, access })
@@ -200,7 +200,6 @@ impl Compilation {
                 ty,
                 cleanup,
                 synchronous,
-                normal,
                 completion,
                 &mut diagnostics,
             )

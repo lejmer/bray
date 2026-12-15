@@ -88,7 +88,7 @@ struct OrderedSet<Value>
 
     /// Inserts `value` and reports whether it was newly added.
     trusted mut func insert(pos value: Value) -> Result<bool, std.memory.MemoryLayoutError>
-        with(Value: Comparable<Value>)
+        with(Value: Comparable<Value>, disposable<Value>())
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
@@ -156,7 +156,7 @@ struct OrderedSet<Value>
 
     /// Removes an equal value and reports whether it was present.
     trusted mut func remove(pos value: &Value) -> bool
-        with(Value: Comparable<Value>)
+        with(Value: Comparable<Value>, disposable<Value>())
     {
         return (trusted self.take(value)).is_present();
     }
@@ -234,6 +234,7 @@ struct OrderedSet<Value>
 
     /// Removes all values while retaining the allocation.
     trusted mut func clear()
+        with(disposable<Value>())
     {
         trusted ordered_tree_clear<OrderedSetItem<Value>>(&mut self.tree);
     }

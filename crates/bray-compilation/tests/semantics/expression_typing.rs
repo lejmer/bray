@@ -662,7 +662,7 @@ fn diverging_catch_operands_take_the_expected_success_type() {
         let source = format!(
             r#"module app;
 
-func observe<T>(pos result: Result<T, PanicReport>) {{}}
+func observe<T>(pos result: Result<T, PanicReport>) with(disposable<T>()) {{}}
 
 func main()
 {{

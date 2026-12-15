@@ -17,7 +17,7 @@ trait IteratorOperations
 
     /// Returns the remaining item at the supplied zero-based position.
     mut func nth(index: usize) -> Element?
-        with(Self: Iterator, Self(Iterator).Element == Element)
+        with(Self: Iterator, Self(Iterator).Element == Element, disposable<Self(Iterator).Element>())
         borrows(self)
     {
         let mut current: usize = 0;

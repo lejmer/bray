@@ -121,7 +121,7 @@ struct HashMap<Key, Value>
 
     /// Inserts an entry and returns the replaced value when the key was already present.
     trusted mut func insert(pos key: Key, pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
@@ -160,7 +160,7 @@ struct HashMap<Key, Value>
 
     /// Removes `key` and returns its value when present.
     trusted mut func remove(pos key: &Key) -> Value?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let entry: (Key, Value) = (trusted self.remove_entry(key))?;
 
@@ -194,7 +194,7 @@ struct HashMap<Key, Value>
 
     /// Returns occupied or vacant access to `key`, reserving only for a vacant entry.
     trusted mut func entry(pos key: Key) -> Result<Entry<Key, Value>, std.memory.MemoryLayoutError>
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
@@ -211,6 +211,7 @@ struct HashMap<Key, Value>
 
     /// Removes all entries while retaining the allocation.
     trusted mut func clear()
+        with(disposable<Key>(), disposable<Value>())
     {
         trusted hash_table_clear<MapItem<Key, Value>>(&mut self.table);
     }
@@ -368,6 +369,7 @@ impl Entry<Key, Value>
 {
     /// Returns the occupied value or inserts `default` into a vacant entry.
     trusted consume func or_insert(pos default: Value) -> &mut Value
+        with(disposable<Value>())
     {
         match consume self
         {

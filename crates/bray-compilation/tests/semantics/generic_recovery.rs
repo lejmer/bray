@@ -22,7 +22,7 @@ fn generic_reference_arity_recovers_without_disabling_call_inference() {
 
                 static VALUE<const N: i32, const M: i32>: i32 = N;
 
-                func identity<T, U>(pos value: T, pos other: U) -> T
+                func identity<T, U>(pos value: T, pos other: U) -> T with(disposable<U>())
                 {{
                     return value;
                 }}
@@ -334,7 +334,7 @@ fn qualified_reference_diagnostics_cover_the_whole_expression() {
             r#"
                 module app;
 
-                func identity<T, U>(pos value: T, pos other: U) -> T
+                func identity<T, U>(pos value: T, pos other: U) -> T with(disposable<U>())
                 {{
                     return value;
                 }}

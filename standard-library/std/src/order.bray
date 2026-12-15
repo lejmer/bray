@@ -194,7 +194,7 @@ func then(pos first: Ordering, pos second: Ordering) -> Ordering
 }
 
 func minimum<Value>(pos left: Value, pos right: Value) -> Value
-    with(Value: Comparable<Value>)
+    with(Value: Comparable<Value>, disposable<Value>())
 {
     if left <= right
     {
@@ -205,7 +205,7 @@ func minimum<Value>(pos left: Value, pos right: Value) -> Value
 }
 
 func maximum<Value>(pos left: Value, pos right: Value) -> Value
-    with(Value: Comparable<Value>)
+    with(Value: Comparable<Value>, disposable<Value>())
 {
     if left >= right
     {
@@ -216,7 +216,7 @@ func maximum<Value>(pos left: Value, pos right: Value) -> Value
 }
 
 func clamp<Value>(pos value: Value, pos minimum: Value, pos maximum: Value) -> Value
-    with(Value: Comparable<Value>)
+    with(Value: Comparable<Value>, disposable<Value>())
 {
     if value < minimum
     {

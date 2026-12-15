@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirPlace, MirStorageId, MirSwitchCase, MirTerminatorKind};
-use bray_symbols::{ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError};
+use bray_symbols::{ConstantTermData, ConstantTermId, SemanticValueStoreError};
 
 use hashbrown::HashMap;
 
@@ -10,7 +8,7 @@ use super::find::{BlockFacts, BodyPremises, Fact};
 use super::inputs::BodyInput;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
-use crate::body::terms::constant_term;
+use crate::body::terms::{absent, constant_term};
 use crate::execution_guarantees::{decode_completion, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -285,19 +283,13 @@ impl BodyPremises<'_> {
             MirPatternPredicate::NullableAbsent | MirPatternPredicate::NullablePresent => {
                 let ty = self.unit.operand_type(subject).expect("a pattern subject has a type");
 
-                let absent =
-                    ConstantValueData::new(self.constants.unborrowed_type(ty), ConstantValueKind::NullableAbsent);
-
                 let operator = if predicate == MirPatternPredicate::NullablePresent {
                     BoundOperator::NotEqual
                 } else {
                     BoundOperator::Equal
                 };
 
-                (
-                    operator,
-                    ExecutionCondition::new(ExecutionConditionKind::Literal(Arc::new(absent))),
-                )
+                (operator, absent(self.constants, ty))
             }
             MirPatternPredicate::ProductShape(_)
             | MirPatternPredicate::TupleShape(_)

@@ -5,8 +5,8 @@ use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use crate::test_support::compilation;
 
 const CONDITIONS: &str = "
-    func send<T>(pos value: T) with(transferable<T>()) {}
-    func keep<T>(pos value: T) with(self_contained<T>()) {}
+    func send<T>(pos value: T) with(transferable<T>(), disposable<T>()) {}
+    func keep<T>(pos value: T) with(self_contained<T>(), disposable<T>()) {}
     func drop<T>(pos value: T) with(disposable<T>()) {}
     struct Plain { id: u64; name: string; }
     struct Raw { address: DataPointer<u8>; }
@@ -120,12 +120,12 @@ fn a_disposable_value_has_no_finalizer_that_can_fail() {
 #[test]
 fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
     let declarations = "struct Pair<T> { first: T; second: T; }
-        func stated<T>(pos value: T) with(transferable<T>()) { send(value); }
+        func stated<T>(pos value: T) with(transferable<T>(), disposable<T>()) { send(value); }
         func missing<T>(pos value: T) { send(value); }
-        func follows<T>(pos value: Pair<T>) with(transferable<T>()) { send(value); }
+        func follows<T>(pos value: Pair<T>) with(transferable<T>(), disposable<T>()) { send(value); }
         func borrowed<T>(pos value: &T) with(transferable<T>()) { send(value); }
         func shared<T>(pos value: &T) with(transferable<&T>()) { send(value); }
-        func other<T>(pos value: T) with(self_contained<T>()) { send(value); }";
+        func other<T>(pos value: T) with(self_contained<T>(), disposable<T>()) { send(value); }";
 
     assert_unsatisfied_calls(declarations, &[3, 5, 7]);
 }
@@ -176,7 +176,7 @@ fn every_type_that_implements_a_trait_satisfies_what_the_trait_states_about_itse
 #[test]
 fn a_type_condition_is_only_a_whole_item_of_a_with_clause() {
     let declarations = "func required<T>(pos value: T) requires(transferable<T>()) {}
-        func nested<T>(pos value: T) with(transferable<T>() || self_contained<T>()) {}";
+        func nested<T>(pos value: &T) with(transferable<T>() || self_contained<T>()) {}";
 
     assert_eq!(
         errors(declarations),
@@ -196,7 +196,7 @@ fn a_written_generic_type_meets_the_with_clauses_of_its_declaration() {
         struct Outer { kept: Kept<&u32>; listed: Listed<u32>; }
         func parameter(pos kept: Kept<&u32>, pos listed: Listed<u32>) {}
         func returned(pos kept: [Kept<&u32>; 1]) -> Kept<u32> { return { value = 1 }; }
-        func open<T>(pos kept: Kept<T>) {}
+        func open<T>(pos kept: &Kept<T>) {}
         func local(pos number: &u32) {
             let kept: Kept<&u32>? = none;
             let built = Kept { value = number };

@@ -5,14 +5,14 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
-    Obligations, PredicateCondition, UnprovenClauses, accesses_union_payload, calls_with_requirements,
+    Obligations, PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
     calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows, has_raw_accesses,
     limits_writes, mutually_borrowing_owners, raw_accesses, rejected_accesses, trusted_predicates,
     unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
-    mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context,
+    mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context, unfinished_end_diagnostics,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
@@ -337,8 +337,17 @@ impl Compilation {
                 .map(Err);
         }
 
-        let cleanup = self
-            .planned_cleanup(mir, proofs)?
+        let (plan, unfinished) = self.planned_cleanup(key, mir, proofs, cancellation)?.unzip();
+
+        if let Some(unfinished) = unfinished.filter(|unfinished| !unfinished.is_empty()) {
+            return self
+                .check_unit(key, cancellation, |request| {
+                    unfinished_end_diagnostics(request, mir, &unfinished)
+                })
+                .map(Err);
+        }
+
+        let cleanup = plan
             .map(|plan| Ok::<_, FactQueryError>((plan, self.cleanup_scalars()?)))
             .transpose()?;
 
@@ -404,17 +413,59 @@ impl Compilation {
         })
     }
 
-    /// Decides which values end where a body leaves their scopes. A body without such values has no plan.
+    /// Decides which values end where a body leaves their scopes, with the values that end unfinished on a successful
+    /// exit. A body without such values has no plan.
     pub(super) fn planned_cleanup(
         &self,
+        key: &BoundUnitKey,
         mir: &MirUnit,
         proofs: &BodyProofs<'_>,
-    ) -> Result<Option<MirCleanupPlan>, FactQueryError> {
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(MirCleanupPlan, Vec<UnfinishedEnd>)>, FactQueryError> {
         if mir.cleanup_candidates().is_empty() {
             return Ok(None);
         }
 
         let constants = self.semantic_value_store()?;
+        let known = self.available_compiler_known_symbols();
+        let premises = self.stated_type_conditions(key, cancellation)?;
+
+        // The parts of each value that ends whose end can fail, as a whole and, after a complete finalizer step, by its
+        // parts alone.
+        let unfinished = proofs
+            .ended
+            .owners
+            .iter()
+            .map(|ty| {
+                let whole = self.unfinished_parts(*ty, true, &premises, cancellation)?;
+
+                let parts = match proofs.ended.finalizers.contains_key(ty) {
+                    true => Some(self.unfinished_parts(*ty, false, &premises, cancellation)?),
+                    false => None,
+                };
+
+                Ok((*ty, (whole, parts)))
+            })
+            .collect::<Result<BTreeMap<_, _>, FactQueryError>>()?;
+
+        let unfinished_parts = |ty: TypeId, whole: bool| {
+            let (whole_parts, parts) = unfinished.get(&ty).unwrap_or_else(|| {
+                panic!("the body check asks what of a value can end unfinished only for values that end, not {ty:?}")
+            });
+
+            match whole {
+                true => whole_parts.clone(),
+                false => parts
+                    .clone()
+                    .expect("only a finalizer step that can be complete leaves the parts alone"),
+            }
+        };
+
+        let error_variant = |ty: TypeId| {
+            (known.type_representation(constants, ty) == Some(RepresentationRole::Result))
+                .then(|| known.result_representation().expect("a Result type has its representation"))
+                .map(|result| result.error_variant())
+        };
 
         let parts = |ty: TypeId| -> Vec<MirProjection> {
             proofs.ended.parts.get(&ty).cloned().unwrap_or_else(|| {
@@ -447,6 +498,8 @@ impl Compilation {
             finalizer: &finalizer,
             parts: &parts,
             needs_cleanup: &needs_cleanup,
+            unfinished_parts: &unfinished_parts,
+            error_variant: &error_variant,
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,
             flags: &flags,
             borrow: &borrow,

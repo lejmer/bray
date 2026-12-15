@@ -111,7 +111,7 @@ fn a_value_that_came_in_through_a_parameter_is_kept_as_declared() {
 
 #[test]
 fn what_the_declaration_states_about_a_type_parameter_decides_whether_its_values_can_move() {
-    let body = "async func keep<T>(pos make: func() -> T)
+    let body = "async func keep<T>(pos make: func() -> T) with(disposable<T>())
         {
             let local: T = make();
             await pause();
@@ -120,7 +120,7 @@ fn what_the_declaration_states_about_a_type_parameter_decides_whether_its_values
 
     assert_eq!(kept_values(body), [(3, 4)]);
 
-    let stated = body.replace("(pos make: func() -> T)", "(pos make: func() -> T) with(transferable<T>())");
+    let stated = body.replace("with(disposable<T>())", "with(disposable<T>(), transferable<T>())");
 
     assert_eq!(kept_values(&stated), []);
 }
@@ -140,7 +140,7 @@ fn a_value_is_reported_once_at_the_first_await_that_keeps_it() {
 
 #[test]
 fn a_method_relies_on_what_its_type_states_about_a_type_parameter() {
-    let body = "struct Box<T> with(transferable<T>())
+    let body = "struct Box<T> with(transferable<T>(), disposable<T>())
         {
             make: func() -> T;
 

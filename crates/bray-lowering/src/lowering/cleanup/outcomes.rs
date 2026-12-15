@@ -114,7 +114,9 @@ impl Lowerer<'_> {
 
         let temporaries = self.input_cleanup(InputExit::All);
 
-        let lifecycle = self.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)?;
+        let lifecycle = self.with_cleanup_exit(bray_ir::MirCleanupExit::Failing, |lowerer| {
+            lowerer.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)
+        })?;
 
         let outcome = self
             .cleanup_outcome
@@ -131,6 +133,39 @@ impl Lowerer<'_> {
         reason = "abnormal exits retain failure identity, cleanup phase, destination, and abandoned storage"
     )]
     pub(in crate::lowering) fn finish_abnormal_cleanup(
+        &mut self,
+        start: CleanupStart,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        failure: CleanupFailure,
+        destination: CleanupDestination,
+        scopes: &[StorageScope],
+        abandoned: Option<&bray_ir::MirPlace>,
+    ) -> Result<(), LoweringError> {
+        self.with_cleanup_exit(bray_ir::MirCleanupExit::Failing, |lowerer| {
+            lowerer.abnormal_cleanup(start, current, source, failure, destination, scopes, abandoned)
+        })
+    }
+
+    /// Runs `lower` with `exit` as how control leaves at the cleanup candidates it places.
+    pub(super) fn with_cleanup_exit<T>(
+        &mut self,
+        exit: bray_ir::MirCleanupExit,
+        lower: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let enclosing = std::mem::replace(&mut self.cleanup_exit, exit);
+        let lowered = lower(self);
+
+        self.cleanup_exit = enclosing;
+
+        lowered
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "abnormal exits retain failure identity, cleanup phase, destination, and abandoned storage"
+    )]
+    fn abnormal_cleanup(
         &mut self,
         start: CleanupStart,
         current: MirBlockId,

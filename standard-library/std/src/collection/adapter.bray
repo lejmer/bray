@@ -37,6 +37,7 @@ trait DequeAdapter<T>
 
     /// Removes every stored value while retaining the allocation.
     trusted mut func clear()
+        with(disposable<T>())
     {
         trusted self.as_deque_mut().clear();
     }

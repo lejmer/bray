@@ -1,5 +1,5 @@
 use bray_ir::{MirBlockId, MirOperationId, MirUnitId, MirValueId};
-use bray_symbols::{ConstantValueId, ConstantValueKind, SemanticValueStore, TypeId};
+use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore, TypeId};
 
 use crate::body::dataflow::BodyLocation;
 use crate::body::paths::MovePathId;
@@ -45,6 +45,13 @@ pub(in crate::body) fn constant_term(constants: &SemanticValueStore, value: Cons
         ConstantValueKind::Boolean(value) => ExecutionCondition::boolean(*value),
         _ => ExecutionCondition::new(ExecutionConditionKind::Literal(value)),
     }
+}
+
+/// Returns `none` of a nullable type, behind any borrows of it, as the solver reads it.
+pub(in crate::body) fn absent(constants: &SemanticValueStore, nullable: TypeId) -> ExecutionCondition {
+    let absent = ConstantValueData::new(constants.unborrowed_type(nullable), ConstantValueKind::NullableAbsent);
+
+    ExecutionCondition::new(ExecutionConditionKind::Literal(std::sync::Arc::new(absent)))
 }
 
 /// Returns the name of a borrow, when a term is one.

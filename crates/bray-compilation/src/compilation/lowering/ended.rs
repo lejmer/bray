@@ -5,8 +5,8 @@ use bray_bound_tree::LifecycleCallable;
 use bray_checker::body::{BodyFacts, FinalizerPromise};
 use bray_ir::{MirFieldReference, MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
 use bray_symbols::{
-    DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal, TypeAssociatedLifecycleSlot, TypeData,
-    TypeId,
+    DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal, TypeAssociatedLifecycleSlot,
+    TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -124,6 +124,69 @@ impl Compilation {
             .map(|result| result.success_variant());
 
         Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
+    }
+
+    /// Returns the paths to the parts of a value of `ty` whose end can return an error that no code receives, given
+    /// what the enclosing declarations state. An empty path stands for the value itself, when its own finalizer can
+    /// return an error or it doesn't end by separate parts. The parts of a union are the payload members of each variant.
+    /// With `whole` false, the value's own finalizer step is complete and only its parts count.
+    pub(super) fn unfinished_parts(
+        &self,
+        ty: TypeId,
+        whole: bool,
+        premises: &[(TypeCondition, TypeId)],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<Vec<MirProjection>>, FactQueryError> {
+        if whole && !self.end_can_fail(ty, premises, cancellation)? {
+            return Ok(Vec::new());
+        }
+
+        let separate = self.has_separate_parts(ty)?;
+
+        if whole && (!separate || self.finalizer_can_fail(ty, cancellation)?) {
+            return Ok(vec![Vec::new()]);
+        }
+
+        let mut unfinished = Vec::new();
+
+        for part in self.cleanup_parts(ty)? {
+            for path in self.unfinished_parts(part.result_type(), true, premises, cancellation)? {
+                unfinished.push(std::iter::once(part.clone()).chain(path).collect());
+            }
+        }
+
+        // The contents of a nullable are one with it. A value whose end can fail although none of its parts can, such as
+        // one whose parts grow too deep to follow, is unfinished as a whole.
+        if (!separate && !unfinished.is_empty()) || (whole && unfinished.is_empty()) {
+            return Ok(vec![Vec::new()]);
+        }
+
+        Ok(unfinished)
+    }
+
+    /// Whether a value of a type is a tuple, a struct or a union whose members end as separate values. The members of a
+    /// compiler-known struct may stand for more than their declaration shows.
+    fn has_separate_parts(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        Ok(match values.type_data(ty) {
+            TypeData::Tuple(_) => true,
+            TypeData::Named { definition, substitution } => {
+                let representation =
+                    self.declared_type_representation_with_cancellation(*definition, &self.state.cancellation)?;
+
+                match representation.value().storage() {
+                    DeclaredStorageShape::Union(_) => true,
+                    DeclaredStorageShape::Structure(_) => {
+                        self.available_compiler_known_symbols()
+                            .type_representation(values, ty)
+                            .is_none()
+                            && self.memory_field(*definition, *substitution)?.is_none()
+                    }
+                }
+            }
+            _ => false,
+        })
     }
 
     /// Returns the parts that a partly moved value of `ty` ends one by one: the fields of a struct, the elements of a tuple,

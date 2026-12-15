@@ -58,8 +58,8 @@ const CURSORS: &str = r#"
     }
 
     func restart<T>(pos cursor: &mut WriteCursor<T>) { cursor.index = 0; }
-    func use_one<T>(pos item: T) {}
-    func use_three<T>(pos first: T, pos second: T, pos third: T) {}
+    func use_one<T>(pos item: T) with(disposable<T>()) {}
+    func use_three<T>(pos first: T, pos second: T, pos third: T) with(disposable<T>()) {}
 "#;
 
 fn assert_accepted(source: &str) {
@@ -155,7 +155,7 @@ fn a_generic_caller_keeps_no_element_of_an_unknown_type() {
         let source = format!(
             r#"
                 func keep<I, E>(pos cursor: &mut I)
-                    with(I: Iterator, I(Iterator).Element == E)
+                    with(I: Iterator, I(Iterator).Element == E, disposable<E>())
                 {{
                     let first: E? = cursor(Iterator).next();
                     {advance}
@@ -175,7 +175,7 @@ fn a_generic_caller_keeps_no_element_of_an_unknown_type() {
     assert_rejected(
         r#"
             func take_first<I, E>(mut pos cursor: I) -> E?
-                with(I: Iterator, I(Iterator).Element == E)
+                with(I: Iterator, I(Iterator).Element == E, disposable<I>())
             {
                 return cursor(Iterator).next();
             }
