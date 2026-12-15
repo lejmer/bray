@@ -447,6 +447,24 @@ contracts to their production owners and executable tests. The linker readiness 
 placeholder, stale production, and non-executable test anchors. It also keeps source-semantic
 interpretations out of the linker sources.
 
+## Lexer and parser robustness
+
+`assert_lexer_parser_robustness` in `bray-testing` checks the invariants that lexing and parsing keep for any source
+text. Lexing ends in one EOF token and its tokens cover the source without gaps. Source-unit parsing keeps every lexer
+token and the lexer diagnostics. Compilation-unit parsing reconstructs every source and keeps the source-unit
+diagnostics. Enable the `parser-robustness` feature of `bray-testing` to use it.
+
+Two consumers run these checks:
+
+- The `lexer_conformance` tests of `bray-parser` run them on fixed and generated sources and replay every curated seed
+  in `fuzz/corpus/lexer_parser` in path order. They run with `cargo test` on stable Rust. A seed must be a `.bray` file
+  that the source loader accepts as UTF-8. Any other entry fails the test with its path.
+- The `lexer_parser` fuzz target runs them on random inputs. Fuzzing is a bounded local run on nightly Rust and is not
+  part of `cargo test`. See [Fuzzing](../../fuzz/README.md).
+
+To add a seed, add a `.bray` file to the corpus directory. No list or count changes. When fuzzing finds a failure,
+minimize the input, fix the bug and keep the reproducer as a seed or as a focused regression test.
+
 ## Parser coverage
 
 [The parser coverage fixture](../../crates/bray-parser/tests/fixtures/parser-coverage.md) maps grammar nonterminals to parser and executable test anchors. Update it with

@@ -3,7 +3,8 @@
 This directory owns Bray fuzz harnesses, corpora, minimized reproducers, and fuzz-tool configuration.
 
 Fuzzing is separate from ordinary unit and integration tests. Normal compiler tests belong in crate test modules, `tests/`, or
-focused fixtures. Fuzzing can produce large corpora, generated artifacts, and tool-specific state, so that material stays here.
+focused fixtures. Fuzzing can produce large corpora, generated artifacts, and tool-specific state, so that material stays out of
+the tracked corpus.
 
 Fuzz targets should focus on compiler robustness:
 
@@ -16,25 +17,31 @@ Fuzz targets should focus on compiler robustness:
 
 Invalid fuzz input should produce diagnostics or recovery data, not compiler panics.
 
-When a fuzz failure reveals a stable behavior that should stay covered, add a small deterministic regression test to the ordinary
-test suite as well.
-
 ## Targets
 
-- `lexer_parser`: feeds valid UTF-8 source text through lexing and the token-draining parser, then checks EOF, token coverage,
-  diagnostics preservation, and source reconstruction.
+- `lexer_parser`: loads the input bytes as a source file and runs the shared
+  [lexer and parser robustness checks](../docs/contributing/testing.md#lexer-and-parser-robustness). Bytes that the source loader
+  rejects as invalid UTF-8 never reach the lexer, so the target ignores them.
 
-Fuzz targets compile as ordinary Rust crates on stable, but running cargo-fuzz requires nightly Rust because cargo-fuzz enables
-sanitizer instrumentation with nightly-only compiler flags.
+## Replay and exploration
 
-Install nightly if needed:
+The tracked corpus in `corpus/lexer_parser` holds small curated seeds. The ordinary `bray-parser` tests replay every seed through
+the same checks on stable Rust, so the seeds run in CI without fuzzing tools. Each seed is a `.bray` file. Add or remove a file
+to change what replays.
+
+Randomized exploration is a bounded local run with cargo-fuzz. It needs nightly Rust because cargo-fuzz enables sanitizer
+instrumentation with nightly-only compiler flags. Stable Rust only type-checks the targets:
 
 ```text
-rustup toolchain install nightly
+cargo check --manifest-path fuzz/Cargo.toml
 ```
 
-Run the target with:
+From the repository root, run the target for a bounded time. Give a scratch directory first so new inputs go there and the
+tracked corpus stays curated:
 
 ```text
-cargo +nightly fuzz run lexer_parser
+cargo +nightly fuzz run lexer_parser target/fuzz-corpus/lexer_parser fuzz/corpus/lexer_parser -- -max_total_time=60
 ```
+
+When a run finds a failure, minimize the input with `cargo +nightly fuzz tmin lexer_parser <artifact>`. Fix the bug, then keep the
+minimized input as a `.bray` seed or as a focused regression test in the ordinary test suite.

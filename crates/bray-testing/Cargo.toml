@@ -19,6 +19,7 @@ mir-unit = [
     "dep:bray-runtime-interface",
     "dep:bray-target",
 ]
+parser-robustness = ["dep:bray-parser"]
 runtime-artifact = ["dep:bray-native-artifact", "dep:bray-runtime-interface", "dep:bray-target"]
 
 [dependencies]

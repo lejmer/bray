@@ -11,7 +11,7 @@ bray-source = { path = "../bray-source" }
 bray-syntax = { path = "../bray-syntax" }
 
 [dev-dependencies]
-bray-testing = { path = "../bray-testing" }
+bray-testing = { path = "../bray-testing", features = ["parser-robustness"] }
 
 [lints]
 workspace = true

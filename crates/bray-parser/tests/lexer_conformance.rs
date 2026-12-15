@@ -1,44 +1,85 @@
-use bray_diagnostics::DiagnosticBag;
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+
 use bray_diagnostics::DiagnosticKind;
-use bray_parser::{lex_source_unit, parse_compilation_unit, parse_source_unit};
-use bray_source::SourceSnapshot;
+use bray_parser::lex_source_unit;
+use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
 use bray_syntax::SyntaxKind;
-use bray_syntax::SyntaxText;
-use bray_testing::{assert_single_final_eof, assert_tokens_cover_source_text, test_source_snapshot, test_source_store};
+use bray_testing::{
+    assert_lexer_parser_robustness, assert_single_final_eof, assert_tokens_cover_source_text, panic_payload_text,
+    test_source_snapshot, test_source_store,
+};
+
+/// Curated lexer and parser seeds, relative to the repository root. cargo-fuzz starts from the same directory.
+const CURATED_SEED_DIRECTORY: &str = "fuzz/corpus/lexer_parser";
 
 #[test]
-fn source_unit_parser_preserves_lexer_output_and_reconstructs_sources() {
-    let sources = test_source_store(conformance_sources());
-    let expected_text = sources.iter().map(SourceSnapshot::text).collect::<String>();
+fn conformance_sources_keep_lexer_parser_robustness() {
+    assert_lexer_parser_robustness(&test_source_store(conformance_sources()));
+}
 
-    let lex_results = sources.iter().map(lex_source_unit).collect::<Vec<_>>();
+#[test]
+fn curated_fuzz_seeds_keep_lexer_parser_robustness() {
+    let seeds = curated_seed_paths();
 
-    let result = parse_compilation_unit(&sources);
-    let source_units = result.syntax_tree().root().source_units();
+    assert!(!seeds.is_empty(), "{CURATED_SEED_DIRECTORY} must hold curated seeds");
 
-    assert_eq!(source_units.len(), sources.len());
-    assert_eq!(result.syntax_tree().full_text(), expected_text);
+    for seed in seeds {
+        let bytes = fs::read(repository_root().join(&seed))
+            .unwrap_or_else(|error| panic!("curated seed {} must be readable: {error}", seed.display()));
 
-    for ((snapshot, lex_result), source_unit) in sources.iter().zip(lex_results).zip(source_units) {
-        let source_unit_result = parse_source_unit(snapshot);
+        let mut sources = SourceStore::new();
 
-        assert_eq!(source_unit_result.source_id(), snapshot.source_id());
+        // The source loader owns UTF-8 decoding. A seed it rejects never reaches the lexer, so it would test nothing.
+        sources
+            .insert_input(SourceInput::file_bytes(
+                SourceIdentity::new(0),
+                &seed,
+                SourceVersion::new(0),
+                bytes,
+            ))
+            .unwrap_or_else(|error| panic!("curated seed {} must load as source text: {error:?}", seed.display()));
 
-        assert_lexical_diagnostics_are_preserved(source_unit_result.diagnostics(), lex_result.diagnostics());
+        assert_lexer_parser_robustness(&sources);
+    }
+}
 
-        let source_unit_tokens = source_unit
-            .tokens()
-            .filter(bray_syntax::SyntaxToken::is_present)
-            .collect::<Vec<_>>();
+#[test]
+fn token_coverage_rejects_a_corrupted_token_stream() {
+    let snapshot = test_source_snapshot("let value = 1");
+    let tokens = lex_source_unit(&snapshot).tokens().to_vec();
 
-        assert_eq!(source_unit_tokens, lex_result.tokens());
+    let mut gap = tokens.clone();
 
-        assert_single_final_eof(&source_unit_tokens, snapshot.text());
-        assert_tokens_cover_source_text(snapshot, lex_result.tokens());
+    gap.remove(1);
 
-        assert_eq!(source_unit.full_text(), snapshot.text());
+    assert_rejected(
+        || assert_tokens_cover_source_text(&snapshot, &gap),
+        "token stream has a gap or overlap",
+    );
 
-        assert_eq!(source_unit_result.source_unit().full_text(), snapshot.text());
+    let truncated = &tokens[..tokens.len() - 2];
+
+    assert_rejected(
+        || assert_tokens_cover_source_text(&snapshot, truncated),
+        "token stream must end at the end of",
+    );
+}
+
+#[test]
+fn final_eof_check_rejects_a_missing_or_repeated_eof() {
+    let snapshot = test_source_snapshot("value");
+    let tokens = lex_source_unit(&snapshot).tokens().to_vec();
+
+    let (eof, without_eof) = tokens
+        .split_last()
+        .unwrap_or_else(|| panic!("lexing must produce an EOF token"));
+
+    let repeated_eof = [tokens.as_slice(), std::slice::from_ref(eof)].concat();
+
+    for corrupted in [&[][..], without_eof, &repeated_eof] {
+        assert_rejected(|| assert_single_final_eof(&snapshot, corrupted), "must end in");
     }
 }
 
@@ -86,13 +127,57 @@ fn character_literals_reject_surrogate_code_points() {
     );
 }
 
-fn assert_lexical_diagnostics_are_preserved(parse_diagnostics: &DiagnosticBag, lexical_diagnostics: &DiagnosticBag) {
-    assert!(
-        parse_diagnostics
-            .iter()
-            .take(lexical_diagnostics.len())
-            .eq(lexical_diagnostics.iter())
-    );
+/// Selects every curated seed in stable path order. Anything other than a `.bray` file fails instead of being skipped.
+fn curated_seed_paths() -> Vec<PathBuf> {
+    let directory = repository_root().join(CURATED_SEED_DIRECTORY);
+
+    let entries =
+        fs::read_dir(&directory).unwrap_or_else(|error| panic!("{CURATED_SEED_DIRECTORY} must be readable: {error}"));
+
+    let mut seeds = entries
+        .map(|entry| {
+            let entry = entry.unwrap_or_else(|error| panic!("{CURATED_SEED_DIRECTORY} must be listable: {error}"));
+            let name = entry.file_name();
+
+            let seed = PathBuf::from(format!(
+                "{CURATED_SEED_DIRECTORY}/{}",
+                name.to_str()
+                    .unwrap_or_else(|| panic!("{CURATED_SEED_DIRECTORY} has a seed name that is not UTF-8: {name:?}"))
+            ));
+
+            let is_file = entry
+                .file_type()
+                .unwrap_or_else(|error| panic!("{} must have a file type: {error}", seed.display()))
+                .is_file();
+
+            assert!(
+                is_file && seed.extension().is_some_and(|extension| extension == "bray"),
+                "{} is not a curated seed, which must be a .bray file",
+                seed.display()
+            );
+
+            seed
+        })
+        .collect::<Vec<_>>();
+
+    seeds.sort();
+
+    seeds
+}
+
+fn repository_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn assert_rejected(check: impl FnOnce(), expected_message: &str) {
+    let payload = match catch_unwind(AssertUnwindSafe(check)) {
+        Ok(()) => panic!("the corrupted input must fail the check"),
+        Err(payload) => payload,
+    };
+
+    let message = panic_payload_text(payload.as_ref());
+
+    assert!(message.contains(expected_message), "unexpected failure message: {message}");
 }
 
 fn conformance_sources() -> Vec<String> {

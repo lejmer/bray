@@ -9,6 +9,8 @@ mod diagnostic;
 #[cfg(feature = "mir-unit")]
 mod mir_unit;
 mod panic;
+#[cfg(feature = "parser-robustness")]
+mod parser_robustness;
 #[cfg(feature = "runtime-artifact")]
 mod runtime_artifact;
 mod source;
@@ -33,6 +35,8 @@ pub use mir_unit::{
     test_mir_unit, test_mir_unit_for_target, test_mir_unit_with_declaration, test_mir_unit_with_declaration_for_target,
 };
 pub use panic::panic_payload_text;
+#[cfg(feature = "parser-robustness")]
+pub use parser_robustness::assert_lexer_parser_robustness;
 #[cfg(feature = "runtime-artifact")]
 pub use runtime_artifact::test_runtime_native_index;
 pub use source::{test_source_at, test_source_inputs, test_source_snapshot, test_source_store, try_test_source_store};

@@ -12,10 +12,8 @@ cargo-fuzz = true
 resolver = "3"
 
 [dependencies]
-bray-parser = { path = "../crates/bray-parser" }
 bray-source = { path = "../crates/bray-source" }
-bray-syntax = { path = "../crates/bray-syntax" }
-bray-testing = { path = "../crates/bray-testing" }
+bray-testing = { path = "../crates/bray-testing", features = ["parser-robustness"] }
 libfuzzer-sys = "0.4"
 
 [[bin]]
