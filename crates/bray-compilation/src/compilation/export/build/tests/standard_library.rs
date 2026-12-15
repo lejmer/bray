@@ -2305,11 +2305,9 @@ fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
     let compilation = memory_library_compilation([r#"
             trusted module app;
 
-            using core.memory;
             using std.memory;
 
             trusted func dispose(pos owner: std.memory.RawAllocation)
-                requires(trusted core.memory.owned_allocation(pointer = owner.pointer.address, bytes = owner.bytes, align = owner.align))
                 uses(manual_alloc)
             {
                 trusted std.memory.deallocate(owner);
@@ -2344,7 +2342,6 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
             using std.memory;
 
             func duplicate(pos first: {ownership}std.memory.RawAllocation) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = first.pointer.address, bytes = first.bytes, align = first.align))
             {{
                 return {{ pointer = {{ address = first.pointer.address }}, bytes = first.bytes, align = first.align }};
             }}

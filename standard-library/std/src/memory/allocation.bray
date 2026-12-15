@@ -98,11 +98,6 @@ extern trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     ensures(
         result.bytes == layout.bytes,
         result.align == layout.align,
-        trusted core.memory.owned_allocation(
-            pointer = result.pointer.address,
-            bytes = result.bytes,
-            align = result.align,
-        ),
         trusted core.memory.valid_write<u8>(pointer = result.pointer.address, count = result.bytes),
     )
     uses(manual_alloc);

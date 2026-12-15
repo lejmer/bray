@@ -335,11 +335,6 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.sync.once.valid(&result.2.prepared.instance),
             trusted std.sync.spin_lock.valid(&result.3.prepared.instance),
             trusted std.sync.spin_lock.valid(&result.4.prepared.instance),
-            trusted core.memory.owned_allocation(
-                pointer = result.5.pointer.address,
-                bytes = result.5.bytes,
-                align = result.5.align
-            ),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0),
             trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.6)

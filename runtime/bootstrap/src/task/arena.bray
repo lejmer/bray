@@ -101,11 +101,6 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
         identity != 0,
         allocation.bytes == std.memory.stride_of<Arena>(),
         allocation.align == std.memory.align_of<Arena>(),
-        trusted core.memory.owned_allocation(
-            pointer = allocation.pointer.address,
-            bytes = allocation.bytes,
-            align = allocation.align
-        ),
         trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
     )
     ensures(trusted arena_retained(owner = &result))
@@ -343,14 +338,7 @@ trusted internal func take_retired_arena(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
-    ensures(
-        trusted core.memory.uninit_initialized<Entries>(storage = &result.entries),
-        trusted core.memory.owned_allocation(
-            pointer = result.allocation.pointer.address,
-            bytes = result.allocation.bytes,
-            align = result.allocation.align
-        )
-    )
+    ensures(trusted core.memory.uninit_initialized<Entries>(storage = &result.entries))
     uses(raw_memory)
 {
     let permit = trusted lambda(pos owner: &ArenaReference)
