@@ -1,0 +1,70 @@
+{
+  "name": "bray",
+  "displayName": "Bray",
+  "description": "Bray language support through the Bray language server.",
+  "version": "0.0.0",
+  "publisher": "bray",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lejmer/bray"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "workspaceContains:bray-workspace.json"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "bray",
+        "aliases": [
+          "Bray"
+        ],
+        "extensions": [
+          ".bray"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "configuration": {
+      "title": "Bray",
+      "properties": {
+        "bray.path": {
+          "type": "string",
+          "default": "bray",
+          "markdownDescription": "The `bray` executable that starts the language server. A bare name is looked up on `PATH`."
+        },
+        "bray.target": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The workspace target to analyze. When empty, `bray lsp` uses the first target of the workspace."
+        },
+        "bray.standardLibrarySource": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Serve the workspace as the standard library source. Turn this on only in the standard library workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "vsce package --out"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -90,3 +90,30 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/develop' }}
       - name: Run the task runner and tool tests
         run: cargo test --profile ci -p xtask -p rust-style -p bray-llvm-toolchain -p bray-worktree-cache
+
+  # The VS Code extension is the only part of the repository that needs Node. The task runner
+  # drives npm, so this job builds and packages the extension the same way contributors do.
+  editor-extension:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Restore compiled Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Package the VS Code extension
+        run: cargo xtask editor package

@@ -34,7 +34,8 @@ sorted root-package source graph to `brayfmt`.
 delegate to existing compiler query inspection.
 - `bray lsp` runs `bray-lsp` for the selected workspace and target and forwards the protocol streams without
 interpreting framed messages. The server checks each product with the same inputs as `bray check`, including the
-toolchain's standard library. It reloads the project when a manifest or a source file changes on disk.
+toolchain's standard library. It reloads the project when a manifest or a source file changes on disk. The
+[VS Code extension](vscode-extension.md) starts it for you.
 - `bray vendor install <name> <git-repository>` explicitly clones one repository beneath `vendor/<name>` with recursive
 submodule acquisition disabled.
 
