@@ -238,6 +238,12 @@ in through a parameter for the suspension check. For any other value, the check 
 `part_of` condition about it and the receiver holds where it ends. It adds that condition as one more goal, so evidence
 ends for it exactly as for a call's requirement, and only a body that ends such a value pays for the proof.
 
+Anywhere else, a value whose end can fail may still end on a successful exit when a `finished` condition about it holds
+where it ends. The check asks the trusted proofs the same way. The condition can be a part of evidence, such as a
+promise that holds only after some result of a call, so a receiver that a loop drains until it reports `Closed` ends
+after the loop. Evidence that trusted code gives about the values that end makes a body need proofs and the types of
+trusted predicate parameters, even when nothing else does.
+
 ### Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on
@@ -260,10 +266,25 @@ of contents and the terms that tell owners apart together. The ordinary parts of
 trusted evidence proves the trusted parts. A proof assumes a trusted requirement of a value only while the body still
 has the value, because the requirement speaks of its owner, and a number read from a value that has ended proves
 nothing. A requirement that someone owns memory belongs to each value. It is neither assumed nor evidence for another
-goal, so copying a field out of a value never gives away what the value owns, and only moving the whole value does.
-Where a trusted declaration completes, what it vouches for in its trusted
-`ensures` counts as evidence, so it can return a value that it made. A type's own finalizer and destructor may
-require only what follows from the type's requirements. The check of their declaration proves that once, so code that
+goal, so copying a field out of a value never gives away what the value owns, and only moving the whole value does. An
+input still owns that memory when the body changes it, so the goal of its own requirement may use what the input owned
+on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
+that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
+that speaks only of raw memory follows the value to that name, or to the value that the body moved it into, when the
+parts that it speaks of stay the same, because a change of the memory ends it on its own. What the type of a value that
+the body gets requires of it, and what the types of the parts of it that the body uses require of those, is evidence
+where the body gets the value: at the start for an input, and after a call for its result and for each input that the
+call changes. A merge can then keep it through a loop that writes the value's elements. A call keeps it, because code
+that can't replace a value keeps the requirements of every value that it reaches. A call that can replace the input gives
+it a new name without those parts, and that ends the evidence. Where a trusted declaration completes, what it vouches
+for in its trusted `ensures` counts as evidence, so it can return a value that it made.
+
+A condition in a list relies on the conditions before it, trusted ones included. A call of a trusted predicate in a
+clause stands for the trusted condition, so where it holds, the counts that it speaks of and the bytes they cover are
+within the size limit. A later condition can then multiply them without an overflow, as the requirement of a raw buffer
+does for the bytes of its allocation.
+
+A type's own finalizer and destructor may require only what follows from the type's requirements. The check of their declaration proves that once, so code that
 ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.
 
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation

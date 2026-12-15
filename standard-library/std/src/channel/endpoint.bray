@@ -1,6 +1,7 @@
 trusted module std.channel;
 
 using core.atomic;
+using core.memory;
 using std.channel.owner;
 using std.run;
 
@@ -237,7 +238,15 @@ struct Sender<T>
         ensures(
             trusted std.channel.owner.live(&self.owner.instance),
             trusted std.channel.owner.sender(&self.owner.instance)
-        ) {}
+        )
+    {
+        // The receiver ends the queued messages when it ends, so the last owner of the channel holds none.
+        let vouch = trusted lambda(pos value: &Sender<T>)
+            ensures(trusted core.memory.finished<Sender<T>>(value = value))
+            executes(pure, total) {};
+
+        vouch(&self);
+    }
 }
 
 struct Receiver<T>
@@ -273,7 +282,13 @@ struct Receiver<T>
 
         let shared = trusted internal channel_core<T>(&self.owner);
 
-        trusted internal release_receiver<T>(shared);
+        let messages: (std.memory.RawBuffer<T>)? = trusted internal release_receiver<T>(shared);
+
+        let vouch = trusted lambda(pos value: &(std.memory.RawBuffer<T>)?, pos owner: &Receiver<T>)
+            ensures(trusted core.memory.part_of<(std.memory.RawBuffer<T>)?, Receiver<T>>(value = value, owner = owner))
+            executes(pure, total) {};
+
+        vouch(&messages, &self);
     }
 
     trusted async func receive() -> ReceiveResult<T>
@@ -283,7 +298,8 @@ struct Receiver<T>
         )
         ensures(
             trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
+            trusted std.channel.owner.receiver(&self.owner.instance),
+            !(result matches ReceiveResult.Closed) || trusted core.memory.finished<Receiver<T>>(value = &self)
         )
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
@@ -395,5 +411,6 @@ struct Receiver<T>
         ensures(
             trusted std.channel.owner.live(&self.owner.instance),
             trusted std.channel.owner.receiver(&self.owner.instance)
-        ) {}
+        )
+        with(disposable<T>()) {}
 }

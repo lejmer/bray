@@ -34,6 +34,17 @@ pub(super) struct Evidence {
     pub(super) claims: Vec<Claim>,
     /// The values whose parts the condition speaks of. It holds only while the body still has each of them whole.
     pub(super) carriers: Vec<Carrier>,
+    /// What the type of a value that the body gets requires of it, when the evidence is that.
+    pub(super) by_type: Option<ByType>,
+}
+
+/// What the type of a value that the body gets, as an input or from a call, requires of it. A call can't make it false,
+/// because a call that can't replace the value keeps the requirements of every value that it reaches.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) enum ByType {
+    Condition,
+    /// That the value owns memory. It proves only the value's own requirement.
+    Ownership,
 }
 
 /// A value with one owner, and the parts of it that a trusted condition speaks of.
@@ -75,6 +86,9 @@ pub(super) struct Goal {
     pub(super) required: Vec<ExecutionCondition>,
     /// What a call that requires them says about them as evidence, for the proofs that assume it.
     pub(super) evidence: Vec<EvidenceId>,
+    /// The value, by its owner, when the goal is what the value's type requires of it. Only such a goal may use what
+    /// the value's own type says it owns.
+    pub(super) value: Option<ExecutionCondition>,
 }
 
 /// A promise that a call makes only when a trusted condition holds at its start.

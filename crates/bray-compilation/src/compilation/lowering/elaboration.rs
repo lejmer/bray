@@ -1,14 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
 use bray_checker::body::{
-    BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
-    Obligations, PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
+    BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, Obligations,
+    PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
     calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan,
-    escaping_borrows, gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
-    rejected_accesses, trusted_predicates, unproven_requirement_diagnostics, unproven_value_diagnostics,
+    escaping_borrows, evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes,
+    mutually_borrowing_owners, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
+    unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -24,19 +24,16 @@ use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     BorrowKind, CallFacts, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract,
-    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, PredicateInstanceData, PredicateSignatureTemplateQuery,
-    SemanticValueStoreError, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeData, TypeId,
+    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, SemanticValueStoreError, StructSymbolId, SymbolGraph,
+    TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_callee};
+use super::borrows::declared_callee;
 use super::clauses::OwnClauses;
 use super::ended::{EndedTypes, may_need_cleanup};
-use super::receiver::is_cleanup_body;
-use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::template::predicate_template_inputs;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the body check derives from a body before it decides anything.
@@ -212,14 +209,15 @@ impl Compilation {
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
-        // checks and union payloads need proofs, so other bodies skip their clauses.
+        // checks, union payloads and trusted evidence about the values that end need proofs, so other bodies skip their
+        // clauses.
         let needs_proofs = own_clauses.needs_proofs()
             || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
             || calls_with_trusted_requirements(mir)
-            || (is_cleanup_body(key) && calls_with_trusted_guarantees(mir))
+            || calls_with_trusted_guarantees(mir)
             || key.is_type_requirement()
             || !self.type_requirements(changed_types(mir, constants), cancellation)?.is_empty();
 
@@ -258,15 +256,17 @@ impl Compilation {
         let clauses = own_clauses.as_body_clauses(compile_time);
 
         let (types, callees) = if let Some((types, callees)) = found {
-            // Only trusted evidence and write sets speak of raw memory. The evidence of a finalizer or a destructor can
-            // say which values are parts of its receiver.
+            // Only trusted evidence and write sets speak of raw memory. Evidence can say that a value is finished, or in a
+            // finalizer or a destructor which values are parts of its receiver. A call of a trusted predicate stands for
+            // the trusted condition.
             let types = if calls_with_trusted_requirements(mir)
+                || evaluates_trusted(constants, predicates.values())
                 || clauses.promise_trusted_conditions()
                 || clauses.require_trusted_of_values()
                 || limits_writes(clauses.promises)
-                || (is_cleanup_body(key) && gets_trusted_evidence(mir, &callees))
+                || gets_trusted_evidence(mir, &callees)
             {
-                self.with_trusted_types(types, mir, &clauses, &callees, key, cancellation)?
+                self.with_trusted_types(types, analysis, &clauses, &callees, key, cancellation)?
             } else {
                 types
             };
@@ -507,6 +507,7 @@ impl Compilation {
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,
             flags: &flags,
             borrow: &borrow,
+            finished: self.compiler_known_predicate("Finished"),
         };
 
         cleanup_plan(proofs.ownership, proofs.obligations, &types, self.cleanup_receiver(key, mir)?)
@@ -573,69 +574,6 @@ impl Compilation {
         }
 
         Ok(errors)
-    }
-
-    /// Returns the types of the parameters of each trusted predicate that a body and its calls speak of.
-    fn trusted_predicate_parameters(
-        &self,
-        mir: &MirUnit,
-        clauses: &BodyClauses<'_>,
-        callees: &KnownCallees,
-        cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<PredicateInstanceData, Vec<TypeId>>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let context = self.binding_context(cancellation)?;
-
-        trusted_predicates(values, mir, clauses, callees)
-            .map_err(FactQueryError::SemanticValueStore)?
-            .into_iter()
-            .map(|predicate| {
-                let signature = context
-                    .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                        predicate.definition(),
-                    ))
-                    .map_err(binding_query_error)?;
-
-                let parameters = predicate_template_inputs(self, signature.value(), Vec::new())?
-                    .into_iter()
-                    .map(|input| Ok(values.substitute_type(input.ty, predicate.substitution())?))
-                    .collect::<Result<_, FactQueryError>>()?;
-
-                Ok((predicate, parameters))
-            })
-            .collect()
-    }
-
-    /// Adds what the proofs of trusted conditions need to know about the types of a body.
-    pub(super) fn with_trusted_types(
-        &self,
-        types: BodyTypes,
-        mir: &MirUnit,
-        clauses: &BodyClauses<'_>,
-        callees: &KnownCallees,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<BodyTypes, FactQueryError> {
-        let pointer_free = self.pointer_free_types(types.described())?;
-        let parameters = self.trusted_predicate_parameters(mir, clauses, callees, cancellation)?;
-
-        self.check_unit(key, cancellation, |request| {
-            types.with_trusted(request, pointer_free, parameters)
-        })
-    }
-
-    /// Returns those of some types whose values lead to no raw memory.
-    fn pointer_free_types(&self, types: &BTreeSet<TypeId>) -> Result<BTreeSet<TypeId>, FactQueryError> {
-        let mut pointers = TypeContents::raw_pointers();
-        let mut free = BTreeSet::new();
-
-        for ty in types {
-            if !self.may_contain(*ty, &mut pointers)? {
-                free.insert(*ty);
-            }
-        }
-
-        Ok(free)
     }
 
     /// Asks a question about the source of a body.

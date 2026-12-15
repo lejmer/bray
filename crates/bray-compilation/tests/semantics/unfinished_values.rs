@@ -421,6 +421,66 @@ fn cleanup_ends_what_it_reads_out_of_memory_that_its_value_owns() {
 }
 
 #[test]
+fn trusted_evidence_that_a_value_is_finished_lets_it_end_on_a_successful_exit() {
+    let body = "struct Holder { session: Session; }
+
+        trusted func empty(pos holder: &mut Holder)
+            ensures(trusted core.memory.finished<Holder>(value = &holder))
+        {}
+
+        func hold(pos mut holder: Holder)
+        {
+            empty(&mut holder);
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let unvouched = body.replace("empty(&mut holder);", "");
+
+    assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
+
+    let replaced = body.replace(
+        "func hold(pos mut holder: Holder)",
+        "func hold(pos mut holder: Holder, pos other: Holder)",
+    );
+
+    let replaced = replaced.replace("empty(&mut holder);", "empty(&mut holder);\n holder = other;");
+
+    assert_eq!(errors(&replaced), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
+}
+
+#[test]
+fn trusted_evidence_can_say_that_a_value_is_finished_after_a_result() {
+    let body = "struct Holder { session: Session; }
+
+        union Outcome { Item(pos value: u32); Done; }
+
+        trusted func next(pos holder: &mut Holder) -> Outcome
+            ensures(!(result matches Outcome.Done) || trusted core.memory.finished<Holder>(value = &holder))
+        {
+            return Outcome.Done;
+        }
+
+        func drain(pos mut holder: Holder)
+        {
+            loop
+            {
+                match next(&mut holder)
+                {
+                    case Outcome.Done { break; }
+                    case Outcome.Item(_) {}
+                }
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let early = body.replace("case Outcome.Item(_) {}", "case Outcome.Item(_) { return; }");
+
+    assert_eq!(errors(&early), [(DiagnosticKind::CheckingUnresolvedFinalization, 18)]);
+}
+
+#[test]
 fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
     let body = "struct Holder<T>
         {
@@ -495,4 +555,38 @@ fn a_matched_nullable_ends_only_where_its_payload_is_still_there() {
         }";
 
     assert_eq!(errors(body), []);
+}
+
+#[test]
+fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
+    let body = "struct Holder<T>
+        {
+            mut active: bool;
+
+            trusted destruct()
+            {
+                if self.active
+                {
+                    self.active = false;
+                    let item: T? = trusted take<T>(&self);
+
+                    let vouch = trusted lambda(pos value: &T?, pos owner: &Holder<T>)
+                        ensures(trusted core.memory.part_of<T?, Holder<T>>(value = value, owner = owner))
+                        executes(pure, total) {};
+
+                    vouch(&item, &self);
+                }
+            }
+        }
+
+        trusted func take<T>(pos holder: &Holder<T>) -> T?
+        {
+            panic(\"none\");
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let unvouched = body.replace("vouch(&item, &self);", "");
+
+    assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);
 }

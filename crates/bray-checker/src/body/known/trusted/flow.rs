@@ -1,10 +1,10 @@
 use std::collections::btree_map::Entry;
 use std::rc::Rc;
 
-use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 
+use super::carriers::follow;
 use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
-use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
@@ -12,7 +12,10 @@ use crate::body::known::find::CheckedOutcome;
 use crate::body::known::memory::{
     MemoryChange, MemoryChangeKind, Origin, Origins, is_handed_over, is_known_outside, may_overlap,
 };
+use crate::body::parts::overlay;
+use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Dependence;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Finds which evidence still stands at each point of a body.
 ///
@@ -34,32 +37,64 @@ impl EvidenceFlow<'_, '_> {
         standing.evidence.insert(id, Some(names));
     }
 
-    /// Ends the evidence that has a carrier which isn't among the values that the body has.
+    /// Ends the evidence that has a carrier which isn't among the values that the body has. A write that the check
+    /// doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new name, but the body
+    /// still has the value. Evidence that speaks only of raw memory follows it to that name where the parts that it
+    /// speaks of stay the same, because a change of the memory ends such evidence on its own.
     pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
-        for (id, names) in &mut standing.evidence {
-            let carriers = &self.conditions.evidence[id.index()].carriers;
+        let held = held.map_or(&[][..], |held| &**held);
 
-            let is_held = |(carrier, name): (&Carrier, &ExecutionCondition)| {
-                held.is_some_and(|held| self.conditions.holds(held, &carrier.named(name)))
+        for (id, names) in &mut standing.evidence {
+            let Some(current) = names.as_ref() else {
+                continue;
             };
 
-            if names.as_ref().is_some_and(|names| !carriers.iter().zip(&**names).all(is_held)) {
-                *names = None;
-            }
+            let evidence = &self.conditions.evidence[id.index()];
+
+            let renamed = evidence
+                .carriers
+                .iter()
+                .zip(current.iter())
+                .map(|(carrier, name)| {
+                    if self.conditions.holds(held, &carrier.named(name)) {
+                        return Some(name.clone());
+                    }
+
+                    let renamed = renamed(held, carrier, name)?;
+
+                    self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
+                })
+                .collect::<Option<Rc<[_]>>>();
+
+            *names = renamed;
         }
     }
 
-    /// Applies what a location does to raw memory.
+    /// Applies what a location does to raw memory. A call keeps what the type of an input requires of it, unless it
+    /// replaces the input, which the carriers tell.
     fn change(&self, standing: &mut Standing, location: BodyLocation) {
+        let is_call = match location {
+            BodyLocation::Operation(id) => {
+                !matches!(self.conditions.premises.operation(id).kind(), MirOperationKind::Memory(_))
+            }
+            BodyLocation::Terminator(_) => false,
+        };
+
         for change in self.conditions.steps.get(&location).iter().flat_map(|step| &step.changes) {
             let Standing { evidence, shared, .. } = standing;
 
             shared.extend(&change.shared);
 
-            for (id, names) in evidence {
-                let claims = &self.conditions.evidence[id.index()].claims;
+            let is_kept_by_call = is_call && matches!(change.kind, MemoryChangeKind::OtherCode { .. });
 
-                if claims.iter().any(|claim| claim.ends_at(change, shared)) {
+            for (id, names) in evidence {
+                let evidence = &self.conditions.evidence[id.index()];
+
+                if is_kept_by_call && evidence.by_type.is_some() {
+                    continue;
+                }
+
+                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared)) {
                     *names = None;
                 }
             }
@@ -278,5 +313,56 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         }
 
         changed
+    }
+}
+
+/// Returns the new name of the value that a carrier names, when the parts that the carrier speaks of stay the same. The
+/// body gave the value or a value that holds it a new name, or moved it into a value that it has.
+fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> Option<ExecutionCondition> {
+    let mut root = name;
+    let mut path = Vec::new();
+
+    while let ExecutionConditionKind::Projection(part, whole) = root.kind() {
+        path.push(*part);
+        root = whole;
+    }
+
+    path.reverse();
+
+    let keeps_parts =
+        |current: &ExecutionCondition| carrier.parts.iter().all(|part| follow(current, part) == follow(name, part));
+
+    held.iter().find_map(|value| {
+        let is_root = overlay(&value.value).0 == overlay(root).0 || is_renamed(&value.value, root);
+        let current = follow(&value.value, &path);
+
+        // A merge names a value by itself, and the value that the body has there says what its parts are.
+        if is_root && (overlay(&current).0 == overlay(name).0 || keeps_parts(&current)) {
+            return Some(current);
+        }
+
+        // A value that the body moved keeps its parts where it is now.
+        (1..=path.len())
+            .map(|start| follow(&value.value, &path[start..]))
+            .find(|current| keeps_parts(current))
+    })
+}
+
+/// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
+/// name stands for.
+fn is_renamed(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
+    let stored = |term: &ExecutionCondition| match overlay(term).0.kind() {
+        ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),
+        _ => None,
+    };
+
+    let path = |name: BodyValueName| match name {
+        BodyValueName::Entry(path) | BodyValueName::Written(_, path) | BodyValueName::Joined(_, path) => Some(path),
+        _ => None,
+    };
+
+    match (stored(value), stored(name).and_then(path)) {
+        (Some(BodyValueName::Written(_, renamed) | BodyValueName::Joined(_, renamed)), Some(named)) => renamed == named,
+        _ => false,
     }
 }

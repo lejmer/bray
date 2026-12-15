@@ -2,32 +2,39 @@ use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError};
 
 use super::kept::body_name;
 use super::model::{Goal, TrustedConditions};
+use crate::body::callees::visit_parts;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::find::{BodyPremises, KnownFacts};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {
-    /// Whether trusted evidence that holds before `location` says that `value` was a part of `owner`. The evidence is a
-    /// `part_of` condition that the body establishes somewhere, and it must still hold at `location`.
-    pub(in crate::body) fn vouches_part(
+    /// Whether trusted evidence that holds before `location` applies `predicate` to the values in `places`, such as
+    /// `part_of` saying that a value was a part of another. The body establishes the evidence somewhere, as a whole or
+    /// as a part of a condition such as one that holds only after some result, and it must still hold at `location`.
+    pub(in crate::body) fn vouches(
         &self,
         known: &KnownFacts,
         location: BodyLocation,
-        value: &bray_ir::MirPlace,
-        owner: &bray_ir::MirPlace,
-        part_of: PredicateDefinitionSymbolId,
+        predicate: PredicateDefinitionSymbolId,
+        places: &[&bray_ir::MirPlace],
     ) -> Result<bool, SemanticValueStoreError> {
         let owners = self.terms.of_owners();
         let mut conditions = TrustedConditions::find(self, known, &owners)?;
-        let value = owners.at(location, |terms| terms.place(value));
-        let owner = owners.at(location, |terms| terms.place(owner));
 
-        let candidates = conditions
-            .evidence
+        let values = places
             .iter()
-            .filter(|evidence| speaks_of_part(&evidence.condition, part_of, &value, &owner))
-            .map(|evidence| evidence.condition.clone())
+            .map(|place| owners.at(location, |terms| terms.place(place)))
             .collect::<Vec<_>>();
+
+        let mut candidates = Vec::new();
+
+        for evidence in &conditions.evidence {
+            visit_parts(&evidence.condition, &mut |part| {
+                if applies(part, predicate, &values) && !candidates.contains(part) {
+                    candidates.push(part.clone());
+                }
+            });
+        }
 
         if candidates.is_empty() {
             return Ok(false);
@@ -39,6 +46,7 @@ impl BodyPremises<'_> {
             location,
             required: vec![condition],
             evidence: Vec::new(),
+            value: None,
         }));
 
         conditions.rely_on_types()?;
@@ -49,30 +57,43 @@ impl BodyPremises<'_> {
     }
 }
 
-/// Whether a trusted condition says that `value` was a part of `owner`.
-fn speaks_of_part(
+/// Whether a trusted condition applies `predicate` to the values of `terms`.
+fn applies(
     condition: &ExecutionCondition,
-    part_of: PredicateDefinitionSymbolId,
-    value: &ExecutionCondition,
-    owner: &ExecutionCondition,
+    predicate: PredicateDefinitionSymbolId,
+    terms: &[ExecutionCondition],
 ) -> bool {
     let ExecutionConditionKind::Trusted(claimed) = condition.kind() else {
         return false;
     };
 
-    let ExecutionConditionKind::Predicate(predicate, _, arguments) = claimed.kind() else {
+    let ExecutionConditionKind::Predicate(claimed, _, arguments) = claimed.kind() else {
         return false;
     };
 
-    *predicate == part_of && arguments.len() == 2 && names(&arguments[0], value) && names(&arguments[1], owner)
+    *claimed == predicate
+        && arguments.len() == terms.len()
+        && arguments.iter().zip(terms).all(|(argument, term)| names(argument, term))
 }
 
 /// Whether an argument of evidence names the value of a term. Evidence speaks of the owners of the values that the body
-/// names, and of the same parts of them.
+/// names, and of the same parts of them. A value whose field the body wrote is the value it was with that field
+/// replaced.
 fn names(argument: &ExecutionCondition, term: &ExecutionCondition) -> bool {
     match (argument.kind(), term.kind()) {
         (ExecutionConditionKind::Projection(part, argument), ExecutionConditionKind::Projection(term_part, term)) => {
             part == term_part && names(argument, term)
+        }
+        (
+            ExecutionConditionKind::Constructed(argument, fields),
+            ExecutionConditionKind::Constructed(term, term_fields),
+        ) => {
+            names(argument, term)
+                && fields.len() == term_fields.len()
+                && fields
+                    .iter()
+                    .zip(term_fields.iter())
+                    .all(|((field, value), (term_field, term_value))| field == term_field && names(value, term_value))
         }
         _ => body_name(argument).is_some_and(|name| body_name(term) == Some(name)),
     }

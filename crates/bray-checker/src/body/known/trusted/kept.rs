@@ -4,7 +4,9 @@ use bray_bound_tree::BoundOperator;
 use bray_ir::MirBlockId;
 use bray_symbols::PredicateInstanceData;
 
-use super::model::{Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
+use super::model::{
+    Assumptions, ByType, Carrier, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact,
+};
 use super::proof::add_trusted_parts;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
@@ -45,8 +47,12 @@ impl TrustedConditions<'_, '_> {
 
             let mut changed = !entered.is_empty();
 
-            for ((block, condition), carriers) in entered {
+            for ((block, condition), carriers, by_type) in entered {
                 let id = self.add_evidence_with(condition, carriers);
+
+                if let Some(id) = id {
+                    self.evidence[id.index()].by_type = by_type;
+                }
 
                 assumptions.kept.entry(block).or_default().extend(id);
             }
@@ -255,7 +261,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns the conditions that evidence from before a merge may show after it, each with the carriers of the evidence
-    /// under the names that the merge gives them.
+    /// under the names that the merge gives them, and what the type of an input requires when the evidence is that.
     ///
     /// Those are the wanted conditions that speak of the same predicate, and what the evidence itself says of the values
     /// that the merge names. A goal may speak of a value that holds such a value, and then it isn't a wanted condition.
@@ -265,7 +271,7 @@ impl TrustedConditions<'_, '_> {
         assumptions: &Assumptions,
         wanted: &HashMap<MirBlockId, Vec<ExecutionCondition>>,
         predicates: &HashSet<PredicateInstanceData>,
-    ) -> Vec<(MergeCondition, Vec<Carrier>)> {
+    ) -> Vec<(MergeCondition, Vec<Carrier>, Option<ByType>)> {
         let mut entered = Vec::new();
 
         for block in self.premises.facts.order() {
@@ -297,7 +303,9 @@ impl TrustedConditions<'_, '_> {
                             .cloned();
 
                         for condition in wanted.chain(named) {
-                            entered.push(((*block, condition), self.named_carriers(&standing, id)));
+                            let by_type = self.evidence[id.index()].by_type;
+
+                            entered.push(((*block, condition), self.named_carriers(&standing, id), by_type));
                         }
                     });
             }
@@ -321,6 +329,7 @@ impl TrustedConditions<'_, '_> {
     /// Whether every path into a merge establishes what it keeps.
     fn is_kept(&self, found: &FoundEvidence, assumptions: &Assumptions, block: MirBlockId, id: EvidenceId) -> bool {
         let kept = &self.evidence[id.index()];
+        let is_owned = kept.by_type == Some(ByType::Ownership);
 
         let is_carried = |carrier: &Carrier| {
             kept.carriers
@@ -332,13 +341,14 @@ impl TrustedConditions<'_, '_> {
             let standing = self.standing_after(found, assumptions, *from, block);
             let mut conditions = Vec::new();
 
-            // What the merge keeps ends with the carriers that it names.
+            // What the merge keeps ends with the carriers that it names. Only what an input owns keeps what it owns.
             self.premises
                 .visit_edge_facts(&found.blocks, *from, block, &mut |fact: &TrustedFact| {
                     if standing.supports(fact)
-                        && fact
-                            .evidence
-                            .is_none_or(|id| self.named_carriers(&standing, id).iter().all(is_carried))
+                        && fact.evidence.is_none_or(|id| {
+                            (is_owned || self.evidence[id.index()].by_type != Some(ByType::Ownership))
+                                && self.named_carriers(&standing, id).iter().all(is_carried)
+                        })
                     {
                         conditions.push(fact.condition.clone());
                     }

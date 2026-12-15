@@ -16,13 +16,25 @@ impl Carrier {
     /// Returns the part of a value that the carrier is, when the value has the carrier whole and what the condition
     /// speaks of hasn't changed.
     pub(super) fn part_in(&self, holder: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
-        let path = part_within(holder, &self.value)?;
+        let path = self.unchanged_in(holder)?;
         let held = follow(holder, &path);
 
         let is_whole = overlay(&held).0 == overlay(&self.value).0
             && !overlay(&held).1.iter().any(|(_, part)| part.contains_unknown());
 
-        (is_whole && self.parts.iter().all(|part| follow(&held, part) == follow(&self.value, part))).then_some(path)
+        is_whole.then_some(path)
+    }
+
+    /// Returns the part of a value that the carrier is, when what the condition speaks of hasn't changed, whatever the
+    /// other parts of the value hold.
+    pub(super) fn unchanged_in(&self, holder: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+        let path = part_within(holder, &self.value)?;
+        let held = follow(holder, &path);
+
+        self.parts
+            .iter()
+            .all(|part| follow(&held, part) == follow(&self.value, part))
+            .then_some(path)
     }
 
     /// Returns the carrier under the name that it has at another point of the body.
@@ -142,6 +154,19 @@ impl TrustedConditions<'_, '_> {
                 .part_in(&held.value)
                 .is_some_and(|path| held.is_whole || self.is_behind_reference(&held.value, &path))
         })
+    }
+
+    /// Whether every trusted part of a condition is one of the language's own predicates about raw memory.
+    pub(super) fn speaks_of_memory(&self, condition: &ExecutionCondition) -> bool {
+        match condition.kind() {
+            ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
+                ExecutionConditionKind::Predicate(predicate, ..) => {
+                    self.premises.groups.types().memory_predicate(*predicate).is_some()
+                }
+                _ => false,
+            },
+            _ => condition.children().all(|child| self.speaks_of_memory(child)),
+        }
     }
 
     /// Returns the values that the body has at a point.

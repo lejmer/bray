@@ -39,8 +39,8 @@ pub use accesses::{
     AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, accesses_union_payload, rejected_accesses,
 };
 pub use callees::{
-    CalledBody, ConstantCallee, KnownCallees, called_constants, constant_facts, declared_facts, selection_facts,
-    trusted_predicates,
+    CalledBody, ConstantCallee, KnownCallees, called_constants, constant_facts, declared_facts, evaluates_trusted,
+    selection_facts, trusted_predicates,
 };
 pub use cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;

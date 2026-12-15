@@ -15,8 +15,8 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
     CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
-    ConstantTermId, GenericOwnerId, PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary,
-    SymbolQueryRequest, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState,
+    PredicateDomain, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -489,8 +489,36 @@ impl Compilation {
             MirPredicateReference::Predicate(instance) => {
                 let definition = self.predicate_definition_with_cancellation(instance.definition(), cancellation)?;
 
-                let PredicateDefinitionState::Defined(definition) = definition.value() else {
-                    return Ok(None);
+                let definition = match definition.value() {
+                    PredicateDefinitionState::Defined(definition) => definition,
+                    // A call of a trusted predicate stands for the trusted condition, which only trust establishes.
+                    PredicateDefinitionState::OpaqueTrusted => {
+                        let store = self.semantic_value_store()?;
+
+                        let intern =
+                            |data| store.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore);
+
+                        let inputs = (0..arguments)
+                            .map(|position| {
+                                let position = u32::try_from(position).expect("a predicate has few arguments");
+
+                                intern(ConstantTermData::CallableArgument(SymbolOrdinal::new(position)))
+                            })
+                            .collect::<Result<Vec<_>, _>>()?;
+
+                        let call = intern(ConstantTermData::predicate_call(*instance, inputs))?;
+
+                        let condition = intern(ConstantTermData::Unary {
+                            operation: ConstantUnaryOperation::PredicateTrust,
+                            operand: call,
+                        })?;
+
+                        return Ok(Some(PredicateCondition {
+                            condition,
+                            inputs: (0..arguments).map(Some).collect(),
+                        }));
+                    }
+                    _ => return Ok(None),
                 };
 
                 let Some(condition) = definition.condition() else {

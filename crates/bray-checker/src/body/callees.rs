@@ -406,13 +406,14 @@ pub fn called_constants<'a>(
 
 /// Returns the trusted predicates that the body's declaration and its calls speak of, and those that evidence in the
 /// values from `callees` speaks of.
-pub fn trusted_predicates(
+pub fn trusted_predicates<'a>(
     values: &SemanticValueStore,
     unit: &MirUnit,
     own: &BodyClauses<'_>,
+    predicates: impl IntoIterator<Item = &'a PredicateCondition>,
     callees: &KnownCallees,
 ) -> Result<BTreeSet<PredicateInstanceData>, SemanticValueStoreError> {
-    let read = conditions_read(unit, own, [])
+    let read = conditions_read(unit, own, predicates)
         .into_iter()
         .map(|(condition, inputs)| crate::execution_condition_from_type_term(values, condition, inputs));
 
@@ -433,6 +434,22 @@ pub fn trusted_predicates(
     }
 
     Ok(predicates)
+}
+
+/// Whether a body evaluates a trusted predicate, whose call stands for the trusted condition.
+pub fn evaluates_trusted<'a>(
+    values: &SemanticValueStore,
+    mut predicates: impl Iterator<Item = &'a PredicateCondition>,
+) -> bool {
+    predicates.any(|predicate| {
+        matches!(
+            values.constant_term_data(predicate.condition),
+            ConstantTermData::Unary {
+                operation: ConstantUnaryOperation::PredicateTrust,
+                ..
+            }
+        )
+    })
 }
 
 /// Returns the conditions that the proofs of a body read, each with how many inputs it speaks of: those of the body's

@@ -1,16 +1,18 @@
-use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError};
+use bray_bound_tree::StorageProjection;
+use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
 
-use super::model::{Carrier, Goal, TrustedConditions};
+use super::model::{ByType, Carrier, EvidenceId, Goal, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
+use crate::body::dense::DenseIndex;
+use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
+use crate::body::parts::part_of;
 use crate::body::terms::{BodyTerms, NamePoint};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The trusted condition of a type that a goal says a value satisfies.
 pub(super) struct ValueGoal {
-    /// The value, by its owner.
-    pub(super) value: ExecutionCondition,
     pub(super) declaration: AnySymbolId,
     /// `None` when the condition has no form that a body can read.
     pub(super) condition: Option<ConstantTermId>,
@@ -32,26 +34,48 @@ impl TrustedConditions<'_, '_> {
                 continue;
             };
 
-            let Some(requirement) = premises.clauses.types.get(&premises.constants.unborrowed_type(ty)) else {
-                continue;
-            };
+            let found =
+                self.add_value_requirements(premises.constants.unborrowed_type(ty), &input.entry, &owner.entry)?;
 
-            let (current, owner) = (std::slice::from_ref(&input.entry), std::slice::from_ref(&owner.entry));
+            self.entry.extend(found);
+        }
 
-            for condition in requirement.trusted.iter().flatten() {
-                for part in self.parts_of(*condition, (current, None), (owner, None))? {
-                    if self.claims_ownership(&part.0) {
-                        continue;
+        Ok(())
+    }
+
+    /// Adds what the type of a value that the body gets requires of it, and what the types of the parts of it that the
+    /// body uses require of those, as evidence. Returns the evidence.
+    pub(super) fn add_value_requirements(
+        &mut self,
+        ty: TypeId,
+        value: &ExecutionCondition,
+        owner: &ExecutionCondition,
+    ) -> Result<Vec<EvidenceId>, SemanticValueStoreError> {
+        let mut found = Vec::new();
+
+        for (parts, ty) in self.premises.required_parts(ty) {
+            let follow =
+                |whole: &ExecutionCondition| parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
+
+            let (current, owner) = ([follow(value)], [follow(owner)]);
+
+            for condition in self.premises.clauses.types[&ty].trusted.iter().flatten() {
+                for part in self.parts_of(*condition, (&current, None), (&owner, None))? {
+                    let by_type = if self.claims_ownership(&part.0) {
+                        ByType::Ownership
+                    } else {
+                        ByType::Condition
+                    };
+
+                    if let Some(id) = self.add_evidence(part) {
+                        self.evidence[id.index()].by_type = Some(by_type);
+                        found.push(id);
                     }
-
-                    let found = self.add_evidence(part);
-
-                    self.entry.extend(found);
                 }
             }
         }
 
-        Ok(())
+        Ok(found)
     }
 
     /// Adds a goal for each trusted condition that a value has to satisfy where the body makes or changes it, and returns
@@ -118,10 +142,14 @@ impl TrustedConditions<'_, '_> {
                     None => vec![ExecutionCondition::unknown()],
                 };
 
-                self.goals.push(Goal { location, required, evidence: Vec::new() });
+                self.goals.push(Goal {
+                    location,
+                    required,
+                    evidence: Vec::new(),
+                    value: Some(owner[0].clone()),
+                });
 
                 found.push(ValueGoal {
-                    value: owner[0].clone(),
                     declaration: requirement.declaration,
                     condition: *condition,
                 });
@@ -224,5 +252,57 @@ impl TrustedConditions<'_, '_> {
         }
 
         term.children().for_each(|child| self.add_named_values(child, named));
+    }
+}
+
+impl BodyPremises<'_> {
+    /// Returns the parts of a value of a type whose types require trusted conditions, the value itself included, with
+    /// the path to each part. Only the parts that the body uses count, and not what a reference in the value borrows.
+    pub(super) fn required_parts(&self, ty: TypeId) -> Vec<(Vec<StorageProjection>, TypeId)> {
+        let mut found = Vec::new();
+
+        if self.requires_of_values(PredicateDomain::Trusted) {
+            self.add_required_parts(ty, &mut Vec::new(), &mut Vec::new(), &mut found);
+        }
+
+        found
+    }
+
+    fn add_required_parts(
+        &self,
+        ty: TypeId,
+        path: &mut Vec<StorageProjection>,
+        owners: &mut Vec<TypeId>,
+        found: &mut Vec<(Vec<StorageProjection>, TypeId)>,
+    ) {
+        // A type that holds itself, such as through an owned indirection, has its requirement once.
+        if owners.contains(&ty) {
+            return;
+        }
+
+        if self
+            .clauses
+            .types
+            .get(&ty)
+            .is_some_and(|requirement| !requirement.trusted.is_empty())
+        {
+            found.push((path.clone(), ty));
+        }
+
+        let types = self.groups.types();
+
+        owners.push(ty);
+
+        for (part, part_type) in types.parts_of(ty) {
+            if part == StorageProjection::AnyElement || types.is_reference(ty, part) {
+                continue;
+            }
+
+            path.push(part);
+            self.add_required_parts(part_type, path, owners, found);
+            path.pop();
+        }
+
+        owners.pop();
     }
 }

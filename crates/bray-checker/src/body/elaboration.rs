@@ -5,7 +5,7 @@ use bray_ir::{
     MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
     MirStorageId, MirUnit, MirUnitId, MirValueEnd,
 };
-use bray_symbols::{SemanticValueStoreError, TypeId, UnionVariantSymbolId};
+use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
 use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
@@ -36,6 +36,8 @@ pub struct CleanupTypes<'body> {
     pub flags: &'body dyn Fn(TypeId, TypeId) -> Result<TypeId, SemanticValueStoreError>,
     /// The type of a shared borrow of a type.
     pub borrow: &'body dyn Fn(TypeId) -> Result<TypeId, SemanticValueStoreError>,
+    /// The trusted predicate `finished`, which says that the end of a value can't return an error.
+    pub finished: Option<PredicateDefinitionSymbolId>,
 }
 
 /// A value that ends on a successful exit although its end can return an error that no code receives.
@@ -298,7 +300,15 @@ impl ValueEnds<'_> {
             return Ok(false);
         };
 
-        self.obligations.vouches_part(at, place, owner, part_of)
+        self.obligations.vouches(at, part_of, &[place, owner])
+    }
+
+    /// Whether trusted evidence says that the end of a value can't return an error.
+    fn is_finished(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+        match self.types.finished {
+            Some(finished) => self.obligations.vouches(at, finished, &[place]),
+            None => Ok(false),
+        }
     }
 
     /// Adds the ends of the value in `place`, whose move path is `path`, in the order they run.
@@ -624,6 +634,7 @@ impl ValueEnds<'_> {
         if let Some(exit) = self.successful
             && phase == MirCleanupPhase::LifecycleResolution
             && !self.is_part(at, place)?
+            && !self.is_finished(at, place)?
         {
             for path in (self.types.unfinished_parts)(place.ty(), !complete) {
                 let part = MirPlace::new(
@@ -753,6 +764,7 @@ mod tests {
                 .expect("the unit type interns"),
             flags: &|_, entry| Ok(entry),
             borrow: &|ty| Ok(ty),
+            finished: None,
         }
     }
 
