@@ -14,8 +14,8 @@ Source can use a reserved package identity only when the package and build layer
 standard-library source. That classification controls package identity only. It does not grant trusted implementation
 capabilities or change any module, declaration, contract, ownership, capability, or checking rule.
 
-The selected toolchain supplies `std` as an explicit package input. This does not make any declaration ambient, and a
-standard library is never downloaded or searched for implicitly.
+The package and build layer supplies `std` as an explicit package input. This does not make any declaration ambient, and
+a standard library is never downloaded or searched for implicitly.
 
 Standard-library declarations are not automatically visible.
 

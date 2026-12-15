@@ -341,7 +341,7 @@ Algorithms requiring elapsed-time ordering use the monotonic clock instead.
 
 A date and local date-time use the proleptic Gregorian calendar without identifying an instant. Invalid fields are
 rejected rather than normalized. A UTC offset identifies one fixed displacement from UTC but is not a named timezone. A
-named timezone uses the IANA timezone rules shipped with the selected Bray toolchain.
+named timezone uses the IANA timezone rules shipped with the selected standard library.
 
 Converting an absolute timestamp through a timezone always produces one local date-time and offset. Converting a local
 date-time through a timezone explicitly reports whether it is unique, occurs twice during a backward transition, or does
@@ -352,8 +352,8 @@ elapsed amount. Calendar-period arithmetic changes calendar fields and can requi
 timezone-transition policy. Adding 24 hours is not assumed to be equivalent to adding one local calendar day.
 
 Strict RFC 3339 and ISO 8601 interchange is locale-independent. Named-zone behavior and timezone aliases use the
-toolchain's pinned timezone database, so compilation and execution do not depend on the host's database version or
-perform runtime downloads.
+selected standard library's pinned timezone database, so compilation and execution do not depend on the host's database
+version or perform runtime downloads.
 
 ```bray
 using std.time;
