@@ -127,7 +127,6 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
     let mut file: std.fs.File = try std.fs.File.open(&child, options = options);
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    assert(file.is_complete());
 
     let raw_options: std.fs.OpenOptions = std.fs.OpenOptions(
         access = std.fs.FileAccess.Read,

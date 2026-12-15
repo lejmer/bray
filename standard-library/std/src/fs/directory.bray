@@ -90,26 +90,16 @@ struct Directory
         return self.next();
     }
 
-    mut func close() -> Result<unit, std.io.IoError>
+    consume mut func close() -> Result<unit, std.io.IoError>
         requires(Directory.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || Directory.complete(value = &self))
-        when(Directory.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
-        return trusted close_directory(&mut self);
+        try trusted close_directory(&mut self);
+
+        return Ok(unit);
     }
 
-    mut async func close_async() -> Result<unit, std.io.IoError>
+    consume mut async func close_async() -> Result<unit, std.io.IoError>
         requires(Directory.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || Directory.complete(value = &self))
-        when(Directory.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
         return self.close();
     }

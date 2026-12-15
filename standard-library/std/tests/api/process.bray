@@ -143,7 +143,6 @@ func required_close(pos mut output: std.process.ChildOutput)
     requires(blocking_execution())
 {
     std.testing.assert_ok<unit, std.io.IoError>(output.close());
-    assert(output.is_complete());
 }
 
 func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitStatus
