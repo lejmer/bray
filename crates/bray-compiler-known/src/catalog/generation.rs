@@ -5,14 +5,17 @@ use bray_parser::{
     DeclarationFragmentContext, DeclarationFragmentSyntax, parse_declaration_fragment, parse_type_expression_fragment,
 };
 use bray_source::{SourceIdentity, SourceOrigin, SourceStore, SourceVersion};
-use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, walk_syntax_node};
+use bray_syntax::{
+    ExpressionSyntax, StaticTypeOperandSyntax, SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, WithClauseSyntax,
+    walk_syntax_node,
+};
 
 use super::rendering::render_catalog;
 use super::{
     CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogDiagnostic,
-    CatalogDiagnosticKind, CatalogDiagnostics, CatalogFragmentValidator, CatalogSource, CatalogSourceAnchor,
-    CatalogSurfaceContext, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurface, CatalogTypeSurfaceSyntax,
-    build_catalog, generator_input_inventory,
+    CatalogDiagnosticKind, CatalogDiagnostics, CatalogFragmentValidator, CatalogKind, CatalogSource,
+    CatalogSourceAnchor, CatalogSurfaceContext, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurface,
+    CatalogTypeSurfaceSyntax, build_catalog, generator_input_inventory,
 };
 use crate::catalog_digest::source_digest;
 
@@ -188,12 +191,8 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
 
         let kind = declaration_kind(declaration);
 
-        let Some(elements) = declaration_elements(declaration, text) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
-        };
+        let elements = declaration_elements(declaration, text, source.kind())
+            .map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
         self.declaration_surfaces.insert(
             surface.anchor(),
@@ -226,9 +225,8 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
             return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         }
 
-        let Some(elements) = collect_surface_elements(result.type_expression(), text) else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
-        };
+        let elements = collect_surface_elements(result.type_expression(), text, source.kind())
+            .map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
         self.type_surfaces.insert(
             surface.anchor(),
@@ -319,10 +317,11 @@ pub(super) fn declaration_kind(declaration: &DeclarationFragmentSyntax) -> Catal
 fn declaration_elements(
     declaration: &DeclarationFragmentSyntax,
     source_text: &str,
-) -> Option<Vec<CatalogSurfaceElement>> {
+    catalog: CatalogKind,
+) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
     macro_rules! elements {
         ($syntax:expr) => {
-            collect_surface_elements($syntax, source_text)
+            collect_surface_elements($syntax, source_text, catalog)
         };
     }
 
@@ -361,17 +360,34 @@ fn declaration_elements(
     }
 }
 
-fn collect_surface_elements(node: &impl SyntaxWalkRoot, source_text: &str) -> Option<Vec<CatalogSurfaceElement>> {
+/// Collects the elements of a surface. A compiler-known declaration has no code in which the compiler could evaluate an
+/// expression, while a recognized one is evaluated where the standard library declares it.
+fn collect_surface_elements(
+    node: &impl SyntaxWalkRoot,
+    source_text: &str,
+    catalog: CatalogKind,
+) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
     let mut elements = Vec::new();
-    let mut valid = true;
+    let mut failure = None;
 
     walk_syntax_node(node, |event| {
         let element = match event {
-            SyntaxWalkEvent::EnterNode(node) => CatalogSurfaceElement::EnterNode(node.kind()),
+            SyntaxWalkEvent::EnterNode(node) => {
+                if catalog == CatalogKind::CompilerKnown
+                    && let Some(clause) = node.cast::<WithClauseSyntax>()
+                    && !clause.expressions().all(|item| is_static_constraint(&item))
+                {
+                    failure = Some(CatalogDiagnosticKind::EvaluatedConstraint);
+
+                    return SyntaxWalkControl::Stop;
+                }
+
+                CatalogSurfaceElement::EnterNode(node.kind())
+            }
             SyntaxWalkEvent::Token(token) => match token.text(source_text) {
                 Some(spelling) => CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), spelling)),
                 None => {
-                    valid = false;
+                    failure = Some(CatalogDiagnosticKind::InvalidDeclarationSurface);
 
                     return SyntaxWalkControl::Stop;
                 }
@@ -384,7 +400,22 @@ fn collect_surface_elements(node: &impl SyntaxWalkRoot, source_text: &str) -> Op
         SyntaxWalkControl::Continue
     });
 
-    valid.then_some(elements)
+    failure.map_or(Ok(elements), Err)
+}
+
+/// Whether an item of a `with` clause is a trait, a type condition or an equality of types, which the compiler decides
+/// without evaluating code.
+fn is_static_constraint(item: &ExpressionSyntax) -> bool {
+    let is_type = |operand: &StaticTypeOperandSyntax| match operand {
+        StaticTypeOperandSyntax::Type(_) => true,
+        StaticTypeOperandSyntax::Expression(expression) => expression.static_type_expression().is_some(),
+    };
+
+    item.trait_satisfaction_constraint().is_some()
+        || item.type_condition_constraint().is_some()
+        || item
+            .type_equality_constraint()
+            .is_some_and(|equality| is_type(equality.left()) && is_type(equality.right()))
 }
 
 #[cfg(test)]
@@ -394,11 +425,40 @@ mod tests {
 
     use bray_syntax::SyntaxKind;
 
-    use super::{CatalogGenerationError, MANIFEST, generate_catalog_output, render_catalog};
+    use super::{
+        CatalogGenerationError, MANIFEST, declaration_elements, fragment_sources, generate_catalog_output,
+        render_catalog,
+    };
     use crate::{
-        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG, CatalogSurfaceElement,
+        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG, CatalogKind, CatalogSurfaceElement,
         generator_input_inventory,
     };
+
+    #[test]
+    fn a_catalog_with_clause_holds_only_what_needs_no_evaluation() {
+        for (with, accepted) in [
+            ("with(T: Copy)", true),
+            ("with(transferable<T>())", true),
+            ("with(T == u32)", true),
+            ("with(true)", false),
+            ("with(size_of<T>() > 0)", false),
+        ] {
+            let text = format!("struct Kept<T> {with} {{}}");
+            let sources = fragment_sources("kept", &text).expect("the fragment is a source");
+            let snapshot = sources.iter().next().expect("the store holds the fragment");
+
+            let parsed =
+                bray_parser::parse_declaration_fragment(snapshot, bray_parser::DeclarationFragmentContext::Module);
+
+            let declaration = parsed.declaration().expect("the fragment declares a struct");
+
+            assert_eq!(
+                declaration_elements(declaration, &text, CatalogKind::CompilerKnown).is_ok(),
+                accepted,
+                "{with}"
+            );
+        }
+    }
 
     fn catalog_directory() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("catalog")
