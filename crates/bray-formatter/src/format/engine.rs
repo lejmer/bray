@@ -128,6 +128,7 @@ struct Formatter<'source, 'configuration> {
     previous_was_generic_delimiter: bool,
     previous_starts_list_entry: bool,
     previous_was_pattern_brace: bool,
+    previous_was_directive_marker: bool,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -163,6 +164,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             previous_was_generic_delimiter: false,
             previous_starts_list_entry: false,
             previous_was_pattern_brace: false,
+            previous_was_directive_marker: false,
             source_space_pending: false,
             source_line_breaks_pending: 0,
             headers: Headers::new(
@@ -303,6 +305,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         self.previous_was_generic_delimiter = false;
         self.previous_starts_list_entry = false;
         self.previous_was_pattern_brace = false;
+        self.previous_was_directive_marker = false;
         self.source_space_pending = false;
         self.source_line_breaks_pending = 0;
     }
@@ -361,6 +364,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             || kind == SyntaxKind::CommaToken && self.enabled_list_layout(parent);
 
         self.previous_was_pattern_brace = self.is_pattern_brace(kind);
+        self.previous_was_directive_marker = kind == SyntaxKind::AtToken && parent != Some(SyntaxKind::Expression);
 
         self.write_trivia(token.trailing_trivia());
 
@@ -538,6 +542,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 self.previous_token,
                 self.previous_operator_was_prefix,
                 self.previous_was_generic_delimiter,
+                self.previous_was_directive_marker,
                 kind,
                 operator_is_prefix,
                 generic_delimiter,

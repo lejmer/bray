@@ -67,6 +67,22 @@ func main()
 }
 
 #[test]
+fn spaces_matrix_multiplication_like_other_binary_operators() {
+    let output = formatted("module app;@test func main(){let product=left@right;let chained=sample()@ sample();}");
+
+    assert!(output.text().contains("@test\nfunc main()"), "{}", output.text());
+    assert!(output.text().contains("let product = left @ right;"), "{}", output.text());
+
+    assert!(
+        output.text().contains("let chained = sample() @ sample();"),
+        "{}",
+        output.text()
+    );
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 

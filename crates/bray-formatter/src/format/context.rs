@@ -22,11 +22,16 @@ pub(super) fn token_spacing(
     previous: Option<SyntaxKind>,
     previous_operator_was_prefix: bool,
     previous_was_generic_delimiter: bool,
+    previous_was_directive_marker: bool,
     current: SyntaxKind,
     current_operator_is_prefix: bool,
     current_is_generic_delimiter: bool,
 ) -> Option<TokenSpacing> {
     let previous = previous?;
+
+    // Outside a directive, `@` is the matrix multiplication operator.
+    let previous_is_operator =
+        is_operator(previous) || previous == SyntaxKind::AtToken && !previous_was_directive_marker;
 
     let generic = (current_is_generic_delimiter || previous_was_generic_delimiter).then_some(TokenSpacing {
         rule: FormatterRule::GenericDelimiterSpacing,
@@ -51,9 +56,9 @@ pub(super) fn token_spacing(
         || current == SyntaxKind::DotToken && (can_end_expression(previous) || previous_was_generic_delimiter))
         .then_some(no_space(FormatterRule::MemberAccessSpacing));
 
-    let directive = (previous == SyntaxKind::AtToken).then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
+    let directive = previous_was_directive_marker.then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
 
-    let previous_operator = (is_operator(previous) && !leading_dot_pattern).then_some(TokenSpacing {
+    let previous_operator = (previous_is_operator && !leading_dot_pattern).then_some(TokenSpacing {
         rule: if previous_operator_was_prefix {
             FormatterRule::PrefixOperatorSpacing
         } else {
@@ -63,7 +68,7 @@ pub(super) fn token_spacing(
     });
 
     let uses_space =
-        !current_operator_is_prefix || is_word(previous) || (is_operator(previous) && !previous_operator_was_prefix);
+        !current_operator_is_prefix || is_word(previous) || (previous_is_operator && !previous_operator_was_prefix);
 
     let current_operator = is_operator(current).then_some(TokenSpacing {
         rule: if current_operator_is_prefix && !uses_space {
