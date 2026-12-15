@@ -26,7 +26,7 @@ pub(in crate::body) type Fact = (ExecutionCondition, bool);
 /// lead to it in the dominator tree.
 #[derive(Clone)]
 pub(in crate::body) struct KnownFacts {
-    pub(super) blocks: Box<[BlockFacts]>,
+    pub(in crate::body) blocks: Box<[BlockFacts]>,
     /// The requirements of the body's calls that the facts don't prove.
     pub(in crate::body) unproven: Vec<UnprovenRequirement>,
     /// What the body's own declaration promises and the facts don't prove where the body completes.
@@ -43,7 +43,7 @@ pub(in crate::body) struct KnownFacts {
 
 /// What one block adds to what holds at the end of its immediate dominator.
 #[derive(Clone)]
-pub(super) struct BlockFacts<F = Fact> {
+pub(in crate::body) struct BlockFacts<F = Fact> {
     pub(super) start: Vec<F>,
     /// In the order of the block. Operations that say nothing are left out.
     pub(super) operations: Vec<OperationFacts<F>>,
@@ -178,7 +178,7 @@ impl BodyPremises<'_> {
     }
 
     /// Visits what holds before a location, from the first fact that the body establishes on.
-    pub(super) fn visit_facts_at<F>(
+    pub(in crate::body) fn visit_facts_at<F>(
         &self,
         blocks: &[BlockFacts<F>],
         location: BodyLocation,

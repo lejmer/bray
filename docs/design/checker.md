@@ -228,6 +228,14 @@ variant that the union doesn't hold, holds nothing that ends. Terms model nullab
 this, and a task cancellation step keeps the terms of the value it reaches, because cancelling tasks changes nothing
 that a term names.
 
+In a finalizer or a destructor, a part of the receiver ends with it, so its end is never a successful exit. A storage
+holds a part when every value that the body stores into it comes out of the receiver, out of memory that a field of the
+receiver owns, or out of another such storage. A move, a copy, a borrow, a read through an owning memory field's pointer,
+a pop from a raw buffer and a move out of `Uninit` storage each count. The same derivation finds the values that came
+in through a parameter for the suspension check. For any other value, the check asks the trusted proofs whether a
+`part_of` condition about it and the receiver holds where it ends. It adds that condition as one more goal, so evidence
+ends for it exactly as for a call's requirement, and only a body that ends such a value pays for the proof.
+
 ### Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on

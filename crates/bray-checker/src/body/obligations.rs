@@ -6,8 +6,8 @@ use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
 use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
-    PredicateDomain, PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData, TypeId,
-    UnionVariantSymbolId,
+    PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
 
 use super::callees::{KnownCallees, promised_facts};
@@ -322,6 +322,18 @@ impl<'body> Obligations<'body> {
         goal: &ExecutionCondition,
     ) -> Result<Option<bool>, SemanticValueStoreError> {
         Ok(self.premises.decide(&mut self.facts_at(location)?, goal))
+    }
+
+    /// Returns whether trusted evidence before a location says that the value in `value` was a part of the value in
+    /// `owner`.
+    pub(super) fn vouches_part(
+        &self,
+        location: BodyLocation,
+        value: &MirPlace,
+        owner: &MirPlace,
+        part_of: PredicateDefinitionSymbolId,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.premises.vouches_part(self.known()?, location, value, owner, part_of)
     }
 
     /// Returns whether a union is known to hold a variant where a location reaches into its payload.

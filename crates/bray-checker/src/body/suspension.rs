@@ -1,12 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirFrameInitializer, MirOperand, MirOperationKind, MirPlaceEffect,
-    MirStorageId, MirStorageKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirFrameInitializer, MirOperand, MirOperationKind, MirStorageId,
+    MirStorageKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 
 use super::accesses::BodyOwnership;
 use super::dataflow::BodyLocation;
+use super::derived::derived_values;
 use super::initialization::{InitializationAnalysis, InitializationStatus};
 use super::loans::BodyLoans;
 
@@ -170,69 +171,10 @@ impl<'unit> FrameCalls<'unit> {
 /// Returns the storages that only ever hold a value that came in through a parameter: a parameter, or a storage whose
 /// every value is moved, copied or borrowed out of such a storage.
 fn parameter_values(unit: &MirUnit) -> HashSet<MirStorageId> {
-    let borrows = unit
-        .operations_with_ids()
-        .filter_map(|(_, operation)| match (operation.kind(), operation.result()) {
-            (MirOperationKind::Borrow { place, .. }, Some(value)) => Some((value, place.storage())),
-            _ => None,
-        })
-        .collect::<HashMap<_, _>>();
-
-    // Where each storage gets its values from. `None` stands for any other value.
-    let mut sources = HashMap::<MirStorageId, Vec<Option<MirStorageId>>>::new();
-
-    let mut add = |storage, source| sources.entry(storage).or_default().push(source);
-
-    for (_, operation) in unit.operations_with_ids() {
-        if let MirOperationKind::Store { destination, value, .. } = operation.kind()
-            && destination.projections().is_empty()
-        {
-            let source = match value {
-                MirOperand::Move(place) | MirOperand::Copy(place) => Some(place.storage()),
-                MirOperand::Value(value) => borrows.get(value).copied(),
-                _ => None,
-            };
-
-            add(destination.storage(), source);
-
-            continue;
-        }
-
-        operation.kind().for_each_place_effect(|storage, _, effect| {
-            if matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Assign) {
-                add(storage, None);
-            }
-        });
-    }
-
-    for (_, block) in unit.blocks_with_ids() {
-        block.terminator().kind().for_each_place_effect(|storage, _, effect| {
-            if matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Assign) {
-                add(storage, None);
-            }
-        });
-    }
-
-    let mut given = unit
+    let parameters = unit
         .storages_with_ids()
         .filter(|(_, data)| matches!(data.kind(), MirStorageKind::Parameter(_)))
-        .map(|(storage, _)| storage)
-        .collect::<HashSet<_>>();
+        .map(|(storage, _)| storage);
 
-    loop {
-        let found = sources
-            .iter()
-            .filter(|(storage, from)| {
-                !given.contains(*storage)
-                    && from.iter().all(|source| source.is_some_and(|source| given.contains(&source)))
-            })
-            .map(|(storage, _)| *storage)
-            .collect::<Vec<_>>();
-
-        if found.is_empty() {
-            return given;
-        }
-
-        given.extend(found);
-    }
+    derived_values(unit, parameters.collect(), |_, _| None)
 }

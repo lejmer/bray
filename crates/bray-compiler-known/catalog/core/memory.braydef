@@ -510,6 +510,12 @@ scope CoreMemory at core.memory {
         surface { trusted predicate cleanup_taken_over<T>(value: &T); }
     }
 
+    declaration PartOf {
+        availability RawMemory;
+
+        surface { trusted predicate part_of<T, Owner>(value: &T, owner: &Owner); }
+    }
+
     declaration InitializedAs {
         availability RawMemory;
 
