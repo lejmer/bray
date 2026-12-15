@@ -10,6 +10,7 @@ use bray_syntax::{
 
 use super::completion::CompletionCandidate;
 use super::keyword;
+use super::lookup::SemanticAvailability;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
@@ -88,6 +89,33 @@ impl Compilation {
         })
     }
 
+    /// Returns where completion at `position` applies.
+    ///
+    /// Whitespace and comments at the end of a source belong to no syntax. When the syntax before them is
+    /// unfinished, such as a call without its `)` or a block without its `}`, the cursor there is still inside that
+    /// syntax, so completion applies where the last real token ends.
+    pub fn completion_offset(&self, source_id: SourceId, position: TextSize) -> TextSize {
+        let Some(syntax) = self.source_unit_syntax(source_id) else {
+            return position;
+        };
+
+        let (previous, last) = syntax
+            .source_unit()
+            .tokens()
+            .fold((None, None), |(_, last), token| (last, Some(token)));
+
+        match (previous, last) {
+            (Some(previous), Some(end))
+                if previous.is_missing()
+                    && end.full_range().start() <= position
+                    && previous.range().start() < position =>
+            {
+                previous.range().start()
+            }
+            _ => position,
+        }
+    }
+
     /// Lists the variants of the union that the case pattern at `pattern` matches.
     ///
     /// A match arm's pattern matches the subject. A pattern for a payload field matches the field's type. Returns
@@ -158,62 +186,86 @@ impl Compilation {
                 .then(|| expression.callee())
         });
 
-        let Some(callee) = callee else {
-            return Ok(Vec::new());
-        };
-
         let binding_context = self.binding_context_for(&key, cancellation)?;
         let values = binding_context.semantic_values();
         let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
         // A call that does not check yet, such as one with an unfinished argument, leaves its callee
-        // without a type. A named callee still has its declared signature.
-        let checked = semantics
-            .result()
-            .value()
-            .types()
-            .expression(callee)
-            .filter(|result| !result.is_recovered())
-            .and_then(|result| match values.type_data(result.ty()) {
-                TypeData::Callable(callable) => Some(parameter_names(callable.parameters())),
-                _ => None,
-            });
+        // without a type.
+        let checked = callee.and_then(|callee| {
+            semantics
+                .result()
+                .value()
+                .types()
+                .expression(callee)
+                .filter(|result| !result.is_recovered())
+                .and_then(|result| match values.type_data(result.ty()) {
+                    TypeData::Callable(callable) => Some(parameter_names(callable.parameters())),
+                    _ => None,
+                })
+        });
 
-        let parameters = match checked {
-            Some(parameters) => parameters,
-            None => {
-                let Some(BoundExpression::Name(name)) = bound.value().tree().expression(callee) else {
-                    return Ok(Vec::new());
-                };
+        if let Some(parameters) = checked {
+            return Ok(unnamed(parameters, named));
+        }
 
-                let BoundReferenceTarget::Surface(symbol) = name.target() else {
-                    return Ok(Vec::new());
-                };
-
-                let Some(signature) = self.callable_signature_template(symbol)? else {
-                    return Ok(Vec::new());
-                };
-
-                // A signature with errors may lack a callable type.
-                if signature.diagnostics().has_errors() {
-                    return Ok(Vec::new());
-                }
-
-                signature
-                    .value()
-                    .parameter_names(values)
-                    .expect("a callable signature without errors has a callable type")
-                    .iter()
-                    .map(|name| name.as_str().to_owned())
-                    .collect()
-            }
+        // A named callee still has its declared signature. A call that the parser recovered without its `)` binds
+        // no call at all, but the name before it still selects the callee.
+        let symbol = match callee.map(|callee| bound.value().tree().expression(callee)) {
+            Some(Some(BoundExpression::Name(name))) => Some(name.target()),
+            Some(_) => None,
+            None => self.callee_name_before(call, cancellation)?,
         };
 
-        Ok(parameters
-            .into_iter()
-            .filter(|name| !named.contains(name))
-            .map(|name| CompletionCandidate::new(name, SymbolKind::CallableParameter))
-            .collect())
+        let Some(BoundReferenceTarget::Surface(symbol)) = symbol else {
+            return Ok(Vec::new());
+        };
+
+        let Some(signature) = self.callable_signature_template(symbol)? else {
+            return Ok(Vec::new());
+        };
+
+        // A signature with errors may lack a callable type.
+        if signature.diagnostics().has_errors() {
+            return Ok(Vec::new());
+        }
+
+        let parameters = signature
+            .value()
+            .parameter_names(values)
+            .expect("a callable signature without errors has a callable type")
+            .iter()
+            .map(|name| name.as_str().to_owned())
+            .collect();
+
+        Ok(unnamed(parameters, named))
+    }
+
+    /// Returns what the name directly before the `(` of `call` refers to.
+    fn callee_name_before(
+        &self,
+        call: SyntaxAnchor,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<BoundReferenceTarget>, FactQueryError> {
+        let Some(syntax) = self.source_unit_syntax(call.source_id()) else {
+            return Ok(None);
+        };
+
+        let previous = syntax
+            .source_unit()
+            .tokens()
+            .take_while(|token| token.range().end() <= call.range().start())
+            .filter(|token| !token.is_missing() && !token.kind().is_trivia())
+            .last();
+
+        let Some(name) = previous.filter(|token| token.kind() == SyntaxKind::IdentifierToken) else {
+            return Ok(None);
+        };
+
+        match self.symbol_at(call.source_id(), name.range().start(), cancellation, QueryPriority::Interactive)? {
+            SemanticAvailability::Available(target) | SemanticAvailability::Recovered(Some(target)) => Ok(Some(target)),
+            SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => Ok(None),
+        }
     }
 
     /// Classifies the innermost syntax at a position that decides what completion offers.
@@ -323,6 +375,15 @@ fn source_text(text: &str, range: TextRange) -> &str {
         .to_usize_range()
         .and_then(|range| text.get(range))
         .expect("a syntax range lies within its source text")
+}
+
+/// Turns the parameter names that no argument in `named` supplies into completion candidates.
+fn unnamed(parameters: Vec<String>, named: &[String]) -> Vec<CompletionCandidate> {
+    parameters
+        .into_iter()
+        .filter(|name| !named.contains(name))
+        .map(|name| CompletionCandidate::new(name, SymbolKind::CallableParameter))
+        .collect()
 }
 
 fn parameter_names(parameters: &[bray_symbols::CallableParameterData]) -> Vec<String> {

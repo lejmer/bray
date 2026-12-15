@@ -2,11 +2,12 @@ use super::QueryError;
 use super::presentation::{declaration_label, source, symbol_completion_kind};
 use crate::model::{CompletionItem, CompletionItemData, DeclarationReference, MarkupContent, Position};
 use crate::workspace::{DocumentSnapshot, offset_for_position};
+use bray_bound_tree::BoundBlockItem;
 use bray_compilation::{CancellationToken, CompletionCandidate, CompletionPosition, QueryPriority};
 use bray_source::{SourceIdentity, TextSize};
 use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
 use bray_tooling::format_semantic_type;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn completion(
     document: &DocumentSnapshot,
@@ -14,8 +15,8 @@ pub(super) fn completion(
     cancellation: &CancellationToken,
 ) -> Result<Vec<CompletionItem>, QueryError> {
     let source = source(document)?;
-    let offset = offset_for_position(source, position)?;
     let compilation = document.compilation.as_ref();
+    let offset = compilation.completion_offset(document.source_id, offset_for_position(source, position)?);
     let mut items = Items::new(document)?;
 
     // After the `.` of a member access, only the receiver's members apply.
@@ -93,9 +94,30 @@ pub(super) fn completion(
     let values = compilation.semantic_value_store()?;
     let symbols = compilation.symbol_graph()?;
 
+    // A binding is not visible in its own initializer, which the cursor may still be in.
+    let tree = unit.value().tree();
+
+    let initializing = tree
+        .blocks()
+        .flat_map(|(_, block)| block.items())
+        .filter_map(|item| match item {
+            BoundBlockItem::LocalBinding(binding) => Some(binding),
+            BoundBlockItem::LocalConstant(_) | BoundBlockItem::Expression(_) => None,
+        })
+        .filter(|binding| {
+            tree.expression(binding.initializer()).is_some_and(|initializer| {
+                let range = initializer.origin().source_anchor().syntax().range();
+
+                range.start() <= offset && offset <= range.end()
+            })
+        })
+        .flat_map(|binding| binding.bindings().iter().copied())
+        .collect::<BTreeSet<_>>();
+
     for binding in locals.bindings() {
         if let Some(depth) = depth(binding.scope())
             && declared_before(binding.key())
+            && !initializing.contains(&binding.id())
         {
             let ty = binding_types
                 .get(&binding.id())

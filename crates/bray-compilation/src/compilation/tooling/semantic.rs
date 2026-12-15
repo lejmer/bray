@@ -36,7 +36,11 @@ impl Compilation {
             cancellation.check()?;
 
             let mut result = None;
-            let mut is_root = true;
+
+            // The whitespace and comments at the end of a source belong to its end-of-file token, so the nodes
+            // that end the source also cover the position where that token's trivia starts, such as the cursor
+            // after an unfinished last line.
+            let is_end_of_source = position == syntax.source_unit().eof_token().full_range().start();
 
             walk_syntax_node(syntax.source_unit(), |event| {
                 let SyntaxWalkEvent::EnterNode(node) = event else {
@@ -44,18 +48,12 @@ impl Compilation {
                 };
 
                 let range = node.full_range();
-                let covers_position = range_covers_position(range, position);
-                let covers_end_of_source = is_root && range.end() == position;
 
-                is_root = false;
-
-                if !covers_position && !covers_end_of_source {
+                if !range_covers_position(range, position) && !(is_end_of_source && range.end() == position) {
                     return SyntaxWalkControl::SkipChildren;
                 }
 
-                if covers_position || covers_end_of_source {
-                    result = Some(SyntaxAnchor::from_node(&node));
-                }
+                result = Some(SyntaxAnchor::from_node(&node));
 
                 SyntaxWalkControl::Continue
             });

@@ -379,6 +379,99 @@ mod tests {
         assert_eq!(resolve_completion(&document, item("main").clone()).documentation, None);
     }
 
+    const RECOVERY_PRELUDE: &str = concat!(
+        "module app;\n",
+        "\n",
+        "struct Point\n",
+        "{\n",
+        "    x: i32;\n",
+        "    y: i32;\n",
+        "}\n",
+        "\n",
+        "func add(left: i32, right: i32) -> i32\n",
+        "{\n",
+        "    return left + right;\n",
+        "}\n",
+        "\n",
+        "func main()\n",
+        "{\n",
+        "    let point: Point = Point { x = 1, y = 2 };\n",
+    );
+
+    /// Returns the labels completion offers at the `$` in `tail`, which follows the recovery prelude.
+    fn recovered_completion_labels(tail: &str) -> Vec<String> {
+        let marked = format!("{RECOVERY_PRELUDE}{tail}");
+        let cursor = marked.find('$').unwrap_or_else(|| panic!("the tail marks the cursor with $"));
+        let before = &marked[..cursor];
+        let line = u32::try_from(before.matches('\n').count()).unwrap_or_else(|_| panic!("line fits in u32"));
+        let column = before.len() - before.rfind('\n').map_or(0, |newline| newline + 1);
+        let character = u32::try_from(column).unwrap_or_else(|_| panic!("column fits in u32"));
+        let document = document(&marked.replacen('$', "", 1));
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        completion(&document, Position { line, character }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"))
+            .into_iter()
+            .map(|item| item.label)
+            .collect()
+    }
+
+    #[test]
+    fn completion_leaves_a_binding_out_of_its_own_initializer() {
+        let labels = recovered_completion_labels("    let total: i32 = 1 + po$;\n    let after: i32 = to\n}\n");
+
+        assert!(labels.iter().any(|label| label == "point"), "{labels:?}");
+        assert!(!labels.iter().any(|label| label == "total"), "{labels:?}");
+
+        let after = recovered_completion_labels("    let total: i32 = 1;\n    let after: i32 = to$\n}\n");
+
+        assert!(after.iter().any(|label| label == "total"), "{after:?}");
+        assert!(!after.iter().any(|label| label == "after"), "{after:?}");
+    }
+
+    #[test]
+    fn completion_after_a_bare_dot_lists_the_receiver_members() {
+        for tail in [
+            "    point.$\n}\n",
+            "    point.$",
+            "    add(point.$\n}\n",
+            "    add(point.$",
+        ] {
+            assert_eq!(recovered_completion_labels(tail), ["x", "y"], "{tail:?}");
+        }
+    }
+
+    #[test]
+    fn completion_in_an_unclosed_call_offers_the_remaining_parameters() {
+        for tail in [
+            "    add(left = 1, $\n}\n",
+            "    add(left = 1, $",
+            "    add(left = 1,\n        $",
+        ] {
+            let labels = recovered_completion_labels(tail);
+
+            assert!(labels.iter().any(|label| label == "right"), "{tail:?}: {labels:?}");
+            assert!(!labels.iter().any(|label| label == "left"), "{tail:?}: {labels:?}");
+            assert!(labels.iter().any(|label| label == "point"), "{tail:?}: {labels:?}");
+        }
+    }
+
+    #[test]
+    fn completion_after_a_statement_that_does_not_parse_keeps_the_scope() {
+        for tail in [
+            "    let = ;\n    po$\n}\n",
+            "    let total: i32 = 1 +\n    po$\n}\n",
+            "    let = ;\n    po$",
+            "    let total: i32 = po$",
+        ] {
+            let labels = recovered_completion_labels(tail);
+
+            for expected in ["point", "add", "Point", "return"] {
+                assert!(labels.iter().any(|label| label == expected), "{tail:?}: {labels:?}");
+            }
+        }
+    }
+
     #[test]
     fn signature_help_reports_callable_parameters() {
         let document = feature_document();
