@@ -22,8 +22,9 @@ representation that owns their meaning. Solver state and algorithms remain check
 
 ## Demand and semantic cooperation
 
-Typed accessors request expression types, selected operations, a checked body, or another particular result. Correlated results can share an owning stage when they require the same traversal or fixed point. Requesting one
-stage does not imply a universal checker schedule.
+Typed accessors request expression types, selected operations, a checked body, or another particular result. Correlated
+results can share an owning stage when they require the same traversal or fixed point. Requesting one stage does not
+imply a universal checker schedule.
 
 Type inference and semantic selection cooperate in one task-local fixed point. Candidate results can supply type
 evidence and expected contexts can constrain operands. Intermediate rounds do not publish final diagnostics or partially
@@ -163,15 +164,16 @@ by height without widening.
 ### Loans
 
 Loans are location-sensitive. A loan stays active until its last use on each path, as the [borrow
-rules](../language/ownership-and-borrowing/borrow-rules.md) define, and an access conflicts only with loans active at its
-location. Loans follow the places they borrow, and the overlap facts decide which loans an access can reach.
+rules](../language/ownership-and-borrowing/borrow-rules.md) define, and an access conflicts only with loans active at
+its location. Loans follow the places they borrow, and the overlap facts decide which loans an access can reach.
 
 ### Calls
 
-A call's effects come from the callee's declaration. Its [write set](../language/callables/effects-and-capabilities.md#write-sets)
-says what the call can change, its `borrows` clause says what the result can borrow from, and the language's defaults
-fill in a missing clause. The caller learns facts about the result only from `ensures`, or by unfolding a `const` body.
-Calls through callable values use the contract of the callable type in the same way.
+A call's effects come from the callee's declaration. Its
+[write set](../language/callables/effects-and-capabilities.md#write-sets) says what the call can change, its `borrows`
+clause says what the result can borrow from, and the language's defaults fill in a missing clause. The caller learns
+facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
+contract of the callable type in the same way.
 
 ### Obligations
 
@@ -180,12 +182,15 @@ demand, not by a dataflow over every program point. An obligation slices its pat
 conditions, assertion edges, and the `ensures` of callees on the way. Contract clauses keep one normalized form, and
 the solver decides them with the language's fixed proof rules.
 
-A type's requirements are both premises and obligations. A proof may assume them of any value that a condition
-mentions, as long as the body didn't make that value or change a part of it. A value that the body makes or changes
-owes them where the body next uses it whole, and where the body is done with it while others can still reach it. Only
-those points cost a proof, so a body that changes no such value pays nothing for them. A move that lowering adds is no
-use: through a temporary, into the storage of the result, or into a value that an operation builds from it. A new value
-that the body stores in a variable is made there, so its first use is a later one.
+A type's requirements are both premises and obligations. A proof may assume them of any value that a condition mentions,
+as long as the body didn't make that value or change a part of it. A value that the body makes or changes owes them
+where the body next uses it whole or replaces it, and where the body is done with it while others can still reach it. A
+value that stays in the body's own storage until a normal completion owes them there, so a value that is never used
+again is still checked. The initialization state at that completion tells which storage still holds a whole value, so a
+value that the body moved on is not checked twice. Only those points cost a proof, so a body that changes no such value
+pays nothing for them. A move that lowering adds is no use: through a temporary, into the storage of the result, or into
+a value that an operation builds from it. A new value that the body stores in a variable is made there, so its first use
+is a later one.
 
 Trusted requirements follow the same points. Their trusted parts speak of values by owner, so the check walks the terms
 of contents and the terms that tell owners apart together. The ordinary parts of a condition read the first, and only
@@ -218,11 +223,11 @@ proof, so the loop itself needs none.
 Shared worklist machinery owns scheduling. Each analysis owns its state meaning, direction, boundaries, merge,
 convergence argument, and result.
 
-Merges are deterministic and monotone. Finite domains converge by height. A broken convergence invariant is distinct from
-language-defined resource exhaustion.
+Merges are deterministic and monotone. Finite domains converge by height. A broken convergence invariant is distinct
+from language-defined resource exhaustion.
 
-Result-affecting limits belong to the immutable semantic request and its dependencies, and the language states them. They
-use deterministic work measures rather than elapsed time or available memory. Scheduling limits and cache retention
+Result-affecting limits belong to the immutable semantic request and its dependencies, and the language states them.
+They use deterministic work measures rather than elapsed time or available memory. Scheduling limits and cache retention
 remain performance policy.
 
 ## Recovery and publication

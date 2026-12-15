@@ -11,7 +11,8 @@ use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, Seen, ValueTerms, Where};
 use crate::body::completion::completion_at;
-use crate::body::dataflow::{BodyLocation, solve_backward};
+use crate::body::dataflow::{BodyLocation, solve_backward, solve_forward};
+use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::LivenessAnalysis;
 use crate::body::terms::{BodyTerms, NamedValue, WrittenPlace};
 
@@ -52,16 +53,21 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         [(before, dropped), (location, used)]
     }
 
-    /// Returns the changed values that the body is done with at a location although others use them next: what it changed
-    /// behind a reference that it doesn't use any more, and at its end also what it changed in storage that it doesn't
-    /// own.
+    /// Returns the changed values that the body is done with at a location: what it changed behind a reference that it
+    /// doesn't use any more, at its end what it changed in storage that it doesn't own, and where it completes normally
+    /// what it left in its own storage without using it again.
     fn dropped(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ChangedValue> {
         let premises = self.premises;
         let is_end = premises.ends_at(location);
+        let completes = completion_at(premises.unit, location).is_some();
+        let held = completes.then(|| premises.whole_values_at(self.block, location));
         let mut dropped = Vec::new();
 
         for (id, storage) in premises.unit.storages_with_ids() {
-            if is_end && premises.outlives_body(storage.kind()) {
+            let is_left = is_end && premises.outlives_body(storage.kind())
+                || held.as_ref().is_some_and(|held| is_own(storage.kind()) && held.contains(&id));
+
+            if is_left {
                 let held = terms.readable(&terms.held_in(id));
 
                 premises.add_changed(&held, storage.ty(), Where::Anywhere, &mut dropped);
@@ -110,6 +116,14 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
 
         dropped
     }
+}
+
+/// Whether a storage holds a value of the body itself, which ends with the body unless it moves the value on.
+const fn is_own(kind: &MirStorageKind) -> bool {
+    matches!(
+        kind,
+        MirStorageKind::Local | MirStorageKind::Temporary | MirStorageKind::Parameter(_)
+    )
 }
 
 impl BodyPremises<'_> {
@@ -235,8 +249,8 @@ impl BodyPremises<'_> {
         }
     }
 
-    /// Adds the changed values that a location uses whole: those that it reads, moves, borrows or passes on, and those
-    /// around a write that terms can't follow, which get a new name.
+    /// Adds the changed values that a location uses whole: those that it reads, moves, borrows, passes on or replaces, and
+    /// those around a write that terms can't follow, which get a new name.
     fn add_used(&self, location: BodyLocation, terms: ValueTerms<'_, '_>, used: &mut Vec<ChangedValue>) {
         let add_effect = |storage, projections: &[MirProjection], effect, used: &mut Vec<_>| {
             if matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Move | MirPlaceEffect::Borrow(_)) {
@@ -247,6 +261,13 @@ impl BodyPremises<'_> {
         match location {
             BodyLocation::Operation(id) => {
                 let operation = self.operation(id);
+
+                // An assignment ends the value that it replaces.
+                operation.kind().for_each_place_effect(|storage, inside, effect| {
+                    if matches!(effect, MirPlaceEffect::Assign) && inside.is_empty() {
+                        self.add_changed_in(&self.place(storage, inside), terms, used);
+                    }
+                });
 
                 if self.passes_on(operation) {
                     return;
@@ -342,6 +363,37 @@ impl BodyPremises<'_> {
             && operation
                 .result()
                 .is_some_and(|result| self.terms.loans().created_by(result).is_none())
+    }
+
+    /// Returns the storages of the body that hold a whole value before a location of a block.
+    fn whole_values_at(&self, block: MirBlockId, location: BodyLocation) -> HashSet<MirStorageId> {
+        let analysis = InitializationAnalysis::new(self.unit, self.facts);
+
+        let solved = self
+            .implied
+            .initialized
+            .get_or_init(|| solve_forward(self.unit, self.facts, &analysis));
+
+        let paths = self.facts.move_paths();
+        let mut held = HashSet::new();
+
+        solved.replay(&analysis, self.unit, block, |at, state| {
+            if at != location {
+                return;
+            }
+
+            for (id, _) in self.unit.storages_with_ids() {
+                let is_whole = paths
+                    .holding(id, &[])
+                    .is_some_and(|path| state.status(paths, path) == InitializationStatus::Initialized);
+
+                if is_whole {
+                    held.insert(id);
+                }
+            }
+        });
+
+        held
     }
 
     /// Whether the body ends at a location.

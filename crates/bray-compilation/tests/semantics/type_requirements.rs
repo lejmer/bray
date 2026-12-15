@@ -135,13 +135,28 @@ fn a_local_value_is_checked_where_the_body_uses_it_whole() {
             "func take(pos range: Span) {}",
             "func repaired(pos given: Span) { let mut range = given; range.end = 0; range.start = 0; take(range); }",
             "func broken(pos given: Span) { let mut range = given; range.end = 0; take(range); }",
-            "func unused(pos given: Span) { let mut range = given; range.end = 0; }",
             "func lend(pos range: &mut Span) {}",
             "func lent_between(pos range: &mut Span) { range.end = 0; lend(range); range.start = 0; }",
             "func lent_later(pos given: Span) { let mut range = given; let other = &mut range; other.end = 0; lend(other); }",
             "func lent_repaired(pos given: Span) { let mut range = given; let other = &mut range; other.end = 0; other.start = 0; lend(other); }",
         ],
-        &[3, 6, 7],
+        &[3, 5, 6],
+    );
+}
+
+#[test]
+fn a_value_that_is_not_used_again_is_checked_where_the_body_is_done_with_it() {
+    assert_unproven(
+        &[
+            "func unused(pos given: Span) { let mut range = given; range.end = 0; }",
+            "func unused_repaired(pos given: Span) { let mut range = given; range.end = 0; range.start = 0; }",
+            "func created(pos low: u32) { let range: Span = { start = low + 1, end = low }; }",
+            "func changed_parameter(pos given: Span) { let mut range = given; range.start = 1; }",
+            "func replaced(pos given: Span, pos other: Span) { let mut range = given; range.end = 0; range = other; take(range); }",
+            "func take(pos range: Span) {}",
+            "func panics(pos given: Span) { let mut range = given; range.end = 0; panic(\"stop\"); }",
+        ],
+        &[1, 3, 4, 5],
     );
 }
 
@@ -160,7 +175,7 @@ fn writes_through_references_are_checked_where_the_reference_is_done() {
             "func owned_part(pos range: &mut Span, pos other: Span) { let mut holder: Holder = { range = range, other = other }; holder.other.end = 0; }",
             "func tuple(pos range: &mut Span) { let mut pair = (range, 1); pair.0.end = 0; }",
         ],
-        &[2, 4, 7, 8, 10],
+        &[2, 4, 7, 8, 9, 10],
     );
 }
 
