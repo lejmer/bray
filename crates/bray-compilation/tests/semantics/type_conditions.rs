@@ -274,3 +274,16 @@ fn a_null_address_meets_the_requirement_of_each_pointer_type() {
 
     assert_eq!(errors(declarations), [(DiagnosticKind::CheckingTrustedObligationNotProven, 4)]);
 }
+
+#[test]
+fn a_type_whose_parts_grow_without_end_does_not_meet_a_condition() {
+    let declarations = "struct Node<T> { value: T; next: (box Node<(T,)>)?; }
+        func check(pos node: Node<u32>) { send(node); }";
+
+    let errors = errors(declarations);
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, 2)),
+        "{errors:?}"
+    );
+}

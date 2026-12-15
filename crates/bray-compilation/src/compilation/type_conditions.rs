@@ -296,6 +296,9 @@ struct ConditionSearch<'compilation> {
     cancellation: &'compilation CancellationToken,
     known: BTreeMap<(TypeCondition, TypeId), bool>,
     visiting: BTreeSet<(TypeCondition, TypeId)>,
+    /// How deep the parts of a type may nest. A type whose parts grow with each level, such as a struct that holds itself
+    /// with a larger type argument, never repeats, and past this depth it doesn't meet the condition.
+    depth: usize,
 }
 
 impl<'compilation> ConditionSearch<'compilation> {
@@ -310,6 +313,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             cancellation,
             known: BTreeMap::new(),
             visiting: BTreeSet::new(),
+            depth: compilation.semantic_recursion_limit(),
         }
     }
 
@@ -322,6 +326,10 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         if let Some(holds) = self.known.get(&goal) {
             return Ok(*holds);
+        }
+
+        if self.visiting.len() >= self.depth {
+            return Ok(false);
         }
 
         if !self.visiting.insert(goal) {
