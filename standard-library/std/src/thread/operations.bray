@@ -81,7 +81,7 @@ trusted internal func create_native_thread<State, T>(
                 park_token = std.atomic.Atomic<u32>(0),
                 completion_event = completion_event,
             },
-            result = std.memory.uninit<T>(),
+            result = core.memory.guarded<Uninit<T>>(std.memory.uninit<T>()),
             report = std.memory.uninit<PanicReport>(),
         },
     );
@@ -274,7 +274,7 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
         TransferredThreadValue<ThreadStorage<T>>
     >(storage_pointer);
 
-    let result_pointer: DataPointer<Uninit<T>> = std.memory.address_of<Uninit<T>>(&storage.value.result);
+    let result_pointer: DataPointer<Uninit<T>> = core.memory.guarded_address<Uninit<T>>(&storage.value.result);
     let result: &mut Uninit<T> = trusted internal transferred_value<Uninit<T>>(result_pointer);
     _ = std.memory.uninit_write<T>(result, value);
 }
@@ -468,7 +468,7 @@ trusted internal func observe_thread<T>(
     {
         case THREAD_COMPLETED
         {
-            let completed: RunResult<T> = .Completed(trusted std.memory.move_initialized<T>(&mut terminal.1.result));
+            let completed: RunResult<T> = .Completed(trusted internal take_completed_result<T>(&terminal.1));
 
             yield completed;
         }
@@ -503,7 +503,6 @@ trusted internal func observe_thread<T>(
 trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u32, ThreadStorage<T>)
     requires(blocking_execution())
     ensures(
-        result.0 != THREAD_COMPLETED || trusted core.memory.uninit_initialized<T>(storage = &result.1.result),
         result.0 != THREAD_PANICKED || trusted core.memory.uninit_initialized<PanicReport>(storage = &result.1.report),
     )
 {
@@ -520,6 +519,27 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
 
     // Only OS join publishes initialization of these owned output slots.
     return (state, terminal);
+}
+
+// Only OS join publishes the result, so the slot holds it once the thread completed.
+trusted internal func take_completed_result<T>(pos storage: &ThreadStorage<T>) -> T
+    uses(raw_memory, layout_reinterpret)
+{
+    let slot: DataPointer<T> = trusted std.memory.reinterpret<T, Uninit<T>>(
+        core.memory.guarded_address<Uninit<T>>(&storage.result)
+    );
+
+    let published = trusted lambda(pos source: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_read<T>(pointer = source, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = source),
+            trusted core.memory.initialized_as<T>(pointer = source),
+        )
+        executes(pure, total) {};
+
+    trusted published(slot);
+
+    return trusted std.memory.read<T>(slot);
 }
 
 trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32

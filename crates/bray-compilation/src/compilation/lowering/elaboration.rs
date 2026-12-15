@@ -11,8 +11,8 @@ use bray_checker::body::{
     unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
-    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, mutual_borrow_diagnostics,
-    rejected_access_diagnostics, semantic_unit_context,
+    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
+    mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
@@ -326,6 +326,14 @@ impl Compilation {
                 .check_unit(key, cancellation, |request| {
                     Ok(mutual_borrow_diagnostics(request, mir, &mutual))
                 })
+                .map(Err);
+        }
+
+        let kept = self.untransferable_kept_values(key, ownership, mir, cancellation)?;
+
+        if !kept.is_empty() {
+            return self
+                .check_unit(key, cancellation, |request| kept_value_diagnostics(request, mir, &kept))
                 .map(Err);
         }
 

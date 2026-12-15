@@ -5,6 +5,7 @@ using std.channel.owner;
 using std.run;
 
 struct Sender<T>
+    with(transferable<T>(), self_contained<T>())
     requires(
         trusted std.channel.owner.live(&self.owner.instance),
         trusted std.channel.owner.sender(&self.owner.instance)
@@ -237,6 +238,7 @@ struct Sender<T>
 }
 
 struct Receiver<T>
+    with(transferable<T>(), self_contained<T>())
     requires(
         trusted std.channel.owner.live(&self.owner.instance),
         trusted std.channel.owner.receiver(&self.owner.instance)

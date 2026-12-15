@@ -179,6 +179,50 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     diagnostics
 }
 
+/// Creates the errors for values that an async body keeps across an `await` although they can't move to another thread.
+/// The error points at the definition of the value and names the `await`.
+pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unit: &bray_ir::MirUnit,
+    kept: &[crate::body::KeptValue],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let span = |source: &bray_ir::MirSourceAnchor| {
+        let bray_ir::MirSourceAnchor::Source(source) = source else {
+            panic!("a value that a body keeps across an await has source, but it is {source:?}");
+        };
+
+        request.source(source.source_anchor()).span()
+    };
+
+    let mut diagnostics = DiagnosticBag::new();
+
+    for crate::body::KeptValue { suspension, storage } in kept {
+        let data = unit.storage(*storage).expect("a kept value belongs to its body");
+        let block = unit.block(*suspension).expect("a suspension belongs to its body");
+        let definition = span(data.source());
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingValueKeptAcrossAwait,
+                SeverityKind::Error,
+            )
+            .with_primary_span(definition)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::KeptAcrossAwait, definition))
+            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                request.context(),
+                data.ty(),
+            )?))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::Suspension,
+                span(block.terminator().source()),
+            )),
+        );
+    }
+
+    Ok(diagnostics)
+}
+
 /// Returns the purpose that a message gives an access, from what the access does to its place.
 const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
     match effect {

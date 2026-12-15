@@ -605,6 +605,7 @@ fn borrowed_trait_view_lowers_async_methods() {
         module app;
 
         trait Value
+            with(transferable<&Self>())
         {
             async func read() -> i32;
         }

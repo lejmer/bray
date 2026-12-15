@@ -26,6 +26,7 @@ mod promises;
 mod raw;
 mod recursion;
 mod repeated;
+mod suspension;
 mod terms;
 #[cfg(test)]
 mod test_support;
@@ -71,6 +72,7 @@ pub use promises::{
 };
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use recursion::{CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
+pub use suspension::{KeptValue, kept_values};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;
 pub use values::{TypeRequirement, TypeRequirements, changed_types};

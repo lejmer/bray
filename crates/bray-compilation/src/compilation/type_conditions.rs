@@ -12,13 +12,13 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, GenericConstraintTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
-    ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
-    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
+    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest,
+    TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
 };
 
 use super::Compilation;
-use super::binder::binding_query_error;
+use super::binder::{binding_query_error, symbol_ancestry};
 use super::memory_fields::MemoryField;
 use super::substitution::open_named_type;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -43,6 +43,72 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         ConditionSearch::new(self, premises, cancellation).holds(condition, ty)
+    }
+
+    /// Returns the values that an async body keeps across an `await` although they can't move to another thread, each
+    /// at the first `await` that keeps it.
+    pub(in crate::compilation) fn untransferable_kept_values(
+        &self,
+        key: &bray_bound_tree::BoundUnitKey,
+        ownership: &bray_checker::body::BodyOwnership<'_>,
+        unit: &bray_ir::MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<bray_checker::body::KeptValue>, FactQueryError> {
+        let kept = bray_checker::body::kept_values(ownership);
+
+        if kept.is_empty() {
+            return Ok(kept);
+        }
+
+        let premises = self.stated_type_conditions(key, cancellation)?;
+        let mut transferable = BTreeMap::new();
+        let mut reported = BTreeSet::new();
+        let mut untransferable = Vec::new();
+
+        for value in kept {
+            let ty = unit.storage(value.storage).expect("a kept value belongs to its body").ty();
+
+            let holds = match transferable.get(&ty) {
+                Some(holds) => *holds,
+                None => {
+                    let holds = self.type_condition_holds(TypeCondition::Transferable, ty, &premises, cancellation)?;
+
+                    *transferable.entry(ty).or_insert(holds)
+                }
+            };
+
+            if !holds && reported.insert(value.storage) {
+                untransferable.push(value);
+            }
+        }
+
+        Ok(untransferable)
+    }
+
+    /// Returns the type conditions that the generic declarations around a unit state.
+    fn stated_type_conditions(
+        &self,
+        key: &bray_bound_tree::BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let context = self.binding_context(cancellation)?;
+
+        let own = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("a unit belongs to a declaration");
+
+        let mut conditions = Vec::new();
+
+        for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
+            let constraints = context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+                .map_err(binding_query_error)?;
+
+            conditions.extend(stated_conditions(constraints.value().constraints()));
+        }
+
+        Ok(conditions)
     }
 
     /// Checks the type conditions that a struct or union states about itself against its parts.

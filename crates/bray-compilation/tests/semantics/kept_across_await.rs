@@ -1,0 +1,170 @@
+//! Values that an async body keeps while it waits, when the task can continue on another thread.
+
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+
+use crate::test_support::compilation;
+
+const DECLARATIONS: &str = "
+    struct Raw { address: DataPointer<u8>; }
+    func sink(pos value: Raw) {}
+    async func pause() {}";
+
+/// Returns the line of each error in a module with [`DECLARATIONS`] and `body`, counted from the first line of `body`,
+/// with the line of the `await` that the error names.
+fn kept_values(body: &str) -> Vec<(isize, isize)> {
+    let source = format!("module app;\nusing core.memory;{DECLARATIONS}\n{body}");
+    let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
+
+    let line = |span: bray_source::SourceSpan| {
+        let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+
+        isize::try_from(source[..start].matches('\n').count()).expect("fits") + 1 - first
+    };
+
+    let diagnostics = compilation(&source).check_diagnostics().clone();
+
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .collect::<Vec<_>>();
+
+    assert!(
+        errors
+            .iter()
+            .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingValueKeptAcrossAwait),
+        "{errors:?}"
+    );
+
+    errors
+        .iter()
+        .map(|diagnostic| {
+            let [suspension] = diagnostic.related_locations() else {
+                panic!("the error names the await: {diagnostic:?}");
+            };
+
+            (
+                line(diagnostic.primary_span().expect("an error points at the value")),
+                line(suspension.span()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_value_that_cant_move_to_another_thread_needs_one_thread_to_be_kept_across_an_await() {
+    let body = "async func keep(pos given: &Raw) -> u64
+        {
+            let local: Raw = { address = given.address };
+            let count: u64 = 3;
+            await pause();
+            _ = local;
+            return count;
+        }";
+
+    assert_eq!(kept_values(body), [(3, 5)]);
+
+    let required = body.replace("-> u64", "-> u64 requires(same_thread_execution())");
+
+    assert_eq!(kept_values(&required), []);
+}
+
+#[test]
+fn a_value_is_kept_only_while_it_exists() {
+    for body in [
+        // It ends before the await.
+        "async func keep(pos given: &Raw)
+        {
+            let local: Raw = { address = given.address };
+            sink(local);
+            await pause();
+        }",
+        // It exists only after the await.
+        "async func keep(pos given: &Raw)
+        {
+            await pause();
+            let local: Raw = { address = given.address };
+            _ = local;
+        }",
+    ] {
+        assert_eq!(kept_values(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_value_that_came_in_through_a_parameter_is_kept_as_declared() {
+    for body in [
+        "async func keep(pos given: Raw)
+        {
+            await pause();
+            _ = given;
+        }",
+        "async func keep(pos given: Raw)
+        {
+            let local = given;
+            await pause();
+            _ = local;
+        }",
+    ] {
+        assert_eq!(kept_values(body), [], "{body}");
+    }
+}
+
+#[test]
+fn what_the_declaration_states_about_a_type_parameter_decides_whether_its_values_can_move() {
+    let body = "async func keep<T>(pos make: func() -> T)
+        {
+            let local: T = make();
+            await pause();
+            _ = local;
+        }";
+
+    assert_eq!(kept_values(body), [(3, 4)]);
+
+    let stated = body.replace("(pos make: func() -> T)", "(pos make: func() -> T) with(transferable<T>())");
+
+    assert_eq!(kept_values(&stated), []);
+}
+
+#[test]
+fn a_value_is_reported_once_at_the_first_await_that_keeps_it() {
+    let body = "async func keep(pos given: &Raw)
+        {
+            let local: Raw = { address = given.address };
+            await pause();
+            await pause();
+            _ = local;
+        }";
+
+    assert_eq!(kept_values(body), [(3, 4)]);
+}
+
+#[test]
+fn a_method_relies_on_what_its_type_states_about_a_type_parameter() {
+    let body = "struct Box<T> with(transferable<T>())
+        {
+            make: func() -> T;
+
+            async func keep()
+            {
+                let local: T = self.make();
+                await pause();
+                _ = local;
+            }
+        }";
+
+    assert_eq!(kept_values(body), []);
+}
+
+#[test]
+fn a_borrow_of_a_parameter_came_in_through_the_parameter() {
+    let body = "struct Holder { raw: Raw; }
+
+        async func keep(pos given: &Holder)
+        {
+            let local: &Raw = &given.raw;
+            await pause();
+            _ = local;
+        }";
+
+    assert_eq!(kept_values(body), []);
+}
