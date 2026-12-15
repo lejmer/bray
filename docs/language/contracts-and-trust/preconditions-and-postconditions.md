@@ -12,8 +12,8 @@ Ordinary requirements are checked in value predicate context.
 
 They must be pure, deterministic, total, terminating, and observational.
 
-Calls inside ordinary requirements must resolve to predicates, compiler-known predicate-valid operations, or const
-callables valid in predicate-expression context.
+Calls inside ordinary requirements must resolve to predicates, built-in predicate-valid operations, or const callables
+valid in predicate-expression context.
 
 An ordinary requirement must hold at each call. The caller establishes it through
 [contract reasoning](contract-reasoning.md) from the conditions available at the call. A call whose ordinary

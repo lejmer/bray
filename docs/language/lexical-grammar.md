@@ -243,8 +243,8 @@ keyword =
 
 `self` and `Self` are distinct keywords.
 
-Built-in scalar and compiler-known type names such as `i32`, `bool`, `char`, `string`, and `never` are compiler-known
-declarations, not lexical keywords.
+Built-in type names such as `i32`, `bool`, `char`, `string`, and `never` name built-in declarations, not lexical
+keywords.
 
 ---
 

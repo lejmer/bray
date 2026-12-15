@@ -3,7 +3,7 @@
 Scoped use is lifecycle behavior entered by a `with` expression. Scope enter declarations define how a value enters
 that use, and scope exit declarations define how it leaves.
 
-Scope enter bodies have a compiler-introduced `self` binding for the access path used as the `with` initializer.
+Scope enter bodies have a implicit `self` binding for the access path used as the `with` initializer.
 
 The enter declaration's receiver modifiers determine the required access. No modifier requires shared access, `mut`
 requires mutable access, `consume` consumes the value, and `consume mut` also grants mutable local authority during

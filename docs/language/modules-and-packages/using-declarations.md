@@ -74,10 +74,10 @@ acknowledgement. Local `internal` can acknowledge access at a reference after it
 Neither local `internal` nor `trusted` supplies a missing dependency declaration. Package-wide internal
 acknowledgement does not grant access to internal declarations.
 
-Compiler-known names provided directly in the ambient scope remain available without `using`, including the
-specified scalar, type-form, predicate and capability names. Compiler-known `target` properties are ambient,
-including in contribution gates. Named modules such as `core.memory` require `using`. Standard-library and runtime
-source follow the same dependency rules as other source.
+Built-in names provided directly in the ambient scope remain available without `using`, including the specified scalar,
+type-form, predicate and capability names. Built-in `target` properties are ambient, including in contribution gates.
+Named modules such as `core.memory` require `using`. Standard-library and runtime source follow the same dependency
+rules as other source.
 
 ## Qualified dependency example
 

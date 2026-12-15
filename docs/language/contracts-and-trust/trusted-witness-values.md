@@ -11,9 +11,9 @@ Witness values are introduced by ordinary declaration mechanisms:
 - trusted functions,
 - trusted constructors,
 - trusted lifecycle declarations,
-- [compiler-known declarations](../built-ins-and-standard-library/built-in-declarations.md),
-- [recognized standard-library declarations](../built-ins-and-standard-library/standard-library-recognition.md)
-  whose language-defined contracts establish trusted guarantees.
+- [built-in declarations](../built-ins-and-standard-library/built-in-declarations.md), - [recognized standard-library
+declarations](../built-ins-and-standard-library/standard-library-recognition.md) whose language-defined contracts
+establish trusted guarantees.
 
 A declaration introduces a witness value when its successful result carries trusted guarantees in `ensures(...)` and
 those conditions are tied to the returned value, its fields, its owned storage, its borrows, or its dependency contract.

@@ -10,8 +10,8 @@ Ordinary synchronous calls and direct awaits remain in the current run. The foll
 - `std.process.start(...)` creates a child operating-system process.
 
 The corresponding owned observation values are `Task<T>`, `std.thread.Thread<T>`, and `std.process.Process<T>`. The
-standard-library types are not compiler-known. Every child run has exactly one source-level owner until its terminal
-outcome and payload lifecycle are resolved.
+standard-library types are not built-in. Every child run has exactly one source-level owner until its terminal outcome
+and payload lifecycle are resolved.
 
 ## Executable root
 
@@ -185,7 +185,7 @@ handoff contract.
 The caller's shutdown owner holds the graceful obligation. The resident host owns product storage and admitted fallback
 cleanup from formation. Formation secures the fallback's backing and execution requirements before publishing the caller
 owner. Both owners use one terminal cleanup state, so cleanup and destruction cannot run twice. These are ordinary Bray
-ownership responsibilities, not additional compiler-known source types.
+ownership responsibilities, not additional built-in source types.
 
 A shutdown attempt closes admission and checks eligibility. For example, a caller-held report can retain provider code
 and statics. The attempt returns with the unresolved owner so the caller can dispose of that report and retry. It cannot

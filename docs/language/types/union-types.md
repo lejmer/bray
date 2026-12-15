@@ -560,12 +560,12 @@ observed, borrowed, copied, or moved. It also determines binding initialization 
 resulting bindings retain their capability and cleanup requirements, and successful matches establish
 [pattern refinements](../patterns/pattern-refinement.md).
 
-## Compiler-known result unions
+## Built-in result unions
 
-`Result<T, E>` is the compiler-known union type for recoverable domain failure and caught synchronous panic values.
+`Result<T, E>` is the built-in union type for recoverable domain failure and caught synchronous panic values.
 
-[Compiler-known declarations and standard library recognition](../built-ins-and-standard-library.md) defines
-availability and visibility behavior for compiler-known declarations and standard-library declarations.
+[Built-in declarations and standard library recognition](../built-ins-and-standard-library.md) defines availability and
+visibility behavior for built-in declarations and standard-library declarations.
 
 Its semantic declaration is:
 
@@ -590,9 +590,8 @@ language-defined result rule states otherwise.
 
 The `try` expression unwraps `Result.Ok` and propagates `Result.Error` according to result propagation rules.
 
-`RunResult<T>` is the compiler-known union type for observing a run boundary. Compiler-known task observation produces
-it directly. ordinary standard-library thread and conforming child-process facilities use the same type in their public
-contracts.
+`RunResult<T>` is the built-in union type for observing a run boundary. Built-in task observation produces it directly.
+ordinary standard-library thread and conforming child-process facilities use the same type in their public contracts.
 
 Its semantic declaration is:
 
@@ -645,12 +644,11 @@ match result
 }
 ```
 
-`PanicReport` is a compiler-known
-[protected-representation](../built-ins-and-standard-library/protected-representation.md) type that preserves the
-panic message and source context carried by a panic and owns any later panics attached during cleanup, in order. Its
-destruction is synchronous and infallible.
+`PanicReport` is a built-in [protected-representation](../built-ins-and-standard-library/protected-representation.md)
+type that preserves the panic message and source context carried by a panic and owns any later panics attached during
+cleanup, in order. Its destruction is synchronous and infallible.
 
-`ConversionError` is the compiler-known error type selected by standard-library checked integer conversions and other
+`ConversionError` is the built-in error type selected by standard-library checked integer conversions and other
 implementations that choose it.
 
 Its semantic declaration is:
@@ -681,9 +679,9 @@ Those details remain available from the conversion operation and type-checking c
 User-defined fallible conversions do not use `ConversionError` unless their selected `CheckedConvertTo<Target>.Error`
 type is `ConversionError`.
 
-## Compiler-known async computations
+## Built-in async computations
 
-`Future<T>` is the compiler-known protected-representation type for an owned inactive async computation whose normal
+`Future<T>` is the built-in protected-representation type for an owned inactive async computation whose normal
 completion type is `T`.
 
 `Future<T>` is not copyable or directly constructible. Async callable invocation creates it. Direct await consumes it
@@ -698,17 +696,16 @@ impl Future<T>
 }
 ```
 
-The compiler-known environment owns this inherent implementation. Source and standard-library packages cannot replace or
-extend it.
+The language owns this inherent implementation. Source and standard-library packages cannot replace or extend it.
 
 A `Future<T>` carries every dependency, execution requirement, and lifecycle obligation held by its computation state.
 Ending ownership without executing the body resolves initialized frame state, as [async
 computations](../async-and-concurrency/async-functions-and-computations.md) defines.
 
-## Compiler-known task handles
+## Built-in task handles
 
-`Task<T>` is the compiler-known protected-representation linear handle for an independently running async task whose
-ordinary result type is `T`.
+`Task<T>` is the built-in protected-representation linear handle for an independently running async task whose ordinary
+result type is `T`.
 
 `Task<T>` is an owned value.
 
@@ -727,8 +724,7 @@ impl Task<T>
 ```
 
 Calling either method consumes the handle and produces `Future<RunResult<T>>`. Awaiting that computation resolves the
-task obligation. Unresolved task ownership carries compiler-known asynchronous finalization and structured scope
-cleanup.
+task obligation. Unresolved task ownership carries built-in asynchronous finalization and structured scope cleanup.
 
 [Task handles and obligations](../async-and-concurrency/task-handles-and-obligations.md),
 [Task transfers and escapes](../async-and-concurrency/task-transfers-and-escapes.md), and

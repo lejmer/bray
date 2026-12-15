@@ -2,7 +2,7 @@
 
 Target profiles and properties are part of the target, layout, ABI, and raw memory rules.
 
-`target` is a compiler-known path, and its declarations are available according to the compiler-known declaration rules.
+`target` is a built-in path, and its declarations are available according to the built-in declaration rules.
 
 The target property groups, target property types, target-profile validation rules, and target-dependent constant rules
 are defined in [Target profiles and properties](../targets-layout-abi-and-raw-memory/target-profiles-and-properties.md).
@@ -10,6 +10,6 @@ are defined in [Target profiles and properties](../targets-layout-abi-and-raw-me
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- [Built-in and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Protected representation](protected-representation.md)
 - Next: [Target-conditional declarations](target-conditional-declarations.md)

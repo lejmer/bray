@@ -12,7 +12,7 @@ Checking a declaration-owned expression does not by itself execute a runtime exp
 The declaration-owned expression categories are:
 
 - callable parameter default expressions,
-- compiler-known runtime construction default expressions,
+- built-in runtime construction default expressions,
 - struct field default expressions,
 - union payload field default expressions,
 - constant initializers,
@@ -59,8 +59,8 @@ value and would not evaluate that expression at runtime.
 
 ## Runtime defaults
 
-Callable parameter defaults, compiler-known runtime construction defaults, struct field defaults, and union payload
-field defaults are runtime default expressions.
+Callable parameter defaults, built-in runtime construction defaults, struct field defaults, and union payload field
+defaults are runtime default expressions.
 
 A runtime default is checked in the declaration context where it is written. It is evaluated in the run that performs
 the call or construction only when the corresponding value is omitted.
@@ -184,7 +184,7 @@ declaration and does not participate in ordinary lookup. Evaluating a default us
 earlier-parameter, generic, trait-selected, and other contextual dependencies. It cannot capture arbitrary call-site
 locals.
 
-Compiler-known runtime construction defaults follow the same semantic contract.
+Built-in runtime construction defaults follow the same semantic contract.
 
 A default is evaluated in the order defined by the call or construction expression, and only when the corresponding
 argument or field value is omitted.

@@ -67,7 +67,7 @@ If overlap cannot be proven statically, the borrow access paths are treated as c
 Borrow values are created only by language constructs that establish borrow capability.
 
 These include borrow expressions, borrow-typed parameter passing, receiver calls, pattern borrow modes, and projection
-through compiler-known type forms.
+through built-in type forms.
 
 A shared borrow of product-static storage depends on the exact owning product and static instance. It can outlive the
 function that formed it when the destination preserves that product dependency.

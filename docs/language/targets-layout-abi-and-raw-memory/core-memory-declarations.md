@@ -1,8 +1,8 @@
 # Core memory declarations
 
-The `core.memory` declarations are compiler-provided compiler-known declarations.
+The `core.memory` declarations are built-in declarations.
 
-`core.memory` is a compiler-known declaration scope and reserved path.
+`core.memory` is a built-in declaration scope and reserved path.
 
 It is not a source package.
 
@@ -10,7 +10,7 @@ It is not a standard-library package.
 
 It is not implemented by standard-library source.
 
-Bodyless declarations shown under `core.memory` describe compiler-provided declaration surfaces and contracts.
+Bodyless declarations shown under `core.memory` describe built-in declaration surfaces and contracts.
 
 They are [required declarations](../conventions.md#required-declarations) under the specification conventions.
 
@@ -51,7 +51,7 @@ They do not change the declaration surface.
 They do not allow a compiler to make a well-formed Bray program mean something different from the semantics defined
 here.
 
-The compiler-known raw pointer creation declarations are under `core.memory`.
+The built-in raw pointer creation declarations are under `core.memory`.
 
 ```bray
 using core.memory;
@@ -139,8 +139,8 @@ Offset operations do not read or write memory.
 
 Offset operations do not prove that the resulting pointer is valid.
 
-Offset operations do not preserve trusted guarantees unless a trusted predicate or compiler-recognized rule explicitly
-states that the condition still holds for the resulting pointer.
+Offset operations do not preserve trusted guarantees unless a trusted predicate or language rule explicitly states that
+the condition still holds for the resulting pointer.
 
 A byte-address projection observes the supplied data pointer with a byte element type.
 

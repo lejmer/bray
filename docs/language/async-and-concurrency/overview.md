@@ -7,13 +7,13 @@ effects, and the selected product determine which operations are permitted.
 The core async surface is:
 
 - `async` functions, methods, lambdas, and async-capable lifecycle declarations,
-- the compiler-known owned computation type `Future<T>`,
+- the built-in owned computation type `Future<T>`,
 - `await` expressions,
-- the compiler-known owned task type `Task<T>`,
+- the built-in owned task type `Task<T>`,
 - `Future<T>.start()`,
 - `Task<T>.join()` and `Task<T>.cancel()`,
-- the compiler-known run-boundary union `RunResult<T>`,
-- the compiler-known execution predicates `main_thread_execution()` and `same_thread_execution()`,
+- the built-in run-boundary union `RunResult<T>`, - the built-in execution predicates `main_thread_execution()` and
+`same_thread_execution()`,
 - ordinary lexical scopes as structured task ownership boundaries.
 
 There are no async block, spawn, detached-task, thread-spawn, race, select, runtime, blocking, or compute expression
@@ -38,8 +38,8 @@ transfer and task migration, and delay detachment or product shutdown while stor
 belongs only to one child thread can instead be transferred explicitly through `std.thread.start` or `std.thread.run`.
 
 Operating-system threads, child processes, parallel algorithms, channels, synchronization types, timers, task
-combinators, and other concurrency facilities are ordinary standard-library declarations implemented over trusted
-ABI operations. They do not add compiler-known types or syntax.
+combinators, and other concurrency facilities are ordinary standard-library declarations implemented over trusted ABI
+operations. They do not add built-in types or syntax.
 
 Their public contracts define policy and ownership behavior. An ABI or `extern` declaration does not determine the
 language used to supply its definition.

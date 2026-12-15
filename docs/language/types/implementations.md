@@ -91,8 +91,8 @@ A source type's defining package owns its inherent implementation surface.
 Only that package can declare an inherent implementation for the type. The implementation can appear in any module
 included in the selected source graph for the package product.
 
-A compiler-known type is owned by the compiler-known environment. Source and standard-library packages cannot add
-inherent implementations to a compiler-known type unless an owning language rule explicitly assigns that authority.
+A built-in type is owned by the language. Source and standard-library packages cannot add inherent implementations to a
+built-in type unless an owning language rule explicitly assigns that authority.
 
 Trait implementations remain the extension mechanism for behavior declared outside the semantic owner of a type.
 
@@ -453,7 +453,7 @@ point.distance_to(other)
 
 `self` is available only inside instance method bodies.
 
-The binding name `self` is reserved for the compiler-introduced receiver.
+The binding name `self` is reserved for the implicit receiver.
 
 Static function bodies use `Self` for the implementing subject and receive ordinary parameters through their parameter
 list.
@@ -587,7 +587,7 @@ trait ConvertTo<Target>
 
 ## Iteration traits
 
-Bray iteration is defined by three compiler-known traits:
+Bray iteration is defined by three built-in traits:
 
 - `Iterable`, the source-to-cursor contract,
 - `Iterator`, the cursor-advance contract,
@@ -684,7 +684,7 @@ Cursor: Iterator
 Cursor(Iterator).Element == Element
 ```
 
-This compiler-known validity rule is checked with the trait implementation.
+This language-defined validity rule is checked with the trait implementation.
 
 `iterate` consumes the implementation subject into the cursor. For an owned subject, it consumes the source value. For
 a borrow subject such as `&T` or `&mut T`, it consumes the borrow value rather than the borrowed storage. The cursor can
@@ -694,7 +694,7 @@ carry that borrow's dependency contract, but cannot outlive or extend the source
 members.
 
 Cardinality, boundedness, finiteness, iteration order, and element-borrowing conditions are established by the selected
-implementation contracts, source type conditions, cursor contracts, and compiler-known declarations.
+implementation contracts, source type conditions, cursor contracts, and built-in declarations.
 
 An expression form that requires one of those conditions is rejected when the condition is not established in the
 checking context.
@@ -743,8 +743,8 @@ rules.
 
 ### Finite iteration
 
-`FiniteIterator` is a compiler-known trait. A cursor type that implements it promises that every cursor of that type
-returns `none` after finitely many calls to `next`:
+`FiniteIterator` is a built-in trait. A cursor type that implements it promises that every cursor of that type returns
+`none` after finitely many calls to `next`:
 
 ```bray
 trait FiniteIterator
@@ -781,7 +781,7 @@ normally, but it can't take part in `total` execution.
 
 ### Boolean folds
 
-`all` and `any` are compiler-known const functions that reduce a finite sequence of `bool` values to one `bool`:
+`all` and `any` are built-in const functions that reduce a finite sequence of `bool` values to one `bool`:
 
 ```bray
 const func all<S>(pos values: S) -> bool

@@ -1,7 +1,7 @@
 # Iteration source resolution
 
-Iteration-bearing expressions use the compiler-known `Iterable` and `Iterator` traits defined in
-[Iteration traits](../types/implementations.md#iteration-traits).
+Iteration-bearing expressions use the built-in `Iterable` and `Iterator` traits defined in [Iteration
+traits](../types/implementations.md#iteration-traits).
 
 Iteration-bearing expressions include:
 
@@ -84,7 +84,7 @@ Iteration order, cardinality conditions, finiteness conditions, element borrowin
 behavior come from the selected `Iterable` implementation, the selected `Iterator` implementation, and conditions
 established for the source expression.
 
-The compiler-known [`Range<T>`](range-expressions.md) type provides shared and consuming finite iteration with exact
+The built-in [`Range<T>`](range-expressions.md) type provides shared and consuming finite iteration with exact
 cardinality when its bounds are known.
 
 ## Navigation

@@ -1,6 +1,6 @@
 # Scalar types
 
-A **scalar type** is a compiler-known named value type whose values are treated as atomic by the type system.
+A **scalar type** is a built-in named value type whose values are treated as atomic by the type system.
 
 Scalar types are:
 
@@ -14,8 +14,7 @@ Scalar types are:
 - `unit`,
 - `never`.
 
-Scalar type names are
-[compiler-known declarations](../built-ins-and-standard-library/built-in-declarations.md).
+Scalar type names are [built-in declarations](../built-ins-and-standard-library/built-in-declarations.md).
 
 User code cannot redeclare a scalar type name, add representation members to a scalar type, add variants to a scalar
 type, or attach lifecycle declarations to a scalar type.

@@ -24,7 +24,7 @@ func checkpoint();
 
 These declarations belong to `std.run`. `cancellation_requested()` reports the current run's logical request state.
 `checkpoint()` enters cancellation when a request is pending and otherwise returns normally. Neither declaration is
-compiler-known.
+built-in.
 
 Each run domain adds its own observation operations:
 
@@ -79,7 +79,7 @@ lifecycle declaration, parameter, or modifier exists.
 
 A lifecycle body that needs to select graceful behavior can call `std.run.cancellation_requested()`. Task- and
 thread-specific helpers delegate to the same logical state. These functions are ordinary standard-library declarations,
-not keywords or compiler-known source names.
+not keywords or built-in source names.
 
 ## Navigation
 

@@ -2,7 +2,7 @@
 
 Syntax follows the [type expressions grammar](../syntax-grammar.md#type-expressions).
 
-A **type form** is a compiler-recognized construct in the core type grammar that produces a type from subject types,
+A **type form** is a language-defined construct in the core type grammar that produces a type from subject types,
 compile-time arguments, or structural components.
 
 The form determines how the produced type relates to its subjects. Borrow forms define access and lifetime
@@ -193,7 +193,7 @@ The `view` type form uses a trait application as its subject entity.
 
 `box T` is the default-storage owned-indirection type form.
 
-Its storage policy is the compiler-known `Heap` type, so `box T` and `box[Heap] T` have the same type identity.
+Its storage policy is the built-in `Heap` type, so `box T` and `box[Heap] T` have the same type identity.
 
 `box[S] T` is the owned-indirection type form using storage policy type `S`.
 
@@ -361,7 +361,7 @@ When absent, there is no contained `T` value to access, move, copy, borrow, dest
 
 It does not expose a user-visible variant container or construction wrapper.
 
-Every nullable type provides these compiler-provided constant members:
+Every nullable type provides these built-in constant members:
 
 ```bray
 value.is_present()
@@ -425,7 +425,7 @@ box[S] T
 
 For sized `T`, the storage policy type must satisfy `Storage<T>`.
 
-The storage policy is an ordinary type that satisfies the compiler-known `Storage<T>` trait for the stored type.
+The storage policy is an ordinary type that satisfies the built-in `Storage<T>` trait for the stored type.
 
 The `Storage<T>` trait is declared by the language substrate and interpreted by the `box` type form.
 
@@ -696,8 +696,8 @@ the fixed extent through a byte string, an element-list array, a repeated array 
 or a value that already has a fixed byte-array type. A repeated-array count computed from another expression
 requires an explicit extent. Other declarations use `bytes<N>` or `[u8; N]` so their type is explicit.
 
-Every fixed-size array access path has compiler-provided `length() -> usize` and `is_empty() -> bool` methods.
-`length()` returns `N`, and `is_empty()` reports whether `N` is zero.
+Every fixed-size array access path has built-in `length() -> usize` and `is_empty() -> bool` methods. `length()` returns
+`N`, and `is_empty()` reports whether `N` is zero.
 
 Each element has its own initialization state while the array is being initialized or after a partial move.
 
@@ -784,8 +784,8 @@ A shared slice borrow permits observation of initialized elements.
 
 A mutable slice borrow permits mutation of initialized elements according to ordinary exclusive-borrow rules.
 
-Slice access paths have compiler-provided `length() -> usize` and `is_empty() -> bool` methods. They observe the
-runtime length carried by the slice indirection and do not inspect or move any element.
+Slice access paths have built-in `length() -> usize` and `is_empty() -> bool` methods. They observe the runtime length
+carried by the slice indirection and do not inspect or move any element.
 
 Borrowed slices do not own their elements.
 
@@ -984,7 +984,7 @@ box[S](value, ...)
 A type form with construction behavior defines how a value of the produced type is constructed from runtime expressions
 and compile-time arguments.
 
-A type-form construction expression is compiler-recognized.
+A type-form construction expression is language-defined.
 
 A type-form construction expression can invoke ordinary declarations, trait behavior, lifecycle declarations, storage
 behavior, trusted declarations, and contract clauses according to the type form's rules.

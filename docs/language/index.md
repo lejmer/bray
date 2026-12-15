@@ -27,7 +27,7 @@ The chapters are organized from source text to program meaning:
 11. [Contracts and trust](contracts-and-trust.md)
 12. [Lifecycle](lifecycle.md)
 13. [Async and concurrency](async-and-concurrency.md)
-14. [Compiler-known declarations and standard library recognition](built-ins-and-standard-library.md)
+14. [Built-in declarations and standard library recognition](built-ins-and-standard-library.md)
 15. [I/O and platform services](io-and-platform-services.md)
 16. [Targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md)
 17. [Core data standard library](core-data-standard-library.md)

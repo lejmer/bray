@@ -17,9 +17,9 @@ operation's effects, trusted capability requirements, and contract obligations. 
 ownership, borrowing, and mutation-authority rules, including outstanding finalization obligations.
 
 These rules apply to product types, union types, implementation-eligible type forms with lifecycle behavior, and
-compiler-known types whose language-defined contracts include it. They also apply when a product host or exact
-native-thread attachment resolves a static owner. Each materialized static instance has one cleanup owner and one
-deterministic position in its instantiated lifecycle dependency graph.
+built-in types whose language-defined contracts include it. They also apply when a product host or exact native-thread
+attachment resolves a static owner. Each materialized static instance has one cleanup owner and one deterministic
+position in its instantiated lifecycle dependency graph.
 
 ## Navigation
 

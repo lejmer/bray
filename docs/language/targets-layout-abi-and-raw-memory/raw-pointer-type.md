@@ -1,8 +1,8 @@
 # Raw pointer types
 
-`DataPointer<T>` and `FunctionPointer<F>` are compiler-known protected-representation value types.
-Both are copyable raw addresses. Copying one copies its address without copying, borrowing, moving, initializing,
-destroying or otherwise affecting reached storage or a function provider.
+`DataPointer<T>` and `FunctionPointer<F>` are built-in protected-representation value types. Both are copyable raw
+addresses. Copying one copies its address without copying, borrowing, moving, initializing, destroying or otherwise
+affecting reached storage or a function provider.
 
 `DataPointer<T>` addresses data storage. Its element type can be a complete value type, an incomplete bodyless struct,
 or a product with flexible trailing storage. A stored callable value is data, so `DataPointer<F>` addresses storage
@@ -18,8 +18,8 @@ validity, alignment, initialization, aliasing, provenance or access authority. E
 dangling, sentinel or otherwise unusable address. A null check alone establishes no memory or callable authority.
 
 Raw pointers have no ordinary dereference, indexing, field-access or arithmetic syntax. They do not implicitly convert
-to integers or between data and function addresses. Use compiler-known memory operations or wrappers with the same
-contracts. Ordinary assignment, parameter passing and return copy raw addresses under their dependency contracts.
+to integers or between data and function addresses. Use built-in memory operations or wrappers with the same contracts.
+Ordinary assignment, parameter passing and return copy raw addresses under their dependency contracts.
 
 Operations impose the storage conditions they need. Element offsets, allocation, reads, writes and copies require
 complete fixed-size stored values. Byte offsets and `byte_address` can operate on incomplete data without inspecting its

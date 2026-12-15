@@ -114,9 +114,9 @@ Callable parameter and result types do not use variance to select assignment or 
 assignment instead checks [callable-contract
 preservation](../callables/callable-types-and-values.md#callable-contract-conversion).
 
-Borrow lifetimes and dependency contracts can be shortened when the compiler proves the shorter requirement valid.
-This is dependency-contract checking. Compiler-known type forms can also define narrow weakening rules required by
-their own contracts. Neither mechanism creates general variance for user-declared generic types.
+Borrow lifetimes and dependency contracts can be shortened when the compiler proves the shorter requirement valid. This
+is dependency-contract checking. Built-in type forms can also define narrow weakening rules required by their own
+contracts. Neither mechanism creates general variance for user-declared generic types.
 
 An unused generic parameter remains part of the declared type identity.
 

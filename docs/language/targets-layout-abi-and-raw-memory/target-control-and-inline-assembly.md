@@ -1,8 +1,8 @@
 # Target control and inline assembly
 
 This chapter defines Bray operations whose meaning depends on selected-target instructions or optimizer barriers. They
-are compiler-provided declarations. Every operation is checked before code generation, and its contract is preserved in
-compiled package interfaces.
+are built-in declarations. Every operation is checked before code generation, and its contract is preserved in compiled
+package interfaces.
 
 ## Volatile access
 
@@ -74,13 +74,13 @@ profile. Unsupported or dynamically computed feature requirements are rejected b
 ## Trusted inline assembly
 
 `core.target.assembly<Inputs, Outputs>`, `core.target.diverging_assembly<Inputs>`, and
-`core.target.branching_assembly<Inputs, Outputs, Labels>` are trusted compiler-provided declarations. Their template,
-constraint, clobber, feature, and option operands must be literals. Inputs and outputs are tuple types, including
-one-element tuples. Register and memory inputs are evaluated and moved according to their ordinary typed argument
-contracts. Immediate and callable-symbol inputs remain checked compile-time identities and do not become runtime tuple
-elements. A continuing assembly operation initializes its output tuple. A diverging operation has no output and no
-normal successor. Branching assembly also accepts a tuple of synchronous `func() -> never` label callables. It has one
-normal result continuation in addition to its label transfers.
+`core.target.branching_assembly<Inputs, Outputs, Labels>` are trusted built-in declarations. Their template, constraint,
+clobber, feature, and option operands must be literals. Inputs and outputs are tuple types, including one-element
+tuples. Register and memory inputs are evaluated and moved according to their ordinary typed argument contracts.
+Immediate and callable-symbol inputs remain checked compile-time identities and do not become runtime tuple elements. A
+continuing assembly operation initializes its output tuple. A diverging operation has no output and no normal successor.
+Branching assembly also accepts a tuple of synchronous `func() -> never` label callables. It has one normal result
+continuation in addition to its label transfers.
 
 The declarations require `intrinsic`, `raw_memory`, `device_memory`, `unchecked_alias`, and `unchecked_init`. This
 capability set makes potential register, memory, device, alias, and initialization effects visible in the containing

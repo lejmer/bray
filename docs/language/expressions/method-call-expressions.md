@@ -34,8 +34,8 @@ Inside a method body, `self` is the receiver keyword.
 
 The receiver is not written as an ordinary parameter in method declarations.
 
-The binding name `self` is reserved for the compiler-introduced receiver and cannot be declared as an ordinary
-parameter, local binding, or pattern binding.
+The binding name `self` is reserved for the implicit receiver and cannot be declared as an ordinary parameter, local
+binding, or pattern binding.
 
 In trait and implementation contexts, `func` declares an instance method by default.
 
@@ -143,9 +143,8 @@ outside the view surface.
 
 A synchronous method call produces the method's declared result.
 
-A call to an async method whose declared result is `T` produces an owned `Future<T>`. This rule makes the
-compiler-provided `Task<T>.join()` and `Task<T>.cancel()` calls produce `Future<RunResult<T>>` through ordinary
-method-call typing.
+A call to an async method whose declared result is `T` produces an owned `Future<T>`. This rule makes the built-in
+`Task<T>.join()` and `Task<T>.cancel()` calls produce `Future<RunResult<T>>` through ordinary method-call typing.
 
 A synchronous method call makes the method's `ensures(...)` guarantees available after successful completion. An async
 method call establishes those conditions only after normal direct-await completion or within the `RunResult.Completed`

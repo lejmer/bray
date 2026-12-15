@@ -38,8 +38,8 @@ declaration, it lists conditions that are true of every value, as
 An `ensures(...)` clause describes the state when the declaration completes normally. It can't mention an owned
 parameter that the body changes or moves.
 
-Inside an `ensures(...)` clause for a declaration that completes with a value, `result` is the compiler-introduced
-postcondition binding for that normal completion value.
+Inside an `ensures(...)` clause for a declaration that completes with a value, `result` is the implicit postcondition
+binding for that normal completion value.
 
 `result` is available only in postcondition predicate contexts.
 

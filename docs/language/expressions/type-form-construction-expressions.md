@@ -5,9 +5,9 @@ grammar](../syntax-grammar.md#type-form-construction-expressions).
 
 A **type-form construction expression** is a construction expression associated with a type form.
 
-A type form is a compiler-recognized type-level construct.
+A type form is a language-defined type-level construct.
 
-The `box` type form defines construction behavior because constructing owned indirection requires compiler-recognized
+The `box` type form defines construction behavior because constructing owned indirection requires language-defined
 semantics.
 
 `box` is the sole type form with construction expression syntax.
@@ -48,8 +48,8 @@ A type-form construction expression is checked by the compiler according to the 
 type form.
 
 The construction behavior can invoke ordinary declarations, trait behavior, lifecycle declarations, storage behavior,
-trusted declarations, and contract clauses, but the type-form construction expression itself remains a
-compiler-recognized expression form.
+trusted declarations, and contract clauses, but the type-form construction expression itself remains a language-defined
+expression form.
 
 No other type form has type-form construction expression syntax. Type syntax alone never creates construction syntax.
 

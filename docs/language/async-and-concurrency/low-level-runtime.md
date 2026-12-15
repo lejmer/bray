@@ -1,7 +1,7 @@
 # Low-level runtime
 
-Low-level runtime machinery supplies product support without creating a source-visible compiler-known package. Its
-contracts preserve checked cleanup plans, storage ownership, activation, dispatch and reporting across target ABIs.
+Low-level runtime machinery supplies product support without creating a source-visible built-in package. Its contracts
+preserve checked cleanup plans, storage ownership, activation, dispatch and reporting across target ABIs.
 
 Its binary symbols, calling conventions, frame descriptors, internal operations, and versioning are outside the
 source-language contract and do not reserve Bray declaration names.
@@ -56,10 +56,10 @@ A conforming runtime must preserve:
 - structured root shutdown.
 
 Native thread creation, child process creation and signalling, typed process-protocol transport, process reaping, and
-hard product resource limits are ordinary standard-library or product services rather than additional compiler-known
-runtime operations. When an async operation integrates an external completion source with task suspension, it must
-preserve cancellation, ownership, and visibility semantics without blocking a thread that runs tasks. Ordinary parallel
-budgets remain standard-library permit hierarchies and do not grant product-host capacity authority.
+hard product resource limits are ordinary standard-library or product services rather than additional built-in runtime
+operations. When an async operation integrates an external completion source with task suspension, it must preserve
+cancellation, ownership, and visibility semantics without blocking a thread that runs tasks. Ordinary parallel budgets
+remain standard-library permit hierarchies and do not grant product-host capacity authority.
 
 The report handler is a product-host service and does not require an async scheduler. Synchronous products provide it
 too, even without an interactive debugger or logging backend. A product policy can additionally terminate after a report

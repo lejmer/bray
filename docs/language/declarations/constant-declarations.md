@@ -92,8 +92,8 @@ A compile-time constant expression can use:
   target profile,
 - tuple, array, nullable, product, and union variant construction whose components are constant expressions and whose
   selected construction is valid for the constant-evaluation destination,
-- unary and binary expressions whose operands are constant expressions and whose selected operation is compiler-known
-  and valid in constant-initializer context,
+- unary and binary expressions whose operands are constant expressions and whose selected operation is built-in and
+valid in constant-initializer context,
 - calls to const callables whose arguments are constant expressions and whose callable contract is valid in
   constant-initializer context,
 - field access, tuple projection, and array element access over constant expressions when the selected sub-value is
@@ -139,7 +139,7 @@ folds.
 Finite aggregate construction is still valid when every element or field initializer is itself a valid compile-time
 constant expression.
 
-Only compiler-known operations and const callables explicitly defined as valid in constant-initializer context can be
+Only built-in operations and const callables explicitly defined as valid in constant-initializer context can be
 evaluated by a constant initializer.
 
 For unary and binary expressions in constant-initializer context, the selected operation must be a built-in operation

@@ -1,6 +1,6 @@
 # Standard-library concurrency and parallelism
 
-Concurrency and parallelism facilities above the compiler-known computation, task, and run-outcome boundary are ordinary
+Concurrency and parallelism facilities above the built-in computation, task, and run-outcome boundary are ordinary
 standard-library declarations. They live under `std`, participate in ordinary visibility and `using` rules, and are not
 recognized by name by the language.
 
@@ -94,8 +94,8 @@ execute before the calling task resumes. Native-thread helpers under `std.thread
 
 ## Atomic storage
 
-`std.atomic` provides the ordinary safe wrapper `Atomic<T>` over protected compiler-provided atomic storage.
-Its value-specific surface belongs to the owner:
+`std.atomic` provides the ordinary safe wrapper `Atomic<T>` over protected built-in atomic storage. Its value-specific
+surface belongs to the owner:
 
 ```bray
 impl Atomic<T>
@@ -135,10 +135,10 @@ func compiler_fence(order: FenceOrder);
 do not act on one atomic owner. Strong and weak compare-exchange remain separately named methods.
 
 The copyable policy unions `LoadOrder`, `StoreOrder`, `ReadModifyWriteOrder`, `FenceOrder`, and `CompareExchangeOrder`
-make invalid operation and ordering combinations unrepresentable. Their ordinary exhaustive dispatch invokes
-compiler-provided primitives with closed ordering constants. These declarations are not recognized by module or
-declaration name. Exact ordering, target, wait, and synchronization behavior is defined by
-[Atomic operation contracts](atomic-operation-contracts.md).
+make invalid operation and ordering combinations unrepresentable. Their ordinary exhaustive dispatch invokes built-in
+primitives with closed ordering constants. These declarations are not recognized by module or declaration name. Exact
+ordering, target, wait, and synchronization behavior is defined by [Atomic operation
+contracts](atomic-operation-contracts.md).
 
 ## Synchronization owners
 
@@ -529,7 +529,7 @@ cancellation is active, a thread `Cancelled` outcome cancels the awaiting comput
 panics it.
 
 Synchronous programs can use `start` and `Thread<T>` without selecting the async runtime. `std.thread.Thread<T>` is an
-ordinary standard-library owner rather than a compiler-known type, and there is no thread-spawn syntax.
+ordinary standard-library owner rather than a built-in type, and there is no thread-spawn syntax.
 
 ## Child processes
 
@@ -684,12 +684,12 @@ codec-defined stable numeric category. `ProcessFailure.native_code()` returns a 
 supplied one and `none` otherwise. Target codes are inspection data and do not change the enclosing stable
 `ProcessError` variant.
 
-A conforming child executable uses an ordinary async entrypoint that directly awaits
-`std.process.serve(worker, input_codec, output_codec)`. `serve` authenticates the parent protocol, decodes the input,
-and directly awaits `worker(input)` in the child executable root. Normal completion encodes `T`. A worker or child-root
-panic or cancellation is transmitted as the corresponding run outcome. No language directive, compiler-known process
-type, callable reflection, or synthesized child-entry form exists. An input-decoding or output-encoding error is
-reported through the protocol as observer-side `ProcessError`, not as a child `Completed(T)`.
+A conforming child executable uses an ordinary async entrypoint that directly awaits `std.process.serve(worker,
+input_codec, output_codec)`. `serve` authenticates the parent protocol, decodes the input, and directly awaits
+`worker(input)` in the child executable root. Normal completion encodes `T`. A worker or child-root panic or
+cancellation is transmitted as the corresponding run outcome. No language directive, built-in process type, callable
+reflection, or synthesized child-entry form exists. An input-decoding or output-encoding error is reported through the
+protocol as observer-side `ProcessError`, not as a child `Completed(T)`.
 
 The parent handshake authenticates the executable digest and the input, output, panic-report, cancellation, and protocol
 fingerprints before transferring the input. A mismatch is `ProcessError.Protocol`.

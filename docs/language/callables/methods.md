@@ -14,7 +14,7 @@ The receiver is supplied by method-call syntax.
 
 The receiver is not written as an ordinary parameter.
 
-Inside a method body, `self` is the compiler-introduced receiver binding.
+Inside a method body, `self` is the implicit receiver binding.
 
 `self` cannot be declared as an ordinary parameter, local binding, or pattern binding.
 

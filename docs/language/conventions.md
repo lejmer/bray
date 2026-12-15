@@ -1,6 +1,6 @@
 # Specification conventions
 
-These conventions apply to every chapter and its child sections. They cover the grammar references, compiler-known
+These conventions apply to every chapter and its child sections. They cover the grammar references, built-in
 declarations, and standard-library contracts in this specification.
 
 ## Requirements and explanations
@@ -59,10 +59,10 @@ the rule. Rejection is distinct from a runtime panic, cancellation, or returned 
 
 ### Required declarations
 
-A code block is normative when its introduction identifies required declarations or declarations provided by a
-compiler-known scope or standard-library module. The block specifies the declarations and their contracts.
-Bodyless declarations can describe compiler-provided operations. The rules for those declarations determine their
-availability and whether packages can write the bodyless form as source.
+A code block is normative when its introduction identifies required declarations or declarations provided by a built-in
+scope or standard-library module. The block specifies the declarations and their contracts. Bodyless declarations can
+describe built-in operations. The rules for those declarations determine their availability and whether packages can
+write the bodyless form as source.
 
 The introducing text and declaration rules distinguish examples from required declarations, regardless of code-block
 formatting. Grammar productions specify source structure. The [syntax grammar](syntax-grammar.md#ebnf-notation) defines
@@ -97,11 +97,10 @@ properties](targets-layout-abi-and-raw-memory/target-profiles-and-properties.md)
 ABI](targets-layout-abi-and-raw-memory/callable-abi.md) state the relevant representation freedoms and explicit
 contracts.
 
-The meaning of `compiler-defined`, `target-defined`, and `implementation-defined` depends on the relevant rule.
-Compiler-provided behavior retains its specified meaning. For example, the
-[compiler-provided declaration rules](built-ins-and-standard-library/built-in-behavior.md) preserve
-observable contracts while permitting different lowering strategies. These conventions do not create additional
-categories of unspecified or undefined behavior.
+The meaning of `target-defined` and `implementation-defined` depends on the relevant rule. Built-in behavior retains its
+specified meaning. For example, the [compiler-provided declaration
+rules](built-ins-and-standard-library/built-in-behavior.md) preserve observable contracts while permitting different
+lowering strategies. These conventions do not create additional categories of unspecified or undefined behavior.
 
 ## Rule references
 

@@ -33,8 +33,7 @@ These modules can use internal trusted declarations to reach the selected target
 semantics specified here.
 
 The compiler does not recognize these modules by spelling. Their declarations remain ordinary standard-library
-declarations unless another language rule explicitly identifies a particular declaration as compiler-known or
-recognized.
+declarations unless another language rule explicitly identifies a particular declaration as built-in or recognized.
 
 ## Byte streams
 
@@ -450,7 +449,7 @@ retain their own Bray completion and cleanup behavior.
 
 ## Target availability
 
-The following compiler-known boolean target properties describe platform-service availability:
+The following built-in boolean target properties describe platform-service availability:
 
 ```bray
 target.platform.process_context
@@ -477,6 +476,6 @@ It does not permit ambient path search or make dynamically loaded code part of t
 ## Navigation
 
 - [Language index](index.md)
-- [Compiler-known declarations and standard library recognition](built-ins-and-standard-library.md)
+- [Built-in declarations and standard library recognition](built-ins-and-standard-library.md)
 - [Async and concurrency](async-and-concurrency.md)
 - [Targets, layout, ABI, and raw memory](targets-layout-abi-and-raw-memory.md)

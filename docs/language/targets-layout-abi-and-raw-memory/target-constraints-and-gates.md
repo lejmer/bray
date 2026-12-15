@@ -50,9 +50,8 @@ The operand of `@target(...)` is an ordinary compile-time boolean expression eva
 
 Target-selection context uses ordinary constant-expression syntax and semantics.
 
-The expression can reference compiler-known target properties under `target`, literals, language-defined target enum
-values, and built-in boolean, comparison, field-access, and grouping expressions that are valid in constant-evaluation
-context.
+The expression can reference built-in target properties under `target`, literals, language-defined target enum values,
+and built-in boolean, comparison, field-access, and grouping expressions that are valid in constant-evaluation context.
 
 The expression cannot reference declarations contributed by the source graph being selected.
 
@@ -71,8 +70,8 @@ resolution, or runtime behavior.
 
 ## Target-conditional declarations
 
-A **target-conditional declaration** is a compiler-known or recognized standard-library declaration whose availability
-depends on target properties.
+A **target-conditional declaration** is a built-in or recognized standard-library declaration whose availability depends
+on target properties.
 
 The owning language rule defines each target-conditional declaration's availability rule as a compile-time boolean
 expression over target properties.

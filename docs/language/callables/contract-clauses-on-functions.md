@@ -20,7 +20,7 @@ func clamp(pos value: i32, min: i32, max: i32) -> i32
 
 `ensures(...)` declares postconditions.
 
-Postconditions can reference the compiler-introduced `result` binding for the declaration's normal completion value.
+Postconditions can reference the implicit `result` binding for the declaration's normal completion value.
 
 Bray does not support named result bindings.
 

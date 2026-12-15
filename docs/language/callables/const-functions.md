@@ -52,9 +52,9 @@ A callable's body availability, visibility, or `pure` and `total` guarantees do 
 When a declaration is exported or otherwise used through compiled interface metadata, const-context callers can depend
 on that declaration only when its interface exposes `const`.
 
-[Compiler-known declarations](../built-ins-and-standard-library/built-in-declarations.md) and
-[recognized standard-library declarations](../built-ins-and-standard-library/standard-library-recognition.md) can
-be `const` when their language-defined declaration contract marks them as `const`.
+[Built-in declarations](../built-ins-and-standard-library/built-in-declarations.md) and [recognized standard-library
+declarations](../built-ins-and-standard-library/standard-library-recognition.md) can be `const` when their
+language-defined declaration contract marks them as `const`.
 
 `const` composes with ordinary function modifiers only where the combined contract is valid.
 

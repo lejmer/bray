@@ -6,7 +6,7 @@ A destructor is synchronous and infallible.
 
 A destructor returns `unit`.
 
-Destructor bodies have a compiler-introduced `self` binding for the whole value being destroyed.
+Destructor bodies have a implicit `self` binding for the whole value being destroyed.
 
 That binding is an implicit consuming mutable receiver. The consuming mode represents the end of ownership, while
 mutable local authority permits representational teardown before remaining initialized parts are destroyed.

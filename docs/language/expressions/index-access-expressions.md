@@ -181,7 +181,7 @@ A custom indexing contract defines:
 - the conditions established by successful access,
 - the panic condition for failed asserted access.
 
-Custom element indexing uses compiler-known shared and mutable contracts:
+Custom element indexing uses built-in shared and mutable contracts:
 
 ```bray
 trait ElementIndex<Selector>

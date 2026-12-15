@@ -13,7 +13,7 @@ They cover:
 - provider-owned native storage and owned dynamic symbols,
 - target-specific product-static and thread-local static representation requirements,
 - raw pointer values,
-- compiler-known `core.memory` declarations,
+- built-in `core.memory` declarations,
 - trusted raw memory conditions and capabilities,
 - standard-library `std.memory` wrappers,
 - device memory and ABI-oriented helper contracts.

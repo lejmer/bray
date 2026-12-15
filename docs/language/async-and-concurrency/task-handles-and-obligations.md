@@ -1,9 +1,9 @@
 # Task handles and obligations
 
-`Task<T>` is the compiler-known protected-representation handle for an independently running computation whose normal
-result is `T`. It is owned, move-only, not directly constructible, and carries a linear task-resolution obligation.
+`Task<T>` is the built-in protected-representation handle for an independently running computation whose normal result
+is `T`. It is owned, move-only, not directly constructible, and carries a linear task-resolution obligation.
 
-`Task<T>` has this compiler-provided inherent method surface:
+`Task<T>` has this built-in inherent method surface:
 
 ```bray
 impl Task<T>
@@ -38,7 +38,7 @@ testing, or a non-waiting public cancellation method.
 
 ## Automatic lifecycle behavior
 
-An unresolved `Task<T>` has a compiler-known asynchronous finalization obligation. Its automatic finalizer:
+An unresolved `Task<T>` has a built-in asynchronous finalization obligation. Its automatic finalizer:
 
 1. requests cancellation if it has not already been requested,
 2. waits in a cancellation-shielded cleanup context for terminal completion,

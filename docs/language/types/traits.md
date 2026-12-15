@@ -833,11 +833,11 @@ Code that uses a value through a generic constraint or a trait view can rely on 
 
 ## Conversion traits
 
-Plain conversion expression syntax is implemented through compiler-known traits.
+Plain conversion expression syntax is implemented through built-in traits.
 
 The language substrate declares the conversion trait surface.
 
-A type enables a conversion by satisfying the corresponding compiler-known trait application.
+A type enables a conversion by satisfying the corresponding built-in trait application.
 
 Source code does not declare new `as` forms or implicit conversion behavior.
 
@@ -850,13 +850,13 @@ trait ConvertTo<Target>
 }
 ```
 
-`ConvertTo<Target>` is the compiler-known trait application for `as Target`.
+`ConvertTo<Target>` is the built-in trait application for `as Target`.
 
 `convert` is the member called by a plain conversion expression when no
 [built-in conversion](../expressions/conversion-expressions.md#built-in-conversion) applies.
 
-The compiler-known `PlainConversion` operation role identifies this exact trait and callable declaration. A different
-trait or callable named `ConvertTo` or `convert` does not participate in plain conversion.
+The built-in `PlainConversion` operation role identifies this exact trait and callable declaration. A different trait or
+callable named `ConvertTo` or `convert` does not participate in plain conversion.
 
 A `ConvertTo<Target>` implementation must be total and value-preserving according to the conversion contract.
 
@@ -871,8 +871,8 @@ trait CheckedConvertTo<Target>
 }
 ```
 
-`CheckedConvertTo<Target>` is the compiler-known trait application used by the standard-library
-`std.convert<Target>(source)` operation.
+`CheckedConvertTo<Target>` is the built-in trait application used by the standard-library `std.convert<Target>(source)`
+operation.
 
 `convert_checked` is the member called by `std.convert<Target>(source)`.
 
@@ -923,7 +923,7 @@ For `std.convert<Target>(source)`, the trait application includes the target typ
 If the relevant implementation belongs to an implementation overload family, conversion operation resolution uses the
 same implementation overload rules as method calls.
 
-The source type, target type, selected conversion operation, and compiler-known conversion member name can select an
+The source type, target type, selected conversion operation, and built-in conversion member name can select an
 implementation arm.
 
 Result type, expected type, and type-valued member outputs do not select a conversion implementation.
@@ -936,7 +936,7 @@ rejected.
 If more than one participating implementation remains possible, the plain conversion expression or fallible conversion
 operation is rejected as ambiguous.
 
-Plain conversion expressions can use only the public compiler-known conversion trait surface and public participating
+Plain conversion expressions can use only the public built-in conversion trait surface and public participating
 implementations in the current coherence domain.
 
 The standard-library `std.convert<Target>(source)` operation follows the same public participation rule for fallible
@@ -954,16 +954,16 @@ When the source expression produces a borrow value, consuming the borrow value d
 
 ## Operator traits
 
-Operator syntax is implemented through compiler-known traits.
+Operator syntax is implemented through built-in traits.
 
-The language substrate declares the overloadable operator set as part of the compiler-known trait surface.
+The language substrate declares the overloadable operator set as part of the built-in trait surface.
 
-A type enables an operator by satisfying the corresponding compiler-known trait application.
+A type enables an operator by satisfying the corresponding built-in trait application.
 
 Source code does not declare new operator symbols, new operator precedence, or mappings from arbitrary functions to
 operator tokens.
 
-Each operator form has a closed compiler-known role identifying its exact trait, callable, and associated `Output`
+Each operator form has a closed language-defined role identifying its exact trait, callable, and associated `Output`
 declaration when the protocol has one. Operator selection does not recognize these declarations by their names or
 spellings.
 
@@ -1003,7 +1003,7 @@ trait Add<Rhs>
 }
 ```
 
-`Add<Rhs>` is the compiler-known trait application for binary `+`.
+`Add<Rhs>` is the built-in trait application for binary `+`.
 
 `add` is the member called by the `+` operator.
 
@@ -1047,7 +1047,7 @@ trait Comparable<Rhs>
 }
 ```
 
-`Ordering` is the compiler-known comparison result:
+`Ordering` is the built-in comparison result:
 
 ```bray
 union Ordering
@@ -1062,13 +1062,13 @@ union Ordering
 
 The relational operators are not implemented separately.
 
-`MatrixMultiply<Rhs>` is the compiler-known trait for `@`.
+`MatrixMultiply<Rhs>` is the built-in trait for `@`.
 
 `@` is reserved for linear-algebra multiplication semantics, including vector dot product, matrix-vector multiplication,
 and matrix-matrix multiplication.
 
 The operator token, fixity, arity, precedence, associativity, trait name, member name, receiver mode, operand parameter
-contract, and result rule are part of the compiler-known trait contract.
+contract, and result rule are part of the built-in trait contract.
 
 An implementation of an operator trait is an ordinary trait implementation:
 
@@ -1089,8 +1089,8 @@ for `LeftType`.
 
 Operator trait members are public language surface.
 
-A unary or binary expression using an overloadable token can use only the public compiler-known operator trait surface
-and public participating implementations in the current coherence domain.
+A unary or binary expression using an overloadable token can use only the public built-in operator trait surface and
+public participating implementations in the current coherence domain.
 
 Unary and binary expressions using overloadable tokens do not opt into internal access.
 
@@ -1105,7 +1105,7 @@ For receiver-based operators, the operator member uses the shared receiver mode.
 
 An operator trait member cannot be declared with `mut func`, `consume func`, or `consume mut func`.
 
-An explicit operand parameter receives a shared borrow according to the compiler-known trait signature.
+An explicit operand parameter receives a shared borrow according to the built-in trait signature.
 
 An explicit operand parameter cannot require a mutable borrow.
 

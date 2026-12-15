@@ -56,8 +56,8 @@ when one is declared.
 For user-declared product and union types without an explicit layout directive, the effective layout contract is the
 compiler-selected default layout for the selected target profile.
 
-For compiler-known type forms and compiler-known protected-representation types, the effective layout contract is
-defined by the language rule that owns that type form or type.
+For built-in type forms and built-in protected-representation types, the effective layout contract is defined by the
+language rule that owns that type form or type.
 
 The helper result for an explicit layout contract is stable according to that layout contract.
 

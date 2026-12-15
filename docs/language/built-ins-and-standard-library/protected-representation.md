@@ -1,6 +1,6 @@
 # Protected representation
 
-Some compiler-known declarations have protected representation.
+Some built-in declarations have protected representation.
 
 Protected representation means user code can use the declaration according to its public contract, but cannot construct,
 inspect, or mutate representation details that the compiler reserves for language invariants.
@@ -16,8 +16,8 @@ A protected-representation declaration can still be:
 
 Protected representation prevents user code from depending on representation details that the compiler must control.
 
-`Range<T>`, `Future<T>`, `Task<T>`, `PanicReport`, raw pointers, and selected compiler-known support types can have
-protected representation when their owning rules require it.
+`Range<T>`, `Future<T>`, `Task<T>`, `PanicReport`, raw pointers, and selected built-in support types can have protected
+representation when their owning rules require it.
 
 Protected async frame representation can carry compiler-private layout and operation metadata across compiled package
 interfaces. That metadata does not create a source-visible type argument, field, path, reflection result, or layout
@@ -29,6 +29,6 @@ that type.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
-- Previous: [Compiler-provided declarations](built-in-behavior.md)
+- [Built-in and standard library index](../built-ins-and-standard-library.md)
+- Previous: [Built-in behavior](built-in-behavior.md)
 - Next: [Target profiles and properties](target-profiles-and-properties.md)

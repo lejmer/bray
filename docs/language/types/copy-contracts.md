@@ -13,7 +13,7 @@ Any operation that can fail, allocate source-visible resources, perform domain-s
 duplicate external resources, or run user-defined behavior is an explicit named operation such as `clone`, `duplicate`,
 or a domain-specific function. It is not copy behavior.
 
-Copyability participates in static constraints through the compiler-known contract `Copyable`.
+Copyability participates in static constraints through the built-in contract `Copyable`.
 
 `T: Copyable` is true exactly when `T` has a copy contract in the current static context.
 
@@ -23,7 +23,7 @@ Source code does not manually implement `Copyable`.
 element type with a copy contract for every extent, including zero and one. Repetition does not define a separate
 user-defined duplication contract.
 
-A user-declared product or union type opts into compiler-derived copy behavior with the `@copy` directive:
+A user-declared product or union type opts into derived copy behavior with the `@copy` directive:
 
 ```bray
 @copy
@@ -91,8 +91,8 @@ The following type categories are not copyable by default:
 - values that own or carry non-copyable resource obligations,
 - trait-view storage or access forms whose outer type form is not copyable.
 
-A compiler-known [protected-representation](../built-ins-and-standard-library/protected-representation.md) type can
-have a language-defined copy contract only when the owning language rule defines that contract.
+A built-in [protected-representation](../built-ins-and-standard-library/protected-representation.md) type can have a
+language-defined copy contract only when the owning language rule defines that contract.
 
 Its implementation representation is not source-observable.
 

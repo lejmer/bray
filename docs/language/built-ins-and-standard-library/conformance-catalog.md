@@ -1,15 +1,15 @@
 # Conformance catalog
 
-The compiler-known and recognized standard-library conformance catalog is closed for a conforming Bray implementation.
+The built-in and recognized standard-library conformance catalog is closed for a conforming Bray implementation.
 
 A conforming compiler and standard library must preserve the declaration identity, availability, contract, and
 observable semantics of each catalog entry.
 
 Each catalog entry states [conformance requirements](../conventions.md#validity-execution-and-implementation).
 
-## Always-available compiler-known type entries
+## Always-available built-in type entries
 
-The always-available compiler-known type entries are:
+The always-available built-in type entries are:
 
 - `bool`,
 - `char`,
@@ -54,14 +54,14 @@ The always-available compiler-known type entries are:
 - callable type forms,
 - `DataPointer<T>` and `FunctionPointer<F>`.
 
-The always-available compiler-known value entries are:
+The always-available built-in value entries are:
 
 - `true`,
 - `false`,
 - `unit`,
 - `none`.
 
-The always-available compiler-known predicate entries are:
+The always-available built-in predicate entries are:
 
 - `main_thread_execution()`,
 - `same_thread_execution()`,
@@ -69,13 +69,13 @@ The always-available compiler-known predicate entries are:
 - `self_contained<T>()`,
 - `disposable<T>()`.
 
-The compiler-provided inherent async member entries are:
+The built-in inherent async member entries are:
 
 - `Future<T>.start()`,
 - `Task<T>.join()`,
 - `Task<T>.cancel()`.
 
-The compiler-provided structural sequence member entries are:
+The built-in structural sequence member entries are:
 
 - `[T; N].length()`,
 - `[T; N].is_empty()`,
@@ -85,7 +85,7 @@ The compiler-provided structural sequence member entries are:
 The fixed-array members use the compile-time extent `N`. The slice members observe the runtime extent carried by the
 slice indirection.
 
-The compiler-provided nullable member entries are:
+The built-in nullable member entries are:
 
 - `T?.is_present()`,
 - `T?.is_absent()`.
@@ -95,7 +95,7 @@ or exposing its payload, and their observable result is independent of the nulla
 
 ## Static-storage conformance requirements
 
-Product-static and `@thread_local` static declarations are language declaration forms. They are not compiler-known
+Product-static and `@thread_local` static declarations are language declaration forms. They are not built-in
 declarations and do not reserve any standard-library type name.
 
 A conforming compiler, compiled-interface implementation, linker, product host, and standard library preserve:
@@ -118,9 +118,9 @@ declarations. Their names are not recognized by the compiler. Their safe contrac
 publication, synchronization, dependency, reentrancy, active-caller failure ownership, waiter retry, cancellation, and
 cleanup rules they expose.
 
-## Target-available compiler-known entries
+## Target-available built-in entries
 
-The target-available compiler-known entries are:
+The target-available built-in entries are:
 
 - `r16`,
 - `r128`,
@@ -134,9 +134,9 @@ The target-available compiler-known entries are:
 - target-conditional allocation declarations and properties,
 - target-conditional platform-service availability.
 
-## Compiler-known traits and contracts
+## Built-in traits and contracts
 
-The compiler-known traits and contracts are:
+The built-in traits and contracts are:
 
 - `Storage<T>`,
 - `Iterable`,
@@ -151,12 +151,12 @@ The compiler-known traits and contracts are:
 - `RangeElement`,
 - overloadable operator traits defined by the type rules.
 
-The compiler-known default storage policy is `Heap`.
+The built-in default storage policy is `Heap`.
 
-The compiler provides the named generic implementation `impl HeapStorage = Heap(Storage<T>)` with the exact `Storage<T>`
-members and contracts defined by [type forms](../types/type-forms.md).
+Bray provides the named generic implementation `impl HeapStorage = Heap(Storage<T>)` with the exact `Storage<T>` members
+and contracts defined by [type forms](../types/type-forms.md).
 
-For each target-available integer scalar type `T`, the compiler provides exact implementations for:
+For each target-available integer scalar type `T`, Bray provides exact implementations for:
 
 - `Range<T>(Iterator)`,
 - `&Range<T>(Iterable)`,
@@ -165,9 +165,9 @@ For each target-available integer scalar type `T`, the compiler provides exact i
 Their associated types, cursor behavior, order, finiteness, and cardinality follow the
 [range-expression contract](../expressions/range-expressions.md).
 
-## Compiler-known paths
+## Built-in paths
 
-The reserved compiler-known paths are:
+The reserved built-in paths are:
 
 - `core.memory`,
 - `core.atomic`,
@@ -179,7 +179,7 @@ The atomic and target-control declarations follow their
 [target-control](../targets-layout-abi-and-raw-memory/target-control-and-inline-assembly.md) rules. Naming a support
 type does not make an operation available on an unsupported target.
 
-No compiler-known declaration is owned by the `std` package. The `std` root is reserved exclusively for ordinary
+No built-in declaration is owned by the `std` package. The `std` root is reserved exclusively for ordinary
 standard-library packages and their declarations.
 
 ## Recognized standard-library entries
@@ -233,8 +233,8 @@ The recognized declarations under `std.character` are:
 - the internal primitives `scalar_value`, `from_scalar_value`, `utf8_length`, `utf8_byte`, `alphabetic`, `numeric`, and
   `whitespace`.
 
-The public string and character members are ordinary Bray bodies. Their internal primitive calls carry the
-compiler-provided behavior. Source spelling alone never receives that behavior.
+The public string and character members are ordinary Bray bodies. Their internal primitive calls carry the built-in
+behavior. Source spelling alone never receives that behavior.
 
 The recognized declarations under `std.memory` are:
 
@@ -303,7 +303,7 @@ catalog.
 
 Channels, operating-system threads, child processes, parallel algorithms, task combinators, synchronization types,
 universal run and task checkpoints, cancellation observation, and runtime selection types are ordinary standard-library
-or product declarations. They are not compiler-known or recognized by source name.
+or product declarations. They are not built-in or recognized by source name.
 
 Recognized standard-library entries are usable only through ordinary visibility, import, and path rules.
 
@@ -312,6 +312,6 @@ A same-named declaration with a different stable imported identity is ordinary c
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- [Built-in and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Availability summary](availability-summary.md)
 - Next: [Summary](summary.md)

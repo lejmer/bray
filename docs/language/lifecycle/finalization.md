@@ -33,7 +33,7 @@ conditions](../contracts-and-trust/static-constraints.md#type-conditions) define
 When the elements of a value end and one of them returns an error, the remaining elements still end. Each error is
 reported.
 
-Finalizer bodies have a compiler-introduced `self` binding for the whole value being finalized.
+Finalizer bodies have a implicit `self` binding for the whole value being finalized.
 
 That binding is an implicit mutable receiver. Finalization does not consume the receiver because a successful or failed
 finalizer leaves the value fully initialized and owned until its lifecycle obligation is resolved.

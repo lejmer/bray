@@ -1,6 +1,6 @@
 # Raw memory predicates and capabilities
 
-The compiler-known trusted raw memory predicates are under `core.memory`.
+The built-in trusted raw memory predicates are under `core.memory`.
 
 ```bray
 trusted predicate valid_read<T>(pointer: DataPointer<T>, count: usize);
@@ -112,7 +112,7 @@ Raw memory operations use trusted capabilities according to the operation they p
 | Aliasing beyond ordinary proof power                    | `unchecked_alias`           |
 | Foreign memory or calls outside ordinary Bray semantics | `foreign_call`              |
 | Device-owned or accelerator-owned memory                | `device_memory`             |
-| Compiler-recognized target operations                   | `intrinsic`                 |
+| Built-in target operations | `intrinsic` |
 
 A trusted declaration must declare exactly the trusted capabilities it uses.
 

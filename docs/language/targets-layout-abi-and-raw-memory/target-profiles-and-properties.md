@@ -48,12 +48,12 @@ If a target profile is missing a required property, contains contradictory prope
 the language-defined range for that property, the target profile is invalid and the product is rejected before source
 checking.
 
-A **target property** is a compiler-known compile-time constant exposed by the selected target profile.
+A **target property** is a built-in compile-time constant exposed by the selected target profile.
 
-Target properties are available under the reserved compiler-known path prefix `target`.
+Target properties are available under the reserved built-in path prefix `target`.
 
-`target` uses ordinary path syntax, but its declarations are compiler-known target properties, not ordinary
-standard-library declarations.
+`target` uses ordinary path syntax, but its declarations are built-in target properties, not ordinary standard-library
+declarations.
 
 Target property declarations are available without `using`.
 
@@ -62,7 +62,7 @@ Source packages cannot declare, import, re-export, overload, shadow, replace, or
 Target properties can have scalar, string, boolean, or language-defined target enum types.
 
 Target properties are valid in constant expressions, predicate expressions, contract expressions, static constraints,
-target-selection expressions, layout checking, ABI checking, and compiler-known availability rules.
+target-selection expressions, layout checking, ABI checking, and built-in availability rules.
 
 Target property values are deterministic for the selected target profile.
 
@@ -238,7 +238,7 @@ supports the required representation and operations for that scalar type.
 
 Additional target property declarations can be defined only by this specification.
 
-Compiler-specific target properties cannot appear under `target`.
+Implementation-specific target properties cannot appear under `target`.
 
 Compiler-specific target information belongs to package and build metadata or compiler-specific tooling outside the
 compiler-known declaration surface.

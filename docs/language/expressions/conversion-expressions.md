@@ -182,10 +182,9 @@ visibility and compiler recognition for standard-library operations.
 The participating `CheckedConvertTo<Target>` implementation selects `E` through its `Error` type member.
 
 The standard library provides `std.numeric.IntegerCheckedConversion` for integer sources and targets. Consumers make
-that implementation, the source and target `std.numeric.Integer` and `std.numeric.IntegerBits` implementations,
-and the target `std.numeric.IntegerFromBits` implementation visible with `using` declarations.
-It selects the compiler-known `ConversionError` type and returns `ConversionError.OutOfRange` when the value does not
-fit.
+that implementation, the source and target `std.numeric.Integer` and `std.numeric.IntegerBits` implementations, and the
+target `std.numeric.IntegerFromBits` implementation visible with `using` declarations. It selects the built-in
+`ConversionError` type and returns `ConversionError.OutOfRange` when the value does not fit.
 
 Other fallible conversions may select their own error types.
 
@@ -259,8 +258,8 @@ For `std.convert<T>(source)`, the target type is the explicit type argument.
 The expected type of the surrounding expression does not select the target type, error type, or conversion
 implementation.
 
-The source type, target type, selected conversion operation, and compiler-known conversion member name can select a
-conversion implementation.
+The source type, target type, selected conversion operation, and built-in conversion member name can select a conversion
+implementation.
 
 Result type, expected type, and type-valued member outputs do not select a conversion implementation.
 

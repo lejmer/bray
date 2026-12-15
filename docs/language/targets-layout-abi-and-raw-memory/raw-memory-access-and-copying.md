@@ -1,6 +1,6 @@
 # Raw memory access and copying
 
-The compiler-known raw memory access declarations are under `core.memory`.
+The built-in raw memory access declarations are under `core.memory`.
 
 ```bray
 using core.memory;
@@ -45,7 +45,7 @@ part of the aliasing invariant that raw memory operations must preserve.
 A `read` that moves a non-copyable value out must not move it from storage that an active shared borrow reaches. The
 caller of `read` is responsible for this.
 
-The compiler-known raw memory copy declarations are under `core.memory`.
+The built-in raw memory copy declarations are under `core.memory`.
 
 ```bray
 using core.memory;

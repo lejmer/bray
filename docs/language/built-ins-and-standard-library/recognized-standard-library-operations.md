@@ -26,9 +26,9 @@ establish the selected input requirements. The `const` modifier does not itself 
 
 `std.numeric.round_to` accepts the recognized `std.numeric.RoundingRule` union.
 
-The public string API consists of `string.length()`, `string.is_empty()`, `string.get(index)`,
-`string.slice(start, end)`, `string.characters()`, `string.as_bytes()`, `string.from_utf8(bytes)`, and
-`Equatable<string>`. These are ordinary standard-library implementations over the compiler-known `string` type.
+The public string API consists of `string.length()`, `string.is_empty()`, `string.get(index)`, `string.slice(start,
+end)`, `string.characters()`, `string.as_bytes()`, `string.from_utf8(bytes)`, and `Equatable<string>`. These are
+ordinary standard-library implementations over the built-in `string` type.
 
 The compiler recognizes their exact implementation and member identities together with the internal primitive
 declarations that implement scalar counting, emptiness, equality, scalar access and slicing, UTF-8 byte observation,
@@ -60,6 +60,6 @@ declaration.
 ## Navigation
 
 - [Language index](../index.md)
-- [Compiler-known and standard library index](../built-ins-and-standard-library.md)
+- [Built-in and standard library index](../built-ins-and-standard-library.md)
 - Previous: [Standard-library recognition](standard-library-recognition.md)
 - Next: [Availability summary](availability-summary.md)

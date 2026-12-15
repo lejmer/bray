@@ -21,7 +21,7 @@ C storage without a represented tag while retaining that semantic active variant
 
 Traits define explicit behavioral contracts, fulfilled through explicit implementations. A named type's direct members
 and owner-provided inherent members form one type-associated surface. Trait fulfillments remain separate. Type forms
-exist only where compiler-known semantics cannot be expressed by ordinary named types.
+exist only where language-defined semantics cannot be expressed by ordinary named types.
 
 Default layout is compiler-defined. Stable and C-compatible layout require explicit contracts. Public type contracts
 are part of the public API, and internal types require explicit acknowledgement from consuming packages.

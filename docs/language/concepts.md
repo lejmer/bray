@@ -102,8 +102,7 @@ A **nullable type** is a type form that can represent absence with `none`.
 A **trait view** is a type form that exposes behavior through a trait application without making traits ordinary stored
 types.
 
-A **compiler-known type** is a type whose identity and semantics are defined by the language and always known to the
-compiler.
+A **built-in type** is a type whose identity and semantics are defined by the language.
 
 A **standard-library type** is supplied by a standard-library package and must be made visible through normal source
 structure.
@@ -203,7 +202,7 @@ library support process creation.
 A **run boundary** separates independently executing work and converts a crossing panic or cancellation into the outcome
 defined by the owning observation contract.
 
-A **task obligation** is the compiler-known requirement to join, cancel, transfer, or automatically resolve `Task<T>`
+A **task obligation** is the language-defined requirement to join, cancel, transfer, or automatically resolve `Task<T>`
 before its owner ends. Ordinary standard-library `Thread<T>` and `Process<T>` owners carry analogous library-defined
 lifecycle obligations.
 
