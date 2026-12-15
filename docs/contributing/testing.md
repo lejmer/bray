@@ -31,6 +31,12 @@ line. Every `bray` code block must parse and already be formatted. A block witho
 checked after one. An example that uses syntax the specification defines but the parser does not accept yet is listed
 in `AWAITING_PARSER_SUPPORT`, and the check fails once the parser accepts it.
 
+[The reference coverage fixture](../../xtask/tests/documentation/fixtures/reference-coverage.md) maps every syntax
+grammar nonterminal to the reference whose domain covers it and to an excerpt of one of that reference's examples. The
+check requires one row per nonterminal in grammar order and finds each excerpt in a `bray` example of its reference,
+ignoring differences in whitespace. A form whose only use is rejected has a `rejected` row, and its excerpt must come from
+a block whose first line is a `// Rejected:` comment. An ordinary row never matches such a block. Update the fixture with changes to the syntax grammar or to the examples it quotes.
+
 The suite lives in `xtask/tests/documentation/`. Add Rust tests and modules there as new documentation checks are needed.
 The `xtask` package depends only on the parser and formatter crates, so documentation CI does not build the rest of the
 compiler.

@@ -151,17 +151,17 @@ fn first_error(source: &str, error: FormatTextError) -> String {
     format!("{:?} in `{}`", first.kind(), line.trim())
 }
 
-fn references() -> Vec<String> {
+pub(crate) fn references() -> Vec<String> {
     tracked_files(&format!("{REFERENCES}/*.md"))
 }
 
 /// A `bray` code block and the one-based line of its opening fence.
-struct Example {
+pub(crate) struct Example {
     line: usize,
-    code: String,
+    pub(crate) code: String,
 }
 
-fn bray_examples(text: &str) -> Vec<Example> {
+pub(crate) fn bray_examples(text: &str) -> Vec<Example> {
     let mut examples = Vec::new();
     let mut current: Option<Example> = None;
 
