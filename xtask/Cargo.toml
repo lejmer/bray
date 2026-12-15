@@ -18,6 +18,7 @@ bray-source = { path = "../crates/bray-source" }
 rust-style = { path = "../tools/rust-style" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+spec-grammar = { path = "../tools/spec-grammar" }
 syn = { version = "2", features = ["full", "visit"] }
 subprocess = "1.2.1"
 tempfile = "3"

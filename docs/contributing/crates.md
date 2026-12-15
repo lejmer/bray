@@ -190,6 +190,10 @@ Contributor-only development tools.
 - `bray-llvm-toolchain`
     - Dependency-light provisioning and validation of the pinned LLVM development toolchain.
 
+- `spec-grammar`
+    - Reader for the EBNF grammars of the language specification, for tools and tests that derive something from
+      them.
+
 ## `xtask/`
 
 Repository automation.

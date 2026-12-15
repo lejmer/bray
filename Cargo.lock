@@ -1863,6 +1863,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-grammar"
+version = "0.0.0"
+
+[[package]]
 name = "subprocess"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2294,6 +2298,7 @@ dependencies = [
  "rust-style",
  "serde",
  "serde_json",
+ "spec-grammar",
  "subprocess",
  "syn 2.0.118",
  "tempfile",

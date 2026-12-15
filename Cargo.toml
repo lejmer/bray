@@ -47,6 +47,7 @@ members = [
     "crates/bray",
     "crates/brayc",
     "tools/rust-style",
+    "tools/spec-grammar",
     "tools/llvm-toolchain",
     "tools/worktree-cache",
     "xtask",
