@@ -27,11 +27,14 @@ The following independent fragments assume referenced support types, traits, cap
 Use `value matches Pattern(_)` for a structural boolean test. It observes its subject once, introduces no bindings, and has non-associative comparison precedence. Use `==` to compare runtime values through `Equatable`, `if let` or `while let` to inspect a matched payload in a successful body, and `match` to select among cases.
 
 ```bray
-assert(result matches Ok(_));
-
-if let Ok(value) = result && ready(value)
+func pattern_conditions()
 {
-    inspect(value);
+    assert(result matches Ok(_));
+
+    if let Ok(value) = result && ready(value)
+    {
+        inspect(value);
+    }
 }
 ```
 
@@ -139,15 +142,9 @@ Plain [`as`](https://github.com/lejmer/bray/blob/develop/docs/language/expressio
 ### Operators and assignment
 
 ```bray
-predicate inside(value: i32, minimum: i32, maximum: i32) =
-    value >= minimum && value <= maximum;
+predicate inside(value: i32, minimum: i32, maximum: i32) = value >= minimum && value <= maximum;
 
-func operator_forms(
-    pos mut scalar: i32,
-    pos mut bits: u32,
-    pos mut matrix: Matrix,
-    other: Matrix,
-)
+func operator_forms(pos mut scalar: i32, pos mut bits: u32, pos mut matrix: Matrix, other: Matrix)
 {
     let negative: i32 = -scalar;
     let inverted: u32 = ~bits;
@@ -187,13 +184,9 @@ Conditions require `bool`. Combine individual [comparisons](https://github.com/l
 ### Generators and boolean folds
 
 ```bray
-func generated_forms(
-    pos groups: [[i32; 2]; 2],
-    pos tested_values: [i32; 4],
-)
+func generated_forms(pos groups: [[i32; 2]; 2], pos tested_values: [i32; 4])
 {
-    let doubled: [i32; 4] =
-    [
+    let doubled: [i32; 4] = [
         each value in 0..4
         {
             yield value * 2;
@@ -229,11 +222,7 @@ A fixed-array generator produces one element per iteration and a statically prov
 ### Blocks, conditions, matching, and loops
 
 ```bray
-func control_forms(
-    pos mut values: [i32; 4],
-    pos shape: Shape,
-    limit: i32,
-) -> i32?
+func control_forms(pos mut values: [i32; 4], pos shape: Shape, limit: i32) -> i32?
 {
     let from_block: i32 =
     {
@@ -257,14 +246,8 @@ func control_forms(
 
     let radius: r64 = match shape
     {
-        case Circle(center = _, radius = value) when value >= 0.0
-        {
-            yield value;
-        }
-        case Rectangle(..) | Empty
-        {
-            yield 0.0;
-        }
+        case Circle(center = _, radius = value) when value >= 0.0 { yield value; }
+        case Rectangle(..) | Empty { yield 0.0; }
     };
 
     let mut index: usize = 0;
@@ -302,7 +285,7 @@ func control_forms(
 
     for value in move values
     {
-        consume(value);
+        take(value);
     }
     else
     {
@@ -328,14 +311,8 @@ func consuming_match(pos shape: Shape) -> r64
 {
     return match consume shape
     {
-        case Circle(center = _, radius = value)
-        {
-            yield value;
-        }
-        case Rectangle(..) | Empty
-        {
-            yield 0.0;
-        }
+        case Circle(center = _, radius = value) { yield value; }
+        case Rectangle(..) | Empty { yield 0.0; }
     };
 }
 ```

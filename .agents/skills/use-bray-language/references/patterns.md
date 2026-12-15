@@ -19,17 +19,20 @@ The following independent fragments assume the named products, unions, constants
 ### Structural tests and conditional bindings
 
 ```bray
-assert(result matches Ok(_));
-assert(run_result matches Panicked(_) | Cancelled);
-
-if let Ok(value) = result && ready(value)
+func structural_tests()
 {
-    inspect(value);
-}
+    assert(result matches Ok(_));
+    assert(run_result matches Panicked(_) | Cancelled);
 
-while let Some(value) = iterator.next()
-{
-    inspect(value);
+    if let Ok(value) = result && ready(value)
+    {
+        inspect(value);
+    }
+
+    while let Some(value) = iterator.next()
+    {
+        inspect(value);
+    }
 }
 ```
 
@@ -72,37 +75,14 @@ func destructure(
 
     let box(message) = boxed_message;
 
-    inspect(
-        counter,
-        only,
-        number,
-        text,
-        x,
-        vertical,
-        id,
-        name,
-        first,
-        second,
-        third,
-        head,
-        start,
-        end,
-        message,
-    );
+    inspect(counter, only, number, text, x, vertical, id, name, first, second, third, head, start, end, message);
 }
 ```
 
 ### Literals, constants, paths, and name resolution
 
 ```bray
-func literal_patterns(
-    integer: i32,
-    real: r64,
-    imaginary: c128,
-    flag: bool,
-    character: char,
-    text: string,
-)
+func literal_patterns(integer: i32, real: r64, imaginary: c128, flag: bool, character: char, text: string)
 {
     match integer
     {
@@ -285,14 +265,8 @@ func consume_message(pos message: Message) -> Payload
 {
     return match consume message
     {
-        case Data(payload, ..) when payload.is_ready()
-        {
-            yield payload;
-        }
-        case Data(_, ..) | Empty
-        {
-            yield Payload.empty();
-        }
+        case Data(payload, ..) when payload.is_ready() { yield payload; }
+        case Data(_, ..) | Empty { yield Payload.empty(); }
     };
 }
 ```

@@ -114,11 +114,7 @@ func take_payload(pos message: Message) -> Payload
     };
 }
 
-func iteration_modes(
-    pos shared: Items,
-    pos mut mutable: Items,
-    pos owned: Items,
-)
+func iteration_modes(pos shared: Items, pos mut mutable: Items, pos owned: Items)
 {
     for item in shared
     {
@@ -192,10 +188,7 @@ Shared borrows can be copied and can coexist when their capabilities are compati
 A reborrow derives no more authority than its source and temporarily suspends incompatible use of the original borrow. Every nested borrow layer has its own capability.
 
 ```bray
-func borrow_layers(
-    pos shared: &Counter,
-    pos mut exclusive: &mut Counter,
-)
+func borrow_layers(pos shared: &Counter, pos mut exclusive: &mut Counter)
 {
     let mut shared_slot: &Counter = shared;
 
@@ -321,7 +314,7 @@ on caller-held dependencies. See [product shutdown](https://github.com/lejmer/br
 ```bray
 func write_message(pos mut output: File, pos message: string)
 {
-    let write_line = lambda (pos destination: &mut File, pos text: string)
+    let write_line = lambda(pos destination: &mut File, pos text: string)
     {
         destination.write(text);
     };

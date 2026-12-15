@@ -68,11 +68,7 @@ func call_forms(
     pos mut second_report: Report,
 )
 {
-    let defaulted: Result<Model, AnalysisError> = analyze(
-        &source,
-        first_workspace,
-        output = &mut first_report,
-    );
+    let defaulted: Result<Model, AnalysisError> = analyze(&source, first_workspace, output = &mut first_report);
 
     let explicit: Result<Model, AnalysisError> = analyze(
         source = &source,
@@ -222,8 +218,8 @@ callable Mapper<T, U> = func(pos value: T) -> U;
 
 callable CheckedMapper<T, U>
     with(T: Copyable) = func(pos value: T) -> U
-    requires(valid(value))
-    ensures(valid_result(result));
+        requires(valid(value))
+        ensures(valid_result(result));
 
 callable FixedConsumer<T, const N: usize> = func(pos values: &[T; N]);
 
@@ -268,7 +264,10 @@ impl Counter
 {
     static func zero() -> Self
     {
-        return { value = 0 };
+        return
+        {
+            value = 0,
+        };
     }
 
     func current() -> i32
@@ -283,14 +282,14 @@ impl Counter
 
     consume func into_value() -> i32
     {
-        return consume self.value;
+        return self.value;
     }
 
     consume mut func reset() -> Self
     {
         self.value = 0;
 
-        return consume self;
+        return self;
     }
 
     mut async func persist() -> Result<unit, StorageError>

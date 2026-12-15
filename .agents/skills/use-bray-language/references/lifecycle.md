@@ -207,8 +207,11 @@ The annotation describes the capability value produced by `enter`. It does not s
 trait DurableResource<Lease>
 {
     async finalize() -> Result<unit, ResourceError>;
+
     destruct();
+
     mut enter() -> Result<Lease, ResourceError>;
+
     async exit(pos lease: Lease);
 }
 
@@ -258,7 +261,6 @@ func replace_payload(pos mut packet: Packet, pos replacement: Payload) -> Packet
 
     return packet;
 }
-
 ```
 
 Under the [partial-value rules](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md), moving `packet.payload` makes `packet` partial. Because `Packet` declares a whole-value destructor, every reachable path must reinitialize that field before ownership ends or the packet is used as a complete value. Reinitializing the field restores a complete value before returning it. A type without whole-value lifecycle behavior may remain partial at scope exit, where only its initialized represented parts are resolved.

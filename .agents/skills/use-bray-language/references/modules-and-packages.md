@@ -165,10 +165,9 @@ Built-in ambient names and `target` properties remain ambient. Named core module
 module api;
 
 using codec;
-using internal codec.impl.Decoder;
-
+using internal codec.detail.Decoder;
 export codec.Packet;
-export codec.impl.Decoder;
+export codec.detail.Decoder;
 
 func decode(pos source: &[u8]) -> Result<codec.Packet, DecodeError>
 {
@@ -178,16 +177,16 @@ func decode(pos source: &[u8]) -> Result<codec.Packet, DecodeError>
 
 An [`export`](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/re-exports.md) makes the selected declaration reachable through the exporting module under its existing final name and identity. It does not rename the declaration or introduce an unqualified name inside `api`.
 
-The `using internal` declaration acknowledges access to `codec.impl.Decoder`. Its [re-export remains internal](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/internal-re-exports.md). A public boundary over internal representation uses a new wrapper whose public contract does not expose that internal declaration:
+The `using internal` declaration acknowledges access to `codec.detail.Decoder`. Its [re-export remains internal](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/internal-re-exports.md). A public boundary over internal representation uses a new wrapper whose public contract does not expose that internal declaration:
 
 ```bray
 module api;
 
-using internal codec.impl.Buffer;
+using internal codec.detail.Buffer;
 
 struct Buffer
 {
-    internal storage: codec.impl.Buffer;
+    internal storage: codec.detail.Buffer;
 }
 ```
 
@@ -196,7 +195,7 @@ struct Buffer
 Module visibility applies to the path. Public is the default and is normally omitted. An internal module or declaration reached from outside its intended scope requires explicit internal-use acknowledgement.
 
 ```bray
-internal module codec.impl;
+internal module codec.detail;
 
 internal struct Decoder
 {
@@ -238,7 +237,7 @@ module counters
     {
         return
         {
-            value = std.atomic.Atomic<u64>(0)
+            value = std.atomic.Atomic<u64>(0),
         };
     }
 
@@ -260,7 +259,7 @@ module counters
     {
         return
         {
-            value = 0
+            value = 0,
         };
     }
 
