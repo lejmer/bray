@@ -69,17 +69,6 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
     }
 
     std.testing.assert_ok<unit, std.ffi.ForeignError>(library.close());
-    assert(library.is_complete());
-
-    let name: bytes = b"strlen";
-
-    let error = std.testing.assert_error<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError>(
-        trusted library.symbol<CStringLength>(&name[..])
-    );
-
-    assert(error.kind() matches std.ffi.ForeignErrorKind.InvalidResource);
-    std.testing.assert_ok<unit, std.ffi.ForeignError>(library.close());
-    assert(library.is_complete());
 
     return Ok(unit);
 }

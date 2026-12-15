@@ -44,16 +44,12 @@ struct ChildInput
         }
     }
 
-    mut func close() -> Result<unit, std.io.IoError>
+    consume mut func close() -> Result<unit, std.io.IoError>
         requires(ChildInput.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || ChildInput.complete(value = &self))
-        when(ChildInput.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
-        return trusted close_child_input(&mut self);
+        try trusted close_child_input(&mut self);
+
+        return Ok(unit);
     }
 }
 
@@ -97,16 +93,12 @@ struct ChildOutput
         }
     }
 
-    mut func close() -> Result<unit, std.io.IoError>
+    consume mut func close() -> Result<unit, std.io.IoError>
         requires(ChildOutput.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || ChildOutput.complete(value = &self))
-        when(ChildOutput.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
-        return trusted close_child_output(&mut self);
+        try trusted close_child_output(&mut self);
+
+        return Ok(unit);
     }
 }
 

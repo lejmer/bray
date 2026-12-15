@@ -238,7 +238,6 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             _ = file.read(&mut buffer[..]);
             _ = file.write(&buffer[..]);
             std.testing.assert_ok<unit, std.io.IoError>(file.close());
-            assert(file.is_complete());
             std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(path));
             return Ok(unit);
         }
@@ -250,7 +249,6 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             let first = std.testing.assert_ok<std.fs.DirectoryEntry?, std.io.IoError>(
                 directory.next());
             std.testing.assert_ok<unit, std.io.IoError>(directory.close());
-            assert(directory.is_complete());
             return Ok(unit);
         }
         async func worker(pos lock: &std.sync.Mutex<u32>)

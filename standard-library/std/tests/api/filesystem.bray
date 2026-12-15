@@ -68,14 +68,6 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
     assert(std.bytes.equals(&destination[0..3], &source[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    assert(file.is_complete());
-    std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(file.metadata());
-    std.testing.assert_error<usize, std.io.IoError>(file.read(&mut destination[..]));
-    std.testing.assert_error<usize, std.io.IoError>(file.write(&source[..]));
-    std.testing.assert_error<unit, std.io.IoError>(file.flush());
-    std.testing.assert_error<u64, std.io.IoError>(file.seek(offset = 0, origin = std.io.SeekOrigin.Start));
-    assert(file.is_complete());
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
 
@@ -120,10 +112,6 @@ func files_and_directories_follow_the_portable_contract() -> Result<unit, std.io
     std.testing.assert_absent<std.fs.DirectoryEntry>(exhausted);
 
     std.testing.assert_ok<unit, std.io.IoError>(traversal.close());
-    assert(traversal.is_complete());
-    std.testing.assert_error<std.fs.DirectoryEntry?, std.io.IoError>(traversal.next());
-    std.testing.assert_ok<unit, std.io.IoError>(traversal.close());
-    assert(traversal.is_complete());
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&alpha));
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&zeta));
@@ -201,7 +189,6 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
     assert(std.bytes.equals(&destination[..], &expected[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(readable.close());
-    assert(readable.is_complete());
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
 
     return Ok(unit);
@@ -268,7 +255,6 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
     assert(metadata.bytes == 2);
 
     std.testing.assert_ok<unit, std.io.IoError>(await file.close_async());
-    assert(file.is_complete());
     std.testing.assert_ok<unit, std.io.IoError>(await std.fs.rename_async(&source, &destination));
 
     let renamed: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
@@ -317,7 +303,6 @@ func create_or_truncate_replaces_existing_contents() -> Result<unit, std.io.IoEr
     assert(metadata.bytes == 0);
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    assert(file.is_complete());
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
 
     return Ok(unit);
@@ -362,7 +347,6 @@ func write_file(pos path: &std.path.Path, value: u8) -> Result<unit, std.io.IoEr
     assert(metadata.bytes == 1);
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    assert(file.is_complete());
 
     return Ok(unit);
 }
@@ -615,7 +599,7 @@ trusted module bray.standard_library_tests.filesystem
     const HANDLE_FLAG_PROTECT_FROM_CLOSE: u32 = 2;
 
     @test(serial)
-    trusted func failed_file_close_retains_the_native_handle_for_retry()
+    trusted func failed_file_close_returns_the_error_and_consumes_the_file()
         requires(blocking_execution())
         uses(foreign_call)
     {
@@ -641,14 +625,13 @@ trusted module bray.standard_library_tests.filesystem
         );
 
         std.testing.assert_error<unit, std.io.IoError>(file.close());
-        assert(!file.is_complete());
 
+        // The finalizer couldn't close the protected handle either, so the test releases it.
         assert(
             trusted std.os.windows.set_handle_information(handle, mask = HANDLE_FLAG_PROTECT_FROM_CLOSE, flags = 0) != 0
         );
 
-        std.testing.assert_ok<unit, std.io.IoError>(file.close());
-        assert(file.is_complete());
+        assert(trusted std.os.windows.close_handle(handle) != 0);
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
     }
 }

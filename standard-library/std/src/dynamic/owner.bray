@@ -93,16 +93,12 @@ struct DynamicLibrary
         }
     }
 
-    mut func close() -> Result<unit, std.ffi.ForeignError>
+    consume mut func close() -> Result<unit, std.ffi.ForeignError>
         requires(DynamicLibrary.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || DynamicLibrary.complete(value = &self))
-        when(DynamicLibrary.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
-        return trusted release_dynamic_library(&mut self);
+        try trusted release_dynamic_library(&mut self);
+
+        return Ok(unit);
     }
 
     /// Resolves an exact native symbol name as the caller-supplied ABI type.

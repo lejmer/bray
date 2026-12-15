@@ -119,26 +119,16 @@ struct File
         return trusted seek_file(&mut self, offset = offset, origin = origin);
     }
 
-    mut func close() -> Result<unit, std.io.IoError>
+    consume mut func close() -> Result<unit, std.io.IoError>
         requires(File.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || File.complete(value = &self))
-        when(File.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
-        return trusted close_file(&mut self);
+        try trusted close_file(&mut self);
+
+        return Ok(unit);
     }
 
-    mut async func close_async() -> Result<unit, std.io.IoError>
+    consume mut async func close_async() -> Result<unit, std.io.IoError>
         requires(File.complete(value = &self) || blocking_execution())
-        ensures(result matches Error(_) || File.complete(value = &self))
-        when(File.complete(value = &self))
-        {
-            executes(pure, total)
-            ensures(result matches Ok(_))
-        }
     {
         return self.close();
     }
