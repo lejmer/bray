@@ -90,7 +90,7 @@ impl EvidenceFlow<'_, '_> {
             for (id, names) in evidence {
                 let evidence = &self.conditions.evidence[id.index()];
 
-                if is_kept_by_call && evidence.of_input.is_some() {
+                if is_kept_by_call && evidence.by_type.is_some() {
                     continue;
                 }
 

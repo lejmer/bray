@@ -1,15 +1,13 @@
-use std::collections::BTreeSet;
-
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirProjection, MirProjectionKind, MirStorage, MirStorageKind, MirUnit};
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
 
-use super::model::{Carrier, Goal, InputRequirement, TrustedConditions};
+use super::model::{ByType, Carrier, EvidenceId, Goal, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
-use crate::body::parts::{component, part_of};
+use crate::body::known::find::BodyPremises;
+use crate::body::parts::part_of;
 use crate::body::terms::{BodyTerms, NamePoint};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -21,8 +19,7 @@ pub(super) struct ValueGoal {
 }
 
 impl TrustedConditions<'_, '_> {
-    /// Adds what the types of the body's inputs require of them as evidence at the start of the body, and what the
-    /// types of the fields that the body uses require of those.
+    /// Adds what the types of the body's inputs require of them as evidence at the start of the body.
     pub(super) fn add_input_requirements(&mut self, owners: &BodyTerms<'_>) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
@@ -37,51 +34,45 @@ impl TrustedConditions<'_, '_> {
                 continue;
             };
 
-            self.add_value_requirements(premises.constants.unborrowed_type(ty), &input.entry, &owner.entry)?;
-        }
+            let found = self.add_value_requirements(premises.constants.unborrowed_type(ty), &input.entry, &owner.entry)?;
 
-        for (position, parts, ty) in used_input_fields(premises.unit) {
-            let (Some(input), Some(owner)) = (premises.inputs.get(position), owners.get(position)) else {
-                continue;
-            };
-
-            let follow = |whole: &ExecutionCondition| parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
-
-            self.add_value_requirements(ty, &follow(&input.entry), &follow(&owner.entry))?;
+            self.entry.extend(found);
         }
 
         Ok(())
     }
 
-    /// Adds what the type of a value requires of it as evidence at the start of the body.
-    fn add_value_requirements(
+    /// Adds what the type of a value that the body gets requires of it, and what the types of the parts of it that the
+    /// body uses require of those, as evidence. Returns the evidence.
+    pub(super) fn add_value_requirements(
         &mut self,
         ty: TypeId,
         value: &ExecutionCondition,
         owner: &ExecutionCondition,
-    ) -> Result<(), SemanticValueStoreError> {
-        let Some(requirement) = self.premises.clauses.types.get(&ty) else {
-            return Ok(());
-        };
+    ) -> Result<Vec<EvidenceId>, SemanticValueStoreError> {
+        let mut found = Vec::new();
 
-        let (current, owner) = (std::slice::from_ref(value), std::slice::from_ref(owner));
+        for (parts, ty) in self.premises.required_parts(ty) {
+            let follow = |whole: &ExecutionCondition| parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
+            let (current, owner) = ([follow(value)], [follow(owner)]);
 
-        for condition in requirement.trusted.iter().flatten() {
-            for part in self.parts_of(*condition, (current, None), (owner, None))? {
-                let of_input = if self.claims_ownership(&part.0) {
-                    InputRequirement::Ownership
-                } else {
-                    InputRequirement::Condition
-                };
+            for condition in self.premises.clauses.types[&ty].trusted.iter().flatten() {
+                for part in self.parts_of(*condition, (&current, None), (&owner, None))? {
+                    let by_type = if self.claims_ownership(&part.0) {
+                        ByType::Ownership
+                    } else {
+                        ByType::Condition
+                    };
 
-                if let Some(id) = self.add_evidence(part) {
-                    self.evidence[id.index()].of_input = Some(of_input);
-                    self.entry.push(id);
+                    if let Some(id) = self.add_evidence(part) {
+                        self.evidence[id.index()].by_type = Some(by_type);
+                        found.push(id);
+                    }
                 }
             }
         }
 
-        Ok(())
+        Ok(found)
     }
 
     /// Adds a goal for each trusted condition that a value has to satisfy where the body makes or changes it, and returns
@@ -261,48 +252,49 @@ impl TrustedConditions<'_, '_> {
     }
 }
 
-/// Returns the fields of the inputs that a body uses, with the input's position, the parts on the way to the field, and
-/// the field's type.
-fn used_input_fields(unit: &MirUnit) -> BTreeSet<(usize, Vec<StorageProjection>, TypeId)> {
-    let mut fields = BTreeSet::new();
+impl BodyPremises<'_> {
+    /// Returns the parts of a value of a type whose types require trusted conditions, the value itself included, with
+    /// the path to each part. Only the parts that the body uses count, and not what a reference in the value borrows.
+    pub(super) fn required_parts(&self, ty: TypeId) -> Vec<(Vec<StorageProjection>, TypeId)> {
+        let mut found = Vec::new();
 
-    let mut visit = |storage, projections: &[MirProjection], _| {
-        let position = match unit.storage(storage).map(MirStorage::kind) {
-            Some(MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position)) => *position,
-            _ => return,
-        };
-
-        let Ok(position) = usize::try_from(position) else {
-            return;
-        };
-
-        // The term of an input that is a reference stands for what it borrows.
-        let projections = match projections.split_first() {
-            Some((first, rest)) if first.kind() == &MirProjectionKind::Dereference => rest,
-            _ => projections,
-        };
-
-        let mut parts = Vec::new();
-
-        for projection in projections {
-            let Some(part @ (StorageProjection::ProductField(_) | StorageProjection::TupleElement(_))) =
-                component(projection.kind())
-            else {
-                break;
-            };
-
-            parts.push(part);
-            fields.insert((position, parts.clone(), projection.result_type()));
+        if self.requires_of_values(PredicateDomain::Trusted) {
+            self.add_required_parts(ty, &mut Vec::new(), &mut Vec::new(), &mut found);
         }
-    };
 
-    for operation in unit.operations() {
-        operation.kind().for_each_place_effect(&mut visit);
+        found
     }
 
-    for block in unit.blocks() {
-        block.terminator().kind().for_each_place_effect(&mut visit);
-    }
+    fn add_required_parts(
+        &self,
+        ty: TypeId,
+        path: &mut Vec<StorageProjection>,
+        owners: &mut Vec<TypeId>,
+        found: &mut Vec<(Vec<StorageProjection>, TypeId)>,
+    ) {
+        // A type that holds itself, such as through an owned indirection, has its requirement once.
+        if owners.contains(&ty) {
+            return;
+        }
 
-    fields
+        if self.clauses.types.get(&ty).is_some_and(|requirement| !requirement.trusted.is_empty()) {
+            found.push((path.clone(), ty));
+        }
+
+        let types = self.groups.types();
+
+        owners.push(ty);
+
+        for (part, part_type) in types.parts_of(ty) {
+            if part == StorageProjection::AnyElement || types.is_reference(ty, part) {
+                continue;
+            }
+
+            path.push(part);
+            self.add_required_parts(part_type, path, owners, found);
+            path.pop();
+        }
+
+        owners.pop();
+    }
 }

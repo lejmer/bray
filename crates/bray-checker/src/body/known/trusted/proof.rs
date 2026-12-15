@@ -5,7 +5,7 @@ use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
 use super::flow::EvidenceFlow;
 use super::model::{
-    Assumptions, EvidenceId, FoundEvidence, Goal, InputRequirement, Standing, TrustedConditions, TrustedFact,
+    Assumptions, EvidenceId, FoundEvidence, Goal, ByType, Standing, TrustedConditions, TrustedFact,
 };
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
@@ -81,7 +81,7 @@ impl TrustedConditions<'_, '_> {
                 .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| {
                     match fact.evidence {
                         _ if !standing.supports(fact) => {}
-                        Some(id) if self.evidence[id.index()].of_input == Some(InputRequirement::Ownership) => {
+                        Some(id) if self.evidence[id.index()].by_type == Some(ByType::Ownership) => {
                             owned.push((id, fact.condition.clone()));
                         }
                         _ => conditions.push(fact.condition.clone()),

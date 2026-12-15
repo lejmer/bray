@@ -34,16 +34,16 @@ pub(super) struct Evidence {
     pub(super) claims: Vec<Claim>,
     /// The values whose parts the condition speaks of. It holds only while the body still has each of them whole.
     pub(super) carriers: Vec<Carrier>,
-    /// What the type of an input requires of it, when the evidence is that.
-    pub(super) of_input: Option<InputRequirement>,
+    /// What the type of a value that the body gets requires of it, when the evidence is that.
+    pub(super) by_type: Option<ByType>,
 }
 
-/// What the type of an input requires of it. A call can't make it false, because a call that can't replace the input
-/// keeps the requirements of every value that it reaches.
+/// What the type of a value that the body gets, as an input or from a call, requires of it. A call can't make it false,
+/// because a call that can't replace the value keeps the requirements of every value that it reaches.
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
-pub(super) enum InputRequirement {
+pub(super) enum ByType {
     Condition,
-    /// That the input owns memory. It proves only the input's own requirement.
+    /// That the value owns memory. It proves only the value's own requirement.
     Ownership,
 }
 

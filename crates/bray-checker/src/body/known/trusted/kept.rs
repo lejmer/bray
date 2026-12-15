@@ -5,7 +5,7 @@ use bray_ir::MirBlockId;
 use bray_symbols::PredicateInstanceData;
 
 use super::model::{
-    Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, InputRequirement, Standing, TrustedConditions, TrustedFact,
+    Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, ByType, Standing, TrustedConditions, TrustedFact,
 };
 use super::proof::add_trusted_parts;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
@@ -47,11 +47,11 @@ impl TrustedConditions<'_, '_> {
 
             let mut changed = !entered.is_empty();
 
-            for ((block, condition), carriers, of_input) in entered {
+            for ((block, condition), carriers, by_type) in entered {
                 let id = self.add_evidence_with(condition, carriers);
 
                 if let Some(id) = id {
-                    self.evidence[id.index()].of_input = of_input;
+                    self.evidence[id.index()].by_type = by_type;
                 }
 
                 assumptions.kept.entry(block).or_default().extend(id);
@@ -271,7 +271,7 @@ impl TrustedConditions<'_, '_> {
         assumptions: &Assumptions,
         wanted: &HashMap<MirBlockId, Vec<ExecutionCondition>>,
         predicates: &HashSet<PredicateInstanceData>,
-    ) -> Vec<(MergeCondition, Vec<Carrier>, Option<InputRequirement>)> {
+    ) -> Vec<(MergeCondition, Vec<Carrier>, Option<ByType>)> {
         let mut entered = Vec::new();
 
         for block in self.premises.facts.order() {
@@ -303,9 +303,9 @@ impl TrustedConditions<'_, '_> {
                             .cloned();
 
                         for condition in wanted.chain(named) {
-                            let of_input = self.evidence[id.index()].of_input;
+                            let by_type = self.evidence[id.index()].by_type;
 
-                            entered.push(((*block, condition), self.named_carriers(&standing, id), of_input));
+                            entered.push(((*block, condition), self.named_carriers(&standing, id), by_type));
                         }
                     });
             }
@@ -329,7 +329,7 @@ impl TrustedConditions<'_, '_> {
     /// Whether every path into a merge establishes what it keeps.
     fn is_kept(&self, found: &FoundEvidence, assumptions: &Assumptions, block: MirBlockId, id: EvidenceId) -> bool {
         let kept = &self.evidence[id.index()];
-        let is_owned = kept.of_input == Some(InputRequirement::Ownership);
+        let is_owned = kept.by_type == Some(ByType::Ownership);
 
         let is_carried = |carrier: &Carrier| {
             kept.carriers
@@ -346,7 +346,7 @@ impl TrustedConditions<'_, '_> {
                 .visit_edge_facts(&found.blocks, *from, block, &mut |fact: &TrustedFact| {
                     if standing.supports(fact)
                         && fact.evidence.is_none_or(|id| {
-                            (is_owned || self.evidence[id.index()].of_input != Some(InputRequirement::Ownership))
+                            (is_owned || self.evidence[id.index()].by_type != Some(ByType::Ownership))
                                 && self.named_carriers(&standing, id).iter().all(is_carried)
                         })
                     {
