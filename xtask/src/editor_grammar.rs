@@ -4,11 +4,12 @@
 //! regular expressions. It fails when a rule it needs is missing, recursive or uses a special sequence without a known
 //! pattern, so the grammar cannot drift from the specification without an error.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
+use spec_grammar::Expression;
 
 use crate::workspace;
 
@@ -51,7 +52,7 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
 fn generate(root: &Path) -> Result<String, String> {
     let path = root.join(SPECIFICATION);
     let specification = fs::read_to_string(&path).map_err(|error| workspace::io_error("read", &path, error))?;
-    let grammar = Grammar::parse(&specification.replace("\r\n", "\n"))?;
+    let grammar = Grammar::parse(&specification)?;
     let mut text = serde_json::to_string_pretty(&grammar.textmate()?).map_err(|error| error.to_string())?;
 
     text.push('\n');
@@ -59,48 +60,16 @@ fn generate(root: &Path) -> Result<String, String> {
     Ok(text)
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Expression {
-    Literal(String),
-    Reference(String),
-    Special,
-    Sequence(Vec<Expression>),
-    Choice(Vec<Expression>),
-    Optional(Box<Expression>),
-    Repeat(Box<Expression>),
-}
-
-struct Grammar {
-    rules: BTreeMap<String, Expression>,
-}
+/// The lexical grammar, with what the editor grammar derives from it.
+struct Grammar(spec_grammar::Grammar);
 
 impl Grammar {
     fn parse(text: &str) -> Result<Self, String> {
-        let tokens = tokens(text)?;
-        let mut parser = Parser { tokens: &tokens, position: 0 };
-        let mut rules = BTreeMap::new();
-
-        while parser.position < tokens.len() {
-            let name = parser.name()?;
-
-            parser.expect(&Token::Symbol('='))?;
-
-            let expression = parser.choice()?;
-
-            parser.expect(&Token::Symbol(';'))?;
-
-            if rules.insert(name.clone(), expression).is_some() {
-                return Err(format!("{SPECIFICATION} defines `{name}` twice"));
-            }
-        }
-
-        Ok(Self { rules })
+        spec_grammar::Grammar::parse(text, SPECIFICATION).map(Self)
     }
 
     fn rule(&self, name: &str) -> Result<&Expression, String> {
-        self.rules
-            .get(name)
-            .ok_or_else(|| format!("{SPECIFICATION} has no rule `{name}`"))
+        self.0.rule(name)
     }
 
     fn pattern(&self, name: &str) -> Result<String, String> {
@@ -372,192 +341,6 @@ fn escape(text: &str) -> String {
     escaped
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum Token {
-    Name(String),
-    Literal(String),
-    Special,
-    Symbol(char),
-}
-
-fn tokens(text: &str) -> Result<Vec<Token>, String> {
-    let mut tokens = Vec::new();
-    let mut characters = text.chars().peekable();
-
-    while let Some(character) = characters.next() {
-        match character {
-            _ if character.is_whitespace() => {}
-            '(' if characters.peek() == Some(&'*') => {
-                characters.next();
-
-                let mut previous = ' ';
-
-                loop {
-                    let next = characters
-                        .next()
-                        .ok_or_else(|| format!("{SPECIFICATION} has an unterminated comment"))?;
-
-                    if previous == '*' && next == ')' {
-                        break;
-                    }
-
-                    previous = next;
-                }
-            }
-            '"' => {
-                let mut literal = String::new();
-
-                loop {
-                    match characters.next() {
-                        Some('"') => break,
-                        Some('\\') => literal.push(match characters.next() {
-                            Some('n') => '\n',
-                            Some('r') => '\r',
-                            Some('t') => '\t',
-                            Some(escaped @ ('"' | '\\')) => escaped,
-                            other => return Err(format!("{SPECIFICATION} has an unknown literal escape {other:?}")),
-                        }),
-                        Some(next) => literal.push(next),
-                        None => return Err(format!("{SPECIFICATION} has an unterminated literal")),
-                    }
-                }
-
-                tokens.push(Token::Literal(literal));
-            }
-            '?' => {
-                if !characters.by_ref().any(|next| next == '?') {
-                    return Err(format!("{SPECIFICATION} has an unterminated special sequence"));
-                }
-
-                tokens.push(Token::Special);
-            }
-            '=' | ';' | '|' | '{' | '}' | '[' | ']' | '(' | ')' => tokens.push(Token::Symbol(character)),
-            _ if character.is_ascii_alphabetic() => {
-                let mut name = String::from(character);
-
-                while let Some(&next) = characters.peek()
-                    && (next.is_ascii_alphanumeric() || next == '-')
-                {
-                    name.push(next);
-                    characters.next();
-                }
-
-                tokens.push(Token::Name(name));
-            }
-            _ => return Err(format!("{SPECIFICATION} has an unexpected character {character:?}")),
-        }
-    }
-
-    Ok(tokens)
-}
-
-struct Parser<'a> {
-    tokens: &'a [Token],
-    position: usize,
-}
-
-impl Parser<'_> {
-    fn peek(&self) -> Option<&Token> {
-        self.tokens.get(self.position)
-    }
-
-    fn expect(&mut self, expected: &Token) -> Result<(), String> {
-        if self.peek() == Some(expected) {
-            self.position += 1;
-
-            return Ok(());
-        }
-
-        Err(format!("{SPECIFICATION}: expected {expected:?}, found {:?}", self.peek()))
-    }
-
-    fn name(&mut self) -> Result<String, String> {
-        match self.peek() {
-            Some(Token::Name(name)) => {
-                let name = name.clone();
-
-                self.position += 1;
-
-                Ok(name)
-            }
-            other => Err(format!("{SPECIFICATION}: expected a rule name, found {other:?}")),
-        }
-    }
-
-    fn choice(&mut self) -> Result<Expression, String> {
-        if self.peek() == Some(&Token::Symbol('|')) {
-            self.position += 1;
-        }
-
-        let mut alternatives = vec![self.sequence()?];
-
-        while self.peek() == Some(&Token::Symbol('|')) {
-            self.position += 1;
-            alternatives.push(self.sequence()?);
-        }
-
-        Ok(if alternatives.len() == 1 {
-            alternatives.remove(0)
-        } else {
-            Expression::Choice(alternatives)
-        })
-    }
-
-    fn sequence(&mut self) -> Result<Expression, String> {
-        let mut items = Vec::new();
-
-        while let Some(item) = self.item()? {
-            items.push(item);
-        }
-
-        match items.len() {
-            0 => Err(format!("{SPECIFICATION}: expected an expression, found {:?}", self.peek())),
-            1 => Ok(items.remove(0)),
-            _ => Ok(Expression::Sequence(items)),
-        }
-    }
-
-    fn item(&mut self) -> Result<Option<Expression>, String> {
-        let Some(token) = self.peek().cloned() else {
-            return Ok(None);
-        };
-
-        let close = match token {
-            Token::Name(name) => {
-                self.position += 1;
-
-                return Ok(Some(Expression::Reference(name)));
-            }
-            Token::Literal(text) => {
-                self.position += 1;
-
-                return Ok(Some(Expression::Literal(text)));
-            }
-            Token::Special => {
-                self.position += 1;
-
-                return Ok(Some(Expression::Special));
-            }
-            Token::Symbol('{') => '}',
-            Token::Symbol('[') => ']',
-            Token::Symbol('(') => ')',
-            Token::Symbol(_) => return Ok(None),
-        };
-
-        self.position += 1;
-
-        let inner = self.choice()?;
-
-        self.expect(&Token::Symbol(close))?;
-
-        Ok(Some(match close {
-            '}' => Expression::Repeat(Box::new(inner)),
-            ']' => Expression::Optional(Box::new(inner)),
-            _ => inner,
-        }))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Grammar;
@@ -622,7 +405,7 @@ mod tests {
         let text = std::fs::read_to_string(root.join(super::SPECIFICATION))
             .unwrap_or_else(|error| panic!("the lexical grammar must be readable: {error}"));
 
-        Grammar::parse(&text.replace("\r\n", "\n")).unwrap_or_else(|error| panic!("{error}"))
+        Grammar::parse(&text).unwrap_or_else(|error| panic!("{error}"))
     }
 
     fn whole(pattern: &str) -> regex_lite::Regex {

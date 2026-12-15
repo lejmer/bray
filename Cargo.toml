@@ -48,6 +48,7 @@ members = [
     "crates/brayc",
     "tools/prose-style",
     "tools/rust-style",
+    "tools/spec-grammar",
     "tools/llvm-toolchain",
     "tools/worktree-cache",
     "xtask",
