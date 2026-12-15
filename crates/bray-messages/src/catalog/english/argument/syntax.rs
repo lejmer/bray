@@ -361,11 +361,6 @@ mod tests {
                 Some(phrase) => {
                     assert_eq!(rendered, phrase);
 
-                    assert!(
-                        !phrase.contains([';', '—']),
-                        "{kind:?} phrase uses prohibited prose punctuation: {phrase:?}"
-                    );
-
                     assert_eq!(forbidden_ordinary_diagnostic_term(phrase), None, "{kind:?} phrase: {phrase:?}");
                 }
                 None => {

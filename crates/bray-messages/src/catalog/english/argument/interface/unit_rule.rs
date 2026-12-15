@@ -239,7 +239,7 @@ mod tests {
             let message = format!("executable template {}", format_english_mir_validation_rule(*rule));
 
             assert!(message.len() > "executable template ".len(), "{rule:?}");
-            assert!(!message.contains(['_', ';', '—']), "{rule:?}: {message}");
+            assert!(!message.contains('_'), "{rule:?}: {message}");
             assert_eq!(forbidden_ordinary_diagnostic_term(&message), None, "{rule:?}: {message}");
             assert_eq!(vague_predicate(&message), None, "{rule:?}: {message}");
         }

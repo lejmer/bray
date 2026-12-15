@@ -168,7 +168,7 @@ mod tests {
             assert!(!phrase.is_empty(), "{rule:?}");
             assert!(phrases.insert(phrase), "{rule:?} repeats another phrase: {phrase}");
             assert!(!phrase.split(' ').any(|word| word == "or"), "{rule:?}: {message}");
-            assert!(!message.contains(['_', ';', '—']), "{rule:?}: {message}");
+            assert!(!message.contains('_'), "{rule:?}: {message}");
             assert_eq!(forbidden_ordinary_diagnostic_term(&message), None, "{rule:?}: {message}");
             assert_eq!(vague_predicate(&message), None, "{rule:?}: {message}");
         }

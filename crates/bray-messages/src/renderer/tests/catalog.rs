@@ -99,11 +99,6 @@ fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
         ];
 
         for (component, message) in components {
-            assert!(
-                !message.contains([';', '—']),
-                "{kind:?} {component} uses prohibited prose punctuation: {message:?}"
-            );
-
             let forbidden = if kind.as_str().starts_with("inspection_") {
                 forbidden_internal_term(&message)
             } else {

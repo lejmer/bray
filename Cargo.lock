@@ -499,6 +499,7 @@ dependencies = [
  "bray-source",
  "bray-syntax",
  "bray-test-protocol",
+ "prose-style",
 ]
 
 [[package]]

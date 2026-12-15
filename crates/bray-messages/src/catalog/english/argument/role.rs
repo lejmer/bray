@@ -235,11 +235,6 @@ mod tests {
 
             assert!(!phrase.contains('_'), "{role:?} phrase repeats its key: {phrase:?}");
 
-            assert!(
-                !phrase.contains([';', '—']),
-                "{role:?} phrase uses prohibited prose punctuation: {phrase:?}"
-            );
-
             assert_eq!(forbidden_ordinary_diagnostic_term(phrase), None, "{role:?} phrase: {phrase:?}");
         }
     }
