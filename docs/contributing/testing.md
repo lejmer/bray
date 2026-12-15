@@ -19,8 +19,7 @@ cargo test -p xtask --test documentation
 The prose check reads every Markdown file that Git tracks. Prose must not use a semicolon, an em dash, an emoji or
 another symbol that a keyboard does not type. Mathematical operators and arrows are allowed. Fenced code blocks and
 inline code spans are not prose. Rust comments follow the same rules through the [style
-check](coding-conventions.md#automated-structural-checks). The language specification is outside the prose check until
-its pending edits are approved.
+check](coding-conventions.md#automated-structural-checks).
 
 The specification check requires the language specification's entry point, `docs/language/index.md`, to exist as a file. Removing the
 entry point or its containing specification directory fails the check. It does not validate specification content or
