@@ -44,5 +44,5 @@ when a Bray setting changes.
 
 ## Versions
 
-The extension's version stays at `0.1.0`, the version of the Bray workspace. Bray has no releases yet, so it does not
+The extension's version stays at `0.0.0`, the version of the Bray workspace. Bray has no releases yet, so it does not
 change between builds.

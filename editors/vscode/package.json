@@ -2,7 +2,7 @@
   "name": "bray",
   "displayName": "Bray",
   "description": "Bray language support through the Bray language server.",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "publisher": "bray",
   "license": "AGPL-3.0-only",
   "private": true,
