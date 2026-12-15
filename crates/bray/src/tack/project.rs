@@ -1,11 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticProjectSelectionProblem};
-use bray_project::{
-    PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget, load_project_graph,
-    load_standard_library_project_graph,
-};
+use bray_diagnostics::{DiagnosticBag, DiagnosticProjectSelectionProblem};
+use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, ProjectTarget};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::TargetIdentity;
 use bray_tooling::CommandLineText;
@@ -47,16 +44,6 @@ impl PlannedProduct {
     pub(crate) const fn target(&self) -> &TargetIdentity {
         &self.target
     }
-}
-
-pub(crate) fn load_graph(workspace_root: &Path, standard_library_source: bool) -> Result<ProjectGraph, DiagnosticBag> {
-    let graph = if standard_library_source {
-        load_standard_library_project_graph(workspace_root)
-    } else {
-        load_project_graph(workspace_root)
-    };
-
-    graph.map_err(|error| DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))))
 }
 
 pub(crate) fn select_products(

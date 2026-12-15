@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
-use bray_tooling::{OutputFormat, write_diagnostic_groups, write_diagnostics};
+use bray_tooling::{OutputFormat, load_workspace_graph, write_diagnostic_groups, write_diagnostics};
 
 use super::product::{run_build, run_check, run_inspect, run_one};
 use super::standalone::{run_format, run_language_server};
@@ -18,7 +18,6 @@ use crate::tack::model::{TackCommand, TackInvocation};
 use crate::tack::output::{failure, result_from_operation};
 use crate::tack::profile::run_profile_command;
 use crate::tack::progress::WorkflowProgress;
-use crate::tack::project::load_graph;
 use crate::tack::result::TackRunResult;
 use crate::tack::tool::{NativeToolExecutor, ToolExecutor, ToolStream, tool_text};
 use crate::tack::toolchain::Toolchain;
@@ -209,7 +208,7 @@ fn execute_invocation_with_progress(
     protocol_output: &mut dyn Write,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
-    let (workspace_root, toolchain_root, standard_library_source, worker_count, output_format, profile, command) =
+    let (workspace_root, toolchain_root, source_authority, worker_count, output_format, profile, command) =
         invocation.into_parts();
 
     let workspace_root = match std::path::absolute(&workspace_root) {
@@ -228,7 +227,7 @@ fn execute_invocation_with_progress(
 
     match command {
         TackCommand::Storage { options, action } => {
-            let graph = match load_graph(&workspace_root, standard_library_source) {
+            let graph = match load_workspace_graph(&workspace_root, source_authority) {
                 Ok(graph) => graph,
                 Err(diagnostics) => return failure(diagnostics, output_format),
             };
@@ -283,7 +282,7 @@ fn execute_invocation_with_progress(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let graph = match load_graph(&workspace_root, standard_library_source) {
+    let graph = match load_workspace_graph(&workspace_root, source_authority) {
         Ok(graph) => graph,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
@@ -1726,12 +1725,42 @@ mod tests {
         assert_eq!(request.tool, Tool::LanguageServer);
         assert!(has_argument_pair(&request.arguments, "--target", "native"));
 
+        assert!(!request.arguments.iter().any(|argument| argument == "--standard-library-source"));
+
         assert!(
             request.arguments.windows(2).any(|pair| pair[0] == "--standard-library-root"
                 && Path::new(&pair[1]).ends_with(Path::new("lib").join("bray").join("standard-library"))),
             "the language server should get the toolchain's standard library: {:?}",
             request.arguments
         );
+    }
+
+    #[test]
+    fn language_server_serves_the_standard_library_workspace_from_source() {
+        let workspace = ProjectWorkspace::standard_library();
+        let executor = RecordingExecutor::default();
+
+        let result = run_tack_result_with_input(
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "--standard-library-source".into(),
+                "lsp".into(),
+            ],
+            &executor,
+            Cursor::new(Vec::new()),
+        );
+
+        assert_eq!(result.exit_code(), ExitCode::SUCCESS, "{result:#?}");
+
+        let requests = executor.requests();
+
+        let [request] = requests.as_slice() else {
+            panic!("language server should be invoked once: {requests:#?}");
+        };
+
+        assert!(request.arguments.iter().any(|argument| argument == "--standard-library-source"));
     }
 
     #[test]

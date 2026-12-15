@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 use bray_messages::command_help as help;
+use bray_standard_library::PackageSourceAuthority;
 use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
 use bray_tooling::{CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
@@ -199,7 +200,11 @@ impl Cli {
         Ok(TackInvocation::new(
             self.workspace,
             self.toolchain_root,
-            self.standard_library_source,
+            if self.standard_library_source {
+                PackageSourceAuthority::StandardLibrary
+            } else {
+                PackageSourceAuthority::Ordinary
+            },
             worker_count,
             output_format,
             self.verbose,

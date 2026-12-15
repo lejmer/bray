@@ -3,6 +3,7 @@ use std::ffi::OsString;
 use bray_tooling::CommandLineText;
 use std::path::{Path, PathBuf};
 
+use bray_standard_library::PackageSourceAuthority;
 use bray_test_protocol::{TestCapturePolicy, TestDuration, TestTimeoutPolicy};
 use bray_tooling::OutputFormat;
 
@@ -258,7 +259,7 @@ impl TackCommand {
 pub struct TackInvocation {
     workspace_root: PathBuf,
     toolchain_root: Option<PathBuf>,
-    standard_library_source: bool,
+    source_authority: PackageSourceAuthority,
     worker_count: usize,
     output_format: OutputFormat,
     verbose: bool,
@@ -274,7 +275,7 @@ impl TackInvocation {
     pub(crate) const fn new(
         workspace_root: PathBuf,
         toolchain_root: Option<PathBuf>,
-        standard_library_source: bool,
+        source_authority: PackageSourceAuthority,
         worker_count: usize,
         output_format: OutputFormat,
         verbose: bool,
@@ -284,7 +285,7 @@ impl TackInvocation {
         Self {
             workspace_root,
             toolchain_root,
-            standard_library_source,
+            source_authority,
             worker_count,
             output_format,
             verbose,
@@ -328,7 +329,7 @@ impl TackInvocation {
     ) -> (
         PathBuf,
         Option<PathBuf>,
-        bool,
+        PackageSourceAuthority,
         usize,
         OutputFormat,
         Option<TackProfileConfiguration>,
@@ -337,7 +338,7 @@ impl TackInvocation {
         (
             self.workspace_root,
             self.toolchain_root,
-            self.standard_library_source,
+            self.source_authority,
             self.worker_count,
             self.output_format,
             self.profile,

@@ -31,7 +31,8 @@ pub use build_identity::reusable_build_identity_mismatch_diagnostics;
 pub use command_line::{CommandLineText, CommandLineTextParser};
 #[cfg(feature = "analysis")]
 pub use compilation_inputs::{
-    ProductCompilationInputs, direct_product_dependencies, product_dependencies, standard_library_root_argument,
+    ProductCompilationInputs, direct_product_dependencies, load_workspace_graph, product_dependencies,
+    standard_library_root_argument,
 };
 pub use compiler_request::{COMPILER_REQUEST_ARGUMENT, encode_compiler_request, read_compiler_request};
 #[cfg(feature = "analysis")]

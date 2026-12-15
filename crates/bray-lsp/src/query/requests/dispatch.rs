@@ -106,12 +106,13 @@ mod tests {
 
     use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
+    use bray_standard_library::PackageSourceAuthority;
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 
     use super::{QueryError, completion, definition, document_symbols, hover, references, signature_help};
     use crate::model::Position;
     use crate::query::semantic::{diagnostics, semantic_tokens};
-    use crate::workspace::{CompilationRevision, DocumentSnapshot};
+    use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
 
     #[test]
     fn hover_reports_source_and_type_information() {
@@ -313,9 +314,55 @@ mod tests {
         let document =
             document("module app;\nfunc main() {\n    1;\n    let value: Int32 = true;\n    missing();\n}\n");
 
+        let checked = assert_served_diagnostics_match_check(&document);
+
+        assert!(checked >= 3, "fixture should report several diagnostics, found {checked}");
+    }
+
+    #[test]
+    fn standard_library_workspace_diagnostics_match_its_check_diagnostics() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("standard-library");
+
+        let root = std::path::absolute(root).unwrap_or_else(|error| panic!("test root should resolve: {error:?}"));
+
+        let graph = bray_tooling::load_workspace_graph(&root, PackageSourceAuthority::StandardLibrary)
+            .unwrap_or_else(|diagnostics| panic!("repository standard library should load: {diagnostics:?}"));
+
+        let target = graph
+            .targets()
+            .iter()
+            .find(|target| target.name() == "x86-64-linux")
+            .unwrap_or_else(|| panic!("standard library should declare x86-64-linux"))
+            .identity()
+            .clone();
+
+        let source = root.join("std").join("src").join("io.bray");
+
+        let text = std::fs::read_to_string(&source)
+            .unwrap_or_else(|error| panic!("standard library source should read: {error:?}"));
+
+        let uri = bray_source::SourceOrigin::file_uri_from_path(&source)
+            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+
+        let mut workspace = Workspace::new(&root, std::sync::Arc::new(graph), target, None, WorkerBudget::default());
+
+        let document = workspace
+            .open_document(uri, 1, text)
+            .unwrap_or_else(|error| panic!("standard library source should open: {error:?}"))
+            .current;
+
+        assert_served_diagnostics_match_check(&document);
+    }
+
+    /// Asserts that the server publishes for `document` the codes and ranges of the product's check diagnostics
+    /// located in it, and returns how many there are.
+    fn assert_served_diagnostics_match_check(document: &DocumentSnapshot) -> usize {
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let published = diagnostics(&document, &cancellation)
+        let published = diagnostics(document, &cancellation)
             .unwrap_or_else(|error| panic!("diagnostics should complete: {error:?}"));
 
         let source = document
@@ -341,8 +388,9 @@ mod tests {
         checked.sort_by_key(|(code, range)| (*code, range.start.line, range.start.character));
         served.sort_by_key(|(code, range)| (*code, range.start.line, range.start.character));
 
-        assert!(checked.len() >= 3, "fixture should report several diagnostics: {checked:?}");
         assert_eq!(served, checked);
+
+        checked.len()
     }
 
     #[test]
