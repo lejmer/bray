@@ -351,9 +351,10 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
     with(transferable<T>(), self_contained<T>());
 ```
 
-The messages of a channel must be transferable and self-contained. A receiver owns the messages that are waiting in the
-channel and ends them when it ends. A sender does not own them, so a message can contain a sender of its own channel
-type.
+The messages of a channel must be transferable and self-contained. `Sender<T>` and `Receiver<T>` state both conditions
+about `T` in their `with(...)` clauses, so code that has one can rely on them. A receiver owns the messages that are
+waiting in the channel and ends them when it ends. A sender does not own them, so a message can contain a sender of its
+own channel type.
 
 `bounded(capacity)` accepts every `usize` capacity. Capacity zero creates a rendezvous channel in which a send commits
 only when it is paired with a receive. A positive capacity is the maximum number of committed messages that can await

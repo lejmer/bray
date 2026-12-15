@@ -9,15 +9,19 @@ using core.memory;
 
 struct RawAllocation
 {
-    pointer: DataPointer<u8>;
+    pointer: core.memory.OwnedPointer<u8>;
     bytes: usize;
     align: usize;
 }
 
 trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     ensures(
-        trusted core.memory.owned_allocation(pointer = result.pointer, bytes = result.bytes, align = result.align),
-        trusted core.memory.valid_write(pointer = result.pointer, count = result.bytes),
+        trusted core.memory.owned_allocation(
+            pointer = result.pointer.address,
+            bytes = result.bytes,
+            align = result.align,
+        ),
+        trusted core.memory.valid_write(pointer = result.pointer.address, count = result.bytes),
     )
     uses(manual_alloc);
 
@@ -64,7 +68,7 @@ Moving a `RawAllocation` transfers the allocation ownership condition.
 Observing `allocation.pointer`, `allocation.bytes`, or `allocation.align` does not transfer the allocation ownership
 condition.
 
-Copying the raw pointer field does not copy allocation ownership.
+Copying the address in the pointer field does not copy allocation ownership.
 
 ## Raw buffers
 
