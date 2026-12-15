@@ -206,7 +206,9 @@ owner, or through storage that changes behind a shared borrow.
 
 A task can continue on another thread after an `await`, unless its declaration keeps it on one. What the frame keeps
 across that `await` comes from the initialization state at the suspension, so a value that ended before it or exists only
-after it is not kept. A value that came in through a parameter, moved or borrowed from it, is left out, because the
+after it is not kept. A value that the body moved into the call that it awaits is kept too, because the awaited call
+runs on the thread that continues the task. The check finds that call through the frame that the `await` composes, with
+an index of frame calls and stores that it builds once per body. A value that came in through a parameter, moved or borrowed from it, is left out, because the
 declaration already shows its type. Each remaining value must be transferable, as the type conditions that the enclosing
 declarations state let the check prove. The answer is cached per type, so a body pays once for each type it keeps.
 
