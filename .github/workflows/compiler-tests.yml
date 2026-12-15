@@ -12,6 +12,8 @@ on:
       - '!*.md'
       # The parser readiness audit checks this grammar against the parser coverage fixture.
       - 'docs/language/syntax-grammar.ebnf'
+      # The style check compares the extension's TextMate grammar with this grammar.
+      - 'docs/language/lexical-grammar.ebnf'
   schedule:
     - cron: '23 1 * * *'
   workflow_dispatch:

@@ -23,6 +23,9 @@ subprocess = "1.2.1"
 tempfile = "3"
 unicode-width = "0.2"
 
+[dev-dependencies]
+regex-lite = "0.1"
+
 [[bin]]
 name = "xtask"
 path = "src/main.rs"

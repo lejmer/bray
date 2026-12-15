@@ -2290,6 +2290,7 @@ dependencies = [
  "bray-formatter",
  "bray-llvm-toolchain",
  "bray-source",
+ "regex-lite",
  "rust-style",
  "serde",
  "serde_json",

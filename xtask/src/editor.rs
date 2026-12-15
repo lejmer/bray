@@ -9,13 +9,14 @@ use crate::{command, progress, workspace};
 
 const EXTENSION_DIRECTORY: &str = "editors/vscode";
 
-const USAGE: &str = "usage: cargo xtask editor <build | package [--output <file.vsix>]>";
+const USAGE: &str = "usage: cargo xtask editor <build | grammar [check] | package [--output <file.vsix>]>";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {
         Some("build") => command::reject_trailing_argument(arguments)
             .and_then(|()| workspace::root())
             .and_then(|root| build(&root)),
+        Some("grammar") => grammar(arguments),
         Some("package") => package_output(arguments).and_then(|output| package(&workspace::root()?, output)),
         Some(action) => Err(format!("unexpected editor command: {action}\n{USAGE}")),
         None => Err(USAGE.to_owned()),
@@ -28,6 +29,27 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Writes the TextMate grammar from the language specification, or checks that the committed one is current.
+fn grammar(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
+    let check = match arguments.next().as_deref() {
+        None => false,
+        Some("check") => true,
+        Some(argument) => return Err(format!("unexpected argument: {argument}\n{USAGE}")),
+    };
+
+    command::reject_trailing_argument(arguments)?;
+
+    let root = workspace::root()?;
+
+    if check {
+        progress::run("Checking the generated TextMate grammar", || {
+            crate::editor_grammar::check(&root)
+        })
+    } else {
+        progress::run("Generating the TextMate grammar", || crate::editor_grammar::write(&root))
     }
 }
 

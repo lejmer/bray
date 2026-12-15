@@ -1,0 +1,117 @@
+{
+  "fileTypes": [
+    "bray"
+  ],
+  "information_for_contributors": [
+    "This file is generated from docs/language/lexical-grammar.ebnf by `cargo xtask editor grammar`. Do not edit it."
+  ],
+  "name": "Bray",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#characters"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    }
+  ],
+  "repository": {
+    "block-comment": {
+      "begin": "\\/\\*",
+      "end": "\\*\\/",
+      "name": "comment.block.bray",
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "characters": {
+      "patterns": [
+        {
+          "match": "'(?:[^\\n\\r'\\\\]|\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\}|\\\\')'",
+          "name": "string.quoted.single.bray"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "include": "#documentation-block-comment"
+        },
+        {
+          "include": "#block-comment"
+        },
+        {
+          "match": "\\/\\/\\/[^\\n\\r]*",
+          "name": "comment.line.documentation.bray"
+        },
+        {
+          "match": "\\/\\/[^\\n\\r]*",
+          "name": "comment.line.double-slash.bray"
+        }
+      ]
+    },
+    "documentation-block-comment": {
+      "begin": "\\/\\*\\*",
+      "end": "\\*\\/",
+      "name": "comment.block.documentation.bray",
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(?:as|assert|async|await|borrows|box|break|callable|case|catch|const|construct|consume|continue|destruct|each|else|ensures|enter|executes|exit|export|extern|false|finalize|for|func|if|impl|in|internal|lambda|let|loop|match|matches|module|move|mut|none|overload|panic|pos|predicate|public|requires|return|self|Self|static|struct|trait|trusted|true|try|type|union|unit|using|uses|view|when|while|with|writes|yield)\\b",
+          "name": "keyword.other.bray"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b(?:(?:[0-9](?:_?[0-9])*\\.[0-9](?:_?[0-9])*(?:[Ee][+\\-]?[0-9](?:_?[0-9])*)?|[0-9](?:_?[0-9])*[Ee][+\\-]?[0-9](?:_?[0-9])*|[0-9](?:_?[0-9])*|0[Bb][01](?:_?[01])*|0[Xx][0-9A-Fa-f](?:_?[0-9A-Fa-f])*)i|[0-9](?:_?[0-9])*\\.[0-9](?:_?[0-9])*(?:[Ee][+\\-]?[0-9](?:_?[0-9])*)?|[0-9](?:_?[0-9])*[Ee][+\\-]?[0-9](?:_?[0-9])*|[0-9](?:_?[0-9])*|0[Bb][01](?:_?[01])*|0[Xx][0-9A-Fa-f](?:_?[0-9A-Fa-f])*)\\b",
+          "name": "constant.numeric.bray"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "b\"",
+          "end": "\"",
+          "name": "string.quoted.double.byte.bray",
+          "patterns": [
+            {
+              "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\}|\\\\x[0-9A-Fa-f][0-9A-Fa-f])",
+              "name": "constant.character.escape.bray"
+            }
+          ]
+        },
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.bray",
+          "patterns": [
+            {
+              "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\})",
+              "name": "constant.character.escape.bray"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scopeName": "source.bray"
+}

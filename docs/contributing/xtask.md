@@ -16,6 +16,7 @@ user-facing commands.
 | Exercise native products                           | `cargo xtask composition`    |
 | Build the VS Code extension                        | `cargo xtask editor build`   |
 | Package the VS Code extension                      | `cargo xtask editor package` |
+| Generate the extension's TextMate grammar          | `cargo xtask editor grammar` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
 the root and `fuzz` workspaces, applies the structural fixes and formats Bray source. Bray formatting covers the standard
