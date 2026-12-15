@@ -209,7 +209,7 @@ A trait implementation can provide a callable member or constant-valued member t
 When a trait implementation provides a callable member or constant-valued member with default behavior, the
 implementation member is used for that implementation.
 
-When a trait implementation omits a callable member or constant-valued member with default behavior, the trait’s default
+When a trait implementation omits a callable member or constant-valued member with default behavior, the trait's default
 behavior is used for that implementation.
 
 An inherent implementation can bind a type-valued member for its implementation subject.
@@ -239,7 +239,7 @@ An inherent type-valued member binding is not a module-level type alias.
 
 An inherent type-valued member binding participates in the type-associated aggregation and conflict rules defined below.
 
-A trait implementation callable member must match the fulfilled trait member’s name, receiver mode, parameter names,
+A trait implementation callable member must match the fulfilled trait member's name, receiver mode, parameter names,
 parameter types, result type, execution mode, contract obligations, and caller-visible effects after type-valued member
 bindings have been applied.
 
@@ -546,13 +546,13 @@ For each valid substitution of the implementation parameters, the implementation
 (SubstitutedImplementingSubject, SubstitutedTraitApplication)
 ```
 
-A substitution is valid only when it satisfies the implementation’s `with(...)` clause and makes the implementing
+A substitution is valid only when it satisfies the implementation's `with(...)` clause and makes the implementing
 subject and trait application well formed.
 
-The implementation body is checked once under the implementation’s static constraints.
+The implementation body is checked once under the implementation's static constraints.
 
 The body can use only operations, type-valued members, constants, effects, capabilities, and conditions established by
-the implementation’s `with(...)` clause and surrounding declaration context.
+the implementation's `with(...)` clause and surrounding declaration context.
 
 Generic implementation overlap is rejected.
 
@@ -562,7 +562,7 @@ If it is not provable that two participating generic implementations are disjoin
 
 Bray does not use specialization ranking between generic implementations.
 
-An implementation is not selected because one implementation’s constraints look more specific than another’s.
+An implementation is not selected because one implementation's constraints look more specific than another's.
 
 If multiple participating generic implementations could produce the same exact coherence key, the program is invalid.
 
@@ -983,7 +983,7 @@ The overload family is invalid.
 
 Bray does not use specialization ranking between implementation overload arms.
 
-An implementation arm is not selected because its constraints look more specific than another arm’s constraints.
+An implementation arm is not selected because its constraints look more specific than another arm's constraints.
 
 Generic trait arguments are part of the exact trait application.
 

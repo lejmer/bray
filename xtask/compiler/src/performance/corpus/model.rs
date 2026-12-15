@@ -65,7 +65,7 @@ impl Workload {
 
         let path_bytes = path.len() as u64 * unit_bytes;
 
-        // Native path construction reserves its terminator once; filesystem calls reuse it.
+        // Native path construction reserves its terminator once, and filesystem calls reuse it.
         // UTF-8 construction copies the input, and reserving copies the encoded native text.
         let terminator_reserve = if unit_bytes == 2 {
             3

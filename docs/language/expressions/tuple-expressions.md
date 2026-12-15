@@ -89,7 +89,7 @@ corresponding control-flow, ownership, destruction, and finalization rules.
 
 A tuple expression owns its elements when the element expressions produce owned values that are moved into the tuple.
 
-A tuple expression copies an element when the element expression is copied according to that element type’s copy
+A tuple expression copies an element when the element expression is copied according to that element type's copy
 contract.
 
 A tuple expression can contain borrowed values when an element expression produces a borrow value.
@@ -130,9 +130,9 @@ Destruction of a fully initialized tuple destroys its initialized elements accor
 
 Tuple expressions participate in effect checking and capability checking through their element expressions.
 
-The tuple expression’s effects are the combined effects of evaluating its element expressions.
+The tuple expression's effects are the combined effects of evaluating its element expressions.
 
-The tuple expression’s finalization obligations are the combined finalization obligations of values produced by its
+The tuple expression's finalization obligations are the combined finalization obligations of values produced by its
 element expressions and retained by the resulting tuple.
 
 A tuple expression can establish conditions at that program point.
@@ -153,7 +153,7 @@ let b: (i64, r64) = a as (i64, r64);
 Tuple-to-tuple conversion requires the same arity and an explicitly valid conversion for each corresponding element.
 
 A two-element tuple can be explicitly converted to a built-in complex type when both elements can be explicitly
-converted to the complex type’s component real type.
+converted to the complex type's component real type.
 
 ```bray
 let z: c128 = (real, imag) as c128;

@@ -47,7 +47,7 @@ The yielded value is checked against the array element type.
 Expected array element type can guide literal typing, variant shorthand, struct construction shorthand, box construction
 shorthand, conversion checking, and nested expression checking inside yielded expressions.
 
-A yielded value is moved into the array unless it is copied according to the element type’s copy contract or another
+A yielded value is moved into the array unless it is copied according to the element type's copy contract or another
 explicit rule applies.
 
 The array is fully initialized when every required element has been yielded and initialized.

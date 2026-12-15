@@ -7,6 +7,9 @@ use bray_syntax::SyntaxKind;
 /// Maximum number of characters in a source snippet, including the omission marker.
 const SNIPPET_CHARACTERS: usize = 80;
 
+/// Marks text that a bounded snippet leaves out.
+const OMISSION: &str = "...";
+
 /// A typed domain value whose spelling is a name a diagnostic can show.
 ///
 /// Implement it in the crate that owns a name or identity type, where that type's own
@@ -211,7 +214,7 @@ impl DiagnosticName {
 /// Exact spelling from source, a command line, or an external artifact embedded in a message.
 ///
 /// Construction applies the shared snippet formatter. The bounded form keeps at most 80
-/// characters, ends before the first line break, and marks omitted text with `…`. Messages
+/// characters, ends before the first line break, and marks omitted text with `...`. Messages
 /// embed only the bounded form. Structured output such as JSON keeps the complete source.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticSnippet {
@@ -339,17 +342,22 @@ impl Display for DiagnosticSnippet {
 ///
 /// Renderers use it to bound text they assemble from typed values, such as a condition path.
 pub fn bounded_snippet(source: &str) -> String {
-    let mut characters = source.char_indices().enumerate().peekable();
+    let line_end = source.find(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']);
+    let line = &source[..line_end.unwrap_or(source.len())];
+    let line_characters = line.chars().count();
 
-    while let Some((ordinal, (offset, character))) = characters.next() {
-        if matches!(character, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
-            || ordinal == SNIPPET_CHARACTERS - 1 && characters.peek().is_some()
-        {
-            return format!("{}…", source[..offset].trim_end());
-        }
+    if line_end.is_none() && line_characters <= SNIPPET_CHARACTERS {
+        return source.to_owned();
     }
 
-    source.to_owned()
+    let kept_characters = SNIPPET_CHARACTERS - OMISSION.len();
+
+    let kept = match line.char_indices().nth(kept_characters) {
+        Some((offset, _)) => &line[..offset],
+        None => line,
+    };
+
+    format!("{}{OMISSION}", kept.trim_end())
 }
 
 #[cfg(test)]
@@ -362,10 +370,11 @@ mod tests {
             (String::new(), String::new()),
             ("inspect(&owner)".to_owned(), "inspect(&owner)".to_owned()),
             ("x".repeat(80), "x".repeat(80)),
-            ("λ".repeat(81), format!("{}…", "λ".repeat(79))),
-            ("func()\r\n{\r\n}".to_owned(), "func()…".to_owned()),
-            ("func()\u{2028}{}".to_owned(), "func()…".to_owned()),
-            ("\nbody".to_owned(), "…".to_owned()),
+            ("λ".repeat(81), format!("{}...", "λ".repeat(77))),
+            (format!("{}\nbody", "x".repeat(80)), format!("{}...", "x".repeat(77))),
+            ("func()\r\n{\r\n}".to_owned(), "func()...".to_owned()),
+            ("func()\u{2028}{}".to_owned(), "func()...".to_owned()),
+            ("\nbody".to_owned(), "...".to_owned()),
         ] {
             let snippet = DiagnosticSnippet::new(&source);
 

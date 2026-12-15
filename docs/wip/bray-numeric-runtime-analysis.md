@@ -6,7 +6,7 @@ runtime migration. Build commands and packaging checks are documented in the
 
 The `RealPower`, `ComplexMultiply`, `ComplexDivide` and `ComplexPower` runtime roles use the Bray bootstrap
 implementation. The role catalog remains the authority for ownership, symbols and native signatures. The compiler's
-constant evaluator retains `bray-numeric`; produced programs select the Bray implementation through ordinary native
+constant evaluator retains `bray-numeric`. Produced programs select the Bray implementation through ordinary native
 artifact demand.
 
 The native boundary passes a real component as two `u64` words, low word first, and a complex value as two such records.
@@ -20,12 +20,12 @@ floating-point conversion. The shared encoder implements nearest-even rounding, 
 overflow and canonical positive quiet NaNs.
 
 Finite complex multiplication forms exact four-word products. Signed accumulation retains complete products whenever
-cancellation is possible; a sticky low bit preserves the rounding direction of a much smaller term. Division uses this
+cancellation is possible. A sticky low bit preserves the rounding direction of a much smaller term. Division uses this
 fixed storage only when both numerators and the divisor remain exact. Wider exponent gaps use owned integer storage,
 and the exact division remainder reaches final IEEE encoding without an intermediate floating-point rounding.
 
 Owned integers keep sixteen words inline and use initialized `List<u64>` storage for larger precisions. Small products
-use schoolbook multiplication; sufficiently large balanced products use difference-form Karatsuba with one recursive
+use schoolbook multiplication. Sufficiently large balanced products use difference-form Karatsuba with one recursive
 workspace. Normalized division reuses a word reciprocal and bounded quotient corrections. Integer square root refines
 a half-precision root with one full-width Newton step and at most one correction, so its work grows geometrically.
 
@@ -39,8 +39,8 @@ an exact product and refines pi when cancellation would otherwise lose a small r
 The sixteen-word constant floors retain at least sixty additional bits beyond their largest lookup precision. The optional
 [constant certifier](../../tools/numeric-constants.cpp) uses directed MPFR intervals at 2,048-bit precision. It requires
 MPFR/GMP development headers and libraries and is independent of the compiler and produced programs. Each output row
-names the constant and prints its integer floor in hexadecimal; the Bray tables store that integer in low-word-first
-order. The pi table uses scale 1,022; the logarithm and arctangent tables use scale 1,024.
+names the constant and prints its integer floor in hexadecimal. The Bray tables store that integer in low-word-first
+order. The pi table uses scale 1,022, and the logarithm and arctangent tables use scale 1,024.
 
 ## Boundary coverage
 
@@ -56,8 +56,8 @@ the Bray implementation artifacts. Numeric demand does not introduce execution-s
 
 ## Linux x86-64 cost checkpoint
 
-A release consumer calling all four runtime roles changes as follows. Both runs use LLVM 22.1.8 and the same source;
-compiler preparation and runtime packaging are excluded from consumer build time. The delivered compiler builds differ,
+A release consumer calling all four runtime roles changes as follows. Both runs use LLVM 22.1.8 and the same source.
+Compiler preparation and runtime packaging are excluded from consumer build time. The delivered compiler builds differ,
 so build durations are observations rather than an isolated comparison of compiler performance.
 
 | Cost | Rust provider | Bray provider |
@@ -74,8 +74,8 @@ so build durations are observations rather than an isolated comparison of compil
 
 Allocation measurements use the Linux/glibc process interposer described in the
 [synchronous footprint checkpoint](../contributing/runtime-artifacts.md#synchronous-footprint-checkpoint). The native plan's inclusion
-reasons and the actual map's 521 retained runtime members authenticate against the Bray implementation artifacts;
-no opaque or project-owned Rust runtime unit is selected. Numeric demand has no execution capabilities or lanes.
+reasons and the actual map's 521 retained runtime members authenticate against the Bray implementation artifacts.
+No opaque or project-owned Rust runtime unit is selected. Numeric demand has no execution capabilities or lanes.
 
 The following complete binary64 kernel measurements use CPU time, changing input bit patterns and matching output
 checksums. Values are medians of seven samples, with 10,000 multiply/divide operations and 100 powers per sample.
@@ -91,7 +91,7 @@ constant caches. These are arithmetic implementations with comparable guarded co
 | Principal complex power | 70,820 | 542,940 | 22,450 |
 
 Common multiply/divide are close to MPFR on this workload. Powers improve substantially over the replaced Rust path
-but remain about 2.3–3.2 times slower than this MPFR reference. This checkpoint does not establish parity for every
+but remain about 2.3 to 3.2 times slower than this MPFR reference. This checkpoint does not establish parity for every
 input, precision or machine. A separate binary128 phase-reduction case with an imaginary exponent of `2^16000`
 matches the compiler oracle and takes about 100 milliseconds in Bray versus 383 milliseconds in Rust on this host.
 That case exercises the larger-precision algorithms rather than only the fixed storage paths.

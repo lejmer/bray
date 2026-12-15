@@ -356,7 +356,7 @@ pub(super) fn pattern_projection(projection: bray_bound_tree::PatternProjection)
     }
 }
 
-/// Direct bindings already use the pattern projection; shorthand entries add their own.
+/// Direct bindings already use the pattern projection, and shorthand entries add their own.
 pub(super) fn binding_projection(
     pattern: &bray_bound_tree::BoundPattern,
     binding: bray_bound_tree::PatternBindingTypeEntry,

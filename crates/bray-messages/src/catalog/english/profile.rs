@@ -740,7 +740,6 @@ mod tests {
 
         for phrase in phrases {
             assert!(phrase.chars().count() <= NAME_WIDTH, "{phrase:?} exceeds the name column");
-            assert!(!phrase.contains([';', '—']), "{phrase:?} uses prohibited prose punctuation");
             assert_eq!(forbidden_profile_term(phrase), None, "{phrase:?}");
         }
     }

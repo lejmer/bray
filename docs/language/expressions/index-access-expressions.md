@@ -165,7 +165,7 @@ whole projected range.
 Index access can refine or use conditions at that program point.
 
 Conditions can establish that an index is valid, that a slice range is valid, that an element is initialized, or that an
-indexed access is within the subject’s bounds when the indexing contract exposes such conditions.
+indexed access is within the subject's bounds when the indexing contract exposes such conditions.
 
 Mutation, movement, consumption, destruction, reinitialization, or finalization of the subject, reached element, or
 projected substorage can invalidate conditions about indexed access.

@@ -255,7 +255,7 @@ Fields are immutable by default.
 A field declared `mut` can be mutated through a mutable access path permitted by
 [storage and access paths](../ownership-and-borrowing/storage-and-access-paths.md).
 
-A mutable binding grants mutation authority over the binding’s access path. Field mutability still controls mutation of
+A mutable binding grants mutation authority over the binding's access path. Field mutability still controls mutation of
 the reached field.
 
 Field paths can be chained.

@@ -16,10 +16,10 @@ The messages in this crate are part of Bray's user interface. Write them for Bra
 - Use Bray source terminology and concepts documented for Bray users. The renderer tests reject the compiler implementation terms listed in `catalog/english/guard.rs`. Avoid other implementation concepts too, such as internal numeric IDs.
 - The renderer tests reject a primary message that uses a vague predicate from the same file, such as `invalid` or `missing`, unless it renders an argument that names the affected construct. Also say what requirement was violated.
 - Keep titles concise, but put necessary identification and explanation in the diagnostic detail, labels, notes, or related locations rather than omitting it.
-- Keep concerns separated: the primary error identifies and explains the failure; labels and related locations identify relevant source; notes provide context; help notes and suggestions provide remediation.
+- Keep concerns separated. The primary error identifies and explains the failure. Labels and related locations identify relevant source. Notes provide context. Help notes and suggestions provide remediation.
 
 ## Review and tests
 
 - Review the fully rendered message, including its title, detail, labels, notes, suggestions, and source locations. Reviewing only message IDs or diagnostic enum variants is insufficient.
 - Add rendering tests for new diagnostic branches. Tests must verify that the result identifies the affected source-level construct.
-- Treat any diagnostic that leaves a Bray programmer asking “which thing?” or “what does that mean?” as incomplete.
+- Treat any diagnostic that leaves a Bray programmer asking "which thing?" or "what does that mean?" as incomplete.

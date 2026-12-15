@@ -7,7 +7,7 @@ use ra_ap_syntax::{AstNode, Edition, SourceFile};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 
 use super::diagnostic::{Diagnostic, Severity};
-use super::{blank_line, exemption, failure, source, structure};
+use super::{blank_line, comment, exemption, failure, source, structure};
 
 /// Applies deterministic fixes and then validates every Rust source file under `root`.
 ///
@@ -125,6 +125,7 @@ fn source_diagnostics(path: &Path, source: &str, failure_policy: &failure::Polic
     diagnostics.extend(structure::check(path, source, &file));
     diagnostics.extend(failure::check_categories(path, source, &file, failure_policy));
     diagnostics.extend(failure::check_discards(path, source, &file));
+    diagnostics.extend(comment::check(&file));
 
     let mut diagnostics = exemption::apply(source, &file, diagnostics);
 

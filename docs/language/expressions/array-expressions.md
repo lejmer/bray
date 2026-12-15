@@ -70,7 +70,7 @@ corresponding control-flow, ownership, destruction, and finalization rules.
 
 An array expression owns its elements when the element expressions produce owned values moved into the array.
 
-An array expression copies an element when the element expression is copied according to the element type’s copy
+An array expression copies an element when the element expression is copied according to the element type's copy
 contract.
 
 An array expression can contain borrowed values when element expressions produce borrow values.
@@ -102,9 +102,9 @@ Destruction of a fully initialized array destroys its initialized elements accor
 
 Array expressions participate in effect checking and capability checking through their element expressions.
 
-The array expression’s effects are the combined effects of evaluating its element expressions.
+The array expression's effects are the combined effects of evaluating its element expressions.
 
-The array expression’s finalization obligations are the combined finalization obligations of values produced by its
+The array expression's finalization obligations are the combined finalization obligations of values produced by its
 element expressions and retained by the resulting array.
 
 An array expression can establish conditions at that program point.

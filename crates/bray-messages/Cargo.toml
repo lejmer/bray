@@ -13,5 +13,8 @@ bray-source = { path = "../bray-source" }
 bray-syntax = { path = "../bray-syntax" }
 bray-test-protocol = { path = "../bray-test-protocol" }
 
+[dev-dependencies]
+prose-style = { path = "../../tools/prose-style" }
+
 [lints]
 workspace = true

@@ -64,7 +64,7 @@ Field default declaration rules are defined in [Product Types](../types/product-
 
 A field default is evaluated when the field is omitted during construction.
 
-A supplied field initializer suppresses evaluation of that field’s default expression.
+A supplied field initializer suppresses evaluation of that field's default expression.
 
 A field initializer expression is checked against the declared field type.
 
@@ -91,7 +91,7 @@ corresponding control-flow, ownership, destruction, and finalization rules.
 
 A struct construction expression produces an owned value of the constructed struct type.
 
-Each supplied initializer value is moved into its field unless the value is copied according to its type’s copy contract
+Each supplied initializer value is moved into its field unless the value is copied according to its type's copy contract
 or another explicit rule applies.
 
 Each defaulted field value is moved into its field unless the default expression produces a copied value or another
@@ -107,7 +107,7 @@ rules.
 
 A struct construction expression participates in capability checking.
 
-A field initializer can use only the capabilities available in the construction expression’s surrounding context.
+A field initializer can use only the capabilities available in the construction expression's surrounding context.
 
 A field default can use only the capabilities available to the declaration that defines the default and to the
 construction context according to the default-expression rules.

@@ -184,6 +184,9 @@ Compiler libraries and installed Bray tools.
 
 Contributor-only development tools.
 
+- `prose-style`
+    - Dependency-free character rules for prose, shared by documentation, comment and message checks.
+
 - `rust-style`
     - Project-independent Rust source-style enforcement used by `xtask`.
 

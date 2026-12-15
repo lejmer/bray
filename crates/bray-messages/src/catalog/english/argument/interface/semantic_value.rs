@@ -113,7 +113,7 @@ mod tests {
             assert!(phrases.insert(phrase), "{defect:?} repeats another phrase: {phrase}");
             assert!(!phrase.split(' ').any(|word| word == "or"), "{defect:?}: {message}");
 
-            assert!(!message.contains(['_', ';', '—']), "{defect:?}: {message}");
+            assert!(!message.contains('_'), "{defect:?}: {message}");
             assert_eq!(forbidden_ordinary_diagnostic_term(&message), None, "{defect:?}: {message}");
             assert_eq!(vague_predicate(&message), None, "{defect:?}: {message}");
         }

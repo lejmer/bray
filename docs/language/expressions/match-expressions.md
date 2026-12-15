@@ -80,7 +80,7 @@ Reachable normal arm exits follow [result type merging](expression-results.md#re
 
 A match expression can use refutable patterns.
 
-A match expression over a closed union performs coverage checking against the union’s closed variant set.
+A match expression over a closed union performs coverage checking against the union's closed variant set.
 
 A match expression over a nullable value performs coverage checking over absent state and present contained values.
 

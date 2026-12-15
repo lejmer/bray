@@ -76,7 +76,7 @@ The full trait body is the contract surface of the trait.
 
 ## Trait member declarations
 
-A trait body contains member declarations that make up the trait’s behavioral contract.
+A trait body contains member declarations that make up the trait's behavioral contract.
 
 The trait member forms are:
 
@@ -126,7 +126,7 @@ A defaulted callable member body remains an executable body. It is not declarati
 provides default behavior. The declaration surface records the body's presence and selection role, while ordinary
 callable body checking owns the checked body.
 
-A defaulted member body can use the trait’s declared surface, `self` when the member is an instance method, `Self`,
+A defaulted member body can use the trait's declared surface, `self` when the member is an instance method, `Self`,
 trait parameters, type-valued members, constant-valued members, predicate members, available constraints, and
 declarations visible from the trait declaration context.
 
@@ -284,7 +284,7 @@ trait Iterator
 
 A trait type-valued member declaration without a binding introduces a required type member.
 
-Inside the declaring trait, the type-valued member name is available in that trait’s member signatures, default bodies,
+Inside the declaring trait, the type-valued member name is available in that trait's member signatures, default bodies,
 and contract clauses.
 
 Trait type-valued members are immutable.
@@ -315,7 +315,7 @@ Trait parameters and type-valued members have different roles:
 For a given participating implementation of a concrete trait application, every type-valued member has exactly one
 selected type.
 
-The selected type can depend on the implementing subject and on the trait application’s generic arguments.
+The selected type can depend on the implementing subject and on the trait application's generic arguments.
 
 The selected type cannot depend on a runtime value, control-flow path, local inference choice, caller preference, or use
 site.
@@ -665,7 +665,7 @@ The grammar reserves `self` for the current receiver in instance method bodies.
 
 `self` cannot be declared as an ordinary parameter, local binding, or pattern binding.
 
-An instance method’s ordinary parameters are written inside the parameter list.
+An instance method's ordinary parameters are written inside the parameter list.
 
 Ordinary parameters may still use `Self` as a type when `Self` is in scope.
 
@@ -717,7 +717,7 @@ After a consuming receiver method call, the old receiver access path is unavaila
 `consume mut func` declares an instance method that consumes the receiver and gives the method body mutable local
 authority over `self`.
 
-The receiver mode is part of the member’s callable contract.
+The receiver mode is part of the member's callable contract.
 
 An implementation member must use the same receiver mode as the trait member it fulfills.
 
@@ -772,9 +772,9 @@ trait Comparable<Other>
 
 Contract clauses use parenthesized comma-separated lists.
 
-A required trait member’s contract is part of the obligation that implementations must satisfy.
+A required trait member's contract is part of the obligation that implementations must satisfy.
 
-A defaulted trait member’s body is checked against its contract.
+A defaulted trait member's body is checked against its contract.
 
 An implementation member must satisfy the contract of the trait member it fulfills.
 

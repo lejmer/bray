@@ -21,7 +21,7 @@ public constructor that takes a string. Each value comes from a typed origin:
   or with `DiagnosticSnippet::of` from a type that implements `DiagnosticSnippetSource`. Every name source is also a
   snippet source. Text from outside Bray source enters through a boundary type that only its boundary creates, such as
   `CommandLineText` from the argument parser or `ProjectDocumentText` from manifest decoding. Construction keeps at most
-  80 characters in the bounded form, stops at a line break, and marks omitted text with `…`
+  80 characters in the bounded form, stops at a line break, and marks omitted text with `...`
 - `DiagnosticForeignText` holds a report from an external tool, library, or the host. Build it with
   `DiagnosticForeignText::of` from an error type or a report type such as `BackendReport`. Renderers quote it as
   foreign output

@@ -499,6 +499,7 @@ dependencies = [
  "bray-source",
  "bray-syntax",
  "bray-test-protocol",
+ "prose-style",
 ]
 
 [[package]]
@@ -1566,6 +1567,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "prose-style"
+version = "0.0.0"
+
+[[package]]
 name = "quote"
 version = "1.0.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1699,6 +1704,7 @@ dependencies = [
 name = "rust-style"
 version = "0.0.0"
 dependencies = [
+ "prose-style",
  "ra_ap_syntax",
  "rayon",
  "tempfile",
@@ -2290,6 +2296,7 @@ dependencies = [
  "bray-formatter",
  "bray-llvm-toolchain",
  "bray-source",
+ "prose-style",
  "regex-lite",
  "rust-style",
  "serde",

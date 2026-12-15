@@ -324,7 +324,7 @@ fn parse_string(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
     Ok(ConstantValueKind::string(decoded))
 }
 
-/// Decodes a byte string; ordinary source scalars and Unicode escapes use UTF-8.
+/// Decodes a byte string. Ordinary source scalars and Unicode escapes use UTF-8.
 pub(crate) fn parse_byte_string(text: &str) -> Result<Vec<u8>, ConstantLiteralError> {
     let Some(content) = text.strip_prefix("b\"").and_then(|text| text.strip_suffix('"')) else {
         return Err(ConstantLiteralError::Invalid);

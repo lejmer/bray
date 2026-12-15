@@ -16,7 +16,12 @@ Run the lightweight documentation check without the checker, code generation, or
 cargo test -p xtask --test documentation
 ```
 
-The check requires the language specification's entry point, `docs/language/index.md`, to exist as a file. Removing the
+The prose check reads every Markdown file that Git tracks. Prose must not use a semicolon, an em dash, an emoji or
+another symbol that a keyboard does not type. Mathematical operators and arrows are allowed. Fenced code blocks and
+inline code spans are not prose. Rust comments follow the same rules through the [style
+check](coding-conventions.md#automated-structural-checks).
+
+The specification check requires the language specification's entry point, `docs/language/index.md`, to exist as a file. Removing the
 entry point or its containing specification directory fails the check. It does not validate specification content or
 completeness. More specific documentation tests can be added separately.
 
@@ -31,7 +36,8 @@ Non-draft pull requests select CI from their changed paths:
 | Changed paths | Compiler tests | Documentation tests |
 | --- | --- | --- |
 | Only `docs/**` | Skip | Run |
-| Only `.agents/**` or Markdown files in the repository root | Skip | Skip |
+| Only `.agents/**` or Markdown files in the repository root | Skip | Run |
+| Markdown files elsewhere | Run | Run |
 | Any other path | Run | Skip |
 | `docs/**` and any other path | Run | Run |
 

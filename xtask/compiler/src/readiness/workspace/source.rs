@@ -357,7 +357,7 @@ pub(super) fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
         })
 }
 
-// The test harness fixes `test`; feature/target predicates remain potential source evidence.
+// The test harness fixes `test`, while feature and target predicates remain potential source evidence.
 fn cfg_value(condition: &syn::Meta, test: bool) -> Option<bool> {
     use syn::parse::Parser;
 

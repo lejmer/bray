@@ -152,8 +152,9 @@ See [Compiler diagnostics](diagnostics.md) for the structured producer, renderin
 - Use diagnostic codes, severities, spans, labels, notes, suggestions, related locations, message IDs, and typed message
   arguments.
 - User-facing text must be rendered through the locale-aware `bray-messages` infrastructure.
-- Do not use semicolons or em dash characters in user-facing prose, comments, or documentation.
-  A semicolon is allowed only when it is part of literal code syntax.
+- Message text follows the prose rules for comments and documentation. It must not use a semicolon, an em dash, an
+  emoji or another symbol that a keyboard does not type. The `user_messages_follow_the_prose_rules` test in
+  `bray-messages` checks every English message.
 - Prefer precise terms such as normalized, stable, shared, or authoritative. Use "canonical" only
   when it names a defined uniqueness or normalization property.
 - CLI and LSP output must use localized messages.
@@ -333,8 +334,6 @@ register_callback(
   state.
 - Comments must not restate code mechanically.
 - Use comments sparingly.
-- Use standard keyboard symbols only, except where mathematical notation is genuinely needed.
-- Do not use emojis.
 
 ### Semantic paragraph structure
 
@@ -393,6 +392,9 @@ The following structural rules apply to Rust source:
 - A submodule filename that repeats its parent module name, such as `foo/foo_parser.rs`, produces a warning. Name it
   `foo/parser.rs`. The directory already supplies the parent context.
 - Wildcard imports and reexports are errors regardless of visibility.
+- Comment prose must not use a semicolon, an em dash, an emoji or another symbol that a keyboard does not type.
+  Mathematical operators and arrows, such as `×`, `≤` and `→`, are allowed. Code in backticks, including fenced
+  examples, is not prose. The [documentation tests](testing.md#documentation-tests) apply the same rules to Markdown.
 - A production conversion into a configured broad failure must retain the bound leaf cause and known context in a typed
   payload. A broad failure without a payload is reported wherever it is constructed. One with a payload is reported
   when it replaces a failure at a place that the `discarded-failure-cause` rule finds, such as a `map_err` closure, an

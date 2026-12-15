@@ -286,7 +286,6 @@ mod tests {
     fn assert_plain_english(key: &str, phrase: &str) {
         assert!(!phrase.is_empty(), "{key}");
         assert!(!phrase.split(' ').any(|word| word == "or"), "{key}: {phrase}");
-        assert!(!phrase.contains([';', '—']), "{key}: {phrase}");
         assert_eq!(forbidden_ordinary_diagnostic_term(phrase), None, "{key}: {phrase}");
         assert_eq!(vague_predicate(phrase), None, "{key}: {phrase}");
     }

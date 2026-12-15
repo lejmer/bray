@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use prose_style::check_markdown_prose;
+
 use super::guard::forbidden_profile_term;
 use super::{argument, forbidden_internal_term};
 
@@ -38,6 +40,33 @@ fn ordinary_user_messages_do_not_expose_compiler_implementation_terms() {
             );
         }
     }
+}
+
+// The inventory test below proves that these sources hold every English message text and phrase.
+#[test]
+fn user_messages_follow_the_prose_rules() {
+    let sources = argument::USER_FACING_SOURCES
+        .iter()
+        .chain(OTHER_USER_FACING_CATALOG_SOURCES)
+        .chain([&PROFILE_SOURCE]);
+
+    let failures = sources
+        .flat_map(|&(catalog, source)| {
+            rust_string_literals(&production_code(source))
+                .into_iter()
+                .filter_map(move |literal| {
+                    let finding = check_markdown_prose(&literal).into_iter().next()?;
+
+                    Some(format!("{catalog}: {}: {literal:?}", finding.violation))
+                })
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        failures.is_empty(),
+        "user messages break the prose rules:\n{}",
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -102,6 +131,16 @@ fn relative_source_path(path: &Path, root: &Path) -> String {
         .map(|component| component.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// Returns the source before its unit test module, whose literals are test input rather than messages.
+fn production_code(source: &str) -> String {
+    let source = source.replace("\r\n", "\n");
+
+    match source.find("#[cfg(test)]\nmod tests") {
+        Some(end) => source[..end].to_owned(),
+        None => source,
+    }
 }
 
 fn rust_string_literals(source: &str) -> Vec<String> {

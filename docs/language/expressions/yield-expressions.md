@@ -21,7 +21,7 @@ completion path or have no normal continuation.
 
 A single-yield region with result type `unit` can complete naturally without `yield`.
 
-A multi-yield region can receive zero or more yielded values according to the region’s contract.
+A multi-yield region can receive zero or more yielded values according to the region's contract.
 
 A fixed-size array generator receives exactly the number of yielded values required by the array length.
 

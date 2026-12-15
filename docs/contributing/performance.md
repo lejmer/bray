@@ -91,7 +91,7 @@ measurement artifacts. Refresh the base ref before gating. A stale global baseli
 base.
 
 Gating starts with merge bases that contain the identity-recording measurement producer. A merge base predating that
-producer, including this gate's introduction, cannot supply an accepted baseline; retain its absolute reports and assess
+producer, including this gate's introduction, cannot supply an accepted baseline. Retain its absolute reports and assess
 the change manually. After the producer lands, measure both revisions with their own checkout's runner. Do not backfill
 missing identity fields, relabel an older report, or run the candidate runner against an older checkout: the runner
 embeds its compiler, so that would misidentify the measured implementation.
@@ -107,11 +107,11 @@ cargo xtask performance --output profiles/base --host-class controlled-host --st
 ```
 
 Run the equivalent command in the candidate checkout with a separate output directory. These two options must be
-supplied together. They select prebuilt inputs without rebuilding them; the existing compiler and linker consumers still
+supplied together. They select prebuilt inputs without rebuilding them. The existing compiler and linker consumers still
 validate their artifact contents, target, and runtime ABI. Keep the retained directories immutable throughout both runs
 and any confirmation. The runtime's producer identity includes compiler source inputs, so automatically rebuilding it
 separately for each revision would change its identity even when runtime instructions happen to be identical. A compiler
-change that cannot consume the shared artifacts is an incomparable experiment; retain its whole-toolchain evidence
+change that cannot consume the shared artifacts is an incomparable experiment. Retain its whole-toolchain evidence
 separately.
 
 ```text

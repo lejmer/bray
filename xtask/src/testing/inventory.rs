@@ -12,6 +12,7 @@ const NON_COMPILER_PACKAGES: &[&str] = &[
     "bray-runtime",
     "bray-runtime-adapter",
     "xtask",
+    "prose-style",
     "rust-style",
     "bray-llvm-toolchain",
     "bray-worktree-cache",

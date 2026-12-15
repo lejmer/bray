@@ -223,7 +223,7 @@ impl StandardLibraryArtifact {
     }
 
     /// Selects this artifact through the common package loader without opening it.
-    /// Packed reads enforce metadata commitments; complete acquisition checks use the full digest.
+    /// Packed reads enforce metadata commitments, and complete acquisition checks use the full digest.
     pub fn input(&self, root: &std::path::Path) -> bray_package_interface::PackageArtifactInput {
         let path = self.beneath(root);
 

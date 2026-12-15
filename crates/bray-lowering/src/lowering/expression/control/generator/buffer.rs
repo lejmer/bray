@@ -359,7 +359,7 @@ impl Lowerer<'_> {
         )?;
 
         // Relocation has retired the old initialized prefix. Release only its
-        // empty backing; no element lifecycle can suspend at this construction step.
+        // empty backing. No element lifecycle can suspend at this construction step.
         self.builder.push_operation(
             block,
             Self::retained_source(source),
