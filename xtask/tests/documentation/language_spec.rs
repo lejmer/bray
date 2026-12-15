@@ -7,9 +7,80 @@ use crate::repository::{Tracked, read, tracked_files};
 
 const SPECIFICATION: &str = "docs/language";
 
-/// Implementation names that specification prose must not use, besides the workspace crate names. The specification
-/// describes the language, not one implementation of it.
-const IMPLEMENTATION_TERMS: [&str; 5] = ["brayc", "HIR", "LLVM", "MIR", "rustc"];
+// The specification describes the language, not one implementation of it. Its prose, headings and links must not use
+// these terms, as `docs/language/AGENTS.md` requires.
+
+/// Tool names that prose must not use, besides the workspace crate names. Matched exactly.
+const IMPLEMENTATION_NAMES: [&str; 2] = ["brayc", "rustc"];
+
+/// Abbreviations for parts of an implementation. Matched as whole words or parts of a compound word, case-sensitive.
+const IMPLEMENTATION_ABBREVIATIONS: [&str; 6] = ["HIR", "IDE", "IR", "JIT", "LLVM", "MIR"];
+
+/// Words for an implementation or a part of one. Matched as whole words or parts of a compound word, ignoring case, so
+/// `compiler` also covers `compiler-known`, and `checker` covers `type checker`.
+const IMPLEMENTATION_WORDS: [&str; 42] = [
+    "backend",
+    "checker",
+    "codegen",
+    "compiler",
+    "compilers",
+    "diagnostic",
+    "diagnostics",
+    "emit",
+    "emits",
+    "emitted",
+    "emitting",
+    "frontend",
+    "interpreter",
+    "linker",
+    "linkers",
+    "lowering",
+    "monomorphization",
+    "monomorphizations",
+    "monomorphize",
+    "monomorphized",
+    "monomorphizes",
+    "monomorphizing",
+    "optimisation",
+    "optimisations",
+    "optimise",
+    "optimised",
+    "optimiser",
+    "optimisers",
+    "optimises",
+    "optimising",
+    "optimization",
+    "optimizations",
+    "optimize",
+    "optimized",
+    "optimizer",
+    "optimizers",
+    "optimizes",
+    "optimizing",
+    "toolchain",
+    "toolchains",
+    "tooling",
+    "vtable",
+];
+
+/// Phrases for parts of an implementation. Matched ignoring case, with words separated by spaces, hyphens or line
+/// breaks, so `code generation` also covers `code-generation`.
+const IMPLEMENTATION_PHRASES: [&str; 14] = [
+    "back end",
+    "binding generator",
+    "build mode",
+    "code generation",
+    "code generator",
+    "debug build",
+    "front end",
+    "intermediate representation",
+    "language server",
+    "machine code",
+    "object code",
+    "object file",
+    "release build",
+    "symbol table",
+];
 
 /// The package that shares the language's name.
 const LANGUAGE_PACKAGE: &str = "bray";
@@ -65,7 +136,7 @@ fn specification_pages() -> Vec<String> {
 }
 
 fn implementation_terms() -> BTreeSet<String> {
-    let mut terms = IMPLEMENTATION_TERMS.map(str::to_owned).into_iter().collect::<BTreeSet<_>>();
+    let mut terms = IMPLEMENTATION_NAMES.map(str::to_owned).into_iter().collect::<BTreeSet<_>>();
 
     for manifest in tracked_files("*Cargo.toml") {
         terms.extend(package_name(&read(&manifest)).filter(|name| name != LANGUAGE_PACKAGE));
@@ -123,23 +194,77 @@ fn path_problems(page: &str, prose: &MarkdownProse, tracked: &Tracked) -> Vec<(u
     problems
 }
 
-fn implementation_mentions(prose: &MarkdownProse, terms: &BTreeSet<String>) -> Vec<(usize, String)> {
+fn implementation_mentions(prose: &MarkdownProse, names: &BTreeSet<String>) -> Vec<(usize, String)> {
     let mut mentions = Vec::new();
 
-    for (line, text) in prose.lines.iter().enumerate() {
-        for word in text.split(|character: char| !(character.is_ascii_alphanumeric() || matches!(character, '-' | '_')))
-        {
-            let word = word.trim_matches('-');
+    // The lowercase parts of every word in page order, for phrases across hyphens and line breaks. Punctuation between
+    // two words ends a phrase, so it adds an empty part.
+    let mut parts = Vec::new();
 
-            if let Some(term) = terms.iter().find(|term| {
-                word == term.as_str() || (!term.contains('-') && word.split('-').any(|part| part == term.as_str()))
-            }) {
-                mentions.push((line, term.clone()));
+    for (line, text) in prose.lines.iter().enumerate() {
+        let mut word = String::new();
+
+        for character in text.chars().chain([' ']) {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
+                word.push(character);
+
+                continue;
+            }
+
+            if !word.is_empty() {
+                word_mentions(line, word.trim_matches('-'), names, &mut mentions, &mut parts);
+                word.clear();
+            }
+
+            if !character.is_whitespace() {
+                parts.push((line, String::new()));
             }
         }
     }
 
+    for phrase in IMPLEMENTATION_PHRASES {
+        let words = phrase.split(' ').collect::<Vec<_>>();
+
+        for window in parts.windows(words.len()) {
+            if window.iter().zip(&words).all(|((_, part), word)| part == word) {
+                mentions.push((window[0].0, phrase.to_owned()));
+            }
+        }
+    }
+
+    mentions.sort();
+
     mentions
+}
+
+fn word_mentions(
+    line: usize,
+    word: &str,
+    names: &BTreeSet<String>,
+    mentions: &mut Vec<(usize, String)>,
+    parts: &mut Vec<(usize, String)>,
+) {
+    let word_parts = word.split(['-', '_']).filter(|part| !part.is_empty()).collect::<Vec<_>>();
+
+    if let Some(name) = names
+        .iter()
+        .find(|name| word == name.as_str() || (!name.contains('-') && word_parts.contains(&name.as_str())))
+    {
+        mentions.push((line, name.clone()));
+    }
+
+    for part in word_parts {
+        let term = IMPLEMENTATION_ABBREVIATIONS
+            .iter()
+            .find(|term| part == **term)
+            .or_else(|| IMPLEMENTATION_WORDS.iter().find(|term| part.eq_ignore_ascii_case(term)));
+
+        if let Some(term) = term {
+            mentions.push((line, (*term).to_owned()));
+        }
+
+        parts.push((line, part.to_ascii_lowercase()));
+    }
 }
 
 #[cfg(test)]
@@ -183,17 +308,35 @@ mod rules {
 
     #[test]
     fn prose_must_not_name_an_implementation() {
-        let terms = ["bray-parser", "MIR"].map(str::to_owned).into_iter().collect::<BTreeSet<_>>();
+        let names = ["bray-parser", "brayc"].map(str::to_owned).into_iter().collect::<BTreeSet<_>>();
 
-        let mentions = |text: &str| implementation_mentions(&markdown_prose(text), &terms).len();
+        let mentions = |text: &str| {
+            implementation_mentions(&markdown_prose(text), &names)
+                .into_iter()
+                .map(|(_, term)| term)
+                .collect::<Vec<_>>()
+        };
 
-        assert_eq!(mentions("Lowering to MIR happens later.\n"), 1);
-        assert_eq!(mentions("The MIR-based check runs in bray-parser.\n"), 2);
+        assert_eq!(mentions("Lowering to MIR happens later.\n"), ["MIR", "lowering"]);
+        assert_eq!(mentions("The MIR-based check runs in bray-parser.\n"), ["MIR", "bray-parser"]);
 
         assert_eq!(
-            mentions("Bray-owned values and `MIR` in code are fine. Mirror the bray-parsers.\n"),
-            0
+            mentions("A Compiler-known optimizer emits it.\n"),
+            ["compiler", "emits", "optimizer"]
         );
+
+        assert_eq!(
+            mentions("Code-generation and the\nfront end.\n"),
+            ["code generation", "front end"]
+        );
+
+        for allowed in [
+            "Bray-owned values and `MIR` in code are fine. Mirror the bray-parsers.\n",
+            "An ir or mir value. Go to the back. End of story.\n",
+            "Compile-time checking of compiled interfaces, the runtime, links, symbols and optimistic builds.\n",
+        ] {
+            assert!(mentions(allowed).is_empty(), "{allowed}");
+        }
     }
 
     #[test]
