@@ -49,8 +49,9 @@ A task can continue on another thread after each `await` when its inputs and its
 stays on the thread that started it.
 
 An async body that keeps a value or an active borrow that isn't transferable across an `await` must declare
-`requires(same_thread_execution())`, unless the value came in through a parameter. The declaration therefore always
-shows that a computation stays on one thread.
+`requires(same_thread_execution())`, unless the value came in through a parameter. A value that the body moves into the
+call it awaits counts as kept across that `await`. The declaration therefore always shows that a computation stays on
+one thread.
 
 ## Blocking
 
