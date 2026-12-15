@@ -50,11 +50,8 @@ impl Compilation {
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let binding_context = site.binding_context;
         let unit = site.unit;
         let expression = site.expression;
-
-        let types = semantics.types();
 
         if let Some(BoundExpression::TraitQualifiedMember(member)) = unit.view().expression(expression) {
             return self.resolve_trait_qualified_member_operation(site, semantics, member, diagnostics);
@@ -70,6 +67,24 @@ impl Compilation {
                 ));
             }
         };
+
+        self.resolve_member_selector(site, semantics, receiver, selector, diagnostics)
+    }
+
+    /// Selects the member that `selector` names on `receiver`, for the member access at `site`.
+    fn resolve_member_selector(
+        &self,
+        site: &OperationSite<'_, '_>,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        receiver: BoundExpressionId,
+        selector: Option<&BoundMemberSelector>,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
+        let types = semantics.types();
 
         let Some(raw_receiver_type) = self.member_receiver_type(binding_context, unit, types, receiver, diagnostics)?
         else {
