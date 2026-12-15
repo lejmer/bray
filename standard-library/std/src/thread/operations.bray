@@ -12,7 +12,7 @@ using std.memory.function;
 using std.run;
 
 func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thread<T>, ThreadError>
-    with(transferable<State>(), transferable<T>())
+    with(transferable<State>(), self_contained<State>(), transferable<T>())
 {
     return trusted internal start_with_completion<State, T>(entry, state, completion_event = 0);
 }

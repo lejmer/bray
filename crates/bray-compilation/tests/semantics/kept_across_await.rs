@@ -168,3 +168,37 @@ fn a_borrow_of_a_parameter_came_in_through_the_parameter() {
 
     assert_eq!(kept_values(body), []);
 }
+
+#[test]
+fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
+    let body = "async func draw(pos canvas: Raw)
+        {
+            await pause();
+            sink(canvas);
+        }
+
+        async func show(pos given: &Raw)
+        {
+            let canvas: Raw = { address = given.address };
+            await draw(canvas);
+        }";
+
+    assert_eq!(kept_values(body), [(10, 10)]);
+
+    let required = body.replace(
+        "show(pos given: &Raw)",
+        "show(pos given: &Raw) requires(same_thread_execution())",
+    );
+
+    assert_eq!(kept_values(&required), []);
+
+    let given = body.replace(
+        "show(pos given: &Raw)
+        {
+            let canvas: Raw = { address = given.address };",
+        "show(pos canvas: Raw)
+        {",
+    );
+
+    assert_eq!(kept_values(&given), []);
+}

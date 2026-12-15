@@ -136,32 +136,31 @@ func concurrency_model_atomic_operations_preserve_observed_values()
 }
 
 @test
-func concurrency_model_atomic_wait_observes_notification()
+async func concurrency_model_atomic_wait_observes_notification()
 {
     let value: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
     let ready: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
 
-    let mut waiting: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
-        std.thread.start<(&std.atomic.Atomic<u32>, &std.atomic.Atomic<u32>), unit>(
-            wait_for_atomic_change,
-            (&value, &ready),
-        )
-    );
-
-    let mut publishing: std.thread.Thread<unit> = match std.thread.start<
+    let waiting: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<
         (&std.atomic.Atomic<u32>, &std.atomic.Atomic<u32>),
         unit
-    >(publish_atomic_change, (&value, &ready))
+    >(wait_for_atomic_change, (&value, &ready)).start();
+
+    let publishing: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<
+        (&std.atomic.Atomic<u32>, &std.atomic.Atomic<u32>),
+        unit
+    >(publish_atomic_change, (&value, &ready)).start();
+
+    match try await publishing.join()
     {
-        case Ok(created) { yield created; }
+        case Ok(_) {}
         case Error(_)
         {
             value.store(1, order = std.atomic.StoreOrder.Release);
             value.notify_one();
             panic("native atomic notifier creation failed");
         }
-    };
+    }
 
-    std.testing.assert_completed<unit>(waiting.join());
-    std.testing.assert_completed<unit>(publishing.join());
+    std.testing.assert_ok<unit, std.thread.ThreadError>(try await waiting.join());
 }
