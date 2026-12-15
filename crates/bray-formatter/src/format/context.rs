@@ -30,7 +30,8 @@ pub(super) fn token_spacing(
 
     let generic = (current_is_generic_delimiter || previous_was_generic_delimiter).then_some(TokenSpacing {
         rule: FormatterRule::GenericDelimiterSpacing,
-        uses_space: !current_is_generic_delimiter && is_operator(current),
+        // A prefix operator binds to what follows, so `<&T>` keeps the borrow next to the open angle.
+        uses_space: !current_is_generic_delimiter && is_operator(current) && !current_operator_is_prefix,
     });
 
     let range = (previous == SyntaxKind::DotDotToken || current == SyntaxKind::DotDotToken).then_some(TokenSpacing {

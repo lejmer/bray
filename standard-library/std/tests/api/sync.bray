@@ -112,7 +112,7 @@ func concurrency_model_failed_once_initialization_can_be_retried()
 {
     let once: std.sync.Once<i32> = std.sync.Once<i32>.empty();
 
-    assert(std.testing.assert_error< &i32, i32>(once.get_or_try_init<i32>(failed_initialization)) == 19);
+    assert(std.testing.assert_error<&i32, i32>(once.get_or_try_init<i32>(failed_initialization)) == 19);
 
     assert(once.get_or_init(initialized_value) == 37);
 }

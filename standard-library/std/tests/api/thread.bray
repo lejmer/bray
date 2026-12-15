@@ -168,7 +168,7 @@ func native_thread_owner_scopes_a_transferred_borrow()
     let value: i32 = 41;
 
     let mut thread: std.thread.Thread<bool> = std.testing.assert_ok<std.thread.Thread<bool>, std.thread.ThreadError>(
-        std.thread.start< &i32, bool>(retain_borrow, &value)
+        std.thread.start<&i32, bool>(retain_borrow, &value)
     );
 
     assert(std.testing.assert_completed<bool>(thread.join()));
