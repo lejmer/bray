@@ -8,6 +8,9 @@ module std.memory;
 using core.memory;
 
 struct RawAllocation
+    requires(
+        trusted core.memory.owned_allocation(pointer = self.pointer.address, bytes = self.bytes, align = self.align),
+    )
 {
     pointer: core.memory.OwnedPointer<u8>;
     bytes: usize;
@@ -16,11 +19,6 @@ struct RawAllocation
 
 trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     ensures(
-        trusted core.memory.owned_allocation(
-            pointer = result.pointer.address,
-            bytes = result.bytes,
-            align = result.align,
-        ),
         trusted core.memory.valid_write(pointer = result.pointer.address, count = result.bytes),
     )
     uses(manual_alloc);
