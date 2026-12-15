@@ -341,23 +341,77 @@ fn a_body_returns_what_lies_inside_its_inputs() {
 }
 
 #[test]
-fn a_lent_borrow_is_not_stored_where_it_outlives_the_call() {
+fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_it() {
     for body in [
         "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
         "func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { keep<(&Item)>(slot, item); }",
         "func store(pos slot: Slot<(&mut Slot<(&Item)>)>, pos item: &Item) { slot.item.item = item; }",
+        "func store(pos slot: &mut Slot<(&Item)>, pos item: &mut Item) { slot.item = &item; }",
         "async func store(pos slot: &mut Slot<(&Item)>, pos item: &Item) { slot.item = item; }",
-    ] {
-        assert_rejected(body, DiagnosticKind::CheckingStoredLentBorrow, Some("pos item: &Item"));
-    }
-
-    for body in [
         "func store(pos slot: &mut Slot<(&Item)>, pos other: Slot<(&Item)>) { slot.item = other.item; }",
         "func store(mut pos slot: Slot<(&Item)>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
         "func store<T>(pos slot: &mut Slot<T>, pos item: T) { slot.item = item; }",
+        "func store<T>(pos slot: &mut Slot<(&T)>, pos item: &T) { slot.item = item; }",
     ] {
         assert_borrows(body, true);
     }
+
+    // A fulfillment stores only where its trait has a place, and the trait's `Self` has none.
+    assert_rejected(
+        "trait Keeper { mut func add(pos item: &Item); }
+        impl Slot<(&Item)>(Keeper) { mut func add(pos item: &Item) { self.item = item; } }",
+        DiagnosticKind::CheckingStoredLentBorrow,
+        Some("pos item: &Item"),
+    );
+}
+
+#[test]
+fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
+    const STORE: &str = "func add(pos slot: &mut Slot<(&Item)>, pos item: &Item) {}
+        func add_other(pos slot: &mut Slot<(&Item)>, pos other: &mut Slot<(&Item)>, pos item: &Item) writes(other) {}
+        func look(pos slot: &Slot<(&Item)>, pos item: &Item) -> i32 { return item.id; }
+        struct Registry { mut slot: Slot<(&Item)>; }
+        impl Item { func register(pos registry: &mut Registry) {} }";
+
+    for (call, valid) in [
+        ("add(&mut slot, &item);", false),
+        ("add_other(&mut slot, &mut other, &item);", true),
+        ("look(&slot, &item);", true),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {STORE}
+
+                func caller(pos slot: &mut Slot<(&Item)>, pos other: &mut Slot<(&Item)>, pos item: &mut Item) -> i32
+                {{
+                    {call}
+                    item.id = 2;
+
+                    return slot.item.id;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+
+    assert_borrows(
+        &format!(
+            r#"
+            {STORE}
+
+            func caller(pos registry: &mut Registry, pos item: &mut Item) -> i32
+            {{
+                item.register(&mut registry);
+                item.id = 2;
+
+                return registry.slot.item.id;
+            }}
+        "#
+        ),
+        false,
+    );
 }
 
 #[test]

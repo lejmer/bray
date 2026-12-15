@@ -24,8 +24,9 @@ pub(super) fn lent_operands<'call>(
 
     let (mut lent, others) = call.arguments().iter().partition::<Vec<_>, _>(|argument| {
         match declared.input(call.input_position(argument)) {
-            InputBorrows::Lent { kept } => is_selected(&declared, kept),
-            InputBorrows::Owned => false,
+            InputBorrows::Lent { kept, stored: false } => is_selected(&declared, kept),
+            // A borrow that the callee can store lasts beyond the call.
+            InputBorrows::Lent { stored: true, .. } | InputBorrows::Owned => false,
         }
     });
 

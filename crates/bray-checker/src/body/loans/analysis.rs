@@ -225,19 +225,23 @@ impl<'body> LoanAnalysis<'body> {
         let declared = (self.loans.rules.declared)(call);
 
         let inputs = call.arguments().iter().map(|argument| {
+            let position = call.input_position(argument);
+
             let borrows = match (&declared, call.target()) {
-                (Some(declared), _) => declared.input(call.input_position(argument)),
+                (Some(declared), _) => declared.input(position),
                 // These only look at what the caller is about to hand over.
                 (None, MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_)) => InputBorrows::Lent {
                     kept: self.default_may_borrow(argument.value(), call.result().ty()),
+                    stored: false,
                 },
                 (None, _) => InputBorrows::Owned,
             };
 
-            (argument.value(), borrows)
+            (argument.value(), borrows, position)
         });
 
-        let given = self.hand_over(state, inputs);
+        let writes = declared.as_ref().and_then(|declared| declared.writes.as_ref());
+        let given = self.hand_over(state, inputs, writes);
 
         if is_async {
             // The frame keeps every argument until the child completes.
@@ -289,33 +293,37 @@ impl<'body> LoanAnalysis<'body> {
             .operands()
             .iter()
             .zip(memory.operand_types())
-            .enumerate()
-            .map(|(index, (operand, ty))| {
+            .zip(0..)
+            .map(|((operand, ty), position)| {
+                let index = usize::try_from(position).expect("an operand index fits");
+
                 let is_lent =
                     !kind.takes_value(index) && matches!(self.loans.values.type_data(*ty), TypeData::Borrow { .. });
 
                 let borrows = if is_lent {
-                    InputBorrows::Lent { kept: kind.returns_borrow() }
+                    InputBorrows::Lent { kept: kind.returns_borrow(), stored: false }
                 } else {
                     InputBorrows::Owned
                 };
 
-                (operand, borrows)
+                (operand, borrows, position)
             });
 
-        let given = self.hand_over(state, inputs);
+        let given = self.hand_over(state, inputs, None);
 
         Held { own: given.result, inside: given.passed_on }
     }
 
-    /// Records what code that gets these inputs may store, and returns what it got.
+    /// Records what code that gets these inputs may store, and returns what it got. Each input comes with its position, and
+    /// `writes` limits what the code may change.
     ///
-    /// The code can pass on whatever lies inside its inputs. A borrow that is only lent to it never outlives it in
-    /// other storage, and the result holds it only when the declaration says so.
+    /// The code can pass on whatever lies inside its inputs. A borrow that is only lent to it outlives it in other storage
+    /// and in the result only when the declaration says so.
     fn hand_over<'operand>(
         &self,
         state: &mut LoanState,
-        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows)>,
+        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32)>,
+        writes: Option<&WriteSet>,
     ) -> Given {
         let mut given = Given {
             arguments: DenseSet::empty(self.loans.len()),
@@ -325,18 +333,33 @@ impl<'body> LoanAnalysis<'body> {
 
         let mut handed = Vec::new();
 
-        for (operand, borrows) in inputs {
+        for (operand, borrows, position) in inputs {
             let mut held = self.nothing();
 
             self.add_operand(state, operand, &mut held);
 
             let mut passed_on = state.reached_through(self.loans, &held);
 
+            let mut stored = None;
+
             match borrows {
-                InputBorrows::Owned => passed_on.union_with(&held.own),
-                InputBorrows::Lent { kept: true } => given.result.union_with(&held.own),
-                InputBorrows::Lent { kept: false } => false,
-            };
+                InputBorrows::Owned => {
+                    passed_on.union_with(&held.own);
+                }
+                InputBorrows::Lent { kept, stored: is_stored } => {
+                    if kept {
+                        given.result.union_with(&held.own);
+                    }
+
+                    // The callee stores the borrow only in what it can change, so the result doesn't get it that way.
+                    if is_stored {
+                        let mut with_lent = passed_on.clone();
+
+                        with_lent.union_with(&held.own);
+                        stored = Some(with_lent);
+                    }
+                }
+            }
 
             let mut leads_to = held.own;
 
@@ -348,7 +371,8 @@ impl<'body> LoanAnalysis<'body> {
 
             handed.push(HandedOver {
                 leads_to,
-                passed_on,
+                passed_on: stored.unwrap_or(passed_on),
+                is_changed: writes.is_none_or(|writes| writes.includes(position)),
                 stores_named: (self.loans.rules.stores_named)(ty),
             });
         }
