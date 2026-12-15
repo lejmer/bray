@@ -237,8 +237,9 @@ impl<'body> Loans<'body> {
                     let lent = input(LoanOrigin::Lent(position), *kind, carries);
 
                     let inside = carries.then(|| {
-                        // Nothing can be stored behind a shared borrow.
-                        let leads_to_borrows = *kind == BorrowKind::Mutable && (rules.leads_to_borrows)(*target);
+                        // Behind a shared borrow, only guarded storage can take in a borrow.
+                        let leads_to_borrows = *kind == BorrowKind::Mutable && (rules.leads_to_borrows)(*target)
+                            || (rules.guards_borrows)(*target);
 
                         input(contents, kind_of_contents(leads_to_borrows), leads_to_borrows)
                     });

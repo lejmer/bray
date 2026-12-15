@@ -27,8 +27,8 @@ mod test_support;
 pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
-    bind_declared_execution_requirements, bind_declared_trusted_capabilities, contract_entry_predicate,
-    contract_target_inputs,
+    bind_declared_execution_requirements, bind_declared_trusted_capabilities, compiler_known_type_requirements,
+    contract_entry_predicate, contract_target_inputs,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_clause_header,

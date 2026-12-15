@@ -348,6 +348,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnsatisfiedTypeCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type condition doesn't hold",
         )]),
+        DiagnosticLabelKind::MutuallyBorrowingOwner => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this value ends here, and its end runs cleanup code",
+        )]),
         DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type doesn't meet the with clause of its declaration",
         )]),

@@ -18,5 +18,6 @@ mod query;
 mod scan;
 mod unwind;
 
+pub(in crate::compilation) use anonymous::local_unit_inputs;
 pub(in crate::compilation) use completion::CompletedCleanup;
 pub(in crate::compilation) use failure::guarantee_diagnostic;

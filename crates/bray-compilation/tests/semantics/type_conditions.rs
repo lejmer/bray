@@ -17,7 +17,7 @@ const CONDITIONS: &str = "
 /// Returns the kind of each error in a module with [`CONDITIONS`] and `declarations`, with the line of its first label,
 /// counted from the first line of `declarations`, in source order.
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, isize)> {
-    let source = format!("module app;{CONDITIONS}\n{declarations}");
+    let source = format!("module app;\nusing core.memory;{CONDITIONS}\n{declarations}");
     let first = isize::try_from(source.matches('\n').count() - declarations.matches('\n').count()).expect("fits");
 
     compilation(&source)
@@ -216,4 +216,61 @@ fn a_written_generic_type_meets_the_with_clauses_of_its_declaration() {
             (DiagnosticKind::CheckingIncompatibleCandidate, 10),
         ]
     );
+}
+
+#[test]
+fn memory_field_types_take_their_conditions_from_what_they_point_to() {
+    let declarations = "func check(
+            pos owned: core.memory.OwnedPointer<Plain>,
+            pos owned_raw: core.memory.OwnedPointer<Raw>,
+            pos owned_holder: core.memory.OwnedPointer<Holder>,
+            pos shared: core.memory.SharedPointer<Plain>,
+            pos guarded: core.memory.Guarded<Plain>,
+            pos guarded_raw: &core.memory.Guarded<Raw>,
+        ) {
+            send(owned);
+            send(owned_raw);
+            send(&owned);
+            send(shared);
+            send(&guarded);
+            send(guarded_raw);
+            keep(owned);
+            keep(owned_holder);
+            keep(shared);
+            drop(owned);
+            drop(guarded);
+        }";
+
+    assert_unsatisfied_calls(declarations, &[10, 14, 16]);
+}
+
+#[test]
+fn guarded_storage_holds_its_value_and_gives_its_address() {
+    let declarations = "const START: core.memory.Guarded<u32> = core.memory.guarded<u32>(1);
+        func address(pos storage: &core.memory.Guarded<Plain>) -> DataPointer<Plain> {
+            return core.memory.guarded_address(storage);
+        }
+        func store(pos plain: Plain) -> core.memory.Guarded<Plain> {
+            return core.memory.guarded(plain);
+        }";
+
+    assert_eq!(errors(declarations), []);
+}
+
+#[test]
+fn a_with_clause_that_always_holds_accepts_every_type() {
+    let declarations = "struct Always<T> with(true) { value: T; }
+        func make(pos number: &u32) -> Always<(&u32)> { return { value = number }; }";
+
+    assert_eq!(errors(declarations), []);
+}
+
+#[test]
+fn a_null_address_meets_the_requirement_of_each_pointer_type() {
+    let declarations = "func owned() -> core.memory.OwnedPointer<u32> { return { address = core.memory.null<u32>() }; }
+        func shared() -> core.memory.SharedPointer<u32> { return { address = core.memory.null<u32>() }; }
+        func owner() -> core.memory.SharedOwner<u32> { return { address = core.memory.null<u32>() }; }
+        func other(pos address: DataPointer<u32>) -> core.memory.OwnedPointer<u32> { return { address = address }; }";
+
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingTrustedObligationNotProven, 4)]);
 }

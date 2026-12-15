@@ -2,7 +2,7 @@ use bray_ir::MirStorageId;
 
 use super::dense::DenseSet;
 use super::initialization::InitializationState;
-use super::loans::{LoanState, Loans};
+use super::loans::{Loan, LoanOrigin, LoanState, Loans};
 use super::paths::{MovePathId, MovePaths};
 
 /// Whether a value ends when its owner's scope ends.
@@ -76,25 +76,12 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
 /// An owner that may hold a borrow of another owner, directly or through what it borrows, ends first. Owners without
 /// such a dependency end in reverse declaration order. `owners` lists the owners in declaration order.
 ///
-/// Two owners can't really borrow from each other, because that needs a write to an owner while a borrow of it is
-/// active. The loans only say what an owner may hold, though, and a call is assumed to store what its arguments hold
-/// behind each mutable borrow it receives. So owners passed to one call can seem to depend on each other. When every
+/// The loans only say what an owner may hold, so owners passed to one call can seem to depend on each other. When every
 /// remaining owner seems to wait for another, the last declared of them ends first, as it would without dependencies.
+/// The body check rejects owners that may hold borrows of each other where the end of either may run code, so the ends
+/// of owners in such a circle do nothing.
 pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
-    let depends_on = owners
-        .iter()
-        .map(|owner| {
-            let mut held = DenseSet::empty(loans.len());
-
-            state.add_storage_loans(loans, *owner, &mut held);
-            state.close_over_referents(loans, &mut held);
-
-            owners
-                .iter()
-                .map(|other| other != owner && held.iter().any(|loan| loans.loan(loan).place().storage() == *other))
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
+    let depends_on = dependencies(loans, state, owners, |_| true);
 
     let mut ended = vec![false; owners.len()];
     let mut order = Vec::with_capacity(owners.len());
@@ -114,6 +101,49 @@ pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageI
     }
 
     order
+}
+
+/// Returns the pairs of owners that end at one scope exit and may hold borrows of each other that the body made.
+/// `owners` lists the owners in declaration order, and each pair is in that order.
+pub fn mutual_borrows(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<[MirStorageId; 2]> {
+    let depends_on = dependencies(loans, state, owners, |loan| matches!(loan.origin(), LoanOrigin::Borrow(_)));
+
+    (0..owners.len())
+        .flat_map(|first| ((first + 1)..owners.len()).map(move |second| (first, second)))
+        .filter(|(first, second)| depends_on[*first][*second] && depends_on[*second][*first])
+        .map(|(first, second)| [owners[first], owners[second]])
+        .collect()
+}
+
+/// Returns for each owner whether it may hold a borrow of each other owner, directly or through what it borrows. Only
+/// the loans that `counts` accepts make an owner depend on another.
+fn dependencies(
+    loans: &Loans<'_>,
+    state: &LoanState,
+    owners: &[MirStorageId],
+    counts: impl Fn(&Loan) -> bool,
+) -> Vec<Vec<bool>> {
+    owners
+        .iter()
+        .map(|owner| {
+            let mut held = DenseSet::empty(loans.len());
+
+            state.add_storage_loans(loans, *owner, &mut held);
+            state.close_over_referents(loans, &mut held);
+
+            owners
+                .iter()
+                .map(|other| {
+                    other != owner
+                        && held.iter().any(|loan| {
+                            let loan = loans.loan(loan);
+
+                            loan.place().storage() == *other && counts(loan)
+                        })
+                })
+                .collect()
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -2393,6 +2393,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" has type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
         ]),
+        DiagnosticKind::CheckingMutuallyBorrowingOwners => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "these two values hold borrows of each other, so neither can end before the other",
+        )]),
         DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't meet the with clause of its type"),

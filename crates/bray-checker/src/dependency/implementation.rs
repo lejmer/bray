@@ -48,7 +48,9 @@ pub(super) fn implementation_borrow(
         ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom => {
             (1, DependencyReferenceKind::Borrow, &[], true)
         }
-        ImplementationHook::RawPointerOffset
+        // The content is a field that this table can't name, so the address reaches somewhere in the storage.
+        ImplementationHook::GuardedAddress
+        | ImplementationHook::RawPointerOffset
         | ImplementationHook::RawPointerByteOffset
         | ImplementationHook::RawPointerByteAddress
         | ImplementationHook::RawPointerReinterpret

@@ -249,6 +249,21 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
             // are interned IDs, so this copies no represented payload or ownership.
             values.intern_constant_value(ConstantValueData::new(result_type, argument.kind().clone()))?
         }
+        (ImplementationHook::GuardedNew, [argument]) => {
+            let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("GuardedValue")
+                .expect("the content of guarded storage has a catalog key");
+
+            let content = context
+                .available_compiler_known_symbols()
+                .provider()
+                .declaration_symbol(&key)
+                .expect("guarded storage that a call makes has its content field");
+
+            values.intern_constant_value(ConstantValueData::new(
+                result_type,
+                ConstantValueKind::product([(content, *argument)]),
+            ))?
+        }
         (ImplementationHook::UninitNew, []) => {
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::product([])))?
         }

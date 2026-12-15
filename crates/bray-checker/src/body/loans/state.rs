@@ -2,7 +2,7 @@ use bray_ir::{MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::BorrowKind;
 
 use super::super::dense::{DenseRows, DenseSet};
-use super::places::{Holder, LoanId, Loans};
+use super::places::{Holder, Loan, LoanId, Loans};
 
 /// The loans that one value may hold.
 #[derive(Clone)]
@@ -284,24 +284,43 @@ impl LoanState {
     ///
     /// Nothing changes behind a shared borrow, so a mutable borrow that only a shared one leads to doesn't count.
     pub(in crate::body) fn mutable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
-        let is_mutable = |loan: &LoanId| loans.loan(*loan).kind() == BorrowKind::Mutable;
+        self.reachable(loans, held, |loan| loan.kind() == BorrowKind::Mutable)
+    }
 
-        let mut mutable = DenseSet::empty(loans.len());
-        let mut pending = held.iter().filter(is_mutable).collect::<Vec<_>>();
+    /// Returns the loans that code can store a borrow through when it gets what holds the loans in `held`. Those are
+    /// the mutable loans it reaches, and the shared ones whose storage has guarded storage that can take in a borrow.
+    fn changeable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> DenseSet<LoanId> {
+        self.reachable(loans, held, |loan| {
+            loan.kind() == BorrowKind::Mutable || (loans.rules.guards_borrows)(loan.place().ty())
+        })
+    }
+
+    /// Returns the loans that `follows` accepts and that code reaches through such loans alone when it gets what holds
+    /// the loans in `held`.
+    fn reachable(
+        &self,
+        loans: &Loans<'_>,
+        held: &DenseSet<LoanId>,
+        follows: impl Fn(&Loan) -> bool,
+    ) -> DenseSet<LoanId> {
+        let followed = |loan: &LoanId| follows(loans.loan(*loan));
+
+        let mut found = DenseSet::empty(loans.len());
+        let mut pending = held.iter().filter(followed).collect::<Vec<_>>();
         let mut reached = DenseSet::empty(loans.len());
 
         while let Some(loan) = pending.pop() {
-            if mutable.contains(loan) {
+            if found.contains(loan) {
                 continue;
             }
 
-            mutable.insert(loan);
+            found.insert(loan);
             reached.clear();
             self.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
-            pending.extend(reached.iter().filter(is_mutable));
+            pending.extend(reached.iter().filter(followed));
         }
 
-        mutable
+        found
     }
 
     /// Records what a callee may store behind the mutable borrows in its inputs.
@@ -313,7 +332,7 @@ impl LoanState {
 
         for (target, into) in inputs.iter().enumerate().filter(|(_, into)| into.is_changed) {
             let written = self
-                .mutable(loans, &into.leads_to)
+                .changeable(loans, &into.leads_to)
                 .iter()
                 .filter(|loan| loans.loan(*loan).carries_borrows())
                 .collect::<Vec<_>>();

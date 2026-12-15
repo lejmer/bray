@@ -174,6 +174,8 @@ pub enum DiagnosticLabelKind {
     UnsatisfiedTypeCondition,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
+    /// Label for a value that holds a borrow of another value that holds a borrow of it.
+    MutuallyBorrowingOwner,
     /// The explicit policy arguments of a box type or construction.
     BoxStoragePolicy,
     /// The operation or dependency that prevents an execution guarantee.
@@ -316,6 +318,7 @@ impl DiagnosticLabelKind {
             Self::InvalidDeclaration => "invalid_declaration",
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
+            Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::BoxStoragePolicy => "box_storage_policy",
             Self::ExecutionGuaranteeFailure => "execution_guarantee_failure",
             Self::ForbiddenPredicateBlock => "forbidden_predicate_block",

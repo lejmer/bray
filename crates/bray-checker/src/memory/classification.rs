@@ -197,6 +197,8 @@ where
         | ImplementationHook::GeneratorSharedNext
         | ImplementationHook::GeneratorMoveIterate
         | ImplementationHook::GeneratorMoveNext
+        | ImplementationHook::GuardedNew
+        | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),
         hook => panic!(
             "Memory-operation classification received a hook outside its operation catalog. in classify_core_operation, hook: {:?}",

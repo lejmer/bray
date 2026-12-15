@@ -4,8 +4,8 @@ use bray_binder::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractsQuery,
-    CallableExecutionRequirement, CallablePredicateContractsQuery, CallableSymbolId, SymbolOrigin, SymbolQueryContract,
-    SymbolQueryRequest,
+    CallableExecutionRequirement, CallablePredicateContractsQuery, CallableSymbolId, PredicateSemanticSummary,
+    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
 };
 use bray_syntax::{
     EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
@@ -451,6 +451,37 @@ fn contract_clause_key(
 
     bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source)
         .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))
+}
+
+/// Returns what a compiler-known type or trait requires of every value, bound from its catalog declaration.
+pub(in crate::compilation) fn compiler_known_type_requirements(
+    context: &CompilationBindingContext<'_>,
+    declaration: AnySymbolId,
+) -> BindingQueryResult<DiagnosticResult<Vec<PredicateSemanticSummary>>> {
+    let clauses = with_declaration_root(context, declaration, |root| Ok(direct_contract_clauses(root)))?;
+
+    let mut requirements = Vec::new();
+    let mut diagnostics = DiagnosticBag::new();
+
+    for clause in clauses {
+        let ContractClauseSyntax::Requires(clause) = clause else {
+            continue;
+        };
+
+        let (predicates, found) = checked_bound_predicates(
+            context,
+            declaration,
+            syntax_node_view(&clause),
+            clause.expressions().collect(),
+            PredicateClauseBindingContext::CallableContract(CallableContractClauseKind::Requires),
+        )?
+        .into_parts();
+
+        requirements.extend(predicates);
+        diagnostics.add_range(found);
+    }
+
+    Ok(DiagnosticResult::new(requirements, diagnostics))
 }
 
 pub(in crate::compilation) fn direct_contract_clauses(root: SyntaxNodeView<'_>) -> Vec<ContractClauseSyntax> {

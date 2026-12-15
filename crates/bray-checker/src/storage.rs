@@ -10,7 +10,7 @@ mod protocol;
 mod scope;
 
 pub(crate) use authority::borrowed_access;
-pub use diagnostic::{escaping_borrow_diagnostics, rejected_access_diagnostics};
+pub use diagnostic::{escaping_borrow_diagnostics, mutual_borrow_diagnostics, rejected_access_diagnostics};
 pub(crate) use plan::plan_storage;
 pub use projection::projected_storage_type;
 pub(crate) use projection::{

@@ -29,7 +29,9 @@ mod selection;
 mod semantic_context;
 mod service;
 mod storage;
-pub use storage::{escaping_borrow_diagnostics, projected_storage_type, rejected_access_diagnostics};
+pub use storage::{
+    escaping_borrow_diagnostics, mutual_borrow_diagnostics, projected_storage_type, rejected_access_diagnostics,
+};
 mod target;
 mod target_control;
 mod trusted_contracts;
