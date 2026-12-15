@@ -126,7 +126,7 @@ storage within what the path reaches. `borrows()` states that the result depends
 the rule about the declared type, so it can also name a borrow that the declared type has no place for.
 
 ```bray
-func take_item(pos slot: &mut Slot<(&Item)>) -> &Item
+func take_item(pos slot: &mut Slot<&Item>) -> &Item
     borrows()
 {
     ...
@@ -186,7 +186,7 @@ The call can store a borrow that was already inside its inputs in all of that st
 where the declared type of the storage has a place for a borrow of that type.
 
 ```bray
-func add(pos list: &mut std.collection.List< &Item>, pos item: &Item)
+func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)
 {
     ...
 }
