@@ -426,3 +426,52 @@ fn a_destructor_reaches_only_the_pointers_that_its_value_still_holds() {
         [(DiagnosticKind::CheckingTrustedObligationNotProven, 24)]
     );
 }
+
+/// A type that owns the memory it points at.
+const BLOCK: &str = "using core.memory;
+    struct Block
+        requires(
+            trusted core.memory.owned_allocation(pointer = self.pointer, bytes = self.bytes, align = 1),
+            trusted core.memory.valid_write<u8>(pointer = self.pointer, count = self.bytes),
+        )
+    {
+        pointer: DataPointer<u8>;
+        bytes: usize;
+        mut tag: u32;
+    }";
+
+#[test]
+fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
+    let functions = [
+        "func retagged(pos block: &mut Block) { block.tag = 1; }",
+        "func retagged_behind(pos block: &mut Block) { let tag = &mut block.tag; tag = 2; }",
+    ];
+
+    assert_eq!(trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
+}
+
+#[test]
+fn a_value_built_from_copied_fields_owns_nothing() {
+    let functions = [
+        "func forged(pos block: &mut Block) -> Block {
+            return { pointer = block.pointer, bytes = block.bytes, tag = 0 };
+        }",
+        "func replaced(pos block: &mut Block) {
+            let copy: Block = { pointer = block.pointer, bytes = block.bytes, tag = 0 };
+            block.tag = 3;
+            block = copy;
+        }",
+    ];
+
+    let errors = trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n")));
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 14),
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 19),
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 16),
+        ]
+    );
+}
+

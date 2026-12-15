@@ -45,8 +45,12 @@ impl TrustedConditions<'_, '_> {
 
             let mut changed = !entered.is_empty();
 
-            for ((block, condition), carriers) in entered {
+            for ((block, condition), carriers, is_owned) in entered {
                 let id = self.add_evidence_with(condition, carriers);
+
+                if is_owned {
+                    self.owned_by_input.extend(id);
+                }
 
                 assumptions.kept.entry(block).or_default().extend(id);
             }
@@ -255,7 +259,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns the conditions that evidence from before a merge may show after it, each with the carriers of the evidence
-    /// under the names that the merge gives them.
+    /// under the names that the merge gives them, and whether it is what an input owns.
     ///
     /// Those are the wanted conditions that speak of the same predicate, and what the evidence itself says of the values
     /// that the merge names. A goal may speak of a value that holds such a value, and then it isn't a wanted condition.
@@ -265,7 +269,7 @@ impl TrustedConditions<'_, '_> {
         assumptions: &Assumptions,
         wanted: &HashMap<MirBlockId, Vec<ExecutionCondition>>,
         predicates: &HashSet<PredicateInstanceData>,
-    ) -> Vec<(MergeCondition, Vec<Carrier>)> {
+    ) -> Vec<(MergeCondition, Vec<Carrier>, bool)> {
         let mut entered = Vec::new();
 
         for block in self.premises.facts.order() {
@@ -297,7 +301,9 @@ impl TrustedConditions<'_, '_> {
                             .cloned();
 
                         for condition in wanted.chain(named) {
-                            entered.push(((*block, condition), self.named_carriers(&standing, id)));
+                            let is_owned = self.owned_by_input.contains(&id);
+
+                            entered.push(((*block, condition), self.named_carriers(&standing, id), is_owned));
                         }
                     });
             }
@@ -321,6 +327,7 @@ impl TrustedConditions<'_, '_> {
     /// Whether every path into a merge establishes what it keeps.
     fn is_kept(&self, found: &FoundEvidence, assumptions: &Assumptions, block: MirBlockId, id: EvidenceId) -> bool {
         let kept = &self.evidence[id.index()];
+        let is_owned = self.owned_by_input.contains(&id);
 
         let is_carried = |carrier: &Carrier| {
             kept.carriers
@@ -332,13 +339,14 @@ impl TrustedConditions<'_, '_> {
             let standing = self.standing_after(found, assumptions, *from, block);
             let mut conditions = Vec::new();
 
-            // What the merge keeps ends with the carriers that it names.
+            // What the merge keeps ends with the carriers that it names. Only what an input owns keeps what it owns.
             self.premises
                 .visit_edge_facts(&found.blocks, *from, block, &mut |fact: &TrustedFact| {
                     if standing.supports(fact)
-                        && fact
-                            .evidence
-                            .is_none_or(|id| self.named_carriers(&standing, id).iter().all(is_carried))
+                        && fact.evidence.is_none_or(|id| {
+                            (is_owned || !self.owned_by_input.contains(&id))
+                                && self.named_carriers(&standing, id).iter().all(is_carried)
+                        })
                     {
                         conditions.push(fact.condition.clone());
                     }

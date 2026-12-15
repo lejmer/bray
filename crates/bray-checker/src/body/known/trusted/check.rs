@@ -77,8 +77,10 @@ impl BodyPremises<'_> {
                 };
 
                 // The first place where a value lacks what its type requires says all there is to say.
-                if !reported_values.contains(&(&value.value, value.condition)) {
-                    reported_values.push((&value.value, value.condition));
+                let owner = goal.value.as_ref().expect("a goal about a value names it");
+
+                if !reported_values.contains(&(owner, value.condition)) {
+                    reported_values.push((owner, value.condition));
                     clauses.values.push(unproven);
                 }
 

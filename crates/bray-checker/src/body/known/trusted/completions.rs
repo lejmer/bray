@@ -71,6 +71,7 @@ impl Completions {
                     location: *location,
                     required,
                     evidence: Vec::new(),
+                    value: None,
                 });
             }
         }

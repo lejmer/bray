@@ -260,9 +260,13 @@ of contents and the terms that tell owners apart together. The ordinary parts of
 trusted evidence proves the trusted parts. A proof assumes a trusted requirement of a value only while the body still
 has the value, because the requirement speaks of its owner, and a number read from a value that has ended proves
 nothing. A requirement that someone owns memory belongs to each value. It is neither assumed nor evidence for another
-goal, so copying a field out of a value never gives away what the value owns, and only moving the whole value does.
-Where a trusted declaration completes, what it vouches for in its trusted
-`ensures` counts as evidence, so it can return a value that it made. A type's own finalizer and destructor may
+goal, so copying a field out of a value never gives away what the value owns, and only moving the whole value does. An
+input still owns that memory when the body changes it, so the goal of its own requirement may use what the input owned
+on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
+that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
+that speaks only of raw memory follows the value to that name, because a change of the memory ends it on its own. Where
+a trusted declaration completes, what it vouches for in its trusted `ensures` counts as evidence, so it can return a
+value that it made. A type's own finalizer and destructor may
 require only what follows from the type's requirements. The check of their declaration proves that once, so code that
 ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.
 

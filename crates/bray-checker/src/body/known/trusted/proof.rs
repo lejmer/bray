@@ -1,9 +1,12 @@
+use std::borrow::Cow;
+
 use bray_bound_tree::BoundOperator;
 use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
 use super::flow::EvidenceFlow;
-use super::model::{Assumptions, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
+use super::model::{Assumptions, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use crate::body::dataflow::BodyLocation;
+use crate::body::dense::DenseIndex;
 use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -66,6 +69,7 @@ impl TrustedConditions<'_, '_> {
 
             let standing = found.standing_at(&flow, location);
             let mut conditions = self.vouched.get(&location).cloned().unwrap_or_default();
+            let mut owned = Vec::new();
 
             for (number, _) in &together {
                 conditions.extend(self.assumed.get(*number).into_iter().flatten().cloned());
@@ -73,8 +77,10 @@ impl TrustedConditions<'_, '_> {
 
             self.premises
                 .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| {
-                    if standing.supports(fact) {
-                        conditions.push(fact.condition.clone());
+                    match fact.evidence {
+                        _ if !standing.supports(fact) => {}
+                        Some(id) if self.owned_by_input.contains(&id) => owned.push((id, fact.condition.clone())),
+                        _ => conditions.push(fact.condition.clone()),
                     }
                 });
 
@@ -82,6 +88,16 @@ impl TrustedConditions<'_, '_> {
             let mut is_reached = None;
 
             unproven.extend(together.into_iter().filter_map(|(number, goal)| {
+                let own = self.own_memory(&standing, &owned, goal);
+
+                // What a value owns proves only its own requirement, so that goal has its own facts.
+                let (mut own_facts, conditions) = if own.is_empty() {
+                    (None, Cow::Borrowed(&conditions))
+                } else {
+                    (Some(None), Cow::Owned([conditions.clone(), own].concat()))
+                };
+
+                let facts = own_facts.as_mut().unwrap_or(&mut facts);
                 let required = &goal.required;
 
                 // A requirement is often evidence word for word, and then needs no proof.
@@ -107,6 +123,37 @@ impl TrustedConditions<'_, '_> {
         }
 
         unproven
+    }
+
+    /// Returns what an input owns that a goal may use: the goal is what the input's type requires of it, and the input
+    /// still carries what it owns.
+    fn own_memory(
+        &self,
+        standing: &Standing,
+        owned: &[(EvidenceId, ExecutionCondition)],
+        goal: &Goal,
+    ) -> Vec<ExecutionCondition> {
+        let Some(value) = &goal.value else {
+            return Vec::new();
+        };
+
+        let carries = |id: &EvidenceId| {
+            let names = standing.evidence.get(id).and_then(Option::as_ref);
+            let carriers = &self.evidence[id.index()].carriers;
+
+            names.is_some_and(|names| {
+                carriers
+                    .iter()
+                    .zip(names.iter())
+                    .any(|(carrier, name)| carrier.named(name).unchanged_in(value).is_some())
+            })
+        };
+
+        owned
+            .iter()
+            .filter(|(id, _)| carries(id))
+            .map(|(_, condition)| condition.clone())
+            .collect()
     }
 
     /// Adds what the evidence says to the facts of a proof.

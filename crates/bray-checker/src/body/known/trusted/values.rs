@@ -9,8 +9,6 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The trusted condition of a type that a goal says a value satisfies.
 pub(super) struct ValueGoal {
-    /// The value, by its owner.
-    pub(super) value: ExecutionCondition,
     pub(super) declaration: AnySymbolId,
     /// `None` when the condition has no form that a body can read.
     pub(super) condition: Option<ConstantTermId>,
@@ -40,11 +38,12 @@ impl TrustedConditions<'_, '_> {
 
             for condition in requirement.trusted.iter().flatten() {
                 for part in self.parts_of(*condition, (current, None), (owner, None))? {
-                    if self.claims_ownership(&part.0) {
-                        continue;
-                    }
-
+                    let is_ownership = self.claims_ownership(&part.0);
                     let found = self.add_evidence(part);
+
+                    if is_ownership {
+                        self.owned_by_input.extend(found);
+                    }
 
                     self.entry.extend(found);
                 }
@@ -118,10 +117,14 @@ impl TrustedConditions<'_, '_> {
                     None => vec![ExecutionCondition::unknown()],
                 };
 
-                self.goals.push(Goal { location, required, evidence: Vec::new() });
+                self.goals.push(Goal {
+                    location,
+                    required,
+                    evidence: Vec::new(),
+                    value: Some(owner[0].clone()),
+                });
 
                 found.push(ValueGoal {
-                    value: owner[0].clone(),
                     declaration: requirement.declaration,
                     condition: *condition,
                 });

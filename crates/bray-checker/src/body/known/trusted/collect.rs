@@ -38,6 +38,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             owned: HashMap::new(),
             evidence: Vec::new(),
             entry: Vec::new(),
+            owned_by_input: Vec::new(),
             steps: HashMap::new(),
             ended_after: HashMap::new(),
             ended_at_start: HashMap::new(),
@@ -275,7 +276,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             let location = BodyLocation::Operation(id);
 
-            self.goals.push(Goal { location, required, evidence });
+            self.goals.push(Goal { location, required, evidence, value: None });
 
             self.requirements.push(UnprovenRequirement {
                 operation: id,

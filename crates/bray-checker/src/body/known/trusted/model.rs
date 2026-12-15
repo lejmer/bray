@@ -75,6 +75,9 @@ pub(super) struct Goal {
     pub(super) required: Vec<ExecutionCondition>,
     /// What a call that requires them says about them as evidence, for the proofs that assume it.
     pub(super) evidence: Vec<EvidenceId>,
+    /// The value, by its owner, when the goal is what the value's type requires of it. Only such a goal may use what
+    /// the value's own type says it owns.
+    pub(super) value: Option<ExecutionCondition>,
 }
 
 /// A promise that a call makes only when a trusted condition holds at its start.
@@ -94,6 +97,9 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) owned: HashMap<ExecutionCondition, OwnedMemory>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) entry: Vec<EvidenceId>,
+    /// The evidence that an input owns memory because its type requires it. It proves only that input's own
+    /// requirement.
+    pub(super) owned_by_input: Vec<EvidenceId>,
     pub(super) steps: HashMap<BodyLocation, Step>,
     /// The variables whose scope ends right after an operation.
     pub(super) ended_after: HashMap<MirOperationId, Origins>,

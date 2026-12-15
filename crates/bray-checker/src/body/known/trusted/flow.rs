@@ -3,8 +3,10 @@ use std::rc::Rc;
 
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind};
 
-use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
-use crate::ExecutionCondition;
+use super::model::{Assumptions, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
+use crate::body::parts::overlay;
+use crate::body::terms::BodyValueName;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
@@ -34,18 +36,38 @@ impl EvidenceFlow<'_, '_> {
         standing.evidence.insert(id, Some(names));
     }
 
-    /// Ends the evidence that has a carrier which isn't among the values that the body has.
+    /// Ends the evidence that has a carrier which isn't among the values that the body has. A write that the check
+    /// doesn't follow, or a merge of paths after one, gives a value a new name, but the body still has the value.
+    /// Evidence that speaks only of raw memory follows it to that name, because a change of the memory ends such evidence
+    /// on its own.
     pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
-        for (id, names) in &mut standing.evidence {
-            let carriers = &self.conditions.evidence[id.index()].carriers;
+        let held = held.map_or(&[][..], |held| &**held);
 
-            let is_held = |(carrier, name): (&Carrier, &ExecutionCondition)| {
-                held.is_some_and(|held| self.conditions.holds(held, &carrier.named(name)))
+        for (id, names) in &mut standing.evidence {
+            let Some(current) = names.as_ref() else {
+                continue;
             };
 
-            if names.as_ref().is_some_and(|names| !carriers.iter().zip(&**names).all(is_held)) {
-                *names = None;
-            }
+            let evidence = &self.conditions.evidence[id.index()];
+
+            let renamed = evidence
+                .carriers
+                .iter()
+                .zip(current.iter())
+                .map(|(carrier, name)| {
+                    if self.conditions.holds(held, &carrier.named(name)) {
+                        return Some(name.clone());
+                    }
+
+                    let renamed = held.iter().find(|value| is_renamed(&value.value, name))?;
+
+                    self.conditions
+                        .speaks_of_memory(&evidence.condition)
+                        .then(|| renamed.value.clone())
+                })
+                .collect::<Option<Rc<[_]>>>();
+
+            *names = renamed;
         }
     }
 
@@ -278,5 +300,24 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
         }
 
         changed
+    }
+}
+
+/// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
+/// name stands for.
+fn is_renamed(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
+    let stored = |term: &ExecutionCondition| match overlay(term).0.kind() {
+        ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),
+        _ => None,
+    };
+
+    let path = |name: BodyValueName| match name {
+        BodyValueName::Entry(path) | BodyValueName::Written(_, path) | BodyValueName::Joined(_, path) => Some(path),
+        _ => None,
+    };
+
+    match (stored(value), stored(name).and_then(path)) {
+        (Some(BodyValueName::Written(_, renamed) | BodyValueName::Joined(_, renamed)), Some(named)) => renamed == named,
+        _ => false,
     }
 }

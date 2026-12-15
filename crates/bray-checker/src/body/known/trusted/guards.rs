@@ -61,6 +61,7 @@ impl TrustedConditions<'_, '_> {
                 location: BodyLocation::Operation(operation),
                 required: trusted,
                 evidence: Vec::new(),
+                value: None,
             },
             promised,
         });
