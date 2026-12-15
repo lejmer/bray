@@ -44,6 +44,7 @@ mod source_module;
 mod source_output;
 mod standard_library;
 mod state;
+mod stated_conditions;
 mod substitution;
 mod symbol_surface;
 mod template;

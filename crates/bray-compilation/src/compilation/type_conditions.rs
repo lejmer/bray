@@ -12,14 +12,15 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, GenericConstraintTemplate,
-    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
-    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest,
-    TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
+    ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
+    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
 };
 
 use super::Compilation;
-use super::binder::{binding_query_error, symbol_ancestry};
+use super::binder::binding_query_error;
 use super::memory_fields::MemoryField;
+use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -111,32 +112,6 @@ impl Compilation {
         search.errors_only = true;
 
         Ok(!search.ends_anywhere(ty)?)
-    }
-
-    /// Returns the type conditions that the generic declarations around a unit state.
-    pub(in crate::compilation) fn stated_type_conditions(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
-        let symbols = self.symbol_graph()?;
-        let context = self.binding_context(cancellation)?;
-
-        let own = symbols
-            .symbol_for_key(key.declared_owner())
-            .expect("a unit belongs to a declaration");
-
-        let mut conditions = Vec::new();
-
-        for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
-            let constraints = context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
-                .map_err(binding_query_error)?;
-
-            conditions.extend(stated_conditions(constraints.value().constraints()));
-        }
-
-        Ok(conditions)
     }
 
     /// Checks the type conditions that a struct or union states about itself against its parts.
@@ -780,11 +755,4 @@ impl<'compilation> ConditionSearch<'compilation> {
             .semantic_value_store()?
             .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target })?)
     }
-}
-
-/// Returns the conditions that a list of checked constraints states.
-fn stated_conditions(
-    constraints: &[bray_symbols::CheckedConstraint],
-) -> impl Iterator<Item = (TypeCondition, TypeId)> + '_ {
-    constraints.iter().filter_map(|constraint| constraint.condition_requirement())
 }

@@ -359,3 +359,26 @@ fn trusted_evidence_makes_a_value_a_part_of_the_value_that_cleanup_ends() {
 
     assert_eq!(errors(&unvouched), [(DiagnosticKind::CheckingUnresolvedFinalization, 6)]);
 }
+
+#[test]
+fn a_condition_about_a_type_holds_for_the_types_stated_equal_to_it() {
+    let body = "trait Source
+        {
+            type Item;
+
+            mut func next() -> Item?;
+        }
+
+        trait Operations
+        {
+            type Element;
+
+            mut func skip_one()
+                with(Self: Source, Self(Source).Item == Element, disposable<Self(Source).Item>())
+            {
+                let skipped: Element? = self(Source).next();
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+}
