@@ -187,3 +187,33 @@ fn a_type_condition_is_only_a_whole_item_of_a_with_clause() {
         ]
     );
 }
+
+#[test]
+fn a_written_generic_type_meets_the_with_clauses_of_its_declaration() {
+    let declarations = "struct Kept<T> with(self_contained<T>()) { value: T; }
+        trait Shown { func show(); }
+        struct Listed<T> with(T: Shown) { value: T; }
+        struct Outer { kept: Kept<(&u32)>; listed: Listed<u32>; }
+        func parameter(pos kept: Kept<(&u32)>, pos listed: Listed<u32>) {}
+        func returned(pos kept: [Kept<(&u32)>; 1]) -> Kept<u32> { return { value = 1 }; }
+        func open<T>(pos kept: Kept<T>) {}
+        func local(pos number: &u32) {
+            let kept: Kept<(&u32)>? = none;
+            let built = Kept { value = number };
+        }";
+
+    let unmet = DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied;
+
+    assert_eq!(
+        errors(declarations),
+        [
+            (unmet, 4),
+            (unmet, 4),
+            (unmet, 5),
+            (unmet, 5),
+            (unmet, 6),
+            (unmet, 9),
+            (DiagnosticKind::CheckingIncompatibleCandidate, 10),
+        ]
+    );
+}

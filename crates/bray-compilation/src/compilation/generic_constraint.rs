@@ -1,6 +1,7 @@
 mod candidate;
 mod context;
 mod evaluation;
+mod instantiation;
 mod query;
 
 #[cfg(test)]

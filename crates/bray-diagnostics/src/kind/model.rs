@@ -329,6 +329,8 @@ define_diagnostic_kinds! {
     CheckingTypeConditionNotSatisfied,
     /// A field keeps a type condition that a struct or union states about itself from holding.
     CheckingTypeConditionFieldNotSatisfied,
+    /// A written application of a generic type doesn't meet the `with(...)` clauses of the type.
+    CheckingGenericTypeConstraintUnsatisfied,
     /// A standalone expression produces a value that is not explicitly discarded.
     CheckingIgnoredExpressionResult,
     /// A half-open range uses an element type outside the integer representations.
@@ -908,6 +910,7 @@ impl DiagnosticKind {
             Self::CheckingTypeNotConstructible => 7155,
             Self::CheckingTypeConditionNotSatisfied => 7156,
             Self::CheckingTypeConditionFieldNotSatisfied => 7157,
+            Self::CheckingGenericTypeConstraintUnsatisfied => 7158,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
@@ -1283,6 +1286,7 @@ impl DiagnosticKind {
             Self::CheckingTypeNotConstructible => "checking_type_not_constructible",
             Self::CheckingTypeConditionNotSatisfied => "checking_type_condition_not_satisfied",
             Self::CheckingTypeConditionFieldNotSatisfied => "checking_type_condition_field_not_satisfied",
+            Self::CheckingGenericTypeConstraintUnsatisfied => "checking_generic_type_constraint_unsatisfied",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,

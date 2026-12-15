@@ -452,10 +452,14 @@ impl Compilation {
             panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
         });
 
+        let written =
+            self.written_body_type_diagnostics(bound.result().value(), declared.result().value(), cancellation)?;
+
         let diagnostics = DiagnosticBag::merged_all([
             candidates.diagnostics(),
             &diagnostics,
             &reference_diagnostics,
+            &written,
         ]);
 
         let result = DiagnosticResult::new(value, diagnostics);
