@@ -43,6 +43,7 @@ mod generic_selection;
 mod immutable_fields;
 mod indexing;
 mod iterator_elements;
+mod kept_across_await;
 mod lent_borrows;
 mod memory_operations;
 mod nullable_and_union_patterns;

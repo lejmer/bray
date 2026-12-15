@@ -86,6 +86,16 @@ impl MirFrameRetention {
         self.lane_requirements[0]
     }
 
+    /// Returns whether the frame stays on one thread while it waits in this state.
+    pub fn stays_on_one_thread(&self) -> bool {
+        self.lane_requirements().iter().any(|requirement| {
+            matches!(
+                requirement,
+                ExecutionLaneRequirement::SameThread | ExecutionLaneRequirement::MainThread
+            )
+        })
+    }
+
     /// Returns requirements for resume, cancellation or broadcast, in that order.
     /// Abandonment enters cancellation. Moving a result and releasing empty backing
     /// execute no source lifecycle operation.

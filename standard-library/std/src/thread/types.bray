@@ -89,7 +89,7 @@ internal struct ThreadControl
 internal struct ThreadStorage<T>
 {
     control: ThreadControl;
-    mut result: Uninit<T>;
+    result: core.memory.Guarded<Uninit<T>>;
     mut report: Uninit<PanicReport>;
 }
 

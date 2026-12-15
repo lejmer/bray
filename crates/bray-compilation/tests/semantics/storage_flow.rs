@@ -565,6 +565,7 @@ fn suspending_scoped_results_publish_descriptor_retirements() {
             }
         }
         async func run(pos entry: Result<Capability, Failure>, pos scoped: bool)
+            requires(same_thread_execution())
         {
             let result: Result<i32, Failure> = if scoped
             {

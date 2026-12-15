@@ -16,6 +16,9 @@ const DEPENDENCY_STORAGE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart:
     "referenced storage borrowed here",
 )];
 const LENT_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the borrow is lent here")];
+const SUSPENSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the task can continue on another thread after this `await`",
+)];
 const MOVE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage moved here")];
 const TRUSTED_EVIDENCE_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this can make the condition false",
@@ -47,6 +50,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::BorrowOrigin => BORROW_ORIGIN,
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
         DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,
+        DiagnosticRelatedLocationKind::Suspension => SUSPENSION,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,

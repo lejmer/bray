@@ -2388,6 +2388,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMutuallyBorrowingOwners => MessageTemplate::new(&[MessageTemplatePart::Text(
             "these two values hold borrows of each other, so neither can end before the other",
         )]),
+        DiagnosticKind::CheckingValueKeptAcrossAwait => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(
+                " can't move to another thread, so a body that keeps it across an `await` must state \
+                 `requires(same_thread_execution())`",
+            ),
+        ]),
         DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't meet the with clause of its type"),

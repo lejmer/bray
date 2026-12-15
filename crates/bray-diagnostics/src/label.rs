@@ -176,6 +176,8 @@ pub enum DiagnosticLabelKind {
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
     MutuallyBorrowingOwner,
+    /// Label for a value that a task keeps while it waits.
+    KeptAcrossAwait,
     /// The explicit policy arguments of a box type or construction.
     BoxStoragePolicy,
     /// The operation or dependency that prevents an execution guarantee.
@@ -319,6 +321,7 @@ impl DiagnosticLabelKind {
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
+            Self::KeptAcrossAwait => "kept_across_await",
             Self::BoxStoragePolicy => "box_storage_policy",
             Self::ExecutionGuaranteeFailure => "execution_guarantee_failure",
             Self::ForbiddenPredicateBlock => "forbidden_predicate_block",
