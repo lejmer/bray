@@ -316,10 +316,8 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
     }
 }
 
-/// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
-/// name stands for.
-/// Returns the new name of the value that a carrier names, when the body gave it or a value that holds it one, and the
-/// parts that the carrier speaks of stay the same.
+/// Returns the new name of the value that a carrier names, when the parts that the carrier speaks of stay the same. The
+/// body gave the value or a value that holds it a new name, or moved it into a value that it has.
 fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> Option<ExecutionCondition> {
     let mut root = name;
     let mut path = Vec::new();
@@ -331,18 +329,24 @@ fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> 
 
     path.reverse();
 
+    let keeps_parts = |current: &ExecutionCondition| carrier.parts.iter().all(|part| follow(current, part) == follow(name, part));
+
     held.iter().find_map(|value| {
         let is_root = overlay(&value.value).0 == overlay(root).0 || is_renamed(&value.value, root);
         let current = follow(&value.value, &path);
 
         // A merge names a value by itself, and the value that the body has there says what its parts are.
-        let is_same = overlay(&current).0 == overlay(name).0
-            || carrier.parts.iter().all(|part| follow(&current, part) == follow(name, part));
+        if is_root && (overlay(&current).0 == overlay(name).0 || keeps_parts(&current)) {
+            return Some(current);
+        }
 
-        (is_root && is_same).then_some(current)
+        // A value that the body moved keeps its parts where it is now.
+        (1..=path.len()).map(|start| follow(&value.value, &path[start..])).find(|current| keeps_parts(current))
     })
 }
 
+/// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
+/// name stands for.
 fn is_renamed(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
     let stored = |term: &ExecutionCondition| match overlay(term).0.kind() {
         ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),

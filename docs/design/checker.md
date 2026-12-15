@@ -264,7 +264,8 @@ goal, so copying a field out of a value never gives away what the value owns, an
 input still owns that memory when the body changes it, so the goal of its own requirement may use what the input owned
 on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
 that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
-that speaks only of raw memory follows the value to that name when the parts that it speaks of stay the same, because a
+that speaks only of raw memory follows the value to that name, or to the value that the body moved it into, when the
+parts that it speaks of stay the same, because a
 change of the memory ends it on its own. What the type of a value that the body gets requires of it, and what the types
 of the parts of it that the body uses require of those, is evidence where the body gets the value: at the start for an
 input, and after a call for its result. A merge can then keep it through a loop that writes the value's elements. A call
