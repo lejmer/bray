@@ -435,8 +435,8 @@ Using an unavailable target service or linking a product without a required plat
 product runs. Such a rejection is not a runtime failure value.
 
 Malformed data, denied access, missing paths, exhausted process capacity, interrupted operations, unavailable clocks,
-and entropy failure do not permit the compiler or standard library to panic. A panic is reserved for a violated language
-or trusted-boundary invariant.
+and entropy failure do not permit a panic from the standard library or from built-in operations. A panic is reserved for
+a violated language or trusted-boundary invariant.
 
 Private native service bindings with a fixed C result contain uncaught panic and cancellation at that boundary. After
 local cleanup, they report the failure and terminate. They do not unwind through the native caller or return an ordinary
