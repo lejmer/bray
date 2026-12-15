@@ -125,9 +125,9 @@ The **canonical static instance identity** is the formally unique tuple containi
 
 Product-static identity omits the sixth component.
 
-Normalization follows the language's ordinary type, const, declaration, implementation, and target identities.
-Source-unit order, package-interface decoding order, semantic interning order, code-generation unit, link-input order,
-call site, and emitted symbol spelling are not identity components.
+Normalization follows the language's ordinary type, const, declaration, implementation, and target identities. No
+source-unit order, call site, symbol spelling, or other order or grouping chosen by a conforming implementation is an
+identity component.
 
 Exactly one live storage instance exists for one canonical static instance identity. Every reference to that identity
 observes the same address while the instance is available. Distinct closed substitutions, selected witnesses, target
@@ -365,8 +365,8 @@ first. Normalized type, const, witness, and target terms compare their normalize
 arity, then ordered child terms recursively. Boolean leaves order `false` before `true`. Integer leaves compare
 mathematical value. Character and string leaves compare Unicode scalar sequences. Floating-point leaves use the IEEE 754
 `totalOrder` relation for their declared width. Other fixed byte leaves compare lexicographically as unsigned bytes.
-This order never uses hashes, addresses, demand order, allocation order, code-generation order, or emitted symbol
-spelling.
+This order never uses hashes, addresses, demand order, allocation order, symbol spelling, or any other order chosen by a
+conforming implementation.
 
 An edge between domains imposes domain precedence. A thread-local consumer domain completes before a product domain it
 retains, and a consumer-product domain completes before a retained provider-product domain. Independent domains may
