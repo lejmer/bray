@@ -50,6 +50,16 @@ impl MessageCatalog {
         }
     }
 
+    pub(crate) fn language_server_failure_with_cause(
+        self,
+        message: LanguageServerMessage,
+        structured_cause: &str,
+    ) -> String {
+        match self.locale {
+            DiagnosticLocale::English => super::english::language_server_failure_with_cause(message, structured_cause),
+        }
+    }
+
     pub(crate) const fn language_server_message(self, message: LanguageServerMessage) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::language_server_message(message),

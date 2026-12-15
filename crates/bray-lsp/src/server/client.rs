@@ -45,12 +45,32 @@ pub(super) fn log_invalid_notification(
     )
 }
 
+/// Shows a workspace error to the user and writes its structured cause to the client log.
 pub(super) fn publish_workspace_error(
     output: &mut dyn Write,
-    error: WorkspaceError,
+    error: &WorkspaceError,
     renderer: LanguageServerMessageRenderer,
 ) -> io::Result<()> {
-    show_error(output, error.message(), renderer)
+    show_error(output, error.message(), renderer)?;
+
+    log_failure(output, error.message(), &error.data(), renderer)
+}
+
+/// Writes a failure and its structured cause to the client log.
+pub(super) fn log_failure(
+    output: &mut dyn Write,
+    message: LanguageServerMessage,
+    cause: &Value,
+    renderer: LanguageServerMessageRenderer,
+) -> io::Result<()> {
+    write_notification(
+        output,
+        LOG_MESSAGE,
+        json!({
+            "type": 1,
+            "message": renderer.failure_with_cause(message, &cause.to_string()),
+        }),
+    )
 }
 
 pub(super) fn show_error(
@@ -148,7 +168,47 @@ pub(super) fn initialize_result() -> Value {
 mod tests {
     use serde_json::json;
 
+    use super::publish_workspace_error;
     use crate::protocol::read_message;
+    use crate::workspace::WorkspaceError;
+
+    #[test]
+    fn workspace_errors_are_shown_and_logged_with_their_cause() {
+        let mut output = Vec::new();
+
+        publish_workspace_error(
+            &mut output,
+            &WorkspaceError::DocumentNotFound,
+            bray_messages::LanguageServerMessageRenderer::english(),
+        )
+        .expect("in-memory messages are written");
+
+        let mut output = output.as_slice();
+        let mut messages = Vec::new();
+
+        while let Some(message) = read_message(&mut output).expect("the messages are framed") {
+            messages.push(message);
+        }
+
+        assert_eq!(
+            messages,
+            [
+                json!({
+                    "jsonrpc": "2.0",
+                    "method": "window/showMessage",
+                    "params": { "type": 1, "message": "The requested document is not open." },
+                }),
+                json!({
+                    "jsonrpc": "2.0",
+                    "method": "window/logMessage",
+                    "params": {
+                        "type": 1,
+                        "message": r#"The requested document is not open. Cause: {"reason":"document_not_found"}"#,
+                    },
+                }),
+            ]
+        );
+    }
 
     #[test]
     fn undecodable_document_notifications_are_logged_with_their_cause() {
