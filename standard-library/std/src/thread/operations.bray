@@ -21,6 +21,40 @@ trusted internal func start_with_completion<State, T>(
     pos state: State,
     pos completion_event: usize,
 ) -> Result<Thread<T>, ThreadError>
+{
+    // The construction ends inside the creation, so nothing can release the storage once the handle owns it.
+    let (owner, storage) = try trusted internal create_native_thread<State, T>(
+        entry,
+        state,
+        completion_event = completion_event,
+    );
+
+    let identity: u64 = trusted internal await_thread_identity<T>(storage);
+
+    let handed_over = trusted lambda(pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>)
+        ensures(trusted core.memory.shared_ownership<TransferredThreadValue<ThreadStorage<T>>>(pointer = storage))
+        executes(pure, total) {};
+
+    handed_over(storage);
+
+    return Ok(
+        {
+            owner = owner,
+            storage = { address = storage },
+            identity =
+            {
+                value = identity
+            },
+            active = true,
+        },
+    );
+}
+
+trusted internal func create_native_thread<State, T>(
+    pos entry: Entry<State, T>,
+    pos state: State,
+    pos completion_event: usize,
+) -> Result<(u64, DataPointer<TransferredThreadValue<ThreadStorage<T>>>), ThreadError>
     uses(layout_reinterpret)
 {
     let mut construction: ThreadConstruction<State, T> =
@@ -108,19 +142,7 @@ trusted internal func start_with_completion<State, T>(
     construction.native = std.memory.null<TransferredThreadValue<NativeThreadStart<State, T>>>();
     construction.storage = std.memory.null<TransferredThreadValue<ThreadStorage<T>>>();
 
-    let identity: u64 = trusted internal await_thread_identity<T>(storage);
-
-    return Ok(
-        {
-            owner = owner,
-            storage = storage,
-            identity =
-            {
-                value = identity
-            },
-            active = true,
-        },
-    );
+    return Ok((owner, storage));
 }
 
 func cancellation_requested() -> bool
@@ -397,7 +419,7 @@ trusted internal func observe_thread<T>(
 
     let caller_cancelled: bool =
     {
-        let control: &ThreadControl = trusted internal thread_control<T>(thread.storage);
+        let control: &ThreadControl = trusted internal thread_control<T>(thread.storage.address);
         let mut cancellation_sent: bool = request_cancellation;
         let mut caller_cancelled: bool = std.run.cancellation_requested();
 
@@ -482,7 +504,7 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
 
     assert(internal std.platform.successful_status(status), "a created native thread could not be joined");
 
-    let storage_pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = thread.storage;
+    let storage_pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = thread.storage.address;
 
     thread.active = false;
 
