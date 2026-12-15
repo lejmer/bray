@@ -1,7 +1,7 @@
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
 use std::collections::BTreeSet;
 
@@ -120,7 +120,7 @@ impl Compilation {
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         receiver: BoundExpressionId,
         receiver_type: TypeId,
-        name: &str,
+        name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let binding_context = site.binding_context;
@@ -156,7 +156,7 @@ impl Compilation {
             let application_data = binding_context.semantic_values().trait_application_data(application);
 
             let MemberLookupResult::Found(member) = binding_context
-                .lookup_member(application_data.definition().into(), name)
+                .lookup_member(application_data.definition().into(), name.as_str())
                 .map_err(binding_query_error)?
             else {
                 continue;
@@ -199,6 +199,7 @@ impl Compilation {
                     receiver_type,
                     *application,
                     member,
+                    name,
                     diagnostics,
                 );
             }

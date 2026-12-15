@@ -498,6 +498,10 @@ impl ExpressionBinder {
     {
         let name = token.text(syntax.source().text()).and_then(SymbolName::try_new);
 
+        // The root name is recovered only when its own token is. Recovery later in the access, such as a
+        // missing member name, belongs to the member access that follows.
+        let is_recovered = token.is_missing();
+
         let context = self.path_context_for(scope, access);
 
         let contextual_pattern = match name.as_ref() {
@@ -523,13 +527,13 @@ impl ExpressionBinder {
                         name,
                         kind,
                         candidates,
-                        syntax.is_recovered(),
+                        is_recovered,
                     )),
                 ),
                 ReferenceResolution::Resolved(target) => {
                     let origin = binder.source_origin(syntax);
 
-                    self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
+                    self.push_resolved_reference(binder, origin, is_recovered, target, access)
                 }
             };
         }
@@ -547,7 +551,7 @@ impl ExpressionBinder {
             ReferenceResolution::Resolved(target) => {
                 let origin = binder.source_origin(syntax);
 
-                self.push_resolved_reference(binder, origin, syntax.is_recovered(), target, access)
+                self.push_resolved_reference(binder, origin, is_recovered, target, access)
             }
             ReferenceResolution::Unresolved(bray_bound_tree::BoundUnresolvedReferenceKind::NotFound, _)
                 if name.is_some() && self.unresolved_names == UnresolvedNameBinding::ContextualVariant =>
@@ -562,7 +566,7 @@ impl ExpressionBinder {
                         binder.source_origin(syntax),
                         name,
                         None,
-                        syntax.is_recovered(),
+                        is_recovered,
                     )),
                 )
             }

@@ -1,4 +1,5 @@
 mod callable;
+mod completion;
 mod constrained;
 mod index;
 mod member;

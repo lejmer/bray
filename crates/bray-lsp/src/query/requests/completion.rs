@@ -16,6 +16,27 @@ pub(super) fn completion(
     let source = source(document)?;
     let offset = offset_for_position(source, position)?;
     let compilation = document.compilation.as_ref();
+
+    // After the `.` of a member access, only the receiver's members apply.
+    if let Some(members) = compilation.member_completion_candidates_at(
+        document.source_id,
+        offset,
+        cancellation,
+        QueryPriority::Interactive,
+    )? {
+        return Ok(completion_items(
+            members
+                .into_iter()
+                .map(|member| {
+                    (
+                        member.name().to_owned(),
+                        (symbol_completion_kind(member.kind()), Some(member.kind().as_str().to_owned())),
+                    )
+                })
+                .collect(),
+        ));
+    }
+
     let mut items = BTreeMap::<String, (u32, Option<String>)>::new();
 
     for candidate in

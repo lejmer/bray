@@ -14,7 +14,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     SeverityKind,
 };
-use bray_symbols::{AnySymbolId, TypeId};
+use bray_symbols::{AnySymbolId, SymbolName, TypeId};
 
 use super::super::Compilation;
 use super::super::binder::CompilationBindingContext;
@@ -454,20 +454,17 @@ pub(in crate::compilation) fn selection_type_input(resolutions: &[SemanticResolu
 pub(super) fn member_selection_diagnostic(
     unit: &BoundUnit,
     expression: BoundExpressionId,
+    name: &SymbolName,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let (origin, selector) = match unit
+    let origin = match unit
         .view()
         .expression(expression)
         .expect("member selection retains its expression")
     {
-        BoundExpression::MemberAccess(member) => (member.origin(), member.selector()),
-        BoundExpression::TraitQualifiedMember(member) => (member.origin(), member.selector()),
+        BoundExpression::MemberAccess(member) => member.origin(),
+        BoundExpression::TraitQualifiedMember(member) => member.origin(),
         _ => unreachable!("member diagnostic receives a member expression"),
-    };
-
-    let Some(bray_bound_tree::BoundMemberSelector::Name(name)) = selector else {
-        unreachable!("named member diagnostic retains its selector");
     };
 
     let anchor = origin.source_anchor().syntax();
@@ -476,7 +473,7 @@ pub(super) fn member_selection_diagnostic(
     Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)))
         .with_arg(DiagnosticArg::selection_kind(bray_diagnostics::DiagnosticSelectionKind::Member))
 }
 

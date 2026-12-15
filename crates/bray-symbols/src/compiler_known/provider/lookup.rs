@@ -59,6 +59,11 @@ impl CompilerKnownSymbolProvider {
         self.member_indexes.get(&owner).and_then(|index| index.name(member))
     }
 
+    /// Returns the ordinary members of one compiler-known owner in enumeration order.
+    pub fn members(&self, owner: AnySymbolId) -> &[MemberEntry<AnySymbolId>] {
+        self.member_indexes.get(&owner).map_or(&[], MemberLookupIndex::members)
+    }
+
     pub(crate) fn member_entry(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&MemberEntry<AnySymbolId>> {
         self.member_indexes.get(&owner).and_then(|index| index.entry(member))
     }

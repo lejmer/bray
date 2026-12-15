@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
+use bray_bound_tree::BoundExpression;
+use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceId, TextSize};
 use bray_symbols::{AnySymbolId, SymbolKind, SymbolOrigin};
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::lookup::SemanticAvailability;
 use crate::compilation::state::Compilation;
@@ -85,6 +88,87 @@ impl Compilation {
                 .map(|(name, kind)| CompletionCandidate { name, kind })
                 .collect())
         })
+    }
+}
+
+impl Compilation {
+    /// Returns the members that can complete the name after the `.` of a member access on a value.
+    ///
+    /// Returns `None` when the position is not in the member name of such an access, so the names visible in the
+    /// enclosing scopes apply instead. The answer comes from the receiver alone and does not visit other symbols.
+    pub fn member_completion_candidates_at(
+        &self,
+        source_id: SourceId,
+        position: TextSize,
+        cancellation: &CancellationToken,
+        priority: QueryPriority,
+    ) -> Result<Option<Vec<CompletionCandidate>>, FactQueryError> {
+        self.run_semantic_query(cancellation, priority, || {
+            let Some(access) = self.member_access_syntax_at(source_id, position) else {
+                return Ok(None);
+            };
+
+            let Some((key, bound)) = self.bound_unit_for_syntax(access, cancellation)? else {
+                return Ok(None);
+            };
+
+            let expression = bound.value().tree().expressions().find_map(|(id, expression)| {
+                let anchor = expression.origin().source_anchor().syntax();
+
+                (matches!(expression, BoundExpression::MemberAccess(_))
+                    && anchor.syntax_kind() == access.syntax_kind()
+                    && anchor.full_range() == access.full_range())
+                .then_some(id)
+            });
+
+            let Some(expression) = expression else {
+                return Ok(None);
+            };
+
+            let binding_context = self.binding_context_for(&key, cancellation)?;
+            let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
+
+            let members =
+                self.member_access_candidates(&binding_context, bound.value(), expression, semantics.result().value())?;
+
+            Ok(Some(
+                members
+                    .into_iter()
+                    .map(|(name, member)| CompletionCandidate {
+                        name: name.as_str().to_owned(),
+                        kind: member.kind(),
+                    })
+                    .collect(),
+            ))
+        })
+    }
+
+    /// Returns the innermost member access whose member name, after its `.`, contains a source position.
+    fn member_access_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<SyntaxAnchor> {
+        let syntax = self.source_unit_syntax(source_id)?;
+        let mut access = None;
+
+        walk_syntax_node(syntax.source_unit(), |event| {
+            let SyntaxWalkEvent::EnterNode(node) = event else {
+                return SyntaxWalkControl::Continue;
+            };
+
+            let full_range = node.full_range();
+
+            if position < full_range.start() || full_range.end() < position {
+                return SyntaxWalkControl::SkipChildren;
+            }
+
+            let range = node.range();
+
+            if node.kind() == SyntaxKind::MemberAccessOperation && range.start() < position && position <= range.end() {
+                access = Some(SyntaxAnchor::from_node(&node));
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        access
     }
 }
 

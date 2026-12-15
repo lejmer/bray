@@ -175,6 +175,18 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             .map_or(MemberLookupResult::NotFound, |symbols| symbols.lookup_member(owner, name)))
     }
 
+    /// Returns the ordinary members of one owner, from the same origin that `lookup_member` consults.
+    pub(in crate::compilation) fn members(
+        &self,
+        owner: AnySymbolId,
+    ) -> BindingQueryResult<&[bray_symbols::MemberEntry<AnySymbolId>]> {
+        if self.symbols.symbol_key(owner).is_some() {
+            return Ok(self.symbols.members(owner));
+        }
+
+        Ok(self.imported_symbols()?.map_or(&[], |symbols| symbols.members(owner)))
+    }
+
     pub(in crate::compilation) fn member_name(
         &self,
         member: AnySymbolId,
