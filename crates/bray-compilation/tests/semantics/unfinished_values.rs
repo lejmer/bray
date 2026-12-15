@@ -408,3 +408,21 @@ fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
 
     assert_eq!(errors(body), []);
 }
+
+#[test]
+fn a_matched_nullable_ends_only_where_its_payload_is_still_there() {
+    let body = "func handle(pos outcome: Session?)
+        {
+            match consume outcome
+            {
+                case ?value
+                {
+                    let mut session = value;
+                    session.finish();
+                }
+                case none {}
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+}

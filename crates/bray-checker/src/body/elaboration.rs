@@ -11,7 +11,7 @@ use super::accesses::BodyOwnership;
 use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::initialization::InitializationAnalysis;
+use super::initialization::{InitializationAnalysis, initialized_before};
 use super::loans::{BodyLoans, LoanAnalysis};
 use super::obligations::{FinalizerPromise, Obligations};
 use super::paths::{MovePathId, PathStep};
@@ -125,10 +125,12 @@ pub fn cleanup_plan(
 
     let initialization = InitializationAnalysis::new(unit, facts);
     let loan_analysis = LoanAnalysis::new(unit, facts, loans);
+    let held_before = |at, path| initialized_before(unit, facts, &initialization, initialized, at, path);
 
     let mut ends = ValueEnds {
         unit: unit.unit(),
         facts,
+        held: &held_before,
         obligations,
         types,
         flags: HashMap::new(),
@@ -241,6 +243,8 @@ pub fn cleanup_plan(
 struct ValueEnds<'plan> {
     unit: MirUnitId,
     facts: &'plan BodyFacts,
+    /// The latest points before an end where a path holds a value on every way through them.
+    held: &'plan dyn Fn(BodyLocation, MovePathId) -> Vec<BodyLocation>,
     obligations: &'plan Obligations<'plan>,
     types: &'plan CleanupTypes<'plan>,
     /// The index of the drop flag of each path for every element, or of a path outside any array.
@@ -256,6 +260,30 @@ struct ValueEnds<'plan> {
 }
 
 impl ValueEnds<'_> {
+    /// Whether a part of a value holds nothing that ends where the value ends at `at`. A value behind a drop flag is
+    /// there only on some ways to `at`, so the part must hold nothing on each of them.
+    fn holds_nothing(
+        &self,
+        at: BodyLocation,
+        flag: Option<usize>,
+        part: &MirPlace,
+    ) -> Result<bool, SemanticValueStoreError> {
+        // The path whose drop flag decides the end.
+        let path = flag.and_then(|flag| self.flags.iter().find(|(_, index)| **index == flag).map(|(path, _)| *path));
+
+        let Some(path) = path else {
+            return self.obligations.holds_nothing(at, part);
+        };
+
+        for location in (self.held)(at, path) {
+            if !self.obligations.holds_nothing(location, part)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
     /// Whether a value is a part of the value that a finalizer or a destructor ends.
     fn is_part(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
         let Some((owner, parts, receiver)) = &self.receiver else {
@@ -605,7 +633,7 @@ impl ValueEnds<'_> {
                 );
 
                 // A value in an element loop or an owned target has no name the obligations know.
-                if !(self.depth == 0 && self.obligations.holds_nothing(at, &part)?) {
+                if !(self.depth == 0 && self.holds_nothing(at, flag, &part)?) {
                     self.unfinished.push(UnfinishedEnd { exit, place: place.clone() });
 
                     break;

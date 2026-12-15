@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use bray_ir::{
     MirBlockId, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
     MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 
-use super::dataflow::ForwardAnalysis;
+use super::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use super::dense::DenseSet;
 use super::facts::BodyFacts;
 use super::paths::{MovePathId, MovePaths, PathReach};
@@ -233,6 +235,44 @@ pub(super) const fn starts_initialized(kind: &MirStorageKind) -> bool {
         | MirStorageKind::Return
         | MirStorageKind::InactiveFrame => false,
     }
+}
+
+/// Returns the latest points before `at` where `path` holds a value on every way through them. Together they cover
+/// every way that reaches `at` with the value, so what holds at each of them holds for the value that ends at `at`.
+pub(super) fn initialized_before(
+    unit: &MirUnit,
+    facts: &BodyFacts,
+    analysis: &InitializationAnalysis<'_>,
+    results: &ForwardResults<InitializationState>,
+    at: BodyLocation,
+    path: MovePathId,
+) -> Vec<BodyLocation> {
+    let mut found = Vec::new();
+    let mut visited = HashSet::new();
+    let mut pending = facts.predecessors(facts.block(at)).to_vec();
+
+    while let Some(block) = pending.pop() {
+        if !visited.insert(block) || facts.position(block).is_none() {
+            continue;
+        }
+
+        let end = BodyLocation::Terminator(block);
+        let mut state = None;
+
+        results.replay(analysis, unit, block, |location, current| {
+            if location == end {
+                state = Some(current.own_state(path));
+            }
+        });
+
+        match state.expect("a reached block has a terminator") {
+            (true, false) => found.push(end),
+            (true, true) => pending.extend(facts.predecessors(block)),
+            (false, _) => {}
+        }
+    }
+
+    found
 }
 
 #[cfg(test)]
