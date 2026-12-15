@@ -198,10 +198,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         }
 
-        let BasicTypeEnum::PointerType(_) = self.types.map(result_fields[0].ty())? else {
-            panic!("checked MIR memory translation violated an established compiler contract");
-        };
-
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
@@ -217,7 +213,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.observe_memory_allocation(bytes)?;
 
-        self.construct_positional_product(result, &[pointer.into(), bytes.into(), alignment.into()])
+        let owner = self.memory_owner(result, pointer)?;
+
+        self.construct_positional_product(result, &[owner, bytes.into(), alignment.into()])
     }
 
     pub(super) fn translate_owned_memory_deallocation(
@@ -235,7 +233,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (allocation, fields) = self.memory_aggregate_operand(allocation, *allocation_type, 3)?;
 
-        let pointer = self.memory_aggregate_pointer(allocation, &fields, 0)?;
+        let pointer = self.memory_owner_address(allocation, &fields)?;
         let bytes = self.memory_aggregate_integer(allocation, &fields, 1)?;
         let alignment = self.memory_aggregate_integer(allocation, &fields, 2)?;
         let helpers = self.operation_helpers(operation_id)?;
@@ -288,18 +286,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(|value| self.pointer_sized_integer(value.into()))
     }
 
-    pub(super) fn memory_aggregate_pointer(
-        &mut self,
-        value: BasicValueEnum<'context>,
-        fields: &[CodegenFieldLayout],
-        index: usize,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
-        self.layout_field_value(value, fields, index).map(|value| {
-            pointer_value(value).expect("checked MIR memory translation requires an established mapping or value")
-        })
-    }
-
-    /// Returns the address that a raw buffer owns, which its first field holds in an owned pointer.
+    /// Returns the address that a raw buffer or a raw allocation owns, which its first field holds in an owned pointer.
     pub(super) fn memory_owner_address(
         &mut self,
         value: BasicValueEnum<'context>,
@@ -313,7 +300,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         })
     }
 
-    /// Returns the owned pointer that holds an address, for the first field of a raw buffer.
+    /// Returns the owned pointer that holds an address, for the first field of a raw buffer or a raw allocation.
     fn memory_owner(
         &mut self,
         aggregate: bray_symbols::TypeId,

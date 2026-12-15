@@ -85,7 +85,7 @@ define_interface_rules! {
         PreservationProjectionMismatch => "preservation_projection_mismatch";
         /// A preservation projects into a named type without a type representation.
         PreservationRepresentationMissing => "preservation_representation_missing";
-        /// A preservation selects a field that the type representation does not declare.
+        /// A preservation selects a field that its type does not declare.
         PreservationFieldMissing => "preservation_field_missing";
         /// An array length parameter is bound to a type instead of a constant.
         PreservationLengthArgumentKind => "preservation_length_argument_kind";

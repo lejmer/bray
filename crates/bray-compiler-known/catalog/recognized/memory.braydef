@@ -469,14 +469,24 @@ scope StandardMemory at std.memory {
         identity name RawAllocation;
         availability Allocation;
 
-        surface { struct RawAllocation {} }
+        surface {
+            struct RawAllocation
+                requires(
+                    trusted core.memory.owned_allocation(
+                        pointer = self.pointer.address,
+                        bytes = self.bytes,
+                        align = self.align,
+                    ),
+                )
+            {}
+        }
     }
 
     declaration StandardRawAllocationPointer {
         owner StandardRawAllocation;
         identity name pointer;
 
-        surface { pointer: DataPointer<u8>; }
+        surface { pointer: core.memory.OwnedPointer<u8>; }
     }
 
     declaration StandardRawAllocationBytes {
@@ -502,12 +512,12 @@ scope StandardMemory at std.memory {
             trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
                 ensures(
                     trusted core.memory.owned_allocation(
-                        pointer = result.pointer,
+                        pointer = result.pointer.address,
                         bytes = result.bytes,
                         align = result.align,
                     ),
                     trusted core.memory.valid_write(
-                        pointer = result.pointer,
+                        pointer = result.pointer.address,
                         count = result.bytes,
                     ),
                 )

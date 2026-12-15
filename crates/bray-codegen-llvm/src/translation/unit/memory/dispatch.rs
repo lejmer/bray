@@ -396,7 +396,7 @@ mod tests {
         slice: TypeId,
         array: TypeId,
         array_borrow: TypeId,
-        /// The owned pointer that buffers hold their memory in.
+        /// The owned pointer that buffers and allocations hold their memory in.
         owned_pointer: TypeId,
     }
 
@@ -2103,7 +2103,7 @@ mod tests {
                 types.allocation,
                 layout(24, align8),
                 CodegenTypeKind::aggregate([
-                    CodegenFieldLayout::new(None, types.pointer, 0),
+                    CodegenFieldLayout::new(None, types.owned_pointer, 0),
                     CodegenFieldLayout::new(None, types.usize, 8),
                     CodegenFieldLayout::new(None, types.usize, 16),
                 ]),

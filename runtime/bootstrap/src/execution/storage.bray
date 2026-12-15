@@ -23,11 +23,14 @@ trusted internal func initialize_domain(
         allocation.bytes == std.memory.stride_of<Domain>(),
         allocation.align == std.memory.align_of<Domain>(),
         trusted core.memory.owned_allocation(
-            pointer = allocation.pointer,
+            pointer = allocation.pointer.address,
             bytes = std.memory.stride_of<Domain>(),
             align = std.memory.align_of<Domain>()
         ),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = std.memory.stride_of<Domain>()),
+        trusted core.memory.valid_write<u8>(
+            pointer = allocation.pointer.address,
+            count = std.memory.stride_of<Domain>()
+        ),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
         trusted native_configuration(owner = &configuration),
@@ -43,7 +46,10 @@ trusted internal func initialize_domain(
     let typed = trusted lambda(pos allocation: &std.memory.RawAllocation) -> DataPointer<Domain>
         requires(
             allocation.align == std.memory.align_of<Domain>(),
-            trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = std.memory.stride_of<Domain>())
+            trusted core.memory.valid_write<u8>(
+                pointer = allocation.pointer.address,
+                count = std.memory.stride_of<Domain>()
+            )
         )
         ensures(
             trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
@@ -51,7 +57,7 @@ trusted internal func initialize_domain(
         )
         uses(layout_reinterpret)
     {
-        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer);
+        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
     };
 
     let pointer = trusted typed(&allocation);

@@ -2178,23 +2178,23 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
 fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
     for (operation, expected_site) in [
         (
-            "let second: std.memory.RawAllocation = { pointer = first.pointer, bytes = first.bytes, align = first.align };",
+            "let second: std.memory.RawAllocation = { pointer = { address = first.pointer.address }, bytes = first.bytes, align = first.align };",
             "let second:",
         ),
         (
-            "let second = pack(pointer = first.pointer, bytes = first.bytes, align = first.align);",
-            "pack(pointer = first.pointer",
+            "let second = pack(pointer = first.pointer.address, bytes = first.bytes, align = first.align);",
+            "pack(pointer = first.pointer.address",
         ),
         (
-            "core.memory.deallocate(first.pointer, bytes = first.bytes, align = first.align);",
-            "core.memory.deallocate(first.pointer",
+            "core.memory.deallocate(first.pointer.address, bytes = first.bytes, align = first.align);",
+            "core.memory.deallocate(first.pointer.address",
         ),
         (
-            "let pointer = first.pointer; let bytes = first.bytes; let align = first.align; let second = pack(pointer = pointer, bytes = bytes, align = align);",
+            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = pack(pointer = pointer, bytes = bytes, align = align);",
             "pack(pointer = pointer",
         ),
         (
-            "let pointer = first.pointer; let bytes = first.bytes; let align = first.align; let second = pack_with_owner(owner = first, pointer = pointer, bytes = bytes, align = align);",
+            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = pack_with_owner(owner = first, pointer = pointer, bytes = bytes, align = align);",
             "pack_with_owner(owner = first",
         ),
     ] {
@@ -2206,9 +2206,12 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             using std.memory;
 
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+                requires(
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
+                )
             {{
-                return {{ pointer = pointer, bytes = bytes, align = align }};
+                return {{ pointer = {{ address = pointer }}, bytes = bytes, align = align }};
             }}
 
             trusted func duplicate() uses(manual_alloc) {{
@@ -2217,9 +2220,12 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             }}
 
             func pack_with_owner(owner: std.memory.RawAllocation, pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+                requires(
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
+                )
             {{
-                return {{ pointer = pointer, bytes = bytes, align = align }};
+                return {{ pointer = {{ address = pointer }}, bytes = bytes, align = align }};
             }}
         "#
         );
@@ -2278,7 +2284,7 @@ impl Resource
 func duplicate()
 {{
     let first = trusted std.memory.allocate(std.memory.MemoryLayout {{ bytes = 8, align = 8 }});
-    let resource: Resource = {{ pointer = first.pointer, bytes = first.bytes, align = first.align }};
+    let resource: Resource = {{ pointer = first.pointer.address, bytes = first.bytes, align = first.align }};
 
     with lease = resource {{ _ = lease; }};
 }}
@@ -2303,7 +2309,7 @@ fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
             using std.memory;
 
             trusted func dispose(pos owner: std.memory.RawAllocation)
-                requires(trusted core.memory.owned_allocation(pointer = owner.pointer, bytes = owner.bytes, align = owner.align))
+                requires(trusted core.memory.owned_allocation(pointer = owner.pointer.address, bytes = owner.bytes, align = owner.align))
                 uses(manual_alloc)
             {
                 trusted std.memory.deallocate(owner);
@@ -2311,7 +2317,7 @@ fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
 
             trusted func transfer() uses(manual_alloc) {
                 let first = trusted std.memory.allocate(std.memory.MemoryLayout { bytes = 8, align = 8 });
-                let pointer = first.pointer;
+                let pointer = first.pointer.address;
                 let copied = pointer;
                 let bytes = first.bytes;
                 let align = first.align;
@@ -2338,9 +2344,9 @@ fn raw_allocation_entry_field_proofs_remain_attached_to_the_owner() {
             using std.memory;
 
             func duplicate(pos first: {ownership}std.memory.RawAllocation) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = first.pointer, bytes = first.bytes, align = first.align))
+                requires(trusted core.memory.owned_allocation(pointer = first.pointer.address, bytes = first.bytes, align = first.align))
             {{
-                return {{ pointer = first.pointer, bytes = first.bytes, align = first.align }};
+                return {{ pointer = {{ address = first.pointer.address }}, bytes = first.bytes, align = first.align }};
             }}
         "#
         );
@@ -2363,7 +2369,7 @@ fn raw_allocation_field_construction_requires_ownership() {
             using std.memory;
 
             func forge() -> std.memory.RawAllocation {
-                return { pointer = core.memory.null<u8>(), bytes = 8, align = 8 };
+                return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 };
             }
         "#]);
 
@@ -2382,9 +2388,12 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
             using std.memory;
 
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
-                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+                requires(
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
+                )
             {
-                return { pointer = pointer, bytes = bytes, align = align };
+                return { pointer = { address = pointer }, bytes = bytes, align = align };
             }
         "#]);
 
@@ -2493,10 +2502,13 @@ fn raw_allocation_field_construction_transfers_ownership_once() {
             using std.memory;
 
             func duplicate(pointer: DataPointer<u8>, bytes: usize, align: usize)
-                requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
+                requires(
+                    trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.sole_ownership<u8>(pointer = pointer),
+                )
             {
-                let first: std.memory.RawAllocation = { pointer = pointer, bytes = bytes, align = align };
-                let second: std.memory.RawAllocation = { pointer = pointer, bytes = bytes, align = align };
+                let first: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
+                let second: std.memory.RawAllocation = { pointer = { address = pointer }, bytes = bytes, align = align };
             }
         "#]);
 

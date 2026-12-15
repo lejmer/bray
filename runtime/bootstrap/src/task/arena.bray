@@ -102,22 +102,22 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
         allocation.bytes == std.memory.stride_of<Arena>(),
         allocation.align == std.memory.align_of<Arena>(),
         trusted core.memory.owned_allocation(
-            pointer = allocation.pointer,
+            pointer = allocation.pointer.address,
             bytes = allocation.bytes,
             align = allocation.align
         ),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = allocation.bytes)
+        trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
     )
     ensures(trusted arena_retained(owner = &result))
     uses(raw_memory, unchecked_init, layout_reinterpret)
 {
-    let pointer = trusted std.memory.reinterpret<Arena, u8>(allocation.pointer);
+    let pointer = trusted std.memory.reinterpret<Arena, u8>(allocation.pointer.address);
 
     let permit = trusted lambda(pos allocation: &std.memory.RawAllocation, pos pointer: DataPointer<Arena>)
         requires(
             allocation.bytes == std.memory.stride_of<Arena>(),
             allocation.align == std.memory.align_of<Arena>(),
-            trusted core.memory.valid_write<u8>(pointer = allocation.pointer, count = allocation.bytes)
+            trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
         )
         ensures(
             trusted core.memory.valid_write<Arena>(pointer = pointer, count = 1),
@@ -346,7 +346,7 @@ trusted internal func take_retired_arena(
     ensures(
         trusted core.memory.uninit_initialized<Entries>(storage = &result.entries),
         trusted core.memory.owned_allocation(
-            pointer = result.allocation.pointer,
+            pointer = result.allocation.pointer.address,
             bytes = result.allocation.bytes,
             align = result.allocation.align
         )
