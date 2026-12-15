@@ -35,6 +35,9 @@ declaration, it lists conditions that are true of every value, as
 [type requirements](../types/type-declarations.md#type-requirements) and
 [trait requirements](../types/traits.md#trait-requirements) define.
 
+Each condition in a `requires(...)` or `ensures(...)` list can rely on the conditions before it, as the right side of
+`&&` relies on its left side.
+
 An `ensures(...)` clause describes the state when the declaration completes normally. It can't mention an owned
 parameter that the body changes or moves.
 

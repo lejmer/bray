@@ -80,12 +80,12 @@ using core.memory;
 struct RawBuffer<T>
     requires(
         self.initialized <= self.capacity,
+        trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
         self.capacity == 0 || trusted core.memory.owned_allocation(
             pointer = core.memory.byte_address<T>(self.pointer.address),
             bytes = stride_of<T>() * self.capacity,
             align = align_of<T>(),
         ),
-        trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
         trusted core.memory.initialized_range_as<T>(pointer = self.pointer.address, count = self.initialized),
     )
 {
