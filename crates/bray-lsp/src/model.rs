@@ -211,12 +211,37 @@ pub(crate) struct MarkupContent {
     pub(crate) value: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CompletionItem {
     pub(crate) label: String,
     pub(crate) kind: u32,
+    #[serde(default)]
     pub(crate) detail: Option<String>,
+    pub(crate) sort_text: String,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) documentation: Option<MarkupContent>,
+    pub(crate) data: CompletionItemData,
+}
+
+/// What `completionItem/resolve` needs to find the documentation of a completion item.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CompletionItemData {
+    /// The document the completion was requested in.
+    pub(crate) uri: String,
+    /// The declaration the item names, when it is declared in source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) declaration: Option<DeclarationReference>,
+}
+
+/// The source position where a declaration starts, in one exact version of its source.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DeclarationReference {
+    pub(crate) source: u32,
+    pub(crate) version: u64,
+    pub(crate) offset: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

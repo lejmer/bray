@@ -131,7 +131,7 @@ impl Compilation {
             members
                 .iter()
                 .filter(|member| matches!(member.id(), AnySymbolId::UnionVariant(_)))
-                .map(|member| CompletionCandidate::new(member.name().as_str(), SymbolKind::UnionVariant))
+                .map(|member| CompletionCandidate::for_symbol(member.name().as_str(), member.id(), 0))
                 .collect(),
         ))
     }

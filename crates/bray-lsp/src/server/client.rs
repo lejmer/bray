@@ -154,7 +154,7 @@ pub(super) fn initialize_result() -> Value {
             "definitionProvider": true,
             "referencesProvider": true,
             "completionProvider": {
-                "resolveProvider": false,
+                "resolveProvider": true,
                 "triggerCharacters": [".", ":"],
             },
             "codeActionProvider": true,

@@ -48,6 +48,11 @@ pub(super) fn prepare_request(
 
             (params.text_document.uri, Query::Completion(params.position))
         }
+        "completionItem/resolve" => {
+            let item = parameters::<crate::model::CompletionItem>(params)?;
+
+            (item.data.uri.clone(), Query::CompletionResolve(Box::new(item)))
+        }
         "textDocument/codeAction" => {
             let params = parameters::<crate::model::CodeActionParams>(params)?;
 

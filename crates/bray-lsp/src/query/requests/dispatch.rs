@@ -1,9 +1,9 @@
 use super::super::semantic::{code_actions, diagnostics, semantic_tokens};
 use super::QueryError;
-use super::completion::completion;
+use super::completion::{completion, resolve_completion};
 use super::navigation::{definition, document_symbols, hover, references};
 use super::signature::signature_help;
-use crate::model::{CodeActionContext, Position, Range};
+use crate::model::{CodeActionContext, CompletionItem, Position, Range};
 use crate::workspace::DocumentSnapshot;
 use bray_compilation::CancellationToken;
 
@@ -13,6 +13,7 @@ pub(crate) enum Query {
         context: CodeActionContext,
     },
     Completion(Position),
+    CompletionResolve(Box<CompletionItem>),
     Definition(Position),
     Diagnostics,
     DocumentSymbols,
@@ -37,6 +38,7 @@ pub(crate) fn execute(
             serde_json::to_value(code_actions(document, range, &context, cancellation)?)
         }
         Query::Completion(position) => serde_json::to_value(completion(document, position, cancellation)?),
+        Query::CompletionResolve(item) => serde_json::to_value(resolve_completion(document, *item)),
         Query::Definition(position) => serde_json::to_value(definition(document, position, cancellation)?),
         Query::Diagnostics => serde_json::to_value(diagnostics(document, cancellation)?),
         Query::DocumentSymbols => serde_json::to_value(document_symbols(document, cancellation)?),
@@ -109,7 +111,9 @@ mod tests {
     use bray_standard_library::PackageSourceAuthority;
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 
-    use super::{QueryError, completion, definition, document_symbols, hover, references, signature_help};
+    use super::{
+        QueryError, completion, definition, document_symbols, hover, references, resolve_completion, signature_help,
+    };
     use crate::model::Position;
     use crate::query::semantic::{diagnostics, semantic_tokens};
     use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace};
@@ -319,6 +323,60 @@ mod tests {
         );
 
         assert!(statement.iter().any(|item| item.label == "main"), "{statement:?}");
+    }
+
+    #[test]
+    fn completion_items_carry_signatures_scope_order_and_documentation() {
+        let document = document(concat!(
+            "module app;\n",
+            "\n",
+            "/// Adds two numbers.\n",
+            "func add(left: i32,\n",
+            "    right: i32) -> i32\n",
+            "{\n",
+            "    return left + right;\n",
+            "}\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    let total: i32 = 1;\n",
+            "    {\n",
+            "        let inner: i32 = total;\n",
+            "        \n",
+            "    }\n",
+            "}\n",
+        ));
+
+        let cancellation = bray_compilation::CancellationToken::new();
+
+        let mut items = completion(&document, Position { line: 14, character: 8 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+
+        items.sort_by(|left, right| left.sort_text.cmp(&right.sort_text));
+
+        let item = |label: &str| {
+            items
+                .iter()
+                .find(|item| item.label == label)
+                .unwrap_or_else(|| panic!("completion should offer {label}: {items:?}"))
+        };
+
+        let order = |label: &str| items.iter().position(|item| item.label == label);
+
+        assert!(order("inner") < order("total") && order("total") < order("add"), "{items:?}");
+        assert!(order("add") < order("let"), "{items:?}");
+
+        assert_eq!(item("inner").detail.as_deref(), Some("i32"));
+        assert_eq!(item("add").detail.as_deref(), Some("func add(left: i32, right: i32) -> i32"));
+
+        let resolved = resolve_completion(&document, item("add").clone());
+
+        assert_eq!(
+            resolved.documentation.map(|documentation| documentation.value).as_deref(),
+            Some("Adds two numbers.")
+        );
+
+        assert_eq!(resolve_completion(&document, item("main").clone()).documentation, None);
     }
 
     #[test]

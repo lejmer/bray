@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnit};
 use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceId, SourceSpan, TextSize};
-use bray_symbols::{AnySymbolId, ModuleSymbolId, NameAccess, SymbolKind, SymbolName, SymbolOrigin};
+use bray_symbols::{
+    AnySymbolId, LocalBindingSymbolId, ModuleSymbolId, NameAccess, SymbolKind, SymbolName, SymbolOrigin, TypeId,
+};
 use bray_syntax::{
     SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, UsingDeclarationSyntax, walk_direct_child_nodes,
     walk_syntax_node,
@@ -20,11 +22,37 @@ use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 pub struct CompletionCandidate {
     name: String,
     kind: SymbolKind,
+    symbol: Option<AnySymbolId>,
+    distance: usize,
 }
 
 impl CompletionCandidate {
+    /// Creates a candidate for a name that no symbol identity backs, such as a parameter name of a callable type.
     pub(super) fn new(name: impl Into<String>, kind: SymbolKind) -> Self {
-        Self { name: name.into(), kind }
+        Self { name: name.into(), kind, symbol: None, distance: 0 }
+    }
+
+    /// Creates a candidate for one exact symbol, `distance` scopes out from the position.
+    pub(super) fn for_symbol(name: impl Into<String>, symbol: AnySymbolId, distance: usize) -> Self {
+        Self {
+            name: name.into(),
+            kind: symbol.kind(),
+            symbol: Some(symbol),
+            distance,
+        }
+    }
+
+    /// Returns the symbol the name selects, when one symbol backs it.
+    pub const fn symbol(&self) -> Option<AnySymbolId> {
+        self.symbol
+    }
+
+    /// Returns how many enclosing declarations lie between the position and the scope that declares the name.
+    ///
+    /// A member of the innermost enclosing declaration has distance 0. A receiver's members and other names that do
+    /// not come from an enclosing scope also have distance 0.
+    pub const fn distance(&self) -> usize {
+        self.distance
     }
 
     /// Returns the visible ordinary name.
@@ -67,15 +95,17 @@ impl Compilation {
                 }
             }
 
-            let mut candidates = BTreeMap::<String, SymbolKind>::new();
+            let mut candidates = BTreeMap::<String, (AnySymbolId, usize)>::new();
 
             for symbol in graph.symbols() {
                 cancellation.check()?;
 
                 let origin = graph.symbol_origin(symbol);
 
-                let is_visible_member = graph.containing_symbol(symbol).is_some_and(|owner| owners.contains(&owner))
-                    && is_accessible_completion_symbol(graph, symbol, origin);
+                let owner_distance = graph
+                    .containing_symbol(symbol)
+                    .and_then(|owner| owners.iter().position(|candidate| *candidate == owner))
+                    .filter(|_| is_accessible_completion_symbol(graph, symbol, origin));
 
                 let is_global_module = matches!(symbol, AnySymbolId::Module(_))
                     && matches!(origin, Some(SymbolOrigin::Imported | SymbolOrigin::CompilerKnown))
@@ -87,20 +117,61 @@ impl Compilation {
                 let is_ambient = graph.containing_symbol(symbol) == Some(environment)
                     && graph.symbol_visibility(symbol).is_none_or(|visibility| visibility.is_public());
 
-                if !is_visible_member && !is_global_module && !is_ambient {
+                let outermost = (is_global_module || is_ambient).then_some(owners.len());
+
+                let Some(distance) = owner_distance.or(outermost) else {
                     continue;
-                }
+                };
 
                 let Some(name) = graph.member_name(symbol) else {
                     continue;
                 };
 
-                candidates.entry(name.as_str().to_owned()).or_insert(symbol.kind());
+                // The nearest declaration of a name shadows those further out.
+                let entry = candidates.entry(name.as_str().to_owned()).or_insert((symbol, distance));
+
+                if distance < entry.1 {
+                    *entry = (symbol, distance);
+                }
             }
 
             Ok(candidates
                 .into_iter()
-                .map(|(name, kind)| CompletionCandidate { name, kind })
+                .map(|(name, (symbol, distance))| CompletionCandidate::for_symbol(name, symbol, distance))
+                .collect())
+        })
+    }
+}
+
+impl Compilation {
+    /// Returns the checked type of each local binding in the bound unit at a source position.
+    ///
+    /// A binding whose type was recovered from an error is left out.
+    pub fn local_binding_types_at(
+        &self,
+        source_id: SourceId,
+        position: TextSize,
+        cancellation: &CancellationToken,
+        priority: QueryPriority,
+    ) -> Result<Vec<(LocalBindingSymbolId, TypeId)>, FactQueryError> {
+        let Some(source) = self.syntax_at(source_id, position, cancellation, priority)? else {
+            return Ok(Vec::new());
+        };
+
+        self.run_semantic_query(cancellation, priority, || {
+            let Some((key, _)) = self.bound_unit_for_syntax(source.syntax(), cancellation)? else {
+                return Ok(Vec::new());
+            };
+
+            let patterns = self.patterns_with_cancellation(key, cancellation)?;
+
+            Ok(patterns
+                .result()
+                .value()
+                .binding_types()
+                .iter()
+                .filter(|entry| !entry.is_recovered())
+                .map(|entry| (entry.binding(), entry.ty()))
                 .collect())
         })
     }
@@ -162,10 +233,7 @@ impl Compilation {
             Ok(Some(
                 members
                     .into_iter()
-                    .map(|(name, member)| CompletionCandidate {
-                        name: name.as_str().to_owned(),
-                        kind: member.kind(),
-                    })
+                    .map(|(name, member)| CompletionCandidate::for_symbol(name.as_str(), member, 0))
                     .collect(),
             ))
         })
@@ -203,10 +271,7 @@ impl Compilation {
 
         Ok(candidates
             .into_iter()
-            .map(|(name, member)| CompletionCandidate {
-                name: name.as_str().to_owned(),
-                kind: member.kind(),
-            })
+            .map(|(name, member)| CompletionCandidate::for_symbol(name.as_str(), member, 0))
             .collect())
     }
 
