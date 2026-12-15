@@ -25,6 +25,32 @@ pub(in crate::compilation) fn type_binder<'binding>(
     ))
 }
 
+/// Returns a binder for the header of a declaration, where `Self` also stands for a struct, union, trait or
+/// implementation that the header declares.
+pub(in crate::compilation) fn header_type_binder<'binding>(
+    context: &'binding CompilationBindingContext<'binding>,
+    symbol: AnySymbolId,
+) -> BindingQueryResult<TypeExpressionBinder<'binding, crate::fact::FactQueryError>> {
+    let mut scope = type_scope(context, symbol)?;
+
+    if let Some(own) = bray_symbols::SelfTypeContext::try_new(symbol) {
+        scope = TypeExpressionScope::new(
+            symbol,
+            context.symbols.containing_module(symbol).map(|module| module.id()),
+            type_parameter_bindings(context, symbol)?,
+            Some(own),
+        );
+    }
+
+    Ok(TypeExpressionBinder::new(
+        context.symbols,
+        context,
+        context.semantic_values,
+        scope,
+        context.cancellation,
+    ))
+}
+
 pub(in crate::compilation) fn type_scope(
     context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,

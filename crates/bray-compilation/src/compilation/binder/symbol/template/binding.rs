@@ -21,7 +21,7 @@ use bray_syntax::{
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
-use super::super::environment::{generic_parameter_ids, type_binder};
+use super::super::environment::{generic_parameter_ids, header_type_binder, type_binder};
 use super::super::surface::{declaration_callable_surface, symbol_ordinal, with_declaration_root};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::binder::symbol::imported::{
@@ -182,10 +182,10 @@ fn bind_generic_declaration_template(
                 let ordinal = symbol_ordinal(constraints.len())?;
 
                 let constraint = if let Some(satisfaction) = expression.trait_satisfaction_constraint() {
-                    let subject = type_binder(context, symbol)?.bind_type_expression(satisfaction.subject())?;
+                    let subject = header_type_binder(context, symbol)?.bind_type_expression(satisfaction.subject())?;
 
                     let application =
-                        type_binder(context, symbol)?.bind_trait_application(satisfaction.application())?;
+                        header_type_binder(context, symbol)?.bind_trait_application(satisfaction.application())?;
 
                     diagnostics = diagnostics.merged(subject.diagnostics());
                     diagnostics = diagnostics.merged(application.diagnostics());
@@ -203,8 +203,8 @@ fn bind_generic_declaration_template(
                     )
                 } else if let Some(equality) = expression.type_equality_constraint() {
                     match (
-                        type_binder(context, symbol)?.bind_static_type_operand(equality.left())?,
-                        type_binder(context, symbol)?.bind_static_type_operand(equality.right())?,
+                        header_type_binder(context, symbol)?.bind_static_type_operand(equality.left())?,
+                        header_type_binder(context, symbol)?.bind_static_type_operand(equality.right())?,
                     ) {
                         (Some(left), Some(right)) => {
                             diagnostics = diagnostics.merged(left.diagnostics());
