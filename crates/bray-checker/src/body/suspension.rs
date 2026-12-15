@@ -176,5 +176,5 @@ fn parameter_values(unit: &MirUnit) -> HashSet<MirStorageId> {
         .filter(|(_, data)| matches!(data.kind(), MirStorageKind::Parameter(_)))
         .map(|(storage, _)| storage);
 
-    derived_values(unit, parameters.collect(), |_, _| None)
+    derived_values(unit, parameters.collect(), |_| true, |_, _| None)
 }

@@ -384,6 +384,43 @@ fn a_condition_about_a_type_holds_for_the_types_stated_equal_to_it() {
 }
 
 #[test]
+fn cleanup_ends_what_it_reads_out_of_memory_that_its_value_owns() {
+    let body = "struct Inner
+        {
+            session: Session;
+        }
+
+        struct Holder
+        {
+            core: core.memory.SharedOwner<Inner>;
+
+            trusted destruct()
+                uses(raw_memory)
+            {
+                let pointer = self.core.address;
+
+                let authorize = trusted lambda(pos pointer: DataPointer<Inner>)
+                    ensures(
+                        trusted core.memory.valid_read(pointer = pointer, count = 1),
+                        trusted core.memory.aligned_for<Inner>(pointer = pointer),
+                        trusted core.memory.initialized_as<Inner>(pointer = pointer),
+                    )
+                    executes(pure, total) {};
+
+                authorize(pointer);
+
+                let retired = trusted core.memory.read<Inner>(pointer);
+            }
+        }";
+
+    assert_eq!(errors(body), []);
+
+    let shared = body.replace("core.memory.SharedOwner<Inner>", "core.memory.SharedPointer<Inner>");
+
+    assert_eq!(errors(&shared), [(DiagnosticKind::CheckingUnresolvedFinalization, 12)]);
+}
+
+#[test]
 fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
     let body = "struct Holder<T>
         {
@@ -404,6 +441,39 @@ fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
         trusted func take<T>(pos holder: &Holder<T>) -> T
         {
             panic(\"none\");
+        }";
+
+    assert_eq!(errors(body), []);
+}
+
+#[test]
+fn trusted_evidence_makes_a_matched_payload_a_part() {
+    let body = "struct Holder<T>
+        {
+            count: u32;
+
+            trusted finalize()
+            {
+                let outcome: T? = trusted take<T>(&self);
+
+                match consume outcome
+                {
+                    case ?value
+                    {
+                        let vouch = trusted lambda(pos value: &T, pos owner: &Holder<T>)
+                            ensures(trusted core.memory.part_of<T, Holder<T>>(value = value, owner = owner))
+                            executes(pure, total) {};
+
+                        vouch(&value, &self);
+                    }
+                    case none {}
+                }
+            }
+        }
+
+        trusted func take<T>(pos holder: &Holder<T>) -> T?
+        {
+            return none;
         }";
 
     assert_eq!(errors(body), []);

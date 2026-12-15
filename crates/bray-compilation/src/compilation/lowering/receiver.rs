@@ -57,9 +57,12 @@ impl Compilation {
 
         for (_, operation) in mir.operations_with_ids() {
             let read = match operation.kind() {
-                MirOperationKind::Store { value: MirOperand::Copy(place), .. } => Some(place),
+                MirOperationKind::Store {
+                    value: MirOperand::Copy(place) | MirOperand::Move(place),
+                    ..
+                } => Some(place),
                 MirOperationKind::Memory(memory) => match memory.operands().first() {
-                    Some(MirOperand::Copy(place)) => Some(place),
+                    Some(MirOperand::Copy(place) | MirOperand::Move(place)) => Some(place),
                     _ => None,
                 },
                 _ => None,

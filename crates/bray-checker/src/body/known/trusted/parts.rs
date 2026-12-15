@@ -64,10 +64,16 @@ fn speaks_of_part(
         return false;
     };
 
-    // Evidence speaks of the owners of the values that the body names.
-    let named = |argument: &ExecutionCondition, term: &ExecutionCondition| {
-        body_name(argument).is_some_and(|name| body_name(term) == Some(name))
-    };
+    *predicate == part_of && arguments.len() == 2 && names(&arguments[0], value) && names(&arguments[1], owner)
+}
 
-    *predicate == part_of && arguments.len() == 2 && named(&arguments[0], value) && named(&arguments[1], owner)
+/// Whether an argument of evidence names the value of a term. Evidence speaks of the owners of the values that the body
+/// names, and of the same parts of them.
+fn names(argument: &ExecutionCondition, term: &ExecutionCondition) -> bool {
+    match (argument.kind(), term.kind()) {
+        (ExecutionConditionKind::Projection(part, argument), ExecutionConditionKind::Projection(term_part, term)) => {
+            part == term_part && names(argument, term)
+        }
+        _ => body_name(argument).is_some_and(|name| body_name(term) == Some(name)),
+    }
 }
