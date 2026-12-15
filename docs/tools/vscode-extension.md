@@ -41,8 +41,3 @@ opens it. It serves the first folder of a multi-root workspace.
 
 Turn on `bray.standardLibrarySource` only in the `standard-library` folder of the repository. The server restarts
 when a Bray setting changes.
-
-## Versions
-
-The extension's version stays at `0.0.0`, the version of the Bray workspace. Bray has no releases yet, so it does not
-change between builds.
