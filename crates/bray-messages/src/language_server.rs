@@ -32,6 +32,8 @@ pub enum LanguageServerMessage {
     UnsupportedTarget,
     /// A live workspace dependency could not provide its interface.
     DependencyUnavailable,
+    /// The compiler panicked while it answered a request or updated a document.
+    CompilerPanicked,
 }
 
 /// A document notification whose parameters the language server decodes.

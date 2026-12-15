@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use bray_messages::LanguageServerMessage;
 use bray_source::{SourceEditError, SourceOrigin, SourceUriError, TextSizeOverflow};
 use bray_symbols::ProductIdentity;
+
+use crate::panic::ContainedPanic;
+
 #[derive(Debug)]
 pub(crate) enum WorkspaceError {
     SourceRead {
@@ -61,6 +64,7 @@ pub(crate) enum WorkspaceError {
         product: ProductIdentity,
         cause: bray_package_interface::InterfaceValidationError,
     },
+    Panicked(ContainedPanic),
 }
 
 impl WorkspaceError {
@@ -90,6 +94,7 @@ impl WorkspaceError {
             | Self::DependencyExportUnavailable(_)
             | Self::DependencyExport { .. }
             | Self::DependencyEncoding { .. } => LanguageServerMessage::DependencyUnavailable,
+            Self::Panicked(_) => LanguageServerMessage::CompilerPanicked,
         }
     }
 
@@ -189,6 +194,7 @@ impl WorkspaceError {
                 "product": format!("{product:?}"),
                 "cause": format!("{cause:?}"),
             }),
+            Self::Panicked(panic) => panic.data(),
         }
     }
 }

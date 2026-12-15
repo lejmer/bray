@@ -18,6 +18,7 @@ pub(crate) const fn message(message: LanguageServerMessage) -> &'static str {
         LanguageServerMessage::DependencyUnavailable => {
             "A workspace dependency could not provide its compiled interface."
         }
+        LanguageServerMessage::CompilerPanicked => "The compiler stopped on an internal error. This is a compiler bug.",
     }
 }
 
