@@ -29,6 +29,7 @@ internal union StaticOwner
 }
 
 internal struct AdmittedStatic
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     identity: Identity;
     prepare: Transition;
@@ -40,7 +41,6 @@ internal struct AdmittedStatic
     mut finalization: Finalization;
 
     trusted destruct()
-        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
         uses(foreign_call)
     {
         if self.source

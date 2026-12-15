@@ -6,12 +6,12 @@ using std.memory;
 using internal std.sync.rw_lock;
 
 struct RwLockReadGuard<T>
+    requires(trusted std.sync.rw_lock.read.acquired(&self.acquisition))
 {
     lock: &RwLock<T>;
     acquisition: std.sync.rw_lock.Marker;
 
     trusted destruct()
-        requires(trusted std.sync.rw_lock.read.acquired(&self.acquisition))
         ensures(trusted std.sync.rw_lock.valid(&self.lock.instance))
         executes(total)
         uses(raw_memory, unchecked_alias)
@@ -96,12 +96,12 @@ struct RwLockReadGuard<T>
 }
 
 struct RwLockWriteGuard<T>
+    requires(trusted std.sync.rw_lock.write.acquired(&self.acquisition))
 {
     lock: &RwLock<T>;
     acquisition: std.sync.rw_lock.Marker;
 
     trusted destruct()
-        requires(trusted std.sync.rw_lock.write.acquired(&self.acquisition))
         ensures(trusted std.sync.rw_lock.valid(&self.lock.instance))
         executes(total)
         uses(raw_memory, unchecked_alias)

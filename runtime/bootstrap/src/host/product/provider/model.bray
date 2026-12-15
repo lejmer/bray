@@ -14,12 +14,12 @@ using internal bray.runtime.bootstrap.host;
 // Each constructor admits this owner's cleanup while its reference is empty.
 // Formation installs the owning native reference only after that admission.
 internal struct ProviderDependency
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     mut handle: ProviderHandle;
     mut root: bray.runtime.bootstrap.provider.Reference;
 
     trusted destruct()
-        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
         uses(foreign_call)
     {
         if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.root.callbacks)
@@ -39,6 +39,7 @@ internal struct ProviderDependency
 }
 
 internal struct LoadedProvider
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     services: u32;
     mut native: bray.runtime.bootstrap.provider.Reference;
@@ -48,7 +49,6 @@ internal struct LoadedProvider
     mut observed: u64?;
 
     trusted destruct()
-        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
         uses(foreign_call)
     {
         if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.native.callbacks)

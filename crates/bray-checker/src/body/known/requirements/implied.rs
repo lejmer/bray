@@ -116,6 +116,11 @@ impl BodyPremises<'_> {
         Some((requirement.declaration, required))
     }
 
+    /// Whether a proof may assume of a value what its type requires: the value has a name, and the body didn't make it.
+    pub(in crate::body::known) fn relies_on(&self, value: &ExecutionCondition) -> bool {
+        value_name(value).is_some_and(|name| self.known_parts(value, name).is_some())
+    }
+
     /// Returns what the parts of a named value are, or `None` when nothing says that the value satisfies what its type
     /// requires.
     fn known_parts(&self, value: &ExecutionCondition, name: BodyValueName) -> Option<Vec<ExecutionCondition>> {
@@ -151,7 +156,7 @@ impl BodyPremises<'_> {
     }
 
     /// Whether a term is the value that the body itself is a requirement on. The body can't rely on what it states.
-    pub(super) fn is_own_value(&self, value: &ExecutionCondition) -> bool {
+    pub(in crate::body::known) fn is_own_value(&self, value: &ExecutionCondition) -> bool {
         matches!(self.unit.key(), MirUnitKey::Bound(key) if key.is_type_requirement())
             && matches!(
                 value.kind(),

@@ -55,21 +55,25 @@ impl Compilation {
             let declaration = definition.into_any();
             let declared = self.declared_type_requirements(declaration, cancellation)?;
 
-            let conditions = declared
-                .value()
-                .iter()
-                .filter(|requirement| requirement.domain() == PredicateDomain::Value)
-                .map(|requirement| {
-                    requirement
-                        .condition()
-                        .map(|condition| values.substitute_constant_term(condition, *substitution))
-                        .transpose()
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(FactQueryError::SemanticValueStore)?;
+            let [conditions, trusted] = [PredicateDomain::Value, PredicateDomain::Trusted].map(|domain| {
+                declared
+                    .value()
+                    .iter()
+                    .filter(|requirement| requirement.domain() == domain)
+                    .map(|requirement| {
+                        requirement
+                            .condition()
+                            .map(|condition| values.substitute_constant_term(condition, *substitution))
+                            .transpose()
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(FactQueryError::SemanticValueStore)
+            });
 
-            if !conditions.is_empty() {
-                requirements.insert(ty, TypeRequirement { declaration, conditions });
+            let (conditions, trusted) = (conditions?, trusted?);
+
+            if !conditions.is_empty() || !trusted.is_empty() {
+                requirements.insert(ty, TypeRequirement { declaration, conditions, trusted });
             }
         }
 

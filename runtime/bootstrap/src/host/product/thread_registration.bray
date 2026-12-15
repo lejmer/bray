@@ -230,16 +230,16 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
 trusted internal predicate registration_guard_owned(owner: &RegistrationGuard);
 
 internal struct RegistrationGuard
+    requires(
+        trusted registration_guard_owned(owner = &self),
+        trusted native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
 {
     key: usize;
     mut pending: bool;
 
     trusted destruct()
-        requires(
-            trusted registration_guard_owned(owner = &self),
-            trusted native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
         when(!self.pending)
         {
             executes(pure, total)

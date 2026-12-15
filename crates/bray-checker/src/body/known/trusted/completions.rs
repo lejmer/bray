@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use bray_symbols::{ConstantTermId, SemanticValueStoreError};
 
 use super::model::{Goal, TrustedConditions};
@@ -74,6 +76,30 @@ impl Completions {
         }
 
         Ok(goals)
+    }
+
+    /// Returns what the author of a trusted declaration vouches for at each completion: its trusted promises there.
+    pub(super) fn vouched(
+        &self,
+        conditions: &TrustedConditions<'_, '_>,
+        promised: &[ConstantTermId],
+    ) -> Result<HashMap<BodyLocation, Vec<ExecutionCondition>>, SemanticValueStoreError> {
+        let mut vouched = HashMap::new();
+
+        for CompletionPoint { location, contents, owned } in &self.points {
+            let mut held = Vec::new();
+
+            for condition in promised {
+                let parts =
+                    conditions.parts_of(*condition, (contents, Some(&self.entry)), (owned, Some(&self.owned_entry)))?;
+
+                held.extend(parts.into_iter().map(|(condition, _)| condition));
+            }
+
+            vouched.insert(*location, held);
+        }
+
+        Ok(vouched)
     }
 }
 

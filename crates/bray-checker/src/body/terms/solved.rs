@@ -174,6 +174,47 @@ impl<'body> BodyTerms<'body> {
         });
     }
 
+    /// Visits the terms of what values contain and of their owners together, before the effects of each operation of a
+    /// block and of its terminator. `owners` are the terms of this body by owner.
+    pub(in crate::body) fn visit_block_with_owners(
+        &self,
+        owners: &Self,
+        block: MirBlockId,
+        mut visit: impl FnMut(BodyLocation, &TermsAt<'_>, &TermsAt<'_>),
+    ) {
+        let (analysis, by_owner) = (&self.analysis, &owners.analysis);
+
+        let mut state = self.results().entry(block).clone();
+        let mut owned = owners.results().entry(block).clone();
+
+        let block_data = analysis
+            .unit
+            .block(block)
+            .unwrap_or_else(|| panic!("{block:?} belongs to its body"));
+
+        for id in block_data.operations() {
+            visit(
+                BodyLocation::Operation(*id),
+                &TermsAt { analysis, state: &state },
+                &TermsAt { analysis: by_owner, state: &owned },
+            );
+
+            let operation = analysis
+                .unit
+                .operation(*id)
+                .unwrap_or_else(|| panic!("{id:?} belongs to its body"));
+
+            analysis.apply_operation(&mut state, *id, operation);
+            by_owner.apply_operation(&mut owned, *id, operation);
+        }
+
+        visit(
+            BodyLocation::Terminator(block),
+            &TermsAt { analysis, state: &state },
+            &TermsAt { analysis: by_owner, state: &owned },
+        );
+    }
+
     /// Visits each edge out of a block with the terms on it.
     pub(in crate::body) fn visit_edges(
         &self,

@@ -8,9 +8,16 @@ const SPAN: &str = "struct Span requires(self.start <= self.end) { mut start: u3
 
 /// Returns the kind of each error in a module with `declarations`, with the line of its first label.
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
-    let source = format!("module app;\n{declarations}");
+    errors_in(&format!("module app;\n{declarations}"))
+}
 
-    compilation(&source)
+/// Returns the kind of each error in a trusted module with `declarations`, with the line of its first label.
+fn trusted_errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
+    errors_in(&format!("trusted module app;\n{declarations}"))
+}
+
+fn errors_in(source: &str) -> Vec<(DiagnosticKind, usize)> {
+    compilation(source)
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
@@ -214,6 +221,84 @@ fn a_destructor_or_finalizer_relies_on_the_requirements() {
             (DiagnosticKind::CheckingRequirementNotProven, 13),
             (DiagnosticKind::CheckingRequirementNotProven, 17),
         ]
+    );
+}
+
+#[test]
+fn what_a_destructor_or_finalizer_requires_follows_from_the_type() {
+    let declarations = "struct Window requires(self.size > 0) {
+            size: u32;
+            destruct() requires(self.size > 0) executes(total) {}
+        }
+        struct Bare {
+            size: u32;
+            destruct() requires(self.size > 0) executes(total) {}
+        }
+        struct Pending requires(self.size > 1) {
+            mut size: u32;
+            finalize() requires(self.size > 0) executes(total) {}
+        }
+        func ended(pos given: Bare) {}";
+
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingRequirementNotProven, 8)]);
+}
+
+/// Declares a marker that a trusted predicate speaks of, and an owner whose type requires it of every value.
+const OWNER: &str = "struct Marker {}
+    trusted predicate live(marker: &Marker);
+    extern trusted func create() -> Marker ensures(trusted live(&result));
+    extern trusted func observe(pos marker: &Marker) requires(trusted live(marker));
+    struct Owner requires(trusted live(&self.marker)) {
+        marker: Marker;
+        trusted destruct() requires(trusted live(&self.marker)) {}
+    }
+    struct Holder { owner: &Owner; }";
+
+#[test]
+fn code_relies_on_and_proves_trusted_requirements() {
+    let functions = [
+        "func relies(pos owner: &Owner) { observe(&owner.marker); }",
+        "func behind(pos holder: &Holder) { observe(&holder.owner.marker); }",
+        "func made() -> Owner { return { marker = create() }; }",
+        "func unmade() -> Owner { return { marker = Marker {} }; }",
+        "func ended() { let owner: Owner? = make(); }",
+        "func make() -> Owner? { return none; }",
+    ];
+
+    assert_eq!(
+        trusted_errors(&format!("{OWNER}\n{}", functions.join("\n"))),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 14)]
+    );
+}
+
+#[test]
+fn trusted_code_vouches_for_its_promises_and_ordinary_parts_can_hold_instead() {
+    let declarations =
+        "struct Waiter requires(!self.active || trusted live(&self.marker)) { marker: Marker; mut active: bool; }
+        trusted func made() -> Owner ensures(trusted live(&result.marker)) {
+            let owner: Owner = { marker = Marker {} };
+            return owner;
+        }
+        func waiting() -> Waiter { return { marker = Marker {}, active = false }; }
+        func done(pos waiter: &mut Waiter) { waiter.active = false; }
+        func restarted(pos waiter: &mut Waiter) { waiter.active = true; }";
+
+    assert_eq!(
+        trusted_errors(&format!("{OWNER}\n{declarations}")),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 18)]
+    );
+}
+
+#[test]
+fn a_destructor_requires_only_trusted_conditions_that_the_type_requires() {
+    let declarations = "struct Loose {
+            marker: Marker;
+            trusted destruct() requires(trusted live(&self.marker)) executes(total) {}
+        }";
+
+    assert_eq!(
+        trusted_errors(&format!("{OWNER}\n{declarations}")),
+        [(DiagnosticKind::CheckingRequirementNotProven, 13)]
     );
 }
 

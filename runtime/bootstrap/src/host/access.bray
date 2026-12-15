@@ -78,6 +78,7 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
 // The acquisition lease names the actual host storage and lock. Payload mutation
 // through the separate anchor cannot manufacture, copy, or mutate this lease.
 internal struct HostLease
+    requires(trusted host_access_live(owner = &self.acquisition))
 {
     acquisition: Acquisition;
     synchronization: &Uninit<Synchronization>;
@@ -85,7 +86,6 @@ internal struct HostLease
     active: bool;
 
     trusted destruct()
-        requires(trusted host_access_live(owner = &self.acquisition))
         executes(total)
         when(!self.active)
         {

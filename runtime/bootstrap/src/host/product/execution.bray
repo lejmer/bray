@@ -95,11 +95,11 @@ internal struct NativeExecution
 }
 
 internal struct Execution
+    requires(trusted native_host())
 {
     mut value: NativeExecution?;
 
     trusted destruct()
-        requires(trusted native_host())
         uses(foreign_call)
         when(self.value matches none)
         {

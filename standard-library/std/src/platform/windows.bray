@@ -16,13 +16,13 @@ internal const FILE_TIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
 internal const MAXIMUM_SLEEP_MILLISECONDS: u32 = std.os.windows.INFINITE - 1;
 
 internal struct LocalAllocation
+    requires(trusted native_arguments_live(owner = &self.identity))
 {
     identity: NativeTextOwner;
     pointer: DataPointer<u8>;
     count: usize;
 
     trusted destruct()
-        requires(trusted native_arguments_live(owner = &self.identity))
         executes(total)
         uses(foreign_call)
     {
@@ -31,13 +31,13 @@ internal struct LocalAllocation
 }
 
 internal struct EnvironmentBlock
+    requires(trusted native_environment_live(owner = &self.identity))
 {
     identity: NativeTextOwner;
     pointer: DataPointer<u16>;
     current: Uninit<DataPointer<u16>>;
 
     trusted destruct()
-        requires(trusted native_environment_live(owner = &self.identity))
         executes(total)
         uses(foreign_call)
     {

@@ -15,6 +15,7 @@ const DECLARATIONS: &str = r#"
     trusted predicate open(number: u32);
 
     struct Guard
+        requires(trusted live(&self.mark))
     {
         mark: Mark;
         mut count: u32;
@@ -23,6 +24,7 @@ const DECLARATIONS: &str = r#"
     }
 
     struct File
+        requires(trusted open(self.number))
     {
         number: u32;
 
@@ -136,6 +138,7 @@ fn a_value_in_a_box_ends_with_the_box() {
             trusted predicate live(value: &Mark);
 
             struct Held
+                requires(trusted live(&self.mark))
             {
                 mark: Mark;
                 mut count: u32;
@@ -186,8 +189,11 @@ fn a_value_in_a_box_ends_with_the_box() {
                 kept = box[InlineStorage<Held>](Held { mark = {}, count = 0 });
             }
         "#,
-        // The new value also ends when making the storage of the box fails.
-        &["kept = box", "box[InlineStorage<Held>](Held {"],
+        // The new value goes into the box, and it also ends when making the storage of the box fails.
+        &[
+            "box[InlineStorage<Held>](Held {",
+            "box[InlineStorage<Held>](Held {",
+        ],
     );
 }
 
@@ -231,7 +237,7 @@ fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
                 if flag { release(mixed); mixed = { mark = {}, count = 0 }; }
             }
         "#,
-        &["let mut mixed = lock();"],
+        &["{ release(mixed); mixed = { mark = {}, count = 0 }; }"],
     );
 }
 
@@ -274,7 +280,7 @@ fn a_number_is_worth_nothing_after_its_owner_ended() {
 }
 
 #[test]
-fn a_destructor_establishes_what_its_fields_need() {
+fn a_destructor_relies_on_what_the_types_of_its_fields_require() {
     assert_unproven(
         r#"
             struct Stated { guard: Guard; destruct() requires(trusted live(&self.guard.mark)) { opaque(); } }
@@ -284,7 +290,7 @@ fn a_destructor_establishes_what_its_fields_need() {
             func plain() { let value = Plain { guard = lock() }; opaque(); }
             func stated() { let value = Stated { guard = lock() }; opaque(); }
         "#,
-        &["{}"],
+        &[],
     );
 }
 
@@ -469,7 +475,8 @@ fn one_value_is_reported_once_however_the_body_ends() {
                 opaque();
             }
         "#,
-        &["return 1", "let other: Guard = { mark = {}, count = 0 };"],
+        // A new value owes what its type requires where it is first used, here where it ends on the first path.
+        &["opaque()", "opaque()"],
     );
 }
 

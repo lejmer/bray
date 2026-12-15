@@ -9,12 +9,12 @@ using internal bray.runtime.bootstrap.entry;
 trusted internal predicate owned(owner: &Owner);
 
 internal struct Owner
+    requires(trusted owned(owner = &self))
 {
     mut records: bray.runtime.bootstrap.ReportRecords;
     mut status: u32;
 
     trusted destruct()
-        requires(trusted owned(owner = &self))
         when(self.records.count == 0)
         {
             executes(total)

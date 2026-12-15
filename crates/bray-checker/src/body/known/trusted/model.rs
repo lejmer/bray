@@ -103,8 +103,12 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) ended_at_end: HashMap<MirBlockId, Origins>,
     /// The goals of each call, by their positions in `goals`.
     pub(super) required: HashMap<MirOperationId, Vec<usize>>,
-    /// First the goals of the calls, and then those about the result.
+    /// First the goals of the calls, then those about the result and then those about values that the body changes.
     pub(super) goals: Vec<Goal>,
+    /// What each goal may assume of the values that it names, because their types require it.
+    pub(super) assumed: Vec<Vec<ExecutionCondition>>,
+    /// What the author of a trusted declaration vouches for at each place where the body completes normally.
+    pub(super) vouched: HashMap<BodyLocation, Vec<ExecutionCondition>>,
     /// The promises that wait for a trusted condition from before their call.
     pub(super) guards: Vec<Guard>,
     /// The requirements that the goals of the calls stand for, in the same order.

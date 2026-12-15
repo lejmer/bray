@@ -322,6 +322,7 @@ fn ownership_guarantees_precede_fallible_wrapping() {
         trusted predicate live(marker: &Marker);
 
         struct Owner
+            requires(trusted live(&self.marker))
         {
             marker: Marker;
 

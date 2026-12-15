@@ -7,6 +7,7 @@ using std.memory;
 using internal std.sync.spin_lock;
 
 struct SpinLock<T>
+    requires(trusted std.sync.spin_lock.valid(&self.prepared.instance))
 {
     prepared: std.sync.spin_lock.Prepared<T>;
 
@@ -38,7 +39,6 @@ struct SpinLock<T>
     }
 
     trusted destruct()
-        requires(trusted std.sync.spin_lock.valid(&self.prepared.instance))
         uses(raw_memory, unchecked_init)
     {
         let pointer = std.memory.uninit_pointer<std.sync.spin_lock.State<T>>(&self.prepared.storage);

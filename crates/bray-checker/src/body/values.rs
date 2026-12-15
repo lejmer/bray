@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
-use bray_symbols::{AnySymbolId, BorrowKind, ConstantTermId, SemanticValueStore, TypeId};
+use bray_symbols::{AnySymbolId, BorrowKind, ConstantTermId, PredicateDomain, SemanticValueStore, TypeId};
 
 /// What the declarations of types require of every value, for each type that requires something.
 pub type TypeRequirements = BTreeMap<TypeId, TypeRequirement>;
@@ -11,9 +11,22 @@ pub type TypeRequirements = BTreeMap<TypeId, TypeRequirement>;
 pub struct TypeRequirement {
     /// The declaration with the clauses.
     pub declaration: AnySymbolId,
-    /// The conditions, over the value as their only input. `None` is one that has no form that a body can read, so
-    /// nothing proves it.
+    /// The ordinary conditions, over the value as their only input. `None` is one that has no form that a body can read,
+    /// so nothing proves it.
     pub conditions: Vec<Option<ConstantTermId>>,
+    /// The conditions with a trusted part, in the same form. Only trusted evidence proves them.
+    pub trusted: Vec<Option<ConstantTermId>>,
+}
+
+impl TypeRequirement {
+    /// Returns the conditions of a domain. A type has none about the context it runs in yet.
+    pub fn of(&self, domain: PredicateDomain) -> &[Option<ConstantTermId>] {
+        match domain {
+            PredicateDomain::Value => &self.conditions,
+            PredicateDomain::Trusted => &self.trusted,
+            PredicateDomain::Execution => &[],
+        }
+    }
 }
 
 /// Returns the types of the values that a body creates or whose parts it may change itself. Only such a value can stop

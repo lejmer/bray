@@ -40,6 +40,11 @@ internal struct PendingValue<T>
 }
 
 internal struct WaitRegistration<T>
+    requires(
+        !self.active || trusted std.channel.owner.valid(&self.instance) && trusted std.sync.spin_lock.valid(
+            &self.shared.state.prepared.instance
+        ) && trusted std.channel.owner.valid(&self.shared.instance)
+    )
 {
     instance: std.channel.owner.Marker;
     shared: &ChannelCore<T>;
@@ -48,11 +53,6 @@ internal struct WaitRegistration<T>
     mut active: bool;
 
     trusted destruct()
-        requires(
-            !self.active || trusted std.channel.owner.valid(&self.instance) && trusted std.sync.spin_lock.valid(
-                &self.shared.state.prepared.instance
-            ) && trusted std.channel.owner.valid(&self.shared.instance)
-        )
         when(!self.active)
         {
             executes(pure, total)

@@ -1,5 +1,5 @@
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirPlace, MirProjection, MirProjectionKind, MirStorageId};
+use bray_ir::{MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId};
 use bray_symbols::{TypeData, TypeId};
 
 use super::super::find::BodyPremises;
@@ -9,10 +9,83 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A value that the body made or changed itself, whose type requires something of it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(super) struct ChangedValue {
-    pub(super) term: ExecutionCondition,
+pub(in crate::body::known) struct ChangedValue {
+    /// The term of what the value contains.
+    pub(in crate::body::known) term: ExecutionCondition,
+    /// The term of the value by its owner, when the search reads those terms too.
+    pub(in crate::body::known) owner: Option<ExecutionCondition>,
     /// The type with the requirements, and not a reference to it.
-    pub(super) ty: TypeId,
+    pub(in crate::body::known) ty: TypeId,
+}
+
+/// The terms that a search for changed values reads at a location: those of what values contain, and those of their
+/// owners when the search needs both. Both say what the same places and values hold.
+#[derive(Clone, Copy)]
+pub(in crate::body::known) struct ValueTerms<'terms, 'body> {
+    pub(in crate::body::known) contents: &'terms TermsAt<'body>,
+    pub(in crate::body::known) owners: Option<&'terms TermsAt<'body>>,
+}
+
+/// The terms of one value in both kinds of terms that a search reads.
+#[derive(Clone)]
+pub(super) struct Seen {
+    pub(super) term: ExecutionCondition,
+    pub(super) owner: Option<ExecutionCondition>,
+}
+
+impl Seen {
+    /// Returns the terms of a part of the value.
+    fn part(&self, part: StorageProjection) -> Self {
+        Self {
+            term: part_of(&self.term, part),
+            owner: self.owner.as_ref().map(|owner| part_of(owner, part)),
+        }
+    }
+
+    /// Returns the terms of the value where another term says what the value contains.
+    fn with_term(&self, term: &ExecutionCondition, part: StorageProjection) -> Self {
+        Self {
+            term: term.clone(),
+            owner: self.owner.as_ref().map(|owner| part_of(owner, part)),
+        }
+    }
+}
+
+impl<'terms, 'body> ValueTerms<'terms, 'body> {
+    /// Returns the terms of what a place holds.
+    pub(super) fn place(&self, place: &MirPlace) -> Seen {
+        Seen {
+            term: self.contents.place(place),
+            owner: self.owners.map(|owners| owners.place(place)),
+        }
+    }
+
+    /// Returns the terms of a value that the body read.
+    pub(super) fn observed(&self, operand: &MirOperand) -> Seen {
+        Seen {
+            term: self.contents.observed(operand),
+            owner: self.owners.map(|owners| owners.observed(operand)),
+        }
+    }
+
+    /// Returns the terms of what a storage holds.
+    pub(super) fn held_in(&self, storage: MirStorageId) -> Seen {
+        Seen {
+            term: self.contents.held_in(storage).clone(),
+            owner: self.owners.map(|owners| owners.held_in(storage).clone()),
+        }
+    }
+
+    /// Returns the terms of a value as others read it.
+    pub(super) fn readable(&self, seen: &Seen) -> Seen {
+        Seen {
+            term: self.contents.readable(&seen.term),
+            owner: self
+                .owners
+                .zip(seen.owner.as_ref())
+                .map(|(owners, owner)| owners.readable(owner)),
+        }
+    }
 }
 
 /// Where in a value to look for changed ones.
@@ -26,13 +99,8 @@ pub(super) enum Where {
 
 impl BodyPremises<'_> {
     /// Adds the changed values in a term of a type.
-    pub(super) fn add_changed(
-        &self,
-        term: &ExecutionCondition,
-        ty: TypeId,
-        place: Where,
-        found: &mut Vec<ChangedValue>,
-    ) {
+    pub(super) fn add_changed(&self, seen: &Seen, ty: TypeId, place: Where, found: &mut Vec<ChangedValue>) {
+        let term = &seen.term;
         let reached = self.constants.unborrowed_type(ty);
 
         let place = if reached == ty {
@@ -42,7 +110,11 @@ impl BodyPremises<'_> {
         };
 
         let mut add = || {
-            let changed = ChangedValue { term: term.clone(), ty: reached };
+            let changed = ChangedValue {
+                term: term.clone(),
+                owner: seen.owner.clone(),
+                ty: reached,
+            };
 
             if place == Where::Anywhere && self.clauses.types.contains_key(&reached) && !found.contains(&changed) {
                 found.push(changed);
@@ -54,11 +126,13 @@ impl BodyPremises<'_> {
                 add();
 
                 for (part, held) in parts.iter() {
-                    self.add_changed_part(held, reached, *part, place, found);
+                    self.add_changed_part(&seen.with_term(held, *part), reached, *part, place, found);
                 }
             }
             ExecutionConditionKind::Present(held) => {
-                self.add_changed_part(held, reached, StorageProjection::NullableValue, place, found);
+                let part = StorageProjection::NullableValue;
+
+                self.add_changed_part(&seen.with_term(held, part), reached, part, place, found);
             }
             _ if self.is_own_value(term) => add(),
             _ => {}
@@ -68,23 +142,29 @@ impl BodyPremises<'_> {
     /// Adds the changed values in the term of a part of a value.
     fn add_changed_part(
         &self,
-        term: &ExecutionCondition,
+        seen: &Seen,
         owner: TypeId,
         part: StorageProjection,
         place: Where,
         found: &mut Vec<ChangedValue>,
     ) {
+        // A part that holds a part of a value with a name keeps what that value held, so it isn't changed. The part can
+        // be one that the body doesn't name itself, such as one that a call keeps.
+        if matches!(seen.term.kind(), ExecutionConditionKind::Projection(..)) {
+            return;
+        }
+
         let place = if self.groups.types().is_reference(owner, part) {
             Where::Anywhere
         } else {
             place
         };
 
-        self.add_changed(term, self.part_type(owner, part), place, found);
+        self.add_changed(seen, self.part_type(owner, part), place, found);
     }
 
     /// Adds the changed values that a place holds.
-    pub(super) fn add_changed_in(&self, place: &MirPlace, terms: &TermsAt<'_>, found: &mut Vec<ChangedValue>) {
+    pub(super) fn add_changed_in(&self, place: &MirPlace, terms: ValueTerms<'_, '_>, found: &mut Vec<ChangedValue>) {
         let (storage, projections) = self.facts.move_paths().named(place.storage(), place.projections());
 
         // An element at a run-time index can be any of them, so the rest of the way leads through each one.
@@ -103,13 +183,13 @@ impl BodyPremises<'_> {
     /// Adds the changed values that projections lead to from a term of a type.
     fn add_changed_behind(
         &self,
-        term: &ExecutionCondition,
+        seen: &Seen,
         ty: TypeId,
         projections: &[MirProjection],
         found: &mut Vec<ChangedValue>,
     ) {
         let Some((projection, rest)) = projections.split_first() else {
-            self.add_changed(term, ty, Where::Anywhere, found);
+            self.add_changed(seen, ty, Where::Anywhere, found);
 
             return;
         };
@@ -118,21 +198,23 @@ impl BodyPremises<'_> {
 
         match projection.kind() {
             // What a slice leaves out still counts, because no term tells it apart.
-            MirProjectionKind::Slice { .. } => self.add_changed_behind(term, ty, rest, found),
+            MirProjectionKind::Slice { .. } => self.add_changed_behind(seen, ty, rest, found),
             MirProjectionKind::Index(_) | MirProjectionKind::ElementFromEnd(_) => {
-                for (part, held) in overlay(term).1 {
+                for (part, held) in overlay(&seen.term).1 {
+                    let held = seen.with_term(held, *part);
+
                     if *part == StorageProjection::AnyElement {
-                        self.add_changed_behind(held, ty, projections, found);
+                        self.add_changed_behind(&held, ty, projections, found);
                     } else {
-                        self.add_changed_behind(held, next, rest, found);
+                        self.add_changed_behind(&held, next, rest, found);
                     }
                 }
             }
-            _ if self.follows_borrow(projection) => self.add_changed_behind(term, next, rest, found),
+            _ if self.follows_borrow(projection) => self.add_changed_behind(seen, next, rest, found),
             kind => {
                 // What lies behind a raw pointer is the duty of the trusted code that uses it.
                 if let Some(part) = component(kind) {
-                    self.add_changed_behind(&part_of(term, part), next, rest, found);
+                    self.add_changed_behind(&seen.part(part), next, rest, found);
                 }
             }
         }

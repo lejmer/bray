@@ -30,12 +30,12 @@ trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelC
 }
 
 struct Owner<T>
+    requires(trusted std.channel.owner.live(&self.instance))
 {
     instance: std.channel.owner.Marker;
     internal core: DataPointer<std.channel.ChannelCore<T>>;
 
     trusted destruct()
-        requires(trusted std.channel.owner.live(&self.instance))
         uses(raw_memory)
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)

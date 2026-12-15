@@ -569,16 +569,16 @@ trusted internal func ensure_thread_cleanup() -> u32
 trusted internal predicate domain_entry_owned(owner: &DomainEntry);
 
 internal struct DomainEntry
+    requires(
+        trusted domain_entry_owned(owner = &self),
+        trusted native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
 {
     key: usize;
     mut pending: bool;
 
     trusted destruct()
-        requires(
-            trusted domain_entry_owned(owner = &self),
-            trusted native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
         when(!self.pending)
         {
             executes(pure, total)

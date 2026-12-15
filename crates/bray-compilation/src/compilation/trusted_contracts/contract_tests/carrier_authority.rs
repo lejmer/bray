@@ -63,6 +63,7 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
             }}
             trusted predicate held(permit: &Permit, owner: &Lock);
             struct Guard
+                requires(trusted held(permit = &self.permit, owner = self.owner))
             {{
                 owner: &Lock;
                 permit: Permit;

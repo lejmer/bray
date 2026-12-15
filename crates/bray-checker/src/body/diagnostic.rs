@@ -10,7 +10,7 @@ use bray_diagnostics::{
     DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::{SourceSpan, TextRange, TextSize};
-use bray_symbols::AnySymbolId;
+use bray_symbols::{AnySymbolId, ConstantTermId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
@@ -126,7 +126,7 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     let mut diagnostics = DiagnosticBag::new();
     let value = [Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword))];
 
-    for UnprovenValue { source, declaration, condition } in unproven {
+    for UnprovenValue { source, declaration, condition, trusted } in unproven {
         let source = source.expect("only a body that has source creates or changes values");
         let span = request.source(source).span();
 
@@ -141,20 +141,74 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
             actual: condition,
         };
 
+        let (kind, note) = if *trusted {
+            (
+                DiagnosticKind::CheckingTrustedObligationNotProven,
+                DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+            )
+        } else {
+            (
+                DiagnosticKind::CheckingRequirementNotProven,
+                DiagnosticNoteKind::RequirementEvidenceRequired,
+            )
+        };
+
+        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
+            .with_note(DiagnosticNote::new(note))
+            .with_arg(DiagnosticArg::contract_obligation(obligation))
+            .with_arg(DiagnosticArg::execution_proof_failure(
+                DiagnosticExecutionProofFailure::Unproven,
+            ));
+
+        if let Some(anchor) = request.symbols().declaration_syntax_anchor(*declaration) {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::RequirementOrigin,
+                request.source_syntax(anchor).span(),
+            ));
+        }
+
+        diagnostics.add(diagnostic);
+    }
+
+    Ok(diagnostics)
+}
+
+/// Creates the errors for the requirements of a type's own finalizer or destructor that don't follow from what the type
+/// requires of every value. `declaration` is the type's, `unfollowed` has each requirement with the place that states it,
+/// and `inputs` names the inputs of the body.
+pub fn unfollowed_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    declaration: AnySymbolId,
+    unfollowed: &[(ConstantTermId, SourceSpan)],
+    inputs: &[Option<DiagnosticName>],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for (condition, span) in unfollowed {
+        let condition = portable_condition(request.context(), *condition, inputs)?;
+
+        let obligation = DiagnosticContractObligation {
+            kind: DiagnosticContractObligationKind::CleanupRequirement,
+            required: condition.clone(),
+            actual: condition,
+        };
+
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::from_index(diagnostics.len()),
             DiagnosticKind::CheckingRequirementNotProven,
             SeverityKind::Error,
         )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirementEvidenceRequired))
+        .with_primary_span(*span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, *span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::LifecycleRequirementFromType))
         .with_arg(DiagnosticArg::contract_obligation(obligation))
         .with_arg(DiagnosticArg::execution_proof_failure(
             DiagnosticExecutionProofFailure::Unproven,
         ));
 
-        if let Some(anchor) = request.symbols().declaration_syntax_anchor(*declaration) {
+        if let Some(anchor) = request.symbols().declaration_syntax_anchor(declaration) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RequirementOrigin,
                 request.source_syntax(anchor).span(),

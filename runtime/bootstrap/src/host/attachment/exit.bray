@@ -151,6 +151,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
 }
 
 internal struct AttachmentRetirement
+    requires(trusted attachment_cleanup_completed(owner = &self))
 {
     lease: HostLease;
     identity: u64;
@@ -160,7 +161,6 @@ internal struct AttachmentRetirement
     remaining_active: usize;
 
     trusted destruct()
-        requires(trusted attachment_cleanup_completed(owner = &self))
         executes(total)
         uses(raw_memory, unchecked_init)
     {
