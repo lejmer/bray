@@ -705,9 +705,10 @@ fn completion_position_offers_the_subject_variants_in_a_match_arm_pattern() {
         assert_eq!(candidate_names(&variants), ["Circle", "Empty"], "after {text:?}");
     }
 
+    // A payload field that is not a union offers no variants.
     assert_eq!(
         completion_position(POSITION_SOURCE, "radius = r"),
-        crate::CompletionPosition::Any
+        crate::CompletionPosition::Pattern(Vec::new())
     );
 }
 
@@ -730,4 +731,21 @@ fn completion_position_offers_the_parameters_that_no_argument_names() {
         completion_position(POSITION_SOURCE, "scale + s"),
         crate::CompletionPosition::Any
     );
+}
+
+#[test]
+fn completion_position_offers_the_variants_of_a_payload_field_union() {
+    let source = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nunion Outer\n{\n    Wrap(shape: Shape);\n}\nfunc f(outer: Outer)\n{\n    match outer\n    {\n        case Wrap(shape = Ci) { }\n        case Wr { }\n    }\n}\n";
+
+    let crate::CompletionPosition::Pattern(variants) = completion_position(source, "shape = Ci") else {
+        panic!("a payload field's pattern is a pattern position");
+    };
+
+    assert_eq!(candidate_names(&variants), ["Circle", "Empty"]);
+
+    let crate::CompletionPosition::Pattern(variants) = completion_position(source, "case Wr") else {
+        panic!("a match arm's pattern is a pattern position");
+    };
+
+    assert_eq!(candidate_names(&variants), ["Wrap"]);
 }

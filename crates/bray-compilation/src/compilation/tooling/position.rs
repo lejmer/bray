@@ -20,7 +20,7 @@ pub enum CompletionPosition {
     Any,
     /// A type position. It accepts types, type parameters and modules.
     Type,
-    /// The pattern of a match arm. It accepts the variants of the subject's union, and the types and modules
+    /// A case pattern. It accepts the variants of the union the pattern matches, and the types and modules
     /// that can qualify a variant.
     Pattern(Vec<CompletionCandidate>),
     /// The start of a call argument. It accepts the callee's parameters that no argument names yet, and any
@@ -33,7 +33,7 @@ enum PositionSyntax {
     Any,
     Type,
     Pattern {
-        subject: SyntaxAnchor,
+        pattern: SyntaxAnchor,
     },
     Argument {
         call: SyntaxAnchor,
@@ -53,9 +53,10 @@ impl Compilation {
         self.run_semantic_query(cancellation, priority, || match self.position_syntax_at(source_id, position) {
             PositionSyntax::Any => Ok(CompletionPosition::Any),
             PositionSyntax::Type => Ok(CompletionPosition::Type),
-            PositionSyntax::Pattern { subject } => {
-                Ok(CompletionPosition::Pattern(self.subject_variants(subject, cancellation)?))
-            }
+            // A pattern whose type is not known yet accepts any name.
+            PositionSyntax::Pattern { pattern } => Ok(self
+                .pattern_variants(pattern, cancellation)?
+                .map_or(CompletionPosition::Any, CompletionPosition::Pattern)),
             PositionSyntax::Argument { call, named } => Ok(CompletionPosition::Argument(self.unnamed_parameters(
                 call,
                 &named,
@@ -64,37 +65,52 @@ impl Compilation {
         })
     }
 
-    /// Lists the variants of the union that a match subject has.
-    fn subject_variants(
+    /// Lists the variants of the union that the case pattern at `pattern` matches.
+    ///
+    /// A match arm's pattern matches the subject. A pattern for a payload field matches the field's type. Returns
+    /// `None` when the pattern's type is not known, and no variants when it is not a union.
+    fn pattern_variants(
         &self,
-        subject: SyntaxAnchor,
+        pattern: SyntaxAnchor,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
-        let Some((bound, expression)) = self.bound_expression_for_syntax(subject, cancellation)? else {
-            return Ok(Vec::new());
+    ) -> Result<Option<Vec<CompletionCandidate>>, FactQueryError> {
+        let Some((key, bound)) = self.bound_unit_for_syntax(pattern, cancellation)? else {
+            return Ok(None);
         };
 
-        let key = bound.value().key().clone();
+        let Some((id, bound_pattern)) = bound.value().tree().patterns().find(|(_, candidate)| {
+            let anchor = candidate.origin().source_anchor().syntax();
+
+            anchor.syntax_kind() == pattern.syntax_kind() && anchor.full_range() == pattern.full_range()
+        }) else {
+            return Ok(None);
+        };
+
+        let checked = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let binding_context = self.binding_context_for(&key, cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-        let Some(result) = semantics.result().value().types().expression(expression) else {
-            return Ok(Vec::new());
+        // The checker knows the type of a nested pattern even when the binder did not.
+        let ty = checked
+            .result()
+            .value()
+            .pattern(id)
+            .map_or(bound_pattern.input_type(), |entry| entry.input_type());
+
+        let union = match binding_context.semantic_values().type_data(ty) {
+            TypeData::Error => return Ok(None),
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } => *union,
+            _ => return Ok(Some(Vec::new())),
         };
 
-        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } =
-            binding_context.semantic_values().type_data(result.ty())
-        else {
-            return Ok(Vec::new());
-        };
+        let members = binding_context.members(union.into()).map_err(binding_query_error)?;
 
-        let members = binding_context.members((*union).into()).map_err(binding_query_error)?;
-
-        Ok(members
-            .iter()
-            .filter(|member| matches!(member.id(), AnySymbolId::UnionVariant(_)))
-            .map(|member| CompletionCandidate::new(member.name().as_str(), SymbolKind::UnionVariant))
-            .collect())
+        Ok(Some(
+            members
+                .iter()
+                .filter(|member| matches!(member.id(), AnySymbolId::UnionVariant(_)))
+                .map(|member| CompletionCandidate::new(member.name().as_str(), SymbolKind::UnionVariant))
+                .collect(),
+        ))
     }
 
     /// Lists the parameters of the callee at `call` that no argument in `named` supplies.
@@ -186,8 +202,6 @@ impl Compilation {
         let source_unit = syntax.source_unit();
         let text = source_unit.source().text();
         let mut found = PositionSyntax::Any;
-        let mut subject = None;
-        let mut arm_pattern = None;
 
         walk_syntax_node(source_unit, |event| {
             let SyntaxWalkEvent::EnterNode(node) = event else {
@@ -203,29 +217,8 @@ impl Compilation {
             match node.kind() {
                 SyntaxKind::TypeExpression => found = PositionSyntax::Type,
                 SyntaxKind::TypeAnnotation if node.range().start() < position => found = PositionSyntax::Type,
-                SyntaxKind::MatchExpression => {
-                    subject = direct_child(&node, SyntaxKind::MatchSubject, |subject| {
-                        direct_child(subject, SyntaxKind::Expression, |expression| {
-                            Some(SyntaxAnchor::from_node(expression))
-                        })
-                    });
-                }
-                SyntaxKind::MatchArm => {
-                    arm_pattern = direct_child(&node, SyntaxKind::CasePattern, |pattern| {
-                        let range = pattern.full_range();
-
-                        (range.start() <= position && position <= range.end()).then(|| SyntaxAnchor::from_node(pattern))
-                    });
-                }
-                // A nested pattern matches a payload, not the subject.
-                SyntaxKind::CasePattern => {
-                    found = match subject {
-                        Some(subject) if arm_pattern == Some(SyntaxAnchor::from_node(&node)) => {
-                            PositionSyntax::Pattern { subject }
-                        }
-                        _ => PositionSyntax::Any,
-                    };
-                }
+                // The innermost pattern decides, so a payload field's pattern wins over the arm's pattern.
+                SyntaxKind::CasePattern => found = PositionSyntax::Pattern { pattern: SyntaxAnchor::from_node(&node) },
                 SyntaxKind::CallOperation => {
                     if let Some(named) = direct_child(&node, SyntaxKind::ArgumentList, |arguments| {
                         argument_name_slot(arguments, text, position)
