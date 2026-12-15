@@ -6,7 +6,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
-use bray_project::{ProjectGraph, ProjectProduct};
+use bray_project::{ProjectGraph, ProjectProduct, load_project_graph, load_standard_library_project_graph};
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_source::SourceInput;
 use bray_standard_library::{
@@ -104,6 +104,20 @@ impl ProductCompilationInputs {
 
         request
     }
+}
+
+/// Loads the workspace at `workspace_root` with the package source authority that the command selected.
+pub fn load_workspace_graph(
+    workspace_root: &Path,
+    source_authority: PackageSourceAuthority,
+) -> Result<ProjectGraph, DiagnosticBag> {
+    let graph = if source_authority.is_standard_library() {
+        load_standard_library_project_graph(workspace_root)
+    } else {
+        load_project_graph(workspace_root)
+    };
+
+    graph.map_err(|error| DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))))
 }
 
 /// Returns the products whose interfaces `product` compiles against for `target`, directly or through another

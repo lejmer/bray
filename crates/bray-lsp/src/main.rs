@@ -11,8 +11,10 @@ use bray_diagnostics::{
     DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
-use bray_project::load_project_graph;
-use bray_tooling::{CommandLineText, OutputFormat, clap_styles, standard_library_root_argument, write_diagnostics};
+use bray_standard_library::PackageSourceAuthority;
+use bray_tooling::{
+    CommandLineText, OutputFormat, clap_styles, load_workspace_graph, standard_library_root_argument, write_diagnostics,
+};
 use clap::Parser;
 
 fn main() -> ExitCode {
@@ -31,11 +33,15 @@ fn main() -> ExitCode {
         Err(diagnostics) => return write_failure(diagnostics),
     };
 
-    let graph = match load_project_graph(&workspace_root) {
+    let source_authority = if cli.standard_library_source {
+        PackageSourceAuthority::StandardLibrary
+    } else {
+        PackageSourceAuthority::Ordinary
+    };
+
+    let graph = match load_workspace_graph(&workspace_root, source_authority) {
         Ok(graph) => graph,
-        Err(error) => {
-            return write_failure(DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))));
-        }
+        Err(diagnostics) => return write_failure(diagnostics),
     };
 
     let target = graph
@@ -135,6 +141,8 @@ struct Cli {
     cpu_count: Option<usize>,
     #[arg(long = "standard-library-root", value_name = "DIRECTORY")]
     standard_library_root: Option<PathBuf>,
+    #[arg(long = "standard-library-source", hide = true)]
+    standard_library_source: bool,
 }
 
 #[cfg(test)]

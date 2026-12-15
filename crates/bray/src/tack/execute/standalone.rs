@@ -6,12 +6,12 @@ use bray_diagnostics::{
     DiagnosticProjectSelectionProblem,
 };
 use bray_project::ProjectGraph;
-use bray_standard_library::StandardLibraryRoot;
-use bray_tooling::{CommandLineText, OutputFormat};
+use bray_standard_library::{PackageSourceAuthority, StandardLibraryRoot};
+use bray_tooling::{CommandLineText, OutputFormat, load_workspace_graph};
 
 use crate::tack::error::{operation_diagnostics, selection_diagnostics, tool_execution_failure};
 use crate::tack::output::{failure, result_from_output};
-use crate::tack::project::{load_graph, root_source_files, select_target};
+use crate::tack::project::{root_source_files, select_target};
 use crate::tack::result::TackRunResult;
 use crate::tack::tool::{Tool, ToolExecutor, ToolRequest};
 
@@ -56,6 +56,10 @@ pub(super) fn run_language_server(
         .arg("--standard-library-root")
         .arg(standard_library.path());
 
+    if graph.source_authority().is_standard_library() {
+        request.arg("--standard-library-source");
+    }
+
     match executor.serve(request, input, protocol_output) {
         Ok(output) => result_from_output(output, output_format),
         Err(error) => failure(
@@ -82,7 +86,7 @@ pub(super) fn run_format(
     let explicit_files = !files.is_empty();
 
     let graph = if configuration.is_none() || files.is_empty() {
-        match load_graph(workspace_root, false) {
+        match load_workspace_graph(workspace_root, PackageSourceAuthority::Ordinary) {
             Ok(graph) => Some(graph),
             Err(diagnostics) => return failure(diagnostics, output_format),
         }
