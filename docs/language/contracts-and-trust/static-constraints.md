@@ -119,7 +119,7 @@ Threads can share a value of type `T` when `&T` is transferable.
 - `Future<T>` is not transferable, because its type doesn't show what it holds.
 - Raw pointers are not transferable.
 - A trait view is transferable when the trait states `transferable<Self>()`. A shared borrow of it is transferable when
-  the trait states `transferable<&Self>()`.
+  the trait states `transferable<(&Self)>()`.
 - A type that states `requires(main_thread_execution())` is not transferable, and neither is a shared borrow of it.
 - Every other product, union, tuple, array, slice, nullable or `box` type is transferable when all its parts are. A
   shared borrow of it is transferable when shared borrows of all its parts are.
