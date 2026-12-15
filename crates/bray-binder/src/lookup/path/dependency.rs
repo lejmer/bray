@@ -21,10 +21,10 @@ pub fn access_path_tokens(syntax: &AccessExpressionSyntax) -> Vec<SyntaxToken> {
             .cast::<bray_syntax::MemberAccessOperationSyntax>()
             .and_then(|member| member.identifier_token());
 
-        if let Some(token) = token {
-            tokens.push(token);
-        } else {
-            collecting = false;
+        // A missing member name ends the path. It has no text to resolve.
+        match token {
+            Some(token) if !token.is_missing() => tokens.push(token),
+            _ => collecting = false,
         }
 
         SyntaxWalkControl::Continue

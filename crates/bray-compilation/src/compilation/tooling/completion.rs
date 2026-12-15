@@ -1,12 +1,17 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::BoundExpression;
+use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnit};
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceId, TextSize};
-use bray_symbols::{AnySymbolId, SymbolKind, SymbolOrigin};
-use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
+use bray_source::{SourceId, SourceSpan, TextSize};
+use bray_symbols::{AnySymbolId, ModuleSymbolId, NameAccess, SymbolKind, SymbolName, SymbolOrigin};
+use bray_syntax::{
+    SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, UsingDeclarationSyntax, walk_direct_child_nodes,
+    walk_syntax_node,
+};
 
 use super::lookup::SemanticAvailability;
+use super::lookup::declaration_for_syntax;
+use crate::compilation::binder::{binding_query_error, using_path_candidates};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
@@ -104,11 +109,15 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Option<Vec<CompletionCandidate>>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
+            if let Some(path) = self.using_path_syntax_at(source_id, position) {
+                return self.using_path_completion(path, cancellation).map(Some);
+            }
+
             let Some(access) = self.member_access_syntax_at(source_id, position) else {
                 return Ok(None);
             };
 
-            let Some((key, bound)) = self.bound_unit_for_syntax(access, cancellation)? else {
+            let Some((key, bound)) = self.bound_unit_for_syntax(access.operation, cancellation)? else {
                 return Ok(None);
             };
 
@@ -116,20 +125,29 @@ impl Compilation {
                 let anchor = expression.origin().source_anchor().syntax();
 
                 (matches!(expression, BoundExpression::MemberAccess(_))
-                    && anchor.syntax_kind() == access.syntax_kind()
-                    && anchor.full_range() == access.full_range())
+                    && anchor.syntax_kind() == access.operation.syntax_kind()
+                    && anchor.full_range() == access.operation.full_range())
                 .then_some(id)
             });
 
-            let Some(expression) = expression else {
+            let members: Vec<(SymbolName, AnySymbolId)> = if let Some(expression) = expression {
+                let binding_context = self.binding_context_for(&key, cancellation)?;
+                let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
+
+                self.member_access_candidates(&binding_context, bound.value(), expression, semantics.result().value())?
+            } else if access.module_path
+                && let Some((module, name_access)) = module_path_receiver(bound.value(), &access)
+            {
+                let binding_context = self.binding_context_for(&key, cancellation)?;
+                let span = SourceSpan::new(source_id, access.operation.range());
+
+                bray_binder::member_name_candidates(&binding_context, module.into(), span, name_access)
+                    .map_err(binding_query_error)?
+                    .into_iter()
+                    .collect()
+            } else {
                 return Ok(None);
             };
-
-            let binding_context = self.binding_context_for(&key, cancellation)?;
-            let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
-
-            let members =
-                self.member_access_candidates(&binding_context, bound.value(), expression, semantics.result().value())?;
 
             Ok(Some(
                 members
@@ -143,8 +161,113 @@ impl Compilation {
         })
     }
 
+    /// Lists the names that can follow the module path before the cursor in a `using` declaration.
+    fn using_path_completion(
+        &self,
+        path: UsingPathSyntax,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CompletionCandidate>, FactQueryError> {
+        let declarations = self.declaration_table();
+
+        let declaration = declaration_for_syntax(declarations, path.declaration)
+            .expect("a using declaration in a source unit has a declaration record");
+
+        let part = declarations
+            .module_parts()
+            .iter()
+            .find(|part| {
+                declarations
+                    .using_declarations(part.id())
+                    .is_some_and(|usings| usings.contains(&declaration.id()))
+            })
+            .expect("a using declaration belongs to a module part");
+
+        let Some(module) = self.symbol_graph()?.module_for_part(part.id()) else {
+            return Ok(Vec::new());
+        };
+
+        let binding_context = self.binding_context(cancellation)?;
+
+        let candidates = using_path_candidates(&binding_context, module.id(), &path.prefix, path.span, path.access)
+            .map_err(binding_query_error)?;
+
+        Ok(candidates
+            .into_iter()
+            .map(|(name, member)| CompletionCandidate {
+                name: name.as_str().to_owned(),
+                kind: member.kind(),
+            })
+            .collect())
+    }
+
+    /// Returns the path before the segment at a source position in a `using` declaration, when a `.`
+    /// precedes that segment.
+    fn using_path_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<UsingPathSyntax> {
+        let syntax = self.source_unit_syntax(source_id)?;
+        let mut using = None;
+
+        walk_syntax_node(syntax.source_unit(), |event| {
+            let SyntaxWalkEvent::EnterNode(node) = event else {
+                return SyntaxWalkControl::Continue;
+            };
+
+            let full_range = node.full_range();
+
+            if position < full_range.start() || full_range.end() < position {
+                return SyntaxWalkControl::SkipChildren;
+            }
+
+            let Some(declaration) = node.cast::<UsingDeclarationSyntax>() else {
+                return SyntaxWalkControl::Continue;
+            };
+
+            let path = declaration.path();
+            let mut prefix = Vec::new();
+            let mut follows_dot = false;
+
+            for token in path.tokens().filter(|token| !token.is_missing()) {
+                let range = token.range();
+
+                // The identifier that reaches the cursor is the segment being completed.
+                if position <= range.end() && token.kind() == SyntaxKind::IdentifierToken || position <= range.start() {
+                    break;
+                }
+
+                match token.kind() {
+                    SyntaxKind::DotToken => follows_dot = true,
+                    SyntaxKind::IdentifierToken => {
+                        let Some(name) = token.text(path.source().text()).and_then(SymbolName::try_new) else {
+                            return SyntaxWalkControl::Stop;
+                        };
+
+                        prefix.push(name);
+                        follows_dot = false;
+                    }
+                    _ => return SyntaxWalkControl::Stop,
+                }
+            }
+
+            if follows_dot && !prefix.is_empty() {
+                using = Some(UsingPathSyntax {
+                    declaration: SyntaxAnchor::from_node(&node),
+                    prefix,
+                    span: SourceSpan::new(source_id, path.range()),
+                    access: if declaration.internal_keyword().is_some() {
+                        NameAccess::Internal
+                    } else {
+                        NameAccess::Public
+                    },
+                });
+            }
+
+            SyntaxWalkControl::Stop
+        });
+
+        using
+    }
+
     /// Returns the innermost member access whose member name, after its `.`, contains a source position.
-    fn member_access_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<SyntaxAnchor> {
+    fn member_access_syntax_at(&self, source_id: SourceId, position: TextSize) -> Option<MemberAccessSyntax> {
         let syntax = self.source_unit_syntax(source_id)?;
         let mut access = None;
 
@@ -159,17 +282,84 @@ impl Compilation {
                 return SyntaxWalkControl::SkipChildren;
             }
 
-            let range = node.range();
+            // Only member accesses can precede the operation when its receiver is a module path.
+            let mut module_path = node.kind() == SyntaxKind::AccessExpression;
 
-            if node.kind() == SyntaxKind::MemberAccessOperation && range.start() < position && position <= range.end() {
-                access = Some(SyntaxAnchor::from_node(&node));
-            }
+            walk_direct_child_nodes(&node, |operation| {
+                let range = operation.range();
+
+                if operation.kind() == SyntaxKind::MemberAccessOperation
+                    && range.start() < position
+                    && position <= range.end()
+                {
+                    access = Some(MemberAccessSyntax {
+                        expression: SyntaxAnchor::from_node(&node),
+                        operation: SyntaxAnchor::from_node(&operation),
+                        module_path,
+                    });
+
+                    return SyntaxWalkControl::Stop;
+                }
+
+                module_path &= operation.kind() == SyntaxKind::MemberAccessOperation;
+
+                SyntaxWalkControl::Continue
+            });
 
             SyntaxWalkControl::Continue
         });
 
         access
     }
+}
+
+/// The module path before a completion position in a `using` declaration.
+struct UsingPathSyntax {
+    declaration: SyntaxAnchor,
+    prefix: Vec<SymbolName>,
+    span: SourceSpan,
+    /// The access the declaration's path uses, as when the declaration is bound.
+    access: NameAccess,
+}
+
+/// A member access operation at a completion position, with the expression it belongs to.
+struct MemberAccessSyntax {
+    expression: SyntaxAnchor,
+    operation: SyntaxAnchor,
+    /// Whether only member accesses precede the operation in an access expression.
+    module_path: bool,
+}
+
+/// Returns the module that the dotted path before `access` names, and the access its members use.
+///
+/// The binder binds a module path as a name for the module, anchored at the access expression or at
+/// the member access that names it. The receiver is the last such name before the operation.
+fn module_path_receiver(unit: &BoundUnit, access: &MemberAccessSyntax) -> Option<(ModuleSymbolId, NameAccess)> {
+    let expression = access.expression.full_range();
+    let operation = access.operation.full_range();
+
+    unit.tree()
+        .expressions()
+        .filter_map(|(_, bound)| {
+            let BoundExpression::Name(name) = bound else {
+                return None;
+            };
+
+            let BoundReferenceTarget::Surface(AnySymbolId::Module(module)) = name.target() else {
+                return None;
+            };
+
+            let anchor = bound.origin().source_anchor().syntax();
+
+            let names_path = (anchor.syntax_kind() == access.expression.syntax_kind()
+                && anchor.full_range() == expression)
+                || (anchor.syntax_kind() == SyntaxKind::MemberAccessOperation
+                    && expression.contains_range(anchor.full_range())
+                    && anchor.full_range().end() <= operation.start());
+
+            names_path.then_some((module, name.name_access()))
+        })
+        .last()
 }
 
 fn is_accessible_completion_symbol(

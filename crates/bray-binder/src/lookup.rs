@@ -15,7 +15,7 @@ pub(crate) use diagnostic::{NameReference, lookup_diagnostic};
 pub use implementation::{BoundImplementationUsing, bind_implementation_using, bind_named_trait_implementation_path};
 pub use path::{
     ImportedPathRoot, NameAccess, access_path_tokens, bind_owner_surface_path, bind_surface_path_with_member_lookup,
-    using_covers_path,
+    member_name_candidates, module_path_candidates, using_covers_path,
 };
 pub(crate) use path::{
     PathBindingContext, bind_module_path, bind_owner_path, bind_source_path, lookup_dependency_declared,
