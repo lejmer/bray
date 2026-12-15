@@ -11,8 +11,8 @@ use crossbeam_channel::Sender;
 use serde_json::{Value, json};
 
 use super::client::{
-    ClientConfiguration, client_configuration, initialize_result, log_invalid_notification, publish_workspace_error,
-    show_error,
+    ClientConfiguration, client_configuration, initialize_result, log_failure, log_invalid_notification,
+    publish_workspace_error, show_error,
 };
 use super::requests::{PendingTask, RequestPreparationError, diagnostic_task, prepare_request, request_key};
 use crate::model::{CancellationParams, DidChangeParams, DidCloseParams, DidOpenParams, InitializeParams};
@@ -343,7 +343,7 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
                 }
             }
             "textDocument/didChange" => {
@@ -369,7 +369,7 @@ fn handle_message(
                     Ok(update) => {
                         queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
-                    Err(error) => publish_workspace_error(output, error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
                 }
             }
             "textDocument/didClose" => {
@@ -398,7 +398,7 @@ fn handle_message(
                             queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
                         }
                     }
-                    Err(error) => publish_workspace_error(output, error, client.renderer)?,
+                    Err(error) => publish_workspace_error(output, &error, client.renderer)?,
                 }
 
                 write_notification(
@@ -426,6 +426,8 @@ fn publish_completed(
 ) -> io::Result<()> {
     // A panic is a compiler bug, so it is reported even when its result is cancelled or stale.
     if let Err(QueryError::Panicked(panic)) = &task.result {
+        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data(), renderer)?;
+
         return match task.id {
             Some(id) => write_error_with_data(
                 output,
@@ -478,7 +480,7 @@ fn publish_completed(
                 }),
             )
         }
-        (None, Err(_)) => Ok(()),
+        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data(), renderer),
     }
 }
 
@@ -849,12 +851,23 @@ mod tests {
 
         let mut output = output.as_slice();
         let mut responses = BTreeMap::new();
+        let mut logs = Vec::new();
 
         while let Some(message) = read_message(&mut output).expect("server messages are framed") {
             if let Some(id) = message["id"].as_u64() {
                 responses.insert(id, message);
+            } else if message["method"] == "window/logMessage" {
+                logs.push(message["params"]["message"].clone());
             }
         }
+
+        assert!(
+            logs.iter().any(|log| log.as_str().is_some_and(|log| {
+                log.starts_with("The compiler stopped on an internal error. This is a compiler bug. Cause: ")
+                    && log.contains("injected hover panic")
+            })),
+            "{logs:?}"
+        );
 
         let failed = &responses[&2]["error"];
 

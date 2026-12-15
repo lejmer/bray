@@ -80,6 +80,14 @@ impl LanguageServerMessageRenderer {
         self.catalog.language_server_message(message)
     }
 
+    /// Renders a failure message followed by its structured cause, for the client log.
+    ///
+    /// `structured_cause` is the machine-readable cause that the language server also reports in error data. It is
+    /// shown as given and is not localized.
+    pub fn failure_with_cause(self, message: LanguageServerMessage, structured_cause: &str) -> String {
+        self.catalog.language_server_failure_with_cause(message, structured_cause)
+    }
+
     /// Renders the log message for a document notification whose parameters do not decode.
     pub fn invalid_notification_params(
         self,
@@ -93,6 +101,15 @@ impl LanguageServerMessageRenderer {
 #[cfg(test)]
 mod tests {
     use super::{LanguageServerMessage, LanguageServerMessageRenderer};
+
+    #[test]
+    fn failures_render_with_their_structured_cause() {
+        assert_eq!(
+            LanguageServerMessageRenderer::english()
+                .failure_with_cause(LanguageServerMessage::DocumentNotFound, r#"{"reason":"document_not_found"}"#),
+            r#"The requested document is not open. Cause: {"reason":"document_not_found"}"#
+        );
+    }
 
     #[test]
     fn protocol_messages_render_through_the_selected_catalog() {

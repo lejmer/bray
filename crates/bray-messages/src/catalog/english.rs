@@ -29,6 +29,7 @@ pub(crate) use diagnostics::{
 pub(crate) use guard::{forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate};
 pub(crate) use label::{style as label_style, template as label_template};
 pub(crate) use language_server::{
+    failure_with_cause as language_server_failure_with_cause,
     invalid_notification_params as language_server_invalid_notification_params, message as language_server_message,
 };
 pub(crate) use metric::duration as format_duration;

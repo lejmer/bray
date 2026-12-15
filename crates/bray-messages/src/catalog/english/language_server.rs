@@ -22,6 +22,10 @@ pub(crate) const fn message(message: LanguageServerMessage) -> &'static str {
     }
 }
 
+pub(crate) fn failure_with_cause(message: LanguageServerMessage, structured_cause: &str) -> String {
+    format!("{} Cause: {structured_cause}", self::message(message))
+}
+
 pub(crate) fn invalid_notification_params(
     notification: crate::LanguageServerDocumentNotification,
     problem: bray_diagnostics::DiagnosticDocumentParseKind,
