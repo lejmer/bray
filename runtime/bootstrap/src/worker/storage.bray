@@ -192,11 +192,6 @@ trusted internal func initialize(
     requires(
         allocation.bytes == std.memory.stride_of<Domain>(),
         allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.owned_allocation(
-            pointer = allocation.pointer.address,
-            bytes = std.memory.stride_of<Domain>(),
-            align = std.memory.align_of<Domain>()
-        ),
         trusted core.memory.valid_write<u8>(
             pointer = allocation.pointer.address,
             count = std.memory.stride_of<Domain>()
@@ -410,11 +405,6 @@ trusted internal func destroy_storage(pos owner: Reference)
         requires(trusted retained(owner = &owner.marker), trusted retiring(owner = &owner))
         ensures(
             trusted std.sync.spin_lock.valid(&result.1.prepared.instance),
-            trusted core.memory.owned_allocation(
-                pointer = result.2.pointer.address,
-                bytes = result.2.bytes,
-                align = result.2.align
-            ),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0)
         )

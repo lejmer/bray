@@ -511,11 +511,6 @@ scope StandardMemory at std.memory {
         surface {
             trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
                 ensures(
-                    trusted core.memory.owned_allocation(
-                        pointer = result.pointer.address,
-                        bytes = result.bytes,
-                        align = result.align,
-                    ),
                     trusted core.memory.valid_write(
                         pointer = result.pointer.address,
                         count = result.bytes,

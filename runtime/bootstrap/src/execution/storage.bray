@@ -22,11 +22,6 @@ trusted internal func initialize_domain(
     requires(
         allocation.bytes == std.memory.stride_of<Domain>(),
         allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.owned_allocation(
-            pointer = allocation.pointer.address,
-            bytes = std.memory.stride_of<Domain>(),
-            align = std.memory.align_of<Domain>()
-        ),
         trusted core.memory.valid_write<u8>(
             pointer = allocation.pointer.address,
             count = std.memory.stride_of<Domain>()

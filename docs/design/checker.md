@@ -247,7 +247,9 @@ Trusted requirements follow the same points. Their trusted parts speak of values
 of contents and the terms that tell owners apart together. The ordinary parts of a condition read the first, and only
 trusted evidence proves the trusted parts. A proof assumes a trusted requirement of a value only while the body still
 has the value, because the requirement speaks of its owner, and a number read from a value that has ended proves
-nothing. Where a trusted declaration completes, what it vouches for in its trusted
+nothing. A requirement that someone owns memory belongs to each value. It is neither assumed nor evidence for another
+goal, so copying a field out of a value never gives away what the value owns, and only moving the whole value does.
+Where a trusted declaration completes, what it vouches for in its trusted
 `ensures` counts as evidence, so it can return a value that it made. A type's own finalizer and destructor may
 require only what follows from the type's requirements. The check of their declaration proves that once, so code that
 ends a value proves nothing for it, and generic code can end a value whose type it doesn't know.

@@ -77,11 +77,6 @@ trusted internal func initialize_context(
         owner.allocation matches none,
         allocation.bytes == std.memory.stride_of<Context>(),
         allocation.align == std.memory.align_of<Context>(),
-        trusted core.memory.owned_allocation(
-            pointer = allocation.pointer.address,
-            bytes = std.memory.stride_of<Context>(),
-            align = std.memory.align_of<Context>()
-        ),
         trusted core.memory.valid_write<u8>(
             pointer = allocation.pointer.address,
             count = std.memory.stride_of<Context>()

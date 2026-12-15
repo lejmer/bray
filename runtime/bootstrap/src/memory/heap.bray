@@ -25,11 +25,6 @@ trusted internal func try_allocation(pos bytes: usize, align: usize) -> std.memo
     ensures(
         result matches none || allocation_value(&result).bytes == bytes,
         result matches none || allocation_value(&result).align == align,
-        result matches none || trusted core.memory.owned_allocation(
-            pointer = allocation_value(&result).pointer.address,
-            bytes = bytes,
-            align = align
-        ),
         result matches none || trusted core.memory.valid_write<u8>(
             pointer = allocation_value(&result).pointer.address,
             count = bytes

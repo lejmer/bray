@@ -1,11 +1,11 @@
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError};
 
 use super::model::{Carrier, Goal, TrustedConditions};
-use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
 use crate::body::terms::{BodyTerms, NamePoint};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The trusted condition of a type that a goal says a value satisfies.
 pub(super) struct ValueGoal {
@@ -40,6 +40,10 @@ impl TrustedConditions<'_, '_> {
 
             for condition in requirement.trusted.iter().flatten() {
                 for part in self.parts_of(*condition, (current, None), (owner, None))? {
+                    if self.claims_ownership(&part.0) {
+                        continue;
+                    }
+
                     let found = self.add_evidence(part);
 
                     self.entry.extend(found);
@@ -171,7 +175,12 @@ impl TrustedConditions<'_, '_> {
                 for condition in requirement.trusted.iter().flatten() {
                     let parts = self.parts_of(*condition, (&held, None), (&held, None))?;
 
-                    assumed.extend(parts.into_iter().map(|(condition, _)| condition));
+                    assumed.extend(
+                        parts
+                            .into_iter()
+                            .map(|(condition, _)| condition)
+                            .filter(|condition| !self.claims_ownership(condition)),
+                    );
                 }
             }
 
@@ -179,6 +188,24 @@ impl TrustedConditions<'_, '_> {
         }
 
         Ok(())
+    }
+
+    /// Whether a condition says that someone owns memory. When a type requires it, it belongs to each value, which can
+    /// give it away only by moving whole. So it proves nothing else about the value or its parts, and nothing of another
+    /// value.
+    fn claims_ownership(&self, condition: &ExecutionCondition) -> bool {
+        match condition.kind() {
+            ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
+                ExecutionConditionKind::Predicate(predicate, ..) => self
+                    .premises
+                    .groups
+                    .types()
+                    .memory_predicate(*predicate)
+                    .is_some_and(|known| known.is_ownership),
+                _ => self.claims_ownership(claimed),
+            },
+            _ => condition.children().any(|child| self.claims_ownership(child)),
+        }
     }
 
     /// Adds the values that a term names whose types require trusted conditions of them.
