@@ -5,8 +5,8 @@ use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableAbi, CallableContractSet, CallableParameterSymbolId, CallableSignatureTemplate,
     CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation, GenericOwnerId, GenericParameterSymbolId,
-    ImplementationSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SemanticIds, SemanticValue,
-    SymbolIds, SymbolOrdinal, TargetDependency, UnevaluatedDefaultTemplate,
+    ImplementationSymbolId, PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate,
+    SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal, TargetDependency, UnevaluatedDefaultTemplate,
 };
 
 use super::InterfaceIds;
@@ -289,6 +289,39 @@ impl<I: SemanticIds> CallFactsRecord<I> {
     /// Returns what holds after a call.
     pub const fn facts(&self) -> &CallFacts<I> {
         &self.facts
+    }
+}
+
+/// What is true of every value of one type, or of every value whose type implements one trait.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct TypeRequirementsRecord<I: SemanticIds = SymbolIds> {
+    pub(crate) owner: I::Symbol<AnySymbolId>,
+    pub(crate) requirements: Arc<[PredicateSemanticSummary<I>]>,
+}
+
+/// A `TypeRequirementsRecord` with artifact-local identities.
+pub type InterfaceTypeRequirements = TypeRequirementsRecord<InterfaceIds>;
+
+/// A `TypeRequirementsRecord` loaded into a compilation.
+pub type ImportedTypeRequirements = TypeRequirementsRecord;
+
+impl<I: SemanticIds> TypeRequirementsRecord<I> {
+    /// Creates the record.
+    pub fn new(
+        owner: I::Symbol<AnySymbolId>,
+        requirements: impl IntoIterator<Item = PredicateSemanticSummary<I>>,
+    ) -> Self {
+        Self { owner, requirements: shared_slice(requirements) }
+    }
+
+    /// Returns the type or the trait.
+    pub const fn owner(&self) -> &I::Symbol<AnySymbolId> {
+        &self.owner
+    }
+
+    /// Returns the conditions in source order, over the value as their only argument.
+    pub const fn requirements(&self) -> &Arc<[PredicateSemanticSummary<I>]> {
+        &self.requirements
     }
 }
 

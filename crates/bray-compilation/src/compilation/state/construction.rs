@@ -228,6 +228,7 @@ impl Compilation {
                 foreign_callable_validation: FactCell::new(),
                 type_associated_surfaces: FactCellMap::new(),
                 declared_type_representations: FactCellMap::new(),
+                declared_type_requirements: FactCellMap::new(),
                 codegen_lifecycle_needs: Mutex::new(BTreeMap::new()),
                 type_associated_implementation_index: FactCell::new(),
                 implementation_index: FactCell::new(),

@@ -13,13 +13,13 @@ use bray_package_interface::{ImportedSemanticRecord, ImportedSemantics, PackageI
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult};
 use bray_source::SourceStore;
 use bray_symbols::{
-    CallableTypeDirectiveKey, CompilerKnownSymbolProvider, ConstantExpressionExpectedType,
+    AnySymbolId, CallableTypeDirectiveKey, CompilerKnownSymbolProvider, ConstantExpressionExpectedType,
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
     ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
     ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationParticipationQuery,
     ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, ImportedSemanticAddress,
-    ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, ProductIdentity, ProductSemantics, ProofOutcome,
-    SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
+    ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
+    ProductSemantics, ProofOutcome, SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
     TraitImplementationConformanceQuery, TypeAssociatedSurface, TypeId,
 };
 
@@ -113,6 +113,8 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<TypeAssociatedSurface>>>,
     pub(in crate::compilation) declared_type_representations:
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<DeclaredTypeRepresentation>>>,
+    pub(in crate::compilation) declared_type_requirements:
+        FactCellMap<AnySymbolId, Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>>,
     pub(in crate::compilation) codegen_lifecycle_needs:
         Mutex<BTreeMap<TypeId, crate::compilation::product::CodegenLifecycleNeeds>>,
     pub(in crate::compilation) type_associated_implementation_index:

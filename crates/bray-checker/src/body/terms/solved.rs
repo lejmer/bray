@@ -2,8 +2,8 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirUnit, MirValueId,
-    MirValueOrigin,
+    MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
+    MirValueId, MirValueOrigin,
 };
 use bray_symbols::{SemanticValueStore, TypeId};
 
@@ -20,7 +20,7 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The terms of one body, solved once and replayed inside a block on demand.
 pub struct BodyTerms<'body> {
-    analysis: TermAnalysis<'body>,
+    pub(super) analysis: TermAnalysis<'body>,
     /// Solved when the first obligation asks for a term, because most bodies have none.
     results: OnceCell<ForwardResults<TermState>>,
 }
@@ -174,6 +174,34 @@ impl<'body> BodyTerms<'body> {
         });
     }
 
+    /// Visits each edge out of a block with the terms on it.
+    pub(in crate::body) fn visit_edges(
+        &self,
+        block: MirBlockId,
+        mut visit: impl FnMut(&MirSuccessor<'_>, &TermsAt<'_>),
+    ) {
+        let analysis = &self.analysis;
+
+        let terminator = analysis
+            .unit
+            .block(block)
+            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
+            .terminator()
+            .kind();
+
+        let mut leaving = self.state_at(BodyLocation::Terminator(block), TermState::clone);
+
+        analysis.apply_terminator(&mut leaving, block, terminator);
+
+        terminator.for_each_successor_edge(|successor| {
+            let mut entering = leaving.clone();
+
+            analysis.apply_edge(&mut entering, block, &successor);
+
+            visit(&successor, &TermsAt { analysis, state: &entering });
+        });
+    }
+
     /// Returns what each name that paths meet with at a block stands for on each edge into the block, as pairs of the
     /// name and the term on that edge. A borrow stands for what the borrowed place holds there. The edges come with the
     /// block that they leave.
@@ -199,29 +227,14 @@ impl<'body> BodyTerms<'body> {
         let mut edges = Vec::new();
 
         for from in analysis.facts.predecessors(block) {
-            let terminator = analysis
-                .unit
-                .block(*from)
-                .unwrap_or_else(|| panic!("{from:?} belongs to its body"))
-                .terminator()
-                .kind();
-
-            let mut leaving = self.state_at(BodyLocation::Terminator(*from), TermState::clone);
-
-            analysis.apply_terminator(&mut leaving, *from, terminator);
-
-            terminator.for_each_successor_edge(|successor| {
+            self.visit_edges(*from, |successor, TermsAt { state: entering, .. }| {
                 if successor.target() != block {
                     return;
                 }
 
-                let mut entering = leaving.clone();
-
-                analysis.apply_edge(&mut entering, *from, &successor);
-
                 let mut met = storages
                     .iter()
-                    .map(|(path, name)| (name, analysis.read(&entering, *path)))
+                    .map(|(path, name)| (name, analysis.read(entering, *path)))
                     .collect::<Vec<_>>();
 
                 for (index, (name, held)) in state.values.iter().zip(&entering.values).enumerate() {
@@ -236,7 +249,7 @@ impl<'body> BodyTerms<'body> {
 
                 let met = met
                     .into_iter()
-                    .map(|(name, held)| (name.clone(), analysis.observed(&entering, held)))
+                    .map(|(name, held)| (name.clone(), analysis.observed(entering, held)))
                     .collect();
 
                 edges.push((*from, met));
@@ -246,13 +259,13 @@ impl<'body> BodyTerms<'body> {
         edges
     }
 
-    fn results(&self) -> &ForwardResults<TermState> {
+    pub(super) fn results(&self) -> &ForwardResults<TermState> {
         let analysis = &self.analysis;
 
         self.results.get_or_init(|| analysis.solve())
     }
 
-    fn state_at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermState) -> T) -> T {
+    pub(super) fn state_at<T>(&self, location: BodyLocation, read: impl FnOnce(&TermState) -> T) -> T {
         let block = self.analysis.facts.block(location);
         let mut read = Some(read);
         let mut result = None;
@@ -271,8 +284,8 @@ impl<'body> BodyTerms<'body> {
 
 /// The terms before the effects of one location.
 pub(in crate::body) struct TermsAt<'state> {
-    analysis: &'state TermAnalysis<'state>,
-    state: &'state TermState,
+    pub(super) analysis: &'state TermAnalysis<'state>,
+    pub(super) state: &'state TermState,
 }
 
 /// What a call's argument is to a contract.
@@ -356,6 +369,11 @@ impl TermsAt<'_> {
             .applied(self.state, operation)
             .filter(|(operator, _)| is_arithmetic(*operator))
             .map(|(_, term)| term)
+    }
+
+    /// Returns what a term stands for, where each borrow in it stands for what the borrowed place holds.
+    pub(in crate::body) fn readable(&self, term: &ExecutionCondition) -> ExecutionCondition {
+        self.analysis.observed(self.state, term.clone())
     }
 
     /// Returns what a contract says of an operand: what it holds, or for a borrow, what the borrowed place holds.

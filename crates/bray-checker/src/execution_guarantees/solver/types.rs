@@ -94,8 +94,10 @@ pub(crate) struct ValueTypes {
     /// Operations with exact integers. Their results can be outside their type's range.
     pub(crate) exact: BTreeSet<BoundExpressionId>,
     pub(crate) result: Option<TypeId>,
-    /// The types of components by the type that has them.
+    /// The types of components by the type that has them. A reference has the type of what it reaches.
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
+    /// The components that are references, by the type that has them.
+    pub(crate) references: BTreeSet<(TypeId, StorageProjection)>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
@@ -115,6 +117,7 @@ impl Ord for ValueTypes {
                 &types.exact,
                 types.result,
                 &types.parts,
+                &types.references,
                 &types.scalars,
                 &types.variants,
                 &types.memory,
@@ -201,7 +204,13 @@ impl ValueTypes {
             for part in owner.iter().chain([&None]).filter_map(|owner| fields.get(owner)).flatten() {
                 let part_type = crate::storage::projected_storage_type(request, ty, *part)?.into_parts().0;
 
-                if let Some(part_type) = part_type.map(|ty| request.semantic_values().unborrowed_type(ty)) {
+                if let Some(declared) = part_type {
+                    let part_type = request.semantic_values().unborrowed_type(declared);
+
+                    if part_type != declared {
+                        self.references.insert((ty, *part));
+                    }
+
                     self.parts.insert((ty, *part), part_type);
                     pending.push(part_type);
                 }
@@ -450,8 +459,14 @@ impl ValueTypes {
         })
     }
 
-    fn part(&self, owner: TypeId, part: StorageProjection) -> Option<TypeId> {
+    /// Returns the type of a part of a value.
+    pub(crate) fn part(&self, owner: TypeId, part: StorageProjection) -> Option<TypeId> {
         self.parts.get(&(owner, any_element(part))).copied()
+    }
+
+    /// Whether a part of a value is a reference to what its type describes.
+    pub(crate) fn is_reference(&self, owner: TypeId, part: StorageProjection) -> bool {
+        self.references.contains(&(owner, any_element(part)))
     }
 
     fn scalar(&self, value: &ExecutionCondition) -> Option<&ScalarType> {

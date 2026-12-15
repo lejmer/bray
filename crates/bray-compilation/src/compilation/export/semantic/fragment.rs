@@ -17,7 +17,7 @@ use super::super::PackageInterfaceExportError;
 use super::context::SemanticExporter;
 use super::declarations::{
     ExportedDeclarations, export_call_facts, export_callable_semantics, export_default_semantics,
-    export_generic_semantics, export_type_semantics,
+    export_generic_semantics, export_type_requirements, export_type_semantics,
 };
 use super::implementation::export_constant_semantics;
 use super::predicate::export_predicate_semantics;
@@ -64,6 +64,8 @@ impl SemanticFragment {
         export_default_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
 
         export_type_semantics(compilation, symbol, &mut export, &mut declarations)?;
+
+        export_type_requirements(compilation, symbol, &mut export, &mut declarations)?;
 
         export_call_facts(compilation, symbol, &mut export, &mut declarations)?;
 
@@ -149,6 +151,7 @@ impl SemanticValueOrigins {
             )
             .with_contracts(declarations.constraints, [])
             .with_call_facts(declarations.call_facts)
+            .with_type_requirements(declarations.type_requirements)
             .with_declarations(
                 declarations.signatures,
                 declarations.generic_declarations,

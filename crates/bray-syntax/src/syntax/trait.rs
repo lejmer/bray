@@ -6,7 +6,7 @@ use super::member::{
 };
 use super::predicate::TraitPredicateMemberDeclarationSyntax;
 use crate::node::{child_nodes, define_source_syntax_node};
-use crate::{GenericParameterListSyntax, SyntaxKind, SyntaxToken, WithClauseSyntax};
+use crate::{GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, WithClauseSyntax};
 
 define_source_syntax_node! {
     /// Optional trait modifiers in source order.
@@ -208,6 +208,14 @@ define_source_syntax_node! {
                 push_with_clause;
                 ty: WithClauseSyntax;
                 kind: SyntaxKind::WithClause;
+            },
+            {
+                /// Returns `requires(...)` clauses in source order.
+                requires_clauses;
+                /// Appends a `requires(...)` clause.
+                push_requires_clause;
+                ty: RequiresClauseSyntax;
+                kind: SyntaxKind::RequiresClause;
             }
         ],
     }

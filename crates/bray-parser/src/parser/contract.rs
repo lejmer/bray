@@ -142,6 +142,21 @@ impl Parser {
         }
     }
 
+    /// Parses the `with(...)` and `requires(...)` clauses of a type or a trait, in any order.
+    pub(super) fn parse_value_constraints(
+        &mut self,
+        builder: &mut impl ValueConstraintSyntaxSink,
+        at_boundary: ContractBoundary,
+    ) {
+        loop {
+            match self.peek().kind() {
+                SyntaxKind::WithKeyword => builder.push_with_clause(self.parse_with_clause(at_boundary)),
+                SyntaxKind::RequiresKeyword => builder.push_requires_clause(self.parse_requires_clause(at_boundary)),
+                _ => return,
+            }
+        }
+    }
+
     pub(super) fn at_callable_contract_clause_start(&mut self) -> bool {
         self.at_any(&CALLABLE_CONTRACT_CLAUSE_START_KINDS)
     }
@@ -481,6 +496,11 @@ pub(super) trait WithClauseSyntaxSink: RecoverySyntaxSink {
     fn push_with_clause(&mut self, clause: WithClauseSyntax);
 }
 
+/// A declaration that can also state what is true of every value.
+pub(super) trait ValueConstraintSyntaxSink: WithClauseSyntaxSink {
+    fn push_requires_clause(&mut self, clause: RequiresClauseSyntax);
+}
+
 trait ParenthesizedContractClauseSyntaxSink<Item>: SeparatedListSyntaxSink<Item> {
     fn push_open_paren_token(&mut self, token: SyntaxToken);
 
@@ -675,6 +695,18 @@ macro_rules! impl_with_clause_sink {
     };
 }
 
+macro_rules! impl_value_constraint_sink {
+    ($builder:ty) => {
+        impl_with_clause_sink!($builder);
+
+        impl ValueConstraintSyntaxSink for $builder {
+            fn push_requires_clause(&mut self, clause: RequiresClauseSyntax) {
+                <$builder>::push_requires_clause(self, clause);
+            }
+        }
+    };
+}
+
 impl_callable_contract_clause_sink!(FunctionDeclarationSyntaxBuilder);
 impl_callable_contract_clause_sink!(TypeExpressionSyntaxBuilder);
 impl_callable_contract_clause_sink!(LambdaExpressionSyntaxBuilder);
@@ -692,12 +724,13 @@ impl_callable_contract_clause_sink!(TraitScopeExitRequirementDeclarationSyntaxBu
 
 impl_with_clause_sink!(CallableContractDeclarationSyntaxBuilder);
 impl_with_clause_sink!(StaticDeclarationSyntaxBuilder);
-impl_with_clause_sink!(StructDeclarationSyntaxBuilder);
-impl_with_clause_sink!(UnionDeclarationSyntaxBuilder);
-impl_with_clause_sink!(TraitDeclarationSyntaxBuilder);
 impl_with_clause_sink!(InherentImplementationDeclarationSyntaxBuilder);
 impl_with_clause_sink!(UnnamedTraitImplementationDeclarationSyntaxBuilder);
 impl_with_clause_sink!(NamedTraitImplementationDeclarationSyntaxBuilder);
+
+impl_value_constraint_sink!(StructDeclarationSyntaxBuilder);
+impl_value_constraint_sink!(UnionDeclarationSyntaxBuilder);
+impl_value_constraint_sink!(TraitDeclarationSyntaxBuilder);
 
 #[cfg(test)]
 mod tests {

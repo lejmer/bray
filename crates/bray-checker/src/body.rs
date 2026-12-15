@@ -30,6 +30,7 @@ mod terms;
 #[cfg(test)]
 mod test_support;
 mod types;
+mod values;
 mod writes;
 
 pub use accesses::{
@@ -45,7 +46,10 @@ pub use dataflow::{
     BackwardAnalysis, BackwardResults, BodyLocation, ForwardAnalysis, ForwardResults, solve_backward, solve_forward,
 };
 pub use dense::{DenseIndex, DenseSet};
-pub use diagnostic::{changed_input_diagnostic, unproven_postcondition_diagnostics, unproven_requirement_diagnostics};
+pub use diagnostic::{
+    changed_input_diagnostic, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
+    unproven_value_diagnostics,
+};
 pub use elaboration::{CleanupTypes, cleanup_plan};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
@@ -57,8 +61,8 @@ pub use loans::{
 };
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
-    UnprovenPostcondition, UnprovenRequirement, calls_with_requirements, calls_with_trusted_requirements,
-    gets_trusted_evidence,
+    UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements,
+    calls_with_trusted_requirements, gets_trusted_evidence,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
@@ -69,4 +73,5 @@ pub use raw::{has_raw_accesses, raw_accesses};
 pub use recursion::{CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;
+pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

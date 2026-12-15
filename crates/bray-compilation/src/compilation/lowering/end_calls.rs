@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
-use bray_checker::body::{EndChanges, ValueEnding};
+use bray_checker::body::{EndChanges, TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirEndAction, MirUnit};
 use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
@@ -28,7 +28,9 @@ impl Compilation {
         storage: &bray_bound_tree::StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Option<(MirUnit, EndCalls)>, FactQueryError> {
-        let calls = self.end_calls(ended_values(plan), cancellation)?;
+        let changed = changed_types(mir, self.semantic_value_store()?);
+        let required = self.type_requirements(changed, cancellation)?;
+        let calls = self.end_calls(ended_values(plan), &required, cancellation)?;
 
         if calls.is_empty() {
             return Ok(None);
@@ -70,8 +72,14 @@ impl Compilation {
         Ok(changes)
     }
 
-    /// Returns what the ends of values of some types run. Only code whose contract says something to a proof counts.
-    fn end_calls(&self, types: BTreeSet<TypeId>, cancellation: &CancellationToken) -> Result<EndCalls, FactQueryError> {
+    /// Returns what the ends of values of some types run. Only code whose contract says something to a proof counts, and
+    /// code that gets a value of a type in `required`, which has to satisfy what its type requires.
+    fn end_calls(
+        &self,
+        types: BTreeSet<TypeId>,
+        required: &TypeRequirements,
+        cancellation: &CancellationToken,
+    ) -> Result<EndCalls, FactQueryError> {
         let mut pending = types.into_iter().collect::<Vec<_>>();
         let mut calls = BTreeMap::new();
 
@@ -102,7 +110,9 @@ impl Compilation {
             let before = speaking.len();
 
             for (ty, own) in &calls {
-                if own.finalizer.iter().chain(&own.destructor).any(says_something)
+                let mut own_calls = own.finalizer.iter().chain(&own.destructor);
+
+                if own_calls.any(|call| required.contains_key(ty) || says_something(call))
                     || own.parts.iter().any(|part| speaking.contains(&part.ty()))
                     || own
                         .finalizer

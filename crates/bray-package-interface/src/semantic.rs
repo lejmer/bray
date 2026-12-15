@@ -22,8 +22,8 @@ pub use interning::{
 pub use model::{
     ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
     ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
-    ImportedPredicateDefinition, ImportedTargetProperty, InterfaceAbiDependency, InterfaceCallFacts,
-    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
+    ImportedPredicateDefinition, ImportedTargetProperty, ImportedTypeRequirements, InterfaceAbiDependency,
+    InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateInputKind,
     InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
@@ -36,5 +36,6 @@ pub use model::{
     InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSourceProvenance,
     InterfaceStaticReference, InterfaceStorageEffect, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
+    InterfaceTypeRequirements,
 };
 pub(crate) use validation::validate_constraint_templates;

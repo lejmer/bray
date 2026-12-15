@@ -606,6 +606,8 @@ pub(crate) enum CompilationFactKey {
     TypeAssociatedSurface(NamedTypeSymbolId),
     /// The checked source-level representation contract of one named type.
     DeclaredTypeRepresentation(NamedTypeSymbolId),
+    /// What one type or trait requires of every value.
+    DeclaredTypeRequirements(AnySymbolId),
     /// Inherent implementations grouped by their exact named subject.
     TypeAssociatedImplementationIndex,
     /// The deterministic compilation-local imported symbol identity skeleton.
@@ -669,6 +671,7 @@ impl CompilationFactKey {
                 | Self::ForeignStaticContract(_)
                 | Self::TypeAssociatedSurface(_)
                 | Self::DeclaredTypeRepresentation(_)
+                | Self::DeclaredTypeRequirements(_)
                 | Self::Symbol(_)
         )
     }
@@ -739,6 +742,7 @@ impl CompilationFactKey {
             | Self::ForeignCallableValidation
             | Self::TypeAssociatedSurface(_)
             | Self::DeclaredTypeRepresentation(_)
+            | Self::DeclaredTypeRequirements(_)
             | Self::TypeAssociatedImplementationIndex
             | Self::ImportedSymbolSkeleton
             | Self::ImportedStandardLibraryRecognition

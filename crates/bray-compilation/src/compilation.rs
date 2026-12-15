@@ -49,6 +49,7 @@ mod template;
 mod testing;
 mod tooling;
 mod type_representation;
+mod type_requirements;
 mod type_surface;
 mod unit;
 

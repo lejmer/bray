@@ -39,11 +39,16 @@ enum Moment {
 
 impl BodyPremises<'_> {
     /// Returns what held when the body started: its own `requires`, whether the caller proved them or they were
-    /// asserted, and what the initializers of its statics establish.
+    /// asserted, what the types of its inputs require of them, and what the initializers of its statics establish.
     pub(super) fn entry_facts(&self) -> Result<Vec<Fact>, SemanticValueStoreError> {
         let conditions = self.entry_conditions()?;
 
         let mut facts = conditions.iter().flat_map(|condition| self.held(condition)).collect::<Vec<_>>();
+
+        // A requirement can say something about the type alone, which no mention of the value brings up.
+        for input in &self.inputs {
+            facts.extend(self.implied_by(&input.entry).iter().cloned());
+        }
 
         facts.extend(
             self.callees

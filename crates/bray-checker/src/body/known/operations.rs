@@ -10,6 +10,7 @@ use bray_symbols::{
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::promises::integer;
+use super::requirements::{DecidedValues, ValueChecks};
 use crate::ExecutionCondition;
 use crate::body::accesses::source;
 use crate::body::completion::{Completion, completion_at};
@@ -23,21 +24,23 @@ pub(super) struct FoundInBlock {
     pub(super) operations: Vec<OperationFacts>,
     pub(super) unproven: Vec<UnprovenRequirement>,
     pub(super) postconditions: Vec<UnprovenPostcondition>,
+    pub(super) values: DecidedValues,
     /// Each condition that the block asked about without a proof.
     pub(super) failed: Vec<ExecutionCondition>,
 }
 
 /// Finds what the operations of one block say, and decides what its calls require.
 pub(super) struct BlockPass<'pass, 'body> {
-    premises: &'pass BodyPremises<'body>,
-    known: &'pass KnownFacts,
-    block: MirBlockId,
+    pub(super) premises: &'pass BodyPremises<'body>,
+    pub(super) known: &'pass KnownFacts,
+    pub(super) block: MirBlockId,
     operations: Vec<OperationFacts>,
     unproven: Vec<UnprovenRequirement>,
     postconditions: Vec<UnprovenPostcondition>,
-    failed: Vec<ExecutionCondition>,
+    pub(super) values: ValueChecks,
+    pub(super) failed: Vec<ExecutionCondition>,
     /// What holds so far. Most blocks prove nothing, so the first proof collects it.
-    facts: Option<Facts>,
+    pub(super) facts: Option<Facts>,
     /// A call that the pass just visited. What it promises speaks of what its arguments hold after it.
     started: Option<StartedCall>,
 }
@@ -91,6 +94,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             operations: Vec::new(),
             unproven: Vec::new(),
             postconditions: Vec::new(),
+            values: ValueChecks::default(),
             failed: Vec::new(),
             facts: None,
             started: None,
@@ -110,6 +114,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             operations: self.operations,
             unproven: self.unproven,
             postconditions: self.postconditions,
+            values: self.values.decided,
             failed: self.failed,
         })
     }
@@ -124,6 +129,8 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 completed,
             });
         }
+
+        self.check_values(location, terms)?;
 
         if let Some(completion) = completion_at(self.premises.unit, location) {
             self.complete(location, &completion, terms)?;
@@ -164,9 +171,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         self.operations.push(added);
     }
 
-    /// Whether what holds so far proves a condition.
-    fn proves(&mut self, goal: &ExecutionCondition) -> bool {
-        let facts = self.facts.get_or_insert_with(|| {
+    /// Takes what holds so far. Whoever takes it puts it back.
+    pub(super) fn take_facts(&mut self) -> Facts {
+        self.facts.take().unwrap_or_else(|| {
             let mut facts = self.premises.at_start(self.known, self.block);
 
             for operation in &self.operations {
@@ -174,9 +181,15 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             }
 
             facts
-        });
+        })
+    }
 
-        let proven = self.premises.prove(facts, goal);
+    /// Whether what holds so far proves a condition.
+    fn proves(&mut self, goal: &ExecutionCondition) -> bool {
+        let mut facts = self.take_facts();
+        let proven = self.premises.prove(&mut facts, goal);
+
+        self.facts = Some(facts);
 
         if !proven {
             self.failed.push(goal.clone());

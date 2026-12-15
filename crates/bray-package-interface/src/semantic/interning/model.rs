@@ -16,7 +16,7 @@ use super::InternState;
 use crate::semantic::model::{
     ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
     ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
-    ImportedPredicateDefinition, ImportedTargetProperty,
+    ImportedPredicateDefinition, ImportedTargetProperty, ImportedTypeRequirements,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -73,6 +73,7 @@ pub struct ImportedSemantics {
     pub(super) constraints: Arc<[ImportedConstraint]>,
     pub(super) callable_contracts: Arc<[ImportedCallableContract]>,
     pub(super) call_facts: Arc<[ImportedCallFacts]>,
+    pub(super) type_requirements: Arc<[ImportedTypeRequirements]>,
     pub(super) implementations: Arc<[ImportedImplementation]>,
     pub(super) coherence: Arc<[ImplementationCoherenceEvidence]>,
     pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
@@ -102,6 +103,8 @@ pub enum ImportedSemanticRecord {
     CallableContracts(ImportedCallableContract),
     /// What callers know about one visible body.
     CallFacts(ImportedCallFacts),
+    /// What is true of every value of one type.
+    TypeRequirements(ImportedTypeRequirements),
     /// One source-independent checked declaration-owned template.
     DeclarationTemplate(ImportedDeclarationTemplate),
     /// One public implementation surface.
@@ -129,6 +132,7 @@ impl ImportedSemanticRecord {
             Self::GenericConstraint(_) => Kind::GenericConstraint,
             Self::CallableContracts(_) => Kind::CallableContracts,
             Self::CallFacts(_) => Kind::CallFacts,
+            Self::TypeRequirements(_) => Kind::TypeRequirements,
             Self::DeclarationTemplate(_) => Kind::DeclarationTemplate,
             Self::Implementation(_) => Kind::Implementation,
             Self::TargetProperty(_) => Kind::TargetProperty,
@@ -342,6 +346,13 @@ impl ImportedSemantics {
                 .filter(|record| *record.owner() == owner)
                 .cloned()
                 .map(ImportedSemanticRecord::CallFacts)
+                .collect(),
+            InterfaceSemanticRecordKind::TypeRequirements => self
+                .type_requirements
+                .iter()
+                .filter(|record| *record.owner() == owner)
+                .cloned()
+                .map(ImportedSemanticRecord::TypeRequirements)
                 .collect(),
             InterfaceSemanticRecordKind::DeclarationTemplate => self
                 .declaration_templates
@@ -589,6 +600,11 @@ impl ImportedSemantics {
     /// Returns what callers know about imported visible bodies, in interface order.
     pub fn call_facts(&self) -> &[ImportedCallFacts] {
         &self.call_facts
+    }
+
+    /// Returns what is true of every value of imported types, in interface order.
+    pub fn type_requirements(&self) -> &[ImportedTypeRequirements] {
+        &self.type_requirements
     }
 
     /// Returns imported implementation surfaces in canonical order.

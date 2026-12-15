@@ -1,0 +1,148 @@
+//! What the declarations of types and traits require of every value.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use bray_binder::BindingQueryContext;
+use bray_bound_tree::BoundUnitKey;
+use bray_checker::body::{TypeRequirement, TypeRequirements};
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_symbols::{AnySymbolId, PredicateDomain, PredicateSemanticSummary, TypeData, TypeId};
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
+use bray_target::TargetPropertyKind;
+
+use super::Compilation;
+use super::binder::{binding_query_error, callable_clause_conditions, imported_type_requirements};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
+
+impl Compilation {
+    /// Returns what a struct, a union or a trait requires of every value. The conditions speak of the value as their
+    /// first input, and of its type as the declaration itself does.
+    ///
+    /// A clause with errors requires nothing here. Its own check reports them.
+    pub(in crate::compilation) fn declared_type_requirements(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>, FactQueryError> {
+        let cell = self.state.declared_type_requirements.cell(declaration)?;
+
+        cell.get_or_compute(
+            &self.state.fact_runtime,
+            CompilationFactKey::DeclaredTypeRequirements(declaration),
+            cancellation,
+            || self.find_type_requirements(declaration, cancellation).map(Arc::new),
+        )
+        .map(Arc::clone)
+    }
+
+    /// Returns what the proofs of a body have to know about types: what each of them requires of its values, where it
+    /// requires something. A reference to a value counts as the value.
+    pub(in crate::compilation) fn type_requirements(
+        &self,
+        types: impl IntoIterator<Item = TypeId>,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeRequirements, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut requirements = TypeRequirements::new();
+
+        for ty in types.into_iter().map(|ty| values.unborrowed_type(ty)).collect::<BTreeSet<_>>() {
+            let TypeData::Named { definition, substitution } = values.type_data(ty) else {
+                continue;
+            };
+
+            let declaration = definition.into_any();
+            let declared = self.declared_type_requirements(declaration, cancellation)?;
+
+            let conditions = declared
+                .value()
+                .iter()
+                .filter(|requirement| requirement.domain() == PredicateDomain::Value)
+                .map(|requirement| {
+                    requirement
+                        .condition()
+                        .map(|condition| values.substitute_constant_term(condition, *substitution))
+                        .transpose()
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            if !conditions.is_empty() {
+                requirements.insert(ty, TypeRequirement { declaration, conditions });
+            }
+        }
+
+        Ok(requirements)
+    }
+
+    fn find_type_requirements(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Vec<PredicateSemanticSummary>>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        if let Some(address) = context.imported_semantic_address(declaration).map_err(binding_query_error)? {
+            let requirements = imported_type_requirements(&context, address).map_err(binding_query_error)?;
+
+            return Ok(DiagnosticResult::without_diagnostics(requirements));
+        }
+
+        let symbols = context.symbols();
+        let mut requirements = Vec::new();
+        let mut diagnostics = DiagnosticBag::new();
+
+        // The compiler supplies some types, and those have no clauses.
+        let Some(anchor) = symbols.declaration_syntax_anchor(declaration) else {
+            return Ok(DiagnosticResult::without_diagnostics(requirements));
+        };
+
+        let mut clauses = Vec::new();
+
+        walk_direct_child_nodes(&self.execution_declaration_node(anchor)?, |node| {
+            if node.kind() == SyntaxKind::RequiresClause {
+                clauses.push(SyntaxAnchor::from_node(&node));
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        if clauses.is_empty() {
+            return Ok(DiagnosticResult::without_diagnostics(requirements));
+        }
+
+        let owner = symbols.symbol_key(declaration).expect("a declared type has a key");
+        let boolean = self.target_property_type(TargetPropertyKind::ScalarBool)?;
+
+        let dependencies = context
+            .semantic_values()
+            .empty_dependency_contract_template()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        for clause in clauses {
+            let key = BoundUnitKey::contract_clause(owner.clone(), self.bound_source(clause)?)
+                .expect("a type or a trait owns its requirements");
+
+            let entries = self.contract_clause_entries(key, cancellation)?;
+            let entries = entries.result();
+
+            diagnostics.add_range(entries.diagnostics().iter().cloned());
+
+            if entries.diagnostics().has_errors() {
+                continue;
+            }
+
+            let conditions =
+                callable_clause_conditions(&context, entries.value(), boolean).map_err(binding_query_error)?;
+
+            requirements.extend(
+                conditions
+                    .into_iter()
+                    .map(|(_, term, domain)| PredicateSemanticSummary::new(dependencies).with_condition(term, domain)),
+            );
+        }
+
+        Ok(DiagnosticResult::new(requirements, diagnostics))
+    }
+}

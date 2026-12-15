@@ -4,8 +4,8 @@ use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_cla
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary, TypeData,
-    TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary, SymbolName,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxNodeView};
 
@@ -351,7 +351,7 @@ pub(in crate::compilation) fn callable_clause_header(
 }
 
 /// Binds a callable-type clause as an ordinary independently analyzed semantic unit.
-pub(in crate::compilation) fn bind_callable_clause_unit(
+pub(super) fn bind_callable_clause_unit(
     context: &CompilationBindingContext<'_>,
     unit: BoundUnitId,
     key: BoundUnitKey,
@@ -374,7 +374,7 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
         .zip(parameters.parameters())
         .map(|(parameter, syntax)| {
             (
-                parameter.name().clone(),
+                SymbolName::try_new(parameter.name().as_str()).expect("checked callable parameter has a nonempty name"),
                 parameter.ty(),
                 bray_declarations::SyntaxAnchor::from_node(&syntax),
             )
@@ -398,7 +398,8 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
         guards.into_iter().chain(expressions).collect()
     };
 
-    let (bound, _) = bind_callable_type_clause(context, unit, key, &inputs, header.value().result(), expressions)?;
+    let (bound, _) =
+        bind_callable_type_clause(context, unit, key, &inputs, Some(header.value().result()), expressions)?;
 
     let (result, dependencies) = bound.into_parts();
 

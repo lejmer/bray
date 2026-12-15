@@ -436,7 +436,7 @@ pub fn trusted_predicates(
 }
 
 /// Returns the conditions that the proofs of a body read, each with how many inputs it speaks of: those of the body's
-/// own clauses, those of its calls and those of the predicates that it evaluates.
+/// own clauses, those of its types, those of its calls and those of the predicates that it evaluates.
 pub(super) fn conditions_read<'a>(
     unit: &MirUnit,
     own: &BodyClauses<'_>,
@@ -452,6 +452,10 @@ pub(super) fn conditions_read<'a>(
         .chain(own.ensures.iter().filter_map(|promise| promise.condition))
         .map(|condition| (condition, own.inputs.len()))
         .collect::<BTreeSet<_>>();
+
+    let required = own.types.values().flat_map(|requirement| &requirement.conditions);
+
+    conditions.extend(required.filter_map(|condition| Some(((*condition)?, 1))));
 
     conditions.extend(
         predicates

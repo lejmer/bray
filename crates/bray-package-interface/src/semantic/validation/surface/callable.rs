@@ -4,7 +4,7 @@ use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInt
 use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
 
 use crate::semantic::codec::broken_declaration_rule;
-use crate::semantic::model::{InterfaceCallFacts, InterfaceCallableContract};
+use crate::semantic::model::{InterfaceCallFacts, InterfaceCallableContract, InterfaceTypeRequirements};
 use crate::semantic::validation::lookup::declaration_subject;
 use crate::{
     InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceValidationError,
@@ -31,6 +31,11 @@ impl InterfaceSemantics {
         for (index, record) in self.call_facts.iter().enumerate() {
             self.validate_call_facts(record, surface, symbol_count, dependency_count)
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::CallFacts, index))?;
+        }
+
+        for (index, record) in self.type_requirements.iter().enumerate() {
+            self.validate_type_requirements(record, surface, symbol_count, dependency_count)
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::TypeRequirements, index))?;
         }
 
         for (index, signature) in self.callable_signatures.iter().enumerate() {
@@ -291,6 +296,26 @@ impl InterfaceSemantics {
 
         for condition in facts.conditions().iter().chain(facts.evidence()) {
             self.validate_execution_term(*condition, inputs, true, surface)?;
+        }
+
+        Ok(())
+    }
+
+    fn validate_type_requirements(
+        &self,
+        record: &InterfaceTypeRequirements,
+        surface: &PackageInterfaceSurface,
+        symbol_count: usize,
+        dependency_count: usize,
+    ) -> Result<(), InterfaceValidationError> {
+        self.validate_references(record, symbol_count, dependency_count)?;
+
+        for requirement in &**record.requirements() {
+            self.validate_predicate_summary(*requirement)?;
+
+            if let Some(condition) = requirement.condition() {
+                self.validate_execution_term(condition, 1, false, surface)?;
+            }
         }
 
         Ok(())

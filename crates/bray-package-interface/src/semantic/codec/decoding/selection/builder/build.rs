@@ -115,6 +115,7 @@ pub(super) enum PendingRecord {
     CallableSignature(u32, InterfaceSymbolId),
     CallableContract(u32, InterfaceSymbolId),
     CallFacts(u32),
+    TypeRequirements(u32),
     // A callable instance named by execution evidence. A local target's
     // contract and signature join the proof graph that validation checks.
     ExecutionTarget(u32),
@@ -208,6 +209,12 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             && let Some(index) = self.optional_record_index(directory, kind, InterfaceSectionTag::Contracts)?
         {
             self.enqueue(PendingRecord::CallFacts(index));
+        }
+
+        if kind == InterfaceSemanticRecordKind::TypeRequirements
+            && let Some(index) = self.optional_record_index(directory, kind, InterfaceSectionTag::Contracts)?
+        {
+            self.enqueue(PendingRecord::TypeRequirements(index));
         }
 
         if kind == InterfaceSemanticRecordKind::GenericDeclaration {
@@ -400,6 +407,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                     self.include_callable_contract(index, owner)?;
                 }
                 PendingRecord::CallFacts(index) => self.include_call_facts(index)?,
+                PendingRecord::TypeRequirements(index) => self.include_type_requirements(index)?,
                 PendingRecord::ExecutionTarget(index) => self.include_execution_target(index)?,
                 PendingRecord::GenericDeclaration(index) => {
                     self.include_generic_declaration(index)?;

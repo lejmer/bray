@@ -33,7 +33,7 @@ pub(crate) fn parameter_root<C: CheckerRequestContext + ?Sized>(
             ))
         }
         BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(parameter))
-            if request.unit().key().callable_type_header().is_some() =>
+            if request.unit().key().has_local_inputs() =>
         {
             request
                 .unit()

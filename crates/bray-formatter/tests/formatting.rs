@@ -2595,6 +2595,29 @@ fn declaration_contract_clauses_use_continuation_lines() {
 }
 
 #[test]
+fn type_requirements_use_continuation_lines() {
+    let source = concat!(
+        "module app;",
+        "struct Range requires(self.start <= self.end){mut start: u32; mut end: u32;}",
+        "union Shape requires(self.sides() > 0){Square(pos side: u32); Empty;}",
+        "trait Ranged requires(self.low() <= self.high()){const func low() -> u32;}",
+    );
+
+    let output = formatted(source);
+
+    assert!(output.text().contains("struct Range\n    requires(self.start <= self.end)\n{"));
+    assert!(output.text().contains("union Shape\n    requires(self.sides() > 0)\n{"));
+
+    assert!(
+        output
+            .text()
+            .contains("trait Ranged\n    requires(self.low() <= self.high())\n{")
+    );
+
+    assert!(!formatted(output.text()).changed());
+}
+
+#[test]
 fn empty_and_comment_only_sources_report_syntax_errors() {
     for source in ["", " \t\r\n", "// retained"] {
         let result = format_text(source, &FormatterConfiguration::default());

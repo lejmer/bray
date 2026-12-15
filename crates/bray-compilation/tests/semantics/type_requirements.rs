@@ -1,0 +1,257 @@
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
+
+use crate::test_support::compilation;
+
+const SPAN: &str = "struct Span requires(self.start <= self.end) { mut start: u32; mut end: u32; }
+    func needs(pos low: u32, pos high: u32) requires(low <= high) executes(total) {}";
+
+/// Returns the kind of each error in a module with `declarations`, with the line of its first label.
+fn errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
+    let source = format!("module app;\n{declarations}");
+
+    compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error points at the source");
+            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+
+            (diagnostic.kind(), source[..start].matches('\n').count() + 1)
+        })
+        .collect()
+}
+
+/// Checks that the only errors in functions after [`SPAN`] are unproven type requirements in the given functions,
+/// counted from 1.
+fn assert_unproven(functions: &[&str], unproven: &[usize]) {
+    let declarations = format!("{SPAN}\n{}", functions.join("\n"));
+
+    let expected = unproven
+        .iter()
+        .map(|function| (DiagnosticKind::CheckingRequirementNotProven, function + 3))
+        .collect::<Vec<_>>();
+
+    assert_eq!(errors(&declarations), expected, "{declarations}");
+}
+
+#[test]
+fn a_type_requirement_is_a_checked_condition_about_the_value() {
+    let declarations = "struct Bad requires(self.start) { start: u32; }
+        struct Unknown requires(self.finish > 1) { start: u32; }
+        struct Asserted requires(assert(self.start > 1)) { start: u32; }
+        union Shape requires(self.sides() > 0) { Square(pos side: u32); Empty; }
+        impl Shape { const func sides() -> u32 executes(pure, total) { return 1; } }
+        trait Ranged requires(self.low() <= self.high()) {
+            const func low() -> u32 executes(pure, total);
+            const func high() -> u32 executes(pure, total);
+        }
+        struct Pair<T> requires(self.count > 0) with(T: Copyable) { count: u32; value: T; }
+        struct Several requires(self.low > 0, self.high > self.low) { low: u32; high: u32; }";
+
+    assert_eq!(
+        errors(declarations),
+        [
+            (DiagnosticKind::CheckingIncompatibleExpressionType, 2),
+            (DiagnosticKind::CheckingNoApplicableCandidate, 3),
+            (DiagnosticKind::CheckingContractAssertionNotCheckable, 4),
+        ]
+    );
+}
+
+#[test]
+fn a_requirement_that_uses_the_whole_value_is_circular() {
+    let declarations = "struct Ordered requires(self.ordered()) {
+            low: u32;
+            const func ordered() -> bool executes(pure, total) { return self.low > 1; }
+        }";
+
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingRequirementNotProven, 2)]);
+}
+
+#[test]
+fn code_that_uses_a_whole_value_relies_on_its_requirements() {
+    assert_unproven(
+        &[
+            "func borrowed(pos range: &Span) { needs(range.start, range.end); }",
+            "func owned(pos range: Span) { needs(range.start, range.end); }",
+            "func returned() { let range = made(); needs(range.start, range.end); }",
+            "func made() -> Span { return { start = 1, end = 2 }; }",
+            "func nullable(pos range: &Span?) { match range { case ?held { needs(held.start, held.end); } case none {} } }",
+            "func nested(pos outer: &Outer) { needs(outer.range.start, outer.range.end); }",
+            "struct Outer { range: Span; }",
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn code_that_creates_a_value_proves_its_requirements() {
+    assert_unproven(
+        &[
+            "func ordered(pos low: u32, pos high: u32) -> Span requires(low <= high) { return { start = low, end = high }; }",
+            "func unordered(pos low: u32, pos high: u32) -> Span { return { start = low, end = high }; }",
+            "func either(pos a: u32, pos b: u32) -> Span { if a <= b { return { start = a, end = b }; } return { start = b, end = a }; }",
+            "func nullable() -> Span? { return { start = 3, end = 2 }; }",
+            "func paired() -> (Span, u32) { return ({ start = 3, end = 2 }, 1); }",
+            "static ORIGIN: Span = { start = 0, end = 0 };",
+            "static BROKEN: Span = { start = 1, end = 0 };",
+            "const func constant() -> Span { return { start = 2, end = 1 }; }",
+        ],
+        &[2, 4, 5, 7, 8],
+    );
+}
+
+#[test]
+fn requirements_can_be_false_between_uses_of_the_whole_value() {
+    assert_unproven(
+        &[
+            "func cleared(pos range: &mut Span) { range.end = 0; range.start = 0; }",
+            "func half_cleared(pos range: &mut Span) { range.end = 0; }",
+            "func shifted(pos range: &mut Span, pos low: bool) { if low { range.start = 0; } range.end = range.start; }",
+            "func moved_start(pos range: &mut Span, pos low: bool) { if low { range.start = 5; } }",
+            "func checked(pos range: &mut Span, pos end: u32) { if range.start <= end { range.end = end; } }",
+            "func asserted(pos range: &mut Span, pos end: u32) { assert(range.start <= end); range.end = end; }",
+            "func counted(pos range: &mut Span) { while range.start < range.end { range.start += 1; } }",
+            "func shrunk(pos range: &mut Span) { while range.start < range.end { range.end -= 1; } }",
+            "func early(pos range: &mut Span, pos stop: bool) { range.end = 0; if stop { return; } range.start = 0; }",
+        ],
+        &[2, 4, 9],
+    );
+}
+
+#[test]
+fn a_local_value_is_checked_where_the_body_uses_it_whole() {
+    assert_unproven(
+        &[
+            "func take(pos range: Span) {}",
+            "func repaired(pos given: Span) { let mut range = given; range.end = 0; range.start = 0; take(range); }",
+            "func broken(pos given: Span) { let mut range = given; range.end = 0; take(range); }",
+            "func unused(pos given: Span) { let mut range = given; range.end = 0; }",
+            "func lend(pos range: &mut Span) {}",
+            "func lent_between(pos range: &mut Span) { range.end = 0; lend(range); range.start = 0; }",
+            "func lent_later(pos given: Span) { let mut range = given; let other = &mut range; other.end = 0; lend(other); }",
+            "func lent_repaired(pos given: Span) { let mut range = given; let other = &mut range; other.end = 0; other.start = 0; lend(other); }",
+        ],
+        &[3, 6, 7],
+    );
+}
+
+#[test]
+fn writes_through_references_are_checked_where_the_reference_is_done() {
+    assert_unproven(
+        &[
+            "func chosen(pos a: &mut Span, pos b: &mut Span, pos first: bool) { let r = if first { yield a; } else { yield b; }; r.end = 0; r.start = 0; }",
+            "func chosen_broken(pos a: &mut Span, pos b: &mut Span, pos first: bool) { let r = if first { yield a; } else { yield b; }; r.end = 0; }",
+            "func element(pos ranges: &mut [Span; 4], pos i: usize) requires(i < 4) { let r = &mut ranges[i]; r.end = 0; r.start = 0; }",
+            "func element_broken(pos ranges: &mut [Span; 4], pos i: usize) requires(i < 4) { let r = &mut ranges[i]; r.end = 0; }",
+            "struct Holder { mut range: &mut Span; mut other: Span; }",
+            "func held(pos holder: &mut Holder) { holder.range.end = 0; holder.range.start = 0; }",
+            "func held_broken(pos holder: &mut Holder) { holder.range.end = 0; }",
+            "func held_locally(pos range: &mut Span, pos other: Span) { let mut holder: Holder = { range = range, other = other }; holder.range.end = 0; }",
+            "func owned_part(pos range: &mut Span, pos other: Span) { let mut holder: Holder = { range = range, other = other }; holder.other.end = 0; }",
+            "func tuple(pos range: &mut Span) { let mut pair = (range, 1); pair.0.end = 0; }",
+        ],
+        &[2, 4, 7, 8, 10],
+    );
+}
+
+#[test]
+fn a_value_inside_another_is_checked_with_it() {
+    assert_unproven(
+        &[
+            "struct Outer { mut range: Span; mut other: u32; }",
+            "func repaired(pos outer: &mut Outer) { outer.range.end = 0; outer.other = 1; outer.range.start = 0; }",
+            "func broken(pos outer: &mut Outer) { outer.range.end = 0; outer.other = 1; }",
+            "func make() -> Span executes(total) { return { start = 0, end = 0 }; }",
+            "func replaced(pos outer: &mut Outer) { outer.range.end = 0; outer.range = make(); }",
+            "func may_panic() -> Span { return { start = 0, end = 0 }; }",
+            "func replaced_late(pos outer: &mut Outer) { outer.range.end = 0; outer.range = may_panic(); }",
+            "struct Bounded requires(self.range.end < 100) { mut range: Span; }",
+            "func deep(pos bounded: &Bounded) { needs(bounded.range.start, 100); }",
+            "func set(pos range: &mut Span) { range.start = 0; range.end = 500; }",
+            "func deep_broken(pos bounded: &mut Bounded) { set(&mut bounded.range); }",
+        ],
+        &[3, 7, 11],
+    );
+}
+
+#[test]
+fn a_part_that_others_can_change_needs_the_requirements_without_it() {
+    assert_unproven(
+        &[
+            "func end_of(pos range: &mut Span) -> &mut u32 { return &mut range.end; }",
+            "func touch(pos value: &mut u32) executes(total) {}",
+            "func touched(pos range: &mut Span) { touch(&mut range.end); }",
+            "func touched_repaired(pos range: &mut Span) executes(total) { touch(&mut range.end); range.start = 0; }",
+            "func element(pos ranges: &mut [Span; 4], pos i: usize) requires(i < 4) { ranges[i].end = 0; }",
+        ],
+        &[1, 3, 5],
+    );
+}
+
+#[test]
+fn a_destructor_or_finalizer_relies_on_the_requirements() {
+    let declarations = "struct Job requires(self.done <= self.total) {
+            mut done: u32;
+            mut total: u32;
+            finalize() executes(total) { needs(self.done, self.total); self.total = 0; self.done = 0; }
+            destruct() executes(total) { needs(self.done, self.total); self.total = 0; }
+        }
+        struct Unfinished requires(self.done <= self.total) {
+            mut done: u32;
+            mut total: u32;
+            finalize() executes(total) { self.total = 0; }
+        }
+        struct Closed requires(self.depth == 0) { mut depth: u32; destruct() { needs(self.depth, 0); } }
+        func balanced(pos given: Closed) { let mut closed = given; closed.depth = 1; closed.depth = 0; }
+        func unbalanced(pos given: Closed) { let mut closed = given; closed.depth = 1; }";
+
+    assert_eq!(
+        errors(&format!("{SPAN}\n{declarations}")),
+        [
+            (DiagnosticKind::CheckingRequirementNotProven, 13),
+            (DiagnosticKind::CheckingRequirementNotProven, 17),
+        ]
+    );
+}
+
+#[test]
+fn a_requirement_can_speak_about_the_type_alone() {
+    let declarations = "struct Table<const N: usize> requires(N > 0) { mut values: [u32; N]; }
+        func positive<const N: usize>() requires(N > 0) {}
+        func relied<const N: usize>(pos table: &Table<N>) { positive<N>(); }
+        func made<const N: usize>(pos values: [u32; N]) -> Table<N> { return { values = values }; }
+        func proven<const N: usize>(pos values: [u32; N]) -> Table<N> requires(N > 0) { return { values = values }; }";
+
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingRequirementNotProven, 5)]);
+}
+
+#[test]
+fn an_unproven_requirement_names_the_condition_and_the_type() {
+    let source = format!("module app;\n{SPAN}\nfunc unordered() -> Span {{ return {{ start = 2, end = 1 }}; }}");
+    let compilation = compilation(&source);
+
+    let diagnostic = compilation
+        .check_diagnostics()
+        .iter()
+        .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingRequirementNotProven)
+        .expect("the requirement isn't proven")
+        .clone();
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&diagnostic).message(),
+        "cannot establish type requirement `(self.start <= self.end)`"
+    );
+
+    let origin = diagnostic.related_locations()[0].span().range();
+
+    // Like a call requirement, it points at the declaration that states it.
+    let declared = origin.slice_str(&source).expect("the origin lies in the source");
+
+    assert!(
+        declared.starts_with("struct Span requires(self.start <= self.end)"),
+        "{declared}"
+    );
+}

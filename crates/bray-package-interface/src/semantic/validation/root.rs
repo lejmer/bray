@@ -21,7 +21,7 @@ impl InterfaceSemantics {
         self.validate_template_semantics(surface, limits)
     }
 
-    fn table_counts(&self) -> [usize; 22] {
+    fn table_counts(&self) -> [usize; 23] {
         [
             self.substitutions.len(),
             self.trait_applications.len(),
@@ -34,6 +34,7 @@ impl InterfaceSemantics {
             self.constraints.len(),
             self.callable_contracts.len(),
             self.call_facts.len(),
+            self.type_requirements.len(),
             self.callable_signatures.len(),
             self.generic_declarations.len(),
             self.callable_parameter_defaults.len(),

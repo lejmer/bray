@@ -6,7 +6,7 @@ use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId
 use super::callees::{KnownCallees, conditions_read, over_inputs};
 use super::obligations::BodyClauses;
 use super::parts::{pattern_component, typed_component};
-use super::terms::PredicateCondition;
+use super::terms::{PredicateCondition, created_parts};
 use crate::execution_guarantees::{ExecutionCallResult, ValueTypes, sequence_length};
 use crate::storage::copyable_types;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -77,6 +77,11 @@ impl BodyTypes {
 
         for block in unit.blocks() {
             block.terminator().kind().for_each_place_effect(&mut visit);
+        }
+
+        // Only a type that requires something makes a proof look into the parts of a new value.
+        if !own.types.is_empty() {
+            parts.extend(unit.operations().iter().flat_map(created_parts));
         }
 
         for (condition, inputs) in conditions_read(unit, own, predicates) {

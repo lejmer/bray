@@ -4,7 +4,7 @@ use bray_syntax::{
     UnionDeclarationSyntax, UnionDeclarationSyntaxBuilder,
 };
 
-use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, WithClauseSyntaxSink};
+use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, ValueConstraintSyntaxSink};
 use super::directive::DirectiveScanKind;
 use super::module::MODULE_ITEM_START_KINDS;
 use super::recovery::RecoverySyntaxSink;
@@ -113,11 +113,13 @@ impl Parser {
     }
 
     fn parse_type_constraints(&mut self, builder: &mut impl TypeDeclarationSyntaxSink) {
-        self.parse_with_clauses(builder, Parser::at_type_constraint_boundary);
+        self.parse_value_constraints(builder, Parser::at_type_constraint_boundary);
     }
 
     fn at_type_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at(SyntaxKind::RequiresKeyword)
+            || self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
+            || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn parse_struct_body(&mut self) -> StructBodySyntax {
@@ -188,7 +190,7 @@ impl Parser {
     }
 }
 
-trait TypeDeclarationSyntaxSink: RecoverySyntaxSink + WithClauseSyntaxSink {
+trait TypeDeclarationSyntaxSink: RecoverySyntaxSink + ValueConstraintSyntaxSink {
     fn push_type_directives(&mut self, directives: TypeDirectivesSyntax);
 
     fn push_type_modifiers(&mut self, modifiers: TypeModifiersSyntax);
@@ -423,6 +425,26 @@ mod tests {
             "{ value: T; }"
         );
 
+        assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn types_accept_requirements_and_constraints_in_any_order() {
+        let source = "module main; struct Range<T> requires(self.start <= self.end) with(copyable) requires(done) {} \
+                      union Shape requires(valid) { Empty; }";
+
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let range = source_unit.struct_declarations().next().expect("the struct parses");
+        let shape = source_unit.union_declarations().next().expect("the union parses");
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(range.requires_clauses().count(), 2);
+        assert_eq!(range.with_clauses().count(), 1);
+        assert!(range.struct_body().is_some());
+        assert_eq!(shape.requires_clauses().count(), 1);
         assert!(result.diagnostics().is_empty());
     }
 

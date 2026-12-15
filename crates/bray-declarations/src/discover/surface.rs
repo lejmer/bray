@@ -123,7 +123,7 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
                 declaration.type_modifiers().tokens(),
                 type_directives(declaration.type_directives()),
                 syntax_anchors(declaration.with_clauses()),
-                [],
+                syntax_anchors(declaration.requires_clauses()),
             )
         }
         DeclarationKind::Union => {
@@ -133,7 +133,7 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
                 declaration.type_modifiers().tokens(),
                 type_directives(declaration.type_directives()),
                 syntax_anchors(declaration.with_clauses()),
-                [],
+                syntax_anchors(declaration.requires_clauses()),
             )
         }
         DeclarationKind::Trait => {
@@ -143,7 +143,7 @@ pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: De
                 declaration.trait_modifiers().tokens(),
                 [],
                 syntax_anchors(declaration.with_clauses()),
-                [],
+                syntax_anchors(declaration.requires_clauses()),
             )
         }
         DeclarationKind::InherentImplementation => {

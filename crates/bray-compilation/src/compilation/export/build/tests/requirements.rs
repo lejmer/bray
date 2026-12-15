@@ -2450,3 +2450,56 @@ fn generic_execution_conditions_preserve_instantiated_proofs() {
         }
     }
 }
+
+#[test]
+fn imported_types_keep_what_they_require_of_every_value() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        public struct Span
+            requires(self.start <= self.end)
+        {
+            public mut start: u32;
+            public mut end: u32;
+        }
+    "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+
+        using example.package.api;
+
+        func needs(pos low: u32, pos high: u32) requires(low <= high) executes(total) {}
+
+        func relied(pos span: &example.package.api.Span)
+        {
+            needs(span.start, span.end);
+        }
+
+        func cleared(pos span: &mut example.package.api.Span)
+        {
+            span.end = 0;
+            span.start = 0;
+        }
+
+        func broken(pos span: &mut example.package.api.Span)
+        {
+            span.end = 0;
+        }
+    "#,
+    );
+
+    let unproven = consumer
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(unproven, [bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven]);
+}

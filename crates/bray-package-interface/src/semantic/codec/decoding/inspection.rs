@@ -109,6 +109,7 @@ fn inspect_contracts(
             decoded.callable_contracts.len(),
         ),
         record(InterfaceInspectionRecordKind::CallFacts, decoded.call_facts.len()),
+        record(InterfaceInspectionRecordKind::TypeRequirements, decoded.type_requirements.len()),
     ])
 }
 

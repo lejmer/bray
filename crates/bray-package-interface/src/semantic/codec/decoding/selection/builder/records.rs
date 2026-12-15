@@ -8,7 +8,7 @@ use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
     InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord,
     InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency,
+    InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency, InterfaceTypeRequirements,
 };
 use crate::{InterfaceSymbolReference, InterfaceValidationError};
 
@@ -67,6 +67,23 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         self.include_value(&record);
         self.records.call_facts.insert(index, record);
+
+        Ok(())
+    }
+
+    pub(super) fn include_type_requirements(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let record: InterfaceTypeRequirements =
+            self.tables
+                .contracts
+                .type_requirements
+                .decode(index, &mut self.context, decode_value)?;
+
+        if record.owner != self.owner {
+            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        }
+
+        self.include_value(&record);
+        self.records.type_requirements.insert(index, record);
 
         Ok(())
     }

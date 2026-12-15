@@ -29,7 +29,7 @@ impl Compilation {
 
         inputs.declared_guarantees_are_authoritative = trusted;
 
-        if key.callable_type_header().is_some() {
+        if key.has_local_inputs() {
             inputs.inputs = self.execution_unit_inputs(key, cancellation)?;
         }
 

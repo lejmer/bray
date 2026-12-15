@@ -19,11 +19,13 @@ use super::loans::{BorrowRules, EndChanges};
 use super::obligations::BodyClauses;
 use super::paths::{MovePathId, MovePaths};
 use super::terms::PredicateCondition;
+use super::values::TypeRequirements;
 
 /// A body whose declaration states no contract.
 pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
     constraints: &[],
     inputs: &[],
+    types: &TypeRequirements::new(),
     requires: &[],
     ensures: &[],
     completion: None,

@@ -112,6 +112,10 @@ impl InterfaceSemantics {
 
         check_record_order(&self.call_facts, Kind::CallFacts, |left, right| left.owner < right.owner)?;
 
+        check_record_order(&self.type_requirements, Kind::TypeRequirements, |left, right| {
+            left.owner < right.owner
+        })?;
+
         check_record_order(&self.callable_signatures, Kind::CallableSignature, |left, right| {
             left.owner < right.owner
         })?;

@@ -112,29 +112,32 @@ impl Compilation {
 
         let predicates = self.execution_predicate_inputs(semantics.value(), cancellation, &mut diagnostics)?;
 
-        // A callable-type clause names its parameters as inputs and binds the guards of its `when`
-        // groups first. A declaration clause reads its inputs through its storage plan.
-        let (storage, guards) = match key.callable_type_header() {
+        // A clause that owns its inputs names them. The clause of a declared callable reads them through its storage
+        // plan.
+        let storage = if key.has_local_inputs() {
+            constants.extend(inputs.iter().map(|reference| {
+                let place = bray_checker::ExecutionPlace::from(*reference);
+
+                let condition = bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                    bray_checker::ValueName::initial(&place),
+                ));
+
+                (place, condition)
+            }));
+
+            None
+        } else {
+            Some((storage.result().value(), body.result().value().storage_flow()))
+        };
+
+        // The clause of a callable type binds the guards of its `when` groups first.
+        let guards = match key.callable_type_header() {
             Some(header) => {
-                constants.extend(inputs.iter().map(|reference| {
-                    let place = bray_checker::ExecutionPlace::from(*reference);
-
-                    let condition = bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
-                        bray_checker::ValueName::initial(&place),
-                    ));
-
-                    (place, condition)
-                }));
-
                 let syntax = self.execution_declaration_node(header.syntax())?;
-                let guards = super::callable_type::callable_clause_guards(syntax, bound.value(), key.source().syntax());
 
-                (None, guards)
+                super::callable_type::callable_clause_guards(syntax, bound.value(), key.source().syntax())
             }
-            None => (
-                Some((storage.result().value(), body.result().value().storage_flow())),
-                std::collections::BTreeSet::new(),
-            ),
+            None => std::collections::BTreeSet::new(),
         };
 
         let normalized = bray_checker::predicate_conditions_with_inputs(

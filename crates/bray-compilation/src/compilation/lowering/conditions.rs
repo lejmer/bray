@@ -20,7 +20,7 @@ use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use crate::compilation::binder::{
-    binding_query_error, callable_clause_conditions, callable_clause_header, clauses_in_force, symbol_ancestry,
+    binding_query_error, callable_clause_conditions, clause_header, clauses_in_force, symbol_ancestry,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -139,31 +139,30 @@ impl Compilation {
     ) -> Result<OwnClauses, FactQueryError> {
         let clause = key.source().syntax();
 
-        let (contract, inputs, result) = match key.callable_type_header() {
-            Some(header) => {
-                let context = self.binding_context(cancellation)?;
-                let callable = callable_clause_header(&context, key).map_err(binding_query_error)?;
-                let inputs = callable.value().parameters().iter().map(|parameter| parameter.ty());
+        let symbols = self.symbol_graph()?;
 
-                (header.syntax(), inputs.collect(), callable.value().result())
-            }
-            None => {
-                let symbols = self.symbol_graph()?;
+        let owner = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("a clause belongs to a declaration");
 
-                let owner = symbols
-                    .symbol_for_key(key.declared_owner())
-                    .expect("a clause belongs to a declaration");
+        let contract = match key.callable_type_header() {
+            Some(header) => header.syntax(),
+            None => symbols
+                .declaration_syntax_anchor(owner)
+                .expect("a clause in source belongs to a declaration in source"),
+        };
 
-                let contract = symbols
-                    .declaration_syntax_anchor(owner)
-                    .expect("a clause in source belongs to a declaration in source");
+        let (inputs, result) = if key.has_local_inputs() {
+            let context = self.binding_context(cancellation)?;
+            let header = clause_header(&context, key).map_err(binding_query_error)?.into_parts().0;
 
-                let callable = CallableSymbolId::try_from_any(owner).expect("only a callable has a contract");
+            (header.inputs, header.result)
+        } else {
+            let callable = CallableSymbolId::try_from_any(owner).expect("a callable has the contract");
 
-                let (inputs, result) = self.declared_inputs(callable, cancellation)?;
+            let (inputs, result) = self.declared_inputs(callable, cancellation)?;
 
-                (contract, inputs, result)
-            }
+            (inputs, Some(result))
         };
 
         let is_postcondition = clause.syntax_kind() == SyntaxKind::EnsuresClause;
@@ -188,7 +187,7 @@ impl Compilation {
             }
         }
 
-        let completion = if is_postcondition {
+        let completion = if is_postcondition && let Some(result) = result {
             let mut types = TypeContents::mutable_borrows();
             let mut changeable = Vec::new();
 

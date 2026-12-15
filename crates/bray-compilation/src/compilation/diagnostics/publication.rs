@@ -280,6 +280,20 @@ impl Compilation {
             )
         {
             sources.push(self.declared_type_representation(subject)?.diagnostics().clone());
+
+            sources.push(
+                self.declared_type_requirements(subject.into_any(), cancellation)?
+                    .diagnostics()
+                    .clone(),
+            );
+        }
+
+        for subject in symbols.traits().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source) {
+            sources.push(
+                self.declared_type_requirements(subject.id().into(), cancellation)?
+                    .diagnostics()
+                    .clone(),
+            );
         }
 
         for implementation in symbols

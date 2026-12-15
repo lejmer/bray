@@ -300,7 +300,7 @@ where
                 self.install_declared_inputs(context.declaration())?;
             }
             SemanticUnitContext::ContractClause(context) => {
-                if self.request.unit().key().callable_type_header().is_some() {
+                if self.request.unit().key().has_local_inputs() {
                     let parameters = self
                         .request
                         .unit()
