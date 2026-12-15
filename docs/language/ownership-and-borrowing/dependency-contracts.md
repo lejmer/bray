@@ -186,7 +186,7 @@ The call can store a borrow that was already inside its inputs in all of that st
 where the declared type of the storage has a place for a borrow of that type.
 
 ```bray
-func add(pos list: &mut std.collection.List< &Item>, pos item: &Item)
+func add(pos list: &mut std.collection.List<&Item>, pos item: &Item)
 {
     ...
 }

@@ -43,9 +43,10 @@ A run of operator characters splits into the longest operator tokens from left t
 
 Tuple element indices use a context-specific scan after member-access `.` as described below.
 
-Consecutive ampersands and closing angles form longest `&&` and `>>` tokens followed by a single character token when
-needed. In type positions, one `&` denotes each borrow layer and one `>` denotes each generic close. In expressions,
-`&&` and `>>` remain the logical conjunction and right-shift tokens.
+Consecutive ampersands and closing angles form the longest `&&` and `>>` tokens, followed by a single-character token
+when needed. A type or a generic argument list reads each `&` as one borrow layer and each `>` as the close of one
+generic list, wherever it appears. For example, `List<Option<u32>>` closes both lists with one `>>` token, in a type and
+in an expression alike. Elsewhere in an expression, `&&` is logical conjunction and `>>` is right shift.
 
 When two token kinds have the same spelling length, the more specific token kind wins:
 
