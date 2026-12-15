@@ -183,7 +183,9 @@ impl From<bray_symbols::ModulePathKeyError> for InterfaceMalformedCause {
 
         match error {
             bray_symbols::ModulePathKeyError::NoSegments => Self::Missing { field },
-            bray_symbols::ModulePathKeyError::EmptySegment { index } => Self::MissingAt { field, index: index as u64 },
+            bray_symbols::ModulePathKeyError::InvalidSegment { index } => {
+                Self::InvalidValueAt { field, index: index as u64 }
+            }
         }
     }
 }

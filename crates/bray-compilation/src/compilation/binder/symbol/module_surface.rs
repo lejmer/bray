@@ -420,8 +420,8 @@ fn module_declared_child_spans(
 
     let path = match ModulePathKey::try_new(module.path().segments().chain([name])) {
         Ok(path) => path,
-        // An empty name names no child module.
-        Err(bray_symbols::ModulePathKeyError::EmptySegment { .. }) => return Vec::new(),
+        // A name that is not an identifier names no child module.
+        Err(bray_symbols::ModulePathKeyError::InvalidSegment { .. }) => return Vec::new(),
         Err(bray_symbols::ModulePathKeyError::NoSegments) => unreachable!("a child path holds the child name"),
     };
 

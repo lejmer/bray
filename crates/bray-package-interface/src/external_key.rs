@@ -183,7 +183,7 @@ fn read_external_package_key(
     )?)
     .ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::PackageName },
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
     })?;
 
     Ok(ExternalSymbolKey::package(package))
@@ -222,8 +222,8 @@ fn read_external_module_key(
         segments.push(read_string(reader, budget.limits(), context, InterfaceValidationField::String)?);
     }
 
-    // read_string rejects empty segments, so a path with at least one segment forms a key.
-    let path = ModulePathKey::try_new(segments).expect("nonempty module path segments form a module path key");
+    let path = ModulePathKey::try_new(segments)
+        .map_err(|error| InterfaceValidationError::Malformed { context, cause: error.into() })?;
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
@@ -255,7 +255,7 @@ fn read_external_declaration_key(
             )?)
             .ok_or(InterfaceValidationError::Malformed {
                 context,
-                cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::SymbolName },
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
             })?;
 
             ExternalSymbolKey::named(owner, kind, name)
@@ -439,10 +439,11 @@ fn checked_u32(value: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{ExternalSymbolKey, PackageIdentity};
+    use bray_symbols::{ExternalSymbolKey, PackageIdentity, SymbolKind};
 
-    use super::read_external_module_key;
+    use super::{read_external_key, read_external_module_key, write_string};
     use crate::decode::DecodeBudget;
+    use crate::tag::WireTag;
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
@@ -470,5 +471,83 @@ mod tests {
                 cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::ModulePath },
             })
         );
+    }
+
+    /// Encodes a package, module and function key whose parts are spelled as given.
+    fn raw_function_key(package: &str, segment: &str, name: &str) -> Vec<u8> {
+        let mut encoder = WireEncoder::new();
+
+        encoder.write_u32(3);
+
+        encoder.write_u32(SymbolKind::Package.to_wire());
+        encoder.write_u32(1);
+        write_string(&mut encoder, package);
+
+        encoder.write_u32(SymbolKind::Module.to_wire());
+        encoder.write_u32(2);
+        encoder.write_u32(2);
+        write_string(&mut encoder, "api");
+        write_string(&mut encoder, segment);
+
+        encoder.write_u32(SymbolKind::Function.to_wire());
+        encoder.write_u32(3);
+        encoder.write_u32(1);
+        write_string(&mut encoder, name);
+
+        encoder.into_bytes()
+    }
+
+    fn decode(bytes: &[u8]) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+        let mut reader = WireReader::new(bytes);
+        let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
+
+        read_external_key(&mut reader, &mut budget)
+    }
+
+    fn malformed(
+        component: u64,
+        cause: InterfaceMalformedCause,
+    ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+        Err(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ExternalSymbolKey { component },
+            cause,
+        })
+    }
+
+    #[test]
+    fn decoded_keys_reject_names_that_are_not_valid_names() {
+        assert!(decode(&raw_function_key("example.keys", "shapes", "area")).is_ok());
+
+        for text in ["two words", "line\nbreak", "bell\u{7}", "tick`"] {
+            assert_eq!(
+                decode(&raw_function_key(&format!("example.{text}"), "shapes", "area")),
+                malformed(
+                    0,
+                    InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName }
+                ),
+                "{text:?}"
+            );
+
+            assert_eq!(
+                decode(&raw_function_key("example.keys", text, "area")),
+                malformed(
+                    1,
+                    InterfaceMalformedCause::InvalidValueAt {
+                        field: InterfaceValidationField::ModulePath,
+                        index: 1
+                    }
+                ),
+                "{text:?}"
+            );
+
+            assert_eq!(
+                decode(&raw_function_key("example.keys", "shapes", text)),
+                malformed(
+                    2,
+                    InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName }
+                ),
+                "{text:?}"
+            );
+        }
     }
 }

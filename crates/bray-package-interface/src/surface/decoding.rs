@@ -178,7 +178,7 @@ pub(crate) fn decode_metadata(
 
     let mut reader = WireReader::new(section.bytes());
 
-    let package = package_identity(read_string(&mut reader, strings, context)?);
+    let package = package_identity(read_string(&mut reader, strings, context)?, context)?;
     let version = package_version(read_string(&mut reader, strings, context)?, context)?;
     let product = product_identity(read_string(&mut reader, strings, context)?);
 
@@ -211,7 +211,7 @@ pub(crate) fn decode_dependencies(
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let package = package_identity(read_string(&mut reader, strings, record_context)?);
+        let package = package_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
 
         let product = product_identity(read_string(&mut reader, strings, record_context)?);
 
@@ -353,7 +353,7 @@ pub(crate) fn decode_exports(
 
         let owner = InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?);
 
-        let name = symbol_name(read_string(&mut reader, strings, record_context)?);
+        let name = symbol_name(read_string(&mut reader, strings, record_context)?, record_context)?;
 
         let kind: ExportedLookupKind = read_tag(&mut reader, record_context, InterfaceValidationField::SymbolKind)?;
 
@@ -430,8 +430,16 @@ pub(super) fn read_string<'a>(
     })
 }
 
-pub(super) fn package_identity(value: &Arc<str>) -> PackageIdentity {
-    PackageIdentity::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
+pub(super) fn package_identity(
+    value: &Arc<str>,
+    context: InterfaceValidationContext,
+) -> Result<PackageIdentity, InterfaceValidationError> {
+    PackageIdentity::try_new(Arc::clone(value)).ok_or_else(|| {
+        malformed(
+            context,
+            InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
+        )
+    })
 }
 
 fn package_version(
@@ -446,8 +454,16 @@ fn product_identity(value: &Arc<str>) -> InterfaceProductIdentity {
     InterfaceProductIdentity::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
 }
 
-pub(super) fn symbol_name(value: &Arc<str>) -> SymbolName {
-    SymbolName::try_new(Arc::clone(value)).expect("the string table rejects an empty string")
+pub(super) fn symbol_name(
+    value: &Arc<str>,
+    context: InterfaceValidationContext,
+) -> Result<SymbolName, InterfaceValidationError> {
+    SymbolName::try_new(Arc::clone(value)).ok_or_else(|| {
+        malformed(
+            context,
+            InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
+        )
+    })
 }
 
 pub(super) fn read_tag<T: WireTag>(

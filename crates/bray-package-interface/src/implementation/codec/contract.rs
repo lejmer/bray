@@ -1,5 +1,5 @@
 use bray_base::StableDigestHasher;
-use bray_symbols::{PackageIdentity, PackageVersion};
+use bray_symbols::PackageVersion;
 use std::hash::Hasher;
 
 use crate::decode::DecodeBudget;
@@ -15,7 +15,7 @@ use super::super::{
 };
 use super::wire::{
     check_strictly_increasing, checked_u32, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
-    read_dependency, read_string, wire_error, write_arguments, write_dependency, write_string,
+    read_dependency, read_package_identity, read_string, wire_error, write_arguments, write_dependency, write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
 
@@ -61,8 +61,7 @@ pub(in crate::implementation) fn decode_identity(
     let mut reader = WireReader::new(bytes);
     let mut budget = DecodeBudget::new(limits);
 
-    let package = PackageIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::PackageName)?)
-        .expect("the string reader rejects an empty string");
+    let package = read_package_identity(&mut reader, limits)?;
 
     let version_text = read_string(&mut reader, limits, InterfaceValidationField::PackageVersion)?;
 

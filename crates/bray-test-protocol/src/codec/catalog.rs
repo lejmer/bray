@@ -156,15 +156,18 @@ fn decode_entry(
 
     let module = ModulePathKey::try_new(segments).map_err(|error| match error {
         ModulePathKeyError::NoSegments => decoder.malformed(Cause::Empty { field: Field::ModulePath }),
-        ModulePathKeyError::EmptySegment { index } => {
+        ModulePathKeyError::InvalidSegment { index } => {
             decoder.context = Context::ModulePathSegment { entry, segment: index as u64 };
 
-            decoder.malformed(Cause::Empty { field: Field::ModulePathSegment })
+            decoder.malformed(Cause::InvalidName { field: Field::ModulePathSegment })
         }
     })?;
 
     let field = Field::TestName;
-    let name = SymbolName::try_new(decoder.string(field)?).ok_or_else(|| decoder.malformed(Cause::Empty { field }))?;
+
+    let name =
+        SymbolName::try_new(decoder.string(field)?).ok_or_else(|| decoder.malformed(Cause::InvalidName { field }))?;
+
     let source = decode_source(decoder)?;
 
     let execution = match decoder.u8(Field::Execution)? {
@@ -207,7 +210,7 @@ fn encode_product(encoder: &mut Encoder, product: &ProductIdentity) -> Result<()
 
 fn decode_product(decoder: &mut Decoder<'_>) -> Result<ProductIdentity, TestProtocolError> {
     let package = PackageIdentity::try_new(decoder.string(Field::PackageName)?)
-        .ok_or_else(|| decoder.malformed(Cause::Empty { field: Field::PackageName }))?;
+        .ok_or_else(|| decoder.malformed(Cause::InvalidName { field: Field::PackageName }))?;
 
     ProductIdentity::try_new(package, decoder.string(Field::ProductName)?)
         .ok_or_else(|| decoder.malformed(Cause::Empty { field: Field::ProductName }))
@@ -386,7 +389,7 @@ mod tests {
             (
                 RawEntry { package: "", ..VALID },
                 Context::Record,
-                Cause::Empty { field: Field::PackageName },
+                Cause::InvalidName { field: Field::PackageName },
             ),
             (
                 RawEntry { product: "", ..VALID },
@@ -401,14 +404,18 @@ mod tests {
             (
                 RawEntry { segments: &[b"example", b""], ..VALID },
                 Context::ModulePathSegment { entry: 0, segment: 1 },
-                Cause::Empty { field: Field::ModulePathSegment },
+                Cause::InvalidName { field: Field::ModulePathSegment },
             ),
             (
                 RawEntry { segments: &[b"example", b"te\xffsts"], ..VALID },
                 Context::ModulePathSegment { entry: 0, segment: 1 },
                 Cause::InvalidUtf8 { field: Field::ModulePathSegment, offset: 2 },
             ),
-            (RawEntry { name: "", ..VALID }, entry, Cause::Empty { field: Field::TestName }),
+            (
+                RawEntry { name: "", ..VALID },
+                entry,
+                Cause::InvalidName { field: Field::TestName },
+            ),
             (
                 RawEntry { error_type: Some(""), ..VALID },
                 entry,
@@ -436,6 +443,43 @@ mod tests {
                 super::decode_test_catalog(&raw_catalog(&raw)).map(|_| ()),
                 malformed(context, cause)
             );
+        }
+    }
+
+    #[test]
+    fn decoded_catalogs_reject_names_that_are_not_valid_names() {
+        let entry = Context::CatalogEntry { index: 0 };
+        let segment = Context::ModulePathSegment { entry: 0, segment: 1 };
+
+        for text in ["two words", "line\nbreak", "bell\u{7}", "tick`"] {
+            let package = format!("example.{text}");
+            let segments: [&[u8]; 2] = [b"example", text.as_bytes()];
+
+            let cases = [
+                (
+                    RawEntry { package: &package, ..VALID },
+                    Context::Record,
+                    Cause::InvalidName { field: Field::PackageName },
+                ),
+                (
+                    RawEntry { segments: &segments, ..VALID },
+                    segment,
+                    Cause::InvalidName { field: Field::ModulePathSegment },
+                ),
+                (
+                    RawEntry { name: text, ..VALID },
+                    entry,
+                    Cause::InvalidName { field: Field::TestName },
+                ),
+            ];
+
+            for (raw, context, cause) in cases {
+                assert_eq!(
+                    super::decode_test_catalog(&raw_catalog(&raw)).map(|_| ()),
+                    malformed(context, cause),
+                    "{text:?}"
+                );
+            }
         }
     }
 

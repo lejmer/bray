@@ -287,9 +287,10 @@ fn decode_package_key(
         ));
     }
 
-    Ok(ExternalSymbolKey::package(package_identity(read_string(
-        reader, strings, context,
-    )?)))
+    Ok(ExternalSymbolKey::package(package_identity(
+        read_string(reader, strings, context)?,
+        context,
+    )?))
 }
 
 fn decode_declaration_key(
@@ -368,9 +369,10 @@ fn decode_declaration_identity(
     let shape = read_u32(reader, context, InterfaceValidationField::DeclarationIdentityShape)?;
 
     match shape {
-        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(read_string(
-            reader, strings, context,
-        )?))),
+        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(
+            read_string(reader, strings, context)?,
+            context,
+        )?)),
         2 => Ok(ExternalDeclarationIdentity::Ordinal(SymbolOrdinal::new(read_u32(
             reader,
             context,
@@ -423,4 +425,101 @@ const fn numeric_overflow(
             target: InterfaceIntegerTarget::Usize,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use bray_symbols::{ExternalSymbolKey, SymbolKind};
+
+    use super::decode_external_key;
+    use crate::decode::DecodeBudget;
+    use crate::tag::WireTag;
+    use crate::wire::{WireEncoder, WireReader};
+    use crate::{
+        InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+        InterfaceValidationLimits,
+    };
+
+    /// Decodes a package, module and function key whose parts are the given strings.
+    fn decode_function_key(
+        package: &str,
+        segment: &str,
+        name: &str,
+    ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+        let strings: Vec<Arc<str>> = [package, "api", segment, name].into_iter().map(Arc::from).collect();
+
+        let mut encoder = WireEncoder::new();
+
+        encoder.write_u32(3);
+
+        encoder.write_u32(SymbolKind::Package.to_wire());
+        encoder.write_u32(1);
+        encoder.write_u32(0);
+
+        encoder.write_u32(SymbolKind::Module.to_wire());
+        encoder.write_u32(2);
+        encoder.write_u32(2);
+        encoder.write_u32(1);
+        encoder.write_u32(2);
+
+        encoder.write_u32(SymbolKind::Function.to_wire());
+        encoder.write_u32(3);
+        encoder.write_u32(1);
+        encoder.write_u32(3);
+
+        let bytes = encoder.into_bytes();
+        let mut reader = WireReader::new(&bytes);
+        let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
+
+        decode_external_key(&mut reader, &strings, &mut budget, InterfaceValidationContext::Artifact)
+    }
+
+    fn malformed(
+        component: u64,
+        cause: InterfaceMalformedCause,
+    ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
+        Err(InterfaceValidationError::Malformed {
+            context: InterfaceValidationContext::ExternalSymbolKey { component },
+            cause,
+        })
+    }
+
+    #[test]
+    fn decoded_keys_reject_names_that_are_not_valid_names() {
+        assert!(decode_function_key("example.keys", "shapes", "area").is_ok());
+
+        for text in ["two words", "line\nbreak", "bell\u{7}", "tick`"] {
+            assert_eq!(
+                decode_function_key(&format!("example.{text}"), "shapes", "area"),
+                malformed(
+                    0,
+                    InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName }
+                ),
+                "{text:?}"
+            );
+
+            assert_eq!(
+                decode_function_key("example.keys", text, "area"),
+                malformed(
+                    1,
+                    InterfaceMalformedCause::InvalidValueAt {
+                        field: InterfaceValidationField::ModulePath,
+                        index: 1
+                    }
+                ),
+                "{text:?}"
+            );
+
+            assert_eq!(
+                decode_function_key("example.keys", "shapes", text),
+                malformed(
+                    2,
+                    InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName }
+                ),
+                "{text:?}"
+            );
+        }
+    }
 }
