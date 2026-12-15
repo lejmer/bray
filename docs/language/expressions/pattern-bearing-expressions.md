@@ -16,8 +16,8 @@ and which accept refutable patterns. Each expression's rules specify its coverag
 
 Bindings are initialized after a successful match produces their values or access paths under the selected operation
 mode. Their scope is the region defined by the surrounding expression. The resulting values and paths retain their
-ownership, borrowing, mutation-authority, capability, and cleanup requirements under
-[pattern operation modes](../patterns/pattern-operation-modes.md). The compiler checks the operation's effects and
+ownership, borrowing, mutation-authority, capability, and cleanup requirements under [pattern operation
+modes](../patterns/pattern-operation-modes.md). Checking covers the operation's effects and
 [refinements](../patterns/pattern-refinement.md) in that region.
 
 Additional boolean filtering is handled by guards when the surrounding expression form defines guards.

@@ -10,8 +10,8 @@ async func main() -> Result<unit, AppError>
 }
 ```
 
-The function body is the root lexical task scope. The compiler does not insert a source-level async block or require a
-source-level runtime value.
+The function body is the root lexical task scope. The entry point needs no source-level async block and no source-level
+runtime value.
 
 For an async entrypoint, product execution proceeds as follows:
 

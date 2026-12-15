@@ -1,10 +1,9 @@
 # Layout contracts
 
-A **layout contract** specifies a type's physical representation. Default layout is compiler-defined and is not public
-ABI. Without `@layout(...)`, field and variant declaration order remain semantic, while the compiler selects physical
-field offsets, tag representation, padding, size, alignment, and representation optimizations. It can change those
-choices across targets, compiler versions, optimization profiles, and code generation strategies while preserving Bray
-semantics.
+A **layout contract** specifies a type's physical representation. Default layout is implementation-defined and is not
+public ABI. Without `@layout(...)`, field and variant declaration order remain semantic, while physical field offsets,
+tag representation, padding, size, alignment, and representation choices are implementation-defined. These choices can
+differ across targets, implementations, and implementation versions, but they always preserve Bray semantics.
 
 Source code can depend on physical layout only when an explicit layout contract is declared.
 
@@ -66,7 +65,7 @@ borrow field, `box`, trait-view field, callable field, task field, or protected 
 
 Packed fields and packed payload components can be loaded and stored by value according to the packed layout contract.
 
-A packed field or payload component cannot be borrowed as `&T` or `&mut T` unless the compiler proves that the specific
+A packed field or payload component cannot be borrowed as `&T` or `&mut T` unless it is provable that the specific
 access is naturally aligned for `T`.
 
 `size = N` supplies the exact byte size of a bodyless opaque struct. It is valid only with `stable` or `c` layout on a

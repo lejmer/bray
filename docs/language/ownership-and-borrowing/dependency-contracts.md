@@ -36,10 +36,10 @@ A generic body can move a value of a type parameter to another run only when its
 [transferable](../contracts-and-trust/static-constraints.md#type-conditions).
 
 This rule applies to user code and standard-library code equally. A trusted private runtime operation that creates a
-thread or publishes synchronized storage obtains the same boundary from the selected product ABI's compiler-readable
+thread or publishes synchronized storage obtains the same boundary from the selected product ABI's machine-readable
 semantic contract. The private binding is associated with a closed binary ABI role during the trusted
-product-and-standard-library build. Its source name or package receives no special recognition. Ordinary wrappers
-are checked against that contract, and the substrate implementation is trusted. Public wrappers expose only their own
+product-and-standard-library build. Its source name or package receives no special recognition. Ordinary wrappers are
+checked against that contract, and the substrate implementation is trusted. Public wrappers expose only their own
 declared contracts, not the private role.
 
 Each expression that produces a value or access path also produces a dependency contract.

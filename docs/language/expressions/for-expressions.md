@@ -69,7 +69,7 @@ ends in a `never` expression supplies no value.
 
 An else body is required when the for expression result type is not `unit` and natural exhaustion is reachable.
 
-If the compiler proves natural exhaustion unreachable, a missing else body does not contribute a normal path.
+If natural exhaustion is provably unreachable, a missing else body does not contribute a normal path.
 
 Reachable normal for exits follow [result type merging](expression-results.md#result-type-merge) and
 [flow-state merging](expression-results.md#flow-state-merge).

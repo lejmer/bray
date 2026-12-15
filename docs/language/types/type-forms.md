@@ -432,9 +432,9 @@ The `Storage<T>` trait is declared by the language substrate and interpreted by 
 Implementing `Storage<T>` is ordinary trait implementation plus the trusted declarations required by the storage
 operations.
 
-The compiler does not infer storage behavior from matching member names.
+Storage behavior is never inferred from matching member names.
 
-The compiler recognizes the trait identity of `Storage<T>` and the contracts of its required members.
+The trait identity of `Storage<T>` and the contracts of its required members are language-defined.
 
 The core storage contract is:
 
@@ -469,8 +469,8 @@ Effectful acquisition, such as locking or mapping, belongs in ordinary operation
 [scoped use](../lifecycle/scoped-use.md). The acquired capability retains the dependencies needed for access throughout
 the borrow and any cleanup that uses it.
 
-The compiler resolves and destroys the stored `T` through its mutable projection before releasing the storage object.
-This uses the same lifecycle rules as inline ownership, including abandonment of inherited graceful cleanup.
+The stored `T` is resolved and destroyed through its mutable projection before the storage object is released. This uses
+the same lifecycle rules as inline ownership, including abandonment of inherited graceful cleanup.
 
 `Storage<T>.release` releases the storage object after the stored value has been destroyed or otherwise removed
 according to the storage contract. Its representation must remain valid without a live `T`, for example by retaining
@@ -488,7 +488,7 @@ For `box[S] [T]`, box construction uses contiguous owned storage behavior for el
 count.
 
 The storage policy allocates storage for the element count, initializes each element exactly once, projects slice
-borrows, and releases the allocation. The compiler resolves and destroys initialized elements before release.
+borrows, and releases the allocation. Initialized elements are resolved and destroyed before release.
 
 ```bray
 let sink: box[Heap] view Sink = box[Heap](file_sink);
@@ -583,7 +583,7 @@ A trait view carries the implementation witness needed to dispatch calls through
 
 The implementation witness is part of the trait view's dependency contract.
 
-The runtime representation of a trait view is compiler-defined.
+The runtime representation of a trait view is implementation-defined.
 
 It must preserve the view's ownership, borrowing, lifetime, destruction, finalization, capability, effect, and contract
 semantics.
@@ -687,8 +687,8 @@ The fixed-size array type form is:
 
 `T` is the element type, and `N` is the length. The array contains exactly `N` elements of type `T`, with `N` forming
 part of its type identity. The length is a nonnegative compile-time constant expression of type `usize`. When it remains
-symbolic, the compiler checks nonnegativity for each concrete instantiation before using the array type as a
-materializable type.
+symbolic, nonnegativity is checked for each concrete instantiation before the array type is used as a materializable
+type.
 
 `bytes<N>` spells the same type as `[u8; N]`. The two spellings have identical type identity, layout, ABI,
 copy and move rules, and operations. A local `let` annotation may use bare `bytes` when its initializer supplies
@@ -1072,8 +1072,8 @@ struct Node
 
 A type form contributes layout constraints to the produced type.
 
-Some type forms have compiler-defined default layout, and some type forms can use representation optimizations when
-their semantics are preserved.
+Some type forms have implementation-defined default layout, and some type forms can use any representation that
+preserves their semantics.
 
 General layout directives, layout modes, layout options, padding behavior, layout helpers, and public ABI rules are
 defined in [Layout contracts](../targets-layout-abi-and-raw-memory/layout-contracts.md).
@@ -1083,8 +1083,8 @@ defined in [Layout contracts](../targets-layout-abi-and-raw-memory/layout-contra
 A type form is introduced by the language when the form has core semantic meaning.
 
 A type form earns core status when ordinary named types and behavioral contracts cannot express the construct without
-losing required compiler knowledge about ownership, storage, borrowing, layout, lifetime behavior, callable behavior,
-initialization, destruction, or finalization.
+losing static facts about ownership, storage, borrowing, layout, lifetime behavior, callable behavior, initialization,
+destruction, or finalization.
 
 `box` is a type form because owned indirection affects recursive type sizing, ownership transfer, destruction, borrow
 projection, and storage identity.

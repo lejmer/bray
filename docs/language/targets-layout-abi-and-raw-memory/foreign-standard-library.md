@@ -47,7 +47,7 @@ library. Loaded Bray providers also obey [product lifetime
 rules](../modules-and-packages/library-and-executable-products.md).
 
 Dynamic loading is conditional on `target.platform.dynamic_loading`. Public value and error types can remain usable in
-generic signatures even when open and lookup are unavailable. Runtime loading does not add declarations to the compiler
+generic signatures even when open and lookup are unavailable. Runtime loading does not add declarations to the program's
 package graph.
 
 ## Callback contexts

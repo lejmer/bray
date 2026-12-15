@@ -69,8 +69,8 @@ and suspended async frames. Moving the owner moves the root. Invalidating the al
 movement guarantee, or finalization state invalidates the borrow. A mutable capability cannot be reused while a
 dependent borrow remains active.
 
-Library type names have no special compiler meaning. A synchronization guard, mapped region, foreign owner, in-place
-output, or allocation wrapper supplies authority by storing the owner or scoped capability and calling the same built-in
+Library type names have no special meaning. A synchronization guard, mapped region, foreign owner, in-place output, or
+allocation wrapper supplies authority by storing the owner or scoped capability and calling the same built-in
 operations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
 
 `std.memory.Output<T>` owns protected storage for one direct output. `InPlace<T>` borrows an existing protected slot for

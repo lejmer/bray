@@ -3,7 +3,8 @@
 Device memory support is target-conditional and lives under `std.memory.device`.
 
 When a target profile exposes device memory conditions, the standard library can provide target-specific device memory
-declarations. These are ordinary declarations, not entries in the compiler's recognized standard-library catalog.
+declarations. These are ordinary declarations, not entries in the [conformance
+catalog](../built-ins-and-standard-library/conformance-catalog.md) of recognized standard-library declarations.
 
 Device memory declarations are ordinary standard-library declarations whose contracts name the device, address space,
 access mode, byte count, alignment, synchronization state, and transfer behavior involved.

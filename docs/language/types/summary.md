@@ -23,9 +23,9 @@ Traits define explicit behavioral contracts, fulfilled through explicit implemen
 and owner-provided inherent members form one type-associated surface. Trait fulfillments remain separate. Type forms
 exist only where language-defined semantics cannot be expressed by ordinary named types.
 
-Default layout is compiler-defined. Stable and C-compatible layout require explicit contracts. Public type contracts
-are part of the public API, and internal types require explicit acknowledgement from consuming packages.
-Type behavior and polymorphism are explicit, and matching structure alone does not confer behavior.
+Default layout is implementation-defined. Stable and C-compatible layout require explicit contracts. Public type
+contracts are part of the public API, and internal types require explicit acknowledgement from consuming packages. Type
+behavior and polymorphism are explicit, and matching structure alone does not confer behavior.
 
 ## Navigation
 

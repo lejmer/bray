@@ -17,39 +17,39 @@ They are [required declarations](../conventions.md#required-declarations) under 
 They are not a source-level declaration form that user packages or standard-library packages can write.
 
 Unless a declaration explicitly states target-conditional availability, it is required on every target that a conforming
-compiler supports.
+implementation supports.
 
-A conforming compiler must provide the `core.memory` declarations exactly as specified by this chapter.
+A conforming implementation must provide the `core.memory` declarations exactly as specified by this chapter.
 
-A compiler must not add additional `core.memory` declarations.
+A conforming implementation must not add additional `core.memory` declarations.
 
-A compiler must not remove, rename, shadow, overload, replace, or change the signature of a `core.memory` declaration.
+A conforming implementation must not remove, rename, shadow, overload, replace, or change the signature of a
+`core.memory` declaration.
 
-A compiler must not change parameter names, parameter modifiers, generic parameters, result types, contracts, trusted
-obligations, trusted capabilities, rules for establishing and retaining guarantees, ownership effects, borrowing
-effects, initialization effects, destruction effects, finalization effects, allocation effects, aliasing effects, panic
-behavior, or evaluation-order behavior.
+A conforming implementation must not change parameter names, parameter modifiers, generic parameters, result types,
+contracts, trusted obligations, trusted capabilities, rules for establishing and retaining guarantees, ownership
+effects, borrowing effects, initialization effects, destruction effects, finalization effects, allocation effects,
+aliasing effects, panic behavior, or evaluation-order behavior.
 
 The observable semantics of `core.memory` declarations are the semantics in this chapter.
 
 The implementation strategy is not observable Bray semantics.
 
-A compiler can lower `core.memory` declarations through target instructions, target intrinsics, runtime calls, allocator
-hooks, platform APIs, inline code generation, metadata operations, or another mechanism that preserves the specified
-Bray semantics.
+A conforming implementation can implement `core.memory` declarations by any mechanism that preserves the specified Bray
+semantics.
 
-If a selected target cannot support any required `core.memory` declaration, the compiler must reject that target before
-code generation.
+If a selected target cannot support a required `core.memory` declaration, a conforming implementation must reject that
+target and produce no product for it.
 
-The compiler must not silently substitute a different raw memory contract for that target.
+A conforming implementation must not silently substitute a different raw memory contract for that target.
 
 If a target has stricter alignment, address-space, allocation, or ABI constraints than another target, those constraints
 enter Bray through target properties used by this chapter's contracts.
 
 They do not change the declaration surface.
 
-They do not allow a compiler to make a well-formed Bray program mean something different from the semantics defined
-here.
+They do not allow a conforming implementation to give a valid Bray program a meaning different from the semantics
+defined here.
 
 The built-in raw pointer creation declarations are under `core.memory`.
 

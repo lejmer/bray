@@ -70,10 +70,9 @@ grammar notation, and semantic rules constrain which parsed forms are valid.
 
 ## Validity, execution, and implementation
 
-A source-validity rule determines which program forms the compiler accepts in a stated context. Phrases such as
-`is rejected`, `is invalid`, and `is a compile-time error` identify an invalid form. These phrases alone do not specify
-diagnostic wording, diagnostic order, or error recovery. Separate rules state any diagnostic or checking-phase
-requirements.
+A source-validity rule determines which program forms are valid in a stated context. Phrases such as `is rejected`, `is
+invalid`, and `is a compile-time error` identify an invalid form. These phrases alone do not specify diagnostic wording,
+diagnostic order, or error recovery. Separate rules state any diagnostic or checking-phase requirements.
 
 An execution rule describes evaluation, results, effects, control flow, and obligations such as ownership and cleanup.
 A rule that specifies a panic, cancellation, or typed failure describes that outcome. The rule does not imply
@@ -94,9 +93,9 @@ and the available conditions. [Contract
 reasoning](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) states the rules for
 conditions. A fact that is not provable is unknown, not false.
 
-An implementation strategy describes how the compiler, runtime, or standard library can meet a requirement. A permitted
-choice of lowering strategy, representation, or optimization must preserve the required behavior and contracts.
-A strategy is required only when the rule that specifies it says so.
+An implementation strategy describes how a conforming implementation can meet a requirement. A permitted choice of
+lowering strategy, representation, or optimization must preserve the required behavior and contracts. A strategy is
+required only when the rule that specifies it says so.
 
 ## Target and implementation choices
 
@@ -108,9 +107,9 @@ ABI](targets-layout-abi-and-raw-memory/callable-abi.md) state the relevant repre
 contracts.
 
 The meaning of `target-defined` and `implementation-defined` depends on the relevant rule. Built-in behavior retains its
-specified meaning. For example, the [compiler-provided declaration
-rules](built-ins-and-standard-library/built-in-behavior.md) preserve observable contracts while permitting different
-lowering strategies. These conventions do not create additional categories of unspecified or undefined behavior.
+specified meaning. For example, the [built-in behavior rules](built-ins-and-standard-library/built-in-behavior.md)
+preserve observable contracts while permitting different implementation strategies. These conventions do not create
+additional categories of unspecified or undefined behavior.
 
 ## Rule references
 

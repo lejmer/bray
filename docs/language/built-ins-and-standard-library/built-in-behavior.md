@@ -32,8 +32,8 @@ There is no source-level `intrinsic` declaration modifier.
 
 The set of built-in declarations is closed by this specification.
 
-A compiler must not add, remove, rename, overload, shadow, replace, or change a compiler-provided declaration except
-where an owning language rule defines an explicit target-conditional declaration.
+A conforming implementation must not add, remove, rename, overload, shadow, replace, or change a built-in declaration
+except where an owning language rule defines an explicit target-conditional declaration.
 
 User packages cannot declare built-in declarations.
 
@@ -57,10 +57,10 @@ Those observable semantics include normal results, panic behavior, trusted guara
 effects, borrowing effects, initialization effects, finalization effects, destruction effects, allocation effects,
 aliasing effects, memory effects, and target-specific constraints.
 
-A conforming compiler must implement the specified observable semantics for every supported target where the declaration
-is available.
+A conforming implementation must implement the specified observable semantics for every supported target where the
+declaration is available.
 
-Changing those observable semantics is a compiler bug, not an implementation choice.
+Changing those observable semantics is a conformance failure, not an implementation choice.
 
 A behavior is not implementation-defined merely because the declaration is built-in.
 
@@ -86,16 +86,15 @@ target profile provides the concrete property values needed by that rule.
 Examples of target properties include pointer width, pointer alignment, scalar layout, address-space rules, allocation
 alignment support, atomic operation support, and platform ABI constraints.
 
-An always-available compiler-provided declaration must be implemented on every target that the compiler claims to
-support.
+An always-available built-in declaration must be implemented on every target that a conforming implementation supports.
 
 A target-conditional built-in declaration is part of the language surface only for targets whose target properties
 satisfy the declaration's availability rule.
 
-Using a target-unavailable compiler-provided declaration is a compile-time error before code generation.
+Using a target-unavailable built-in declaration is rejected.
 
-If the compiler cannot implement a required always-available compiler-provided declaration for the selected target, the
-compiler must reject the target as unsupported before checking user source that depends on that target.
+If a conforming implementation cannot implement a required always-available built-in declaration for the selected
+target, it must reject the target as unsupported before checking user source that depends on that target.
 
 Calls to built-in declarations are checked like normal calls against the declaration surface.
 

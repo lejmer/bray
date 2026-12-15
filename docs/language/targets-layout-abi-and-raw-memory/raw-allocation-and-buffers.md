@@ -35,8 +35,8 @@ A `RawAllocation` value carries the trusted allocation ownership condition for i
 
 The trusted allocation ownership condition is not implied by the visible field values.
 
-Only compiler-recognized allocator declarations, trusted declarations that establish the required conditions, or
-movement of an existing `RawAllocation` can create a `RawAllocation` value that carries allocation ownership.
+Only recognized allocator declarations, trusted declarations that establish the required conditions, or movement of an
+existing `RawAllocation` can create a `RawAllocation` value that carries allocation ownership.
 
 Constructing a `RawAllocation` value from arbitrary field values is rejected unless the surrounding trusted context
 establishes the required allocation ownership conditions for those fields.
@@ -167,11 +167,11 @@ reservation starts at four elements and doubles until it reaches the required le
 the [size limit](layout-contracts.md#size-limit), it selects the already-validated required length. A request that fits
 the existing spare capacity does not allocate.
 
-Reservation allocates one replacement owner and relocates the initialized prefix with a compiler-recognized operation.
-Relocation requires distinct mutable buffer owners and enough destination capacity. It transfers the initialized values
-as one representation range, sets the destination initialized length, and clears the source initialized length as one
-semantic ownership operation. It does not invoke element copy behavior, constructors, finalizers, or destructors. This
-contract permits native bulk transfer while ensuring the old allocation cannot destroy relocated non-copy values.
+Reservation allocates one replacement owner and relocates the initialized prefix with a recognized operation. Relocation
+requires distinct mutable buffer owners and enough destination capacity. It transfers the initialized values as one
+representation range, sets the destination initialized length, and clears the source initialized length as one semantic
+ownership operation. It does not invoke element copy behavior, constructors, finalizers, or destructors. This contract
+permits native bulk transfer while ensuring the old allocation cannot destroy relocated non-copy values.
 
 Zero-sized values follow the same element-count and initialized-prefix rules even though their transferred byte count is
 zero. The selected target layout supplies the alignment for non-zero bulk transfers.

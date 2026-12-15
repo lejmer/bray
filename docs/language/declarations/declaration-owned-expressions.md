@@ -106,8 +106,8 @@ A non-generic constant whose dependencies are fully concrete has one constant in
 substitution. Checking that constant includes evaluating its value.
 
 A constant that depends on generic parameters, a trait application, trait-selected members, or target properties can
-have multiple concrete constant instances. The compiler checks the definition template under its declared constraints
-and evaluates each concrete instance lazily for its exact:
+have multiple concrete constant instances. The definition template is checked under its declared constraints, and each
+concrete instance is evaluated lazily for its exact:
 
 - generic substitution,
 - selected implementation values,
@@ -189,7 +189,7 @@ Built-in runtime construction defaults follow the same semantic contract.
 A default is evaluated in the order defined by the call or construction expression, and only when the corresponding
 argument or field value is omitted.
 
-The consuming compiler does not reinterpret the default expression or produce new definition diagnostics for it.
+A consuming package does not reinterpret the default expression, and the definition is not checked again there.
 
 ## Navigation
 

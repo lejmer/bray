@@ -17,7 +17,7 @@ an owning language rule explicitly makes it built-in.
 Compiler recognition of a standard-library declaration must preserve that declaration's specified contract and
 observable semantics.
 
-Recognition does not let different compilers define different standard-library behavior.
+Recognition does not let different conforming implementations define different standard-library behavior.
 
 Recognized standard-library declarations are ordinary declarations for name resolution, imports, visibility, overload
 declarations, implementation participation, and public API compatibility.

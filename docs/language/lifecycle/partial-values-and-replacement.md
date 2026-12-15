@@ -22,8 +22,7 @@ the moved subpart before:
 
 For unions, the moved active payload field must also be reinitialized before the active variant is replaced.
 
-If the compiler cannot prove that the value becomes fully initialized before one of those events, the partial move is
-rejected.
+If it is not provable that the value becomes fully initialized before one of those events, the partial move is rejected.
 
 A whole-product assignment or replacement resolves the old product value according to product finalization, destruction,
 and field destruction rules before the new product value becomes initialized at that access path.

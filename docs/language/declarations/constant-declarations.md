@@ -99,8 +99,8 @@ valid in constant-initializer context,
 - field access, tuple projection, and array element access over constant expressions when the selected sub-value is
   itself valid as a constant.
 
-A compile-time constant expression is evaluated by the compiler using ordinary Bray expression semantics in a restricted
-constant-evaluation context.
+A compile-time constant expression is evaluated before the program runs, using ordinary Bray expression semantics in a
+restricted constant-evaluation context.
 
 A constant declaration destination requires a freely materializable constant value and therefore rejects unique runtime
 identity, runtime-owned resource state, finalization obligations, destructor side effects, and mutable storage identity.
@@ -128,9 +128,9 @@ address-only cycles follow the static lifecycle rules.
 Control-flow expressions are valid in constant-evaluation context only when their selected path can be evaluated without
 runtime storage, runtime effects, or runtime dispatch.
 
-A const callable can use loops and selected iteration when the compiler proves termination and every selected
-operation is valid in constant-evaluation context. Mutation must remain confined to the computation's own storage.
-A locally stored cursor does not establish that the storage it reaches is local.
+A const callable can use loops and selected iteration when its termination is provable and every selected operation is
+valid in constant-evaluation context. Mutation must remain confined to the computation's own storage. A locally stored
+cursor does not establish that the storage it reaches is local.
 
 A total iterator step does not by itself establish finite iteration. The traversal must also have a checked finite
 progress argument. These requirements apply to selected iterable operations used by loops, generators and Boolean

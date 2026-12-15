@@ -50,7 +50,7 @@ conflict is rejected rather than resolved through a precedence rule.
 
 A package has a package identity supplied outside Bray source.
 
-The compiler receives package identity from the package and build layer.
+The package and build layer supplies the package identity.
 
 A package identity consists of one or more names separated by `.`. Each name starts with a lowercase ASCII letter and
 continues with lowercase ASCII letters, decimal digits, `_`, or `-`. The spelling is exact and is not normalized by the

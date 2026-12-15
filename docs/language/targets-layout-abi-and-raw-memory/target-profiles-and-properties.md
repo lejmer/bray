@@ -4,7 +4,7 @@ A **target profile** is the language-level description of one selected compilati
 
 The package and build layer supplies the selected target profile before source graph contributions are checked.
 
-The compiler validates the target profile before checking:
+The target profile is validated before checking:
 
 - target-gated module contributions,
 - module bodies,
@@ -36,9 +36,8 @@ A target profile is immutable for one product compilation.
 
 All target properties used by a product come from that one selected target profile.
 
-The complete target-profile identity participates in every realized static instance identity. A compiler cannot reuse
-one static storage instance across distinct target profiles, even when the currently observed size and initializer bytes
-happen to match.
+The complete target-profile identity participates in every realized static instance identity. Distinct target profiles
+never share one static storage instance, even when the currently observed size and initializer bytes happen to match.
 
 Every conforming target provides product-static storage. `@thread_local static` is available exactly when
 `target.platform.native_threads` is true. Such a profile provides target thread-local address identity, per-attachment
@@ -218,10 +217,11 @@ For every row, `SIGNED_CHAR = i8`, `UNSIGNED_CHAR = u8`, `SHORT = i16`, `UNSIGNE
 `UNSIGNED_INT = u32`, `LONG_LONG = i64`, `UNSIGNED_LONG_LONG = u64`, `SIZE = usize`, `PTRDIFF = isize`, `BOOL = bool`,
 `FLOAT = r32`, and `DOUBLE = r64`. A target profile cannot claim `target.abi.C` unless every non-`unavailable` mapping
 is available and satisfies the equality contract above. A C type whose representation has no exact Bray scalar remains
-unavailable. The compiler and standard library do not approximate it with an equal-size byte product.
+unavailable. Neither a conforming implementation nor the standard library approximates it with an equal-size byte
+product.
 
 The varying table columns and the fixed mappings above assign every `target.c` property. A native profile has no
-additional implicit C scalar mapping, and a conforming compiler cannot substitute a host-derived mapping for the
+additional implicit C scalar mapping, and a conforming implementation cannot substitute a host-derived mapping for the
 selected target profile.
 
 Every native target profile listed above has `target.platform.native_threads = true`.
@@ -240,16 +240,16 @@ Additional target property declarations can be defined only by this specificatio
 
 Implementation-specific target properties cannot appear under `target`.
 
-Compiler-specific target information belongs to package and build metadata or compiler-specific tooling outside the
-compiler-known declaration surface.
+Implementation-specific target information belongs to package and build metadata, outside the built-in declaration
+surface.
 
 A target property used by a compile-time constant makes that constant target-dependent.
 
 Target-dependent constants are evaluated for the selected target profile, and compiled interface metadata records the
 target properties that affect the value.
 
-A compiler must not reuse a target-dependent constant value across target profiles unless the recorded target properties
-are identical for the purposes of that constant.
+A conforming implementation must not reuse a target-dependent constant value across target profiles unless the recorded
+target properties are identical for the purposes of that constant.
 
 ## Navigation
 

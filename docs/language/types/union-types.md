@@ -352,8 +352,8 @@ before:
 - the active variant is replaced,
 - ownership of the union can end.
 
-If the compiler cannot prove that the union becomes fully initialized before one of those events, the payload field move
-is rejected.
+If it is not provable that the union becomes fully initialized before one of those events, the payload field move is
+rejected.
 
 Partial union storage resolves only initialized fields of the active payload.
 

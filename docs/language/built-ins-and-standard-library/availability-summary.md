@@ -25,8 +25,8 @@ domain | when external |
 | Recognized standard-library types                    | no                                   | yes                    |
 | Ordinary user declarations                           | only in their declaration scope      | yes                    |
 
-The compiler can reason about every entity in the table. It reasons about an ordinary user declaration through that
-declaration's contracts.
+Checking uses the contracts of every entity in the table. For an ordinary user declaration, these are the declaration's
+own contracts.
 
 ## Navigation
 

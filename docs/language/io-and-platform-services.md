@@ -32,8 +32,8 @@ These modules can use internal trusted declarations to reach the selected target
 `std` surface, require explicit internal-use acknowledgement from consuming packages, and do not change the
 semantics specified here.
 
-The compiler does not recognize these modules by spelling. Their declarations remain ordinary standard-library
-declarations unless another language rule explicitly identifies a particular declaration as built-in or recognized.
+These modules are not recognized by spelling. Their declarations remain ordinary standard-library declarations unless
+another language rule explicitly identifies a particular declaration as built-in or recognized.
 
 ## Byte streams
 
@@ -213,8 +213,7 @@ Waiting, requesting cooperative termination, forcing termination where supported
 termination request does not itself resolve ownership. An error path cannot abandon a live or unreaped child.
 
 Process creation, capacity, permission, transport, signalling, waiting, and reaping failures are typed operational
-failures. A normal nonzero exit status or target termination status is process outcome data rather than a compiler
-panic.
+failures. A normal nonzero exit status or target termination status is process outcome data rather than a panic.
 
 The higher-level `std.process.Process<T>` contract adds authenticated Bray protocol behavior and yields `RunResult<T>`
 only for a conforming Bray child. Its encoding, decoding, panic-report, cancellation, and commit-ordering rules are
@@ -432,8 +431,8 @@ Expected external failures are typed Bray values returned through `Result`. Publ
 categories and can retain target-specific numeric codes for inspection. Host-authored prose is not a stable semantic
 value.
 
-Compiler errors such as using an unavailable target service or linking a product without a required platform service are
-structured compiler diagnostics. Their localized text is not part of the runtime failure value.
+Using an unavailable target service or linking a product without a required platform service is rejected before the
+product runs. Such a rejection is not a runtime failure value.
 
 Malformed data, denied access, missing paths, exhausted process capacity, interrupted operations, unavailable clocks,
 and entropy failure do not permit the compiler or standard library to panic. A panic is reserved for a violated language

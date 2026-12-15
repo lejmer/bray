@@ -2,11 +2,11 @@
 
 A union has a semantic active variant tag.
 
-The compiler chooses the default physical tag representation and payload layout.
+The default physical tag representation and payload layout are implementation-defined.
 
 The default layout can use representation optimizations when Bray semantics are preserved.
 
-Default layout is compiler-defined.
+Default layout is implementation-defined.
 
 Union layout is declared with `@layout(...)` immediately before the `union` declaration.
 

@@ -33,7 +33,7 @@ An extern callable with a foreign ABI is a trusted declaration.
 
 The extern declaration is the complete Bray-visible contract for the foreign callable.
 
-The compiler checks calls to an extern callable against that declaration exactly like calls to ordinary Bray callables.
+Calls to an extern callable are checked against that declaration exactly like calls to ordinary Bray callables.
 
 The foreign implementation body is not Bray source and is not type checked as Bray source.
 

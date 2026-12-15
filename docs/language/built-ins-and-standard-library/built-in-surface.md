@@ -36,7 +36,7 @@ Each built-in entity is governed by the owning rules for that entity.
 
 Some built-in entities have target availability rules.
 
-When a compiler-known entity is target-unavailable, source that uses it is rejected before code generation.
+When a built-in entity is target-unavailable, source that uses it is rejected.
 
 ## Navigation
 

@@ -140,9 +140,9 @@ A snapshot of changing state is not a protected interval. A device status observ
 justify an ordinary borrow unless the resource protocol prevents invalidation during that borrow. An API may instead
 provide a fallible operation, retained permission or owned snapshot under its ordinary contract.
 
-The trusted author is responsible for external protocol properties that ordinary checking cannot derive. The compiler
-checks complete-carrier provenance, exact resource relationships, ownership, dependency retention, borrowing and
-lifecycle use. Release cannot retire permission while a dependent borrow remains active. Cancellation request alone
+The trusted author is responsible for external protocol properties that ordinary checking cannot derive. Ordinary
+checking covers complete-carrier provenance, exact resource relationships, ownership, dependency retention, borrowing
+and lifecycle use. Release cannot retire permission while a dependent borrow remains active. Cancellation request alone
 cannot retire a resource still used by another run or a device. Abnormal paths retain their cleanup obligations and do
 not obtain normal-completion postconditions.
 

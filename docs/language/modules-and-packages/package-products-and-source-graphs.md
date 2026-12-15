@@ -31,7 +31,7 @@ A package product is compiled from an explicit source graph.
 
 The source graph is the selected set of source inputs for that product.
 
-The compiler checks only source inputs that are in the selected source graph.
+Only source inputs in the selected source graph are checked.
 
 Every source input in the source graph must provide Bray source text containing module declarations.
 
@@ -45,7 +45,7 @@ satisfy the split module rules.
 The same source input cannot appear more than once in the same product source graph.
 
 Source graph construction is deterministic. The same package identity, product kind, selected source graph, selected
-dependency graph, and target profile produce the same compiler input.
+dependency graph, and target profile produce the same program input.
 
 Closed static instance identity is independent of source graph ordering. The selected source and dependency graphs
 determine which declarations and imported templates can be demanded, while the final product instance owns the realized

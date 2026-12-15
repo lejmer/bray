@@ -2,8 +2,7 @@
 
 Bray programs are defined by their lexical grammar, syntax grammar, and semantic rules.
 
-This reference describes the source language accepted by a conforming Bray compiler and the observable meaning of valid
-Bray programs.
+This reference describes valid Bray source and the observable meaning of valid Bray programs.
 
 The [specification conventions](conventions.md) apply throughout this reference. They distinguish requirements from
 explanations and examples and define the scope of rule references and permitted choices.

@@ -2,7 +2,7 @@
 
 The built-in and recognized standard-library conformance catalog is closed for a conforming Bray implementation.
 
-A conforming compiler and standard library must preserve the declaration identity, availability, contract, and
+A conforming implementation and its standard library must preserve the declaration identity, availability, contract, and
 observable semantics of each catalog entry.
 
 Each catalog entry states [conformance requirements](../conventions.md#validity-execution-and-implementation).
@@ -98,7 +98,8 @@ or exposing its payload, and their observable result is independent of the nulla
 Product-static and `@thread_local` static declarations are language declaration forms. They are not built-in
 declarations and do not reserve any standard-library type name.
 
-A conforming compiler, compiled-interface implementation, linker, product host, and standard library preserve:
+A conforming implementation, including its compiled interfaces, linked products, product host, and standard library,
+preserves:
 
 - constant materialization with no execution on import,
 - arbitrary valid closed type and const substitutions,
@@ -114,9 +115,9 @@ A conforming compiler, compiled-interface implementation, linker, product host, 
 - exactly-once cleanup ownership and reports of static cleanup that name their domain.
 
 `std.sync.Once<T>` and other synchronization or interior-mutation abstractions remain ordinary standard-library
-declarations. Their names are not recognized by the compiler. Their safe contracts must preserve the static storage,
-publication, synchronization, dependency, reentrancy, active-caller failure ownership, waiter retry, cancellation, and
-cleanup rules they expose.
+declarations. Their names are not recognized. Their safe contracts must preserve the static storage, publication,
+synchronization, dependency, reentrancy, active-caller failure ownership, waiter retry, cancellation, and cleanup rules
+they expose.
 
 ## Target-available built-in entries
 

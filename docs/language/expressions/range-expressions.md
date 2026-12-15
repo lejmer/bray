@@ -97,8 +97,8 @@ for index in move bounds
 The range cardinality is the mathematical integer value `max(end - start, 0)`. This contract introduces no arithmetic
 overflow in the endpoint type.
 
-When the compiler can prove both bounds, it can prove the exact cardinality. A constant range such as `0..4` therefore
-supplies the exact cardinality required by a fixed-array generator.
+When both bounds are provable, the exact cardinality is provable. A constant range such as `0..4` therefore supplies the
+exact cardinality required by a fixed-array generator.
 
 ```bray
 let doubled: [i32; 4] =

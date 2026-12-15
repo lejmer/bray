@@ -534,8 +534,8 @@ ordinary standard-library owner rather than a built-in type, and there is no thr
 ## Child processes
 
 `std.process.Process<T>` is the ordinary standard-library owner for a child process whose selected completion protocol
-can produce a value of type `T`. Process binding is explicit and does not depend on compiler reflection, synthesized
-serialization, or a compiler-recognized entrypoint shape.
+can produce a value of type `T`. Process binding is explicit and does not depend on reflection, synthesized
+serialization, or a recognized entry point shape.
 
 The public `std.process` owner and descriptor types are `Executable`, `Codec<T>`, `TerminationPolicy`,
 `Program<Input, T>`, `Process<T>`, and `ProcessFailure`. They are nonforgeable and have no public primary construction.
@@ -669,8 +669,8 @@ failure is `ProcessError.Creation(ProcessFailure)`.
 
 The codec byte owner is `std.bytes.Buffer`, and grace periods use `std.time.Duration`. `wait_for_cooperative_exit()`
 waits indefinitely after cancellation. `force_after(grace)` constructs a policy only when the target supports the
-required termination and reaping behavior. A codec is explicit. The compiler synthesizes no serialization implementation
-and does not inspect `T` to invent one.
+required termination and reaping behavior. A codec is explicit. No serialization implementation is synthesized, and `T`
+is not inspected to invent one.
 
 Program process-context methods have the same snapshot, target-native text, environment-key comparison, and
 stream-policy semantics as `ChildCommand`. The typed protocol uses dedicated authenticated transport and never

@@ -184,9 +184,9 @@ search structure and do not establish initialization authority over a separate b
 replacement therefore cannot turn absent storage into a usable element. Remaining present elements retain ordinary
 buffer ownership and cleanup even when search metadata is inconsistent or an earlier element's cleanup panics.
 
-The result of an anchored borrow retains the exact authority argument as a dependency. The compiler does not recognize
-synchronization guard, mapped region, output wrapper, or foreign owner names. Ordinary library products build safe
-accessors by storing authority and using these operations.
+The result of an anchored borrow retains the exact authority argument as a dependency. Synchronization guard, mapped
+region, output wrapper, and foreign owner names are not recognized. Ordinary library products build safe accessors by
+storing authority and using these operations.
 
 `Output<T>` owns one protected output slot. `InPlace<T>` borrows an existing protected slot for scoped construction.
 Their safe `write` operations commit Bray values. Native boundaries use the trusted pointer and value-extraction methods

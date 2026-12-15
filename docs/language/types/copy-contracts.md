@@ -57,11 +57,10 @@ those arguments.
 
 That concrete instantiation is simply not copyable.
 
-The compiler derives the copy operation by recursively copying represented fields, active payload fields, tuple
-elements, array elements, nullable contained values, callable values, and dependency contracts according to each part's
-copy contract.
+The derived copy operation recursively copies represented fields, active payload fields, tuple elements, array elements,
+nullable contained values, callable values, and dependency contracts according to each part's copy contract.
 
-The compiler does not synthesize or call a user-defined copy body.
+No user-defined copy body is synthesized or called.
 
 The following type categories have language-defined copy contracts:
 

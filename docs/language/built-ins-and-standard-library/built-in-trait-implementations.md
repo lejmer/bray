@@ -9,9 +9,8 @@ to implementation coherence rules.
 
 A package dependency does not silently activate dependency implementations for built-in traits.
 
-The compiler recognizes the trait identity and member contracts.
-
-It does not infer implementations from names, structure, or similar-looking members.
+The trait identity and member contracts are language-defined. Implementations are never inferred from names, structure,
+or similar-looking members.
 
 Implementations of built-in traits obey ordinary implementation visibility, coherence, overload-family, import,
 ownership, borrowing, contract, and target availability rules.

@@ -7,7 +7,7 @@ This summary is informative. The detailed rules include:
 - [callable abi](callable-abi.md).
 
 Target profiles supply built-in properties for the selected target, and `@target(...)` gates module contributions using
-target-selection expressions. Default physical layout is compiler-defined rather than public ABI. `@layout(...)`
+target-selection expressions. Default physical layout is implementation-defined rather than public ABI. `@layout(...)`
 provides explicit product and union layout contracts.
 
 Bodyless structs describe incomplete or explicitly sized opaque storage. `[T; ..]` permits a flexible final `@layout(c)`

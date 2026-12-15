@@ -4,7 +4,7 @@
 
 Target constraints are product constraints supplied by the package and build layer.
 
-The compiler checks a product only when the selected target profile satisfies that product's target constraints.
+A product is checked only when the selected target profile satisfies its target constraints.
 
 When a product's target constraints are not satisfied, the product is rejected before module bodies are checked.
 
@@ -76,8 +76,8 @@ on target properties.
 The owning language rule defines each target-conditional declaration's availability rule as a compile-time boolean
 expression over target properties.
 
-Before normal source checking, the compiler evaluates availability rules for the selected target profile and forms the
-available compiler-known and recognized standard-library surface for that product.
+Availability rules are evaluated for the selected target profile before normal source checking. They determine the
+available built-in and recognized standard-library surface for that product.
 
 Using a target-unavailable declaration is a compile-time error.
 

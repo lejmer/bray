@@ -156,9 +156,9 @@ Compiled package interfaces preserve every reachable open static-instance templa
 - lifecycle dependency template,
 - whether the declaration is an externally retained product surface.
 
-A consuming product instantiates imported and source-defined templates by the same rules. The consuming compiler does
-not reinterpret the defining package's source origin and does not create another instance merely because demand crosses
-a package or interface boundary.
+A consuming product instantiates imported and source-defined templates by the same rules. The consuming product does not
+reinterpret the defining package's source origin, and demand that crosses a package or interface boundary does not
+create another instance.
 
 Realization is demand-driven. A private instance with no demand and no export or lifecycle retention requirement need
 not be materialized. A demanded, exported, or lifecycle-bearing instance remains reachable until its ownership and

@@ -176,8 +176,8 @@ The standard library fallible conversion operation is `std.convert<Target>(sourc
 
 `std.convert<Target>(source)` produces `Result<Target, E>`.
 
-[Compiler-known declarations and standard library recognition](../built-ins-and-standard-library.md) defines
-visibility and compiler recognition for standard-library operations.
+[Built-in declarations and standard library recognition](../built-ins-and-standard-library.md) defines visibility and
+recognition for standard-library operations.
 
 The participating `CheckedConvertTo<Target>` implementation selects `E` through its `Error` type member.
 
@@ -277,9 +277,9 @@ construction, or pattern matching.
 Fallible conversion calls do not create implicit conversions for calls, assignments, operators, overload selection,
 construction, or pattern matching.
 
-After selection, the compiler checks that the source value or access path satisfies the conversion contract's type,
-ownership, initialization, effect, and capability requirements. Values created or consumed by the conversion retain
-their destruction and finalization obligations under [expression ownership](expression-ownership.md).
+After selection, the source value or access path is checked against the conversion contract's type, ownership,
+initialization, effect, and capability requirements. Values created or consumed by the conversion retain their
+destruction and finalization obligations under [expression ownership](expression-ownership.md).
 
 A conversion expression can require conditions declared by the selected conversion contract.
 

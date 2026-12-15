@@ -39,9 +39,9 @@ the generator iteration body supplies the nearest enclosing generator region tha
 generator iteration expressions complete as `unit`. Yielded values go to the enclosing generator region rather than
 becoming the iteration expression's direct completion result.
 
-The enclosing region determines the cardinality requirement. A region accepting variable cardinality permits unknown
-or runtime cardinality. A region requiring statically known cardinality requires a compiler proof. For array generator
-regions, that proof must establish a count matching the array length.
+The enclosing region determines the cardinality requirement. A region accepting variable cardinality permits unknown or
+runtime cardinality. A region requiring statically known cardinality requires the cardinality to be provable. For array
+generator regions, that proof must establish a count matching the array length.
 
 Effects of the source expression occur once before iteration.
 
@@ -57,9 +57,9 @@ Conditions tied to an iteration binding expire at the end of that iteration unle
 value or another surviving storage location.
 
 The selected iteration operations and pattern mode determine ownership, borrowing, mutation authority, and
-initialization of the source, cursor, and bindings. Their cleanup follows destruction and finalization rules. The
-compiler checks their effects, capabilities, and conditions under [iteration source
-resolution](iteration-source-resolution.md) and [pattern operation modes](../patterns/pattern-operation-modes.md).
+initialization of the source, cursor, and bindings. Their cleanup follows destruction and finalization rules. Their
+effects, capabilities, and conditions are checked under [iteration source resolution](iteration-source-resolution.md)
+and [pattern operation modes](../patterns/pattern-operation-modes.md).
 
 ## Navigation
 

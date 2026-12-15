@@ -8,8 +8,8 @@ source-language contract and do not reserve Bray declaration names.
 
 ## Bootstrap thread attachment
 
-A runtime artifact may bind trusted Bray declarations to closed runtime and platform roles through build
-metadata. The compiler validates the role, declaration shape, ABI, selected target, and semantic contract. A package,
+A runtime artifact may bind trusted Bray declarations to closed runtime and platform roles through build metadata. A
+binding whose role, declaration shape, ABI, selected target, or semantic contract does not match is rejected. A package,
 module path, declaration name, native symbol, or implementation language grants no role by itself. Ordinary source can
 spell the same declaration and receives no extra authority.
 

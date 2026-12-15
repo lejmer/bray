@@ -559,8 +559,7 @@ Generic implementation overlap is rejected.
 
 Two implementation declarations overlap when some valid substitutions can produce the same exact coherence key.
 
-If the compiler cannot prove that two participating generic implementations are disjoint, they are rejected as
-overlapping.
+If it is not provable that two participating generic implementations are disjoint, they are rejected as overlapping.
 
 Bray does not use specialization ranking between generic implementations.
 

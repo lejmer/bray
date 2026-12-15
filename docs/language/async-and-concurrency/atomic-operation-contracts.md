@@ -8,7 +8,7 @@ ordinary safe wrapper module and is not recognized by declaration name.
 
 `Atomic<T>` is available only when `T` has an eligible integer, Boolean, raw-pointer, transparent, or plain-storage
 representation and the selected target provides the required atomic operation and alignment. Unsupported types and
-targets are rejected during checking. The compiler never implements an unavailable atomic operation with a lock.
+targets are rejected during checking. Atomic operations are never emulated with locks.
 
 An atomic operation contract must state:
 

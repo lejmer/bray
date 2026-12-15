@@ -24,9 +24,9 @@ happens. Noncooperative work can delay scope exit indefinitely.
 Async invocation defers them into the computation, direct await checks them, and start selects a thread that satisfies
 them. Code can block without declaring it.
 
-Async frames are opaque compiler-managed values. Direct await does not semantically require task allocation or scheduler
-mediation. Task-owned storage begins at `start()`. Recursive suspended depth can require dynamic storage without source
-boxing or pinning.
+Async frames are opaque values with protected representation. Direct await does not semantically require task allocation
+or scheduler mediation. Task-owned storage begins at `start()`. Recursive suspended depth can require dynamic storage
+without source boxing or pinning.
 
 The executable host owns the root process, main thread, and root run. A synchronous main is the root run directly. An
 async main is driven as a host-owned root task on the main thread. Root cleanup resolves source-owned tasks, threads,
