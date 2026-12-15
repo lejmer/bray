@@ -1,10 +1,10 @@
 use std::collections::{BTreeSet, HashMap};
 use std::hash::Hash;
 
-use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId,
+    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -15,7 +15,7 @@ use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, evaluates_default};
+use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, created_parts, evaluates_default};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -201,6 +201,19 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     }
 
     fn add_term(&self, term: &ExecutionCondition, into: &mut Origins) {
+        if let ExecutionConditionKind::Constructed(value, parts) = term.kind() {
+            // A value that the body made holds only what its parts hold, once each part that it made has its own term.
+            if !self.is_made_of(value, parts.iter().map(|(part, _)| *part)) {
+                self.add_term(value, into);
+            }
+
+            for (_, held) in parts.iter() {
+                self.add_term(held, into);
+            }
+
+            return;
+        }
+
         if let ExecutionConditionKind::BodyValue(name, ty) | ExecutionConditionKind::BodyOwner(name, ty) = term.kind()
             && (self.leads_to_memory(*ty) || self.borrow_kind(*ty).is_some())
         {
@@ -210,6 +223,32 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         for child in term.children() {
             self.add_term(child, into);
         }
+    }
+
+    /// Whether a value is one that an operation of the body made with no other parts than these.
+    fn is_made_of(&self, value: &ExecutionCondition, parts: impl Iterator<Item = StorageProjection> + Clone) -> bool {
+        let value = match value.kind() {
+            ExecutionConditionKind::Tagged(_, value) => value,
+            _ => value,
+        };
+
+        let ExecutionConditionKind::BodyValue(BodyValueName::Value(value), _) = value.kind() else {
+            return false;
+        };
+
+        let MirValueOrigin::Operation(operation) = self
+            .premises
+            .unit
+            .value(*value)
+            .expect("a named value belongs to its body")
+            .origin()
+        else {
+            return false;
+        };
+
+        let made = created_parts(self.premises.operation(operation));
+
+        !made.is_empty() && made.iter().all(|made| parts.clone().any(|part| part == *made))
     }
 
     fn add_name(&self, name: BodyValueName, into: &mut Origins) {

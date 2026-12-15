@@ -385,3 +385,42 @@ fn a_copied_pointer_keeps_what_trusted_code_established_about_it_where_paths_mee
 
     assert_eq!(trusted_errors(&format!("{OWNER}\n{declarations}")), []);
 }
+
+#[test]
+fn a_destructor_reaches_only_the_pointers_that_its_value_still_holds() {
+    let declarations = |body: &str| {
+        format!(
+            "using core.memory;
+            struct Core {{ value: u32; }}
+            struct Construction {{
+                mut pointer: DataPointer<Core>;
+                trusted destruct() {{}}
+            }}
+            struct Counted {{
+                core: core.memory.SharedOwner<Core>;
+                finalize() {{}}
+                trusted destruct() {{}}
+            }}
+            trusted func counted(pos pointer: DataPointer<Core>, pos other: DataPointer<Core>) -> Counted {{
+                let vouch = trusted lambda(pos address: DataPointer<Core>)
+                    ensures(trusted core.memory.shared_ownership<Core>(pointer = address))
+                    executes(pure, total) {{}};
+
+                vouch(pointer);
+
+                let mut construction: Construction = {{ pointer = pointer }};
+
+                {body}
+
+                return {{ core = {{ address = pointer }} }};
+            }}"
+        )
+    };
+
+    // Making the value can panic, and the cleanup then runs the destructor while the new pointer exists.
+    assert_eq!(trusted_errors(&declarations("construction.pointer = other;")), []);
+    assert_eq!(
+        trusted_errors(&declarations("")),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 24)]
+    );
+}
