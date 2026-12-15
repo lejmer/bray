@@ -49,6 +49,8 @@ pub enum FormatterDecision {
     DirectiveSeparation,
     /// Paragraph boundaries inside executable blocks.
     BlockParagraphSeparation,
+    /// Paragraph boundaries inside struct, union, trait and implementation bodies.
+    MemberParagraphSeparation,
     /// Separation of match cases.
     MatchCaseSeparation,
     /// Separation of construction fields.
@@ -94,6 +96,7 @@ impl FormatterDecision {
             | Self::CallableMemberSeparation
             | Self::DirectiveSeparation
             | Self::BlockParagraphSeparation
+            | Self::MemberParagraphSeparation
             | Self::MatchCaseSeparation
             | Self::ConstructionFieldSeparation
             | Self::OverloadArmSeparation

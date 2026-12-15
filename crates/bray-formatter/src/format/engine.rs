@@ -10,7 +10,7 @@ use bray_syntax::{
 use super::block::BlockParagraphs;
 use super::context::{
     comma_layout_rule, is_directive, is_generic_delimiter, is_line_comment, is_list_delimiter, is_operator,
-    is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline, separation_rule,
+    is_prefix_operator, leading_separation_rule, list_layout_rule, semicolon_stays_inline, separates_member_paragraph, separation_rule,
     token_spacing,
 };
 use super::header::Headers;
@@ -536,7 +536,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             || self.inside_compact_match_arm_body()
             || compact_empty_block;
 
-        if preserve_block_paragraph {
+        let preserve_member_paragraph = self.configuration.is_enabled(FormatterRule::MemberParagraphSpacing)
+            && separates_member_paragraph(kind, self.previous_token, &self.nodes, source_line_breaks);
+
+        if preserve_block_paragraph || preserve_member_paragraph {
             self.writer.request_newlines(2);
             spacing_enforced = true;
         }
@@ -687,7 +690,17 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                 continue;
             }
 
-            self.apply_trivia_line_breaks(line_breaks);
+            // A comment that starts a member paragraph keeps the blank line before it. The trailing trivia of the previous
+            // member holds that line break.
+            let member_paragraph = self.configuration.is_enabled(FormatterRule::MemberParagraphSpacing)
+                && separates_member_paragraph(
+                    item.kind(),
+                    self.previous_token,
+                    &self.nodes,
+                    self.source_line_breaks_pending,
+                );
+
+            self.apply_trivia_line_breaks(if member_paragraph { 2 } else { line_breaks });
             line_breaks = 0;
             saw_comment = true;
 

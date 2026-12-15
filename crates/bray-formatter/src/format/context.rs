@@ -216,6 +216,45 @@ pub(super) fn is_callable_declaration(kind: SyntaxKind) -> bool {
     )
 }
 
+/// Whether a blank line in the source separates two members of a struct, union, trait or implementation body.
+///
+/// The author's blank lines group related members. Blank lines right after `{` and before `}` are not kept.
+pub(super) fn separates_member_paragraph(
+    current: SyntaxKind,
+    previous: Option<SyntaxKind>,
+    nodes: &[SyntaxKind],
+    line_breaks: u8,
+) -> bool {
+    line_breaks >= 2
+        && current != SyntaxKind::CloseBraceToken
+        && matches!(previous, Some(SyntaxKind::SemicolonToken | SyntaxKind::CloseBraceToken))
+        && nodes
+            .iter()
+            .rev()
+            .copied()
+            .find(|&kind| is_declaration_body(kind) || is_executable_body(kind))
+            .is_some_and(is_declaration_body)
+}
+
+const fn is_declaration_body(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::StructBody | SyntaxKind::UnionBody | SyntaxKind::TraitBody | SyntaxKind::ImplementationBody
+    )
+}
+
+const fn is_executable_body(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::BlockExpression
+            | SyntaxKind::CallableBodyBlockExpression
+            | SyntaxKind::MatchBody
+            | SyntaxKind::StructConstructionBody
+            | SyntaxKind::ModuleBody
+            | SyntaxKind::SourceUnit
+    )
+}
+
 pub(super) fn separation_rule(kind: SyntaxKind, parent: Option<SyntaxKind>) -> Option<FormatterRule> {
     if matches!(parent, Some(SyntaxKind::SourceUnit | SyntaxKind::ModuleBody)) {
         return is_module_declaration(kind).then_some(FormatterRule::ModuleItemSpacing);

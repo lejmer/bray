@@ -103,6 +103,85 @@ struct Point
 }
 
 #[test]
+fn keeps_one_blank_line_between_member_groups() {
+    let source = r#"
+module app;
+
+trait Collection<T>
+{
+    type Item;
+    const CAPACITY: usize;
+
+
+    predicate valid(value: &Self);
+
+    // Members that read the collection.
+    func length() -> usize;
+}
+
+struct Point
+{
+    x: u32;
+    y: u32;
+
+    z: u32;
+
+}
+
+union Shape
+{
+    Circle(radius: u32);
+
+    Square(side: u32);
+}
+"#;
+
+    assert_formats_to(
+        source,
+        r#"
+module app;
+
+trait Collection<T>
+{
+    type Item;
+    const CAPACITY: usize;
+
+    predicate valid(value: &Self);
+
+    // Members that read the collection.
+    func length() -> usize;
+}
+
+struct Point
+{
+    x: u32;
+    y: u32;
+
+    z: u32;
+}
+
+union Shape
+{
+    Circle(radius: u32);
+
+    Square(side: u32);
+}
+"#,
+    );
+
+    let configuration = FormatterConfiguration::default().with_rule(FormatterRule::MemberParagraphSpacing, false);
+    let output = formatted_with_configuration(source.trim_start(), &configuration);
+
+    assert!(
+        output.text().contains("    const CAPACITY: usize;\n    predicate"),
+        "{}",
+        output.text()
+    );
+
+    assert!(output.text().contains("    y: u32;\n    z: u32;"), "{}", output.text());
+}
+
+#[test]
 fn writes_the_thread_local_directive_on_its_own_line() {
     assert_formats_to(
         "module app;@thread_local static TOTAL:usize=0;module state{@thread_local internal static CURRENT:usize=0;}",
