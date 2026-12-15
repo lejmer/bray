@@ -4,9 +4,7 @@ use bray_bound_tree::BoundOperator;
 use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
 use super::flow::EvidenceFlow;
-use super::model::{
-    Assumptions, EvidenceId, FoundEvidence, Goal, ByType, Standing, TrustedConditions, TrustedFact,
-};
+use super::model::{Assumptions, ByType, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::execution_guarantees::Facts;
@@ -78,14 +76,12 @@ impl TrustedConditions<'_, '_> {
             }
 
             self.premises
-                .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| {
-                    match fact.evidence {
-                        _ if !standing.supports(fact) => {}
-                        Some(id) if self.evidence[id.index()].by_type == Some(ByType::Ownership) => {
-                            owned.push((id, fact.condition.clone()));
-                        }
-                        _ => conditions.push(fact.condition.clone()),
+                .visit_facts_at(&found.blocks, location, &mut |fact: &TrustedFact| match fact.evidence {
+                    _ if !standing.supports(fact) => {}
+                    Some(id) if self.evidence[id.index()].by_type == Some(ByType::Ownership) => {
+                        owned.push((id, fact.condition.clone()));
                     }
+                    _ => conditions.push(fact.condition.clone()),
                 });
 
             let mut facts = None;

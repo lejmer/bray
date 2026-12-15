@@ -154,11 +154,7 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
 }
 
 // Returns the message of a sender whose rendezvous no receive took.
-trusted internal func withdraw_waiter<T>(
-    pos shared: &ChannelCore<T>,
-    pos ticket: usize,
-    pos kind: WaiterKind,
-) -> T?
+trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket: usize, pos kind: WaiterKind) -> T?
     requires(
         trusted std.sync.spin_lock.valid(&shared.state.prepared.instance),
         trusted std.channel.owner.valid(&shared.instance)

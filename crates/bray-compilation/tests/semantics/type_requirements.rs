@@ -485,7 +485,6 @@ fn a_value_built_from_copied_fields_owns_nothing() {
     );
 }
 
-
 #[test]
 fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
     let function = "func replaced(pos block: &mut Block) {

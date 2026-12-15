@@ -14,6 +14,7 @@ mod receiver;
 mod recursion;
 mod reports;
 mod requirements;
+mod trusted_types;
 mod visible;
 
 pub(in crate::compilation) use visible::VisibleBody;

@@ -523,7 +523,12 @@ impl BodyPremises<'_> {
             .result()
             .map(|result| self.unit.value(result).expect("a result belongs to its body").ty())
             .into_iter()
-            .chain(call.arguments().into_iter().flatten().filter_map(|argument| self.unit.operand_type(argument)))
+            .chain(
+                call.arguments()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|argument| self.unit.operand_type(argument)),
+            )
             .any(is_required);
 
         let promises =

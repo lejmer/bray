@@ -139,7 +139,9 @@ impl BodyPremises<'_> {
                     Vec::new()
                 };
 
-                std::iter::once((condition, holds)).chain(bounds.into_iter().map(|bound| (bound, true))).collect()
+                std::iter::once((condition, holds))
+                    .chain(bounds.into_iter().map(|bound| (bound, true)))
+                    .collect()
             }
             MirTerminatorKind::PatternBranch { subject, predicate, matched, .. } => self
                 .pattern_test(at, subject, *predicate)

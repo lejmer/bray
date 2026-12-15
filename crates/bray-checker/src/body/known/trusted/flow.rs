@@ -5,9 +5,6 @@ use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuc
 
 use super::carriers::follow;
 use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
-use crate::body::parts::overlay;
-use crate::body::terms::BodyValueName;
-use crate::{ExecutionCondition, ExecutionConditionKind};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
@@ -15,7 +12,10 @@ use crate::body::known::find::CheckedOutcome;
 use crate::body::known::memory::{
     MemoryChange, MemoryChangeKind, Origin, Origins, is_handed_over, is_known_outside, may_overlap,
 };
+use crate::body::parts::overlay;
+use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Dependence;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Finds which evidence still stands at each point of a body.
 ///
@@ -329,7 +329,8 @@ fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> 
 
     path.reverse();
 
-    let keeps_parts = |current: &ExecutionCondition| carrier.parts.iter().all(|part| follow(current, part) == follow(name, part));
+    let keeps_parts =
+        |current: &ExecutionCondition| carrier.parts.iter().all(|part| follow(current, part) == follow(name, part));
 
     held.iter().find_map(|value| {
         let is_root = overlay(&value.value).0 == overlay(root).0 || is_renamed(&value.value, root);
@@ -341,7 +342,9 @@ fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> 
         }
 
         // A value that the body moved keeps its parts where it is now.
-        (1..=path.len()).map(|start| follow(&value.value, &path[start..])).find(|current| keeps_parts(current))
+        (1..=path.len())
+            .map(|start| follow(&value.value, &path[start..]))
+            .find(|current| keeps_parts(current))
     })
 }
 

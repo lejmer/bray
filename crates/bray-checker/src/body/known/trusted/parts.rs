@@ -58,7 +58,11 @@ impl BodyPremises<'_> {
 }
 
 /// Whether a trusted condition applies `predicate` to the values of `terms`.
-fn applies(condition: &ExecutionCondition, predicate: PredicateDefinitionSymbolId, terms: &[ExecutionCondition]) -> bool {
+fn applies(
+    condition: &ExecutionCondition,
+    predicate: PredicateDefinitionSymbolId,
+    terms: &[ExecutionCondition],
+) -> bool {
     let ExecutionConditionKind::Trusted(claimed) = condition.kind() else {
         return false;
     };
@@ -80,7 +84,10 @@ fn names(argument: &ExecutionCondition, term: &ExecutionCondition) -> bool {
         (ExecutionConditionKind::Projection(part, argument), ExecutionConditionKind::Projection(term_part, term)) => {
             part == term_part && names(argument, term)
         }
-        (ExecutionConditionKind::Constructed(argument, fields), ExecutionConditionKind::Constructed(term, term_fields)) => {
+        (
+            ExecutionConditionKind::Constructed(argument, fields),
+            ExecutionConditionKind::Constructed(term, term_fields),
+        ) => {
             names(argument, term)
                 && fields.len() == term_fields.len()
                 && fields

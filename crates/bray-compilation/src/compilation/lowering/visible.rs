@@ -195,7 +195,7 @@ impl Compilation {
             let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
 
             let types = if has_evidence {
-                self.with_trusted_types(types, mir, &clauses, predicates, &callees, key, cancellation)?
+                self.with_trusted_types(types, analysis, &clauses, &callees, key, cancellation)?
             } else {
                 types
             };

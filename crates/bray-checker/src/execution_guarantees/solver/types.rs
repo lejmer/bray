@@ -466,7 +466,10 @@ impl ValueTypes {
 
     /// Returns the parts of a type that the body or its conditions select, with their types.
     pub(crate) fn parts_of(&self, owner: TypeId) -> impl Iterator<Item = (StorageProjection, TypeId)> {
-        self.parts.iter().filter(move |((ty, _), _)| *ty == owner).map(|((_, part), ty)| (*part, *ty))
+        self.parts
+            .iter()
+            .filter(move |((ty, _), _)| *ty == owner)
+            .map(|((_, part), ty)| (*part, *ty))
     }
 
     /// Whether a part of a value is a reference to what its type describes.

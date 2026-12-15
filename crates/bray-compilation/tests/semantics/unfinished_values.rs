@@ -443,6 +443,7 @@ fn trusted_evidence_that_a_value_is_finished_lets_it_end_on_a_successful_exit() 
         "func hold(pos mut holder: Holder)",
         "func hold(pos mut holder: Holder, pos other: Holder)",
     );
+
     let replaced = replaced.replace("empty(&mut holder);", "empty(&mut holder);\n holder = other;");
 
     assert_eq!(errors(&replaced), [(DiagnosticKind::CheckingUnresolvedFinalization, 8)]);

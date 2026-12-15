@@ -75,8 +75,8 @@ fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
     .with_standard_library_source_authority();
 
     let compilation = Compilation::load(request).expect("standard memory source loads");
-    compilation.check_diagnostics().iter().cloned().collect()
 
+    compilation.check_diagnostics().iter().cloned().collect()
 }
 
 #[test]
@@ -393,11 +393,13 @@ fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     };
 
     let writable = "trusted core.memory.valid_write<u32>(pointer = self.address, count = self.count)";
+
     let owned = "trusted core.memory.owned_allocation(
         pointer = core.memory.byte_address<u32>(self.address),
         bytes = std.memory.stride_of<u32>() * self.count,
         align = 4,
     )";
+
     let bounded = format!("{writable}, {owned}");
     let unbounded = format!("{owned}, {writable}");
 

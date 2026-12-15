@@ -15,8 +15,8 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
     CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
-    ConstantTermData, ConstantTermId, ConstantUnaryOperation, SymbolOrdinal, GenericOwnerId, PredicateDefinitionState, PredicateDomain, PredicateSemanticSummary,
-    SymbolQueryRequest, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState,
+    PredicateDomain, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -494,7 +494,9 @@ impl Compilation {
                     // A call of a trusted predicate stands for the trusted condition, which only trust establishes.
                     PredicateDefinitionState::OpaqueTrusted => {
                         let store = self.semantic_value_store()?;
-                        let intern = |data| store.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore);
+
+                        let intern =
+                            |data| store.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore);
 
                         let inputs = (0..arguments)
                             .map(|position| {
@@ -504,7 +506,7 @@ impl Compilation {
                             })
                             .collect::<Result<Vec<_>, _>>()?;
 
-                        let call = intern(ConstantTermData::predicate_call(instance.clone(), inputs))?;
+                        let call = intern(ConstantTermData::predicate_call(*instance, inputs))?;
 
                         let condition = intern(ConstantTermData::Unary {
                             operation: ConstantUnaryOperation::PredicateTrust,

@@ -5,7 +5,7 @@ use bray_ir::MirBlockId;
 use bray_symbols::PredicateInstanceData;
 
 use super::model::{
-    Assumptions, Carrier, EvidenceId, FoundEvidence, Goal, ByType, Standing, TrustedConditions, TrustedFact,
+    Assumptions, ByType, Carrier, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact,
 };
 use super::proof::add_trusted_parts;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};

@@ -4,9 +4,9 @@ use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueSt
 use super::model::{ByType, Carrier, EvidenceId, Goal, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
+use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
-use crate::body::known::find::BodyPremises;
 use crate::body::parts::part_of;
 use crate::body::terms::{BodyTerms, NamePoint};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -34,7 +34,8 @@ impl TrustedConditions<'_, '_> {
                 continue;
             };
 
-            let found = self.add_value_requirements(premises.constants.unborrowed_type(ty), &input.entry, &owner.entry)?;
+            let found =
+                self.add_value_requirements(premises.constants.unborrowed_type(ty), &input.entry, &owner.entry)?;
 
             self.entry.extend(found);
         }
@@ -53,7 +54,9 @@ impl TrustedConditions<'_, '_> {
         let mut found = Vec::new();
 
         for (parts, ty) in self.premises.required_parts(ty) {
-            let follow = |whole: &ExecutionCondition| parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
+            let follow =
+                |whole: &ExecutionCondition| parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
+
             let (current, owner) = ([follow(value)], [follow(owner)]);
 
             for condition in self.premises.clauses.types[&ty].trusted.iter().flatten() {
@@ -277,7 +280,12 @@ impl BodyPremises<'_> {
             return;
         }
 
-        if self.clauses.types.get(&ty).is_some_and(|requirement| !requirement.trusted.is_empty()) {
+        if self
+            .clauses
+            .types
+            .get(&ty)
+            .is_some_and(|requirement| !requirement.trusted.is_empty())
+        {
             found.push((path.clone(), ty));
         }
 
