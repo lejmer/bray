@@ -4,4 +4,6 @@
 
 mod prose;
 
-pub use prose::{ProseFinding, ProseViolation, check_markdown_lines, check_markdown_prose};
+pub use prose::{
+    MarkdownProse, ProseFinding, ProseViolation, check_markdown_lines, check_markdown_prose, markdown_prose,
+};
