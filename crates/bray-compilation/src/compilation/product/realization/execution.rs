@@ -3,9 +3,10 @@ use std::collections::BTreeMap;
 use bray_codegen::{CodegenInstance, CodegenInstanceKey, CodegenTarget};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirOperationKind,
-    MirTerminatorKind, MirUnit, MirValueOrigin,
+    MirStorageKind, MirTerminatorKind, MirUnit, MirValueOrigin,
 };
 use bray_runtime_interface::ExecutionLaneRequirement;
+use bray_symbols::TypeCondition;
 
 use super::super::specialization::ConcreteCodegenInstance;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -278,6 +279,24 @@ impl Compilation {
         let ordinary = close_requirements(local.clone(), &callback_edges(mir, false));
         let cancelled = close_requirements(local, &callback_edges(mir, true));
 
+        // A computation whose inputs or result can't move to another thread stays on the thread that started it.
+        let inputs = mir
+            .storages_with_ids()
+            .filter(|(_, data)| {
+                matches!(data.kind(), MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_))
+            })
+            .map(|(_, data)| data.ty());
+
+        let mut pinned = false;
+
+        for ty in inputs.chain([frame.result_type()]) {
+            if !self.type_condition_holds(TypeCondition::Transferable, ty, &[], cancellation)? {
+                pinned = true;
+
+                break;
+            }
+        }
+
         let states = frame
             .states()
             .iter()
@@ -286,7 +305,8 @@ impl Compilation {
                     ordinary[state.entry().slot() as usize]
                         .iter()
                         .copied()
-                        .chain(state.retention().lane_requirements().iter().copied()),
+                        .chain(state.retention().lane_requirements().iter().copied())
+                        .chain(pinned.then_some(ExecutionLaneRequirement::SameThread)),
                 );
 
                 let entries = [
