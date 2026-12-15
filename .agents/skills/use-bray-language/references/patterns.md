@@ -278,6 +278,16 @@ func context_patterns(
 
 [Local declarations, `with`, `for`, and generator binders](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/refutability.md) require irrefutable patterns. A `match` accepts refutable patterns. The enclosing construct selects the observe, shared-borrow, mutable-borrow, copy, or consume [operation mode](https://github.com/lejmer/bray/blob/develop/docs/language/patterns/pattern-operation-modes.md), not punctuation inside the pattern.
 
+```bray
+// Rejected: a ? pattern is always refutable, and let requires an irrefutable pattern.
+func present_name(pos maybe: string?) -> string
+{
+    let ?value = maybe;
+
+    return value;
+}
+```
+
 ### Guards, consuming matches, and partial moves
 
 ```bray
