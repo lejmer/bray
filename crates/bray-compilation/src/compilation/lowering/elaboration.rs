@@ -7,12 +7,12 @@ use bray_checker::body::{
     BodyClauses, BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, KnownCallees,
     Obligations, PredicateCondition, UnprovenClauses, accesses_union_payload, calls_with_requirements,
     calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan, escaping_borrows, has_raw_accesses,
-    limits_writes, raw_accesses, rejected_accesses, trusted_predicates, unproven_requirement_diagnostics,
-    unproven_value_diagnostics,
+    limits_writes, mutually_borrowing_owners, raw_accesses, rejected_accesses, trusted_predicates,
+    unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
-    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, rejected_access_diagnostics,
-    semantic_unit_context,
+    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, mutual_borrow_diagnostics,
+    rejected_access_diagnostics, semantic_unit_context,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
@@ -134,6 +134,7 @@ impl Compilation {
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
             stores_named: &|ty| types.stored_named.known(ty),
+            guards_borrows: &|ty| types.guarded.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             leads_to_pointers: &|ty| pointers.known(ty),
             declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
@@ -313,6 +314,17 @@ impl Compilation {
                     Ok(escaping_borrow_diagnostics(request, &escaping, |position| {
                         own.and_then(|own| self.input_span(symbols, own, position))
                     }))
+                })
+                .map(Err);
+        }
+
+        let known = self.available_compiler_known_symbols();
+        let mutual = mutually_borrowing_owners(ownership, &|ty| may_need_cleanup(constants, known, ty));
+
+        if !mutual.is_empty() {
+            return self
+                .check_unit(key, cancellation, |request| {
+                    Ok(mutual_borrow_diagnostics(request, mir, &mutual))
                 })
                 .map(Err);
         }

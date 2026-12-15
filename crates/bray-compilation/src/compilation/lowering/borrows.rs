@@ -11,6 +11,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
+use super::super::memory_fields::MemoryField;
 use super::super::substitution::open_named_type;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
@@ -47,6 +48,9 @@ enum Content {
     /// A mutable borrow that leads to a place that `targets` looks for, so code that gets the value can store a borrow
     /// there.
     ChangeablePlace,
+    /// Guarded storage whose content has what `targets` looks for, in the value or behind any borrow in it. Code that
+    /// gets the value can change the content even behind a shared borrow.
+    Guarded,
     /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
@@ -62,8 +66,10 @@ enum Content {
 pub(super) struct TypeContents {
     types: HashMap<TypeId, bool>,
     content: Content,
-    /// Which types behind a mutable borrow can take in a borrow.
+    /// Which types behind a mutable borrow can take in a borrow, or in guarded storage when looking for that.
     targets: Option<Box<TypeContents>>,
+    /// Which types behind any borrow have guarded storage that can take in a borrow.
+    guarded: Option<Box<TypeContents>>,
 }
 
 impl TypeContents {
@@ -99,19 +105,13 @@ impl TypeContents {
 
     /// Answers whether code that gets a value can store a borrow in what the value leads to.
     pub(super) fn stored_borrows() -> Self {
-        Self {
-            targets: Some(Box::new(Self::borrows())),
-            ..Self::of(Content::StoredBorrow)
-        }
+        Self::changing(Content::StoredBorrow, Self::borrows())
     }
 
     /// Answers whether code that gets a value has a place to store a borrow in what the value leads to, whatever the
     /// type parameters in its type stand for.
     pub(super) fn stored_places() -> Self {
-        Self {
-            targets: Some(Box::new(Self::places())),
-            ..Self::of(Content::StoredLentBorrow)
-        }
+        Self::changing(Content::StoredLentBorrow, Self::places())
     }
 
     /// Answers whether a value has a place for a borrow of a kind and target type, in it or behind its mutable borrows.
@@ -121,9 +121,28 @@ impl TypeContents {
 
     /// Answers whether code that gets a value can store a borrow of a kind and target type behind a mutable borrow in it.
     pub(super) fn changeable_place(kind: BorrowKind, target: TypeId) -> Self {
+        Self::changing(Content::ChangeablePlace, Self::place(kind, target))
+    }
+
+    /// Answers whether a value has guarded storage that can take in a borrow, in it or behind any borrow in it.
+    pub(super) fn guarded_borrows() -> Self {
+        Self::guarded(Self::borrows())
+    }
+
+    /// A search for what code can change behind the borrows in a value: through a mutable borrow, or in guarded storage
+    /// behind any borrow.
+    fn changing(content: Content, targets: Self) -> Self {
         Self {
-            targets: Some(Box::new(Self::place(kind, target))),
-            ..Self::of(Content::ChangeablePlace)
+            targets: Some(Box::new(targets.clone())),
+            guarded: Some(Box::new(Self::guarded(targets))),
+            ..Self::of(content)
+        }
+    }
+
+    fn guarded(targets: Self) -> Self {
+        Self {
+            targets: Some(Box::new(targets)),
+            ..Self::of(Content::Guarded)
         }
     }
 
@@ -138,7 +157,12 @@ impl TypeContents {
     }
 
     fn of(content: Content) -> Self {
-        Self { types: HashMap::new(), content, targets: None }
+        Self {
+            types: HashMap::new(),
+            content,
+            targets: None,
+            guarded: None,
+        }
     }
 
     /// Returns whether both give the same answer for every type that both know.
@@ -169,6 +193,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) stored: TypeContents,
     /// Which types let code that gets a value store a borrow that the body can name in what the value leads to.
     pub(super) stored_named: TypeContents,
+    /// Which types have guarded storage that can take in a borrow, in them or behind a borrow in them.
+    pub(super) guarded: TypeContents,
     /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
     pub(super) unknown_takes_borrows: bool,
 }
@@ -186,6 +212,7 @@ impl Compilation {
         let mut named = TypeContents::places();
         let mut stored = TypeContents::stored_borrows();
         let mut stored_named = TypeContents::stored_places();
+        let mut guarded = TypeContents::guarded_borrows();
 
         for ty in mir
             .storages()
@@ -198,11 +225,13 @@ impl Compilation {
             self.may_contain(ty, &mut named)?;
             self.may_contain(ty, &mut stored)?;
             self.may_contain(ty, &mut stored_named)?;
+            self.may_contain(ty, &mut guarded)?;
 
             if let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 self.may_contain(*target, &mut any)?;
                 self.may_contain(*target, &mut named)?;
                 self.may_contain(*target, &mut stored)?;
+                self.may_contain(*target, &mut guarded)?;
             }
         }
 
@@ -220,6 +249,7 @@ impl Compilation {
             named,
             stored,
             stored_named,
+            guarded,
             unknown_takes_borrows,
         })
     }
@@ -311,8 +341,17 @@ impl Compilation {
                         .as_mut()
                         .expect("a search for mutable borrows looks at their targets");
 
-                    *kind == BorrowKind::Mutable && self.may_contain(*target, targets)?
+                    let through_mutable = *kind == BorrowKind::Mutable && self.may_contain(*target, targets)?;
+
+                    let guarded = known
+                        .guarded
+                        .as_mut()
+                        .expect("a search for what code can change looks into guarded storage");
+
+                    through_mutable || self.may_contain(*target, guarded)?
                 }
+                // Guarded storage behind a borrow of either kind can change.
+                Content::Guarded => self.may_contain_within(*target, visiting, known)?,
             },
             TypeData::ExactInteger { .. } => false,
             TypeData::Callable(callable) => {
@@ -344,6 +383,17 @@ impl Compilation {
             | TypeData::Slice(element)
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
+            TypeData::Named { definition, substitution }
+                if matches!(known.content, Content::Guarded)
+                    && let Some((MemoryField::Guarded, content)) = self.memory_field(*definition, *substitution)? =>
+            {
+                let targets = known
+                    .targets
+                    .as_mut()
+                    .expect("a search for guarded storage looks at its content");
+
+                self.may_contain(content, targets)?
+            }
             TypeData::Named { definition, substitution } => match available.type_representation(values, ty) {
                 Some(role @ RepresentationRole::RawPointer) if matches!(known.content, Content::Whole { .. }) => {
                     let target = available
@@ -373,7 +423,7 @@ impl Compilation {
                     false
                 }
                 Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
-                    Content::OutsideCode | Content::UnknownPart => {
+                    Content::OutsideCode | Content::UnknownPart | Content::Guarded => {
                         let completion = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a future keeps the type of its completion value");
@@ -390,6 +440,20 @@ impl Compilation {
 
                 self.may_contain_within(subject, visiting, known)?
             }
+            // What a type that the body doesn't know can hold in guarded storage is what it can hold at all.
+            TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+            | TypeData::TypeValuedMemberProjection { .. }
+            | TypeData::TraitView(_)
+                if matches!(known.content, Content::Guarded) =>
+            {
+                let targets = known
+                    .targets
+                    .as_mut()
+                    .expect("a search for guarded storage looks at its content");
+
+                self.may_contain(ty, targets)?
+            }
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
@@ -405,6 +469,7 @@ impl Compilation {
                 | Content::Place { .. }
                 | Content::ChangeablePlace => false,
                 Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
+                Content::Guarded => unreachable!("guarded storage in an open type is the type's own answer"),
             },
             // Code that gets a trait view can only call the trait, whose declarations have no place for a borrow that
             // the body lends.

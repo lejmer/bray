@@ -50,7 +50,7 @@ pub use diagnostic::{
     changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
     unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
-pub use elaboration::{CleanupTypes, cleanup_plan};
+pub use elaboration::{CleanupTypes, MutualBorrow, cleanup_plan, mutually_borrowing_owners};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
 pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};

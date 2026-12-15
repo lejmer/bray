@@ -19,6 +19,7 @@ use bray_symbols::{
 
 use super::Compilation;
 use super::binder::binding_query_error;
+use super::memory_fields::MemoryField;
 use super::substitution::open_named_type;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -382,6 +383,12 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(false);
         }
 
+        if let Some((field, content)) = self.compilation.memory_field(definition, substitution)?
+            && let Some(holds) = self.memory_field_holds(field, condition, content, access)?
+        {
+            return Ok(holds);
+        }
+
         if let Some(role) = available.type_representation(values, ty) {
             let argument = || {
                 available
@@ -421,6 +428,82 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
 
         self.fields_hold(condition, ty, definition, substitution, access)
+    }
+
+    /// Returns whether a condition holds for a memory field type whose content has type `content`, or nothing when it
+    /// follows from the fields of the type as usual.
+    fn memory_field_holds(
+        &mut self,
+        field: MemoryField,
+        condition: TypeCondition,
+        content: TypeId,
+        access: Access,
+    ) -> Result<Option<bool>, FactQueryError> {
+        let holds = match (condition, field) {
+            (TypeCondition::Transferable, MemoryField::Guarded) => self.holds(condition, content)?,
+            (TypeCondition::Transferable, MemoryField::OwnedPointer) => match access {
+                Access::Owned => self.holds(condition, content)?,
+                Access::Shared => self.holds(condition, self.shared(content)?)?,
+            },
+            (TypeCondition::Transferable, MemoryField::SharedPointer | MemoryField::SharedOwner) => {
+                self.holds(condition, content)? && self.holds(condition, self.shared(content)?)?
+            }
+            (TypeCondition::SelfContained, MemoryField::OwnedPointer | MemoryField::SharedPointer) => {
+                self.holds(condition, content)?
+            }
+            // A trait view can hide another owner of the same memory, and owners that reach each other never end.
+            (TypeCondition::SelfContained, MemoryField::SharedOwner) => {
+                self.holds(condition, content)? && !self.may_hold_trait_view(content, &mut BTreeSet::new())?
+            }
+            // The content of guarded storage is its field, and the pointer types don't end what they point to.
+            (TypeCondition::SelfContained, MemoryField::Guarded) | (TypeCondition::Disposable, _) => return Ok(None),
+        };
+
+        Ok(Some(holds))
+    }
+
+    /// Returns whether a part of a value of a type may be a trait view. An open type may be one.
+    fn may_hold_trait_view(&self, ty: TypeId, visited: &mut BTreeSet<TypeId>) -> Result<bool, FactQueryError> {
+        if !visited.insert(ty) {
+            return Ok(false);
+        }
+
+        let values = self.compilation.semantic_value_store()?;
+
+        let parts = match values.type_data(ty) {
+            TypeData::TraitView(_)
+            | TypeData::Generator(_)
+            | TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(_)
+            | TypeData::TypeValuedMemberProjection { .. } => return Ok(true),
+            TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) | TypeData::Borrow { .. } => {
+                Vec::new()
+            }
+            TypeData::Tuple(elements) => elements.to_vec(),
+            TypeData::Array { element, .. }
+            | TypeData::FlexibleArray(element)
+            | TypeData::Slice(element)
+            | TypeData::Nullable(element)
+            | TypeData::OwnedIndirection { target: element, .. } => vec![*element],
+            TypeData::Named { definition, substitution } => {
+                if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
+                    vec![content]
+                } else {
+                    match self.fields(*definition, *substitution)? {
+                        Some(fields) => fields.into_iter().map(|part| part.ty).collect(),
+                        None => Vec::new(),
+                    }
+                }
+            }
+        };
+
+        for part in parts {
+            if self.may_hold_trait_view(part, visited)? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     fn fields_hold(

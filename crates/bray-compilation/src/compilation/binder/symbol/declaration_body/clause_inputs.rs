@@ -68,15 +68,25 @@ pub(in crate::compilation) fn bind_clause_unit(
         return bind_callable_clause_unit(context, unit, key);
     }
 
-    let subject = required_type(context, &key)
-        .map_err(binding_query_error)
-        .map_err(BoundUnitBindingError::Upstream)?;
-
     let clause = key
         .source()
         .syntax()
         .find_descendant::<RequiresClauseSyntax>(context.syntax())
         .expect("a requirement is a clause in source");
+
+    bind_type_requirement(context, unit, key, &clause)
+}
+
+/// Binds a requirement of a type or a trait, whose conditions read `self`.
+pub(in crate::compilation) fn bind_type_requirement(
+    context: &CompilationBindingContext<'_>,
+    unit: BoundUnitId,
+    key: BoundUnitKey,
+    clause: &RequiresClauseSyntax,
+) -> Result<BoundUnitComputation, BoundUnitBindingError<FactQueryError>> {
+    let subject = required_type(context, &key)
+        .map_err(binding_query_error)
+        .map_err(BoundUnitBindingError::Upstream)?;
 
     let name = SymbolName::try_new("self").expect("`self` is a name");
 
@@ -84,7 +94,7 @@ pub(in crate::compilation) fn bind_clause_unit(
         context,
         unit,
         key,
-        &[(name, subject, SyntaxAnchor::from_node(&clause))],
+        &[(name, subject, SyntaxAnchor::from_node(clause))],
         None,
         clause.expressions().collect(),
     )?;

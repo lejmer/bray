@@ -7,7 +7,7 @@ pub(in crate::compilation) use capability::{
     bind_declared_trusted_capabilities, bind_trusted_capability_clauses, validate_trusted_capabilities,
 };
 pub(in crate::compilation) use predicate::{
-    ContractClauseSyntax, bind_declared_execution_requirements, contract_entry_predicate, contract_target_inputs,
-    direct_contract_clauses,
+    ContractClauseSyntax, bind_declared_execution_requirements, compiler_known_type_requirements,
+    contract_entry_predicate, contract_target_inputs, direct_contract_clauses,
 };
 pub(in crate::compilation::binder::symbol) use predicate::{conditional_postconditions, guarded_postcondition};

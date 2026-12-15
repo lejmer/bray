@@ -2,13 +2,13 @@ use std::collections::HashMap;
 
 use bray_ir::{
     MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirUnit, MirUnitId,
-    MirValueEnd,
+    MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirUnit, MirUnitId, MirValueEnd,
 };
 use bray_symbols::{SemanticValueStoreError, TypeId};
 
 use super::accesses::BodyOwnership;
-use super::cleanup::{PathCleanup, ValueEnd, cleanup_order};
+use super::cleanup::{PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::initialization::InitializationAnalysis;
@@ -30,6 +30,58 @@ pub struct CleanupTypes<'body> {
     pub flags: &'body dyn Fn(TypeId, TypeId) -> Result<TypeId, SemanticValueStoreError>,
     /// The type of a shared borrow of a type.
     pub borrow: &'body dyn Fn(TypeId) -> Result<TypeId, SemanticValueStoreError>,
+}
+
+/// Two owners that end at one scope exit while each may hold a borrow of the other.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MutualBorrow {
+    /// The first cleanup candidate of the exit.
+    pub exit: MirOperationId,
+    /// The two owners, in declaration order.
+    pub owners: [MirStorageId; 2],
+}
+
+/// Finds the owners that end at one scope exit while they may hold borrows of each other, where the end of either may
+/// run cleanup code. `needs_cleanup` says whether the end of a value of a type may do anything.
+pub fn mutually_borrowing_owners(
+    ownership: &BodyOwnership<'_>,
+    needs_cleanup: &dyn Fn(TypeId) -> bool,
+) -> Vec<MutualBorrow> {
+    let BodyOwnership {
+        unit, facts, loans: BodyLoans { loans, held, .. }, ..
+    } = ownership;
+
+    let loan_analysis = LoanAnalysis::new(unit, facts, loans);
+    let mut found = Vec::new();
+
+    for block in facts.order() {
+        for (_, run) in candidate_runs(unit, *block) {
+            let exit = run[0].0;
+            let at = BodyLocation::Operation(exit);
+
+            held.replay(&loan_analysis, unit, *block, |location, state| {
+                if location == at {
+                    let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
+
+                    owners.sort();
+                    owners.dedup();
+
+                    let ends_with_code = |owner: &MirStorageId| {
+                        needs_cleanup(unit.storage(*owner).expect("an owner belongs to its body").ty())
+                    };
+
+                    found.extend(
+                        mutual_borrows(loans, state, &owners)
+                            .into_iter()
+                            .filter(|pair| pair.iter().any(ends_with_code))
+                            .map(|owners| MutualBorrow { exit, owners }),
+                    );
+                }
+            });
+        }
+    }
+
+    found
 }
 
 /// Decides the cleanup of every scope exit of a checked body.

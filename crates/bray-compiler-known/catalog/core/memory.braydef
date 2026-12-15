@@ -44,7 +44,14 @@ scope CoreMemory at core.memory {
         availability RawMemory;
         implementation RawPointerNull;
 
-        surface { func null<T>() -> DataPointer<T>; }
+        surface {
+            func null<T>() -> DataPointer<T>
+                ensures(
+                    trusted core.memory.sole_ownership<T>(pointer = result),
+                    trusted core.memory.shared_access<T>(pointer = result),
+                    trusted core.memory.shared_ownership<T>(pointer = result),
+                );
+        }
     }
 
     declaration RawPointerIsNull {
@@ -260,6 +267,81 @@ scope CoreMemory at core.memory {
         surface { func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T> executes(pure, total); }
     }
 
+    declaration OwnedPointer {
+        availability RawMemory;
+
+        surface {
+            struct OwnedPointer<T>
+                requires(trusted core.memory.sole_ownership<T>(pointer = self.address))
+            {}
+        }
+    }
+
+    declaration OwnedPointerAddress {
+        owner OwnedPointer;
+
+        surface { address: DataPointer<T>; }
+    }
+
+    declaration SharedPointer {
+        availability RawMemory;
+
+        surface {
+            @copy
+            struct SharedPointer<T>
+                requires(trusted core.memory.shared_access<T>(pointer = self.address))
+            {}
+        }
+    }
+
+    declaration SharedPointerAddress {
+        owner SharedPointer;
+
+        surface { address: DataPointer<T>; }
+    }
+
+    declaration SharedOwner {
+        availability RawMemory;
+
+        surface {
+            struct SharedOwner<T>
+                requires(trusted core.memory.shared_ownership<T>(pointer = self.address))
+            {}
+        }
+    }
+
+    declaration SharedOwnerAddress {
+        owner SharedOwner;
+
+        surface { address: DataPointer<T>; }
+    }
+
+    declaration Guarded {
+        availability RawMemory;
+
+        surface { struct Guarded<T> {} }
+    }
+
+    declaration GuardedValue {
+        owner Guarded;
+
+        surface { internal value: T; }
+    }
+
+    declaration GuardedNew {
+        availability RawMemory;
+        implementation GuardedNew;
+
+        surface { const func guarded<T>(pos value: T) -> Guarded<T> executes(pure, total); }
+    }
+
+    declaration GuardedAddress {
+        availability RawMemory;
+        implementation GuardedAddress;
+
+        surface { func guarded_address<T>(pos storage: &Guarded<T>) -> DataPointer<T> executes(pure, total); }
+    }
+
     declaration UninitWrite {
         availability RawMemory;
         implementation UninitWrite;
@@ -402,6 +484,30 @@ scope CoreMemory at core.memory {
                 count: usize,
             );
         }
+    }
+
+    declaration SoleOwnership {
+        availability RawMemory;
+
+        surface { trusted predicate sole_ownership<T>(pointer: DataPointer<T>); }
+    }
+
+    declaration SharedAccess {
+        availability RawMemory;
+
+        surface { trusted predicate shared_access<T>(pointer: DataPointer<T>); }
+    }
+
+    declaration SharedOwnership {
+        availability RawMemory;
+
+        surface { trusted predicate shared_ownership<T>(pointer: DataPointer<T>); }
+    }
+
+    declaration CleanupTakenOver {
+        availability RawMemory;
+
+        surface { trusted predicate cleanup_taken_over<T>(value: &T); }
     }
 
     declaration InitializedAs {

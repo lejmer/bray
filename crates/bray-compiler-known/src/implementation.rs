@@ -152,6 +152,10 @@ define_catalog_enum! {
         DivergingInlineAssembly => "DivergingInlineAssembly",
         /// Executes checked trusted inline assembly with alternate label continuations.
         BranchingInlineAssembly => "BranchingInlineAssembly",
+        /// Stores a value in guarded storage.
+        GuardedNew => "GuardedNew",
+        /// Produces the address of the content of guarded storage.
+        GuardedAddress => "GuardedAddress",
         /// Initializes protected atomic storage.
         AtomicInitialize => "AtomicInitialize",
         /// Atomically loads protected storage.
@@ -312,6 +316,7 @@ impl ImplementationHook {
                 | Self::MemoryTrailingLayoutOf
                 | Self::UninitNew
                 | Self::UninitFrom
+                | Self::GuardedNew
                 | Self::AtomicInitialize
         )
     }
@@ -461,6 +466,8 @@ mod tests {
     #[test]
     fn memory_operation_inventory_partitions_the_closed_hook_set() {
         let non_memory = [
+            ImplementationHook::GuardedNew,
+            ImplementationHook::GuardedAddress,
             ImplementationHook::FutureStart,
             ImplementationHook::TaskJoin,
             ImplementationHook::TaskCancel,

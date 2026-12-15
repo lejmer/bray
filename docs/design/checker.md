@@ -87,6 +87,13 @@ parts, with the conditions that the surrounding `with` clauses state as premises
 satisfying the condition while the resolver is still deciding it. Call sites, struct and union declarations, and trait
 implementations ask the same resolver. Conditions never select an implementation.
 
+The compiler-known memory field types are plain structs in the catalog, so layout, construction and the end of their
+content follow the ordinary struct rules. Their fields say nothing about who owns the memory, so the resolver decides
+their conditions from the type of their content instead. `guarded` lowers to the construction of the struct, and
+`guarded_address` to the address of its internal field. A catalog type's requirements bind from its catalog
+declaration with `self` as their input, as a source type's do. Each pointer type requires its trusted property of its
+address, and `null` ensures all of them.
+
 ## Constants, representation and proof
 
 Constant validity and concrete evaluation are separate operations. A checked generic definition can remain open.
@@ -184,9 +191,16 @@ contract of the callable type in the same way.
 
 What a callee can store follows from its declaration too. Lowering records for each borrow that a call lends whether the
 result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
-reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. The
-types of the trait declaration decide this for a fulfillment, and a type parameter is no such part. The caller then adds
-the loan to what each changeable input leads to, and the callee's body may store the borrow in storage of its caller.
+reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. Guarded
+storage is changeable behind a borrow of either kind, so a part inside it counts behind a shared borrow too. The types
+of the trait declaration decide this for a fulfillment, and a type parameter is no such part. The caller then adds the
+loan to what each changeable input leads to, and the callee's body may store the borrow in storage of its caller.
+
+Where owners end together, one that may hold a borrow of another ends first. The loans only say what an owner may hold,
+so owners passed to one call can seem to depend on each other, and then the later declared one ends first. Owners that
+may hold borrows of each other that the body made are an error when the end of either may run cleanup code, since
+neither order is safe then. A body makes such a pair through a call that can store each borrow it lends in the other
+owner, or through storage that changes behind a shared borrow.
 
 ### Obligations
 

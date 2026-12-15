@@ -59,7 +59,14 @@ scope StandardMemory at std.memory {
         availability RawMemory;
         implementation RawPointerNull;
 
-        surface { func null<T>() -> DataPointer<T>; }
+        surface {
+            func null<T>() -> DataPointer<T>
+                ensures(
+                    trusted core.memory.sole_ownership<T>(pointer = result),
+                    trusted core.memory.shared_access<T>(pointer = result),
+                    trusted core.memory.shared_ownership<T>(pointer = result),
+                );
+        }
     }
 
     declaration StandardMemoryIsNull {

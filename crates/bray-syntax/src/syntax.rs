@@ -18,6 +18,7 @@ mod path;
 mod pattern;
 mod predicate;
 mod recovery;
+mod static_constraint;
 mod static_storage;
 mod r#trait;
 mod trait_application;

@@ -13,7 +13,9 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 use bray_target::TargetPropertyKind;
 
 use super::Compilation;
-use super::binder::{binding_query_error, callable_clause_conditions, imported_type_requirements};
+use super::binder::{
+    binding_query_error, callable_clause_conditions, compiler_known_type_requirements, imported_type_requirements,
+};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -97,9 +99,8 @@ impl Compilation {
         let mut requirements = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
 
-        // The compiler supplies some types, and those have no clauses.
         let Some(anchor) = symbols.declaration_syntax_anchor(declaration) else {
-            return Ok(DiagnosticResult::without_diagnostics(requirements));
+            return compiler_known_type_requirements(&context, declaration).map_err(binding_query_error);
         };
 
         let mut clauses = Vec::new();

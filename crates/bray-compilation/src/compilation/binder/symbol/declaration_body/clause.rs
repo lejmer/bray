@@ -7,7 +7,7 @@ use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnySymbolId, ConstantValueId, PredicateDomain, PredicateSemanticSummary};
-use bray_syntax::{ExpressionSyntax, SyntaxNodeView};
+use bray_syntax::{ExpressionSyntax, RequiresClauseSyntax, SyntaxNodeView};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
@@ -115,15 +115,7 @@ impl Compilation {
         // A clause that owns its inputs names them. The clause of a declared callable reads them through its storage
         // plan.
         let storage = if key.has_local_inputs() {
-            constants.extend(inputs.iter().map(|reference| {
-                let place = bray_checker::ExecutionPlace::from(*reference);
-
-                let condition = bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
-                    bray_checker::ValueName::initial(&place),
-                ));
-
-                (place, condition)
-            }));
+            constants.extend(named_inputs(&inputs));
 
             None
         } else {
@@ -208,9 +200,19 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
     }
     .expect("checked declaration owns its predicate clause");
 
-    let computation = bind_predicate_clause_expressions(context, BoundUnitId::new(0), key, expressions)
-        .map_err(crate::compilation::unit::map_binding_error)
-        .map_err(super::super::binding::binder_error)?;
+    let has_local_inputs = key.has_local_inputs();
+
+    let computation = if has_local_inputs {
+        let requirement = clause
+            .cast::<RequiresClauseSyntax>()
+            .expect("a clause whose inputs are its own is a type's requirement");
+
+        super::clause_inputs::bind_type_requirement(context, BoundUnitId::new(0), key, &requirement)
+    } else {
+        bind_predicate_clause_expressions(context, BoundUnitId::new(0), key, expressions)
+    }
+    .map_err(crate::compilation::unit::map_binding_error)
+    .map_err(super::super::binding::binder_error)?;
 
     let bound = computation.result().value();
     let declared = crate::compilation::binder::bind_declared_value_type_templates(context, bound)?;
@@ -220,9 +222,21 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
 
     diagnostics.add_range(declared.into_parts().1);
 
-    let constants = compilation
+    let mut constants = compilation
         .execution_constant_inputs(bound, &semantics, context.cancellation, &mut diagnostics)
         .map_err(super::super::binding::binder_error)?;
+
+    let inputs = if has_local_inputs {
+        let inputs = crate::compilation::execution_guarantees::local_unit_inputs(bound);
+
+        constants.extend(named_inputs(&inputs));
+
+        inputs
+    } else {
+        compilation
+            .execution_callable_inputs(owner, context.cancellation)
+            .map_err(super::super::binding::binder_error)?
+    };
 
     let predicate_definitions = compilation
         .execution_predicate_inputs(&semantics, context.cancellation, &mut diagnostics)
@@ -239,10 +253,6 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         Some(&predicate_definitions),
     )
     .map_err(BindingQueryError::SemanticValue)?;
-
-    let inputs = compilation
-        .execution_callable_inputs(owner, context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
 
     let boolean = compilation
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
@@ -266,4 +276,19 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         predicates,
         diagnostics.merged(computation.result().diagnostics()),
     ))
+}
+
+/// Names the inputs that a clause owns, so that its conditions read them as they were when the clause applies.
+fn named_inputs(
+    inputs: &[BoundReferenceTarget],
+) -> impl Iterator<Item = (bray_checker::ExecutionPlace, bray_checker::ExecutionCondition)> + '_ {
+    inputs.iter().map(|reference| {
+        let place = bray_checker::ExecutionPlace::from(*reference);
+
+        let condition = bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+            bray_checker::ValueName::initial(&place),
+        ));
+
+        (place, condition)
+    })
 }

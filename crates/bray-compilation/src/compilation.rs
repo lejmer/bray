@@ -28,6 +28,7 @@ mod limits;
 mod linking;
 mod load;
 mod lowering;
+mod memory_fields;
 mod operation;
 mod overlap;
 mod overload;

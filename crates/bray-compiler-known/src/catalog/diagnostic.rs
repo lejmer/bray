@@ -293,6 +293,9 @@ pub enum CatalogDiagnosticKind {
     InvalidDeclarationSurface,
     /// An embedded Bray type-expression fragment is malformed or recovered.
     InvalidTypeSurface,
+    /// A `with` clause of an embedded declaration states something other than a trait, a type condition or a type
+    /// equality. The catalog has no code in which the compiler could evaluate it.
+    EvaluatedConstraint,
 }
 
 /// One structured defect in checked-in catalog input.

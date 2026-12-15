@@ -641,3 +641,80 @@ fn a_generic_type_inside_itself_can_hold_a_borrow() {
         None,
     );
 }
+
+#[test]
+fn values_that_borrow_each_other_cannot_end_when_either_end_runs_code() {
+    for (destructor, valid) in [("", true), ("destruct() {}", false)] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Node
+            {{
+                mut next: (&mut Node)?;
+                {destructor}
+            }}
+
+            func link(pos first: &mut Node, pos second: &mut Node) {{}}
+
+            func caller()
+            {{
+                let mut first: Node = {{ next = none }};
+                let mut second: Node = {{ next = none }};
+
+                link(&mut first, &mut second);
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMutuallyBorrowingOwners);
+        }
+    }
+}
+
+#[test]
+fn a_call_can_store_a_borrow_in_guarded_storage_behind_a_shared_borrow() {
+    for (content, valid) in [("core.memory.Guarded<T>", false), ("T", true)] {
+        let source = format!(
+            r#"
+            module app;
+
+            using core.memory;
+
+            struct Cell<T> {{ value: {content}; }}
+
+            func set(pos cell: &Cell<(&u32)>, pos value: &u32) {{}}
+            func make(pos value: &u32) -> Cell<(&u32)> {{ panic("not called"); }}
+
+            func caller()
+            {{
+                let first: u32 = 1;
+                let cell = make(&first);
+
+                {{
+                    let second: u32 = 2;
+
+                    set(&cell, &second);
+                }}
+
+                set(&cell, &first);
+            }}
+        "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+        }
+    }
+}

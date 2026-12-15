@@ -2,6 +2,7 @@ mod access;
 mod control;
 mod conversion;
 mod core;
+mod guarded;
 mod index;
 mod memory;
 pub(crate) mod nullable;

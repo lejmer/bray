@@ -74,6 +74,9 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets a value of a type can store a borrow that the body itself can name in what the value leads
     /// to.
     pub stores_named: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type has guarded storage that can take in a borrow, in it or behind a borrow in it. Code
+    /// that gets only a shared borrow of the value can still store a borrow there.
+    pub guards_borrows: &'body dyn Fn(TypeId) -> bool,
     /// Whether a type is a raw pointer.
     pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type that a call with a declared write set gets leads to raw memory.

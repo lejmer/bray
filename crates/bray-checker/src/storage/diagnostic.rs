@@ -139,6 +139,46 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     diagnostics
 }
 
+/// Creates the errors for owners that end at one point while they hold borrows of each other. The error points at the
+/// definition of the later owner and names the earlier one.
+pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unit: &bray_ir::MirUnit,
+    mutual: &[crate::body::MutualBorrow],
+) -> DiagnosticBag {
+    let definition = |storage: bray_ir::MirStorageId| {
+        let data = unit.storage(storage).expect("an owner belongs to its body");
+
+        let bray_ir::MirSourceAnchor::Source(definition) = data.source() else {
+            panic!("an owner that holds a borrow the body made has source, but it is {data:?}");
+        };
+
+        request.source(definition.source_anchor()).span()
+    };
+
+    let mut diagnostics = DiagnosticBag::new();
+
+    for crate::body::MutualBorrow { owners: [first, second], .. } in mutual {
+        let span = definition(*second);
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingMutuallyBorrowingOwners,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MutuallyBorrowingOwner, span))
+            .with_related_location(DiagnosticRelatedLocation::new(
+                DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                definition(*first),
+            )),
+        );
+    }
+
+    diagnostics
+}
+
 /// Returns the purpose that a message gives an access, from what the access does to its place.
 const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
     match effect {
