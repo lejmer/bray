@@ -129,6 +129,22 @@ fn separates_a_type_form_operand_from_its_argument_list() {
 }
 
 #[test]
+fn separates_a_with_expression_pattern_from_its_keyword() {
+    let output = formatted(
+        "module app;func main(){with(file,metadata)=open(path){read(file);}}func sorted<T>()with(T:Comparable<T>){}",
+    );
+
+    assert!(
+        output.text().contains("with (file, metadata) = open(path)"),
+        "{}",
+        output.text()
+    );
+
+    assert!(output.text().contains("with(T: Comparable<T>)"), "{}", output.text());
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn formats_byte_literals_without_changing_their_spelling() {
     let output = formatted(r#"module app;func main(){let data:bytes=b"é\xFF\0";}"#);
 

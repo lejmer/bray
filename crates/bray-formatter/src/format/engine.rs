@@ -541,7 +541,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             spacing_enforced = true;
         }
 
-        let forced_space = pattern_inner_space && block_braces_enabled || type_form_operand;
+        // A `with` expression binds a pattern like `let`, as in `with (file, metadata) = open(path)`. A `with(...)` clause
+        // keeps its list next to the keyword.
+        let with_pattern = self.previous_token == Some(SyntaxKind::WithKeyword)
+            && self.nodes.last() == Some(&SyntaxKind::IrrefutablePattern);
+
+        let forced_space = pattern_inner_space && block_braces_enabled || type_form_operand || with_pattern;
 
         if forced_space {
             self.writer.request_space();
