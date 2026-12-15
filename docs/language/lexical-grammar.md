@@ -38,6 +38,9 @@ end-of-file =
 
 Tokenization uses longest-token matching.
 
+A run of operator characters splits into the longest operator tokens from left to right. For example, `a<&b>` is
+`a`, `<`, `&`, `b` and `>`, and `a===b` is `a`, `==`, `=` and `b`.
+
 Tuple element indices use a context-specific scan after member-access `.` as described below.
 
 Consecutive ampersands and closing angles form longest `&&` and `>>` tokens followed by a single character token when
