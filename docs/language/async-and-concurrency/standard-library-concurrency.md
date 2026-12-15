@@ -128,11 +128,11 @@ impl Atomic<T>
 }
 
 func fence(order: FenceOrder);
-func compiler_fence(order: FenceOrder);
+func single_thread_fence(order: FenceOrder);
 ```
 
-`Atomic<T>(value)` is the primary construction form. Hardware and compiler fences remain module functions because they
-do not act on one atomic owner. Strong and weak compare-exchange remain separately named methods.
+`Atomic<T>(value)` is the primary construction form. `fence` and `single_thread_fence` remain module functions because
+they do not act on one atomic owner. Strong and weak compare-exchange remain separately named methods.
 
 The copyable policy unions `LoadOrder`, `StoreOrder`, `ReadModifyWriteOrder`, `FenceOrder`, and `CompareExchangeOrder`
 make invalid operation and ordering combinations unrepresentable. Their ordinary exhaustive dispatch invokes built-in

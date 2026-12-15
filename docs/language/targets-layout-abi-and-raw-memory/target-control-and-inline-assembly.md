@@ -47,10 +47,11 @@ available only where target-width raw addresses are available.
 
 ## Barriers and termination
 
-`core.target.compiler_fence` prevents the optimizer from moving memory effects across the fence.
+`core.target.single_thread_fence` with order `o` acts as a fence with order `o` for observations made on the current
+thread, including code that interrupts the thread and runs on it. It creates no synchronization with any other thread.
 `core.target.hardware_fence` performs a target synchronization fence. Both accept `MemoryOrder`. Fence ordering must be
 `Acquire`, `Release`, `AcquireRelease`, or `SequentiallyConsistent`. `Relaxed` is rejected because it provides no
-meaningful fence contract. A compiler fence does not create a hardware synchronization edge.
+meaningful fence contract. A single-thread fence does not create a hardware synchronization edge.
 
 `core.target.abort` performs catastrophic termination without source cleanup, panic propagation, or cancellation
 propagation. `core.target.debugger_trap` traps and may continue when a debugger resumes execution.
