@@ -28,7 +28,8 @@ pub use entry::{
 pub use lookup::{
     BoundImplementationUsing, ImportedPathRoot, NameAccess, access_path_tokens, bind_implementation_using,
     bind_named_trait_implementation_path, bind_owner_surface_path, bind_surface_path_with_member_lookup,
-    can_access_symbol, check_member_access, using_covers_path, using_scope_contains,
+    can_access_symbol, check_member_access, member_name_candidates, module_path_candidates, using_covers_path,
+    using_scope_contains,
 };
 pub use query::{
     BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, SymbolQueryErrorProvider,

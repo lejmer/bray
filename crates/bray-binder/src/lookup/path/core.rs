@@ -227,11 +227,29 @@ pub(super) fn bind_module_path_lookup<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(module) = binding_context.symbols().module(module) else {
+    let Some(references) = path_references(path) else {
         return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
-    let Some(references) = path_references(path) else {
+    bind_module_reference_lookup(binding_context, module, references, access, members)
+}
+
+/// Binds the module path that `references` spell from `module`, as a `using` or export path does.
+pub(super) fn bind_module_reference_lookup<C>(
+    binding_context: &C,
+    module: ModuleSymbolId,
+    references: Vec<NameReference>,
+    access: NameAccess,
+    members: &mut impl FnMut(
+        AnySymbolId,
+        &str,
+        NameAccess,
+    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
+) -> BindingQueryResult<PathLookup, C::UpstreamError>
+where
+    C: BindingQueryContext + ?Sized,
+{
+    let Some(module) = binding_context.symbols().module(module) else {
         return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 

@@ -1,3 +1,4 @@
+mod completion;
 mod core;
 mod dependency;
 mod imported;
@@ -6,6 +7,7 @@ mod owner;
 mod prefix;
 mod route;
 
+pub use completion::{member_name_candidates, module_path_candidates};
 pub(super) use core::classify_pattern_target;
 pub use core::{NameAccess, bind_surface_path_with_member_lookup};
 pub(crate) use core::{

@@ -46,6 +46,34 @@ struct ModuleSurfaceResolver<'binding_context, 'compilation> {
     detected_cycles: usize,
 }
 
+/// Lists the names that can follow `prefix` in a `using` path of `module`, resolved as the path of a
+/// `using` declaration is.
+pub(in crate::compilation) fn using_path_candidates(
+    context: &CompilationBindingContext<'_>,
+    module: ModuleSymbolId,
+    prefix: &[SymbolName],
+    span: SourceSpan,
+    access: NameAccess,
+) -> BindingQueryResult<BTreeMap<SymbolName, AnySymbolId>> {
+    bray_binder::module_path_candidates(context, module, prefix, span, access, &mut |owner, name, access| {
+        let AnySymbolId::Module(module) = owner else {
+            return context.semantic_member_lookup(owner, name, access);
+        };
+
+        let surface = context.module_surface(module)?;
+
+        Ok(surface_member_lookup(surface.value(), name, access))
+    })
+}
+
+/// Resolves one name that a `using` or export path selects from a module surface.
+fn surface_member_lookup(surface: &ModuleSurface, name: &str, access: NameAccess) -> MemberLookupResult<AnySymbolId> {
+    match access {
+        NameAccess::Public => surface.lookup_public(name),
+        NameAccess::Local | NameAccess::Internal => surface.lookup(name),
+    }
+}
+
 type BoundModuleUsings = (Vec<ModuleUsing>, BTreeSet<Box<[String]>>);
 
 impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'compilation> {
@@ -328,10 +356,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
 
         let surface = self.bind(module)?;
 
-        Ok(match access {
-            NameAccess::Public => surface.value().lookup_public(name),
-            NameAccess::Local | NameAccess::Internal => surface.value().lookup(name),
-        })
+        Ok(surface_member_lookup(surface.value(), name, access))
     }
 
     fn module_member_declaration_ids(

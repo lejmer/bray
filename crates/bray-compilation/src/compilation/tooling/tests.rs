@@ -614,3 +614,55 @@ fn an_unfinished_module_path_is_checked_without_a_crash() {
 
     assert!(!compilation.check_diagnostics().is_empty());
 }
+
+const SHAPES_SOURCE: &str = "module app.shapes;\npublic func area() -> i32 { return 1; }\nfunc hidden() {}\n";
+
+#[test]
+fn module_path_completion_lists_the_members_and_child_modules_of_the_module() {
+    let main = "module app;\nusing app.shapes;\nfunc main()\n{\n    let a: i32 = app.shapes.area();\n    app.\n}\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[main, SHAPES_SOURCE], WorkerBudget::serial());
+
+    for text in ["= app.", "    app."] {
+        let at = position_after(main, text);
+
+        assert_eq!(
+            member_completion_names(&compilation, at),
+            Some(vec!["main".to_owned(), "shapes".to_owned()]),
+            "after {text:?}"
+        );
+    }
+}
+
+#[test]
+fn module_path_completion_follows_a_nested_module_path() {
+    let main = "module app;\nusing app.shapes;\nfunc main()\n{\n    let a: i32 = app.shapes.ar;\n    app.shapes.\n}\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[main, SHAPES_SOURCE], WorkerBudget::serial());
+
+    for text in ["app.shapes.ar", "    app.shapes."] {
+        let at = position_after(main, text);
+
+        assert_eq!(
+            member_completion_names(&compilation, at),
+            Some(vec!["area".to_owned(), "hidden".to_owned()]),
+            "after {text:?}"
+        );
+    }
+}
+
+#[test]
+fn using_path_completion_lists_what_the_module_path_can_name() {
+    let main = "module app;\nusing app.\nusing app.shapes.ar;\nfunc main() {}\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[main, SHAPES_SOURCE], WorkerBudget::serial());
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(main, "using app.shapes.ar")),
+        Some(vec!["area".to_owned(), "hidden".to_owned()])
+    );
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(main, "using app.")),
+        Some(vec!["main".to_owned(), "shapes".to_owned()])
+    );
+
+    assert!(member_completion_names(&compilation, position_after(main, "using app")).is_none());
+}
