@@ -27,13 +27,12 @@ struct Once<T>
         return
         {
             instance = std.sync.once.Marker {},
-            storage = std.memory.uninit_from<std.sync.once.State<T>>(
-                {
-                    phase = core.atomic.initialize<u32>(std.sync.once.EMPTY),
-                    owner = core.atomic.initialize<usize>(0),
-                    value = std.memory.uninit<T>(),
-                }
-            ),
+            state =
+            {
+                phase = core.atomic.initialize<u32>(std.sync.once.EMPTY),
+                owner = core.atomic.initialize<usize>(0),
+                value = core.memory.guarded<Uninit<T>>(std.memory.uninit<T>()),
+            },
         };
     }
 
@@ -44,7 +43,7 @@ struct Once<T>
 
         if core.atomic.load<u32, 1>(&state.phase) == std.sync.once.INITIALIZED
         {
-            let pointer = std.memory.uninit_pointer<T>(&state.value);
+            let pointer = trusted std.sync.once.value_address<T>(state);
 
             let authorize = trusted lambda(pos pointer: DataPointer<T>)
                 ensures(
@@ -109,7 +108,7 @@ struct Once<T>
     {
         let state = trusted self.state();
 
-        let pointer = std.memory.uninit_pointer<T>(&state.value);
+        let pointer = trusted std.sync.once.value_address<T>(state);
 
         let authorize = trusted lambda(pos pointer: DataPointer<T>)
             ensures(

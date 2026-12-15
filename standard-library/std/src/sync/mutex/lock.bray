@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.mutex;
 using internal std.sync.tickets;
 
@@ -10,7 +9,8 @@ struct Mutex<T>
     requires(trusted std.sync.mutex.valid(&self.instance))
 {
     instance: std.sync.mutex.Marker;
-    storage: Uninit<std.sync.mutex.State<T>>;
+    tickets: core.atomic.Atomic<u32>;
+    value: core.memory.Guarded<T>;
 
     trusted construct(pos value: T) -> Self
         ensures(trusted std.sync.mutex.valid(&result.instance))
@@ -18,66 +18,17 @@ struct Mutex<T>
         return
         {
             instance = std.sync.mutex.Marker {},
-            storage = std.memory.uninit_from<std.sync.mutex.State<T>>(
-                {
-                    tickets = core.atomic.initialize<u32>(0),
-                    value = std.memory.uninit_from<T>(value),
-                }
-            ),
+            tickets = core.atomic.initialize<u32>(0),
+            value = core.memory.guarded<T>(value),
         };
-    }
-
-    trusted destruct()
-        uses(raw_memory, unchecked_init)
-    {
-        let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.mutex.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.mutex.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.mutex.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state: std.sync.mutex.State<T> = trusted std.memory.read<std.sync.mutex.State<T>>(pointer);
-
-        let initialized = trusted lambda(pos storage: &Uninit<T>)
-            ensures(trusted core.memory.uninit_initialized<T>(storage = storage))
-            executes(pure, total) {};
-
-        initialized(&state.value);
-
-        _ = trusted std.memory.assume_initialized<T>(state.value);
     }
 
     trusted func lock() -> MutexGuard<T>
         requires(blocking_execution())
         requires(trusted std.sync.mutex.valid(&self.instance))
         ensures(trusted std.sync.mutex.valid(&self.instance), trusted std.sync.mutex.acquired(&result.acquisition))
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.mutex.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.mutex.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.mutex.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.mutex.State<T>, Self>(&self, pointer);
-        let mut observed = core.atomic.load<u32, 1>(&state.tickets);
+        let mut observed = core.atomic.load<u32, 1>(&self.tickets);
         let mut ticket: u32 = 0;
 
         while true
@@ -87,8 +38,8 @@ struct Mutex<T>
 
             if next + std.sync.tickets.CAPACITY - serving & std.sync.tickets.MASK == std.sync.tickets.MASK
             {
-                core.atomic.wait<u32, 1>(&state.tickets, expected = observed);
-                observed = core.atomic.load<u32, 1>(&state.tickets);
+                core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+                observed = core.atomic.load<u32, 1>(&self.tickets);
 
                 continue;
             }
@@ -96,7 +47,7 @@ struct Mutex<T>
             let desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK;
 
             let (current, admitted) = core.atomic.compare_exchange<u32, 3, 1>(
-                &state.tickets,
+                &self.tickets,
                 expected = observed,
                 desired = desired,
             );
@@ -111,12 +62,12 @@ struct Mutex<T>
             observed = current;
         }
 
-        observed = core.atomic.load<u32, 1>(&state.tickets);
+        observed = core.atomic.load<u32, 1>(&self.tickets);
 
         while observed >> std.sync.tickets.SHIFT != ticket
         {
-            core.atomic.wait<u32, 1>(&state.tickets, expected = observed);
-            observed = core.atomic.load<u32, 1>(&state.tickets);
+            core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+            observed = core.atomic.load<u32, 1>(&self.tickets);
         }
 
         return
@@ -132,27 +83,8 @@ struct Mutex<T>
             trusted std.sync.mutex.valid(&self.instance),
             result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.mutex.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.mutex.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.mutex.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.mutex.State<T>, Self>(&self, pointer);
-        let observed = core.atomic.load<u32, 1>(&state.tickets);
+        let observed = core.atomic.load<u32, 1>(&self.tickets);
         let serving = observed >> std.sync.tickets.SHIFT;
         let next = observed & std.sync.tickets.MASK;
 
@@ -162,7 +94,7 @@ struct Mutex<T>
         }
 
         let (_, acquired) = core.atomic.compare_exchange<u32, 3, 1>(
-            &state.tickets,
+            &self.tickets,
             expected = observed,
             desired = observed & std.sync.tickets.SERVING_MASK | next + 1 & std.sync.tickets.MASK,
         );

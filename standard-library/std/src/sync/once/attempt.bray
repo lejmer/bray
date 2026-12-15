@@ -46,7 +46,7 @@ struct Attempt<T>
             panic("Once initialization reentered");
         }
 
-        let pointer = std.memory.address_of<Uninit<T>>(&state.value);
+        let pointer = core.memory.guarded_address<Uninit<T>>(&state.value);
 
         let authorize = trusted lambda(pos pointer: DataPointer<Uninit<T>>)
             ensures(
@@ -68,7 +68,7 @@ struct Attempt<T>
         core.atomic.notify_all<u32>(&state.phase);
 
         {
-            let payload = std.memory.uninit_pointer<T>(&state.value);
+            let payload = trusted std.sync.once.value_address<T>(state);
 
             let readable = trusted lambda(pos payload: DataPointer<T>)
                 ensures(

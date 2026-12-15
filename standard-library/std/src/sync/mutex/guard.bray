@@ -15,29 +15,10 @@ struct MutexGuard<T>
     trusted destruct()
         ensures(trusted std.sync.mutex.valid(&self.mutex.instance))
         executes(total)
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.mutex.storage);
+        _ = core.atomic.fetch_add<u32, 3>(&self.mutex.tickets, std.sync.tickets.CAPACITY);
 
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.mutex.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.mutex.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.mutex.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.mutex.State<T>, Mutex<T>>(self.mutex, pointer);
-        _ = core.atomic.fetch_add<u32, 3>(&state.tickets, std.sync.tickets.CAPACITY);
-
-        core.atomic.notify_all<u32>(&state.tickets);
+        core.atomic.notify_all<u32>(&self.mutex.tickets);
     }
 
     internal trusted func pointer() -> DataPointer<T>
@@ -53,29 +34,8 @@ struct MutexGuard<T>
             trusted core.memory.finalization_pending<T>(pointer = result),
         )
         executes(pure, total)
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.mutex.State<T>>(&self.mutex.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.mutex.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.mutex.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.mutex.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.mutex.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.mutex.State<T>, Mutex<T>>(self.mutex, pointer);
-        let value = std.memory.uninit_pointer<T>(&state.value);
-
-        return value;
+        return core.memory.guarded_address<T>(&self.mutex.value);
     }
 
     trusted mut func get() -> &mut T

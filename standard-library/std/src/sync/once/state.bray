@@ -1,6 +1,8 @@
 trusted module std.sync.once;
 
 using core.atomic;
+using core.memory;
+using std.memory;
 
 const EMPTY: u32 = 0;
 
@@ -18,7 +20,7 @@ struct Marker {}
 struct Prepared<T>
 {
     instance: Marker;
-    storage: Uninit<State<T>>;
+    state: State<T>;
 }
 
 trusted predicate valid(marker: &Marker);
@@ -31,7 +33,15 @@ struct State<T>
 {
     phase: core.atomic.Atomic<u32>;
     owner: core.atomic.Atomic<usize>;
-    value: Uninit<T>;
+    value: core.memory.Guarded<Uninit<T>>;
+}
+
+/// Returns the address of the value. The phase says whether it holds one.
+trusted internal func value_address<T>(pos state: &State<T>) -> DataPointer<T>
+    executes(pure, total)
+    uses(layout_reinterpret)
+{
+    return trusted std.memory.reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(&state.value));
 }
 
 const func marker<T>(pos attempt: &(Attempt<T>?)) -> &Marker

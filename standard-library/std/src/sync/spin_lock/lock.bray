@@ -3,7 +3,6 @@ trusted module std.sync;
 using core.target;
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.spin_lock;
 
 struct SpinLock<T>
@@ -29,39 +28,9 @@ struct SpinLock<T>
         return
         {
             instance = std.sync.spin_lock.Marker {},
-            storage = std.memory.uninit_from<std.sync.spin_lock.State<T>>(
-                {
-                    locked = core.atomic.initialize<u32>(0),
-                    value = std.memory.uninit_from<T>(value),
-                }
-            ),
+            locked = core.atomic.initialize<u32>(0),
+            value = core.memory.guarded<T>(value),
         };
-    }
-
-    trusted destruct()
-        uses(raw_memory, unchecked_init)
-    {
-        let pointer = std.memory.uninit_pointer<std.sync.spin_lock.State<T>>(&self.prepared.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.spin_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.spin_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.spin_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state: std.sync.spin_lock.State<T> = trusted std.memory.read<std.sync.spin_lock.State<T>>(pointer);
-
-        let initialized = trusted lambda(pos storage: &Uninit<T>)
-            ensures(trusted core.memory.uninit_initialized<T>(storage = storage))
-            executes(pure, total) {};
-
-        initialized(&state.value);
-
-        _ = trusted std.memory.assume_initialized<T>(state.value);
     }
 
     trusted func lock() -> SpinLockGuard<T>
@@ -71,38 +40,19 @@ struct SpinLock<T>
             trusted std.sync.spin_lock.acquired(&result.acquisition),
         )
         writes(self)
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.spin_lock.State<T>>(&self.prepared.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.spin_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.spin_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.spin_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.spin_lock.State<T>, Self>(&self, pointer);
 
         // A fixed order would make the lock wait for threads that have no processor.
         while true
         {
-            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&state.locked, expected = 0, desired = 1);
+            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.prepared.locked, expected = 0, desired = 1);
 
             if acquired
             {
                 break;
             }
 
-            while core.atomic.load<u32, 0>(&state.locked) != 0
+            while core.atomic.load<u32, 0>(&self.prepared.locked) != 0
             {
                 trusted internal spin_loop();
             }
@@ -121,27 +71,8 @@ struct SpinLock<T>
             trusted std.sync.spin_lock.valid(&self.prepared.instance),
             result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.spin_lock.State<T>>(&self.prepared.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.spin_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.spin_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.spin_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.spin_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state = trusted std.memory.borrow_from<std.sync.spin_lock.State<T>, Self>(&self, pointer);
-        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&state.locked, expected = 0, desired = 1);
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.prepared.locked, expected = 0, desired = 1);
 
         if !acquired
         {
