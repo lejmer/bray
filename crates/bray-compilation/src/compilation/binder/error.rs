@@ -38,7 +38,6 @@ where
         | BindingError::ModulePartRecordUnavailable(_)
         | BindingError::DeclarationRecordUnavailable(_)
         | BindingError::SymbolRecordUnavailable(_)
-        | BindingError::ContextualSelfUnavailable(_)
         | BindingError::UnresolvedTypeTemplate
         | BindingError::InvalidUnitKey { .. }
         | BindingError::CallableParameterCountMismatch { .. }

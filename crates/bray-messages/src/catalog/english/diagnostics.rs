@@ -1008,6 +1008,15 @@ const BINDING_GENERIC_APPLICATION_REQUIRES_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" because it is not a declaration name"),
 ];
 
+const BINDING_SELF_OUTSIDE_TYPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    MessageTemplatePart::Text(" is used outside a type, trait or implementation"),
+];
+
+const NOTE_SELF_REQUIRES_ENCLOSING_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Self refers to the enclosing type, trait or implementation, so use it only inside one",
+)];
+
 const NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "apply generic arguments directly to a generic type or trait name",
 )];
@@ -2138,6 +2147,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::GenericArgumentRequiresType
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
+        | DiagnosticNoteKind::SelfRequiresEnclosingType
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
@@ -2760,6 +2770,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(BINDING_PANIC_ARGUMENT_COUNT_MISMATCH)
         }
         DiagnosticKind::BindingNamedPanicArgument => MessageTemplate::new(BINDING_NAMED_PANIC_ARGUMENT),
+        DiagnosticKind::BindingSelfOutsideType => MessageTemplate::new(BINDING_SELF_OUTSIDE_TYPE),
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -2981,6 +2992,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
         }
+        DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::GenericApplicationRequiresDeclaredName => {
             MessageTemplate::new(NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME)
         }

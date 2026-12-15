@@ -652,6 +652,10 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::PanicMessageRequiresPositionalArgument),
             ),
+            Self::BindingSelfOutsideType => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], DiagnosticNoteKind::SelfRequiresEnclosingType),
+            ),
             Self::BindingGenericApplicationRequiresName => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::GenericApplicationRequiresDeclaredName),

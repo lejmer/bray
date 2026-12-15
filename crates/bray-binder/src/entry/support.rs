@@ -340,7 +340,6 @@ pub(super) fn map_binding_error<Upstream>(error: BindingError<Upstream>) -> Boun
         | BindingError::SymbolRecordUnavailable(_)
         | BindingError::ModulePartRecordUnavailable(_)
         | BindingError::DeclarationRecordUnavailable(_)
-        | BindingError::ContextualSelfUnavailable(_)
         | BindingError::UnresolvedTypeTemplate
         | BindingError::InvalidUnitKey { .. }
         | BindingError::CallableParameterCountMismatch { .. }

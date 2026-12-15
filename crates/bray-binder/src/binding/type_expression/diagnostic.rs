@@ -37,6 +37,21 @@ pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: Diag
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableAbiDirective, span))
 }
 
+/// Reports `Self` where no enclosing type, trait or implementation supplies it.
+pub(super) fn self_outside_type_diagnostic(syntax: &impl SourceSyntaxNode) -> Diagnostic {
+    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
+
+    span_diagnostic(span, DiagnosticKind::BindingSelfOutsideType)
+        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+            syntax.source(),
+            syntax.range(),
+        )))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+        .with_note(bray_diagnostics::DiagnosticNote::new(
+            bray_diagnostics::DiagnosticNoteKind::SelfRequiresEnclosingType,
+        ))
+}
+
 pub(super) fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
     let span = SourceSpan::new(source.source_id(), reference);
 
