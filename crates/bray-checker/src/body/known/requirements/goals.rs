@@ -124,7 +124,7 @@ impl BodyPremises<'_> {
 
         for target in self.meeting_targets(block) {
             let named = self.named_at(NamePoint::Meeting(target));
-            let changed = self.meeting_values(self.terms, &named, block, target);
+            let changed = self.meeting_values(self.terms, &named, block, target, None);
 
             let undecided = changed
                 .into_iter()

@@ -2,14 +2,14 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.memory;
 using internal std.sync.rw_lock;
 
 struct RwLock<T>
     requires(trusted std.sync.rw_lock.valid(&self.instance))
 {
     instance: std.sync.rw_lock.Marker;
-    storage: Uninit<std.sync.rw_lock.State<T>>;
+    state: core.atomic.Atomic<u32>;
+    value: core.memory.Guarded<T>;
 
     trusted construct(pos value: T) -> Self
         ensures(trusted std.sync.rw_lock.valid(&result.instance))
@@ -17,39 +17,9 @@ struct RwLock<T>
         return
         {
             instance = std.sync.rw_lock.Marker {},
-            storage = std.memory.uninit_from<std.sync.rw_lock.State<T>>(
-                {
-                    state = core.atomic.initialize<u32>(0),
-                    value = std.memory.uninit_from<T>(value),
-                }
-            ),
+            state = core.atomic.initialize<u32>(0),
+            value = core.memory.guarded<T>(value),
         };
-    }
-
-    trusted destruct()
-        uses(raw_memory, unchecked_init)
-    {
-        let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.rw_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.rw_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.rw_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let state: std.sync.rw_lock.State<T> = trusted std.memory.read<std.sync.rw_lock.State<T>>(pointer);
-
-        let initialized = trusted lambda(pos storage: &Uninit<T>)
-            ensures(trusted core.memory.uninit_initialized<T>(storage = storage))
-            executes(pure, total) {};
-
-        initialized(&state.value);
-
-        _ = trusted std.memory.assume_initialized<T>(state.value);
     }
 
     trusted func read() -> RwLockReadGuard<T>
@@ -59,30 +29,11 @@ struct RwLock<T>
             trusted std.sync.rw_lock.valid(&self.instance),
             trusted std.sync.rw_lock.read.acquired(&result.acquisition),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.rw_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.rw_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.rw_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let storage = trusted std.memory.borrow_from<std.sync.rw_lock.State<T>, Self>(&self, pointer);
 
         while true
         {
-            let state: u32 = core.atomic.load<u32, 0>(&storage.state);
+            let state: u32 = core.atomic.load<u32, 0>(&self.state);
 
             if state & std.sync.rw_lock.READER_BLOCKED_MASK == 0
             {
@@ -92,7 +43,7 @@ struct RwLock<T>
                 }
 
                 let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-                    &storage.state,
+                    &self.state,
                     expected = state,
                     desired = state + 1,
                 );
@@ -109,7 +60,7 @@ struct RwLock<T>
                 }
             }
 
-            core.atomic.wait<u32, 1>(&storage.state, expected = state);
+            core.atomic.wait<u32, 1>(&self.state, expected = state);
         }
     }
 
@@ -120,37 +71,18 @@ struct RwLock<T>
             trusted std.sync.rw_lock.valid(&self.instance),
             trusted std.sync.rw_lock.write.acquired(&result.acquisition),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);
 
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.rw_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.rw_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.rw_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let storage = trusted std.memory.borrow_from<std.sync.rw_lock.State<T>, Self>(&self, pointer);
-
-        trusted internal std.sync.rw_lock.register_writer<T>(storage);
+        trusted internal std.sync.rw_lock.register_writer(&self.state);
 
         while true
         {
-            let state: u32 = core.atomic.load<u32, 0>(&storage.state);
+            let state: u32 = core.atomic.load<u32, 0>(&self.state);
 
             if state & (std.sync.rw_lock.WRITE_LOCKED | std.sync.rw_lock.READER_COUNT_MASK) == 0
             {
                 let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-                    &storage.state,
+                    &self.state,
                     expected = state,
                     desired = state - std.sync.rw_lock.WRITER_PENDING_ONE | std.sync.rw_lock.WRITE_LOCKED,
                 );
@@ -167,7 +99,7 @@ struct RwLock<T>
                 }
             }
 
-            core.atomic.wait<u32, 1>(&storage.state, expected = state);
+            core.atomic.wait<u32, 1>(&self.state, expected = state);
         }
     }
 
@@ -177,28 +109,9 @@ struct RwLock<T>
             trusted std.sync.rw_lock.valid(&self.instance),
             result matches none || trusted std.sync.rw_lock.read.acquired(std.sync.rw_lock.read.marker<T>(&result)),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);
 
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.rw_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.rw_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.rw_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let storage = trusted std.memory.borrow_from<std.sync.rw_lock.State<T>, Self>(&self, pointer);
-
-        let state: u32 = core.atomic.load<u32, 0>(&storage.state);
+        let state: u32 = core.atomic.load<u32, 0>(&self.state);
 
         if state & std.sync.rw_lock.READER_BLOCKED_MASK != 0 || state & std.sync.rw_lock.READER_COUNT_MASK ==
             std.sync.rw_lock.READER_COUNT_MASK
@@ -206,11 +119,7 @@ struct RwLock<T>
             return none;
         }
 
-        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-            &storage.state,
-            expected = state,
-            desired = state + 1
-        );
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.state, expected = state, desired = state + 1);
 
         if !acquired
         {
@@ -232,29 +141,10 @@ struct RwLock<T>
             trusted std.sync.rw_lock.valid(&self.instance),
             result matches none || trusted std.sync.rw_lock.write.acquired(std.sync.rw_lock.write.marker<T>(&result)),
         )
-        uses(raw_memory, unchecked_alias)
     {
-        let pointer = std.memory.uninit_pointer<std.sync.rw_lock.State<T>>(&self.storage);
-
-        let authorize = trusted lambda(pos pointer: DataPointer<std.sync.rw_lock.State<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.sync.rw_lock.State<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.rw_lock.State<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.rw_lock.State<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        let storage = trusted std.memory.borrow_from<std.sync.rw_lock.State<T>, Self>(&self, pointer);
 
         let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-            &storage.state,
+            &self.state,
             expected = 0,
             desired = std.sync.rw_lock.WRITE_LOCKED
         );

@@ -234,7 +234,7 @@ trusted internal func channel_owner_pointer<T>(pos owner: &std.channel.owner.Own
         trusted core.memory.finalization_pending<ChannelCore<T>>(pointer = result),
     )
 {
-    return owner.core;
+    return owner.core.address;
 }
 
 trusted internal func channel_core<T>(pos owner: &std.channel.owner.Owner<T>) -> &ChannelCore<T>

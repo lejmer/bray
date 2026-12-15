@@ -783,12 +783,12 @@ mod tests {
     }
 
     #[test]
-    fn separates_generic_delimiters_from_prefix_borrows() {
+    fn keeps_prefix_borrows_next_to_generic_delimiters() {
         let source = "module app; func borrow<T, E>(pos value: &T) -> Result< &T, E> { return Ok(value); }";
 
         let output = format(source);
 
-        assert!(output.text().contains("Result< &T, E>"), "{}", output.text());
+        assert!(output.text().contains("Result<&T, E>"), "{}", output.text());
 
         let snapshot = test_source_snapshot(output.text());
         let parsed = parse_source_unit(&snapshot);

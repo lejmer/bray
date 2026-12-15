@@ -19,13 +19,23 @@ trusted internal predicate access(marker: &Marker);
 
 trusted internal predicate valid(marker: &Marker);
 
+// Each owner holds one count of the shared allocation.
 trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelCore<T>>) -> Owner<T>
     ensures(trusted std.channel.owner.live(&result.instance))
 {
+    let counted = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)
+        ensures(trusted core.memory.shared_ownership<std.channel.ChannelCore<T>>(pointer = pointer))
+        executes(pure, total) {};
+
+    counted(pointer);
+
     return
     {
         instance = std.channel.owner.Marker {},
-        core = pointer,
+        core =
+        {
+            address = pointer
+        },
     };
 }
 
@@ -33,7 +43,7 @@ struct Owner<T>
     requires(trusted std.channel.owner.live(&self.instance))
 {
     instance: std.channel.owner.Marker;
-    internal core: DataPointer<std.channel.ChannelCore<T>>;
+    internal core: core.memory.SharedOwner<std.channel.ChannelCore<T>>;
 
     trusted destruct()
         uses(raw_memory)
@@ -66,7 +76,7 @@ struct Owner<T>
                 yield messages;
             };
 
-            let pointer = self.core;
+            let pointer = self.core.address;
 
             let authorize_read = trusted lambda(pos pointer: DataPointer<std.channel.ChannelCore<T>>)
                 ensures(

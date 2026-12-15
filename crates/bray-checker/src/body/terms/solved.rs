@@ -300,6 +300,46 @@ impl<'body> BodyTerms<'body> {
         edges
     }
 
+    /// Returns what each of some names that paths meet with at `target` stands for on the edge from `from`, in the reading
+    /// of these terms, as pairs of the name and its term. The names can come from terms of another reading.
+    pub(in crate::body) fn entered(
+        &self,
+        from: MirBlockId,
+        target: MirBlockId,
+        names: &[ExecutionCondition],
+    ) -> Vec<(ExecutionCondition, ExecutionCondition)> {
+        let analysis = &self.analysis;
+        let mut found = Vec::new();
+
+        self.visit_edges(from, |successor, TermsAt { state: entering, .. }| {
+            if successor.target() != target {
+                return;
+            }
+
+            for name in names {
+                let held = match name.kind() {
+                    ExecutionConditionKind::BodyValue(BodyValueName::Joined(join, path), _) if *join == target => {
+                        analysis.read(entering, *path)
+                    }
+                    _ => {
+                        let value = (0..entering.values.len())
+                            .find(|index| *name == analysis.opaque_value(value_id(target.unit(), *index)));
+
+                        let Some(held) = value.and_then(|index| entering.values[index].clone()) else {
+                            continue;
+                        };
+
+                        held
+                    }
+                };
+
+                found.push((name.clone(), analysis.observed(entering, held)));
+            }
+        });
+
+        found
+    }
+
     pub(super) fn results(&self) -> &ForwardResults<TermState> {
         let analysis = &self.analysis;
 

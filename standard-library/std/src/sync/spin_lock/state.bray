@@ -1,14 +1,8 @@
 trusted module std.sync.spin_lock;
 
 using core.atomic;
-using std.memory;
+using core.memory;
 using std.sync;
-
-struct State<T>
-{
-    locked: core.atomic.Atomic<u32>;
-    value: Uninit<T>;
-}
 
 struct Marker {}
 
@@ -16,7 +10,8 @@ struct Marker {}
 struct Prepared<T>
 {
     instance: Marker;
-    storage: Uninit<State<T>>;
+    locked: core.atomic.Atomic<u32>;
+    value: core.memory.Guarded<T>;
 }
 
 trusted predicate acquired(marker: &Marker);

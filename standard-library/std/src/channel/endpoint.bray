@@ -63,7 +63,7 @@ struct Sender<T>
 
         trusted internal retain_counter(&shared.owners);
 
-        let owner = trusted internal std.channel.owner.from_core<T>(self.owner.core);
+        let owner = trusted internal std.channel.owner.from_core<T>(self.owner.core.address);
 
         trusted internal retain_counter(&shared.senders);
 

@@ -113,8 +113,8 @@ func run()
     {
         let value: bool = true;
 
-        discard_local< &bool>(&value, false);
-        composition.api.discard_inactive< &bool>(&value, false);
+        discard_local<&bool>(&value, false);
+        composition.api.discard_inactive<&bool>(&value, false);
     };
 
     check_inactive_capture(false, false);

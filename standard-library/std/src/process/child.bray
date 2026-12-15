@@ -350,7 +350,7 @@ internal func environment_entry_index(
 trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildProcess, ChildError>
     requires(blocking_execution())
 {
-    let argument_views: std.collection.List< &[u8]> = try argument_spans(&state.argument_values);
+    let argument_views: std.collection.List<&[u8]> = try argument_spans(&state.argument_values);
 
     let environment_views: std.collection.List<PlatformEnvironmentEntry> = try environment_spans(
         &state.environment_values
@@ -390,7 +390,7 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
 
 trusted internal func spawn_child_request(
     pos executable: &[u8],
-    pos arguments: &std.collection.List< &[u8]>,
+    pos arguments: &std.collection.List<&[u8]>,
     pos environment: &std.collection.List<PlatformEnvironmentEntry>,
     working_directory: &[u8],
     standard_input: ChildStreamPolicy,
@@ -436,16 +436,16 @@ trusted internal func spawn_child_request(
 
 trusted internal func argument_spans(
     pos values: &std.collection.List<std.path.NativeText>
-) -> Result<std.collection.List< &[u8]>, ChildError>
+) -> Result<std.collection.List<&[u8]>, ChildError>
 {
-    let mut spans: std.collection.List< &[u8]> = try trusted empty_list< &[u8]>(kind = Creation);
+    let mut spans: std.collection.List<&[u8]> = try trusted empty_list<&[u8]>(kind = Creation);
 
     let entries: &[std.path.NativeText] = values.as_slice();
     let mut index: usize = 0;
 
     while index < std.collection.length<std.path.NativeText>(values)
     {
-        try trusted push_value< &[u8]>(
+        try trusted push_value<&[u8]>(
             &mut spans,
             internal std.process.native_text_bytes(&entries[index]),
             kind = Creation,
