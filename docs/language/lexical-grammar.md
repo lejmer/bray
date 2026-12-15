@@ -133,9 +133,9 @@ Line comments and line documentation comments end before the line break or at en
 
 Block comments can nest.
 
-Documentation comments are retained as structured trivia for documentation tooling. A contiguous group immediately
-before a declaration, separated from it only by whitespace and ordinary comments, documents that declaration. They are
-valid before the first module declaration in a source unit.
+Documentation comments are retained as structured trivia. A contiguous group immediately before a declaration, separated
+from it only by whitespace and ordinary comments, documents that declaration. They are valid before the first module
+declaration in a source unit.
 
 ---
 

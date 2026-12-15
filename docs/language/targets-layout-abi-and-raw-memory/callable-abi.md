@@ -86,7 +86,7 @@ accepted by the selected C ABI.
 
 Borrow types, slices, default-layout products, default-layout unions, trait-view types, owned-indirection types, async
 computations, task handles, and callable values without the selected foreign ABI contract need an explicit ABI wrapper
-or lowering declaration before they can cross a foreign ABI boundary.
+or conversion before they can cross a foreign ABI boundary.
 
 `@abi(...)` does not change ownership, borrowing, lifetime, panic, contract, trusted capability, generic, overload, or
 evaluation rules.
@@ -123,7 +123,7 @@ representation, task, async computation, or default-layout aggregate is implicit
 representation.
 
 Target ABI classification determines register, stack, alignment, and aggregate passing. Unsupported promoted types and
-target combinations are rejected before code generation.
+target combinations are rejected.
 
 ## Navigation
 

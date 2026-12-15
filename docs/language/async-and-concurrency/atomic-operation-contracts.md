@@ -19,7 +19,7 @@ An atomic operation contract must state:
 - the memory ordering used by the operation,
 - the failure ordering for compare-exchange style operations,
 - the trusted guarantees and trusted implementation capabilities required when the operation reaches raw memory or
-  target intrinsics,
+target instructions,
 - the panic, cancellation, destruction, finalization, and condition-invalidation behavior.
 
 The required atomic ordering meanings are:
@@ -38,7 +38,7 @@ Load and wait accept relaxed, acquire, and sequentially consistent ordering. Sto
 sequentially consistent ordering. A fence cannot be relaxed. Exchange, fetch, and successful compare-exchange accept
 every ordering. The compare-exchange failure ordering must be no stronger than its success ordering and cannot be
 release or acquire-release. Every order is a closed compile-time `usize` argument. Values outside the five
-language-defined orders are diagnosed before code generation.
+language-defined orders are rejected.
 
 Strong compare-exchange fails only when the observed value differs from the expected value. Weak compare-exchange may
 also fail spuriously. Both return the observed value and a Boolean success flag. Fetch operations return the value that

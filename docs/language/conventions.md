@@ -71,8 +71,8 @@ grammar notation, and semantic rules constrain which parsed forms are valid.
 ## Validity, execution, and implementation
 
 A source-validity rule determines which program forms are valid in a stated context. Phrases such as `is rejected`, `is
-invalid`, and `is a compile-time error` identify an invalid form. These phrases alone do not specify diagnostic wording,
-diagnostic order, or error recovery. Separate rules state any diagnostic or checking-phase requirements.
+invalid`, and `is a compile-time error` identify an invalid form. These phrases do not specify how or in what order a
+conforming implementation reports a rejection.
 
 An execution rule describes evaluation, results, effects, control flow, and obligations such as ownership and cleanup.
 A rule that specifies a panic, cancellation, or typed failure describes that outcome. The rule does not imply
@@ -94,8 +94,8 @@ reasoning](contracts-and-trust/contract-reasoning.md#required-evidence-and-proof
 conditions. A fact that is not provable is unknown, not false.
 
 An implementation strategy describes how a conforming implementation can meet a requirement. A permitted choice of
-lowering strategy, representation, or optimization must preserve the required behavior and contracts. A strategy is
-required only when the rule that specifies it says so.
+strategy or representation must preserve the required behavior and contracts. A strategy is required only when the rule
+that specifies it says so.
 
 ## Target and implementation choices
 

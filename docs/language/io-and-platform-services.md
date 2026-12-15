@@ -381,9 +381,9 @@ let ordinary = std.time.TimeOfDay(23, 59, 59);
 let invalid = std.time.TimeOfDay(23, 59, 60);
 ```
 
-Both calls are accepted source. `ordinary` contains `Result.Ok`, while `invalid` contains `Result.Error` because
-its seconds field is outside the civil-time range. The invalid field is a typed construction failure, not a panic or
-an unsupported-target diagnostic. [Construction](lifecycle/construction.md) distinguishes a returned error from a
+Both calls are accepted source. `ordinary` contains `Result.Ok`, while `invalid` contains `Result.Error` because its
+seconds field is outside the civil-time range. The invalid field is a typed construction failure, not a panic or a
+rejection for an unsupported target. [Construction](lifecycle/construction.md) distinguishes a returned error from a
 constructed value.
 
 Parsing consumes the complete input unless an explicitly named prefix parser is used. `TimeError.InvalidFormat` reports
@@ -425,7 +425,7 @@ I/O owners and values carry ordinary ownership, borrowing, dependency, capabilit
 contracts. Passing a resource or dependent buffer across a task, native thread, process, callback, or suspension
 boundary is valid only when the destination preserves those contracts.
 
-## Failures and diagnostics
+## Failures
 
 Expected external failures are typed Bray values returned through `Result`. Public failure values expose stable
 categories and can retain target-specific numeric codes for inspection. Host-authored prose is not a stable semantic

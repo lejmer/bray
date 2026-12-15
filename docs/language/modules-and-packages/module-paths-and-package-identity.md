@@ -53,8 +53,7 @@ A package has a package identity supplied outside Bray source.
 The package and build layer supplies the package identity.
 
 A package identity consists of one or more names separated by `.`. Each name starts with a lowercase ASCII letter and
-continues with lowercase ASCII letters, decimal digits, `_`, or `-`. The spelling is exact and is not normalized by the
-toolchain.
+continues with lowercase ASCII letters, decimal digits, `_`, or `-`. The spelling is exact and is never normalized.
 
 Package identity determines how other packages refer to the compiled package.
 

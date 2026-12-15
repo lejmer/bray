@@ -10,9 +10,8 @@ using geometry.shapes;
 using std.convert;
 ```
 
-A named cross-module reference requires a matching dependency declaration and appropriate access to its target.
-An internal path also requires acknowledgement under [accessibility and ambient
-names](#accessibility-and-ambient-names). Tooling can use the same explicit dependency information.
+A named cross-module reference requires a matching dependency declaration and appropriate access to its target. An
+internal path also requires acknowledgement under [accessibility and ambient names](#accessibility-and-ambient-names).
 
 A `using` declaration creates neither unqualified names nor aliases. It does not silently extend overload sets,
 implementation overload families, operators, conversions, behavioral contracts, or other polymorphic behavior.

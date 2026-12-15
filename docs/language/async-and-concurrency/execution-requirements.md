@@ -24,7 +24,7 @@ thread stays there, so it satisfies both predicates.
 
 A synchronous call checks these requirements like other preconditions. An async call doesn't execute the body, so it
 moves them into the `Future<T>`. Awaiting the future checks them. Starting it selects a thread that satisfies them. The
-`Task<T>` keeps them for product validation and inspection.
+`Task<T>` keeps them for product validation.
 
 A type can state `requires(main_thread_execution())`. Creating a value then requires the main thread. The type isn't
 [transferable](../contracts-and-trust/static-constraints.md#type-conditions), so the value never leaves that thread, and

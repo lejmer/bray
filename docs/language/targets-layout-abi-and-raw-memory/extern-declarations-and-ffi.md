@@ -97,7 +97,8 @@ A target profile accepts only the link kinds it supports.
 `@symbol(...)` can attach to an extern callable or static declaration, an ABI-qualified Bray callable exported as a
 native symbol, or a non-generic Bray static exported as a native data symbol.
 
-For extern declarations, `@symbol(...)` identifies the symbol that the linker or loader must resolve.
+For extern declarations, `@symbol(...)` identifies the symbol that must be resolved when the product is linked or
+loaded.
 
 For exported Bray callable and static declarations, `@symbol(...)` names the native symbol made visible to foreign code.
 

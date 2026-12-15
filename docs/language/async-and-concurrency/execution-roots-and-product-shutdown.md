@@ -192,11 +192,10 @@ and statics. The attempt returns with the unresolved owner so the caller can dis
 wait for the caller to perform an operation that requires the attempt to return first. Eligible cleanup may suspend
 where its checked contract permits it. This rule adds no language-wide deadlock guarantee.
 
-Shutdown owners follow the ordinary [finalization rules](../lifecycle/finalization.md) and
-[conditional execution guarantees](../contracts-and-trust/execution-guarantees.md). Available conditions proving
-`executes(pure, total)` and a known `unit` or `Ok(unit)` outcome discharge the completed whole-value finalizer step
-before optimization. Destruction, backing release, represented parts and dependent owners keep their remaining
-obligations.
+Shutdown owners follow the ordinary [finalization rules](../lifecycle/finalization.md) and [conditional execution
+guarantees](../contracts-and-trust/execution-guarantees.md). Available conditions proving `executes(pure, total)` and a
+known `unit` or `Ok(unit)` outcome discharge the completed whole-value finalizer step. Destruction, backing release,
+represented parts and dependent owners keep their remaining obligations.
 
 `total` proves normal termination of an attempt, including a returned `Result.Error`. It does not prove shutdown
 completion. A retryable blocked result preserves the owner and its unresolved normal finalization obligation.

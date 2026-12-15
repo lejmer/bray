@@ -3,8 +3,8 @@
 Low-level runtime machinery supplies product support without creating a source-visible built-in package. Its contracts
 preserve checked cleanup plans, storage ownership, activation, dispatch and reporting across target ABIs.
 
-Its binary symbols, calling conventions, frame descriptors, internal operations, and versioning are outside the
-source-language contract and do not reserve Bray declaration names.
+Its internal interface and versioning are outside the source-language contract and do not reserve Bray declaration
+names.
 
 ## Bootstrap thread attachment
 
@@ -62,8 +62,8 @@ cancellation, ownership, and visibility semantics without blocking a thread that
 remain standard-library permit hierarchies and do not grant product-host capacity authority.
 
 The report handler is a product-host service and does not require an async scheduler. Synchronous products provide it
-too, even without an interactive debugger or logging backend. A product policy can additionally terminate after a report
-or render richer diagnostics, but it cannot silently discard a report.
+too, even without an interactive debugger or a logging service. A product policy can additionally terminate after a
+report or render a richer report, but it cannot silently discard a report.
 
 A runtime or wrapper is nonconforming if its safe surface permits data races, dangling dependencies, duplicate child-run
 ownership, unsynchronized shared mutation, leaked scoped capabilities, unresolved task, thread, or process obligations,

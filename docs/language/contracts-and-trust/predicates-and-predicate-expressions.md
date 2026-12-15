@@ -75,7 +75,7 @@ Forbidden in predicate expressions:
 - dynamic dispatch with effects,
 - trusted capability use,
 - reading mutable global state,
-- depending on time, randomness, address layout, scheduler state, or implementation scheduling.
+- depending on time, randomness, address layout, scheduler state, or thread scheduling.
 
 These restrictions apply to the predicate expression's source operations. A called const function can change storage
 that the predicate's own computation owns, as the [const rules](../callables/const-functions.md) allow. This grants no

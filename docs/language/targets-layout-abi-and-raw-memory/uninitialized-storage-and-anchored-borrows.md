@@ -88,7 +88,7 @@ release, or another applicable owner boundary.
 The initialization predicate observes a shared protected slot. Committing or moving its value still requires exclusive
 storage authority.
 
-## Foreign outputs and optimization
+## Foreign outputs and unobservable bookkeeping
 
 A native output writes through `uninit_pointer_mut`. Trusted boundary code validates the native result and establishes
 initialization before committing the value. Failure leaves the storage uninitialized, so cleanup does not observe or

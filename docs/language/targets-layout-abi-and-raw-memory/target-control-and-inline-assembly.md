@@ -1,8 +1,8 @@
 # Target control and inline assembly
 
-This chapter defines Bray operations whose meaning depends on selected-target instructions or optimizer barriers. They
-are built-in declarations. Every operation is checked before code generation, and its contract is preserved in compiled
-package interfaces.
+This chapter defines Bray operations whose meaning depends on selected-target instructions or on the ordering of memory
+effects. They are built-in declarations. Every operation is checked statically, and its contract is preserved in
+compiled package interfaces.
 
 ## Volatile access
 
@@ -12,9 +12,8 @@ initialization. A volatile read of a non-copyable value moves the value and cons
 volatile store establishes initialization only after the store completes.
 
 `core.target.device_volatile_load` and `core.target.device_volatile_store` use `DevicePointer<T>`, which is not
-interchangeable with host `DataPointer<T>`. The selected code generation target assigns the device pointer's exact
-address-space identity. They require both `raw_memory` and `device_memory`. A target without a device address space
-rejects them before code generation.
+interchangeable with host `DataPointer<T>`. The selected target assigns the device pointer's exact address-space
+identity. They require both `raw_memory` and `device_memory`. A target without a device address space rejects them.
 
 The device memory predicates are under `core.target`.
 
@@ -49,7 +48,7 @@ available only where target-width raw addresses are available.
 ## Barriers and termination
 
 `core.target.compiler_fence` prevents the optimizer from moving memory effects across the fence.
-`core.target.hardware_fence` emits a target synchronization fence. Both accept `MemoryOrder`. Fence ordering must be
+`core.target.hardware_fence` performs a target synchronization fence. Both accept `MemoryOrder`. Fence ordering must be
 `Acquire`, `Release`, `AcquireRelease`, or `SequentiallyConsistent`. `Relaxed` is rejected because it provides no
 meaningful fence contract. A compiler fence does not create a hardware synchronization edge.
 
@@ -58,7 +57,7 @@ propagation. `core.target.debugger_trap` traps and may continue when a debugger 
 `core.target.unreachable` terminates a trusted path whose reachability contract has been violated. Abort,
 unreachable, and diverging assembly have no normal continuation.
 
-`core.target.spin_loop_hint` emits the selected architecture's non-synchronizing spin hint. It does not yield a Bray
+`core.target.spin_loop_hint` executes the selected architecture's non-synchronizing spin hint. It does not yield a Bray
 task and does not observe cancellation.
 
 ## Target properties and feature gates
@@ -69,7 +68,7 @@ registers, supported clobber ABIs, and inline-assembly availability. WebAssembly
 profile.
 
 Assembly feature lists are comma-separated literal feature names. Every named feature must be guaranteed by the selected
-profile. Unsupported or dynamically computed feature requirements are rejected before code generation.
+profile. Unsupported or dynamically computed feature requirements are rejected.
 
 ## Trusted inline assembly
 
@@ -88,11 +87,11 @@ trusted declaration. Ordinary source cannot invoke the operations without acknow
 
 The constraint literal is a comma-separated list. A late output begins with `=`. An early output begins with `=&`. An
 input-output operand begins with `+`, with `+&` selecting an early input-output operand. Register classes, explicit
-physical registers, immediate `i`, symbol `s`, memory `m`, and `label` constraints are target checked against each
-corresponding tuple element before code generation. Register operands accept only target-compatible scalar or pointer
+physical registers, immediate `i`, symbol `s`, memory `m`, and `label` constraints are checked against each
+corresponding tuple element for the selected target. Register operands accept only target-compatible scalar or pointer
 representations and widths. Immediates must be checked integer constants. Symbol operands must be direct callable names
-whose fully closed instance is retained for relocation. Memory operands must be pointer values. Labels must be
-synchronous `func() -> never` values.
+whose fully closed instance is retained so the symbol can be resolved. Memory operands must be pointer values. Labels
+must be synchronous `func() -> never` values.
 
 Output-bearing constraints come first, followed by pure inputs and labels. Output tuple elements, input tuple elements,
 and label tuple elements each follow their own descriptor order. An input-output descriptor contributes one output and
@@ -101,7 +100,7 @@ output, `$1` for its tied input, and `$2` for the pure input.
 
 The clobber literal is a comma-separated list of target registers and the portable names `memory`, `cc`, `flags`,
 `dirflag`, and `fpsr`. `abi:C` and `abi:system` request the selected target's exact caller-saved register set when that
-ABI exists. Unknown registers, clobbers, and ABIs are rejected before code generation.
+ABI exists. Unknown registers, clobbers, and ABIs are rejected.
 
 The option value is a literal bit set:
 

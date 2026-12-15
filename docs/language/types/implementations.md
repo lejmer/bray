@@ -334,7 +334,7 @@ remains declared by that implementation. Both are associated with the same type 
 through that type.
 
 Declaration identity, source location, effective visibility, implementation constraints, and declaring implementation
-remain observable for diagnostics, documentation, navigation, and public API compatibility.
+remain part of public API compatibility.
 
 ### Associated name conflicts
 
@@ -358,8 +358,7 @@ overloading.
 Callable alternatives must use separately named callables and an explicit callable overload family. The overload family
 occupies its shared ordinary name once.
 
-A conflict is rejected and retains every conflicting declaration for diagnostics. Lookup does not select the first
-declaration.
+A conflict is rejected, and it involves every conflicting declaration. Lookup does not select the first declaration.
 
 ### Generic applicability
 
@@ -402,7 +401,7 @@ The deterministic enumeration order is:
 2. inherent implementations in stable declaration order,
 3. members within each inherent implementation in source order.
 
-This order exists for deterministic metadata, diagnostics, tooling, and tests. It is not semantic lookup precedence.
+This order is deterministic. It is not semantic lookup precedence.
 
 ## `Self` and `self`
 
@@ -1364,9 +1363,8 @@ Adding, removing, or changing a public or otherwise reachable inherent member ca
 Changing an inherent member's name, semantic category, generic applicability, effective reachability, callable surface,
 selected type or value, lifecycle slot, contract, or behavior can be an API change.
 
-Moving a member between the type body and an inherent implementation changes declaration identity and can affect
-diagnostics, documentation, navigation, and interface metadata even when its callable or value surface remains otherwise
-equivalent.
+Moving a member between the type body and an inherent implementation changes declaration identity, and with it the
+compiled interface, even when its callable or value surface remains otherwise equivalent.
 
 ## Trait API compatibility
 

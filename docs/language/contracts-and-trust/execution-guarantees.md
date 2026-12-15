@@ -206,8 +206,8 @@ its postconditions become available after normal completion. Explicit `await` re
 requirements, task-start boundaries, cancellation checkpoints, and ownership obligations follow the ordinary async
 rules.
 
-The [finalization rules](../lifecycle/finalization.md) use verified `pure` and `total` execution with a known `unit`
-or `Ok(unit)` outcome to discharge an already-completed whole-value graceful step before optimization.
+The [finalization rules](../lifecycle/finalization.md) use verified `pure` and `total` execution with a known `unit` or
+`Ok(unit)` outcome to discharge an already-completed whole-value graceful step.
 
 ## Constant eligibility example
 

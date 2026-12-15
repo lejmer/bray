@@ -5,8 +5,8 @@ standard-library declarations. They live under `std`, participate in ordinary vi
 recognized by name by the language.
 
 Every public declaration written in this chapter is normative. Its module, name, generic parameters, ownership
-modifiers, result, and contracts are exact. Representation details and lowering are not language-visible and cannot
-change the public contract.
+modifiers, result, and contracts are exact. Representation details are not language-visible and cannot change the public
+contract.
 
 These are [required declarations](../conventions.md#required-declarations) under the specification conventions.
 
