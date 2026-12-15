@@ -1,5 +1,5 @@
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxToken};
+use bray_syntax::{SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
 
 use super::diagnostic;
 use super::literal::{
@@ -73,7 +73,7 @@ fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
         None => return TokenScan::clean(SyntaxToken::end_of_file(start)),
     };
 
-    if character.is_ascii_alphabetic() {
+    if is_identifier_start(character) {
         if character == 'b' && snapshot.bytes().get(text_size_to_usize(start) + 1) == Some(&b'"') {
             return scan_string_literal(snapshot, start, true);
         }
@@ -143,11 +143,7 @@ fn scan_underscore_or_invalid_identifier(snapshot: &SourceSnapshot, start: TextS
     let end = offset_after_character(start, '_');
 
     match first_character(snapshot, end) {
-        Some(character)
-            if character.is_ascii_alphanumeric()
-                || character == '_'
-                || is_non_ascii_identifier_character(character) =>
-        {
+        Some(character) if is_identifier_continue(character) || is_non_ascii_identifier_character(character) => {
             let end = invalid_identifier_like_end(snapshot, start);
 
             scan_invalid_identifier_like_token(snapshot, start, end)
@@ -214,7 +210,7 @@ fn identifier_like_end(snapshot: &SourceSnapshot, start: TextSize) -> Identifier
     let mut index = text_size_to_usize(start);
 
     while let Some(byte) = bytes.get(index).copied() {
-        if is_ascii_identifier_continue(byte) {
+        if is_identifier_continue(char::from(byte)) {
             index += 1;
             continue;
         }
@@ -237,7 +233,7 @@ fn invalid_identifier_like_end(snapshot: &SourceSnapshot, start: TextSize) -> Te
 
     while let Some(character) = first_character(snapshot, end) {
         if character.is_ascii() {
-            if character.is_ascii_alphanumeric() || character == '_' {
+            if is_identifier_continue(character) {
                 end = offset_after_character(end, character);
                 continue;
             }
@@ -327,10 +323,6 @@ fn is_operator_cluster_character(character: char) -> bool {
         character,
         '-' | '=' | '!' | '<' | '>' | '&' | '|' | '*' | '.' | '+' | '/' | '%' | '@' | '^' | '~' | '?' | ':'
     )
-}
-
-fn is_ascii_identifier_continue(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
 fn is_non_ascii_identifier_character(character: char) -> bool {

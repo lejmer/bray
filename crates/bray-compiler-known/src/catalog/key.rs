@@ -11,7 +11,7 @@ macro_rules! define_catalog_key {
             pub fn try_new(value: impl AsRef<str>) -> Option<Self> {
                 let value = value.as_ref();
 
-                if is_catalog_identifier(value) {
+                if bray_syntax::is_identifier(value) {
                     Some(Self(Cow::Owned(value.to_owned())))
                 } else {
                     None
@@ -77,7 +77,7 @@ impl CatalogPath {
             .map(|segment| Cow::Owned(segment.as_ref().to_owned()))
             .collect::<Vec<_>>();
 
-        if segments.is_empty() || !segments.iter().all(|segment| is_catalog_identifier(segment)) {
+        if segments.is_empty() || !segments.iter().all(|segment| bray_syntax::is_identifier(segment)) {
             return None;
         }
 
@@ -92,16 +92,6 @@ impl CatalogPath {
     pub(super) const fn from_static(segments: &'static [Cow<'static, str>]) -> Self {
         Self(Cow::Borrowed(segments))
     }
-}
-
-fn is_catalog_identifier(value: &str) -> bool {
-    let mut bytes = value.bytes();
-
-    let Some(first) = bytes.next() else {
-        return false;
-    };
-
-    first.is_ascii_alphabetic() && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 #[cfg(test)]

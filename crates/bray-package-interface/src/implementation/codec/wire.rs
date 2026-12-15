@@ -79,8 +79,7 @@ pub(super) fn read_dependency(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceDependency, InterfaceValidationError> {
-    let package = PackageIdentity::try_new(read_string(reader, limits, InterfaceValidationField::PackageName)?)
-        .expect("the string reader rejects an empty string");
+    let package = read_package_identity(reader, limits)?;
 
     let product =
         InterfaceProductIdentity::try_new(read_string(reader, limits, InterfaceValidationField::ProductName)?)
@@ -187,6 +186,18 @@ pub(super) fn check_strictly_increasing<T: Ord>(
     Err(InterfaceValidationError::Malformed {
         context: InterfaceValidationContext::Artifact,
         cause,
+    })
+}
+
+pub(super) fn read_package_identity(
+    reader: &mut WireReader<'_>,
+    limits: InterfaceValidationLimits,
+) -> Result<PackageIdentity, InterfaceValidationError> {
+    let field = InterfaceValidationField::PackageName;
+
+    PackageIdentity::try_new(read_string(reader, limits, field)?).ok_or(InterfaceValidationError::Malformed {
+        context: InterfaceValidationContext::Artifact,
+        cause: InterfaceMalformedCause::InvalidValue { field },
     })
 }
 

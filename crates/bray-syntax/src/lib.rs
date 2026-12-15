@@ -6,6 +6,7 @@ mod builder;
 mod fixed_text;
 mod fragment;
 mod green;
+mod identifier;
 mod kind;
 mod list;
 mod node;
@@ -19,6 +20,7 @@ mod trivia;
 mod walk;
 
 pub use fragment::{PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntaxFragmentError};
+pub use identifier::{is_identifier, is_identifier_continue, is_identifier_start};
 pub use kind::SyntaxKind;
 pub use node::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode};
 pub use syntax::{

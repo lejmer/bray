@@ -1075,7 +1075,7 @@ mod tests {
     }
 
     fn compatibility(package: u64, linkage: CodegenLinkage) -> CodegenPartitionCompatibility {
-        let package = PackageIdentity::try_new(format!("test.package.{package}"))
+        let package = PackageIdentity::try_new(format!("test.package{package}"))
             .unwrap_or_else(|| panic!("test package identity must be valid"));
 
         CodegenPartitionCompatibility::new(package, [0; 32], linkage, CodegenDefinitionVisibility::Product)

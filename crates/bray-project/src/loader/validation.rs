@@ -90,11 +90,7 @@ pub(super) fn package_identity(
     source_authority: PackageSourceAuthority,
     field: DiagnosticProjectManifestField,
 ) -> Result<PackageIdentity, ProjectLoadError> {
-    let identity = has_valid_package_identity_syntax(value.as_str())
-        .then(|| PackageIdentity::try_new(Arc::<str>::from(value.as_str())))
-        .flatten();
-
-    let Some(identity) = identity else {
+    let Some(identity) = PackageIdentity::try_new(value.as_str()) else {
         return Err(ProjectLoadError::invalid_name(
             manifest_path.to_path_buf(),
             field,
@@ -122,12 +118,7 @@ pub(super) fn package_identity(
 
 /// Returns whether a package identity is valid for ordinary project source.
 pub fn is_valid_ordinary_package_identity(value: &str) -> bool {
-    if !has_valid_package_identity_syntax(value) {
-        return false;
-    }
-
-    PackageIdentity::try_new(Arc::<str>::from(value))
-        .is_some_and(|identity| PackageSourceAuthority::Ordinary.accepts(&identity))
+    PackageIdentity::try_new(value).is_some_and(|identity| PackageSourceAuthority::Ordinary.accepts(&identity))
 }
 
 /// Validates local names and returns them sorted, rejecting duplicates.
@@ -166,14 +157,6 @@ fn is_local_name(value: &str) -> bool {
         && characters.all(|character| {
             character.is_ascii_lowercase() || character.is_ascii_digit() || matches!(character, '_' | '-')
         })
-}
-
-fn is_package_segment(value: &str) -> bool {
-    is_local_name(value)
-}
-
-fn has_valid_package_identity_syntax(value: &str) -> bool {
-    value.split('.').all(is_package_segment)
 }
 
 fn is_path_prefix(prefix: &str, path: &str) -> bool {

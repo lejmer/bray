@@ -67,6 +67,9 @@ fn format_cause(cause: Cause) -> String {
             bytes(expected)
         ),
         Cause::Empty { field } => format!("has an empty {}", format_field(field)),
+        Cause::InvalidName { field } => {
+            format!("has {} that is not spelled as a valid name", with_article(format_field(field)))
+        }
         Cause::ReversedSourceRange { start, end } => {
             format!("has a source range that starts at offset {start}, after its end at offset {end}")
         }
@@ -314,8 +317,8 @@ mod tests {
             ),
             (
                 Context::ModulePathSegment { entry: 0, segment: 1 },
-                Cause::Empty { field: Field::ModulePathSegment },
-                "segment 1 of the module path in entry 0 of the record has an empty module path segment",
+                Cause::InvalidName { field: Field::ModulePathSegment },
+                "segment 1 of the module path in entry 0 of the record has a module path segment that is not spelled as a valid name",
             ),
             (
                 Context::Outcome,

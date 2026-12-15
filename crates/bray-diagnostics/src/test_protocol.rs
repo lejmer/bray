@@ -258,6 +258,11 @@ pub enum DiagnosticTestProtocolMalformedCause {
         /// Empty field.
         field: DiagnosticTestProtocolField,
     },
+    /// A name field is not spelled as a valid package identity, module path segment or symbol name.
+    InvalidName {
+        /// Name field.
+        field: DiagnosticTestProtocolField,
+    },
     /// A source range starts after its end.
     ReversedSourceRange {
         /// Start offset.

@@ -4,22 +4,29 @@ use bray_base::{NonEmptySharedStr, shared_slice};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_declarations::DeclarationId;
 
-use crate::{ExternalSymbolKey, SymbolKind};
+use crate::{ExternalSymbolKey, SymbolKind, SymbolName};
 
-/// A canonical package identity supplied by the package layer.
+/// A package identity, such as `example.math`.
 ///
-/// Symbol infrastructure treats the value as opaque. Package selection and canonicalization own
-/// its syntax and normalization rules.
+/// An identity is one or more segments separated by `.`. Each segment starts with a lowercase
+/// ASCII letter, followed by lowercase ASCII letters, digits, `_` or `-`. This type owns that
+/// spelling, so every identity is valid wherever it comes from.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct PackageIdentity(NonEmptySharedStr);
 
 impl PackageIdentity {
-    /// Creates a package identity unless the canonical representation is empty.
+    /// Creates a package identity when `value` is spelled as one.
     pub fn try_new(value: impl Into<Arc<str>>) -> Option<Self> {
+        let value = value.into();
+
+        if !value.split('.').all(is_package_identity_segment) {
+            return None;
+        }
+
         NonEmptySharedStr::try_new(value).map(Self)
     }
 
-    /// Returns the opaque canonical package identity.
+    /// Returns the package identity text.
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
@@ -31,21 +38,30 @@ impl AsRef<str> for PackageIdentity {
     }
 }
 
+fn is_package_identity_segment(segment: &str) -> bool {
+    let mut characters = segment.chars();
+
+    characters.next().is_some_and(|character| character.is_ascii_lowercase())
+        && characters.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || matches!(character, '_' | '-')
+        })
+}
+
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum ModulePathKeyData {
-    Present(Arc<[NonEmptySharedStr]>),
+    Present(Arc<[SymbolName]>),
     Recovered(DeclarationId),
 }
 
 /// A logical module path used in deterministic symbol keys.
 ///
-/// Present paths contain one or more non-empty segments. A recovered empty syntax path is
+/// Present paths contain one or more segments, each spelled as an identifier. A recovered empty syntax path is
 /// anchored by its stable declaration ID without pretending a source spelling was present.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ModulePathKey(ModulePathKeyData);
 
 impl ModulePathKey {
-    /// Creates a logical path when it contains at least one segment and no segment is empty.
+    /// Creates a logical path when it contains at least one segment and every segment is an identifier.
     pub fn try_new<I, S>(segments: I) -> Result<Self, ModulePathKeyError>
     where
         I: IntoIterator<Item = S>,
@@ -54,9 +70,7 @@ impl ModulePathKey {
         let segments = segments
             .into_iter()
             .enumerate()
-            .map(|(index, segment)| {
-                NonEmptySharedStr::try_new(segment).ok_or(ModulePathKeyError::EmptySegment { index })
-            })
+            .map(|(index, segment)| SymbolName::try_new(segment).ok_or(ModulePathKeyError::InvalidSegment { index }))
             .collect::<Result<Vec<_>, _>>()?;
 
         if segments.is_empty() {
@@ -73,7 +87,7 @@ impl ModulePathKey {
             ModulePathKeyData::Recovered(_) => &[],
         };
 
-        segments.iter().map(NonEmptySharedStr::as_str)
+        segments.iter().map(SymbolName::as_str)
     }
 
     /// Returns whether this path represents recovered syntax without a present segment.
@@ -139,9 +153,9 @@ impl SymbolRootKey {
 pub enum ModulePathKeyError {
     /// The path has no segments.
     NoSegments,
-    /// One segment is empty.
-    EmptySegment {
-        /// Zero-based position of the empty segment.
+    /// One segment is not spelled as an identifier.
+    InvalidSegment {
+        /// Zero-based position of the invalid segment.
         index: usize,
     },
 }
@@ -495,9 +509,36 @@ mod tests {
     }
 
     #[test]
-    fn package_and_module_path_keys_reject_empty_components() {
-        assert_eq!(PackageIdentity::try_new(""), None);
+    fn package_identities_follow_their_segment_spelling() {
+        for valid in [
+            "std",
+            "example.math",
+            "example.math_core",
+            "bray-runtime.smoke",
+            "a1",
+        ] {
+            assert!(PackageIdentity::try_new(valid).is_some(), "{valid:?}");
+        }
 
+        for invalid in [
+            "",
+            "example.",
+            ".example",
+            "example..math",
+            "Example",
+            "9example",
+            "_example",
+            "two words",
+            "line\nbreak",
+            "bell\u{7}",
+            "tick`",
+        ] {
+            assert_eq!(PackageIdentity::try_new(invalid), None, "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn module_path_keys_hold_identifier_segments() {
         assert_eq!(
             ModulePathKey::try_new(Vec::<&str>::new()),
             Err(crate::ModulePathKeyError::NoSegments)
@@ -505,7 +546,12 @@ mod tests {
 
         assert_eq!(
             ModulePathKey::try_new(["example", ""]),
-            Err(crate::ModulePathKeyError::EmptySegment { index: 1 })
+            Err(crate::ModulePathKeyError::InvalidSegment { index: 1 })
+        );
+
+        assert_eq!(
+            ModulePathKey::try_new(["example", "two words"]),
+            Err(crate::ModulePathKeyError::InvalidSegment { index: 1 })
         );
 
         let path = module_path();

@@ -79,6 +79,9 @@ enum DiagnosticTestProtocolMalformedCauseJson {
     Empty {
         field: &'static str,
     },
+    InvalidName {
+        field: &'static str,
+    },
     ReversedSourceRange {
         start: u32,
         end: u32,
@@ -129,6 +132,7 @@ impl DiagnosticTestProtocolMalformedCauseJson {
                 Self::LengthMismatch { field: field.as_str(), expected, actual }
             }
             Cause::Empty { field } => Self::Empty { field: field.as_str() },
+            Cause::InvalidName { field } => Self::InvalidName { field: field.as_str() },
             Cause::ReversedSourceRange { start, end } => Self::ReversedSourceRange { start, end },
             Cause::GeneratedSourceFile { actual } => Self::GeneratedSourceFile { actual },
             Cause::InvalidUtf8 { field, offset } => Self::InvalidUtf8 { field: field.as_str(), offset },
@@ -215,6 +219,10 @@ mod tests {
                 json!({ "kind": "length_mismatch", "field": "test_name", "expected": 32, "actual": 31 }),
             ),
             (Cause::Empty { field }, json!({ "kind": "empty", "field": "test_name" })),
+            (
+                Cause::InvalidName { field },
+                json!({ "kind": "invalid_name", "field": "test_name" }),
+            ),
             (
                 Cause::ReversedSourceRange { start: 9, end: 3 },
                 json!({ "kind": "reversed_source_range", "start": 9, "end": 3 }),
