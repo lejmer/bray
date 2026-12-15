@@ -580,8 +580,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
 
         if !spacing_enforced {
+            // A body never starts with a blank line.
+            let maximum_line_breaks = if self.previous_token == Some(SyntaxKind::OpenBraceToken) { 1 } else { 2 };
+
             if source_line_breaks > 0 {
-                self.writer.request_newlines(source_line_breaks.min(2));
+                self.writer.request_newlines(source_line_breaks.min(maximum_line_breaks));
             } else if source_space {
                 self.writer.request_space();
             }

@@ -83,6 +83,26 @@ fn spaces_matrix_multiplication_like_other_binary_operators() {
 }
 
 #[test]
+fn removes_a_blank_line_at_the_start_of_a_body() {
+    assert_formats_to(
+        "module app;\n\nfunc main()\n{\n\n    let value = 1;\n}\n\nstruct Point\n{\n\n    x: u32;\n}\n",
+        r#"
+module app;
+
+func main()
+{
+    let value = 1;
+}
+
+struct Point
+{
+    x: u32;
+}
+"#,
+    );
+}
+
+#[test]
 fn writes_the_thread_local_directive_on_its_own_line() {
     assert_formats_to(
         "module app;@thread_local static TOTAL:usize=0;module state{@thread_local internal static CURRENT:usize=0;}",
