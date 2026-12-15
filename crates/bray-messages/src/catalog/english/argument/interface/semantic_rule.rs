@@ -65,7 +65,7 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::PreservationRepresentationMissing => {
             "projects a preservation into a named type that has no type representation"
         }
-        Rule::PreservationFieldMissing => "preserves a field that the type representation does not declare",
+        Rule::PreservationFieldMissing => "preserves a field that its type does not declare",
         Rule::PreservationLengthArgumentKind => {
             "binds an array length parameter of a preservation to a type instead of a constant"
         }

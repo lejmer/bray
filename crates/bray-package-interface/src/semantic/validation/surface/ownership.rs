@@ -39,7 +39,7 @@ impl InterfaceSemantics {
         let mut projections = Vec::new();
         let mut remaining = bray_symbols::EXECUTION_CONDITION_WORK_LIMIT;
 
-        let mut ty = loop {
+        let ty = loop {
             spend_work(&mut remaining, Some(transfer.input()))?;
 
             match self.constant_term_at(term)? {
@@ -65,6 +65,7 @@ impl InterfaceSemantics {
         };
 
         let mut bindings = Bindings::new();
+        let mut ty = Some(ty);
 
         for projection in projections.into_iter().rev() {
             ty = self.preservation_projection_type(ty, &projection, &mut bindings, surface, true)?;
@@ -86,14 +87,22 @@ impl InterfaceSemantics {
         Ok(())
     }
 
+    /// Returns the type that a preservation projection selects, or `None` below a field of another package's type,
+    /// whose field types this interface doesn't carry.
     fn preservation_projection_type(
         &self,
-        mut ty: InterfaceTypeId,
+        ty: Option<InterfaceTypeId>,
         projection: &InterfaceConstantProjection,
         bindings: &mut Bindings,
         surface: &PackageInterfaceSurface,
         input_projection: bool,
-    ) -> Result<InterfaceTypeId, InterfaceValidationError> {
+    ) -> Result<Option<InterfaceTypeId>, InterfaceValidationError> {
+        let Some(mut ty) = ty else {
+            super::execution::validate_projection(projection, surface)?;
+
+            return Ok(None);
+        };
+
         let mut remaining = bray_symbols::EXECUTION_CONDITION_WORK_LIMIT;
 
         let shape = loop {
@@ -135,9 +144,10 @@ impl InterfaceSemantics {
                     .ok()
                     .and_then(|index| elements.get(index))
                     .copied()
+                    .map(Some)
                     .ok_or_else(|| broken_rule(Rule::PreservationTupleElementOutOfRange, Some(Subject::Type(ty.raw()))))
             }
-            (InterfaceType::Nullable(target), InterfaceConstantProjection::NullableValue) => Ok(*target),
+            (InterfaceType::Nullable(target), InterfaceConstantProjection::NullableValue) => Ok(Some(*target)),
             (InterfaceType::Array { element, length }, InterfaceConstantProjection::ArrayElementOrdinal(ordinal)) => {
                 // Generic bounds can remain symbolic in a valid exported body.
                 // A mask selects existing inline data and grants no access authority.
@@ -151,7 +161,7 @@ impl InterfaceSemantics {
                     ));
                 }
 
-                Ok(*element)
+                Ok(Some(*element))
             }
             (
                 InterfaceType::Named { definition, substitution },
@@ -180,10 +190,26 @@ impl InterfaceSemantics {
         projection: &InterfaceConstantProjection,
         bindings: &mut Bindings,
         surface: &PackageInterfaceSurface,
-    ) -> Result<InterfaceTypeId, InterfaceValidationError> {
+    ) -> Result<Option<InterfaceTypeId>, InterfaceValidationError> {
         super::execution::validate_projection(projection, surface)?;
 
         let subject = crate::semantic::validation::lookup::declaration_subject(definition);
+
+        if !matches!(definition, InterfaceSymbolReference::Local(_)) {
+            let owned = match projection {
+                InterfaceConstantProjection::ProductField(field) => {
+                    super::reference_has_owner(field, definition, surface)?
+                }
+                InterfaceConstantProjection::UnionPayloadField { variant, .. } => {
+                    super::reference_has_owner(variant, definition, surface)?
+                }
+                _ => false,
+            };
+
+            return owned
+                .then_some(None)
+                .ok_or_else(|| broken_rule(Rule::PreservationFieldMissing, subject));
+        }
 
         let representation = self
             .type_representations
@@ -235,7 +261,7 @@ impl InterfaceSemantics {
             }
         }
 
-        Ok(ty)
+        Ok(Some(ty))
     }
 
     fn preservation_array_length(
@@ -457,6 +483,64 @@ mod tests {
             assert_eq!(
                 semantics.validate_owned_preservation(&transfer, &[InterfaceTypeId::new(4)], &surface),
                 broken(Rule::PreservationProjectionMismatch, Subject::Type(4))
+            );
+        }
+    }
+
+    #[test]
+    fn masks_follow_fields_of_types_from_other_packages_that_declare_them() {
+        use bray_compiler_known::CompilerKnownDeclarationKey;
+        use bray_symbols::{SymbolKey, SymbolKind};
+
+        let compiler_known = |name: &'static str, kind| {
+            let key = CompilerKnownDeclarationKey::try_new(name)
+                .and_then(|key| SymbolKey::compiler_known_declaration(key, kind))
+                .unwrap_or_else(|| panic!("compiler-known {name} key must be valid"));
+
+            InterfaceSymbolReference::CompilerKnown(
+                crate::CompilerKnownSymbolReference::try_new(key)
+                    .unwrap_or_else(|error| panic!("compiler-known {name} reference must be valid: {error:?}")),
+            )
+        };
+
+        let bundle = crate::test_support::package_interface_export_bundle();
+        let owner = compiler_known("OwnedPointer", SymbolKind::Struct);
+        let input = InterfaceConstantTermId::new(0);
+
+        let semantics = InterfaceSemantics {
+            substitutions: [crate::InterfaceGenericSubstitution::new(owner.clone(), [])].into(),
+            types: [InterfaceType::Named {
+                definition: owner,
+                substitution: crate::InterfaceGenericSubstitutionId::new(0),
+            }]
+            .into(),
+            constant_terms: [InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
+                0,
+            ))]
+            .into(),
+            ..InterfaceSemantics::default()
+        };
+
+        for (field, valid) in [
+            ("OwnedPointerAddress", true),
+            ("SharedPointerAddress", false),
+        ] {
+            let field = compiler_known(field, SymbolKind::StructField);
+
+            let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(
+                true,
+                [(InterfaceConstantProjection::ProductField(field), Mask::none())].into(),
+            ));
+
+            let expected = if valid {
+                Ok(())
+            } else {
+                Err(crate::semantic::codec::broken_rule(Rule::PreservationFieldMissing, None))
+            };
+
+            assert_eq!(
+                semantics.validate_owned_preservation(&transfer, &[InterfaceTypeId::new(0)], bundle.surface()),
+                expected
             );
         }
     }
