@@ -13,6 +13,8 @@ The parser column uses one of these forms:
 - `shared` when several grammar roots intentionally share one parser helper.
 - `precedence engine` when expression levels are represented by the precedence-climbing parser.
 - `token set` when the nonterminal is a closed set of token kinds consumed by a shared parser path.
+- `pending` when the parser does not accept the form yet. The row links the owner issue, names the parser function that
+  issue will add, and lists `pending` as its tests. The audit fails once that function exists.
 
 Backticked parser functions and executable test functions are checked by `cargo xtask readiness parser`.
 Annotations such as dispatch, shared helpers, precedence and token sets describe the named function boundary and never
