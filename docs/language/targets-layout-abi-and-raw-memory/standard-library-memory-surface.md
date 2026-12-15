@@ -15,9 +15,10 @@ The raw-memory-facing standard-library surface consists of:
 All `std.memory` declarations use ordinary import and path visibility rules. An unavailable name is rejected by ordinary
 name resolution. Recognition does not make a declaration ambient.
 
-Once a declaration is visible, the compiler can recognize its stable standard-library identity for checking,
-optimization, const evaluation, target availability, and trusted guarantee propagation. A visible declaration with the
-same name but a different identity is checked as an ordinary declaration.
+Once a declaration is visible, its stable standard-library identity is recognized for checking, const evaluation, target
+availability, and trusted guarantee propagation. A conforming implementation can also use that identity in any way that
+preserves the declaration's semantics. A visible declaration with the same name but a different identity is checked as
+an ordinary declaration.
 
 A `std.memory` declaration that directly wraps a `core.memory` declaration must preserve that declaration's trusted
 capability, trusted predicate, ownership, borrowing, initialization, destruction, finalization, aliasing, panic,
