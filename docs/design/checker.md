@@ -264,7 +264,10 @@ goal, so copying a field out of a value never gives away what the value owns, an
 input still owns that memory when the body changes it, so the goal of its own requirement may use what the input owned
 on entry, as long as the parts that the ownership speaks of are the ones the input came with. A write through a borrow
 that the check doesn't follow, such as a store into a slice of a buffer's elements, gives the buffer a new name. Evidence
-that speaks only of raw memory follows the value to that name, because a change of the memory ends it on its own. Where
+that speaks only of raw memory follows the value to that name when the parts that it speaks of stay the same, because a
+change of the memory ends it on its own. A call keeps what the type of an input requires of it, because code that can't
+replace a value keeps the requirements of every value that it reaches. A call that can replace the input gives it a new
+name without those parts, and that ends the evidence. Where
 a trusted declaration completes, what it vouches for in its trusted `ensures` counts as evidence, so it can return a
 value that it made. A type's own finalizer and destructor may
 require only what follows from the type's requirements. The check of their declaration proves that once, so code that

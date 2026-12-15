@@ -34,6 +34,17 @@ pub(super) struct Evidence {
     pub(super) claims: Vec<Claim>,
     /// The values whose parts the condition speaks of. It holds only while the body still has each of them whole.
     pub(super) carriers: Vec<Carrier>,
+    /// What the type of an input requires of it, when the evidence is that.
+    pub(super) of_input: Option<InputRequirement>,
+}
+
+/// What the type of an input requires of it. A call can't make it false, because a call that can't replace the input
+/// keeps the requirements of every value that it reaches.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) enum InputRequirement {
+    Condition,
+    /// That the input owns memory. It proves only the input's own requirement.
+    Ownership,
 }
 
 /// A value with one owner, and the parts of it that a trusted condition speaks of.
@@ -97,9 +108,6 @@ pub(super) struct TrustedConditions<'find, 'body> {
     pub(super) owned: HashMap<ExecutionCondition, OwnedMemory>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) entry: Vec<EvidenceId>,
-    /// The evidence that an input owns memory because its type requires it. It proves only that input's own
-    /// requirement.
-    pub(super) owned_by_input: Vec<EvidenceId>,
     pub(super) steps: HashMap<BodyLocation, Step>,
     /// The variables whose scope ends right after an operation.
     pub(super) ended_after: HashMap<MirOperationId, Origins>,

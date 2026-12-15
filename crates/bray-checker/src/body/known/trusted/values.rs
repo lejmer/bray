@@ -1,6 +1,7 @@
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError};
 
-use super::model::{Carrier, Goal, TrustedConditions};
+use super::model::{Carrier, Goal, InputRequirement, TrustedConditions};
+use crate::body::dense::DenseIndex;
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
@@ -38,14 +39,16 @@ impl TrustedConditions<'_, '_> {
 
             for condition in requirement.trusted.iter().flatten() {
                 for part in self.parts_of(*condition, (current, None), (owner, None))? {
-                    let is_ownership = self.claims_ownership(&part.0);
-                    let found = self.add_evidence(part);
+                    let of_input = if self.claims_ownership(&part.0) {
+                        InputRequirement::Ownership
+                    } else {
+                        InputRequirement::Condition
+                    };
 
-                    if is_ownership {
-                        self.owned_by_input.extend(found);
+                    if let Some(id) = self.add_evidence(part) {
+                        self.evidence[id.index()].of_input = Some(of_input);
+                        self.entry.push(id);
                     }
-
-                    self.entry.extend(found);
                 }
             }
         }

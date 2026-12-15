@@ -1,8 +1,9 @@
 use std::collections::btree_map::Entry;
 use std::rc::Rc;
 
-use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirSuccessor, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 
+use super::carriers::follow;
 use super::model::{Assumptions, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::body::parts::overlay;
 use crate::body::terms::BodyValueName;
@@ -38,8 +39,8 @@ impl EvidenceFlow<'_, '_> {
 
     /// Ends the evidence that has a carrier which isn't among the values that the body has. A write that the check
     /// doesn't follow, or a merge of paths after one, gives a value a new name, but the body still has the value.
-    /// Evidence that speaks only of raw memory follows it to that name, because a change of the memory ends such evidence
-    /// on its own.
+    /// Evidence that speaks only of raw memory follows it to that name where the parts that it speaks of stay the same,
+    /// because a change of the memory ends such evidence on its own.
     pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
         let held = held.map_or(&[][..], |held| &**held);
 
@@ -59,11 +60,12 @@ impl EvidenceFlow<'_, '_> {
                         return Some(name.clone());
                     }
 
-                    let renamed = held.iter().find(|value| is_renamed(&value.value, name))?;
+                    let renamed = &held.iter().find(|value| is_renamed(&value.value, name))?.value;
+                    // A merge names a value by itself, and the value that the body has there says what its parts are.
+                    let is_same = overlay(renamed).0 == overlay(name).0
+                        || carrier.parts.iter().all(|part| follow(renamed, part) == follow(name, part));
 
-                    self.conditions
-                        .speaks_of_memory(&evidence.condition)
-                        .then(|| renamed.value.clone())
+                    (is_same && self.conditions.speaks_of_memory(&evidence.condition)).then(|| renamed.clone())
                 })
                 .collect::<Option<Rc<[_]>>>();
 
@@ -71,17 +73,31 @@ impl EvidenceFlow<'_, '_> {
         }
     }
 
-    /// Applies what a location does to raw memory.
+    /// Applies what a location does to raw memory. A call keeps what the type of an input requires of it, unless it
+    /// replaces the input, which the carriers tell.
     fn change(&self, standing: &mut Standing, location: BodyLocation) {
+        let is_call = match location {
+            BodyLocation::Operation(id) => {
+                !matches!(self.conditions.premises.operation(id).kind(), MirOperationKind::Memory(_))
+            }
+            BodyLocation::Terminator(_) => false,
+        };
+
         for change in self.conditions.steps.get(&location).iter().flat_map(|step| &step.changes) {
             let Standing { evidence, shared, .. } = standing;
 
             shared.extend(&change.shared);
 
-            for (id, names) in evidence {
-                let claims = &self.conditions.evidence[id.index()].claims;
+            let is_kept_by_call = is_call && matches!(change.kind, MemoryChangeKind::OtherCode { .. });
 
-                if claims.iter().any(|claim| claim.ends_at(change, shared)) {
+            for (id, names) in evidence {
+                let evidence = &self.conditions.evidence[id.index()];
+
+                if is_kept_by_call && evidence.of_input.is_some() {
+                    continue;
+                }
+
+                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared)) {
                     *names = None;
                 }
             }

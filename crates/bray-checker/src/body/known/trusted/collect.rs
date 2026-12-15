@@ -38,7 +38,6 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             owned: HashMap::new(),
             evidence: Vec::new(),
             entry: Vec::new(),
-            owned_by_input: Vec::new(),
             steps: HashMap::new(),
             ended_after: HashMap::new(),
             ended_at_start: HashMap::new(),
@@ -436,7 +435,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         self.add_claims(&condition, &condition, &mut claims);
 
-        self.evidence.push(Evidence { condition, claims, carriers });
+        self.evidence.push(Evidence { condition, claims, carriers, of_input: None });
 
         Some(id)
     }
