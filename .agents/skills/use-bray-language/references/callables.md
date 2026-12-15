@@ -109,6 +109,13 @@ const func clamp(pos value: i32, minimum: i32, maximum: i32) -> i32
     return value;
 }
 
+func reset(pos counter: &mut Counter, pos log: &mut Log)
+    writes(counter.value, log.length)
+{
+    counter.value = 0;
+    log.length = 0;
+}
+
 async func fetch(pos request: Request) -> Result<Response, FetchError>
     requires(network_execution())
 {
@@ -166,7 +173,7 @@ async func execution_forms(pos request: Request, pos pointer: DataPointer<u8>) -
 }
 ```
 
-An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
+`writes(...)` lists the storage a call can change that its caller can reach, and `writes()` states that it changes none. An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
 
 ### Generics and explicit overloads
 

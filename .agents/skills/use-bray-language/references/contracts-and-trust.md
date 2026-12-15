@@ -105,6 +105,11 @@ predicate every_index_fits(indices: &[usize], length: usize) = all(
 predicate any_flag(flags: &[bool]) = any(flags);
 
 trusted predicate readable_byte(pointer: DataPointer<u8>);
+
+trait RawRegion
+{
+    trusted predicate readable(value: &Self, offset: usize);
+}
 ```
 
 Predicate parameters have names and types without callable ownership modifiers or defaults. Predicate declarations can be module-level, type-associated, trait requirements or defaults, and trait implementation fulfillments.

@@ -125,7 +125,7 @@ struct Counter
     mut value: i64;
 }
 
-struct FILE;
+internal struct FILE;
 
 @layout(stable, size = 40, align = 8)
 struct NativeMutex;
@@ -192,6 +192,7 @@ Use a named `struct` or `union` for module-level type identity. Use `type Name;`
 
 ```bray
 trait Collection<Item, const LIMIT: usize>
+    with(Item: Copyable)
 {
     const CATEGORY: u8;
     const MAXIMUM: usize = LIMIT;
@@ -271,6 +272,7 @@ Traits are compile-time behavioral contracts, not storable value types. Generic 
 
 ```bray
 impl Sequence<T>
+    with(T: Copyable)
 {
     type Cursor = SequenceCursor<T>;
 
@@ -333,7 +335,7 @@ An inherent implementation can be declared only by the named type's owning packa
 ### Exact trait applications and implementation overload families
 
 ```bray
-trait Reader<Mode>
+internal trait Reader<Mode>
 {
     type Element;
 
@@ -360,10 +362,36 @@ impl BufferLinesReader = Buffer(Reader<Lines>)
     }
 }
 
-overload Buffer(Reader) =
+internal overload Buffer(Reader) =
 {
     BufferBytesReader,
     BufferLinesReader,
+}
+
+impl SharedBufferBytesReader = &Buffer(Reader<Bytes>)
+{
+    type Element = u8;
+
+    mut func read_next() -> Element?
+    {
+        return none;
+    }
+}
+
+impl SharedBufferLinesReader = &Buffer(Reader<Lines>)
+{
+    type Element = Line;
+
+    mut func read_next() -> Element?
+    {
+        return none;
+    }
+}
+
+overload (&Buffer)(Reader) =
+{
+    SharedBufferBytesReader,
+    SharedBufferLinesReader,
 }
 
 func read_byte(pos mut buffer: Buffer) -> u8?
@@ -372,7 +400,7 @@ func read_byte(pos mut buffer: Buffer) -> u8?
 }
 ```
 
-Trait satisfaction requires an explicit participating implementation for the exact `(ImplementingSubject, TraitApplication)` key. Multiple applications of one generic trait for a subject require named implementations and an explicit implementation overload family. Overlapping keys are rejected, and Bray never ranks one implementation as more specific. Expected types, result types, ownership availability, and apparently narrower constraints never select an implementation, conversion, operator, or overload arm.
+Trait satisfaction requires an explicit participating implementation for the exact `(ImplementingSubject, TraitApplication)` key. Multiple applications of one generic trait for a subject require named implementations and an explicit implementation overload family, and a borrow subject groups its prefix as in `(&Buffer)`. Overlapping keys are rejected, and Bray never ranks one implementation as more specific. Expected types, result types, ownership availability, and apparently narrower constraints never select an implementation, conversion, operator, or overload arm.
 
 ## Language-integration contracts
 

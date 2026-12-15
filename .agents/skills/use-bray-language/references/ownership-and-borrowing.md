@@ -260,6 +260,17 @@ func same(pos value: &u8) -> &u8
     return value;
 }
 
+func preferred(pos first: &[u8], pos second: &[u8]) -> &[u8]
+    borrows(first, second)
+{
+    if prefers_first(first, second)
+    {
+        return first;
+    }
+
+    return second;
+}
+
 func cursor(pos data: &[u8]) -> Cursor
 {
     return Cursor
@@ -277,7 +288,7 @@ func owned_buffer() -> Buffer
 }
 ```
 
-The result of `same` depends on the storage reached through `value`. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
+The result of `same` depends on the storage reached through `value`. `borrows(...)` lists the lent borrows a result can depend on, as `preferred` does for both of its parameters. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
 
 ### Product and exact-thread roots
 

@@ -54,7 +54,7 @@ struct Connection
         );
     }
 
-    construct detached(pos handle: Handle) -> Self
+    internal construct detached(pos handle: Handle) -> Self
     {
         return
         {
@@ -115,11 +115,12 @@ impl Connection
         return Ok(unit);
     }
 
-    destruct()
+    trusted destruct()
+        uses(foreign_call)
     {
         if self.open
         {
-            abandon_handle(self.handle);
+            trusted abandon_handle(self.handle);
             self.open = false;
         }
     }

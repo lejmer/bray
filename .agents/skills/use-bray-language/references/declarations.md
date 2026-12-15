@@ -76,7 +76,7 @@ module declaration_example;
 
 using std.ffi.c;
 
-const DEFAULT_LIMIT: usize = 10;
+internal const DEFAULT_LIMIT: usize = 10;
 
 static PROCESS_TOTAL: usize = 0;
 
@@ -94,7 +94,7 @@ predicate within(value: usize, limit: usize) = value <= limit;
 
 trusted predicate valid_address<T>(pointer: DataPointer<T>);
 
-callable Mapper<T, U> = func(pos value: T) -> U;
+public callable Mapper<T, U> = func(pos value: T) -> U;
 
 callable OrderedPredicate<T>
     with(T: Comparable<T>) = func(pos left: &T, pos right: &T) -> bool;
