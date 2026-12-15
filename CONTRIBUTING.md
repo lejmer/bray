@@ -34,14 +34,9 @@ code, disclose the AI model used in your pull request description.
 
 ## Report a bug
 
-Open an [issue](https://github.com/lejmer/bray/issues) with:
-
-- A small, self-contained example that reproduces the problem.
-- The command you ran, the expected behavior, and the actual output.
-- The Bray commit or version, operating system, and any relevant toolchain details.
-
-For a compiler crash, include the diagnostic output and backtrace when available. Reduce the example where possible while
-keeping the failure reproducible.
+Open a [bug report](https://github.com/lejmer/bray/issues/new?template=bug_report.yml). The form asks for a
+reproduction, the command, the expected and actual behavior, the version and the platform. Reduce the example where
+possible while keeping the failure reproducible.
 
 ## Set up a development checkout
 
@@ -109,21 +104,20 @@ Documentation-only changes do not require code checks. Read the rendered Markdow
 
 ## Submit a pull request
 
-Keep each PR focused on one coherent change and target `develop`. Apply the appropriate repository labels to every PR.
-Use a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) title in the form `type: description` or `type(scope): description`. The scope in
-parentheses is optional. For example, use `feat: add some feature` or `fix(parser): reject an invalid token`.
+Keep each PR focused on one coherent change. Use a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+title in the form `type: description`, without a scope, such as `feat: add some feature`. Use brief, simple language.
 
-Write the title and change summary in the imperative, such as "Add feature", "Fix bug", or "Refactor module". Use brief,
-simple language. Avoid forms such as "Added feature" or "Adds feature".
-
-Structure the PR description with these sections:
+The pull request format check enforces the title form, the sections below and their order, issue link text, at least one
+label, the `develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). A stacked PR
+targets the head branch of the PR below it instead of `develop`. Structure the PR description with these sections:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
-- `Change Summary`: List the changes as bullets. Include relevant validation and any checks you could not complete.
-- `Related Issues`: If any GitHub or Linear issues are mentioned, list them as links. Use only the issue ID as the link
-  text, such as `#123` or `BRA-678`. Omit this section when there are no related issues.
-- `LLM Contributions`: List the AI models used, as required by the [AI contribution policy](.github/AI_POLICY.md). Exact model versions are optional.
-  If no AI models were used, write "None".
+- `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug". Include any checks you
+  could not complete.
+- `Related Issues`: List the GitHub or Linear issues the PR mentions as links, with only the issue ID, such as `#123` or
+  `BRA-678`, as link text. Omit this section when there are no related issues.
+- `LLM Contributions`: List the AI models used, as required by the [AI contribution policy](.github/AI_POLICY.md). Exact
+  model versions are optional. If no AI models were used, write "None".
 
 Link any applicable BEP and its design discussion in the change summary. For implementation work, explain how the
 change satisfies the approved proposal. Include reproduction steps, diagnostic examples, or performance measurements

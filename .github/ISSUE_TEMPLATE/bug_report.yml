@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a compiler, tool or standard-library behavior that does not match the specification or documentation.
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: A small, self-contained Bray example that reproduces the problem. Reduce it as far as the failure allows.
+      render: bray
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen, with a link to the specification or documentation when one applies.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: The actual output. For a compiler crash, include the diagnostic output and the backtrace.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The Bray commit or release.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: The operating system, architecture and any relevant toolchain details.
+    validations:
+      required: true

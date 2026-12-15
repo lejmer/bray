@@ -63,13 +63,11 @@ Review maintainability and cost as seriously as correctness. Trace changed behav
 
 ## Write pull requests
 
-Use lower-case Conventional Commits titles in the form `type: description`, without a parenthesized scope. Keep the title brief and specific.
-
-Use these description sections in order:
+The pull request format check enforces the title form, section order, issue link text, labels, base branch and prose rules from [CONTRIBUTING.md](../../../CONTRIBUTING.md#submit-a-pull-request). Keep the title brief and specific.
 
 - `## Problem`: Explain why the PR exists in a short paragraph. Use simple language that is easy to understand without prior context.
-- `## Change Summary`: List the main changes as broad, clear bullets. Use imperative verbs such as "Add", "Fix", and "Refactor", rather than past-tense or third-person forms. Include details that have significant impact without listing every implementation step.
-- `## Related Issues`: Include this section when GitHub or Linear issues are mentioned. Link each issue with only its ID as the displayed text, such as `ABC-123` or `#123`. Omit this section when there are no related issues, and do not treat the PR itself or formatting examples as related issues.
+- `## Change Summary`: List the main changes as broad, clear bullets. Include details that have significant impact without listing every implementation step.
+- `## Related Issues`: Include this section when GitHub or Linear issues are mentioned. Do not treat the PR itself or formatting examples as related issues.
 - `## LLM Contributions`: List the actual contributing model names. Use verified session information and never copy example names or guess a model identity.
 
 Do not include verification or test steps unless the user explicitly asks for them. Keep descriptions and comments understandable on their own and useful long term, following the writing rules in `AGENTS.md`. Keep temporary checkpoints and environment details in the task record rather than publishing them in issues, PRs, or documentation.

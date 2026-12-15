@@ -8,6 +8,7 @@ mod editor_grammar;
 mod formatter_reference;
 pub mod json;
 pub mod progress;
+mod pull_request;
 mod source_format;
 mod style;
 mod testing;

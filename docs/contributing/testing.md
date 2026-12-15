@@ -41,6 +41,9 @@ Non-draft pull requests select CI from their changed paths:
 | Any other path | Run | Skip |
 | `docs/**` and any other path | Run | Run |
 
+The `Pull request format` workflow runs on every pull request event, including description and label edits. It runs
+`cargo xtask pull-request check` on the event payload.
+
 The compiler tests include the `tool-tests` job, which runs the documentation tests too. Deleted paths participate in
 the same selection, so deleting the specification still runs and fails the documentation check. Scheduled and manually
 dispatched compiler test runs keep their full coverage.
