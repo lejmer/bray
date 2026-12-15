@@ -5,7 +5,7 @@ scope CoreAtomic at core.atomic {
         availability Atomics;
         representation Atomic;
 
-        surface { struct Atomic<T> with(true) {} }
+        surface { struct Atomic<T> {} }
     }
 
     declaration AtomicInitialize {
