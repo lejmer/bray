@@ -23,6 +23,10 @@ pub struct CompletionCandidate {
 }
 
 impl CompletionCandidate {
+    pub(super) fn new(name: impl Into<String>, kind: SymbolKind) -> Self {
+        Self { name: name.into(), kind }
+    }
+
     /// Returns the visible ordinary name.
     pub fn name(&self) -> &str {
         &self.name

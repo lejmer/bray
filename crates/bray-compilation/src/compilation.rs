@@ -79,7 +79,7 @@ pub use semantic_error::SemanticQueryError;
 pub use source_graph::ProductSourceGraph;
 pub use state::Compilation;
 pub use testing::TestDiscovery;
-pub use tooling::{CompletionCandidate, SemanticAvailability};
+pub use tooling::{CompletionCandidate, CompletionPosition, SemanticAvailability};
 pub use unit::{
     AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView, LivenessView, RefinementsView,
     SemanticSelectionsView, StorageFlowView,

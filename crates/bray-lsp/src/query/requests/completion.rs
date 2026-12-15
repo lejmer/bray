@@ -3,7 +3,7 @@ use super::presentation::{source, symbol_completion_kind};
 use crate::model::CompletionItem;
 use crate::model::Position;
 use crate::workspace::{DocumentSnapshot, offset_for_position};
-use bray_compilation::{CancellationToken, QueryPriority};
+use bray_compilation::{CancellationToken, CompletionPosition, QueryPriority};
 use bray_source::TextSize;
 use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,15 +37,44 @@ pub(super) fn completion(
         ));
     }
 
+    let position =
+        compilation.completion_position_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
+
     let mut items = BTreeMap::<String, (u32, Option<String>)>::new();
 
-    for candidate in
-        compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
-    {
+    let specific = match &position {
+        CompletionPosition::Pattern(candidates) | CompletionPosition::Argument(candidates) => candidates.as_slice(),
+        CompletionPosition::Any | CompletionPosition::Type => &[],
+    };
+
+    for candidate in specific {
         items.entry(candidate.name().to_owned()).or_insert((
             symbol_completion_kind(candidate.kind()),
             Some(candidate.kind().as_str().to_owned()),
         ));
+    }
+
+    for candidate in
+        compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
+    {
+        let accepted = match position {
+            CompletionPosition::Any | CompletionPosition::Argument(_) => true,
+            CompletionPosition::Type => names_type(candidate.kind()),
+            // A pattern names a variant through its union, its module, or the subject itself.
+            CompletionPosition::Pattern(_) => matches!(candidate.kind(), SymbolKind::Module | SymbolKind::Union),
+        };
+
+        if accepted {
+            items.entry(candidate.name().to_owned()).or_insert((
+                symbol_completion_kind(candidate.kind()),
+                Some(candidate.kind().as_str().to_owned()),
+            ));
+        }
+    }
+
+    // Local names are values, which a type or a pattern cannot name.
+    if matches!(position, CompletionPosition::Type | CompletionPosition::Pattern(_)) {
+        return Ok(completion_items(items));
     }
 
     let Some(unit) = compilation.bound_unit_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
@@ -101,6 +130,20 @@ pub(super) fn completion(
     }
 
     Ok(completion_items(items))
+}
+
+/// Returns whether a symbol of `kind` names a type, a type parameter or a module, which a type position accepts.
+const fn names_type(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::Module
+            | SymbolKind::Struct
+            | SymbolKind::Union
+            | SymbolKind::Trait
+            | SymbolKind::GenericTypeParameter
+            | SymbolKind::InherentTypeMember
+            | SymbolKind::TraitTypeMember
+    )
 }
 
 fn completion_items(items: BTreeMap<String, (u32, Option<String>)>) -> Vec<CompletionItem> {
