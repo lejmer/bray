@@ -680,6 +680,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             | CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => {
                 (MemoryChangeKind::Store(*pointee), 0, operands.get(1))
             }
+            // The storage stays a value of its own type, which holds any value of the type that it is for.
+            CheckedMemoryOperationKind::UninitWrite { .. } => {
+                let storage = self.premises.constants.unborrowed_type(memory.operand_types()[0]);
+
+                (MemoryChangeKind::Store(storage), 0, operands.get(1))
+            }
             kind => {
                 kind.moving_read_type()?;
 
