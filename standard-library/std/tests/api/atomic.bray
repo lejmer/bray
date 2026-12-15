@@ -69,7 +69,7 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
     assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == previous + 18 ^ 3);
 
     std.atomic.fence(order = std.atomic.FenceOrder.Acquire);
-    std.atomic.compiler_fence(order = std.atomic.FenceOrder.Release);
+    std.atomic.single_thread_fence(order = std.atomic.FenceOrder.Release);
     counter.wait(0, order = std.atomic.LoadOrder.Acquire);
     counter.notify_one();
     counter.notify_all();

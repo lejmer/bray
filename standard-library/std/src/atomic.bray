@@ -316,14 +316,14 @@ func fence(order: FenceOrder)
     }
 }
 
-func compiler_fence(order: FenceOrder)
+func single_thread_fence(order: FenceOrder)
 {
     match order
     {
-        case FenceOrder.Acquire { core.atomic.compiler_fence<1>(); }
-        case FenceOrder.Release { core.atomic.compiler_fence<2>(); }
-        case FenceOrder.AcquireRelease { core.atomic.compiler_fence<3>(); }
-        case FenceOrder.SequentiallyConsistent { core.atomic.compiler_fence<4>(); }
+        case FenceOrder.Acquire { core.atomic.single_thread_fence<1>(); }
+        case FenceOrder.Release { core.atomic.single_thread_fence<2>(); }
+        case FenceOrder.AcquireRelease { core.atomic.single_thread_fence<3>(); }
+        case FenceOrder.SequentiallyConsistent { core.atomic.single_thread_fence<4>(); }
     }
 }
 

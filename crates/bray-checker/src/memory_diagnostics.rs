@@ -93,7 +93,7 @@ pub(crate) const fn diagnostic_memory_operation(hook: ImplementationHook) -> Opt
         Hook::PointerExposeAddress => Operation::PointerExposeAddress,
         Hook::PointerFromExposedAddress => Operation::PointerFromExposedAddress,
         Hook::PointerAddressEqual | Hook::PointerAddressLess => Operation::PointerAddressComparison,
-        Hook::CompilerFence => Operation::CompilerFence,
+        Hook::SingleThreadFence => Operation::SingleThreadFence,
         Hook::HardwareFence => Operation::HardwareFence,
         Hook::CatastrophicAbort => Operation::CatastrophicAbort,
         Hook::DebuggerTrap => Operation::DebuggerTrap,
@@ -114,15 +114,15 @@ mod tests {
     use super::diagnostic_memory_operation;
 
     #[test]
-    fn compiler_and_hardware_fences_keep_distinct_structured_categories() {
-        let compiler = diagnostic_memory_operation(ImplementationHook::CompilerFence)
-            .unwrap_or_else(|| panic!("compiler fence must have a diagnostic category"));
+    fn single_thread_and_hardware_fences_keep_distinct_structured_categories() {
+        let single_thread = diagnostic_memory_operation(ImplementationHook::SingleThreadFence)
+            .unwrap_or_else(|| panic!("single-thread fence must have a diagnostic category"));
 
         let hardware = diagnostic_memory_operation(ImplementationHook::HardwareFence)
             .unwrap_or_else(|| panic!("hardware fence must have a diagnostic category"));
 
-        assert_eq!(compiler.as_str(), "compiler_fence");
+        assert_eq!(single_thread.as_str(), "single_thread_fence");
         assert_eq!(hardware.as_str(), "hardware_fence");
-        assert_ne!(compiler, hardware);
+        assert_ne!(single_thread, hardware);
     }
 }

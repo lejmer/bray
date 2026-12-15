@@ -339,7 +339,7 @@ func atomic_surface(pos counter: &Atomic<u64>)
     let before_xor: u64 = counter.fetch_xor(0x01, order = ReadModifyWriteOrder.AcquireRelease);
 
     std.atomic.fence(order = FenceOrder.SequentiallyConsistent);
-    std.atomic.compiler_fence(order = FenceOrder.AcquireRelease);
+    std.atomic.single_thread_fence(order = FenceOrder.AcquireRelease);
 
     observe_atomic_results(
         exchanged,

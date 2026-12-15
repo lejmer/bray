@@ -47,7 +47,7 @@ trusted func main() -> i32
     assert(core.atomic.load<u32, 1>(&counter) == expected + 18 ^ 3);
 
     core.atomic.fence<1>();
-    core.atomic.compiler_fence<2>();
+    core.atomic.single_thread_fence<2>();
     core.atomic.wait<u32, 1>(&counter, 0);
     core.atomic.notify_one<u32>(&counter);
     core.atomic.notify_all<u32>(&counter);

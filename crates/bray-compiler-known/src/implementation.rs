@@ -132,8 +132,8 @@ define_catalog_enum! {
         PointerAddressEqual => "PointerAddressEqual",
         /// Orders two provenance-free pointer addresses.
         PointerAddressLess => "PointerAddressLess",
-        /// Prevents compiler reordering across the operation.
-        CompilerFence => "CompilerFence",
+        /// Orders memory effects for observations on the current thread.
+        SingleThreadFence => "SingleThreadFence",
         /// Emits a target hardware synchronization fence.
         HardwareFence => "HardwareFence",
         /// Terminates the product catastrophically without source cleanup.
@@ -180,8 +180,8 @@ define_catalog_enum! {
         AtomicFetchXor => "AtomicFetchXor",
         /// Emits a target hardware memory fence.
         AtomicFence => "AtomicFence",
-        /// Emits a compiler-only memory fence.
-        AtomicCompilerFence => "AtomicCompilerFence",
+        /// Orders atomic memory effects for observations on the current thread.
+        AtomicSingleThreadFence => "AtomicSingleThreadFence",
         /// Waits while protected atomic storage equals an expected value.
         AtomicWait => "AtomicWait",
         /// Notifies one waiter observing protected atomic storage.
@@ -421,7 +421,7 @@ impl ImplementationHook {
         Self::PointerFromExposedAddress,
         Self::PointerAddressEqual,
         Self::PointerAddressLess,
-        Self::CompilerFence,
+        Self::SingleThreadFence,
         Self::HardwareFence,
         Self::CatastrophicAbort,
         Self::DebuggerTrap,
@@ -443,7 +443,7 @@ impl ImplementationHook {
         Self::AtomicFetchOr,
         Self::AtomicFetchXor,
         Self::AtomicFence,
-        Self::AtomicCompilerFence,
+        Self::AtomicSingleThreadFence,
         Self::AtomicWait,
         Self::AtomicNotifyOne,
         Self::AtomicNotifyAll,

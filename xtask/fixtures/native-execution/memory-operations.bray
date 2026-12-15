@@ -57,7 +57,7 @@ trusted func main() -> i32
     let reconstructed: DataPointer<u8> = core.target.from_exposed_address<u8>(address = address);
     let null: DataPointer<u8> = core.memory.null<u8>();
 
-    core.target.compiler_fence(MemoryOrder.SequentiallyConsistent);
+    core.target.single_thread_fence(MemoryOrder.SequentiallyConsistent);
     core.target.hardware_fence(MemoryOrder.AcquireRelease);
     core.target.spin_loop_hint();
     check_target_instructions();

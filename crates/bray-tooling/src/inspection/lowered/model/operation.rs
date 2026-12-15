@@ -587,7 +587,7 @@ fn memory_operation_parts(
         CheckedMemoryOperationKind::CompareAddress { pointee, .. } => ("compare_address", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Fence { compiler_only, .. } => (
             if compiler_only {
-                "compiler_fence"
+                "single_thread_fence"
             } else {
                 "hardware_fence"
             },
