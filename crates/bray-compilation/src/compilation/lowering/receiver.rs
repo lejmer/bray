@@ -4,7 +4,7 @@ use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::CleanupReceiver;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_ir::{MirOperand, MirOperationKind, MirProjection, MirStorageKind, MirUnit};
-use bray_symbols::{PredicateSymbolId, SymbolKind, TypeData, TypeId};
+use bray_symbols::{PredicateDefinitionSymbolId, PredicateSymbolId, SymbolKind, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::memory_fields::MemoryField;
@@ -37,16 +37,18 @@ impl Compilation {
             return Ok(None);
         };
 
-        let part_of = self
-            .available_compiler_known_symbols()
-            .declaration_symbol::<PredicateSymbolId>(&CompilerKnownDeclarationKey::try_new("PartOf").expect("a key"))
-            .map(Into::into);
-
         Ok(Some(CleanupReceiver {
             storage,
-            part_of,
+            part_of: self.compiler_known_predicate("PartOf"),
             memory_owners: self.memory_owners(mir)?,
         }))
+    }
+
+    /// Returns a trusted predicate that the compiler knows, when the package can use it.
+    pub(super) fn compiler_known_predicate(&self, key: &str) -> Option<PredicateDefinitionSymbolId> {
+        self.available_compiler_known_symbols()
+            .declaration_symbol::<PredicateSymbolId>(&CompilerKnownDeclarationKey::try_new(key).expect("a key"))
+            .map(Into::into)
     }
 
     /// Returns the memory field types that own the memory they point to, of those that the pointers which a body copies
@@ -93,7 +95,7 @@ impl Compilation {
 }
 
 /// Whether a unit is the body of a finalizer or a destructor.
-pub(super) fn is_cleanup_body(key: &BoundUnitKey) -> bool {
+fn is_cleanup_body(key: &BoundUnitKey) -> bool {
     key.kind() == BoundUnitKind::CallableBody
         && matches!(key.declared_owner().kind(), SymbolKind::Destructor | SymbolKind::Finalizer)
 }

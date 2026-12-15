@@ -516,6 +516,12 @@ scope CoreMemory at core.memory {
         surface { trusted predicate part_of<T, Owner>(value: &T, owner: &Owner); }
     }
 
+    declaration Finished {
+        availability RawMemory;
+
+        surface { trusted predicate finished<T>(value: &T); }
+    }
+
     declaration InitializedAs {
         availability RawMemory;
 

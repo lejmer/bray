@@ -326,16 +326,14 @@ impl<'body> Obligations<'body> {
         Ok(self.premises.decide(&mut self.facts_at(location)?, goal))
     }
 
-    /// Returns whether trusted evidence before a location says that the value in `value` was a part of the value in
-    /// `owner`.
-    pub(super) fn vouches_part(
+    /// Returns whether trusted evidence before a location applies `predicate` to the values in `places`.
+    pub(super) fn vouches(
         &self,
         location: BodyLocation,
-        value: &MirPlace,
-        owner: &MirPlace,
-        part_of: PredicateDefinitionSymbolId,
+        predicate: PredicateDefinitionSymbolId,
+        places: &[&MirPlace],
     ) -> Result<bool, SemanticValueStoreError> {
-        self.premises.vouches_part(self.known()?, location, value, owner, part_of)
+        self.premises.vouches(self.known()?, location, predicate, places)
     }
 
     /// Returns whether a union is known to hold a variant where a location reaches into its payload.

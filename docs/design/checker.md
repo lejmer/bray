@@ -238,6 +238,12 @@ in through a parameter for the suspension check. For any other value, the check 
 `part_of` condition about it and the receiver holds where it ends. It adds that condition as one more goal, so evidence
 ends for it exactly as for a call's requirement, and only a body that ends such a value pays for the proof.
 
+Anywhere else, a value whose end can fail may still end on a successful exit when a `finished` condition about it holds
+where it ends. The check asks the trusted proofs the same way. The condition can be a part of evidence, such as a
+promise that holds only after some result of a call, so a receiver that a loop drains until it reports `Closed` ends
+after the loop. Evidence that trusted code gives about the values that end makes a body need proofs and the types of
+trusted predicate parameters, even when nothing else does.
+
 ### Obligations
 
 `requires`, `ensures`, `when` guards and the `isolated` and `same` predicates are obligations. They are solved on
