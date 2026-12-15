@@ -112,7 +112,7 @@ Variant payload default declaration rules are defined in
 
 A variant payload default is evaluated when the payload field is omitted during construction.
 
-A supplied payload field initializer suppresses evaluation of that payload field’s default expression.
+A supplied payload field initializer suppresses evaluation of that payload field's default expression.
 
 A payload field initializer expression is checked against the declared payload field type.
 
@@ -131,7 +131,7 @@ Variant contracts are checked during construction.
 
 A `requires(...)` clause on a variant must be satisfied by the construction expression.
 
-A successful variant construction can establish conditions declared by the variant’s `ensures(...)` clause.
+A successful variant construction can establish conditions declared by the variant's `ensures(...)` clause.
 
 A successful variant construction establishes that the produced union value has the selected active variant.
 
@@ -151,7 +151,7 @@ corresponding control-flow, ownership, destruction, and finalization rules.
 A union variant construction expression produces an owned value of the union type.
 
 Each supplied payload initializer value is moved into its payload field unless the value is copied according to its
-type’s copy contract or another explicit rule applies.
+type's copy contract or another explicit rule applies.
 
 Each defaulted payload value is moved into its payload field unless the default expression produces a copied value or
 another explicit rule applies.
@@ -166,7 +166,7 @@ lifecycle rules.
 
 A union variant construction expression participates in capability checking.
 
-A payload initializer can use only the capabilities available in the construction expression’s surrounding context.
+A payload initializer can use only the capabilities available in the construction expression's surrounding context.
 
 A payload default can use only the capabilities available to the declaration that defines the default and to the
 construction context according to the default-expression rules.

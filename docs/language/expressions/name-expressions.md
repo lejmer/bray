@@ -34,7 +34,7 @@ In expression context, a bare identifier resolves to an existing visible binding
 
 ## Binding name expressions
 
-A name expression that resolves to a local value binding produces an access path to that binding’s storage.
+A name expression that resolves to a local value binding produces an access path to that binding's storage.
 
 ```bray
 let x: i32 = 1;
@@ -44,14 +44,14 @@ let y: i32 = x;
 The expression `x` reaches the local binding `x`.
 
 Using the access path can observe, borrow, mutably borrow, move, copy, consume, or participate in assignment according
-to the binding’s type, ownership state, initialization state, and capability state.
+to the binding's type, ownership state, initialization state, and capability state.
 
 If the binding holds a copyable value and the expression context requires an owned value, the value can be copied
-according to the type’s copy contract.
+according to the type's copy contract.
 
 If the binding holds a non-copyable owned value and the expression context requires an owned value, the value is moved.
 
-After a move, the old binding’s access path is moved-from until reinitialized.
+After a move, the old binding's access path is moved-from until reinitialized.
 
 A moved-from binding can be reinitialized when the storage and type contract permit it.
 
@@ -149,7 +149,7 @@ func fill(pos buffer: &mut Buffer)
 }
 ```
 
-A parameter name expression is checked according to the parameter’s type, ownership mode, borrow mode, mutation
+A parameter name expression is checked according to the parameter's type, ownership mode, borrow mode, mutation
 authority, lifetime, and capability contract.
 
 ---
@@ -169,7 +169,7 @@ A function name used as the callee of a call expression participates in callable
 add(left = 1, right = 2)
 ```
 
-A function name used in a value context produces a function value when the function’s callable contract matches the
+A function name used in a value context produces a function value when the function's callable contract matches the
 expected callable type.
 
 The function value carries its full callable contract.
@@ -250,7 +250,7 @@ A name expression can resolve to a visible constant declaration.
 Constant declaration syntax, declaration contexts, and constant-evaluation rules are defined in
 [Constant declarations](../declarations/constant-declarations.md).
 
-A constant name expression produces the constant’s value or a compile-time constant entity according to context.
+A constant name expression produces the constant's value or a compile-time constant entity according to context.
 
 In expression context, a bare identifier can resolve to a constant.
 
@@ -316,13 +316,13 @@ shadowing rule as any other ordinary name.
 This rule keeps name expressions stable and prevents later local declarations from changing the meaning of earlier names
 in the same scope.
 
-When a name expression is ambiguous after applying the language’s resolution rules, the program is rejected.
+When a name expression is ambiguous after applying the language's resolution rules, the program is rejected.
 
 ---
 
 ## Name expressions and initialization state
 
-A name expression that reaches a local binding is checked against the binding’s initialization state.
+A name expression that reaches a local binding is checked against the binding's initialization state.
 
 A fully initialized binding can be observed, borrowed, moved, copied, consumed, or destroyed as a complete value
 according to its type and capabilities.

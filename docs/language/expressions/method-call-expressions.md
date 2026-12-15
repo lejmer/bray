@@ -154,7 +154,7 @@ capabilities, execution requirements, and lifecycle behavior until execution.
 A method call can require ordinary or trusted preconditions through `requires(...)`.
 
 Trusted caller obligations must be present at that program point, acknowledged at a trust boundary, or exposed through
-the surrounding declaration’s contract.
+the surrounding declaration's contract.
 
 The receiver expression is evaluated before method argument expressions.
 

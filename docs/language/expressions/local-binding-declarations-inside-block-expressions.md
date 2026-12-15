@@ -128,7 +128,7 @@ A mutable binding pattern introduces a mutable owned local binding.
 let mut x = value;
 ```
 
-A mutable owned local binding grants mutation authority over the local access path, subject to the type’s field,
+A mutable owned local binding grants mutation authority over the local access path, subject to the type's field,
 payload, and representation contracts.
 
 Field mutability still applies.
@@ -264,7 +264,7 @@ let box(inner): box[Heap] Node = node;
 
 The inner pattern is checked against `T`.
 
-The local binding declaration’s operation mode determines whether the contained value is observed, borrowed, copied, or
+The local binding declaration's operation mode determines whether the contained value is observed, borrowed, copied, or
 consumed.
 
 [Box patterns](../patterns/box-patterns.md) defines consuming and borrowing projections through the storage policy.
@@ -313,7 +313,7 @@ A local binding declaration is a declaration inside a block expression, but its 
 expression-checked operations.
 
 Local binding declarations participate in block-expression sequencing and must be terminated according to the block
-expression’s sequencing rules.
+expression's sequencing rules.
 
 ## Navigation
 

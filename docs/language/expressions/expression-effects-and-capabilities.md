@@ -23,7 +23,7 @@ An expression that uses a trusted implementation capability must appear inside a
 `uses(...)` clause.
 
 An expression that depends on a trusted caller obligation must have that obligation at that program point, acknowledge
-it at a trust boundary, or expose it through the surrounding declaration’s contract.
+it at a trust boundary, or expose it through the surrounding declaration's contract.
 
 ## Navigation
 

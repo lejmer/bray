@@ -62,7 +62,7 @@ let mut counter: Counter = { value = 0, };
 counter.value = 1;
 ```
 
-A mutable binding alone grants mutation authority over the binding’s access path. Field mutability still controls
+A mutable binding alone grants mutation authority over the binding's access path. Field mutability still controls
 mutation of reached fields.
 
 ```bray
@@ -110,7 +110,7 @@ The assigned value is moved into the destination unless the type is copyable or 
 If the right side moves from an access path, that source access path becomes moved-from until reinitialized.
 
 If assignment overwrites a value with a finalization obligation, the obligation must be completed, transferred, or
-converted into an explicit fallback ownership form before the old value’s ownership ends.
+converted into an explicit fallback ownership form before the old value's ownership ends.
 
 Assignment invalidates conditions that depend on the previous value stored in the destination.
 

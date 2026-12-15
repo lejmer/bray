@@ -36,7 +36,7 @@ Without an explicit size and alignment, the type is incomplete and cannot exist 
 can occupy storage while remaining structurally inaccessible. Bodyless structs have no implicit constructor and cannot
 be structurally constructed or matched.
 
-A type declaration defines the type’s primary semantic surface.
+A type declaration defines the type's primary semantic surface.
 
 A type declaration can contain representation members, lifecycle declarations, constructors, and other type-owned
 declarations according to the rules for that type category.

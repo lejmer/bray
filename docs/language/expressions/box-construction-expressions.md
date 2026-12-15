@@ -119,7 +119,7 @@ Missing required storage policy arguments are errors unless the corresponding pa
 
 Box construction evaluates the contained value expression and initializes indirect storage with that value.
 
-The contained value is moved into the box storage unless the value is copied according to its type’s copy contract or
+The contained value is moved into the box storage unless the value is copied according to its type's copy contract or
 another explicit rule applies.
 
 For sized `T`, the resulting `box[S] T` owns the indirect storage and the contained `T`.

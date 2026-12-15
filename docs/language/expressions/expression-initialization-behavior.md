@@ -17,7 +17,7 @@ Box construction initializes indirect storage with the contained value.
 
 Assignment initializes or re-initializes the destination.
 
-Partial moves change the source value’s initialization state.
+Partial moves change the source value's initialization state.
 
 Reinitialization is allowed when the storage and type contract permit it.
 

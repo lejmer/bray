@@ -49,7 +49,7 @@ The arm body is selected only when the pattern matches and the guard evaluates t
 
 A pattern arm whose pattern matches but whose guard evaluates to `false` does not select that arm.
 
-Arm selection then continues according to the surrounding expression form’s arm-order rules.
+Arm selection then continues according to the surrounding expression form's arm-order rules.
 
 For match expressions, the first arm whose pattern matches and whose guard evaluates to `true` is selected.
 
