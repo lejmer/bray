@@ -38,18 +38,22 @@ pub struct LanguageServer {
 
 impl LanguageServer {
     /// Creates a server for one validated project graph.
+    ///
+    /// `workspace_root` must be absolute, because every source path and document URI is formed beneath it.
     pub fn new(
         workspace_root: impl Into<PathBuf>,
         graph: Arc<ProjectGraph>,
         target: TargetIdentity,
         worker_budget: WorkerBudget,
     ) -> Self {
-        Self {
-            workspace_root: workspace_root.into(),
-            graph,
-            target,
-            worker_budget,
-        }
+        let workspace_root = workspace_root.into();
+
+        assert!(
+            workspace_root.is_absolute(),
+            "the language server needs an absolute workspace root, got {workspace_root:?}"
+        );
+
+        Self { workspace_root, graph, target, worker_budget }
     }
 
     /// Serves Language Server Protocol messages until the peer exits or closes input.

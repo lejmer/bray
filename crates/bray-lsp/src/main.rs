@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -26,7 +26,12 @@ fn main() -> ExitCode {
         None => WorkerBudget::default(),
     };
 
-    let graph = match load_project_graph(&cli.workspace) {
+    let workspace_root = match workspace_root(&cli.workspace) {
+        Ok(workspace_root) => workspace_root,
+        Err(diagnostics) => return write_failure(diagnostics),
+    };
+
+    let graph = match load_project_graph(&workspace_root) {
         Ok(graph) => graph,
         Err(error) => {
             return write_failure(DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))));
@@ -52,7 +57,7 @@ fn main() -> ExitCode {
         ));
     };
 
-    let server = LanguageServer::new(cli.workspace, Arc::new(graph), target, worker_budget);
+    let server = LanguageServer::new(workspace_root, Arc::new(graph), target, worker_budget);
 
     match server.run(Box::new(io::stdin()), &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
@@ -64,6 +69,35 @@ fn main() -> ExitCode {
             .diagnostic(DiagnosticId::new(0)),
         )),
     }
+}
+
+/// Resolves the selected workspace directory once, so that every source path and document URI formed from it is
+/// absolute. `..` components are removed lexically, which keeps the logical path that shells and editors show.
+fn workspace_root(workspace: &Path) -> Result<PathBuf, DiagnosticBag> {
+    let absolute = std::path::absolute(workspace).map_err(|error| {
+        DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::Io {
+                operation: DiagnosticProjectOperation::WorkspacePath,
+                path: workspace.to_path_buf(),
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )
+    })?;
+
+    let mut root = PathBuf::new();
+
+    for component in absolute.components() {
+        match component {
+            Component::ParentDir => {
+                root.pop();
+            }
+            Component::CurDir => {}
+            component => root.push(component),
+        }
+    }
+
+    Ok(root)
 }
 
 fn write_failure(diagnostics: DiagnosticBag) -> ExitCode {
@@ -89,4 +123,41 @@ struct Cli {
     target: CommandLineText,
     #[arg(long = "cpu-count", value_name = "N")]
     cpu_count: Option<usize>,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use bray_diagnostics::{
+        DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    };
+
+    use super::workspace_root;
+
+    #[test]
+    fn an_unresolvable_workspace_root_fails_with_a_workspace_path_diagnostic() {
+        let error = std::path::absolute(Path::new("")).expect_err("an empty path has no absolute form");
+
+        assert_eq!(
+            workspace_root(Path::new("")),
+            Err(DiagnosticBag::single(
+                DiagnosticProjectCommandFailure::Io {
+                    operation: DiagnosticProjectOperation::WorkspacePath,
+                    path: Path::new("").to_path_buf(),
+                    error: DiagnosticIoErrorKind::from(error.kind()),
+                }
+                .diagnostic(DiagnosticId::new(0))
+            ))
+        );
+    }
+
+    #[test]
+    fn a_relative_workspace_root_resolves_to_an_absolute_path_without_parent_components() {
+        let current = std::env::current_dir().expect("the test process has a current directory");
+
+        let root = workspace_root(Path::new("nested/../.")).expect("a relative directory resolves");
+
+        assert_eq!(root, current);
+    }
 }
