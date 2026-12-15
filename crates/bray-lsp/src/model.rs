@@ -11,6 +11,20 @@ pub(crate) struct InitializeParams {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClientCapabilities {
     pub(crate) text_document: Option<TextDocumentClientCapabilities>,
+    pub(crate) workspace: Option<WorkspaceClientCapabilities>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceClientCapabilities {
+    pub(crate) did_change_watched_files: Option<DynamicRegistrationCapabilities>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DynamicRegistrationCapabilities {
+    #[serde(default)]
+    pub(crate) dynamic_registration: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -112,6 +126,40 @@ pub(crate) struct DidChangeParams {
 pub(crate) struct DidCloseParams {
     #[serde(rename = "textDocument")]
     pub(crate) text_document: TextDocumentIdentifier,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct DidChangeWatchedFilesParams {
+    pub(crate) changes: Vec<FileEvent>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct FileEvent {
+    pub(crate) uri: String,
+    #[serde(rename = "type")]
+    pub(crate) kind: FileChangeKind,
+}
+
+/// How a watched file changed. The protocol numbers the kinds from 1.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(try_from = "u8")]
+pub(crate) enum FileChangeKind {
+    Created,
+    Changed,
+    Deleted,
+}
+
+impl TryFrom<u8> for FileChangeKind {
+    type Error = String;
+
+    fn try_from(kind: u8) -> Result<Self, Self::Error> {
+        match kind {
+            1 => Ok(Self::Created),
+            2 => Ok(Self::Changed),
+            3 => Ok(Self::Deleted),
+            _ => Err(format!("unknown file change type {kind}")),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

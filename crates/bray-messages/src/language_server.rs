@@ -34,9 +34,11 @@ pub enum LanguageServerMessage {
     DependencyUnavailable,
     /// The compiler panicked while it answered a request or updated a document.
     CompilerPanicked,
+    /// The project manifests could not be loaded again after they changed.
+    ProjectLoadFailed,
 }
 
-/// A document notification whose parameters the language server decodes.
+/// A document or file notification whose parameters the language server decodes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LanguageServerDocumentNotification {
     /// `textDocument/didOpen`.
@@ -45,6 +47,8 @@ pub enum LanguageServerDocumentNotification {
     DidChange,
     /// `textDocument/didClose`.
     DidClose,
+    /// `workspace/didChangeWatchedFiles`.
+    DidChangeWatchedFiles,
 }
 
 impl LanguageServerDocumentNotification {
@@ -54,6 +58,7 @@ impl LanguageServerDocumentNotification {
             Self::DidOpen => "textDocument/didOpen",
             Self::DidChange => "textDocument/didChange",
             Self::DidClose => "textDocument/didClose",
+            Self::DidChangeWatchedFiles => "workspace/didChangeWatchedFiles",
         }
     }
 }

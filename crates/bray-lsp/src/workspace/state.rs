@@ -3,7 +3,7 @@ use super::sources::{WorkspaceSource, append_open_source, apply_changes, source_
 use crate::model::ContentChange;
 use bray_compilation::{Compilation, WorkerBudget};
 use bray_project::ProjectGraph;
-use bray_source::{SourceId, SourceIdentity, SourceSnapshot};
+use bray_source::{SourceId, SourceIdentity, SourceSnapshot, SourceVersion};
 use bray_standard_library::StandardLibraryRoot;
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
@@ -39,8 +39,8 @@ pub(crate) struct Workspace {
     pub(super) standard_library: Option<StandardLibraryRoot>,
     pub(super) worker_budget: WorkerBudget,
     pub(super) products: BTreeMap<ProductIdentity, ProductState>,
-    documents: BTreeMap<String, DocumentOwner>,
-    next_generation: u64,
+    pub(super) documents: BTreeMap<String, DocumentOwner>,
+    pub(super) next_generation: u64,
 }
 
 pub(super) struct ProductState {
@@ -50,9 +50,9 @@ pub(super) struct ProductState {
 }
 
 #[derive(Clone, Debug)]
-struct DocumentOwner {
-    product: ProductIdentity,
-    identity: SourceIdentity,
+pub(super) struct DocumentOwner {
+    pub(super) product: ProductIdentity,
+    pub(super) identity: SourceIdentity,
 }
 
 impl Workspace {
@@ -81,7 +81,15 @@ impl Workspace {
         version: i64,
         text: String,
     ) -> Result<WorkspaceUpdate, WorkspaceError> {
-        let version = source_version(version)?;
+        self.open_source(uri, source_version(version)?, text)
+    }
+
+    pub(super) fn open_source(
+        &mut self,
+        uri: String,
+        version: SourceVersion,
+        text: String,
+    ) -> Result<WorkspaceUpdate, WorkspaceError> {
         let product = self.product_for_uri(&uri)?.clone();
         let identity = product.identity().clone();
 

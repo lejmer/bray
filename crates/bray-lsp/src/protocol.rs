@@ -97,6 +97,18 @@ pub(crate) fn write_error_with_data(
     )
 }
 
+pub(crate) fn write_request(output: &mut dyn Write, id: &str, method: &'static str, params: Value) -> io::Result<()> {
+    write_value(
+        output,
+        &json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        }),
+    )
+}
+
 pub(crate) fn write_notification(output: &mut dyn Write, method: &'static str, params: Value) -> io::Result<()> {
     write_value(
         output,

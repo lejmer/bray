@@ -1,5 +1,6 @@
 mod error;
 mod products;
+mod reload;
 mod sources;
 mod state;
 
