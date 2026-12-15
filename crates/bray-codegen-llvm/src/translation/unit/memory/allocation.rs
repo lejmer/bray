@@ -80,10 +80,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.observe_memory_allocation(bytes)?;
 
+        let owner = self.memory_owner(result, pointer)?;
+
         let value = self.construct_positional_product(
             result,
             &[
-                pointer.into(),
+                owner,
                 capacity.into(),
                 self.pointer_integer_type().const_zero().into(),
             ],
@@ -295,6 +297,31 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.layout_field_value(value, fields, index).map(|value| {
             pointer_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })
+    }
+
+    /// Returns the address that a raw buffer owns, which its first field holds in an owned pointer.
+    pub(super) fn memory_owner_address(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        fields: &[CodegenFieldLayout],
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let owner = self.layout_field_value(value, fields, 0)?;
+        let owner_fields = self.aggregate_fields(fields[0].ty());
+
+        self.layout_field_value(owner, &owner_fields, 0).map(|address| {
+            pointer_value(address).expect("checked MIR memory translation requires an established mapping or value")
+        })
+    }
+
+    /// Returns the owned pointer that holds an address, for the first field of a raw buffer.
+    fn memory_owner(
+        &mut self,
+        aggregate: bray_symbols::TypeId,
+        address: PointerValue<'context>,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let owner = self.aggregate_fields(aggregate)[0].ty();
+
+        self.construct_positional_product(owner, &[address.into()])
     }
 
     pub(super) fn load_owned_memory(

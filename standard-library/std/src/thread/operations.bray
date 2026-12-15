@@ -12,6 +12,7 @@ using std.memory.function;
 using std.run;
 
 func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thread<T>, ThreadError>
+    with(transferable<State>(), transferable<T>())
 {
     return trusted internal start_with_completion<State, T>(entry, state, completion_event = 0);
 }
@@ -21,6 +22,7 @@ trusted internal func start_with_completion<State, T>(
     pos state: State,
     pos completion_event: usize,
 ) -> Result<Thread<T>, ThreadError>
+    with(transferable<State>(), transferable<T>())
 {
     // The construction ends inside the creation, so nothing can release the storage once the handle owns it.
     let (owner, storage) = try trusted internal create_native_thread<State, T>(
@@ -58,6 +60,7 @@ trusted internal func create_native_thread<State, T>(
     pos state: State,
     pos completion_event: usize,
 ) -> Result<(u64, DataPointer<TransferredThreadValue<ThreadStorage<T>>>), ThreadError>
+    with(transferable<State>(), transferable<T>())
     uses(layout_reinterpret)
 {
     let mut construction: ThreadConstruction<State, T> =
@@ -177,6 +180,7 @@ func park()
 }
 
 async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<T, ThreadError>
+    with(transferable<State>(), transferable<T>())
     requires(blocking_execution())
 {
     let event: std.task.TaskEvent = trusted internal std.task.event();

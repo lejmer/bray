@@ -5,7 +5,7 @@ using std.numeric;
 
 struct RawBuffer<T>
 {
-    pointer: DataPointer<T>;
+    pointer: core.memory.OwnedPointer<T>;
     capacity: usize;
     initialized: usize;
 
@@ -117,7 +117,7 @@ extern func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
     ensures(
         result == buffer.initialized,
         result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = result),
+        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = result),
     );
 
 extern func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
@@ -143,7 +143,7 @@ extern trusted func spare_pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T
 extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
     requires(
         count <= buffer.capacity,
-        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer, count = count),
+        trusted core.memory.initialized_range_as<T>(pointer = buffer.pointer.address, count = count),
     )
     ensures(buffer.initialized == count)
     uses(unchecked_init);
@@ -165,9 +165,9 @@ extern trusted internal func raw_buffer_relocate<T>(
         destination.initialized == 0,
         source.initialized <= destination.capacity,
         trusted core.memory.non_overlapping<T>(
-            left = source.pointer,
+            left = source.pointer.address,
             left_count = source.initialized,
-            right = destination.pointer,
+            right = destination.pointer.address,
             right_count = source.initialized,
         ),
     )
@@ -227,9 +227,9 @@ trusted internal func grow_raw_buffer<T>(
     let authorize = trusted lambda(pos source: &RawBuffer<T>, pos destination: &RawBuffer<T>)
         ensures(
             trusted core.memory.non_overlapping<T>(
-                left = source.pointer,
+                left = source.pointer.address,
                 left_count = source.initialized,
-                right = destination.pointer,
+                right = destination.pointer.address,
                 right_count = source.initialized,
             ),
         )
@@ -285,7 +285,7 @@ trusted internal func fill_bytes(pos destination: &mut [u8], value: u8)
 trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8, count: usize) -> usize
     ensures(
         result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -312,7 +312,7 @@ trusted internal func copy_spare_bytes(pos buffer: &mut RawBuffer<u8>, pos bytes
     executes(total)
     ensures(
         result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
     )
 {
     let source: DataPointer<u8> = internal slice_pointer<u8>(bytes, count = count);
@@ -333,7 +333,7 @@ trusted internal func copy_spare_raw_bytes(
     )
     ensures(
         result <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result),
     )
     executes(total)
     uses(raw_memory, unchecked_init)

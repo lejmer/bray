@@ -139,7 +139,7 @@ trusted internal func prepare_dynamic_library_symbol(
 
             let resolved_address: DataPointer<u8> = trusted std.os.windows.get_proc_address(
                 library,
-                name = terminated_name.pointer,
+                name = terminated_name.pointer.address,
             );
 
             if std.memory.is_null<u8>(resolved_address)
