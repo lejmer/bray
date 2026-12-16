@@ -118,6 +118,32 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
+/// Creates the errors for the blocks that control must never reach and that the body doesn't rule out. Only a conditional
+/// that yields a value without an else body has one.
+pub fn reached_unreachable_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    reached: &[BoundSourceAnchor],
+) -> DiagnosticBag {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for source in reached {
+        let span = request.source(*source).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingElseBodyRequired,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody)),
+        );
+    }
+
+    diagnostics
+}
+
 /// Creates the errors for what the types of values require and the body that creates or changes them doesn't establish.
 pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,

@@ -10,6 +10,7 @@ use bray_symbols::{
     SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
 
+use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
@@ -438,6 +439,29 @@ impl<'body> Obligations<'body> {
         }
 
         Ok(decided)
+    }
+
+    /// Returns the source of each block that control must never reach, where what is known on the way doesn't rule it
+    /// out.
+    pub fn reached_unreachable_blocks(&self) -> Result<Vec<BoundSourceAnchor>, SemanticValueStoreError> {
+        let mut reached = Vec::new();
+
+        for block in self.premises.unit.required_unreachable() {
+            if self.premises.facts.position(*block).is_none() {
+                continue;
+            }
+
+            // Facts that contradict each other prove `false`, and only there control never goes.
+            let location = BodyLocation::Terminator(*block);
+
+            if !self.holds(location, &ExecutionCondition::boolean(false))? {
+                reached.push(
+                    source(self.premises.unit, location).expect("only source requires a block to be unreachable"),
+                );
+            }
+        }
+
+        Ok(reached)
     }
 
     /// Returns the execution promises that the body doesn't keep, given what could break them.
@@ -871,6 +895,48 @@ mod tests {
 
         assert_eq!(decided.get(&entry), Some(&true));
         assert_eq!(decided.get(&third), None);
+    }
+
+    #[test]
+    fn a_block_that_must_be_unreachable_is_reached_unless_what_is_known_on_the_way_rules_it_out() {
+        // The body branches on `first > 0` and must never take the false edge. Only its requirement rules that out.
+        for required in [true, false] {
+            let mut body = Body::new();
+            let parameter = body.storage(MirStorageKind::Parameter(0));
+
+            let [entry, done, impossible] = [body.block(), body.block(), body.block()];
+
+            let zero = body.constant(0);
+
+            let positive =
+                body.binary(entry, MirBinaryOperator::GreaterThan, MirOperand::Copy(parameter), zero.clone());
+
+            body.end(entry, branch_on(positive, done, impossible));
+            body.end(done, RETURN);
+            body.end(impossible, MirTerminatorKind::Unreachable);
+            body.builder.mark_required_unreachable(impossible);
+
+            let ty = body.ty;
+
+            let (unit, constants) = body.finish_with_constants(entry);
+
+            let requires = if required {
+                requires(&constants, &zero).to_vec()
+            } else {
+                Vec::new()
+            };
+
+            let facts = BodyFacts::new(&unit);
+            let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+            let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
+            let own = BodyClauses { requires: &requires, inputs: &[ty], ..NO_CLAUSES };
+
+            let reached = Obligations::new(&unit, &facts, &terms, &constants, own, BodyTypes::default(), &NO_CALLEES)
+                .reached_unreachable_blocks()
+                .expect("test conditions decode");
+
+            assert_eq!(reached.len(), usize::from(!required), "required: {required}");
+        }
     }
 
     #[test]

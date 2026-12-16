@@ -34,6 +34,7 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: Vec<MirBlockId>,
+    required_unreachable: Vec<MirBlockId>,
     scope_ends: Vec<MirScopeEnd>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
@@ -66,6 +67,7 @@ impl MirUnitBuilder {
             cleanup_continuation: None,
             cleanup_candidates: Vec::new(),
             asserted_checks: Vec::new(),
+            required_unreachable: Vec::new(),
             scope_ends: Vec::new(),
             blocks: Vec::new(),
             operations: Vec::new(),
@@ -620,6 +622,21 @@ impl MirUnitBuilder {
         self.asserted_checks.push(block);
     }
 
+    /// Marks a block that the body check must prove control never reaches. It ends in `Unreachable`.
+    pub fn mark_required_unreachable(&mut self, block: MirBlockId) {
+        let index = self.block_index(block);
+
+        assert!(
+            self.blocks[index]
+                .terminator
+                .as_ref()
+                .is_some_and(|terminator| matches!(terminator.kind(), MirTerminatorKind::Unreachable)),
+            "a block that must be unreachable ends in `Unreachable`"
+        );
+
+        self.required_unreachable.push(block);
+    }
+
     /// Returns how many operations a block has so far.
     pub fn operation_count(&self, block: MirBlockId) -> usize {
         self.block_operations(block).len()
@@ -680,6 +697,11 @@ impl MirUnitBuilder {
                 self.asserted_checks.sort_unstable();
 
                 self.asserted_checks.into()
+            },
+            required_unreachable: {
+                self.required_unreachable.sort_unstable();
+
+                self.required_unreachable.into()
             },
             scope_ends: self.scope_ends.into(),
             entry,
