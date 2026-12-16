@@ -1,8 +1,8 @@
-mod arithmetic;
 mod context;
 mod error;
 mod generator;
 mod heap;
+mod integer;
 mod lifecycle;
 mod numeric;
 

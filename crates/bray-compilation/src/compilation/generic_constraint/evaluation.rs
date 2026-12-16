@@ -43,6 +43,68 @@ impl Compilation {
         Ok(*outcome.value() != ProofOutcome::Disproven)
     }
 
+    /// Returns whether a constraint of a generic declaration is disproven under a substitution that may leave some of
+    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, and any
+    /// other constraint once the whole substitution is concrete, because a constraint about an open parameter can
+    /// fail without being false for every type that the parameter stands for.
+    pub(in crate::compilation) fn generic_declaration_disproven(
+        &self,
+        template: &GenericDeclarationTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let concrete = values.substitution_is_concrete(substitution);
+
+        for constraint in template.constraints() {
+            let trait_constraint = match constraint {
+                GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
+                    let resolved =
+                        self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
+
+                    *resolved.value()
+                }
+                GenericConstraintTemplate::Resolved(resolved) => match resolved.kind() {
+                    bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((
+                        values
+                            .substitute_type(subject, substitution)
+                            .map_err(FactQueryError::SemanticValueStore)?,
+                        values
+                            .substitute_trait_application(application, substitution)
+                            .map_err(FactQueryError::SemanticValueStore)?,
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            };
+
+            let outcome = match trait_constraint {
+                Some((subject, application))
+                    if values.type_is_concrete(subject)
+                        && values
+                            .substitution_is_concrete(values.trait_application_data(application).substitution()) =>
+                {
+                    self.evaluate_resolved_trait_satisfaction(
+                        None,
+                        subject,
+                        application,
+                        substitution,
+                        cancellation,
+                        DiagnosticBag::new(),
+                    )?
+                }
+                _ if concrete => self.evaluate_constraint(template.owner(), constraint, substitution, cancellation)?,
+                _ => continue,
+            };
+
+            if *outcome.value() == ProofOutcome::Disproven {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     pub(super) fn evaluate_constraint(
         &self,
         owner: bray_symbols::GenericOwnerId,

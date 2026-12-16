@@ -312,6 +312,11 @@ impl AvailableCompilerKnownSymbols {
         ))
     }
 
+    /// Returns the `ConversionError.OutOfRange` variant.
+    pub fn conversion_out_of_range(&self) -> Option<crate::UnionVariantSymbolId> {
+        self.declaration_by_key("ConversionErrorVariant0OutOfRange")
+    }
+
     /// Returns the checked payload types and exact declarations of a `Result` type.
     pub fn result_payloads(
         &self,

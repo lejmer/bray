@@ -801,3 +801,103 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         operations.len() * types.len() + 1
     );
 }
+
+#[test]
+fn checked_integer_conversion_is_built_in() {
+    let pairs = [
+        ("i32", "u8"),
+        ("u8", "i8"),
+        ("u128", "i128"),
+        ("i128", "u128"),
+        ("isize", "u16"),
+        ("u64", "u64"),
+    ];
+
+    let functions = pairs
+        .iter()
+        .map(|(source, target)| {
+            format!(
+                "
+            public func {source}_to_{target}(pos value: {source}) -> Result<{target}, ConversionError>
+            {{
+                return std.convert<{target}>(value);
+            }}
+        "
+            )
+        })
+        .collect::<String>();
+
+    let source = format!("module app;\nusing std.convert;\n{functions}");
+
+    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let graph = compilation
+        .codegen_graph_for_test()
+        .expect("the program must reach code generation");
+
+    let bodies = graph
+        .instances()
+        .iter()
+        .filter(|instance| matches!(instance.key().template(), bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
+        .collect::<Vec<_>>();
+
+    // One body for each pair of types, and each body is valid MIR.
+    assert_eq!(bodies.len(), pairs.len());
+
+    for body in &bodies {
+        assert_eq!(body.mir().validate(), Ok(()));
+    }
+
+    // The value is compared with the limits of the target type, so a value that wraps into range is still rejected.
+    let limits = |instance: &&bray_codegen::CodegenInstance| -> Vec<String> {
+        instance
+            .mir()
+            .operations()
+            .iter()
+            .filter_map(|operation| match operation.kind() {
+                bray_ir::MirOperationKind::Binary {
+                    operator: bray_ir::MirBinaryOperator::LessThan | bray_ir::MirBinaryOperator::GreaterThan,
+                    right: bray_ir::MirOperand::Constant { value, .. },
+                    ..
+                } => Some(compilation_integer(&compilation, *value)),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let all_limits = bodies.iter().map(limits).collect::<Vec<_>>();
+
+    for expected in [
+        vec![0_i128.to_string(), u8::MAX.to_string()],
+        vec![i8::MIN.to_string(), i8::MAX.to_string()],
+        vec![i128::MIN.to_string(), i128::MAX.to_string()],
+        vec![0_i128.to_string(), u128::MAX.to_string()],
+    ] {
+        assert!(all_limits.contains(&expected), "{expected:?} in {all_limits:?}");
+    }
+}
+
+/// Returns the decimal digits of an integer constant.
+fn compilation_integer(compilation: &crate::Compilation, value: bray_symbols::ConstantValueId) -> String {
+    let values = compilation.semantic_value_store().expect("the program has semantic values");
+
+    let ConstantValueKind::Integer(integer) = values.constant_value_data(value).kind() else {
+        panic!("a conversion limit is an integer");
+    };
+
+    let magnitude = integer
+        .magnitude()
+        .iter()
+        .fold(0_u128, |magnitude, byte| (magnitude << 8) | u128::from(*byte));
+
+    match integer.sign() {
+        bray_symbols::IntegerSign::Negative => format!("-{magnitude}"),
+        bray_symbols::IntegerSign::NonNegative => magnitude.to_string(),
+    }
+}

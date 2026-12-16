@@ -294,6 +294,8 @@ define_catalog_enum! {
         IntegerCheckedShiftLeft => "IntegerCheckedShiftLeft",
         /// Shifts right two integers, giving no result when the operator's requirement fails.
         IntegerCheckedShiftRight => "IntegerCheckedShiftRight",
+        /// Converts an integer to another integer type, giving an error when the value doesn't fit.
+        IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
         RangeSharedIterate => "RangeSharedIterate",
         /// Moves a range into its iteration cursor.
@@ -322,7 +324,13 @@ impl ImplementationHook {
                 | Self::NumericTruncationSupported
                 | Self::NumericTruncationDomain
                 | Self::NumericInteger
+                | Self::IntegerCheckedConvert
         ) || self.is_integer_arithmetic()
+    }
+
+    /// Whether this numeric policy branches on its inputs, so every call runs its compiler-provided body.
+    pub const fn branches(self) -> bool {
+        self.is_integer_arithmetic() || matches!(self, Self::IntegerCheckedConvert)
     }
 
     /// Whether this hook is an integer operation that gives a result where the operator has an asserted requirement.
@@ -576,6 +584,7 @@ mod tests {
             ImplementationHook::IntegerCheckedRemainder,
             ImplementationHook::IntegerCheckedShiftLeft,
             ImplementationHook::IntegerCheckedShiftRight,
+            ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,
             ImplementationHook::RangeNext,

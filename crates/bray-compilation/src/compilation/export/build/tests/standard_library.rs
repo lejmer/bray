@@ -2907,9 +2907,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             }
         "#,
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/checked.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/integer.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/options.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/argument.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/sink.bray"),

@@ -2,19 +2,6 @@ module bray.standard_library_tests.numeric;
 
 using std.convert;
 using std.numeric;
-using std.numeric.IntegerCheckedConversion;
-using std.numeric.I8Integer;
-using std.numeric.I8IntegerBits;
-using std.numeric.I128Integer;
-using std.numeric.I128IntegerBits;
-using std.numeric.I128IntegerFromBits;
-using std.numeric.U128Integer;
-using std.numeric.U128IntegerBits;
-using std.numeric.I32Integer;
-using std.numeric.I32IntegerBits;
-using std.numeric.U8Integer;
-using std.numeric.U8IntegerBits;
-using std.numeric.U8IntegerFromBits;
 using std.testing;
 
 @test

@@ -60,6 +60,19 @@ For each target-available real or complex type `T`, `T(Add<T>)`, `T(Subtract<T>)
 [complex](../expressions/unary-and-binary-expressions.md#complex-arithmetic) arithmetic rules. They have no
 requirements and promise `pure` and `total`.
 
+### Conversion
+
+For each pair of target-available integer types `S` and `T`, `S(CheckedConvertTo<T>)` has the `Error` type
+`ConversionError`. Its `convert_checked` returns the source value as a `T` when `T` can represent it, and
+`ConversionError.OutOfRange` otherwise. It promises `pure` and `total`.
+
+```bray
+let value: i32 = 300;
+let narrowed: Result<u8, ConversionError> = std.convert<u8>(value);
+```
+
+`narrowed` is `Error(ConversionError.OutOfRange)`.
+
 ### Type forms
 
 Each implementation for a type form exists when its parts have the implementation that it uses. Its `TOTAL_ORDER` is
