@@ -350,10 +350,16 @@ fn checked_callable_predicates(
 }
 
 /// Returns the target facts that the constants in a source callable's contract read.
+///
+/// Built-in contracts read no target facts.
 pub(in crate::compilation) fn contract_target_inputs(
     context: &CompilationBindingContext<'_>,
     owner: CallableSymbolId,
 ) -> BindingQueryResult<bray_symbols::TargetInputs> {
+    if context.symbols.symbol_origin(owner.into_any()) != Some(SymbolOrigin::Source) {
+        return Ok(bray_symbols::TargetInputs::EMPTY);
+    }
+
     let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
     let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
