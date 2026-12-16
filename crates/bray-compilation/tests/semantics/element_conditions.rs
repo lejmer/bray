@@ -264,6 +264,84 @@ fn a_condition_on_an_element_ends_when_the_element_or_the_index_may_change() {
 }
 
 #[test]
+fn every_element_of_a_repeated_array_is_its_value() {
+    assert_unproven(
+        r#"
+            func first()
+            {
+                let counts: [usize; 4] = [5; 4];
+
+                need(counts[0]);
+            }
+
+            func any(pos index: usize)
+            {
+                let counts: [usize; 4] = [5; 4];
+
+                need(counts[index]);
+            }
+
+            func given(pos count: usize, pos index: usize)
+            {
+                if count > 0
+                {
+                    let counts = [count; 4];
+
+                    need(counts[index]);
+                }
+            }
+
+            func copied_rows(pos index: usize)
+            {
+                let rows: [(usize, usize); 3] = [(0, 2); 3];
+
+                need(rows[index].1);
+            }
+
+            func kept(pos index: usize)
+            {
+                let mut counts: [usize; 4] = [5; 4];
+
+                counts[1] = 0;
+
+                need(counts[0]);
+            }
+
+            func changed()
+            {
+                let mut counts: [usize; 4] = [5; 4];
+
+                counts[1] = 0;
+
+                need(counts[1]);
+            }
+
+            func changed_somewhere(pos index: usize)
+            {
+                let mut counts: [usize; 4] = [5; 4];
+
+                counts[1] = 0;
+
+                need(counts[index]);
+            }
+
+            func unchecked(pos count: usize, pos index: usize)
+            {
+                let counts = [count; 4];
+
+                need(counts[index]);
+            }
+        "#,
+        // A changed element is no longer the repeated value, and nothing is known about a value that wasn't checked.
+        &[
+            "need(counts[1])",
+            "need(counts[index])",
+            "need(counts[index])",
+        ],
+    );
+}
+
+#[test]
 fn a_write_to_one_element_changes_what_an_element_at_an_index_may_be() {
     assert_unproven(
         r#"

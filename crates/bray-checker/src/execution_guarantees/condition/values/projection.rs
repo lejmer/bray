@@ -114,6 +114,15 @@ impl ExecutionCondition {
             return self.into_referent();
         }
 
+        if let K::Repeated(element) = self.kind()
+            && matches!(
+                projection,
+                StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_)
+            )
+        {
+            return element.as_ref().clone();
+        }
+
         if let (
             K::StorageValue(bray_symbols::CapturedValueOperation::OwningStorage(_), _),
             StorageProjection::ElementFromEnd(index),
@@ -225,6 +234,10 @@ impl ExecutionCondition {
     /// Returns the element of a sequence at an index.
     pub(crate) fn element(self, index: Self) -> Self {
         use bray_bound_tree::StorageProjection;
+
+        if let K::Repeated(element) = self.kind() {
+            return element.as_ref().clone();
+        }
 
         if self.is_unknown() || index.is_unknown() {
             return Self::unknown();

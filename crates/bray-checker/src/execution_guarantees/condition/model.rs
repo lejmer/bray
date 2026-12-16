@@ -159,6 +159,8 @@ pub enum ExecutionConditionKind {
     Projection(bray_bound_tree::StorageProjection, Arc<ExecutionCondition>),
     /// The element of a sequence at an index that isn't a constant.
     Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    /// Elements that are all this value, such as those of a repeated array.
+    Repeated(Arc<ExecutionCondition>),
     /// A predicate occurrence that must be established by trusted evidence.
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
@@ -538,6 +540,7 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Discriminant(value)
             | ExecutionConditionKind::Descriptor(_, value)
             | ExecutionConditionKind::Present(value)
+            | ExecutionConditionKind::Repeated(value)
             | ExecutionConditionKind::Projection(_, value)
             | ExecutionConditionKind::Borrowed(value)
             | ExecutionConditionKind::Entry { condition: value, .. } => value.contains_trusted_in(seen, pending),

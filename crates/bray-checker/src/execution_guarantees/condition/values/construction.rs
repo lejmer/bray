@@ -240,6 +240,11 @@ impl ExecutionCondition {
         })
     }
 
+    /// Returns the elements of a sequence that are all this value.
+    pub(crate) fn repeated(self) -> Self {
+        Self::new(K::Repeated(Arc::new(self)))
+    }
+
     pub(crate) fn present(self) -> Self {
         match self.kind() {
             K::Unknown => ExecutionCondition::unknown(),
