@@ -205,6 +205,7 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `truncate_to<Target, Source>(source)`,
 - `saturate_to<Target, Source>(source)`,
 - `wrap_to<Target, Source>(source)`,
+- `integer<T>()`,
 - `wrapping_add<T>(left, right)`, `wrapping_subtract<T>(left, right)`, and `wrapping_multiply<T>(left, right)`,
 - `saturating_add<T>(left, right)`, `saturating_subtract<T>(left, right)`, and `saturating_multiply<T>(left, right)`,
 - `checked_add<T>(left, right)`, `checked_subtract<T>(left, right)`, `checked_multiply<T>(left, right)`,
