@@ -5,44 +5,36 @@ use crate::parser::state::Parser;
 
 use super::grammar::at_primary_hard_boundary;
 use super::grammar::{
-    ARGUMENT_LIST_TERMINATORS, ARRAY_EXPRESSION_TERMINATORS, EXPRESSION_START_KINDS, SLICE_END_TERMINATORS,
-    SLICE_SELECTOR_TERMINATORS, STRUCT_CONSTRUCTION_BODY_TERMINATORS,
+    ARGUMENT_LIST_TERMINATORS, ARRAY_EXPRESSION_TERMINATORS, EXPRESSION_START_KINDS, GENERIC_ARGUMENT_LIST_FOLLOWERS,
+    SLICE_END_TERMINATORS, SLICE_SELECTOR_TERMINATORS, STRUCT_CONSTRUCTION_BODY_TERMINATORS,
 };
 use super::operator::at_infix_operator;
 use super::postfix::postfix_operation_start;
 
 impl Parser {
-    pub(in crate::parser::expression) fn should_parse_explicit_generic_call(&mut self) -> bool {
+    /// Returns the token after the generic argument list that the `<` at the cursor starts, if it starts one.
+    ///
+    /// In an expression, `<` starts a generic argument list only when its matching `>` is followed by a token in
+    /// `GENERIC_ARGUMENT_LIST_FOLLOWERS`. Otherwise it is less-than, so `a < b && c >> 1 > 0` is a comparison.
+    pub(in crate::parser::expression) fn generic_argument_list_follower(&mut self) -> Option<SyntaxKind> {
         if !self.at(SyntaxKind::LessToken) {
-            return false;
+            return None;
         }
 
-        self.scan_ahead(|scan| {
-            scan.parse_generic_argument_list();
-
-            scan.at(SyntaxKind::OpenParenToken)
-        })
-    }
-
-    pub(in crate::parser::expression) fn should_parse_explicit_generic_application(&mut self) -> bool {
-        if !self.at(SyntaxKind::LessToken) {
-            return false;
-        }
+        let mut follower = None;
 
         self.scan_ahead(|scan| {
-            !scan.parse_generic_argument_list().is_recovered() && scan.at_explicit_generic_application_continuation()
-        })
-    }
+            let closed = !scan.parse_generic_argument_list().greater_token().is_missing();
+            let kind = scan.peek().kind();
 
-    /// An infix operator that can also start an operand, such as `-` in `low < 0 && high > -1`, continues a comparison
-    /// rather than an explicit generic application.
-    fn at_explicit_generic_application_continuation(&mut self) -> bool {
-        let kind = self.peek().kind();
-        let mut no_outer_boundary = |_parser: &mut Parser| false;
-        let starts_comparison_operand = at_infix_operator(kind) && EXPRESSION_START_KINDS.contains(&kind);
+            if closed && GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&kind) {
+                follower = Some(kind);
+            }
 
-        postfix_operation_start(kind).is_some()
-            || !starts_comparison_operand && self.at_primary_tail_boundary(&mut no_outer_boundary)
+            follower.is_some()
+        });
+
+        follower
     }
 
     pub(in crate::parser::expression) fn should_parse_slice_index_operation(&mut self) -> bool {
@@ -168,7 +160,7 @@ impl Parser {
         at_boundary(self)
             || at_primary_hard_boundary(kind)
             || kind == SyntaxKind::CommaToken
-            || (at_infix_operator(kind) && !self.should_parse_explicit_generic_application())
+            || (at_infix_operator(kind) && self.generic_argument_list_follower().is_none())
     }
 
     pub(in crate::parser::expression) fn at_struct_field_initializer_boundary(&mut self) -> bool {

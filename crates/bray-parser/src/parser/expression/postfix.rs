@@ -1,7 +1,8 @@
+use bray_diagnostics::DiagnosticNoteKind;
 use bray_syntax::{
     CallOperationSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
-    MemberAccessOperationSyntax, NullablePropagationOperationSyntax, PrimaryExpressionSyntax,
-    SliceIndexOperationSyntax, SyntaxKind, TargetSelectionOperationSyntax,
+    GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
+    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, TargetSelectionOperationSyntax,
 };
 
 use crate::parser::state::Parser;
@@ -42,13 +43,11 @@ impl Parser {
                 }
                 PostfixOperationStart::Index => self.parse_element_index_postfix(expression, at_boundary),
                 PostfixOperationStart::Parenthesized => self.parse_call_postfix(expression),
-                PostfixOperationStart::Generic if self.should_parse_explicit_generic_call() => {
-                    self.parse_call_postfix(expression)
-                }
-                PostfixOperationStart::Generic if self.should_parse_explicit_generic_application() => {
-                    self.parse_generic_application_postfix(expression)
-                }
-                PostfixOperationStart::Generic => break,
+                PostfixOperationStart::Generic => match self.generic_argument_list_follower() {
+                    Some(SyntaxKind::OpenParenToken) => self.parse_call_postfix(expression),
+                    Some(_) => self.parse_generic_application_postfix(expression),
+                    None => break,
+                },
                 PostfixOperationStart::NullablePropagation => self.parse_nullable_propagation_postfix(expression),
                 PostfixOperationStart::Conversion => self.parse_conversion_postfix(expression, at_boundary),
             };
@@ -118,9 +117,15 @@ impl Parser {
         let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
 
         builder.push_expression(expression);
-        builder.push_generic_argument_list(self.parse_generic_argument_list());
+        builder.push_generic_argument_list(self.parse_expression_generic_argument_list());
 
         builder.build()
+    }
+
+    /// Parses a generic argument list that follows an expression. Its syntax errors suggest that the `<` may have been
+    /// meant as a comparison.
+    fn parse_expression_generic_argument_list(&mut self) -> GenericArgumentListSyntax {
+        self.parse_with_syntax_note(DiagnosticNoteKind::ParenthesizeComparison, Parser::parse_generic_argument_list)
     }
 
     fn parse_slice_index_postfix(
@@ -208,7 +213,7 @@ impl Parser {
         let mut builder = CallOperationSyntax::builder(self.syntax_source(), start);
 
         if self.at(SyntaxKind::LessToken) {
-            builder.push_generic_argument_list(self.parse_generic_argument_list());
+            builder.push_generic_argument_list(self.parse_expression_generic_argument_list());
         }
 
         builder.push_argument_list(self.parse_argument_list());
@@ -285,7 +290,7 @@ pub(super) const fn postfix_operation_start(kind: SyntaxKind) -> Option<PostfixO
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
     use bray_syntax::SeparatedSyntaxNode;
     use bray_syntax::{ExpressionSyntax, SyntaxKind, SyntaxText};
     use bray_testing::test_source_store as source_store;
@@ -631,6 +636,78 @@ mod tests {
         assert!(separator.is_missing());
 
         assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
+
+        assert!(
+            diagnostics.iter().all(|diagnostic| {
+                diagnostic
+                    .notes()
+                    .iter()
+                    .any(|note| note.kind() == DiagnosticNoteKind::ParenthesizeComparison)
+            }),
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn generic_argument_lists_need_a_listed_token_after_their_closing_angle() {
+        for text in [
+            "Value<1>;",
+            "Value<1>",
+            "Value<1>(x);",
+            "Value<1>.member;",
+            "Value<1>[0];",
+            "Value<1> {};",
+            "(Value<1>);",
+            "[Value<1>];",
+            "f(Value<1>, x);",
+            "Value<1>?;",
+            "Value<1> == x;",
+            "Value<1> != x;",
+            "Value<1> && x;",
+            "Value<1> || x;",
+            "Value<1> | x;",
+            "Value<1> ^ x;",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+
+            assert_eq!(count_generic_argument_lists(&expression), 1, "{text}: {:?}", parser.finish());
+        }
+
+        for (text, operator) in [
+            ("a < b && c >> 1 > 0;", SyntaxKind::AmpersandAmpersandToken),
+            ("low < high && high > 0;", SyntaxKind::AmpersandAmpersandToken),
+            ("a < b || c > d + 1;", SyntaxKind::PipePipeToken),
+            ("left < right + 1 && right > other;", SyntaxKind::AmpersandAmpersandToken),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+            let diagnostics = parser.finish();
+
+            assert_eq!(expression.operator_token().map(|token| token.kind()), Some(operator), "{text}");
+            assert_eq!(count_generic_argument_lists(&expression), 0, "{text}");
+            assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    fn count_generic_argument_lists(expression: &ExpressionSyntax) -> usize {
+        let mut found = 0;
+
+        bray_syntax::walk_syntax_node(expression, |event| {
+            if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event
+                && node.kind() == SyntaxKind::GenericArgumentList
+            {
+                found += 1;
+            }
+
+            bray_syntax::SyntaxWalkControl::Continue
+        });
+
+        found
     }
 
     fn count_call_operations(expression: &ExpressionSyntax) -> usize {

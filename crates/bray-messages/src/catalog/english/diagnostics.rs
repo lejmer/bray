@@ -2126,6 +2126,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::FollowTraitRequirement
         | DiagnosticNoteKind::SeparateStarFromTargetSelection
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection
+        | DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
@@ -3148,6 +3149,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
+        )]),
+        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
         )]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",

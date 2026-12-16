@@ -467,6 +467,12 @@ A generic argument list in an access path applies the preceding generic declarat
 types, callables, and static instances. A following argument list calls a selected callable. Applying generic arguments
 to a non-generic declaration is a semantic error.
 
+In an expression, `<` after an access path starts a generic argument list only when its matching `>` is followed by
+`(`, `.`, `[`, `{`, `)`, `]`, `}`, `,`, `;`, `:`, `?`, `=`, `==`, `!=`, `&&`, `||`, `|`, `^` or the end of the input.
+Otherwise `<` is the less-than operator. `size<4>(buffer)` and `Limit<8> == limit` apply generic arguments, while
+`a < b && c >> 1 > 0` compares `a` with `b` and `c >> 1` with `0`. A comparison that would otherwise read as a generic
+argument list is written in parentheses, as in `(a < b) || c > (d)`.
+
 ### Completion expressions
 
 [Yield](expressions/yield-expressions.md), [return](expressions/return-expressions.md),

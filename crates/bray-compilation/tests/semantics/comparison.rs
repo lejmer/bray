@@ -1,6 +1,7 @@
 use bray_compilation::Compilation;
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_symbols::ConstantValueKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
 use crate::test_support::{compilation, source_constant_value};
@@ -214,5 +215,35 @@ fn a_total_order_always_returns_an_ordering() {
             [(DiagnosticKind::CheckingElseBodyRequired, text)] if text.starts_with("if let ?found")
         ),
         "{errors:#?}"
+    );
+}
+
+#[test]
+fn a_comparison_read_as_generic_arguments_suggests_parentheses() {
+    let source = r#"
+        module app;
+
+        func either(pos a: i64, pos b: bool, pos c: bool, pos d: i64) -> bool
+        {
+            return a < b || c > (d);
+        }
+    "#;
+
+    let compilation = compilation(source);
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+    let selection = diagnostics
+        .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+        .next()
+        .expect("the call of a local value has no candidate");
+
+    assert!(
+        selection
+            .notes()
+            .iter()
+            .any(|note| note.kind() == DiagnosticNoteKind::ParenthesizeComparison),
+        "{selection:?}"
     );
 }

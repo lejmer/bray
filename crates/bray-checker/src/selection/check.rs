@@ -1,5 +1,6 @@
 use bray_bound_tree::{
-    BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall, SelectedOperation, SelectionKind,
+    BoundExpression, BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall,
+    SelectedOperation, SelectionKind,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableArgumentRejection,
@@ -9,6 +10,7 @@ use bray_diagnostics::{
     DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
     DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, SeverityKind,
 };
+use bray_symbols::AnySymbolId;
 
 use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -213,11 +215,39 @@ where
         SelectionFailure::Ambiguous(_) => {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::SelectionMustBeDisambiguated));
         }
+        SelectionFailure::Unavailable | SelectionFailure::Incompatible(_)
+            if calls_local_with_generic_arguments(request, expression) =>
+        {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ParenthesizeComparison));
+        }
         SelectionFailure::Inaccessible { .. } => {}
         SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) | SelectionFailure::Recovered => {}
     }
 
     CheckerOutcome::complete(selection, DiagnosticBag::single(diagnostic))
+}
+
+/// Whether `expression` passes generic arguments to a local value or a parameter, as `a < b || c > (d)` does when it
+/// was meant as two comparisons.
+fn calls_local_with_generic_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: bray_bound_tree::BoundExpressionId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
+        return false;
+    };
+
+    !call.generic_arguments().is_empty()
+        && matches!(
+            request.view().expression(call.callee()),
+            Some(BoundExpression::Name(name)) if matches!(
+                name.target(),
+                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(_))
+            )
+        )
 }
 
 fn diagnostic_rejection<C>(

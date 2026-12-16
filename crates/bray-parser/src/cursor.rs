@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, DiagnosticNote, DiagnosticNoteKind};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::diagnostic;
@@ -64,6 +64,9 @@ pub(crate) struct ParserCursor {
     ///
     /// That error also covers the tokens that recovery skips next.
     recovering: bool,
+    /// A help note that every syntax diagnostic gets while the parser reads a construct that may not be what the
+    /// author meant.
+    syntax_note: Option<DiagnosticNoteKind>,
 }
 
 impl ParserCursor {
@@ -72,7 +75,13 @@ impl ParserCursor {
             token_source,
             syntax_diagnostics: DiagnosticBag::new(),
             recovering: false,
+            syntax_note: None,
         }
+    }
+
+    /// Sets the help note for syntax diagnostics and returns the one it replaces.
+    pub(crate) fn replace_syntax_note(&mut self, note: Option<DiagnosticNoteKind>) -> Option<DiagnosticNoteKind> {
+        std::mem::replace(&mut self.syntax_note, note)
     }
 
     pub(crate) fn checkpoint(&self) -> ParserCursorCheckpoint {
@@ -252,6 +261,11 @@ impl ParserCursor {
     }
 
     pub(crate) fn record_syntax_diagnostic(&mut self, diagnostic: bray_diagnostics::Diagnostic) {
+        let diagnostic = match self.syntax_note {
+            Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
+            None => diagnostic,
+        };
+
         self.syntax_diagnostics = self.syntax_diagnostics.merged(&DiagnosticBag::single(diagnostic));
 
         self.recovering = true;
