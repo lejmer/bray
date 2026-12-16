@@ -223,7 +223,8 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
             .with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::Suspension,
                 span(block.terminator().source()),
-            )),
+            ))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::EndValueBeforeAwait)),
         );
     }
 

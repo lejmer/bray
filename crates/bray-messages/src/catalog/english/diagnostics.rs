@@ -2199,6 +2199,39 @@ const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePa
     "Pass arguments that meet every `with(...)` constraint of the static.",
 )];
 
+const NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "State the condition for the type parameters in the `with(...)` clause, as in `with(transferable<T>())`, or remove the condition from this type.",
+)];
+const NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Change the type of the field to one that satisfies the condition, or state the condition for the type parameters in the `with(...)` clause, as in `with(transferable<T>())`.",
+)];
+const NOTE_IMPLEMENT_FOR_SATISFYING_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Implement the trait only for types that satisfy the condition, for example by stating it for the type parameters in the `with(...)` clause of the implementation, as in `with(transferable<T>())`.",
+)];
+const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Use type arguments that meet the `with(...)` clause of the type, or state the same constraints in the `with(...)` clause of this declaration.",
+)];
+const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove one of the two implementations, or make them apply to different types.",
+)];
+const NOTE_GROUP_IMPLEMENTATION_OVERLOADS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Name both implementations and list them in one `overload` declaration for this type and trait.",
+)];
+const NOTE_LIST_MATCHING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "List only named implementations of the trait for the type that this overload declaration names.",
+)];
+const NOTE_LIST_IN_ONE_OVERLOAD_FAMILY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "List the function in only one overload family.",
+)];
+const NOTE_DISTINGUISH_OVERLOAD_ARMS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Change the parameters of one of the functions so that no call can match both, or remove one of them from the overload family.",
+)];
+const NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Store one field on the cycle behind an indirection, such as `box[Heap] T`, so that the type has a finite size.",
+)];
+const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
+)];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2309,7 +2342,18 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
-        | DiagnosticNoteKind::MeetStaticConstraints => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::MeetStaticConstraints
+        | DiagnosticNoteKind::StateConditionForTypeParameters
+        | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
+        | DiagnosticNoteKind::ImplementForSatisfyingTypes
+        | DiagnosticNoteKind::MeetTypeConstraints
+        | DiagnosticNoteKind::SeparateOverlappingImplementations
+        | DiagnosticNoteKind::GroupImplementationOverloads
+        | DiagnosticNoteKind::ListMatchingImplementations
+        | DiagnosticNoteKind::ListInOneOverloadFamily
+        | DiagnosticNoteKind::DistinguishOverloadArms
+        | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
+        | DiagnosticNoteKind::EndValueBeforeAwait => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -2593,10 +2637,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingValueKeptAcrossAwait => MessageTemplate::new(&[
             MessageTemplatePart::Text("a value of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
-            MessageTemplatePart::Text(
-                " can't move to another thread, so a body that keeps it across an `await` must state \
-                 `requires(same_thread_execution())`",
-            ),
+            MessageTemplatePart::Text(" can't move to another thread, but this body keeps it across an `await`"),
         ]),
         DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3373,6 +3414,25 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
         }
         DiagnosticNoteKind::MeetStaticConstraints => MessageTemplate::new(NOTE_MEET_STATIC_CONSTRAINTS),
+        DiagnosticNoteKind::StateConditionForTypeParameters => {
+            MessageTemplate::new(NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS)
+        }
+        DiagnosticNoteKind::ChangeFieldTypeOrStateCondition => {
+            MessageTemplate::new(NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION)
+        }
+        DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
+        DiagnosticNoteKind::MeetTypeConstraints => MessageTemplate::new(NOTE_MEET_TYPE_CONSTRAINTS),
+        DiagnosticNoteKind::SeparateOverlappingImplementations => {
+            MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)
+        }
+        DiagnosticNoteKind::GroupImplementationOverloads => MessageTemplate::new(NOTE_GROUP_IMPLEMENTATION_OVERLOADS),
+        DiagnosticNoteKind::ListMatchingImplementations => MessageTemplate::new(NOTE_LIST_MATCHING_IMPLEMENTATIONS),
+        DiagnosticNoteKind::ListInOneOverloadFamily => MessageTemplate::new(NOTE_LIST_IN_ONE_OVERLOAD_FAMILY),
+        DiagnosticNoteKind::DistinguishOverloadArms => MessageTemplate::new(NOTE_DISTINGUISH_OVERLOAD_ARMS),
+        DiagnosticNoteKind::StoreRecursiveFieldIndirectly => {
+            MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
+        }
+        DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }
