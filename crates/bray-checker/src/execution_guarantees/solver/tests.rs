@@ -7,8 +7,8 @@ use bray_bound_tree::BoundOperator::{
 };
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{
-    ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, StructFieldSymbolId, SymbolId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
@@ -17,6 +17,7 @@ use super::super::{
 };
 use super::types::ScalarType;
 use super::{Range, ValueTypes};
+use crate::body::BodyValueName;
 use crate::test_support::{empty_substitution, error_type, nullable_type, tuple_type};
 
 /// An integer from 0 to 4.
@@ -88,8 +89,18 @@ fn types() -> Arc<ValueTypes> {
                 ScalarType::Floating,
             ])
             .collect(),
+        parts: [((record_type(), record_field()), types[1])].into(),
         ..ValueTypes::default()
     })
+}
+
+/// A struct with one integer field from 0 to 1023.
+fn record_type() -> bray_symbols::TypeId {
+    tuple_type([error_type()])
+}
+
+fn record_field() -> StorageProjection {
+    StorageProjection::ProductField(StructFieldSymbolId::from_symbol_id(SymbolId::new(920)))
 }
 
 fn cache() -> ExecutionProofCache {
@@ -784,5 +795,26 @@ fn the_order_of_facts_does_not_matter() {
             [forward, backward].map(|facts| super::graph::Graph::new(facts, types()).decide(&goal));
 
         assert_eq!(forward, backward, "{facts:?} {goal:?}");
+    }
+}
+
+#[test]
+fn which_of_two_equal_values_stands_for_both_does_not_change_what_follows() {
+    let field = record_field();
+    let record = |position| Condition::new(K::BodyValue(BodyValueName::Unused(position), record_type()));
+
+    for [before, after] in [[1, 2], [2, 1]] {
+        let facts = [
+            Condition::value_alias(record(before), record(after)),
+            Condition::value_alias(record(before).project(field), value(LARGE)),
+            is(Less, &value(LARGE), &integer(3)),
+            Condition::value_alias(value(LARGE + 1), is(Add, &record(after).project(field), &integer(1))),
+        ];
+
+        assert_eq!(
+            decide(&facts, &is(Less, &value(LARGE + 1), &integer(5))),
+            Some(true),
+            "{before} before {after}"
+        );
     }
 }

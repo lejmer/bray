@@ -735,3 +735,50 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         "concrete lifecycle realization owns this requirement"
     );
 }
+
+#[test]
+fn an_awaited_call_keeps_its_promises_and_forgets_what_it_may_change() {
+    for (outer, accepted) in [
+        // What the callee promises holds once the body awaits it.
+        (
+            "mut async func outer() ensures(self.length == 0) { self.length = 5; await self.reset(); }",
+            true,
+        ),
+        (
+            "async func outer() -> bool ensures(result) { let mut counter: Counter = { length = 1 }; return await counter.check(); }",
+            true,
+        ),
+        // The awaited call may change what it borrows, beyond what it promises.
+        (
+            "mut async func outer() ensures(self.length == 5) { self.length = 5; await self.clear(); }",
+            false,
+        ),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Counter
+            {{
+                mut length: usize;
+            }}
+
+            impl Counter
+            {{
+                mut async func reset() ensures(self.length == 0) {{ self.length = 0; }}
+                mut async func clear() {{ self.length = 0; }}
+                mut async func check() -> bool ensures(result) {{ return true; }}
+                {outer}
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!accepted).then_some(bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
+            &source,
+        );
+    }
+}

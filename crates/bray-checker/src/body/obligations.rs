@@ -241,6 +241,7 @@ impl<'body> Obligations<'body> {
                 trusted: types.trusted,
                 callees: CalleeBodies::new(constants, callees),
                 implied: ImpliedFacts::default(),
+                awaited: crate::body::suspension::awaited_frames(unit),
             },
             known: OnceCell::new(),
         }

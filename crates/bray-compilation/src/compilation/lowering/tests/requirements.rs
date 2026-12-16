@@ -2227,3 +2227,36 @@ fn lowered_lambda(
 
     result
 }
+
+#[test]
+fn a_predicate_of_a_generic_type_takes_the_type_arguments_of_its_call() {
+    // The implementation declares its own type parameter, which is not the one that the predicate's declaration sees.
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Holder<T>
+        {
+            value: T;
+            mut count: usize;
+
+            predicate empty(holder: &Holder<T>) = holder.count == 0;
+        }
+
+        impl Holder<T>
+        {
+            mut func clear()
+                ensures(Holder<T>.empty(holder = &self))
+            {
+                self.count = 0;
+            }
+        }
+    "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}

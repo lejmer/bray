@@ -303,6 +303,14 @@ impl ValueEnds<'_> {
         self.obligations.vouches(at, part_of, &[place, owner])
     }
 
+    /// Whether the finalizer of a value is known to complete where it ends.
+    fn completes(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+        match (self.types.finalizer)(place.ty()) {
+            Some(promise) => self.obligations.finalizer_completes(at, place, &promise),
+            None => Ok(false),
+        }
+    }
+
     /// Whether trusted evidence says that the end of a value can't return an error.
     fn is_finished(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
         match self.types.finished {
@@ -622,15 +630,11 @@ impl ValueEnds<'_> {
     ) -> Result<(), SemanticValueStoreError> {
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. A
         // value in an element loop or an owned target has no name the obligations know, so its finalizer step always runs.
-        let complete = phase == MirCleanupPhase::LifecycleResolution
-            && self.depth == 0
-            && match (self.types.finalizer)(place.ty()) {
-                Some(promise) => self.obligations.finalizer_completes(at, place, &promise)?,
-                None => false,
-            };
+        let complete = phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
 
         // An unfinished value can't end where the code goes on normally. A complete finalizer step leaves the parts. A
-        // part known to be `none`, or the payload of a variant that a union doesn't hold, holds nothing that ends.
+        // part known to be `none`, or the payload of a variant that a union doesn't hold, holds nothing that ends. A part
+        // whose own finalizer is known to complete is finished.
         if let Some(exit) = self.successful
             && phase == MirCleanupPhase::LifecycleResolution
             && !self.is_part(at, place)?
@@ -644,7 +648,7 @@ impl ValueEnds<'_> {
                 );
 
                 // A value in an element loop or an owned target has no name the obligations know.
-                if !(self.depth == 0 && self.holds_nothing(at, flag, &part)?) {
+                if !(self.depth == 0 && (self.holds_nothing(at, flag, &part)? || self.completes(at, &part)?)) {
                     self.unfinished.push(UnfinishedEnd { exit, place: place.clone() });
 
                     break;

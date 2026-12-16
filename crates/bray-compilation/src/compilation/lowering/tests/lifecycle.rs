@@ -4197,3 +4197,58 @@ fn assert_parts_end_only_where_they_exist(source: &str) {
         );
     }
 }
+
+#[test]
+fn a_part_whose_finalizer_completes_ends_with_its_owner_on_a_successful_exit() {
+    for (body, accepted) in [
+        ("self.staging.length = 0; return Ok(self.sink);", true),
+        ("return Ok(self.sink);", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Staged
+            {{
+                mut length: usize;
+
+                predicate empty(staged: &Staged) = staged.length == 0;
+
+                finalize() -> Result<unit, bool>
+                    when(Staged.empty(staged = &self))
+                    {{
+                        executes(pure, total)
+                        ensures(result matches Ok(_))
+                    }}
+                {{
+                    if self.length > 0
+                    {{
+                        return Error(true);
+                    }}
+
+                    return Ok(unit);
+                }}
+            }}
+
+            struct Writer
+            {{
+                sink: i32;
+                mut staging: Staged;
+            }}
+
+            impl Writer
+            {{
+                consume mut func into_sink() -> Result<i32, bool> {{ {body} }}
+            }}
+            "#
+        );
+
+        let compilation = compilation(&source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            (!accepted).then_some(bray_diagnostics::DiagnosticKind::CheckingUnresolvedFinalization),
+            &source,
+        );
+    }
+}

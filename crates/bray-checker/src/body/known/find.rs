@@ -6,7 +6,7 @@ use bray_symbols::{CallableInstanceData, ExecutionProperty, SemanticValueStore, 
 use super::calls::CalleeBodies;
 use super::inputs::BodyInput;
 use super::merges::KeptFacts;
-use super::operations::{BlockPass, ContractCall};
+use super::operations::{BlockPass, ContractCall, StartedCall};
 use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
@@ -39,6 +39,8 @@ pub(in crate::body) struct KnownFacts {
     pub(super) paths: u32,
     /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
     pub(super) first_paths: HashMap<MirBlockId, u32>,
+    /// The calls that the body makes frames for, by the operation that makes each frame.
+    pub(super) frames: HashMap<MirOperationId, StartedCall>,
 }
 
 /// What one block adds to what holds at the end of its immediate dominator.
@@ -93,6 +95,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
     pub(in crate::body) implied: ImpliedFacts,
+    /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
+    pub(in crate::body) awaited: HashMap<MirBlockId, MirOperationId>,
 }
 
 impl KnownFacts {
@@ -127,6 +131,7 @@ impl BodyPremises<'_> {
             failed: Vec::new(),
             paths: 0,
             first_paths: HashMap::new(),
+            frames: HashMap::new(),
         };
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
@@ -161,6 +166,7 @@ impl BodyPremises<'_> {
             known.postconditions.extend(found.postconditions);
             known.values.extend(found.values);
             known.failed.extend(found.failed);
+            known.frames.extend(found.frames.into_iter().map(|call| (call.operation, call)));
 
             self.check_meeting_values(&mut known, *block)?;
         }
