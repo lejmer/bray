@@ -130,7 +130,6 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
             | MirHostOperation::ResolveRootTerminal { .. }
             | MirHostOperation::BeginProductEntry
             | MirHostOperation::BeginStaticCleanup
-            | MirHostOperation::ReportCleanupIncidents { .. }
             | MirHostOperation::StructuredShutdown { .. },
         )
         | MirOperationKind::AnonymousCallable(_)
@@ -178,8 +177,8 @@ pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &im
                 *alternate = mappings.block(*alternate);
             }
         }
-        MirTerminatorKind::Return { value, report } => {
-            for operand in value.iter_mut().chain(report.iter_mut()) {
+        MirTerminatorKind::Return { value } => {
+            for operand in value.iter_mut() {
                 operand.remap_local_ids(mappings);
             }
         }
@@ -197,20 +196,10 @@ pub(super) fn remap_terminator(terminator: &mut MirTerminatorKind, mappings: &im
             remap_cleanup_edge(&mut edges.panicked, mappings);
             remap_cleanup_edge(&mut edges.cancelled, mappings);
         }
-        MirTerminatorKind::CheckCallReport { completed, reported } => {
-            remap_edge(completed, mappings);
-            remap_report_edge(reported, mappings);
-        }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            reported,
-            panicked,
-            cancelled,
-            returned_input,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, returned_input } => {
             remap_edge(completed, mappings);
 
-            for edge in reported.as_deref_mut().into_iter().chain([panicked, cancelled]) {
+            for edge in [panicked, cancelled] {
                 remap_report_edge(edge, mappings);
             }
 
@@ -277,10 +266,7 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
                 operand.remap_local_ids(mappings);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident { incident, report, .. } => {
-            incident.remap_local_ids(mappings);
-            report.remap_local_ids(mappings);
-        }
+        MirAsyncOperation::ReportCleanupIncident { incident, .. } => incident.remap_local_ids(mappings),
         MirAsyncOperation::ObserveFrameCancellation | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }

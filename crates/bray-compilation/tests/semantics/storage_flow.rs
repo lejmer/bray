@@ -1217,11 +1217,8 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
             defaults += 1;
 
             assert!(
-                matches!(
-                    block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::CheckCallOutcome { reported: Some(_), .. }
-                ),
-                "each report-producing default retains its own checked input outcome"
+                matches!(block.terminator().kind(), bray_ir::MirTerminatorKind::CheckCallOutcome { .. }),
+                "each default checks its own outcome"
             );
         }
     }

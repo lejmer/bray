@@ -387,13 +387,10 @@ impl<C: InliningContext> Inliner<'_, C> {
         for block in body.blocks() {
             let allowed = match block.terminator().kind() {
                 MirTerminatorKind::Goto(edge) => self.scalar_edge(body, edge, instance, &mut types)?,
-                MirTerminatorKind::Return { value, report } => {
-                    report.is_none()
-                        && match value {
-                            Some(value) => self.scalar_operand(body, value, instance, &mut types)?,
-                            None => true,
-                        }
-                }
+                MirTerminatorKind::Return { value } => match value {
+                    Some(value) => self.scalar_operand(body, value, instance, &mut types)?,
+                    None => true,
+                },
                 MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
                     self.scalar_operand(body, condition, instance, &mut types)?
                         && self.scalar_edge(body, then_edge, instance, &mut types)?

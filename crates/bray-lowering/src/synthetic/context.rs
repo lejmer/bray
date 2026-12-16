@@ -68,7 +68,6 @@ pub(crate) struct SyntheticLowerer<'context, C: SyntheticLoweringContext + ?Size
     // The current generated destructor's explicit invocation argument.
     pub(crate) abandoned: Option<bray_ir::MirOperand>,
     pub(crate) collection: Option<crate::cleanup_outcome::CleanupOutcome>,
-    pub(crate) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
     pub(crate) frame: Option<bray_runtime_interface::ProtectedAsyncFrameId>,
     pub(crate) frame_states: Vec<bray_ir::MirFrameState>,
     pub(crate) continuation: Option<bray_ir::MirBlockId>,

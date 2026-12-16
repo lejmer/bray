@@ -134,13 +134,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 self.push_lifecycle_operation(builder, block, source, MirOperationKind::Async(operation))?;
 
-                // Cancellation broadcast only issues requests and completes without incidents,
-                // as task broadcast does. Resolution and destruction can retain them.
-                let reports =
-                    role != bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation);
-
                 outcome
-                    .check(builder, block, source, reports)
+                    .check(builder, block, source)
                     .map_err(|cause| self.capacity_error(cause))
             }
             LifecycleAction::Members(members) => {
@@ -410,7 +405,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 )?;
 
                 let abandoned = outcome
-                    .check(builder, abandoned, source, false)
+                    .check(builder, abandoned, source)
                     .map_err(|cause| self.capacity_error(cause))?;
 
                 let ordinary = if retirement.is_some() {
@@ -428,7 +423,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     )?;
 
                     outcome
-                        .check(builder, ordinary, source, false)
+                        .check(builder, ordinary, source)
                         .map_err(|cause| self.capacity_error(cause))?
                 };
 
@@ -458,7 +453,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         self.push_lifecycle_operation(builder, block, source, operation)?;
 
         outcome
-            .check(builder, block, source, false)
+            .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))
     }
 

@@ -827,7 +827,7 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
         let unit = builder.finish(entry);
 
@@ -875,10 +875,7 @@ mod tests {
             &mut builder,
             continuation,
             source,
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(parameter)),
-                report: None,
-            },
+            MirTerminatorKind::Return { value: Some(MirOperand::Value(parameter)) },
         );
 
         let unit = finish(builder, entry);
@@ -965,12 +962,7 @@ mod tests {
         let disconnected = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let join = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Return { value: None });
 
         set_terminator(
             &mut builder,
@@ -1016,12 +1008,7 @@ mod tests {
             )),
         );
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None });
 
         let unit = finish(builder, entry);
 
@@ -1057,12 +1044,7 @@ mod tests {
             )),
         );
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
@@ -1088,12 +1070,7 @@ mod tests {
             MirTerminatorKind::Goto(MirEdge::new(lifecycle, [])),
         );
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -1121,18 +1098,10 @@ mod tests {
             &mut builder,
             entry,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(foreign)),
-                report: None,
-            },
+            MirTerminatorKind::Return { value: Some(MirOperand::Value(foreign)) },
         );
 
-        set_terminator(
-            &mut builder,
-            other,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, other, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -1166,12 +1135,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -1208,12 +1172,7 @@ mod tests {
                 Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
             };
 
-            set_terminator(
-                &mut builder,
-                entry,
-                source.clone(),
-                MirTerminatorKind::Return { value: None, report: None },
-            );
+            set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Return { value: None });
 
             if count == 1 {
                 assert_eq!(builder.finish(entry).validate(), Ok(()));
@@ -1252,12 +1211,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
@@ -1292,12 +1246,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -1338,12 +1287,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
@@ -1376,12 +1320,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -1451,18 +1390,12 @@ mod tests {
                     completed: MirEdge::new(completed, []),
                     panicked: crate::MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
                     cancelled: crate::MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
-                    reported: None,
                     returned_input: returns.then_some(storage),
                 },
             );
 
             for block in [completed, panicked, cancelled] {
-                set_terminator(
-                    &mut builder,
-                    block,
-                    source.clone(),
-                    MirTerminatorKind::Return { value: None, report: None },
-                );
+                set_terminator(&mut builder, block, source.clone(), MirTerminatorKind::Return { value: None });
             }
 
             let unit = builder.finish(entry);
@@ -1536,12 +1469,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         let descriptor = frame_descriptor(frame, entry, ty);
 
@@ -1575,12 +1503,7 @@ mod tests {
             )
             .expect("fixture operation must fit its identity space");
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder

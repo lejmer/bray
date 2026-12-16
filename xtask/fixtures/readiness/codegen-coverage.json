@@ -425,12 +425,12 @@
       }
     },
     {
-      "name": "TransferCleanupIncident",
+      "name": "ReportCleanupIncident",
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
         "item": "UnitTranslator::translate_async_operation",
-        "handles": "MirAsyncOperation::TransferCleanupIncident"
+        "handles": "MirAsyncOperation::ReportCleanupIncident"
       }
     },
     {
@@ -514,15 +514,6 @@
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
         "item": "UnitTranslator::translate_host_operation",
         "handles": "MirHostOperation::BeginProductEntry"
-      }
-    },
-    {
-      "name": "ReportCleanupIncidents",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/host/core.rs",
-        "item": "UnitTranslator::translate_host_operation",
-        "handles": "MirHostOperation::ReportCleanupIncidents"
       }
     },
     {

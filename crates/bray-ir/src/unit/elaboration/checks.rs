@@ -189,7 +189,7 @@ mod tests {
             builder.set_terminator(entry, source.clone(), check);
             builder.mark_asserted_check(entry);
 
-            builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+            builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None });
 
             builder.set_terminator(failed, source, MirTerminatorKind::Unreachable);
 

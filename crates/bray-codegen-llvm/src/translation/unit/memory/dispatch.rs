@@ -430,7 +430,7 @@ mod tests {
                 None,
             );
 
-            builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+            builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
             let mir = builder.finish(entry);
             let key = CodegenInstanceKey::non_generic(&mir);
@@ -766,11 +766,7 @@ mod tests {
 
         let completed = checked_memory_continuation(&mut builder, entry, &source, types);
 
-        builder.set_terminator(
-            completed,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Return { value: None });
 
         let mir = builder.finish(entry);
         let allocation = helper_instance_key(172, 1, mir.target());
@@ -1172,11 +1168,7 @@ mod tests {
 
         let completed = push_buffer_and_byte_operations(&mut builder, entry, &source, types, address, null, size);
 
-        builder.set_terminator(
-            completed,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Return { value: None });
 
         let mir = builder.finish(root);
 
@@ -1381,12 +1373,11 @@ mod tests {
                     MirPlace::new(report, [], types.allocation),
                 ),
                 returned_input: None,
-                reported: None,
             },
         );
 
         for block in [panicked, cancelled] {
-            builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: None });
         }
 
         completed

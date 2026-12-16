@@ -74,17 +74,13 @@ impl EvidenceFlow<'_, '_> {
         }
     }
 
-    /// Whether a collection that gets a new state still says that an earlier call failed. Cleanup retains incidents only
-    /// in a collection without a failure.
+    /// Whether a collection that gets a new state still says that an earlier call failed.
     fn keeps_failure(&self, state: &MirOperand) -> bool {
         let MirOperand::Constant { value, .. } = state else {
             return false;
         };
 
-        FAILURES
-            .iter()
-            .chain(&[MirCleanupState::Incidents])
-            .any(|state| self.is_state(*value, *state))
+        FAILURES.iter().any(|state| self.is_state(*value, *state))
     }
 
     fn is_state(&self, value: ConstantValueId, state: MirCleanupState) -> bool {

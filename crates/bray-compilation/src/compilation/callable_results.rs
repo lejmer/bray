@@ -578,10 +578,7 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
 
         assert!(
             mir.blocks().iter().all(|block| {
-                !matches!(
-                    block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::Return { value: None, report: None }
-                )
+                !matches!(block.terminator().kind(), bray_ir::MirTerminatorKind::Return { value: None })
             }),
             "{name}"
         );

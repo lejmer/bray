@@ -348,7 +348,6 @@ impl Lowerer<'_> {
                 lowerer.set_guard(block, source, &guard, false)?;
 
                 let mut continuations = Vec::new();
-                let reports = callable_type.phase_behaviors().body().may_report_completion();
 
                 let block = lowerer.lower_scoped_exit_requirements(
                     expression,
@@ -387,8 +386,7 @@ impl Lowerer<'_> {
                     completion = awaited.value.expect("shielded scope exit publishes its completion result");
                 }
 
-                (block, completion) =
-                    lowerer.check_scoped_exit_call(block, source, &mut continuations, reports, completion)?;
+                (block, completion) = lowerer.check_scoped_exit_call(block, source, &mut continuations, completion)?;
 
                 if lowerer.type_representation(result) == Some(RepresentationRole::Result) {
                     let (success, _, error, failure) =
@@ -433,7 +431,7 @@ impl Lowerer<'_> {
 
                         let outcome = outcome.with_retention(retention);
 
-                        outcome.retain_incident(
+                        outcome.report_incident(
                             &mut lowerer.builder,
                             error,
                             source,
@@ -551,7 +549,6 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: &MirSourceAnchor,
         continuations: &mut Vec<MirBlockId>,
-        reports: bool,
         value: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let outcome = self
@@ -560,7 +557,7 @@ impl Lowerer<'_> {
             .expect("a scope exit call runs inside its exit's collection");
 
         let (completed, value, continuation) =
-            outcome.check_completion(&mut self.builder, block, source, Some(value), reports)?;
+            outcome.check_completion(&mut self.builder, block, source, Some(value))?;
 
         continuations.push(continuation);
 

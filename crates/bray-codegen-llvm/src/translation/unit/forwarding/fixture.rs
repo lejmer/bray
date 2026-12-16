@@ -80,10 +80,9 @@ pub(super) fn fixture() -> Fixture {
                 panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
                 cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report.clone()),
                 returned_input: None,
-                reported: None,
             },
         ),
-        (completed, MirTerminatorKind::Return { value: None, report: None }),
+        (completed, MirTerminatorKind::Return { value: None }),
         (
             panicked,
             MirTerminatorKind::PropagatePanic {

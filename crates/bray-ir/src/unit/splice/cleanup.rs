@@ -126,7 +126,7 @@ pub fn append_cleanup_continuation(
 
         if terminal.leaves_unit() {
             assert!(
-                matches!(terminal, MirTerminatorKind::Return { value: None, report: None }),
+                matches!(terminal, MirTerminatorKind::Return { value: None }),
                 "the cleanup of a receiver reports through its owner's collection: {terminal:?}"
             );
 
@@ -177,7 +177,7 @@ mod tests {
         MirPlace, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
     };
 
-    const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
+    const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None };
 
     #[test]
     fn only_the_receiver_of_an_abandoned_value_is_destroyed_as_abandoned() {

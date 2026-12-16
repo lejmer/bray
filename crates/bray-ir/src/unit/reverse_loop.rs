@@ -227,7 +227,6 @@ mod tests {
                     source,
                     MirTerminatorKind::Return {
                         value: cleanup.continuation_value.map(MirOperand::Value),
-                        report: None,
                     },
                 );
 
@@ -303,7 +302,7 @@ mod tests {
                         else_edge
                     }
                 }
-                MirTerminatorKind::Return { value, report: None } => {
+                MirTerminatorKind::Return { value } => {
                     return (visited, value.as_ref().map(|value| operand(value, &temporaries, &stored)));
                 }
                 other => panic!("unexpected loop terminator: {other:?}"),

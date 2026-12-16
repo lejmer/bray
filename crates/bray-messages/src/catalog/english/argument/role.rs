@@ -166,8 +166,6 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::TaskResultTransfer => "task result transfer",
         Role::TerminalPublication => "terminal publication",
         Role::RuntimeEvent => "runtime event",
-        Role::CleanupIncidentTransfer => "cleanup incident transfer",
-        Role::CleanupIncidentReporting => "cleanup incident reporting",
         Role::MainThreadLaneStartup => "main thread lane startup",
         Role::MainThreadLaneDrive => "main thread lane driving",
         Role::ExecutionWorkersStartup => "execution workers startup",

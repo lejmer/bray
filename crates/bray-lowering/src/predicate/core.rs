@@ -206,7 +206,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
         "checked runtime predicate returns Boolean"
     );
 
-    lowerer.terminate(block, MirTerminatorKind::Return { value: Some(value), report: None })?;
+    lowerer.terminate(block, MirTerminatorKind::Return { value: Some(value) })?;
 
     lowerer.finish_edges();
 

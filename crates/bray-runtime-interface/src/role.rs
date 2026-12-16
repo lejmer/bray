@@ -260,8 +260,6 @@ pub enum RuntimeRoleContractEffect {
     SelectTestEntry,
     /// Transfer ownership of a cleanup incident.
     TransferCleanupIncident,
-    /// Report and destroy owned cleanup incidents.
-    ReportCleanupIncidents,
     /// Broadcast cancellation to frame-owned tasks.
     BroadcastFrameTasks,
     /// Resolve frame-owned lifecycle state.
@@ -475,7 +473,7 @@ mod tests {
             assert!(role.native_signature().is_some(), "{role:?}");
         }
 
-        assert_eq!(host, 39);
+        assert_eq!(host, 38);
         assert_eq!(execution, 84);
     }
 

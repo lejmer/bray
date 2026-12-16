@@ -474,7 +474,6 @@ mod tests {
                     value: MirImmediateValue::Boolean(true),
                     ty: boolean,
                 }),
-                report: None,
             },
         );
 

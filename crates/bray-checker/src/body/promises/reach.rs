@@ -45,10 +45,7 @@ impl PromiseScan<'_> {
 
     fn for_each_completing_successor(&self, block: MirBlockId, mut visit: impl FnMut(MirBlockId)) {
         match self.terminator(block) {
-            MirTerminatorKind::CheckCallReport { completed, .. }
-            | MirTerminatorKind::CheckCallOutcome { completed, .. } => {
-                visit(completed.target());
-            }
+            MirTerminatorKind::CheckCallOutcome { completed, .. } => visit(completed.target()),
             terminator => terminator.for_each_successor(visit),
         }
     }
@@ -63,10 +60,7 @@ impl PromiseScan<'_> {
         let kind = self.routes.get(&block).unwrap_or_else(|| terminator(self.unit, block));
 
         match kind {
-            MirTerminatorKind::CheckCallReport { completed, .. }
-            | MirTerminatorKind::CheckCallOutcome { completed, .. }
-                if self.ends_with_total_operation(block) =>
-            {
+            MirTerminatorKind::CheckCallOutcome { completed, .. } if self.ends_with_total_operation(block) => {
                 visit(completed.target());
             }
             kind => kind.for_each_successor(visit),

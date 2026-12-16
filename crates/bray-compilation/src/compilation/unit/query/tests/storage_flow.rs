@@ -4,7 +4,7 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
-fn normal_reports_follow_calls_and_consumed_futures() {
+fn a_scoped_exit_error_without_a_receiver_is_reported_at_once() {
     for (execution, invocation) in [("", "collect"), ("async ", "await collect")] {
         let source = r#"
         module app;
@@ -67,20 +67,7 @@ fn normal_reports_follow_calls_and_consumed_futures() {
 
         assert!(!diagnostics.has_errors(), "{execution}: {diagnostics:#?}");
 
-        let quiet = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "quiet");
-
-        assert!(quiet.completion_reports().is_none(), "{execution}: {quiet:#?}");
-
-        for name in ["collect", "caller"] {
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
-
-            assert!(
-                summary
-                    .completion_reports()
-                    .is_some_and(|requirements| !requirements.is_empty()),
-                "{execution}{name}: {summary:#?}"
-            );
-
+        for (name, reports) in [("collect", true), ("caller", false)] {
             let key = crate::test_support::source_function_body_key(&compilation, name);
 
             let lowered = compilation.lowered_unit(key).expect("report-producing body lowers");
@@ -95,18 +82,13 @@ fn normal_reports_follow_calls_and_consumed_futures() {
                 "{execution}{name} preserves MIR ownership and edge contracts"
             );
 
-            assert!(
-                unit.blocks().iter().any(|block| matches!(
-                    block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::Return { report: Some(_), .. }
-                )) || unit.operations().iter().any(|operation| matches!(
+            assert_eq!(
+                unit.operations().iter().any(|operation| matches!(
                     operation.kind(),
-                    bray_ir::MirOperationKind::Async(bray_ir::MirAsyncOperation::PublishTerminalState {
-                        state: bray_ir::MirTaskTerminalState::Completed { report: Some(_), .. },
-                        ..
-                    })
+                    bray_ir::MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
                 )),
-                "{execution}{name} publishes its retained reports"
+                reports,
+                "{execution}{name} reports the error where the exit returns it"
             );
         }
     }

@@ -188,15 +188,6 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
     builder.push_operation(
         entry,
         source.clone(),
-        MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents {
-            runtime: runtime_reference(RuntimeAbiRole::CleanupIncidentReporting, runtime_abi),
-        }),
-        None,
-    )?;
-
-    builder.push_operation(
-        entry,
-        source.clone(),
         MirOperationKind::Host(MirHostOperation::StructuredShutdown {
             execution: contract
                 .requirements()
@@ -207,7 +198,7 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
         None,
     )?;
 
-    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
     Ok(builder.finish(entry))
 }
@@ -268,7 +259,6 @@ mod tests {
                 MirOperationKind::Host(MirHostOperation::ObserveRootTerminal { .. }),
                 MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { .. }),
                 MirOperationKind::Host(MirHostOperation::BeginStaticCleanup),
-                MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }),
                 MirOperationKind::Host(MirHostOperation::StructuredShutdown { .. }),
             ]
         ));
@@ -322,7 +312,6 @@ mod tests {
                 MirOperationKind::Host(MirHostOperation::ObserveRootTerminal { .. }),
                 MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { .. }),
                 MirOperationKind::Host(MirHostOperation::BeginStaticCleanup),
-                MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }),
                 MirOperationKind::Host(MirHostOperation::StructuredShutdown { .. }),
             ] if startup.role() == RuntimeAbiRole::MainThreadLaneStartup
         ));
@@ -374,17 +363,12 @@ mod tests {
             })
             .expect("the host resolves its root");
 
-        let reporting = operations
+        let cleanup = operations
             .iter()
-            .position(|operation| {
-                matches!(
-                    operation,
-                    MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. })
-                )
-            })
-            .expect("the host reports cleanup incidents");
+            .position(|operation| matches!(operation, MirOperationKind::Host(MirHostOperation::BeginStaticCleanup)))
+            .expect("the host begins static cleanup");
 
-        operations.swap(resolution, reporting);
+        operations.swap(resolution, cleanup);
 
         let mut builder = MirUnitBuilder::for_executable_host(
             bray_mir_construction::MirConstructionCapability::obtain(),
@@ -403,7 +387,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("host operation must be valid: {error:?}"));
         }
 
-        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
         assert_eq!(
             builder
@@ -411,7 +395,7 @@ mod tests {
                 .validate()
                 .expect_err("swapped host steps break the entry sequence")
                 .to_string(),
-            "host_entry_sequence at operation 1, concerning host entry 0"
+            "host_entry_count at the unit"
         );
     }
 }

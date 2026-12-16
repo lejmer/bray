@@ -69,10 +69,8 @@ impl Compilation {
             } => self
                 .invocation_outgoing_requirements(owner, operation_id, selection, *result, target, cancellation)
                 .map(Some),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
-                producer,
-                invocation,
-                ..
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
+                producer, invocation, ..
             }) => self
                 .invocation_outgoing_requirements(
                     owner,

@@ -383,20 +383,14 @@ impl<'unit> Lowerer<'unit> {
         Ok(block)
     }
 
-    /// Publishes the result of a protected frame, together with the report that its body leaves.
+    /// Publishes the result of a protected frame.
     pub(in crate::lowering) fn publish_completion(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
     ) -> Result<(), LoweringError> {
-        for (block, value, report) in self.completions(block, source, Some(value))? {
-            let value = value.expect("a frame completes with its result");
-
-            self.publish_terminal_state(block, source, MirTaskTerminalState::Completed { value, report })?;
-        }
-
-        Ok(())
+        self.publish_terminal_state(block, source, MirTaskTerminalState::Completed(value))
     }
 
     fn publish_terminal_state(
@@ -415,31 +409,21 @@ impl<'unit> Lowerer<'unit> {
             None,
         )?;
 
-        self.builder.set_terminator(
-            block,
-            Self::retained_source(source),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        self.builder
+            .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Return { value: None });
 
         Ok(())
     }
 
-    /// Returns from the body, together with the report that it leaves.
+    /// Returns from the body.
     pub(in crate::lowering) fn return_completed(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: Option<MirOperand>,
-    ) -> Result<(), LoweringError> {
-        for (block, value, report) in self.completions(block, source, value)? {
-            self.builder.set_terminator(
-                block,
-                Self::retained_source(source),
-                MirTerminatorKind::Return { value, report },
-            );
-        }
-
-        Ok(())
+    ) {
+        self.builder
+            .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Return { value });
     }
 
     fn finish_cleanup(
@@ -465,15 +449,8 @@ impl<'unit> Lowerer<'unit> {
             }
 
             match &entry {
-                CleanupEntry::Ordinary { exit, .. } => {
-                    return self.set_ordinary_destination(
-                        current,
-                        source,
-                        destination,
-                        value.map(|(value, _)| value),
-                        scope_depth,
-                        *exit,
-                    );
+                CleanupEntry::Ordinary { .. } => {
+                    return self.set_destination(current, source, destination, value.map(|(value, _)| value));
                 }
                 CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_) => {
                     return self.set_direct_exit(current, source, entry, destination);
@@ -572,8 +549,6 @@ impl<'unit> Lowerer<'unit> {
             }
         };
 
-        let current = self.join_pending_failure(current, source, &report, destination, panicking)?;
-
         let cancellation = self
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
@@ -643,7 +618,11 @@ impl<'unit> Lowerer<'unit> {
             CleanupDestination::Goto(target) => {
                 MirTerminatorKind::Goto(MirEdge::new(target, value))
             }
-            CleanupDestination::Return => return self.return_completed(block, source, value),
+            CleanupDestination::Return => {
+                self.return_completed(block, source, value);
+
+                return Ok(());
+            }
             CleanupDestination::PropagatePanic => MirTerminatorKind::PropagatePanic {
                 report: value.unwrap_or_else(|| {
                     panic!(

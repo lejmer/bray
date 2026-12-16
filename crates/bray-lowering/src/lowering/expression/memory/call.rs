@@ -299,7 +299,7 @@ impl Lowerer<'_> {
                 None,
             )?;
 
-            current = outcome.check(&mut self.builder, current, source, false)?;
+            current = outcome.check(&mut self.builder, current, source)?;
 
             if let Some(next) = next {
                 self.builder.set_terminator(

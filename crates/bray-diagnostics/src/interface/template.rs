@@ -132,7 +132,6 @@ define_executable_template_fields! {
     SwitchCaseCount => "switch_case_count";
     BranchAlternateCount => "branch_alternate_count";
     SuspensionKind => "suspension_kind";
-    CompletedReport => "completed_report";
     ReturnedInput => "returned_input";
     CleanupPhase => "cleanup_phase";
     CleanupContinuation => "cleanup_continuation";

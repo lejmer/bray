@@ -173,8 +173,8 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             demands.values.extend(assembly.contract().constant_values());
             collect_operand_value(assembly.inputs(), demands);
         }
-        MirTerminatorKind::Return { value, report } => {
-            for operand in value.iter().chain(report) {
+        MirTerminatorKind::Return { value } => {
+            if let Some(operand) = value {
                 collect_operand_value(operand, demands);
             }
         }
@@ -193,16 +193,10 @@ fn collect_terminator_values(terminator: &MirTerminatorKind, demands: &mut Const
             collect_cleanup_edge_values(edges.panicked(), demands);
             collect_cleanup_edge_values(edges.cancelled(), demands);
         }
-        MirTerminatorKind::CheckCallReport { completed, reported } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } => {
             collect_edge_values(completed, demands);
-            collect_report_edge_values(reported, demands);
-        }
-        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
-            collect_edge_values(completed, demands);
-
-            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
-                collect_report_edge_values(edge, demands);
-            }
+            collect_report_edge_values(panicked, demands);
+            collect_report_edge_values(cancelled, demands);
         }
         MirTerminatorKind::BeginCleanup(edge) | MirTerminatorKind::ContinueCleanup(edge) => {
             collect_cleanup_edge_values(edge, demands);
@@ -256,10 +250,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
                 collect_operand_value(operand, demands);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident { incident, report, .. } => {
-            collect_place_values(incident, demands);
-            collect_place_values(report, demands);
-        }
+        MirAsyncOperation::ReportCleanupIncident { incident, .. } => collect_place_values(incident, demands),
     }
 }
 
@@ -273,7 +264,6 @@ fn collect_host_values(operation: &MirHostOperation, _demands: &mut ConstantDema
         | MirHostOperation::ResolveRootTerminal { .. }
         | MirHostOperation::BeginProductEntry
         | MirHostOperation::BeginStaticCleanup
-        | MirHostOperation::ReportCleanupIncidents { .. }
         | MirHostOperation::StructuredShutdown { .. } => {}
     }
 }
@@ -399,7 +389,6 @@ mod tests {
             panicked: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 2), []), report(constants[0])),
             cancelled: MirCallReportEdge::new(MirEdge::new(MirBlockId::from_slot(unit, 3), []), report(constants[1])),
             returned_input: None,
-            reported: None,
         };
 
         let mut demands = super::demanded_constants([]);

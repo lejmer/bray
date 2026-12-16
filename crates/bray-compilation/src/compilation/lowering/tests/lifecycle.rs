@@ -662,7 +662,7 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
 
         assert!(mir.blocks().iter().flat_map(|block| block.operations()).any(|id| matches!(
             mir.operation(*id).expect("fixture MIR operation must exist").kind(),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { .. })
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
         )));
     }
 }
@@ -2134,10 +2134,7 @@ fn frames_without_cancellation_obligations_have_empty_broadcasts() {
 
         assert!(block.operations().is_empty());
 
-        assert!(matches!(
-            block.terminator().kind(),
-            MirTerminatorKind::Return { value: None, report: None }
-        ));
+        assert!(matches!(block.terminator().kind(), MirTerminatorKind::Return { value: None }));
     }
 
     assert!(
@@ -3266,34 +3263,6 @@ async func root(pos holder: Holder) {}
 "#;
 
 #[test]
-fn destructor_receiver_tail_collects_inactive_future_incidents() {
-    let application = compilation(INACTIVE_FUTURE_DESTRUCTOR_TAIL);
-
-    assert!(
-        !application.check_diagnostics().has_errors(),
-        "{:?}",
-        application.check_diagnostics()
-    );
-
-    let key = destructor_body_key(&application);
-
-    let lowered = application
-        .lowered_unit(key)
-        .expect("fixture destructor must lower successfully");
-
-    let mir = lowered_mir(&lowered);
-
-    assert_eq!(mir.validate(), Ok(()));
-
-    assert!(
-        mir.blocks()
-            .iter()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { report: Some(_), .. })),
-        "the body returns its incidents to the owner"
-    );
-}
-
-#[test]
 fn a_destructor_tail_leaves_how_an_inactive_future_ends_to_the_owner() {
     let application = compilation(INACTIVE_FUTURE_DESTRUCTOR_TAIL);
 
@@ -3507,10 +3476,10 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 
 #[test]
 fn destructor_receiver_tail_retains_normal_completion() {
-    for (fields, body, reports) in [
-        ("", "assert(true);", false),
-        ("action: func() -> unit;", "self.action();", true),
-        ("action: func() -> unit executes(total);", "self.action();", false),
+    for (fields, body) in [
+        ("", "assert(true);"),
+        ("action: func() -> unit;", "self.action();"),
+        ("action: func() -> unit executes(total);", "self.action();"),
     ] {
         // The child keeps a receiver tail whose own cleanup reports nothing.
         let source = r#"
@@ -3553,15 +3522,6 @@ fn destructor_receiver_tail_retains_normal_completion() {
         assert_eq!(mir.validate(), Ok(()), "{source}");
 
         let handoffs = mir.receiver_handoffs();
-
-        assert_eq!(
-            handoffs.keys().any(|exit| matches!(
-                mir.block(*exit).expect("fixture MIR block must exist").terminator().kind(),
-                MirTerminatorKind::Return { report: Some(_), .. }
-            )),
-            reports,
-            "{source}"
-        );
 
         // The owner ends the child after the body and collects what that end reports.
         assert!(continuation.record().is_none());
@@ -3894,7 +3854,7 @@ fn scoped_result_completion_reaches_the_following_return() {
                     matches!(
                         operation.kind(),
                         MirOperationKind::Async(bray_ir::MirAsyncOperation::PublishTerminalState {
-                            state: bray_ir::MirTaskTerminalState::Completed { .. },
+                            state: bray_ir::MirTaskTerminalState::Completed(_),
                             ..
                         })
                     )

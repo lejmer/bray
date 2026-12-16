@@ -954,7 +954,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("literal store must build: {error:?}"));
         }
 
-        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None });
 
         let (mir, _) = reconstruct_reachable(
             bray_mir_construction::MirConstructionCapability::obtain(),
@@ -1075,7 +1075,7 @@ mod tests {
             }
         }
 
-        builder.set_terminator(current, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(current, source.clone(), MirTerminatorKind::Return { value: None });
 
         let mir = builder.finish(entry);
 
@@ -1159,7 +1159,7 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("nullable query must build: {error:?}"));
 
-        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None });
 
         let mir = builder.finish(entry);
 

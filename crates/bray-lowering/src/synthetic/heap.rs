@@ -66,7 +66,6 @@ pub fn lower_heap_storage<C: SyntheticLoweringContext + ?Sized>(
         context,
         abandoned: None,
         collection: None,
-        pending_reports: None,
         frame: None,
         frame_states: Vec::new(),
         continuation: None,
@@ -149,7 +148,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             }
         };
 
-        builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: returned, report: None });
+        builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: returned });
 
         Ok(builder.finish(entry))
     }
@@ -291,7 +290,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
                 cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
                 returned_input: None,
-                reported: None,
             },
         );
 
@@ -374,7 +372,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(invalid)?;
 
-        let broadcast = outcome.check(builder, broadcast, source, false).map_err(invalid)?;
+        let broadcast = outcome.check(builder, broadcast, source).map_err(invalid)?;
 
         builder.set_terminator(
             broadcast,
@@ -398,7 +396,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(invalid)?;
 
-        let resolution = outcome.check(builder, resolution, source, false).map_err(invalid)?;
+        let resolution = outcome.check(builder, resolution, source).map_err(invalid)?;
 
         let completed = self.finish_cleanup_outcome(builder, resolution, source, &outcome, &mut None)?;
 

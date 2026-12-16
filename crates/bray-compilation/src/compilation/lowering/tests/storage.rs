@@ -590,7 +590,7 @@ func main() -> i32?
 
     let mir = lowered_mir(&lowered);
 
-    let Some(MirTerminatorKind::Return { value: Some(MirOperand::Copy(place)), report: None }) =
+    let Some(MirTerminatorKind::Return { value: Some(MirOperand::Copy(place)) }) =
         mir.blocks().last().map(|block| block.terminator().kind())
     else {
         panic!("nullable local constant must lower through typed storage: {mir:#?}");

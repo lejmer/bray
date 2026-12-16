@@ -690,7 +690,7 @@ mod tests {
                     .push_operation(block, source.clone(), operation, None)
                     .expect("fixture operation must fit its identity space");
 
-                builder.set_terminator(block, source, bray_ir::MirTerminatorKind::Return { value: None, report: None });
+                builder.set_terminator(block, source, bray_ir::MirTerminatorKind::Return { value: None });
 
                 CodegenInstance::non_generic(builder.finish(block))
             })

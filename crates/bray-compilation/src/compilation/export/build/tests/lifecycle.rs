@@ -1425,7 +1425,7 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
     let mut transferred = 0;
 
     for operation in mir.operations() {
-        let MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
+        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
             incident,
             producer,
             invocation,

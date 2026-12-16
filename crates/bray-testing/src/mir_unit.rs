@@ -69,7 +69,7 @@ pub fn test_mir_unit_with_declaration_for_target(unit: u32, declaration: u32, ta
         panic!("test MIR block must be valid");
     };
 
-    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
     builder.finish(entry)
 }
@@ -148,7 +148,6 @@ fn test_host_contract(
     let roles = [
         RuntimeAbiRole::RootExecution,
         RuntimeAbiRole::RootCancellationRequest,
-        RuntimeAbiRole::CleanupIncidentReporting,
         RuntimeAbiRole::RootTerminalObservation,
         RuntimeAbiRole::RootCompletionResolution,
         RuntimeAbiRole::PanicReporting,

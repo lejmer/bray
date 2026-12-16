@@ -76,7 +76,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         let end = outcome
-            .check(builder, block, source, false)
+            .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, end, source, &outcome, &mut None)
@@ -119,7 +119,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     callable.result,
                 ),
                 payloads,
-                callable.phase_behaviors.body().may_report_completion(),
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
@@ -252,23 +251,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<(bray_ir::MirBlockId, bray_ir::MirValueId), C::Error> {
         let result = callable.result;
 
-        let reports = result.execution() == CallableExecution::Synchronous
-            && callable.phase_behaviors.invocation().may_report_completion();
-
-        if reports && self.collection.is_none() && self.pending_reports.is_none() {
-            let pending = self.allocate_outcome(builder, source)?;
-
-            pending
-                .reset(builder, block, source)
-                .map_err(|cause| self.capacity_error(cause))?;
-
-            self.pending_reports = Some(pending);
-        }
-
         let value = self.push_selected_call(builder, block, source, place, callable, result)?;
 
         if result.execution() == CallableExecution::Synchronous {
-            self.check_lifecycle_value(builder, block, source, value, result.ty(), reports)
+            self.check_lifecycle_value(builder, block, source, value, result.ty())
         } else {
             Ok((block, value))
         }

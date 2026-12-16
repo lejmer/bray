@@ -243,12 +243,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         self.may_unwind
     }
 
-    /// Returns whether this phase can complete normally and still leave a report of a cleanup incident to its caller.
-    /// Every cleanup of `total` execution resolves, and `pure` execution owns no run that could leave an incident.
-    pub fn may_report_completion(&self) -> bool {
-        self.execution_properties.is_empty()
-    }
-
     /// Returns whether execution can enter cancellation for its current run.
     pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
         self.current_run_cancellation

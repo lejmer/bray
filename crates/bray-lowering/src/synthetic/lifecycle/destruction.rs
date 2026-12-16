@@ -23,17 +23,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<MirBlockId, C::Error> {
         let body = self.context.destruction_body(callable.callable)?;
 
-        let reports = body
-            .unit
-            .blocks()
-            .iter()
-            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { report: Some(_), .. }));
-
         let Some(continuation) = body.unit.cleanup_continuation() else {
             let result = self.push_destructor_call(builder, block, source, &place, callable, None)?;
 
             return self
-                .check_lifecycle_value(builder, block, source, result, callable.result.ty(), reports)
+                .check_lifecycle_value(builder, block, source, result, callable.result.ty())
                 .map(|(block, _)| block);
         };
 
@@ -61,7 +55,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let result = self.push_destructor_call(builder, block, source, &place, callable, record.as_ref())?;
 
-        let block = self.collect_destructor_outcome(builder, block, source, &outcome, result, reports)?;
+        let block = self.collect_destructor_outcome(builder, block, source, &outcome, result)?;
 
         if self.collection.is_none() {
             outcome
@@ -123,7 +117,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         outcome: &CleanupOutcome,
         result: MirValueId,
-        reports: bool,
     ) -> Result<MirBlockId, C::Error> {
         let invalid = |cause| self.capacity_error(cause);
 
@@ -133,17 +126,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         );
 
         if completes {
-            return if reports {
-                outcome
-                    .check_completed_report(builder, block, source, &mut Some(MirOperand::Value(result)))
-                    .map_err(invalid)
-            } else {
-                Ok(block)
-            };
+            return Ok(block);
         }
 
         let (completed, _, failed) = outcome
-            .check_completion(builder, block, source, Some(MirOperand::Value(result)), reports)
+            .check_completion(builder, block, source, Some(MirOperand::Value(result)))
             .map_err(invalid)?;
 
         builder.set_terminator(completed, source.clone(), MirTerminatorKind::Goto(MirEdge::new(failed, [])));

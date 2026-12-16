@@ -172,10 +172,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(9);
 
                 match state {
-                    bray_ir::MirTaskTerminalState::Completed { value, report } => {
+                    bray_ir::MirTaskTerminalState::Completed(value) => {
                         self.wire.write_u32(0);
                         self.operand(value)?;
-                        self.optional_operand(report.as_ref())?;
                     }
                     bray_ir::MirTaskTerminalState::Cancelled(report) => {
                         self.wire.write_u32(1);
@@ -209,10 +208,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::TransferCleanupIncident { incident, report, producer, invocation, runtime } => {
+            Operation::ReportCleanupIncident { incident, producer, invocation, runtime } => {
                 self.wire.write_u32(12);
                 self.place(incident)?;
-                self.place(report)?;
                 self.callable_instance(producer.instance())?;
                 producer.abi().visit(self)?;
                 self.call_result(*invocation)?;

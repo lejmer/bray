@@ -701,11 +701,7 @@ pub fn lower_generator_callable(
             _ => panic!("generator callable synthesis requires its selected generator operation"),
         };
 
-        builder.set_terminator(
-            completed,
-            source,
-            MirTerminatorKind::Return { value: Some(value), report: None },
-        );
+        builder.set_terminator(completed, source, MirTerminatorKind::Return { value: Some(value) });
 
         Ok(builder.finish(entry))
     };

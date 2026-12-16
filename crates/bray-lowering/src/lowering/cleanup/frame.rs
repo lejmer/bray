@@ -198,7 +198,7 @@ impl Lowerer<'_> {
             self.builder.set_terminator(
                 entry,
                 Self::retained_source(source),
-                MirTerminatorKind::Return { value: None, report: None },
+                MirTerminatorKind::Return { value: None },
             );
 
             return Ok(entry);
@@ -272,7 +272,7 @@ impl Lowerer<'_> {
         self.builder.set_terminator(
             completed,
             Self::retained_source(source),
-            MirTerminatorKind::Return { value: None, report: None },
+            MirTerminatorKind::Return { value: None },
         );
 
         // The retained descriptor shares immutable paths with subsequent state entries.

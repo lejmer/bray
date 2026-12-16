@@ -87,7 +87,7 @@ impl Body {
     }
 }
 
-const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
+const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None };
 
 fn goto(target: MirBlockId) -> MirTerminatorKind {
     MirTerminatorKind::Goto(MirEdge::new(target, []))
@@ -662,7 +662,6 @@ fn nothing_stands_between_an_operation_and_its_outcome_check_and_a_returned_inpu
             completed: MirEdge::new(completed, []),
             panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
             cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
-            reported: None,
             returned_input: Some(owner.storage()),
         },
     );
@@ -977,13 +976,7 @@ fn a_run_of_blocks_becomes_one_block_and_keeps_the_order_in_which_it_reads_stora
         MirTerminatorKind::Goto(MirEdge::new(last, [MirOperand::Move(owner.clone())])),
     );
 
-    body.end(
-        last,
-        MirTerminatorKind::Return {
-            value: Some(MirOperand::Value(returned)),
-            report: None,
-        },
-    );
+    body.end(last, MirTerminatorKind::Return { value: Some(MirOperand::Value(returned)) });
 
     let joined = merge_blocks(body.builder.finish(entry)).expect("joined body fits");
     let stores = joined.operations().len();
@@ -998,7 +991,7 @@ fn a_run_of_blocks_becomes_one_block_and_keeps_the_order_in_which_it_reads_stora
 
     assert_eq!(
         joined.blocks()[0].terminator().kind(),
-        &MirTerminatorKind::Return { value: Some(MirOperand::Move(owner)), report: None }
+        &MirTerminatorKind::Return { value: Some(MirOperand::Move(owner)) }
     );
 }
 
@@ -1026,10 +1019,7 @@ fn a_value_read_from_storage_is_not_carried_past_a_write_to_it() {
 
     body.store(last, &owner, constant);
 
-    body.end(
-        last,
-        MirTerminatorKind::Return { value: Some(MirOperand::Value(read)), report: None },
-    );
+    body.end(last, MirTerminatorKind::Return { value: Some(MirOperand::Value(read)) });
 
     let joined = merge_blocks(body.builder.finish(entry)).expect("unchanged body fits");
 

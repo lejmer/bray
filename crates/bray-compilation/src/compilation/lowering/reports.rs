@@ -95,10 +95,8 @@ impl Compilation {
         }
 
         let report = |ty: TypeId| reports[&ty];
-        let state = self.scalar_type(RepresentationRole::ScalarU32)?;
 
-        bray_lowering::prune_cleanup(mir, self.semantic_value_store()?, state, &report)
-            .map_err(super::query::lowering_error)
+        bray_lowering::prune_cleanup(mir, &report).map_err(super::query::lowering_error)
     }
 
     /// Removes the admissions of capacity for ends that report nothing, with their discharges and failure routes.
@@ -529,7 +527,7 @@ impl Compilation {
     }
 
     /// Returns what a lifecycle call may do, from its declaration. A call that declares `total` can't panic or be
-    /// cancelled, but it may still return an error.
+    /// cancelled. An error that it returns is reported at once and leaves the collection as it was.
     fn declared_effects(&self, signature: &CallableSignature) -> Result<EndEffects, FactQueryError> {
         let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(signature.callable_type()) else {
             panic!("a selected lifecycle call has a callable type");
@@ -541,15 +539,10 @@ impl Compilation {
         let promises =
             |property| callable.execution() == CallableExecution::Synchronous && properties.contains(&property);
 
-        let unit = self
-            .available_compiler_known_symbols()
-            .type_representation(self.semantic_value_store()?, callable.result())
-            == Some(RepresentationRole::Unit);
-
-        let report = match (promises(ExecutionProperty::Total), unit) {
-            (true, true) => MirCleanupReport::Nothing,
-            (true, false) => MirCleanupReport::Incidents,
-            (false, _) => MirCleanupReport::Failure,
+        let report = if promises(ExecutionProperty::Total) {
+            MirCleanupReport::Nothing
+        } else {
+            MirCleanupReport::Failure
         };
 
         Ok(EndEffects {
@@ -580,7 +573,7 @@ mod tests {
             ("struct Value { ready: bool; destruct() {} }", MirCleanupReport::Failure),
             (
                 "struct Value { ready: bool; finalize() -> Result<unit, bool> executes(total) { return Error(false); } }",
-                MirCleanupReport::Incidents,
+                MirCleanupReport::Nothing,
             ),
             (
                 "struct Part { ready: bool; destruct() {} } struct Value { part: Part?; destruct() executes(total) {} }",

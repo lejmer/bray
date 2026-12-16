@@ -267,10 +267,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirHostOperation::BeginProductEntry => self.wire.write_u32(9),
             MirHostOperation::BeginStaticCleanup => self.wire.write_u32(5),
-            MirHostOperation::ReportCleanupIncidents { runtime } => {
-                self.wire.write_u32(6);
-                self.runtime_reference(*runtime);
-            }
             MirHostOperation::StructuredShutdown { execution, runtime } => {
                 self.wire.write_u32(7);
                 self.wire.write_u32(u32::from(execution.is_some()));

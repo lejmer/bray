@@ -227,7 +227,6 @@ define_mir_validation_rules! {
     /// A suspension resumes at another block than the entry of its resume state.
     SuspensionResumeTarget => "suspension_resume_target";
     /// A call report is taken in a block that does not end with a call.
-    CallReportWithoutCall => "call_report_without_call";
     /// A call outcome is checked in a block that does not end with an operation that can panic.
     CallOutcomeWithoutFallibleOperation => "call_outcome_without_fallible_operation";
     /// A checked call outcome hands back another input than the one its operation leaves with the caller.
@@ -241,7 +240,6 @@ define_mir_validation_rules! {
     /// A cleanup broadcast block ends with a terminator that broadcast does not allow.
     CleanupBroadcastTerminator => "cleanup_broadcast_terminator";
     /// A protected frame unit returns a report.
-    ReturnReportInProtectedFrame => "return_report_in_protected_frame";
     /// A range iteration item block is not an ordinary block.
     RangeItemBlockKind => "range_item_block_kind";
     /// A range iteration item block does not have exactly one parameter.

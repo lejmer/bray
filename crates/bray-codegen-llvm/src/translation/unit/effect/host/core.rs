@@ -71,13 +71,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirHostOperation::ReportCleanupIncidents { runtime } => {
-                if self.host_role_implementation(*runtime) == RuntimeRoleImplementation::CompilerLowering {
-                    Ok(None)
-                } else {
-                    self.invoke_runtime(*runtime, &[])
-                }
-            }
             MirHostOperation::StructuredShutdown { execution, runtime } => {
                 self.structured_shutdown(*execution, *runtime)
             }
@@ -402,7 +395,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
 
-        let completion_state = if matches!(state, bray_ir::MirTaskTerminalState::Completed { .. }) {
+        let completion_state = if matches!(state, bray_ir::MirTaskTerminalState::Completed(_)) {
             self.unit
                 .frame_descriptor()
                 .expect("protected frame retains its descriptor")
@@ -419,7 +412,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         llvm(self.builder.build_store(state_pointer, terminal))?;
 
         let (kind, payload) = match state {
-            bray_ir::MirTaskTerminalState::Completed { value, .. } => {
+            bray_ir::MirTaskTerminalState::Completed(value) => {
                 let completion = llvm(self.builder.build_struct_gep(frame_context, pointer, 1, "frame.completion"))?;
 
                 let ty = self.operand_type(value);
@@ -451,15 +444,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             payload,
         )?;
 
-        let progress = if let bray_ir::MirTaskTerminalState::Completed { report: Some(report), .. } = state {
-            let report = self.operand(report)?;
-
-            super::super::super::support::insert_value(&self.builder, progress.into(), report, 3)?
-        } else {
-            progress.into()
-        };
-
-        self.frame_progress = Some(progress);
+        self.frame_progress = Some(progress.into());
 
         Ok(())
     }

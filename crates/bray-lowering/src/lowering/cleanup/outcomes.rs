@@ -47,7 +47,7 @@ struct AbnormalCleanupSuffix {
 impl Lowerer<'_> {
     pub(super) fn cleanup_state_constants(
         &self,
-    ) -> Result<(bray_symbols::TypeId, [bray_symbols::ConstantValueId; 4]), LoweringError> {
+    ) -> Result<(bray_symbols::TypeId, [bray_symbols::ConstantValueId; 3]), LoweringError> {
         let ty = self.representation_type(RepresentationRole::ScalarU32)?;
 
         CleanupOutcome::state_constants(self.input.semantic_values(), ty).map_err(Into::into)
@@ -102,13 +102,7 @@ impl Lowerer<'_> {
             .create_cleanup_outcome(entry, source)?
             .with_retention(Some(Arc::new(retention)));
 
-        let broadcast = self.seed_pending_failure(
-            &outcome,
-            entry,
-            source,
-            CleanupFailure::Cancellation(None),
-            CleanupDestination::PropagateCancellation,
-        )?;
+        let broadcast = self.seed_failure(&outcome, entry, source, CleanupFailure::Cancellation(None))?;
 
         self.cleanup_outcome = Some(outcome);
 
@@ -195,7 +189,7 @@ impl Lowerer<'_> {
 
         machine.outcome.reset(&mut self.builder, current, source)?;
 
-        let current = self.seed_pending_failure(&machine.outcome, current, source, failure, destination)?;
+        let current = self.seed_failure(&machine.outcome, current, source, failure)?;
 
         // Seeding only moves reports, so the shield can start after the report reaches its slot.
         machine.outcome.enter_shield(&mut self.builder, current, source)?;

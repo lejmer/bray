@@ -7,14 +7,9 @@ use crate::{MirCall, MirFrameReference, MirFrameStateId, MirOperand, MirPlace, M
 /// Terminal state published for one task run.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirTaskTerminalState {
-    /// The task completed with a value and any retained cleanup incidents.
-    Completed {
-        /// Ordinary completion payload.
-        value: MirOperand,
-        /// Owned incidents preserved without changing normal completion.
-        report: Option<MirOperand>,
-    },
-    /// The task observed cancellation and retains its cleanup incidents.
+    /// The task completed with a value.
+    Completed(MirOperand),
+    /// The task observed cancellation and owns its cancellation report.
     Cancelled(MirOperand),
     /// The task panicked with ownership of a panic report.
     Panicked(MirOperand),
@@ -177,17 +172,15 @@ pub enum MirAsyncOperation {
         /// Selected private lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
-    /// Transfer ownership of a cleanup incident.
-    TransferCleanupIncident {
-        /// Initialized quiescent payload whose ownership transfers to the incident chain.
+    /// Report a cleanup incident and destroy it.
+    ReportCleanupIncident {
+        /// Initialized quiescent payload that the report consumes.
         incident: MirPlace,
-        /// Initialized enclosing report that retains the transferred incident.
-        report: MirPlace,
         /// Selected finalizer or scope exit whose admission backs this payload.
         producer: crate::MirCallableReference,
         /// Exact invocation shape used to admit the producer's cleanup backing.
         invocation: bray_bound_tree::BoundCallResult,
-        /// Selected private transfer ABI role.
+        /// Selected private reporting ABI role.
         runtime: MirRuntimeReference,
     },
     /// Destroy terminal task control state exactly once.

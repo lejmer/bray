@@ -967,7 +967,7 @@ mod tests {
         let parameter = body.storage(MirStorageKind::Parameter(0));
         let report = body.storage(MirStorageKind::Local);
 
-        let [entry, completed, reported, joined, panicked, cancelled] = std::array::from_fn(|_| body.block());
+        let [entry, completed, joined, panicked, cancelled] = std::array::from_fn(|_| body.block());
 
         let zero = body.constant(0);
         let read = MirOperand::Copy(parameter);
@@ -978,16 +978,13 @@ mod tests {
             entry,
             MirTerminatorKind::CheckCallOutcome {
                 completed: MirEdge::new(completed, []),
-                reported: Some(Box::new(MirCallReportEdge::new(MirEdge::new(reported, []), report.clone()))),
                 panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
                 cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), report),
                 returned_input: None,
             },
         );
 
-        for block in [completed, reported] {
-            body.end(block, MirTerminatorKind::Goto(MirEdge::new(joined, [])));
-        }
+        body.end(completed, MirTerminatorKind::Goto(MirEdge::new(joined, [])));
 
         for block in [joined, panicked, cancelled] {
             body.end(block, RETURN);
@@ -1011,7 +1008,6 @@ mod tests {
 
         for (block, returned) in [
             (completed, Some(true)),
-            (reported, Some(true)),
             (joined, Some(true)),
             (panicked, None),
             (cancelled, None),

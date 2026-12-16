@@ -506,21 +506,6 @@ mod tests {
     }
 
     #[test]
-    fn synchronous_hosts_report_cleanup_incidents_without_a_runtime() {
-        let Ok(host) = host(RootExecution::Synchronous, synchronous_requirements(), None, base_bindings()) else {
-            panic!("synchronous host contract must not require an execution runtime");
-        };
-
-        assert_eq!(host.runtime(), None);
-
-        assert_eq!(
-            host.role_binding(RuntimeAbiRole::CleanupIncidentReporting)
-                .map(RuntimeRoleBinding::implementation),
-            Some(RuntimeRoleImplementation::CompilerLowering)
-        );
-    }
-
-    #[test]
     fn complete_async_hosts_resolve_runtime_and_compiler_role_bindings() {
         let root = RootExecution::Asynchronous { frame: ProtectedAsyncFrameId::new([7; 32]) };
 
@@ -625,7 +610,6 @@ mod tests {
         [
             RuntimeAbiRole::StructuredShutdown,
             RuntimeAbiRole::RootTerminalObservation,
-            RuntimeAbiRole::CleanupIncidentReporting,
             RuntimeAbiRole::RootCancellationRequest,
             RuntimeAbiRole::RootExecution,
             RuntimeAbiRole::RootCompletionResolution,

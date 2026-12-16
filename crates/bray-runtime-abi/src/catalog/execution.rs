@@ -1529,25 +1529,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [Reactor],
                 effects: [ExecuteCallbackRoot]
             }
-            CleanupIncidentTransfer {
-                "Transfer ownership of one cleanup incident.", "cleanup_incident_transfer",
-                native: (CLEANUP_INCIDENT_TRANSFER_SYMBOL = "bray_runtime_cleanup_incident_transfer", [Pointer, PanicReport] -> PanicReport),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Host, availability: All, bootstrap: ("report.incident.retain"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            CleanupIncidentReporting {
-                "Report and destroy product-host cleanup incidents.", "cleanup_incident_reporting",
-                native: (CLEANUP_INCIDENT_REPORTING_SYMBOL = "bray_runtime_cleanup_incident_reporting", [] -> U32),
-                service: Host,
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.report_incidents"), host_control: true,
-                capabilities: [],
-                effects: [ReportCleanupIncidents]
-            }
             MainThreadLaneStartup {
                 "Initialize the distinguished main-thread execution lane.", "main_thread_lane_startup",
                 native: (MAIN_THREAD_LANE_STARTUP_SYMBOL = "bray_runtime_main_thread_lane_startup", [Configuration] -> U32),

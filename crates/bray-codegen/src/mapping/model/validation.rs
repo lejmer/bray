@@ -61,7 +61,7 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
         .chain(
             mir.blocks()
                 .iter()
-                .flat_map(|block| terminator_runtime_references(block.terminator().kind(), runtime_abi)),
+                .flat_map(|block| terminator_runtime_references(block.terminator().kind())),
         )
         .chain(
             mir.operations()
@@ -279,7 +279,7 @@ fn operation_runtime_references(
             | bray_ir::MirCallTarget::Predicate(_)
             | bray_ir::MirCallTarget::Indirect { .. } => [None, None, None],
         },
-        MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { runtime, .. }) => [
+        MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { runtime, .. }) => [
             Some(*runtime),
             Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageClaim, abi)),
             Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageRelease, abi)),
@@ -306,8 +306,7 @@ fn operation_runtime_references(
             MirHostOperation::InitializeRuntime { runtime }
             | MirHostOperation::ExecuteRoot { runtime, .. }
             | MirHostOperation::SelectTestEntry { runtime, .. }
-            | MirHostOperation::ObserveRootTerminal { runtime, .. }
-            | MirHostOperation::ReportCleanupIncidents { runtime },
+            | MirHostOperation::ObserveRootTerminal { runtime, .. },
         ) => [Some(*runtime), None, None],
         MirOperationKind::Host(MirHostOperation::StructuredShutdown { execution, runtime }) => {
             [Some(*runtime), *execution, None]
@@ -353,7 +352,7 @@ fn operation_runtime_references(
 
     let owner_release = match operation {
         MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => Some(RuntimeAbiRole::TaskDestruction),
-        MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { .. }) => {
+        MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { .. }) => {
             Some(RuntimeAbiRole::ProviderReferenceRelease)
         }
         _ => None,
@@ -364,19 +363,11 @@ fn operation_runtime_references(
         .chain(owner_release.map(|role| Some(MirRuntimeReference::new(role, abi))))
 }
 
-fn terminator_runtime_references(
-    terminator: &MirTerminatorKind,
-    runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
-) -> [Option<MirRuntimeReference>; 3] {
+fn terminator_runtime_references(terminator: &MirTerminatorKind) -> [Option<MirRuntimeReference>; 3] {
     match terminator {
         MirTerminatorKind::Suspend { registration, wake, .. } => [Some(*registration), Some(*wake), None],
         MirTerminatorKind::PropagatePanic { runtime, .. }
         | MirTerminatorKind::PropagateCancellation { runtime, .. } => [Some(*runtime), None, None],
-        MirTerminatorKind::Return { report: Some(_), .. } => [
-            Some(MirRuntimeReference::new(RuntimeAbiRole::PanicReporting, runtime_abi)),
-            None,
-            None,
-        ],
         MirTerminatorKind::Goto(_)
         | MirTerminatorKind::Branch { .. }
         | MirTerminatorKind::PatternBranch { .. }
@@ -387,7 +378,6 @@ fn terminator_runtime_references(
         | MirTerminatorKind::Unreachable
         | MirTerminatorKind::ForwardRunResult { .. }
         | MirTerminatorKind::CheckCallOutcome { .. }
-        | MirTerminatorKind::CheckCallReport { .. }
         | MirTerminatorKind::BeginCleanup(_)
         | MirTerminatorKind::ContinueCleanup(_)
         | MirTerminatorKind::Panic { .. }

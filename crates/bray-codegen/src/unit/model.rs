@@ -574,7 +574,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("test storage must validate: {error:?}"));
         }
 
-        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
         builder.finish(entry)
     }

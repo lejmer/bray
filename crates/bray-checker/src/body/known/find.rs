@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bray_ir::{MirBlock, MirBlockId, MirCallReportEdge, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
+use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, ExecutionProperty, SemanticValueStore, SemanticValueStoreError};
 
 use super::calls::CalleeBodies;
@@ -343,10 +343,9 @@ impl BodyPremises<'_> {
                 return checked.completes_into(next);
             }
 
-            checked.completions().any(|target| {
-                (target == next || self.facts.predecessors(target) == [block])
-                    && self.facts.dominates(target, *predecessor)
-            })
+            let target = checked.completion();
+
+            (target == next || self.facts.predecessors(target) == [block]) && self.facts.dominates(target, *predecessor)
         };
 
         self.facts.predecessors(next).iter().all(completes)
@@ -381,14 +380,13 @@ impl BodyPremises<'_> {
 pub(super) struct CheckedOutcome<'body>(&'body MirTerminatorKind);
 
 impl CheckedOutcome<'_> {
-    /// Returns the targets of a completed call. A call that leaves a report has completed too, and its path joins the
-    /// plain completion later.
-    fn completions(&self) -> impl Iterator<Item = MirBlockId> {
-        let MirTerminatorKind::CheckCallOutcome { completed, reported, .. } = self.0 else {
+    /// Returns the target of a completed call.
+    fn completion(&self) -> MirBlockId {
+        let MirTerminatorKind::CheckCallOutcome { completed, .. } = self.0 else {
             unreachable!("only a check of a call's outcome is wrapped");
         };
 
-        std::iter::once(completed.target()).chain(reported.as_deref().map(MirCallReportEdge::target))
+        completed.target()
     }
 
     /// Whether only a completed call leads straight to a block.
@@ -397,6 +395,6 @@ impl CheckedOutcome<'_> {
             unreachable!("only a check of a call's outcome is wrapped");
         };
 
-        self.completions().any(|target| target == next) && ![panicked.target(), cancelled.target()].contains(&next)
+        self.completion() == next && ![panicked.target(), cancelled.target()].contains(&next)
     }
 }

@@ -192,7 +192,7 @@ pub(in crate::translation::unit) fn resolve_callback_outcome<'context>(
     consume_owned_report(context, module, request, builder, trampoline, report)
 }
 
-pub(in crate::translation::unit) fn consume_owned_report<'context>(
+fn consume_owned_report<'context>(
     context: &'context Context,
     module: &Module<'context>,
     request: CodegenRequest<'_>,

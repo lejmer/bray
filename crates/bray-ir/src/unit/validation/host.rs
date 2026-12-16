@@ -103,9 +103,6 @@ pub(super) fn validate_host_operation(
             validate_runtime_role(unit, *entry_failure, RuntimeAbiRole::EntryFailureReporting, site)
         }
         MirHostOperation::BeginProductEntry | MirHostOperation::BeginStaticCleanup => Ok(()),
-        MirHostOperation::ReportCleanupIncidents { runtime } => {
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentReporting, site)
-        }
         MirHostOperation::StructuredShutdown { execution, runtime } => {
             match (execution, host.requirements().requires_role(RuntimeAbiRole::ExecutionShutdown)) {
                 (None, true) => return Err(site.error(Rule::HostExecutionShutdownMissing)),

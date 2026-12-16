@@ -139,13 +139,10 @@ fn empty_native_test_products_emit_a_successful_host() {
     assert!(
         matches!(
             host_mir.operations(),
-            [entry, begin, report, shutdown]
+            [entry, begin, shutdown]
                 if matches!(entry.kind(), MirOperationKind::Host(MirHostOperation::BeginProductEntry)) && matches!(
                     begin.kind(),
                     MirOperationKind::Host(MirHostOperation::BeginStaticCleanup)
-                ) && matches!(
-                    report.kind(),
-                    MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. })
                 ) && matches!(
                     shutdown.kind(),
                     MirOperationKind::Host(MirHostOperation::StructuredShutdown { .. })
