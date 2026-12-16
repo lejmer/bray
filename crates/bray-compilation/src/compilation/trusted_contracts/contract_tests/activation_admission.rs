@@ -373,7 +373,7 @@ fn native_frame_acquisition_consumes_the_claim_even_if_address_bits_are_restored
                 let address = trusted std.memory.read<usize>(std.memory.address_of_mut<usize>(frame));
                 let first = root_frame(frame);
 
-                _ = trusted std.memory.replace_value<usize>(frame, address);
+                frame.* = address;
 
                 return root_frame(frame);
             "#,

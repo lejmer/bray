@@ -132,7 +132,7 @@ trusted internal func product_assign(pos value: &mut Number, pos factor: &Number
     {
         let replacement = trusted product(&value.*, factor, precision);
 
-        _ = trusted std.memory.replace_value<Number>(value, replacement);
+        value.* = replacement;
 
         return;
     }
@@ -159,7 +159,7 @@ trusted internal func square_assign(pos value: &mut Number, pos precision: usize
     {
         let replacement = trusted product(&value.*, &value.*, precision);
 
-        _ = trusted std.memory.replace_value<Number>(value, replacement);
+        value.* = replacement;
 
         return;
     }
@@ -184,7 +184,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
     {
         let replacement = trusted divide_small(&value.*, divisor, precision);
 
-        _ = trusted std.memory.replace_value<Number>(value, replacement);
+        value.* = replacement;
 
         return;
     }
@@ -252,7 +252,7 @@ trusted internal func combine_assign(
             yield trusted sum(&value.*, right, precision);
         };
 
-        _ = trusted std.memory.replace_value<Number>(value, replacement);
+        value.* = replacement;
 
         return;
     }

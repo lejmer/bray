@@ -236,7 +236,7 @@ trusted internal func take_retired_cell(
         case none { yield trusted core.target.abort(); }
     };
 
-    _ = std.memory.replace_value<Slot>(slot, empty_slot(index, generation, 0));
+    slot.* = empty_slot(index, generation, 0);
 
     return (index, retired);
 }

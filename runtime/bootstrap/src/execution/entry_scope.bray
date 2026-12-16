@@ -55,7 +55,7 @@ internal struct EntryRestoration
             trusted bray.runtime.bootstrap.entry.control.enter_cleanup();
         }
 
-        _ = trusted std.memory.replace_value<u32>(owner.completion, status);
+        owner.completion.* = status;
     }
 }
 
@@ -441,7 +441,7 @@ trusted internal func restore_entry_execution(
     let outgoing = trusted take(previous);
     let (status, returned) = trusted bray.runtime.bootstrap.host.exchange_attachment_execution(outgoing);
 
-    _ = std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, returned);
+    previous.* = returned;
 
     if status != 0
     {

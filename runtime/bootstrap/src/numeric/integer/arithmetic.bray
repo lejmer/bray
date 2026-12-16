@@ -136,7 +136,7 @@ trusted internal func increment(pos value: &mut Natural)
 
     trusted put(&mut replacement, previous, 1);
 
-    _ = trusted std.memory.replace_value<Natural>(value, replacement);
+    value.* = replacement;
 }
 
 trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natural
