@@ -55,7 +55,7 @@ trusted internal func task_allocation() -> Admission
 
     // The returned protected task keeps the source claim. Only the temporary
     // independent storage count ends at this boundary.
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return result;
 }
@@ -91,7 +91,7 @@ trusted internal func task_start(
     let token = trusted root_frame(&mut frame);
     let started = trusted token.start_frame(&selected, &owner, none, outcome);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return started;
 }
@@ -115,7 +115,7 @@ trusted internal func task_destruction(pos handle: u64) -> u32
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(&handle);
     let destroyed = trusted destroy_reference(&selected, &owner);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return destroyed;
 }
@@ -131,7 +131,7 @@ trusted internal func task_wake(pos handle: u64) -> u32
     let owner = trusted bray.runtime.bootstrap.task.retain_wake_claim(&handle);
     let awakened = trusted wake_reference(&owner, 1);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     // The wake result reports whether the task was queued. Only a registration
     // that its scheduler no longer holds is a failure.
@@ -176,7 +176,7 @@ trusted internal func cancellation_action(pos handle: &u64) -> u32
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(handle);
     let requested = trusted request_cancellation(&owner);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return requested;
 }

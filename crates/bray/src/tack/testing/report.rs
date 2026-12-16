@@ -579,7 +579,6 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
 struct JsonCleanupFailures {
     execution_scopes: JsonCleanupCause,
     thread_attachments: JsonCleanupCause,
-    retained_owners: JsonCleanupCause,
     entry_continuations: JsonCleanupCause,
     product_task_entries: JsonCleanupCause,
     timeout_registrations: JsonCleanupCause,
@@ -605,7 +604,6 @@ impl From<bray_test_protocol::TestCleanupFailures> for JsonCleanupFailures {
         Self {
             execution_scopes: failures.execution_scopes.into(),
             thread_attachments: failures.thread_attachments.into(),
-            retained_owners: failures.retained_owners.into(),
             entry_continuations: failures.entry_continuations.into(),
             product_task_entries: failures.product_task_entries.into(),
             timeout_registrations: failures.timeout_registrations.into(),

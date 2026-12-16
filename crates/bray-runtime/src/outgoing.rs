@@ -1,6 +1,6 @@
 use crate::TaskStartError;
 
-use bray_runtime_abi::{NativePanicPrimary, NativeReportRecords, NativeReportSegment};
+use bray_runtime_abi::{NativePanicPrimary, NativeReportRecords};
 
 use crate::report_provider as provider;
 
@@ -68,22 +68,6 @@ impl OutgoingRecords {
 
     pub(crate) fn append(&mut self, other: &mut Self) {
         provider::bray_runtime_report_records_append(&mut self.0, &mut other.0);
-    }
-
-    pub(crate) fn pop_incident(&mut self) -> Option<crate::shutdown::CleanupIncident> {
-        if self.len() == 0 {
-            return None;
-        }
-
-        let mut metadata = NativeReportSegment::default();
-        let mut incident = Self::default();
-
-        provider::bray_runtime_report_segment_take(&mut self.0, &mut metadata, &mut incident.0);
-
-        Some(crate::shutdown::CleanupIncident::new(
-            crate::shutdown::CleanupIncidentMetadata::from_native(metadata),
-            crate::RuntimePanic::from_records(incident),
-        ))
     }
 }
 

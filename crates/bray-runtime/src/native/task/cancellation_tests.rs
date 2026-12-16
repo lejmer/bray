@@ -412,22 +412,6 @@ fn dispatch(
         invocation.admission = 0;
     }
 
-    extern "C" fn transfer(
-        _: &bray_runtime_abi::NativeActivationExecution,
-        unused: &mut bray_runtime_abi::NativeReportRecords,
-        incidents: &mut bray_runtime_abi::NativeReportRecords,
-    ) {
-        assert_eq!(incidents.count, 0, "these cancellation callbacks emit no incidents");
-
-        let records = std::mem::take(unused);
-
-        drop(crate::outgoing::OutgoingRecords::from_parts(
-            records.head,
-            records.tail,
-            records.count,
-        ));
-    }
-
     extern "C" fn deliver(reference: &bray_runtime_abi::NativeTaskReference, _: u32) -> u32 {
         WAKE.get().expect("dispatch retains its wake service")(reference.task().raw());
 
@@ -438,13 +422,7 @@ fn dispatch(
 
     let previous = WAKE.replace(Some(wake));
 
-    let services = bray_runtime_abi::NativeTaskDispatchServices {
-        invoke,
-        ready,
-        transfer,
-        wake: deliver,
-        cancel_wait,
-    };
+    let services = bray_runtime_abi::NativeTaskDispatchServices { invoke, ready, wake: deliver, cancel_wait };
 
     let thread = crate::bootstrap::current_runtime_thread().expect("fixture retains its Main attachment");
 

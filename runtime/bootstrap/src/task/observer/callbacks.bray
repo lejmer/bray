@@ -295,10 +295,7 @@ trusted internal func destroy_captures(
         trusted core.target.abort();
     }
 
-    if trusted bray.runtime.bootstrap.task.dispose_reference(reference) != 0
-    {
-        trusted core.target.abort();
-    }
+    trusted bray.runtime.bootstrap.task.dispose_reference(reference);
 
     trusted bray.runtime.bootstrap.provider.release_owned(provider);
 }

@@ -158,7 +158,7 @@ trusted internal func complete_dispatch(
     trusted close_cancellation(reference);
 
     // A completed value already committed before the fault keeps its observation.
-    // The native terminal path reports that late failure as an incident instead.
+    // The native terminal path reports that late failure at once instead.
     let mut terminal_progress = if failure.stage != 0 && progress.kind != 1
     {
         let reserved =
@@ -287,14 +287,9 @@ trusted internal func advance_dispatch(
     {
         transitions += 1;
 
-        let (mut progress, mut unused, mut incidents, status) = trusted step_dispatch(owner, failure.stage != 0);
+        let (mut progress, unused, status) = trusted step_dispatch(owner, failure.stage != 0);
 
-        if unused.count != 0 || incidents.count != 0
-        {
-            let execution = trusted frame_snapshot(owner, false);
-
-            trusted transfer_dispatch(owner, &execution, &mut unused, &mut incidents);
-        }
+        _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
 
         if status == bray.runtime.bootstrap.activation.run.CONTINUE
         {
@@ -360,27 +355,10 @@ trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
     return trusted cancellation_observable(reference);
 }
 
-trusted internal func transfer_dispatch(
-    pos owner: &Dispatch,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    pos unused: &mut bray.runtime.bootstrap.ReportRecords,
-    pos incidents: &mut bray.runtime.bootstrap.ReportRecords
-)
-    requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
-    ensures(trusted dispatch_acquired(owner = &owner.acquisition))
-{
-    trusted transfer_service(trusted dispatch_services(owner), execution, unused, incidents);
-}
-
 trusted internal func step_dispatch(
     pos owner: &Dispatch,
     pos worker_failed: bool
-) -> (
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        u32
-    )
+) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
     requires(
         owner.active,
         owner.root != 0,

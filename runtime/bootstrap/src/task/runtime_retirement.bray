@@ -71,7 +71,8 @@ trusted internal func retire_runtime_slot(pos owner: &bray.runtime.bootstrap.exe
     trusted bray.runtime.bootstrap.execution.release_context(owner, metadata);
 
     _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
-    _ = trusted dispose_optional_retired_cell(retired);
+
+    trusted dispose_optional_retired_cell(retired);
 }
 
 trusted internal func detach_runtime_slot(

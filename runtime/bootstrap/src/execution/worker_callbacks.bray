@@ -55,7 +55,7 @@ trusted internal func worker_callback(
         case 0 { yield trusted core.target.abort(); }
         case 1
         {
-            _ = trusted release_pin(
+            trusted release_pin(
                 trusted bray.runtime.bootstrap.worker.take_execution_backing(
                     context,
                     reference,
@@ -254,5 +254,5 @@ trusted internal func record_worker_failure(
 
     trusted record_task_failure(&task, failure);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(task);
+    trusted bray.runtime.bootstrap.task.dispose_reference(task);
 }

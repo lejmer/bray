@@ -44,25 +44,12 @@ internal struct ReportRecords
     mut count: usize;
 }
 
-@copy
-@layout(c)
-internal struct ReportSegment
-{
-    mut ordinal: u64;
-    mut task: u64;
-    mut frame: bytes<32>;
-    mut state: u32;
-}
-
 @layout(c)
 internal struct ReportRecord
 {
     mut value: ReportValue;
     mut message: std.memory.RawBuffer<u8>?;
     mut next: usize;
-    mut segment: ReportSegment;
-    mut segment_tail: usize;
-    mut segment_count: usize;
 }
 
 internal union ReportValue
@@ -485,127 +472,4 @@ trusted internal func exchange_record_value(
     )
 {
     return trusted exchange_primary(handle, value);
-}
-
-@abi(c)
-trusted internal func report_segment_mark(
-    pos chain: DataPointer<ReportRecords>,
-    pos metadata: DataPointer<ReportSegment>
-)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_read<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.initialized_as<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_write<ReportSegment>(pointer = metadata, count = 1),
-        trusted core.memory.aligned_for<ReportSegment>(pointer = metadata),
-        trusted core.memory.valid_read<ReportSegment>(pointer = metadata, count = 1),
-        trusted core.memory.initialized_as<ReportSegment>(pointer = metadata)
-    )
-    uses(raw_memory)
-{
-    let value: ReportRecords = trusted std.memory.read<ReportRecords>(chain);
-    let segment: ReportSegment = trusted std.memory.read<ReportSegment>(metadata);
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut ReportPool = guard.get();
-    let first: &mut ReportRecord = trusted record(pool, value.head);
-
-    first.segment = segment;
-    first.segment_tail = value.tail;
-    first.segment_count = value.count;
-}
-
-@abi(c)
-trusted internal func report_segment_take(
-    pos chain: DataPointer<ReportRecords>,
-    pos metadata: DataPointer<ReportSegment>,
-    pos destination: DataPointer<ReportRecords>,
-)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_read<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.initialized_as<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_write<ReportSegment>(pointer = metadata, count = 1),
-        trusted core.memory.aligned_for<ReportSegment>(pointer = metadata),
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let source: ReportRecords = trusted std.memory.read<ReportRecords>(chain);
-    let (updated_source, segment, output) = trusted take_segment_values(source, chain, metadata, destination);
-
-    trusted std.memory.write<ReportSegment>(metadata, segment);
-    trusted std.memory.write<ReportRecords>(chain, updated_source);
-    trusted std.memory.write<ReportRecords>(destination, output);
-}
-
-trusted internal func take_segment_values(
-    pos mut source: ReportRecords,
-    pos chain: DataPointer<ReportRecords>,
-    pos metadata: DataPointer<ReportSegment>,
-    pos destination: DataPointer<ReportRecords>
-) -> (ReportRecords, ReportSegment, ReportRecords)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_write<ReportSegment>(pointer = metadata, count = 1),
-        trusted core.memory.aligned_for<ReportSegment>(pointer = metadata),
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-    )
-    ensures(
-        trusted core.memory.valid_write<ReportRecords>(pointer = chain, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = chain),
-        trusted core.memory.valid_write<ReportSegment>(pointer = metadata, count = 1),
-        trusted core.memory.aligned_for<ReportSegment>(pointer = metadata),
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-    )
-{
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut ReportPool = guard.get();
-    let (segment, output) = trusted record_segment_value(pool, source.head);
-
-    let last: &mut ReportRecord = trusted record(pool, output.tail);
-
-    source.head = last.next;
-    source.count -= output.count;
-    last.next = 0;
-
-    if source.count == 0
-    {
-        source.tail = 0;
-    }
-
-    return (source, segment, output);
-}
-
-trusted internal func record_segment_value(
-    pos pool: &mut ReportPool,
-    pos handle: usize
-) -> (ReportSegment, ReportRecords)
-{
-    let first: &mut ReportRecord = trusted record(pool, handle);
-
-    let segment: ReportSegment =
-    {
-        ordinal = first.segment.ordinal,
-        task = first.segment.task,
-        frame = first.segment.frame,
-        state = first.segment.state,
-    };
-
-    let output: ReportRecords =
-    {
-        head = handle,
-        tail = first.segment_tail,
-        count = first.segment_count
-    };
-
-    return (segment, output);
 }

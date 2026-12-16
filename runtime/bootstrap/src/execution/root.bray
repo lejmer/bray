@@ -127,7 +127,6 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
     };
 
     // Terminal outcome ownership leaves before its task's final completion.
-    // Entry incidents remain independently represented by their report sink.
     _ = ended;
 
     return result;
@@ -236,7 +235,7 @@ trusted internal func root_observation_action(
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(handle);
     let outcome = trusted observe_reference(selected, &owner);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return outcome;
 }
@@ -358,7 +357,7 @@ trusted internal func root_completion_action(pos selected: &Current, pos handle:
         yield resolved;
     };
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return result;
 }

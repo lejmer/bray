@@ -93,7 +93,7 @@ trusted internal func admission(pos input: DataPointer<ArenaReference>) -> u64
 
     // The native handle receives the source claim. It does not retain the
     // additional storage reference used by ordinary Source admission.
-    _ = trusted dispose_reference(owner);
+    trusted dispose_reference(owner);
 
     return handle;
 }

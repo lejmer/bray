@@ -157,7 +157,7 @@ trusted internal func root_execution(
                     }
                 }
 
-                _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+                trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
                 break admission;
             };
@@ -174,8 +174,8 @@ trusted internal func root_execution(
         yield result;
     };
 
-    // A successful transfer keeps its claim even if entry cleanup reports an
-    // independent incident. The native host still resolves the returned handle.
+    // A successful transfer keeps its claim even if entry cleanup reports a
+    // failure at once. The native host still resolves the returned handle.
     _ = ended;
 
     if result.status != 0

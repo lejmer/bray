@@ -62,7 +62,7 @@ mod tests {
     use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus, NativeSourceAnchor, NativeTypeIdentity};
 
     use super::OwnedCleanupIncident;
-    use crate::{CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, RuntimePanic};
+    use crate::RuntimePanic;
 
     #[test]
     fn empty_native_output_never_constructs_an_incident_owner() {
@@ -71,7 +71,6 @@ mod tests {
 
     thread_local! {
         static EVENTS: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
-        static REENTRANT: RefCell<Option<CleanupReportSink>> = const { RefCell::new(None) };
     }
 
     fn record(event: &'static str, payload: usize) {
@@ -481,154 +480,6 @@ mod tests {
         assert_eq!(events(), [("release", 1), ("panic release", 2), ("panic release", 3)]);
     }
 
-    fn transfer(sink: &CleanupReportSink, payload: Box<dyn std::any::Any + Send>) {
-        let mut admitted = crate::outgoing::OutgoingRecords::admit(1)
-            .expect("fixture outgoing records must admit the supplied values");
-
-        let panic = RuntimePanic::from_payload(payload, &mut admitted);
-
-        sink.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            CleanupIncidentOrigin::new(
-                bray_runtime_model::ProtectedAsyncFrameId::new([9; 32]),
-                bray_runtime_model::ProtectedFrameStateId::new(1),
-            ),
-            panic,
-            &mut admitted,
-        );
-    }
-
-    extern "C" fn reentrant_report(
-        payload: usize,
-        outcome: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeRuntimeStatus {
-        REENTRANT.with_borrow(|sink| {
-            let sink = sink.as_ref().expect("fixture optional value must be present");
-
-            transfer(sink, Box::new(Release(3)));
-            sink.drain(|_| panic!("nested reporting must defer to the active drain"));
-        });
-
-        report(payload, outcome)
-    }
-
-    extern "C" fn reentrant_destroy(
-        incident: &mut NativeCleanupIncident,
-        outcome: &mut bray_runtime_abi::NativeRunOutcome,
-        release: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
-        REENTRANT.with_borrow(|sink| {
-            let sink = sink.as_ref().expect("fixture optional value must be present");
-
-            transfer(sink, Box::new(Release(4)));
-            sink.drain(|_| panic!("nested release must defer to the active drain"));
-        });
-
-        destroy(incident, outcome, release);
-    }
-
-    #[test]
-    fn callbacks_append_after_existing_work_without_holding_the_sink_lock() {
-        let sink = CleanupReportSink::new();
-
-        REENTRANT.with_borrow_mut(|slot| *slot = Some(sink.clone()));
-
-        transfer(&sink, Box::new(()));
-        transfer(&sink, Box::new(()));
-
-        let mut ordinals = Vec::new();
-
-        sink.drain(|mut incident| {
-            ordinals.push(incident.ordinal());
-
-            match incident.ordinal() {
-                0 => assert!(native(1, reentrant_report, reentrant_destroy).report().is_success()),
-                1 => assert!(native(2, report, destroy).report().is_success()),
-                _ => {}
-            }
-
-            assert!(incident.dispose().is_success());
-        });
-
-        assert_eq!(ordinals, [0, 1, 2, 3]);
-
-        assert_eq!(
-            events(),
-            [
-                ("report", 1),
-                ("release", 1),
-                ("report", 2),
-                ("release", 2),
-                ("panic release", 3),
-                ("panic release", 4),
-            ]
-        );
-
-        REENTRANT.with_borrow_mut(|slot| *slot = None);
-
-        assert_eq!(sink.pending_count(), 0);
-    }
-
-    #[test]
-    fn unwinding_a_sink_consumer_releases_the_detached_batch() {
-        let sink = CleanupReportSink::new();
-
-        for payload in 1..=3 {
-            transfer(&sink, Box::new(Release(payload)));
-        }
-
-        let failure = std::panic::catch_unwind(|| sink.drain(|_| panic_any(Release(4))));
-
-        assert!(failure.is_err());
-        assert_eq!(sink.pending_count(), 0);
-
-        assert_eq!(
-            events(),
-            [
-                ("panic release", 1),
-                ("panic release", 2),
-                ("panic release", 3)
-            ]
-        );
-
-        drop(failure);
-
-        assert_eq!(events(), [("panic release", 4)]);
-
-        transfer(&sink, Box::new(Release(5)));
-
-        sink.drain(drop);
-
-        assert_eq!(events(), [("panic release", 5)]);
-        assert_eq!(sink.pending_count(), 0);
-    }
-
-    #[test]
-    fn concurrent_drain_leaves_pending_incidents_to_the_active_drain() {
-        let sink = CleanupReportSink::new();
-
-        transfer(&sink, Box::new(()));
-        transfer(&sink, Box::new(()));
-
-        let mut ordinals = Vec::new();
-
-        sink.drain(|incident| {
-            ordinals.push(incident.ordinal());
-
-            if incident.ordinal() == 0 {
-                std::thread::scope(|scope| {
-                    scope.spawn(|| {
-                        transfer(&sink, Box::new(()));
-                        sink.drain(|_| panic!("concurrent drain must defer to the active drain"));
-                    });
-                });
-            }
-        });
-
-        assert_eq!(ordinals, [0, 1, 2]);
-        assert_eq!(sink.pending_count(), 0);
-    }
-
     #[test]
     fn runtime_primary_and_nested_children_release_in_encounter_order() {
         let mut child_admitted = crate::outgoing::OutgoingRecords::admit(2)
@@ -681,10 +532,7 @@ mod tests {
                     panic = parent;
                 }
 
-                let sink = CleanupReportSink::new();
-
-                transfer(&sink, Box::new(panic));
-                sink.drain(drop);
+                drop(panic);
 
                 let released = events();
 
@@ -751,13 +599,10 @@ mod tests {
         let payload = Box::new(Payload(Arc::clone(&released)));
         let address = std::ptr::from_ref(payload.as_ref()).addr();
 
-        let sink = CleanupReportSink::new();
+        let mut admitted = crate::outgoing::OutgoingRecords::admit(1)
+            .expect("fixture outgoing records must admit the supplied values");
 
-        transfer(&sink, payload);
-
-        sink.drain(|mut incident| {
-            assert!(incident.dispose().is_success());
-        });
+        drop(RuntimePanic::from_payload(payload, &mut admitted));
 
         assert_eq!(
             *released.lock().expect("fixture release counter mutex must not be poisoned"),

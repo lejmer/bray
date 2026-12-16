@@ -218,7 +218,6 @@ unsafe extern "C" {
     safe fn bray_runtime_root_cancellation_request(root: RootHandle) -> Status;
     safe fn bray_runtime_root_terminal_observation(root: RootHandle) -> RunOutcome;
     safe fn bray_runtime_root_completion_resolution(root: RootHandle) -> Status;
-    safe fn bray_runtime_cleanup_incident_reporting() -> Status;
     safe fn bray_runtime_panic_report_construction(
         cause: PanicCause,
         source_present: u32,

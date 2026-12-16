@@ -347,7 +347,6 @@ pub(super) fn record_cleanup_failure(cause: NativeCleanupFailure, count: usize, 
         let slot = match cause {
             NativeCleanupFailure::ExecutionScope => &mut failures.execution_scopes,
             NativeCleanupFailure::ThreadAttachment => &mut failures.thread_attachments,
-            NativeCleanupFailure::RetainedOwner => &mut failures.retained_owners,
             NativeCleanupFailure::EntryContinuation => &mut failures.entry_continuations,
             NativeCleanupFailure::ProductTaskEntry => &mut failures.product_task_entries,
             NativeCleanupFailure::TimeoutRegistration => &mut failures.timeout_registrations,
@@ -738,15 +737,15 @@ mod tests {
         TEST_SESSION.set(Some(session()));
         super::record_cleanup_failure(NativeCleanupFailure::ThreadAttachment, 1, Some(1));
         super::record_cleanup_failure(NativeCleanupFailure::ThreadAttachment, 2, Some(9));
-        super::record_cleanup_failure(NativeCleanupFailure::RetainedOwner, 3, None);
+        super::record_cleanup_failure(NativeCleanupFailure::ExecutionScope, 3, None);
 
         let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
         assert_eq!(
             result.cleanup_failures,
             bray_test_protocol::TestCleanupFailures {
+                execution_scopes: TestCleanupCause { count: 3, first_status: None },
                 thread_attachments: TestCleanupCause { count: 3, first_status: Some(1) },
-                retained_owners: TestCleanupCause { count: 3, first_status: None },
                 ..Default::default()
             }
         );

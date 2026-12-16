@@ -80,7 +80,7 @@ trusted internal func take_retiring_resources(
     return (attachment, previous);
 }
 
-trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> u32
+trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner)
     requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     uses(intrinsic)
@@ -91,7 +91,7 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
     // scope has finished restoring its callbacks.
     trusted finish_native_provider_option(trusted take_native_provider(owner));
 
-    let incidents = trusted release_driver_binding(owner);
+    trusted release_driver_binding(owner);
 
     // An explicit withdrawal may already have restored an enclosing context.
     // Clear only this actual owner's borrowed address before freeing it.
@@ -109,8 +109,6 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
             case Error(_) { trusted core.target.abort(); }
         }
     }
-
-    return incidents;
 }
 
 trusted internal func retire_driver_resources(
@@ -156,7 +154,8 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
     uses(raw_memory, intrinsic)
 {
     let (attachment, previous) = trusted take_retiring_resources(&owner, identity);
-    let incidents = trusted prepare_retirement(&owner);
+
+    trusted prepare_retirement(&owner);
 
     let pointer =
     {
@@ -178,8 +177,8 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
         trusted core.target.abort();
     }
 
-    let remaining = retire_driver_resources(attachment, previous, identity);
+    let status = retire_driver_resources(attachment, previous, identity);
     _ = retired;
 
-    return incidents + remaining;
+    return status;
 }

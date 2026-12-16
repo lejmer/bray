@@ -146,13 +146,12 @@ fn native_activation_dispatch_requires_both_exact_callback_addresses() {
                 pos other: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
                 pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
                 pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-                pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
             ) -> u32
                 requires(
                     trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
                     trusted bray.runtime.bootstrap.entry.native_entry(),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
-                    trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records, incidents = incidents),
+                    trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records),
                     trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Progress>(pointer = output, count = 1),
                     trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Progress>(pointer = output),
                     trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
@@ -160,7 +159,7 @@ fn native_activation_dispatch_requires_both_exact_callback_addresses() {
                 )
                 {requirement}
             {{
-                return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 0, 0, output, records, incidents);
+                return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 0, 0, output, records);
             }}
             "#
         );

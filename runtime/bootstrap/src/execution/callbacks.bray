@@ -19,7 +19,6 @@ trusted internal func task_services() -> bray.runtime.bootstrap.task.Services
 {
     let invoke: bray.runtime.bootstrap.activation.callback.Invoke = invoke_task;
     let ready: bray.runtime.bootstrap.activation.callback.Ready = action_readiness;
-    let transfer: bray.runtime.bootstrap.task.TransferService = transfer_task_reports;
     let wake: bray.runtime.bootstrap.task.WakeService = wake_task;
     let cancel_wait: bray.runtime.bootstrap.task.CancelWaitService = cancel_task_wait;
 
@@ -27,7 +26,6 @@ trusted internal func task_services() -> bray.runtime.bootstrap.task.Services
     {
         invoke = trusted std.memory.function_address<bray.runtime.bootstrap.activation.callback.Invoke>(invoke),
         ready = trusted std.memory.function_address<bray.runtime.bootstrap.activation.callback.Ready>(ready),
-        transfer = trusted std.memory.function_address<bray.runtime.bootstrap.task.TransferService>(transfer),
         wake = trusted std.memory.function_address<bray.runtime.bootstrap.task.WakeService>(wake),
         cancel_wait = trusted std.memory.function_address<bray.runtime.bootstrap.task.CancelWaitService>(cancel_wait)
     };
@@ -225,85 +223,6 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     {
         yield 6;
     };
-}
-
-@abi(c)
-trusted internal func transfer_task_reports(
-    pos execution: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
-    pos unused: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>
-)
-    requires(
-        trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportRecords>(
-            left = unused,
-            left_count = 1,
-            right = incidents,
-            right_count = 1
-        ),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.requirements.Execution>(
-            pointer = execution,
-            count = 1
-        ),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.requirements.Execution>(pointer = execution),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.requirements.Execution>(
-            pointer = execution
-        ),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = unused, count = 1),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = unused, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = unused),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = unused),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = incidents, count = 1),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = incidents, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = incidents),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = incidents)
-    )
-    uses(raw_memory, unchecked_init, intrinsic)
-{
-    let snapshot = trusted std.memory.read<bray.runtime.bootstrap.activation.requirements.Execution>(execution);
-    let spare = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(unused);
-    let mut records = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(incidents);
-
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(unused, bray.runtime.bootstrap.empty_records());
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(incidents, bray.runtime.bootstrap.empty_records());
-
-    let selected = trusted current();
-
-    if selected.status != 0
-    {
-        trusted core.target.abort();
-    }
-
-    let pool_permit = trusted lambda(pos selected: &Current)
-        requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
-        executes(pure, total) {};
-
-    trusted pool_permit(&selected);
-
-    _ = trusted bray.runtime.bootstrap.consume_record_values(spare, 0);
-
-    let task = trusted current_task(&selected);
-
-    let identity = if task matches ?_
-    {
-        yield (trusted take_task_view(&task)).handle;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    let owner = bound_execution(&selected);
-
-    let metadata: bray.runtime.bootstrap.ReportSegment =
-    {
-        ordinal = 0,
-        task = identity,
-        frame = snapshot.identity,
-        state = snapshot.state
-    };
-
-    trusted transfer_reports(owner, &mut records, metadata);
 }
 
 @abi(c)

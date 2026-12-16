@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::num::NonZeroUsize;
 use std::pin::pin;
 use std::sync::Arc;
@@ -10,10 +10,10 @@ use bray_runtime_model::{ExecutionLaneRequirement, ProtectedFrameStateId, Runtim
 use crate::context::with_task_execution_context;
 use crate::test_support::{TestFrame, register_task};
 use crate::{
-    CancellationContext, CancellationObservation, CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink,
-    ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload, FrameContext, FrameProgress,
-    RunOutcome, RunOutcomeKind, Scheduler, SchedulerError, SchedulerLimits, TaskControlBlock, TaskExecutionContext,
-    TaskStartSite, TaskWakeCause, erase_protected_frame, finish_product_shutdown, resume_direct,
+    CancellationContext, CancellationObservation, ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError,
+    ExecutionWorkload, FrameContext, FrameProgress, RunOutcome, RunOutcomeKind, Scheduler, SchedulerError,
+    SchedulerLimits, TaskControlBlock, TaskExecutionContext, TaskStartSite, TaskWakeCause, erase_protected_frame,
+    resume_direct,
 };
 
 trait RuntimeConformance {
@@ -31,7 +31,6 @@ trait RuntimeConformance {
     fn observe_nested_task(&self) -> Option<TaskStartSite>;
     fn reject_missing_lane_capability(&self) -> Option<RuntimeCapability>;
     fn enforce_task_limit(&self) -> bool;
-    fn run_structured_shutdown(&self) -> ShutdownObservation;
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -73,13 +72,6 @@ struct SchedulingObservation {
 struct JoinCancellationObservation {
     outcome: RunOutcomeKind,
     waiter_wakes: usize,
-}
-
-#[derive(Debug, Eq, PartialEq)]
-struct ShutdownObservation {
-    exit_status: i32,
-    cleanup_ordinals: Vec<u64>,
-    infrastructure_stopped_last: bool,
 }
 
 fn assert_runtime_conformance(runtime: &impl RuntimeConformance) {
@@ -150,15 +142,6 @@ fn assert_runtime_conformance(runtime: &impl RuntimeConformance) {
     assert_eq!(runtime.reject_missing_lane_capability(), Some(RuntimeCapability::BlockingLanes));
 
     assert!(runtime.enforce_task_limit());
-
-    assert_eq!(
-        runtime.run_structured_shutdown(),
-        ShutdownObservation {
-            exit_status: 7,
-            cleanup_ordinals: vec![0, 1],
-            infrastructure_stopped_last: true,
-        }
-    );
 }
 
 #[derive(Default)]
@@ -474,64 +457,6 @@ impl RuntimeConformance for BrayRuntime {
                 .take_ready(runtime.runtime(), [cooperative_lane()])
                 .expect("released capacity admits queued work")
                 .is_some()
-    }
-
-    fn run_structured_shutdown(&self) -> ShutdownObservation {
-        let reports = CleanupReportSink::new();
-
-        let origin = CleanupIncidentOrigin::new(
-            bray_runtime_model::ProtectedAsyncFrameId::new([3; 32]),
-            ProtectedFrameStateId::new(0),
-        );
-
-        let mut first_admitted = crate::outgoing::OutgoingRecords::admit(1)
-            .expect("fixture outgoing records must admit the supplied values");
-
-        let first = crate::RuntimePanic::new("first", &mut first_admitted);
-
-        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, first, &mut first_admitted);
-
-        let mut second_admitted = crate::outgoing::OutgoingRecords::admit(1)
-            .expect("fixture outgoing records must admit the supplied values");
-
-        let second = crate::RuntimePanic::new("second", &mut second_admitted);
-
-        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, second, &mut second_admitted);
-
-        let cleanup_ordinals = RefCell::new(Vec::new());
-        let events = RefCell::new(Vec::new());
-
-        let exit_status = finish_product_shutdown(
-            RunOutcome::Completed(7),
-            &reports,
-            |outcome| {
-                events.borrow_mut().push("map");
-
-                let RunOutcome::Completed(status) = outcome else {
-                    panic!("root must complete");
-                };
-
-                status
-            },
-            |incident| {
-                cleanup_ordinals.borrow_mut().push(incident.ordinal());
-                events.borrow_mut().push("cleanup");
-            },
-            || {
-                events.borrow_mut().push("stop");
-
-                Ok::<(), ()>(())
-            },
-        )
-        .unwrap_or_else(|()| panic!("runtime shutdown must succeed"));
-
-        let infrastructure_stopped_last = events.borrow().last() == Some(&"stop");
-
-        ShutdownObservation {
-            exit_status,
-            cleanup_ordinals: cleanup_ordinals.into_inner(),
-            infrastructure_stopped_last,
-        }
     }
 }
 

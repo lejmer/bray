@@ -226,7 +226,7 @@ trusted internal func dispatch_ready(pos selected: &Current, pos owner: &Referen
         }
     );
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(dispatched);
+    trusted bray.runtime.bootstrap.task.dispose_reference(dispatched);
 }
 
 trusted internal func release_ready(

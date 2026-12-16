@@ -58,7 +58,7 @@ impl Drop for RetainedRuntime {
         let execution = super::super::scope::Scope::borrow_owner(self)
             .expect("retained execution release keeps its cleanup driver available");
 
-        let incidents = execution.release_owner(self);
+        execution.release_owner(self);
 
         // Source consumed the actual owner in this slot. The native carrier now
         // has no Source lifecycle obligation, including during Rust unwinding.
@@ -66,15 +66,6 @@ impl Drop for RetainedRuntime {
 
         let status = execution.finish();
         let attachment_exit = bridge.map_or(0, super::super::bridge::Scope::finish);
-
-        // Source reports only how many owner releases failed, so this cause has no status.
-        if incidents != 0 {
-            super::super::host::record_cleanup_failure(
-                super::super::host::NativeCleanupFailure::RetainedOwner,
-                incidents as usize,
-                None,
-            );
-        }
 
         if !status.is_success() {
             super::super::host::record_cleanup_failure(

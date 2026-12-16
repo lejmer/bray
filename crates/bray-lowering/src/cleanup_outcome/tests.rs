@@ -49,7 +49,10 @@ fn a_child_panic_beneath_a_cancellation_is_reported_at_once() {
 
     let block = builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits");
     let done = builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits");
-    let child = builder.push_storage(source.clone(), MirStorageKind::Temporary, ty).expect("storage fits");
+
+    let child = builder
+        .push_storage(source.clone(), MirStorageKind::Temporary, ty)
+        .expect("storage fits");
 
     outcome
         .retain_child_panic(

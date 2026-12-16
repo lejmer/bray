@@ -29,7 +29,7 @@ internal callable BindingClose =
 
 internal callable BindingRelease =
     @abi(c)
-    trusted func(pos owner: Reference) -> u32
+    trusted func(pos owner: Reference)
         requires(trusted retained(owner = &owner), trusted pinned(owner = &owner));
 
 // These operations suspend and restore the enclosing dispatch's quota claim.

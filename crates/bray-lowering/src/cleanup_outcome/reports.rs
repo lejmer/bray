@@ -43,6 +43,7 @@ impl CleanupOutcome {
         let retained = builder.push_block(source.clone(), kind)?;
 
         let (to_reported, reported_result) = forward_cleanup_edge(builder, source, reported, &completed)?;
+
         let (to_retained, retained_result) = forward_cleanup_edge(builder, source, retained, &completed)?;
 
         self.switch(builder, block, source, [(MirCleanupState::Cancelled, to_reported)], to_retained);

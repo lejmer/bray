@@ -117,15 +117,6 @@ trusted internal func reserve_records(
                         value = trusted panic_record(trusted stored_primary(empty_primary())),
                         message = none,
                         next = head,
-                        segment =
-                        {
-                            ordinal = 0,
-                            task = 0,
-                            frame = [0; 32],
-                            state = 0
-                        },
-                        segment_tail = 0,
-                        segment_count = 0,
                     },
                 );
 
@@ -311,8 +302,6 @@ trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportR
             trusted panic_record(trusted stored_primary(empty_primary()))
         );
 
-        entry.segment_count = 0;
-        entry.segment_tail = 0;
         entry.next = head;
 
         yield payload;

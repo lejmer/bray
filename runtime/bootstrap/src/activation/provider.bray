@@ -90,7 +90,6 @@ trusted internal func initialize_owned(
         retained_lanes = 0,
         broadcasted = 0,
         progress = bray.runtime.bootstrap.activation.empty_progress(),
-        incidents = bray.runtime.bootstrap.empty_records(),
         outgoing = outgoing,
         destination = 0,
         incoming = bray.runtime.bootstrap.activation.empty_progress(),

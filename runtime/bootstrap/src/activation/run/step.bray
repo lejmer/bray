@@ -20,12 +20,7 @@ trusted internal func step(
     pos ready: bray.runtime.bootstrap.activation.callback.Ready,
     pos cancellation: bool,
     abandoning: bool = false,
-) -> (
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        bray.runtime.bootstrap.ReportRecords,
-        u32
-    )
+) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
     requires(
         trusted selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -40,12 +35,7 @@ trusted internal func step(
     {
         trusted begin_broadcast(&mut cursor);
 
-        return (
-            bray.runtime.bootstrap.activation.empty_progress(),
-            bray.runtime.bootstrap.empty_records(),
-            bray.runtime.bootstrap.empty_records(),
-            CONTINUE
-        );
+        return (bray.runtime.bootstrap.activation.empty_progress(), bray.runtime.bootstrap.empty_records(), CONTINUE);
     }
 
     trusted current(&mut cursor);
@@ -73,7 +63,6 @@ trusted internal func step(
             return (
                 bray.runtime.bootstrap.activation.empty_progress(),
                 bray.runtime.bootstrap.empty_records(),
-                bray.runtime.bootstrap.empty_records(),
                 CONTINUE
             );
         }
@@ -92,12 +81,7 @@ trusted internal func step(
 
         traversal.broadcast_next = traversal.current;
 
-        return (
-            bray.runtime.bootstrap.activation.empty_progress(),
-            bray.runtime.bootstrap.empty_records(),
-            bray.runtime.bootstrap.empty_records(),
-            CONTINUE
-        );
+        return (bray.runtime.bootstrap.activation.empty_progress(), bray.runtime.bootstrap.empty_records(), CONTINUE);
     }
 
     if header.phase == bray.runtime.bootstrap.activation.CLEANUP && header.child != 0
@@ -110,12 +94,7 @@ trusted internal func step(
 
         traversal.broadcast_next = traversal.current;
 
-        return (
-            bray.runtime.bootstrap.activation.empty_progress(),
-            bray.runtime.bootstrap.empty_records(),
-            bray.runtime.bootstrap.empty_records(),
-            CONTINUE
-        );
+        return (bray.runtime.bootstrap.activation.empty_progress(), bray.runtime.bootstrap.empty_records(), CONTINUE);
     }
 
     if header.phase == bray.runtime.bootstrap.activation.TERMINAL
@@ -134,7 +113,6 @@ trusted internal func step(
 
             return (
                 bray.runtime.bootstrap.activation.empty_progress(),
-                bray.runtime.bootstrap.empty_records(),
                 bray.runtime.bootstrap.empty_records(),
                 CONTINUE
             );
@@ -155,7 +133,6 @@ trusted internal func step(
             return (
                 progress,
                 bray.runtime.bootstrap.empty_records(),
-                bray.runtime.bootstrap.empty_records(),
                 if status == 0
                 {
                     yield CONTINUE;
@@ -171,19 +148,14 @@ trusted internal func step(
 
         updated.phase = bray.runtime.bootstrap.activation.COMMITTED;
 
-        return (
-            bray.runtime.bootstrap.activation.empty_progress(),
-            bray.runtime.bootstrap.empty_records(),
-            bray.runtime.bootstrap.empty_records(),
-            CONTINUE
-        );
+        return (bray.runtime.bootstrap.activation.empty_progress(), bray.runtime.bootstrap.empty_records(), CONTINUE);
     }
 
     if header.phase == bray.runtime.bootstrap.activation.COMMITTED
     {
         if header.parent != 0
         {
-            let (incidents, remaining, status) = trusted retire(cursor, callback, ready);
+            let (remaining, status) = trusted retire(cursor, callback, ready);
 
             let progress: bray.runtime.bootstrap.activation.Progress =
             {
@@ -196,7 +168,6 @@ trusted internal func step(
             return (
                 progress,
                 remaining,
-                incidents,
                 if status == 0
                 {
                     yield CONTINUE;
@@ -208,21 +179,18 @@ trusted internal func step(
             );
         }
 
-        let (mut incidents, mut progress) = trusted bray.runtime.bootstrap.activation.execution.take_terminal(
-            &mut cursor
-        );
+        let mut progress = trusted bray.runtime.bootstrap.activation.execution.take_terminal(&mut cursor);
 
-        // The root observer consumes successful values and panic reports. Other
-        // terminal reports belong to the run's mandatory incident sink.
+        // The root observer consumes successful values and panic reports. No code
+        // receives another terminal report, so it is reported at once.
         if progress.kind != 3
         {
-            trusted bray.runtime.bootstrap.activation.execution.retain_incident(
-                &mut incidents,
+            trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
                 trusted bray.runtime.bootstrap.activation.execution.take_report(&mut progress)
             );
         }
 
-        return (progress, bray.runtime.bootstrap.empty_records(), incidents, FINISHED);
+        return (progress, bray.runtime.bootstrap.empty_records(), FINISHED);
     }
 
     // A committed child has initialized this continuation's result slot. Its
@@ -241,7 +209,7 @@ trusted internal func step(
             report = bray.runtime.bootstrap.empty_panic_report()
         };
 
-        return (deferred, bray.runtime.bootstrap.empty_records(), bray.runtime.bootstrap.empty_records(), DEFERRED);
+        return (deferred, bray.runtime.bootstrap.empty_records(), DEFERRED);
     }
 
     let updated = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
@@ -262,16 +230,11 @@ trusted internal func step(
                 report = bray.runtime.bootstrap.empty_panic_report()
             };
 
-            return (progress, bray.runtime.bootstrap.empty_records(), bray.runtime.bootstrap.empty_records(), SUSPEND);
+            return (progress, bray.runtime.bootstrap.empty_records(), SUSPEND);
         }
     }
 
-    return (
-        bray.runtime.bootstrap.activation.empty_progress(),
-        bray.runtime.bootstrap.empty_records(),
-        bray.runtime.bootstrap.empty_records(),
-        CONTINUE
-    );
+    return (bray.runtime.bootstrap.activation.empty_progress(), bray.runtime.bootstrap.empty_records(), CONTINUE);
 }
 
 trusted internal func entry(

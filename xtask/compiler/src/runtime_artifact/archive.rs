@@ -104,8 +104,6 @@ mod tests {
             RuntimeAbiRole::ReportRecordTake,
             RuntimeAbiRole::ReportRecordExchange,
             RuntimeAbiRole::ReportRecordAppend,
-            RuntimeAbiRole::ReportSegmentMark,
-            RuntimeAbiRole::ReportSegmentTake,
             RuntimeAbiRole::ReportConsumer,
             RuntimeAbiRole::ReportMessageCopy,
             RuntimeAbiRole::ReportMessageRelease,

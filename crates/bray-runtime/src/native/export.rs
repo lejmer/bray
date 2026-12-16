@@ -17,8 +17,6 @@ unsafe extern "C" {
     pub safe fn bray_runtime_root_terminal_observation(root: NativeRootHandle) -> NativeRunOutcome;
     /// Retire the observed root after its outcome has been resolved.
     pub safe fn bray_runtime_root_completion_resolution(root: NativeRootHandle) -> NativeRuntimeStatus;
-    /// Drain execution cleanup incidents before retiring its services.
-    pub safe fn bray_runtime_cleanup_incident_reporting() -> NativeRuntimeStatus;
     /// Establish the physical Main driver and its execution services.
     pub safe fn bray_runtime_main_thread_lane_startup(configuration: NativeRuntimeConfiguration)
     -> NativeRuntimeStatus;
@@ -154,8 +152,6 @@ mod tests {
     static REJECTED_CHILD_MOVES: AtomicUsize = AtomicUsize::new(0);
     static REJECTED_CHILD_DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
     static EXACT_BLOCKING_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
-    static ORIGIN_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
-    static ORIGIN_CHILD_RESUMES: AtomicUsize = AtomicUsize::new(0);
     const DEEP_AWAIT_DEPTH: usize = 256;
     static DEEP_AWAIT_STATES: [AtomicUsize; DEEP_AWAIT_DEPTH] = [const { AtomicUsize::new(0) }; DEEP_AWAIT_DEPTH];
     static DEEP_AWAIT_CALLBACK_DEPTH: AtomicUsize = AtomicUsize::new(0);
@@ -449,83 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn parent_cleanup_incident_uses_the_restored_parent_execution_origin() {
-        const CHILD: &str = "BRAY_TEST_PARENT_INCIDENT_ORIGIN";
-
-        if std::env::var_os(CHILD).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().expect("test executable exists"))
-                .args([
-                    "--exact",
-                    "native::export::tests::parent_cleanup_incident_uses_the_restored_parent_execution_origin",
-                    "--nocapture",
-                ])
-                .env(CHILD, "1")
-                .output()
-                .expect("incident output fixture starts");
-
-            let stderr = String::from_utf8(output.stderr).expect("incident metadata is UTF-8");
-
-            assert!(output.status.success(), "incident fixture failed: {stderr}");
-
-            assert_eq!(
-                stderr.matches(&format!(" frame={} state=1", "07".repeat(32))).count(),
-                1,
-                "{stderr}"
-            );
-
-            return;
-        }
-
-        let _isolation = super::super::state::test_runtime_isolation();
-
-        ORIGIN_PARENT_RESUMES.store(0, Ordering::Relaxed);
-        ORIGIN_CHILD_RESUMES.store(0, Ordering::Relaxed);
-
-        assert_eq!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(2, 1)),
-            NativeRuntimeStatus::SUCCESS
-        );
-
-        let event = bray_runtime_task_event_creation();
-        let allocation = bray_runtime_task_allocation();
-
-        let task = allocation.task().unwrap_or_else(|| panic!("origin parent must allocate"));
-
-        assert_eq!(
-            start_test_task(
-                task,
-                protected_frame_with_context(
-                    event,
-                    8,
-                    frame_state,
-                    await_origin_child,
-                    ignore_completion_move,
-                    panic_action,
-                )
-            ),
-            NativeRuntimeStatus::SUCCESS
-        );
-
-        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
-
-        assert_eq!(bray_runtime_task_event_signal(event), NativeRuntimeStatus::SUCCESS);
-
-        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
-
-        let completed = super::super::fixtures::poll(&super::super::fixtures::task(task));
-
-        assert_eq!(completed.state(), NativeRunState::COMPLETED);
-
-        assert!(super::super::fixtures::complete(task).is_success());
-
-        assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
-
-        assert_eq!(bray_runtime_task_event_destruction(event), NativeRuntimeStatus::SUCCESS);
-
-        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
-    }
-
-    #[test]
     fn root_terminal_observation_waits_for_real_suspend_and_resume() {
         let _isolation = super::super::state::test_runtime_isolation();
 
@@ -604,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_callback_failures_are_owned_until_host_drain() {
+    fn cleanup_callback_failures_are_reported_when_they_happen() {
         let _isolation = super::super::state::test_runtime_isolation();
 
         static RELEASED: AtomicUsize = AtomicUsize::new(0);
@@ -667,10 +586,9 @@ mod tests {
             // attempts both broadcast and resolution before retiring the frame.
             assert_eq!(report.suppressed_count(), 2 * usize::from(!fail_completion));
 
+            // No code receives the failed destruction, so it is reported when the frame retires.
             assert_eq!(RELEASED.load(Ordering::SeqCst), 0);
             assert!(bray_runtime_root_completion_resolution(root).is_success());
-            assert_eq!(RELEASED.load(Ordering::SeqCst), 0);
-            assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
             assert_eq!(RELEASED.load(Ordering::SeqCst), 1);
 
             assert!(report.consume(false).is_success());
@@ -780,11 +698,10 @@ mod tests {
 
             assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-            assert_eq!(FRAME_BRIDGE_RELEASES.load(Ordering::Relaxed), 0);
+            // No code receives a cleanup panic beneath a runtime failure, so it was reported when it happened.
+            if phase < 2 {
+                assert_eq!(FRAME_BRIDGE_RELEASES.load(Ordering::Relaxed), 0);
 
-            if phase >= 2 {
-                assert_eq!(super::bray_runtime_cleanup_incident_reporting(), NativeRuntimeStatus::SUCCESS);
-            } else {
                 let mut report = outcome.take_report();
 
                 assert_eq!(report.consume(false), NativeRuntimeStatus::SUCCESS);
@@ -1412,7 +1329,7 @@ mod tests {
     }
 
     #[test]
-    fn parent_failure_cleans_a_suspended_child_and_preserves_its_incident() {
+    fn parent_failure_cleans_a_suspended_child_and_reports_its_failure_at_once() {
         let _isolation = super::super::state::test_runtime_isolation();
 
         PENDING_CHILD_INCIDENT_RELEASES.store(0, Ordering::Relaxed);
@@ -1449,8 +1366,6 @@ mod tests {
                 .raw() as usize
         );
 
-        assert_eq!(PENDING_CHILD_INCIDENT_RELEASES.load(Ordering::Relaxed), 0);
-        assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
         assert_eq!(PENDING_CHILD_INCIDENT_RELEASES.load(Ordering::Relaxed), 1);
 
         assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
@@ -1909,20 +1824,6 @@ mod tests {
         };
     }
 
-    extern "C-unwind" fn await_origin_child(destination: &mut NativeFrameProgress, event: usize) {
-        let resumes = ORIGIN_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
-
-        *destination = if resumes == 0 {
-            super::super::fixtures::compose(move_origin_child(event), 1);
-
-            bray_runtime_suspension_registration(1)
-        } else {
-            assert_awaited_completion();
-
-            NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 1, 23)
-        };
-    }
-
     extern "C-unwind" fn reject_then_compose_child(destination: &mut NativeFrameProgress, _: usize) {
         let child = move_rejected_child(0);
         let rejection = crate::outgoing::tests::reject_admission();
@@ -2112,37 +2013,6 @@ mod tests {
         }
 
         std::panic::panic_any(ChildCleanupFailure);
-    }
-
-    extern "C" fn move_origin_child(event: usize) -> NativeInactiveFrame {
-        super::super::fixtures::admit(
-            event,
-            bray_runtime_abi::NativeActivationDescriptor {
-                storage: bray_runtime_abi::NativeCleanupStorageShape::new([31; 32], 8, 8),
-                header: 0,
-                completion: 0,
-                completion_bytes: 8,
-                completion_align: 8,
-                states: 2,
-                state: frame_state,
-                resume: wait_for_origin_event,
-                cancel: cancel_frame,
-                broadcast: ignore_broadcast,
-                resolve: ignore_resolution,
-                move_completion: ignore_completion_move,
-                destroy: ignore_action,
-            },
-        )
-    }
-
-    extern "C-unwind" fn wait_for_origin_event(destination: &mut NativeFrameProgress, event: usize) {
-        let resumes = ORIGIN_CHILD_RESUMES.fetch_add(1, Ordering::Relaxed);
-
-        *destination = if resumes == 0 {
-            NativeFrameProgress::new(NativeFrameProgressKind::TASK_EVENT, 1, event)
-        } else {
-            NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17)
-        };
     }
 
     extern "C-unwind" fn destroy_pending_child(_: usize) {

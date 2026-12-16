@@ -21,7 +21,7 @@ trusted internal func retire_dispatch(pos owner: &Dispatch) -> u32
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
 {
-    let (mut progress, mut unused, mut incidents, status, mut outcome) = trusted retire_frame(owner);
+    let (progress, unused, status, outcome) = trusted retire_frame(owner);
 
     if status == 6
     {
@@ -33,8 +33,7 @@ trusted internal func retire_dispatch(pos owner: &Dispatch) -> u32
         trusted core.target.abort();
     }
 
-    let collect_reports = trusted lambda(
-        pos incidents: &mut bray.runtime.bootstrap.ReportRecords,
+    let report = trusted lambda(
         pos mut first: bray.runtime.bootstrap.activation.Progress,
         pos second: bray.runtime.bootstrap.activation.Progress
     ) -> bray.runtime.bootstrap.activation.Progress
@@ -45,33 +44,21 @@ trusted internal func retire_dispatch(pos owner: &Dispatch) -> u32
         )
         ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     {
-        trusted bray.runtime.bootstrap.activation.execution.retain_incident(
-            incidents,
+        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
             trusted bray.runtime.bootstrap.activation.execution.take_report(&mut first)
         );
 
         return second;
     };
 
-    let mut incident = trusted collect_reports(&mut incidents, progress, outcome);
+    let mut incident = trusted report(progress, outcome);
 
-    trusted bray.runtime.bootstrap.activation.execution.retain_incident(
-        &mut incidents,
+    trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
         trusted bray.runtime.bootstrap.activation.execution.take_report(&mut incident)
     );
 
-    let reference = trusted dispatch_reference(owner);
+    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
 
-    let execution =
-    {
-        let mut guard = trusted lock_cell(reference);
-
-        let control = trusted guard.get();
-
-        yield execution_value(&control);
-    };
-
-    trusted transfer_service(trusted dispatch_services(owner), &execution, &mut unused, &mut incidents);
     trusted finish_retirement(owner);
     trusted notify_waiters(owner, 1);
 
@@ -82,7 +69,6 @@ trusted internal func retire_frame(
     pos owner: &Dispatch
 ) -> (
         bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
         bray.runtime.bootstrap.ReportRecords,
         u32,
         bray.runtime.bootstrap.activation.Progress
@@ -98,7 +84,7 @@ trusted internal func retire_frame(
         trusted dispatch_acquired(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.4.report)
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.3.report)
     )
 {
     let services = trusted dispatch_services(owner);

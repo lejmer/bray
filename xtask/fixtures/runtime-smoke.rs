@@ -355,7 +355,6 @@ fn main() {
 
     assert!(outcome.state == RunState::RUNTIME_FAILURE);
     assert!(bray_runtime_root_completion_resolution(root) == Status::SUCCESS);
-    assert!(bray_runtime_cleanup_incident_reporting() == Status::SUCCESS);
     assert!(bray_runtime_execution_shutdown() == Status::SUCCESS);
     assert!(bray_runtime_structured_shutdown() == Status::SUCCESS);
 

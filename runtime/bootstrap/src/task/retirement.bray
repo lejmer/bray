@@ -49,7 +49,9 @@ trusted internal func reference_release(pos pointer: DataPointer<Reference>) -> 
 {
     let reference = trusted read_disposing_reference(&pointer);
 
-    return trusted dispose_reference(reference);
+    trusted dispose_reference(reference);
+
+    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
 trusted internal predicate storage_owned(owner: &Marker);
@@ -78,7 +80,7 @@ trusted internal func read_disposing_reference(pos owner: &DataPointer<Reference
 }
 
 @abi(c)
-trusted internal func dispose_reference(pos reference: Reference) -> u32
+trusted internal func dispose_reference(pos reference: Reference)
     requires(
         trusted retained(owner = &reference),
         trusted owned_reference(owner = &reference),
@@ -88,7 +90,7 @@ trusted internal func dispose_reference(pos reference: Reference) -> u32
 {
     if !trusted last_reference(&reference)
     {
-        return 0;
+        return;
     }
 
     // Move the initialized lock out before publishing this slot for reuse.
@@ -105,7 +107,7 @@ trusted internal func dispose_reference(pos reference: Reference) -> u32
         yield trusted take_released(&lease, reference);
     };
 
-    return trusted dispose_retired_cell(retired);
+    trusted dispose_retired_cell(retired);
 }
 
 // Extraction owns every resource needed to finish retirement after unlocking.
@@ -134,28 +136,25 @@ internal const func present_retired_cell(pos owner: &(RetiredCell?)) -> &Retired
     };
 }
 
-trusted internal func dispose_retired_cell(pos owner: RetiredCell) -> u32
+trusted internal func dispose_retired_cell(pos owner: RetiredCell)
     requires(trusted retired_cell(owner = &owner))
 {
     {
         _ = owner.control;
     }
 
-    let status = trusted bray.runtime.bootstrap.execution.release_task_pin(owner.execution);
-
+    trusted bray.runtime.bootstrap.execution.release_task_pin(owner.execution);
     trusted release_arena(owner.arena);
-
-    return status;
 }
 
-trusted internal func dispose_optional_retired_cell(pos owner: RetiredCell?) -> u32
+trusted internal func dispose_optional_retired_cell(pos owner: RetiredCell?)
     requires(trusted optional_retired_cell(owner = &owner))
 {
-    return match consume owner
+    match consume owner
     {
-        case ?retired { yield trusted dispose_retired_cell(retired); }
-        case none { yield 0; }
-    };
+        case ?retired { trusted dispose_retired_cell(retired); }
+        case none {}
+    }
 }
 
 // The final-reference protocol and resident lease authorize one physical take.

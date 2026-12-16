@@ -114,14 +114,10 @@ pub(crate) fn with_static_cleanup_context<T>(
         return Ok((result, incident));
     };
 
-    let ((result, reported), shutdown) = super::state::with_cleanup_runtime(runtime, || {
-        let result = crate::context::with_independent_execution_context(callback);
-        let reported = super::export::bray_runtime_cleanup_incident_reporting().is_success();
+    let (result, shutdown) =
+        super::state::with_cleanup_runtime(runtime, || crate::context::with_independent_execution_context(callback))?;
 
-        (result, reported)
-    })?;
-
-    let incident = (!reported || !shutdown.is_success()).then(OwnedCleanupIncident::runtime_failure);
+    let incident = (!shutdown.is_success()).then(OwnedCleanupIncident::runtime_failure);
 
     Ok((result, incident))
 }
