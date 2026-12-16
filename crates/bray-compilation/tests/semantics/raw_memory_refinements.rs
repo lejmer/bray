@@ -413,3 +413,63 @@ fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     assert_eq!(kinds(bounded), []);
     assert_eq!(kinds(unbounded), [DiagnosticKind::CheckingExecutionGuaranteeNotProven]);
 }
+
+#[test]
+fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_its_elements() {
+    let source = r#"trusted module std.test;
+        using std.memory;
+        struct Entry { key: u32; mut tag: u32?; }
+        struct Host { mut events: std.memory.RawBuffer<Entry>?; }
+        struct Pending { mut tag: u32?; }
+        trusted func find(pos buffer: &mut std.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
+            uses(raw_memory)
+        {
+            let rows = trusted std.memory.initialized_slice_mut<Entry>(buffer);
+            let count: usize = rows.length();
+            let mut index: usize = 0;
+
+            while index < count
+            {
+                if rows[index].key == key
+                {
+                    return &mut rows[index];
+                }
+
+                index += 1;
+            }
+
+            return none;
+        }
+        func ready(pos tag: &u32, pos active: bool) -> bool requires(active) { return true; }
+        trusted func select(pos host: &mut Host, pos key: u32, pos pending: &mut Pending, pos active: bool) -> u32
+        {
+            if !active
+            {
+                return 0;
+            }
+
+            if let ?events = host.events
+            {
+                if let ?entry = trusted find(&mut events, key)
+                {
+                    if let ?tag = entry.tag
+                    {
+                        if !ready(&tag, active)
+                        {
+                            return 1;
+                        }
+                    }
+
+                    pending.tag = entry.tag;
+                    return 2;
+                }
+            }
+
+            return 0;
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

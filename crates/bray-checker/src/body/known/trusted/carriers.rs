@@ -54,6 +54,13 @@ impl Carrier {
 
 /// Returns the part of a value that another value is, whatever else has changed in either of them.
 pub(super) fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+    // The value inside a nullable whose value was replaced is the value that replaced it.
+    if let ExecutionConditionKind::Projection(StorageProjection::NullableValue, owner) = holder.kind()
+        && let Some((_, held)) = overlay(owner).1.iter().find(|(part, _)| *part == StorageProjection::NullableValue)
+    {
+        return part_within(held, value);
+    }
+
     let (base, parts) = overlay(holder);
 
     if base == overlay(value).0 {
