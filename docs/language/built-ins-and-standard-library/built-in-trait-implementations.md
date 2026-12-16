@@ -40,8 +40,25 @@ value when either operand is NaN. Its `TOTAL_ORDER` is `false`.
 For each target-available complex type `T`, `T(Equatable<T>)` holds when both components are equal under IEEE equality.
 Complex types have no `Comparable` implementation.
 
-Every other implementation in this section has `TOTAL_ORDER` set to `true`. These implementations promise `pure` and
-`total`.
+The other `Comparable` implementations for scalar types and strings have `TOTAL_ORDER` set to `true`. These
+`Equatable` and `Comparable` implementations promise `pure` and `total`.
+
+### Arithmetic
+
+For each target-available integer type `T`, these implementations have the operand and result type `T` and the
+[asserted requirements](../expressions/unary-and-binary-expressions.md#integer-arithmetic) of their operators:
+
+- `T(Add<T>)`, `T(Subtract<T>)`, `T(Multiply<T>)`, `T(Divide<T>)`, `T(Remainder<T>)`, and `T(Exponentiate<T>)`,
+- `T(BitAnd<T>)`, `T(BitOr<T>)`, `T(BitXor<T>)`, `T(ShiftLeft<T>)`, `T(ShiftRight<T>)`, and `T(BitNot)`,
+- `T(Negate)`, for signed integer types only.
+
+They promise `pure`, and `total` on the inputs where their requirements hold.
+
+For each target-available real or complex type `T`, `T(Add<T>)`, `T(Subtract<T>)`, `T(Multiply<T>)`, `T(Divide<T>)`,
+`T(Exponentiate<T>)`, and `T(Negate)` follow the
+[real](../expressions/unary-and-binary-expressions.md#real-exponentiation) and
+[complex](../expressions/unary-and-binary-expressions.md#complex-arithmetic) arithmetic rules. They have no
+requirements and promise `pure` and `total`.
 
 ### Type forms
 

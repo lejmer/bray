@@ -8,7 +8,8 @@ The exact recognized identities are listed by the [conformance catalog](conforma
 recognized.
 
 The recognized numeric-policy operations are `std.numeric.round_to`, `std.numeric.truncate_to`,
-`std.numeric.saturate_to`, and `std.numeric.wrap_to`.
+`std.numeric.saturate_to`, `std.numeric.wrap_to`, and the
+[integer arithmetic policies](#integer-arithmetic-policies).
 
 `std.numeric.truncate_to` exposes `const`. Integer-to-integer truncation retains the low target bits under the integer
 truncation policy. Real-to-integer truncation discards the fractional part toward zero. Its ordinary requirement accepts
@@ -57,6 +58,21 @@ If the relevant standard-library declaration is not visible, the call is rejecte
 
 If a visible declaration is not the recognized standard-library declaration, it is checked as an ordinary call to that
 declaration.
+
+## Integer arithmetic policies
+
+These operations give integer arithmetic a result where the operators have an
+[asserted requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic). Each takes two operands of
+the same integer type `T` and is `pure` and `total`.
+
+- `wrapping_add(left, right)`, `wrapping_subtract(left, right)`, and `wrapping_multiply(left, right)` return the exact
+  result reduced modulo two to the power of the bit width of `T`, read in the two's complement range of `T`.
+- `saturating_add(left, right)`, `saturating_subtract(left, right)`, and `saturating_multiply(left, right)` return the
+  exact result when it fits, and otherwise the minimum or maximum value of `T` that is nearest to it.
+- `checked_add(left, right)`, `checked_subtract(left, right)`, `checked_multiply(left, right)`,
+  `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
+  `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
+  holds, and is absent otherwise.
 
 ## Navigation
 
