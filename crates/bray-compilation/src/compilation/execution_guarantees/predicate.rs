@@ -203,6 +203,7 @@ mod tests {
 
                     func multiply(pos left: u64, pos right: u64) -> (bool, u64)
                         ensures(!result.0 || result.1 == {factor} * right)
+                        executes(total)
                     {{
                         let factor: u64 = {factor};
 
@@ -216,9 +217,10 @@ mod tests {
                 "
                 );
 
+                // A total body must prove that the product fits, so only the division guard admits it.
                 bray_testing::assert_goal_state_diagnostic_outcome(
                     compilation(&source).check_diagnostics(),
-                    (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                    (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
                     &source,
                 );
             }
