@@ -6,7 +6,7 @@ using internal bray.runtime.bootstrap.pool;
 // Resident storage owns cleanup independently. This value owns the caller's
 // graceful obligation and never lends its storage to resident work.
 internal struct ShutdownOwner
-    requires(trusted native_host())
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     mut key: usize;
     mut pending: bool;
