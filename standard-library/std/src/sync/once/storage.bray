@@ -39,4 +39,55 @@ impl Once<T>
 
         return trusted self.value();
     }
+
+    internal trusted consume mut func into_inner() -> T?
+        requires(trusted std.sync.once.valid(&self.prepared.instance))
+        uses(intrinsic)
+        with(disposable<T>())
+    {
+        if !trusted self.initialized()
+        {
+            if core.atomic.load<u32, 1>(&(trusted self.state()).phase) != std.sync.once.EMPTY
+            {
+                // Unique ownership excludes a live initialization attempt.
+                trusted core.target.abort();
+            }
+
+            return none;
+        }
+
+        let state = trusted self.state();
+
+        let take = trusted lambda(pos owner: &std.sync.Once<T>) -> T
+            requires(
+                trusted std.sync.once.valid(&owner.prepared.instance),
+                trusted std.sync.once.ready(&owner.prepared.instance)
+            )
+            uses(raw_memory)
+        {
+            let pointer = trusted std.sync.once.value_address<T>(trusted owner.state());
+
+            let permit = trusted lambda(pos owner: &std.sync.Once<T>, pos pointer: DataPointer<T>)
+                requires(
+                    trusted std.sync.once.valid(&owner.prepared.instance),
+                    trusted std.sync.once.ready(&owner.prepared.instance)
+                )
+                ensures(
+                    trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_as<T>(pointer = pointer)
+                )
+                executes(pure, total) {};
+
+            trusted permit(owner, pointer);
+
+            return trusted std.memory.read<T>(pointer);
+        };
+
+        let value = trusted take(&self);
+
+        core.atomic.store<u32, 0>(&state.phase, std.sync.once.EMPTY);
+
+        return value;
+    }
 }

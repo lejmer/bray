@@ -90,7 +90,10 @@ trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer
 
     let buffer: std.memory.RawBuffer<T> =
     {
-        pointer = pointer,
+        pointer =
+        {
+            address = pointer
+        },
         capacity = capacity,
         initialized = 0
     };
@@ -202,9 +205,9 @@ trusted internal func grow<T>(
         let permit = trusted lambda(pos source: &std.memory.RawBuffer<T>, pos destination: &std.memory.RawBuffer<T>)
             ensures(
                 trusted core.memory.non_overlapping<T>(
-                    left = source.pointer,
+                    left = source.pointer.address,
                     left_count = source.initialized,
-                    right = destination.pointer,
+                    right = destination.pointer.address,
                     right_count = source.initialized
                 )
             )

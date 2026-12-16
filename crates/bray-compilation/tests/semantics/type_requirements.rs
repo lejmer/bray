@@ -499,3 +499,47 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
         [(DiagnosticKind::CheckingTrustedObligationNotProven, 21)]
     );
 }
+
+#[test]
+fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_it() {
+    // The call promises nothing trusted itself, and a call with an ordinary requirement makes the body check its
+    // proofs. The buffer that the call gets by `&mut` still satisfies its type afterwards.
+    let source = "trusted module app;
+    using core.memory;
+    struct Buffer<T>
+        requires(
+            trusted core.memory.valid_write<T>(pointer = self.pointer.address, count = self.capacity),
+            trusted core.memory.initialized_range_as<T>(pointer = self.pointer.address, count = self.initialized),
+        )
+    {
+        pointer: core.memory.OwnedPointer<T>;
+        capacity: usize;
+        initialized: usize;
+    }
+    extern trusted func slice_mut<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
+        ensures(result.length() == buffer.initialized);
+    struct Entry { tag: u32; }
+    struct Host { mut events: Buffer<Entry>?; }
+    func observe(pos entry: &Entry, pos active: bool) -> u32 requires(active) { return entry.tag; }
+    trusted func lookup(pos host: &mut Host, pos active: bool) -> u32
+    {
+        if !active
+        {
+            return 0;
+        }
+
+        if let ?buffer = host.events
+        {
+            let rows = trusted slice_mut<Entry>(&mut buffer);
+
+            if rows.length() > 0
+            {
+                return observe(&rows[0], active);
+            }
+        }
+
+        return 0;
+    }";
+
+    assert_eq!(errors_in(source), []);
+}

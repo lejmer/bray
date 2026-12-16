@@ -117,7 +117,7 @@ trusted internal func provider_residency(pos provider: &LoadedProvider) -> &Resi
         )
         executes(pure, total)
     {
-        return provider.residency.pointer;
+        return provider.residency.pointer.address;
     };
 
     return trusted std.memory.borrow_from<Residency, LoadedProvider>(provider, trusted pointer(provider));
@@ -206,7 +206,7 @@ trusted internal func publish_activation(pos slot: &core.atomic.Atomic<usize>, p
 {
     if let ?provider = product.provider
     {
-        let context = trusted core.target.expose_address<Residency>(provider.residency.pointer);
+        let context = trusted core.target.expose_address<Residency>(provider.residency.pointer.address);
 
         core.atomic.store<usize, 2>(slot, context);
     }
