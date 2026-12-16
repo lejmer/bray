@@ -476,6 +476,14 @@ impl ExpressionBinder {
                     BoundStructuredExpressionKind::ElementIndex,
                     current,
                 ),
+                SyntaxKind::SliceIndexOperation => self.bind_structured_with_operand(
+                    binder,
+                    scope,
+                    syntax,
+                    operation,
+                    BoundStructuredExpressionKind::SliceIndex,
+                    current,
+                ),
                 _ => return SyntaxWalkControl::Continue,
             };
 

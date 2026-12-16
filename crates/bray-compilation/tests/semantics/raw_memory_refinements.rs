@@ -121,6 +121,52 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
 }
 
 #[test]
+fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
+    let source = r#"trusted module std.test;
+        using std.memory;
+        struct Row { mut key: usize; mut count: usize; }
+        trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
+            borrows(rows.pointer.address[0..rows.initialized])
+            uses(raw_memory)
+        {
+            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+            let count: usize = slots.length();
+            let mut index: usize = 0;
+
+            while index < count
+            {
+                if slots[index].key == key
+                {
+                    return &mut slots[index];
+                }
+
+                index += 1;
+            }
+
+            return none;
+        }
+        trusted func bump(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) uses(raw_memory)
+        {
+            if let ?row = trusted find(rows, key)
+            {
+                row.count += 1;
+            }
+
+            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+
+            if slots.length() > 0
+            {
+                slots[0].count = 0;
+            }
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_another_field() {
     let source = r#"trusted module std.test;
         using std.memory;

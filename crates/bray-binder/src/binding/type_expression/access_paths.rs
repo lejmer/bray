@@ -5,10 +5,11 @@ use bray_diagnostics::{
     DiagnosticLabelKind, DiagnosticNameKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{AccessPath, AccessPathRoot, MemberLookupResult, StructFieldSymbolId, SymbolOrdinal};
+use bray_symbols::{AccessPathRoot, MemberLookupResult, SymbolOrdinal};
 use bray_syntax::{
-    AccessExpressionSyntax, BorrowsClauseSyntax, ParameterListSyntax, SourceSyntaxNode, SyntaxNodeView,
-    SyntaxWalkControl, WritesClauseSyntax, walk_direct_child_nodes,
+    AccessExpressionSyntax, BorrowsClauseSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
+    MemberAccessOperationSyntax, ParameterListSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SyntaxKind,
+    SyntaxNodeView, SyntaxWalkControl, TargetSelectionOperationSyntax, WritesClauseSyntax, walk_direct_child_nodes,
 };
 
 use crate::lookup::{NameReference, lookup_diagnostic};
@@ -16,26 +17,79 @@ use crate::lookup::{NameReference, lookup_diagnostic};
 /// What the `borrows(...)` and `writes(...)` clauses of a declaration name, with nothing for a clause that it lacks.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AccessPathClauses {
-    /// The storage that the result can keep borrowed. The names of the fields after each root are resolved once the
-    /// types of the parameters are known.
+    /// The storage that the result can keep borrowed. The steps after each root are resolved once the types of the
+    /// parameters are known.
     pub borrows: Option<Arc<[ClausePath]>>,
     /// The storage that a call can change.
     pub writes: Option<Arc<[ClausePath]>>,
 }
 
-/// An entry of a clause whose fields still need the types of the parameters.
+/// An entry of a clause whose steps still need the types of the parameters.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ClausePath {
     root: AccessPathRoot,
-    fields: Box<[ClauseField]>,
+    steps: Box<[ClauseStep]>,
+    span: SourceSpan,
+    spelling: DiagnosticSnippet,
 }
 
-/// The name of a field in an entry, where the source writes it.
+/// A step of an entry after its root, where the source writes it.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct ClauseField {
+pub enum ClauseStep {
+    /// A field, by name.
+    Field(ClauseName),
+    /// An element of a tuple, by position.
+    TupleElement(u32),
+    /// `.*`.
+    Target(ClauseName),
+    /// `[i]`, with its index.
+    Element(ClauseBound),
+    /// `[a..b]`, with the bounds that the source writes.
+    Range(Option<ClauseBound>, Option<ClauseBound>),
+}
+
+/// A name or a selector in an entry, where the source writes it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClauseName {
     name: String,
     span: SourceSpan,
     spelling: DiagnosticSnippet,
+}
+
+/// An index or a bound of a range in an entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ClauseBound {
+    /// An integer literal.
+    Literal,
+    /// A path from an input whose value is the index.
+    Path(ClausePath),
+}
+
+impl ClauseName {
+    /// Returns the name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns where the source writes the name.
+    pub const fn span(&self) -> SourceSpan {
+        self.span
+    }
+
+    /// Returns a name that isn't found.
+    pub fn unknown(&self) -> Diagnostic {
+        Diagnostic::new(
+            DiagnosticId::new(self.span.range().start().bytes()),
+            DiagnosticKind::BindingUnresolvedName,
+            SeverityKind::Error,
+        )
+        .with_primary_span(self.span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, self.span))
+        .with_arg(DiagnosticArg::spelling(
+            DiagnosticArgName::ReferencedName,
+            self.spelling.clone(),
+        ))
+    }
 }
 
 impl ClausePath {
@@ -44,34 +98,34 @@ impl ClausePath {
         self.root
     }
 
-    /// Resolves the field names in order. `field` finds a field by name, in the value that the root reaches for the
-    /// first name and in the value of the field before it for the others. The error reports a name that it doesn't
-    /// find.
-    pub fn resolve<E>(
-        &self,
-        mut field: impl FnMut(Option<StructFieldSymbolId>, &str) -> Result<Option<StructFieldSymbolId>, E>,
-    ) -> Result<Result<AccessPath, Diagnostic>, E> {
-        let mut fields = Vec::with_capacity(self.fields.len());
-
-        for name in &self.fields {
-            match field(fields.last().copied(), &name.name)? {
-                Some(found) => fields.push(found),
-                None => return Ok(Err(unknown_field(name))),
-            }
-        }
-
-        Ok(Ok(AccessPath::new(self.root, fields)))
+    /// Returns the steps after the root, in source order.
+    pub fn steps(&self) -> &[ClauseStep] {
+        &self.steps
     }
 
-    /// Whether the storage that another entry names lies within what this one names.
+    /// Returns where the source writes the entry.
+    pub const fn span(&self) -> SourceSpan {
+        self.span
+    }
+
+    /// Returns an entry that has no form in a clause.
+    pub fn unsupported(&self) -> Diagnostic {
+        unsupported(self.span, self.spelling.clone())
+    }
+
+    /// Whether the storage that another entry names lies within what this one names. An element or a range covers
+    /// every element or range of the same storage, because an entry doesn't say which one it selects.
     fn covers(&self, other: &Self) -> bool {
         self.root == other.root
-            && self.fields.len() <= other.fields.len()
-            && self
-                .fields
-                .iter()
-                .zip(&other.fields)
-                .all(|(field, other)| field.name == other.name)
+            && self.steps.len() <= other.steps.len()
+            && self.steps.iter().zip(&other.steps).all(|(step, other)| match (step, other) {
+                (ClauseStep::Field(step), ClauseStep::Field(other)) => step.name == other.name,
+                (ClauseStep::TupleElement(step), ClauseStep::TupleElement(other)) => step == other,
+                (ClauseStep::Target(_), ClauseStep::Target(_))
+                | (ClauseStep::Element(_), ClauseStep::Element(_))
+                | (ClauseStep::Range(..), ClauseStep::Range(..)) => true,
+                _ => false,
+            })
     }
 }
 
@@ -155,26 +209,6 @@ fn bind_entry(
 ) -> Option<ClausePath> {
     let source = path.source();
 
-    let fields = path
-        .member_access_operations()
-        .map(|member| {
-            let token = member.identifier_token()?;
-
-            Some(ClauseField {
-                name: token.text(source.text())?.to_owned(),
-                span: SourceSpan::new(source.source_id(), token.range()),
-                spelling: DiagnosticSnippet::from_source(source, token.range()),
-            })
-        })
-        .collect::<Option<Box<[_]>>>();
-
-    let is_root = path.member_access_operations().next().is_none()
-        && path.element_index_operations().next().is_none()
-        && path.access_expressions().next().is_none();
-
-    // Fields of an input can follow its root. Indexes, tuple elements and grouping have no form in a clause.
-    let is_field_path = path.element_index_operations().next().is_none() && path.access_expressions().next().is_none();
-
     let (root, entry) = if let Some(token) = path.self_token() {
         (token, has_receiver.then_some(AccessPathRoot::Receiver))
     } else {
@@ -193,52 +227,175 @@ fn bind_entry(
         (token, root)
     };
 
-    if is_root && entry == Some(AccessPathRoot::External) && is_constant {
-        diagnostics.add(constant_external_write(SourceSpan::new(source.source_id(), root.range())));
+    let span = SourceSpan::new(source.source_id(), path.range());
+    let spelling = DiagnosticSnippet::from_source(source, path.range());
 
-        return None;
-    }
-
-    if let (Some(root), true, Some(fields)) = (entry, is_field_path, fields)
-        && (is_root || root != AccessPathRoot::External)
-    {
-        return Some(ClausePath { root, fields });
-    }
-
-    // A static, an index and a tuple element have no form in a clause yet.
-    diagnostics.add(if entry.is_some() {
-        unsupported_access_path(path)
-    } else {
+    let Some(entry) = entry else {
         let reference = NameReference::new(root.text(source.text()).unwrap_or_default(), source, root.range());
 
-        lookup_diagnostic(&reference, DiagnosticNameKind::Value, &MemberLookupResult::<(), ()>::NotFound)
-            .expect("a name that isn't found has a diagnostic")
-    });
+        diagnostics.add(
+            lookup_diagnostic(&reference, DiagnosticNameKind::Value, &MemberLookupResult::<(), ()>::NotFound)
+                .expect("a name that isn't found has a diagnostic"),
+        );
 
-    None
+        return None;
+    };
+
+    let steps = clause_steps(path, has_receiver, parameters, diagnostics);
+
+    match (entry, steps) {
+        (AccessPathRoot::External, Ok(steps)) if steps.is_empty() && is_constant => {
+            diagnostics.add(constant_external_write(SourceSpan::new(source.source_id(), root.range())));
+
+            None
+        }
+        // `external` names storage outside the program, which has no parts.
+        (AccessPathRoot::External, Ok(steps)) if !steps.is_empty() => {
+            diagnostics.add(unsupported(span, spelling));
+
+            None
+        }
+        (root, Ok(steps)) => Some(ClausePath { root, steps, span, spelling }),
+        (_, Err(Unbound::Reported)) => None,
+        (_, Err(Unbound::NoForm)) => {
+            diagnostics.add(unsupported(span, spelling));
+
+            None
+        }
+    }
 }
 
-fn unknown_field(field: &ClauseField) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(field.span.range().start().bytes()),
-        DiagnosticKind::BindingUnresolvedName,
-        SeverityKind::Error,
-    )
-    .with_primary_span(field.span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, field.span))
-    .with_arg(DiagnosticArg::spelling(
-        DiagnosticArgName::ReferencedName,
-        field.spelling.clone(),
-    ))
+/// Why the steps of an entry have no meaning.
+enum Unbound {
+    /// A step has no form in a clause.
+    NoForm,
+    /// A path in a bound has an error that is already reported.
+    Reported,
+}
+
+/// Returns the steps of a path after its root, in source order.
+fn clause_steps(
+    path: &AccessExpressionSyntax,
+    has_receiver: bool,
+    parameters: &ParameterListSyntax,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Box<[ClauseStep]>, Unbound> {
+    let source = path.source();
+
+    let name = |token: bray_syntax::SyntaxToken| {
+        Some(ClauseName {
+            name: token.text(source.text())?.to_owned(),
+            span: SourceSpan::new(source.source_id(), token.range()),
+            spelling: DiagnosticSnippet::from_source(source, token.range()),
+        })
+    };
+
+    let mut bound = |expression: &ExpressionSyntax| clause_bound(expression, has_receiver, parameters, diagnostics);
+
+    let mut steps = Ok(Vec::new());
+
+    walk_direct_child_nodes(path, |child| {
+        let step = if let Some(member) = child.cast::<MemberAccessOperationSyntax>() {
+            match (member.identifier_token(), member.tuple_element_index_token()) {
+                (Some(token), _) => name(token).map(ClauseStep::Field).ok_or(Unbound::NoForm),
+                (None, Some(token)) => token
+                    .text(source.text())
+                    .and_then(|text| text.parse().ok())
+                    .map(ClauseStep::TupleElement)
+                    .ok_or(Unbound::NoForm),
+                (None, None) => Err(Unbound::NoForm),
+            }
+        } else if let Some(target) = child.cast::<TargetSelectionOperationSyntax>() {
+            name(target.dot_star_token()).map(ClauseStep::Target).ok_or(Unbound::NoForm)
+        } else if let Some(element) = child.cast::<ElementIndexOperationSyntax>() {
+            bound(&element.expression()).map(ClauseStep::Element)
+        } else if let Some(slice) = child.cast::<SliceIndexOperationSyntax>() {
+            let dot_dot = slice.dot_dot_token().range().start();
+            let mut start = None;
+            let mut end = None;
+
+            slice
+                .expressions()
+                .try_for_each(|expression| {
+                    let side = if expression.full_range().end() <= dot_dot {
+                        &mut start
+                    } else {
+                        &mut end
+                    };
+
+                    *side = Some(bound(&expression)?);
+
+                    Ok(())
+                })
+                .map(|()| ClauseStep::Range(start, end))
+        } else {
+            Err(Unbound::NoForm)
+        };
+
+        match (step, steps.as_mut()) {
+            (Ok(step), Ok(steps)) => {
+                steps.push(step);
+
+                SyntaxWalkControl::Continue
+            }
+            (Err(error), _) => {
+                steps = Err(error);
+
+                SyntaxWalkControl::Stop
+            }
+            (Ok(_), Err(_)) => unreachable!("the walk stops at the first step without a meaning"),
+        }
+    });
+
+    steps.map(Into::into)
+}
+
+/// Returns an index or a bound in an entry: an integer literal, or a path from an input.
+fn clause_bound(
+    expression: &ExpressionSyntax,
+    has_receiver: bool,
+    parameters: &ParameterListSyntax,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<ClauseBound, Unbound> {
+    let mut children = 0;
+
+    walk_direct_child_nodes(expression, |_| {
+        children += 1;
+
+        SyntaxWalkControl::Continue
+    });
+
+    if children != 1 || expression.operator_token().is_some() {
+        return Err(Unbound::NoForm);
+    }
+
+    let primary = expression.primary_expression().ok_or(Unbound::NoForm)?;
+
+    if let Some(path) = primary.access_expression() {
+        return bind_entry(&path, has_receiver, parameters, false, false, diagnostics)
+            .map(ClauseBound::Path)
+            .ok_or(Unbound::Reported);
+    }
+
+    primary
+        .primary_token()
+        .is_some_and(|token| {
+            matches!(
+                token.kind(),
+                SyntaxKind::DecimalIntegerLiteralToken
+                    | SyntaxKind::BinaryIntegerLiteralToken
+                    | SyntaxKind::HexadecimalIntegerLiteralToken
+            )
+        })
+        .then_some(ClauseBound::Literal)
+        .ok_or(Unbound::NoForm)
 }
 
 fn ordinal(position: usize) -> SymbolOrdinal {
     SymbolOrdinal::new(u32::try_from(position).expect("a declaration has fewer than u32::MAX parameters"))
 }
 
-fn unsupported_access_path(path: &AccessExpressionSyntax) -> Diagnostic {
-    let span = SourceSpan::new(path.source().source_id(), path.range());
-
+fn unsupported(span: SourceSpan, spelling: DiagnosticSnippet) -> Diagnostic {
     Diagnostic::new(
         DiagnosticId::new(span.range().start().bytes()),
         DiagnosticKind::CheckingAccessPathClauseUnsupported,
@@ -246,10 +403,7 @@ fn unsupported_access_path(path: &AccessExpressionSyntax) -> Diagnostic {
     )
     .with_primary_span(span)
     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
-    .with_arg(DiagnosticArg::spelling(
-        DiagnosticArgName::ReferencedName,
-        DiagnosticSnippet::from_source(path.source(), path.range()),
-    ))
+    .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, spelling))
 }
 
 fn constant_external_write(entry: SourceSpan) -> Diagnostic {

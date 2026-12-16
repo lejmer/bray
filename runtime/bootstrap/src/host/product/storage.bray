@@ -32,6 +32,7 @@ internal union ProductReservation
 
 trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Product>, pos key: usize) -> (&mut Product)?
     executes(pure, total)
+    borrows(products.pointer.address[0..products.initialized])
     uses(raw_memory)
 {
     let rows = trusted std.memory.initialized_slice_mut<Product>(products);

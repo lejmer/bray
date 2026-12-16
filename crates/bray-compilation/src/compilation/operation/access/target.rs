@@ -3,9 +3,11 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
+use bray_source::SourceSpan;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::compilation::Compilation;
+use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::FactQueryError;
 
@@ -27,9 +29,6 @@ impl Compilation {
                 Ok(Some(SemanticResolution::new(site.expression, *target, [], None)))
             }
             _ => {
-                let context = CompilationCheckerContext::new(*binding_context);
-                let actual = bray_checker::diagnostic_type(&context, receiver_type)?;
-
                 let anchor = site
                     .unit
                     .view()
@@ -39,22 +38,32 @@ impl Compilation {
                     .source_anchor()
                     .syntax();
 
-                let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-                diagnostics.add(
-                    Diagnostic::new(
-                        DiagnosticId::new(anchor.range().start().bytes()),
-                        DiagnosticKind::CheckingTargetSelectionNeedsIndirection,
-                        SeverityKind::Error,
-                    )
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-                    .with_arg(DiagnosticArg::actual_type(actual))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TargetSelectionNeedsIndirection)),
-                );
+                diagnostics.add(target_selection_error(binding_context, span, receiver_type)?);
 
                 Ok(None)
             }
         }
     }
+}
+
+/// Returns the error for `.*` on a value of a type that is neither a borrow nor a box.
+pub(in crate::compilation) fn target_selection_error(
+    binding_context: &CompilationBindingContext<'_>,
+    span: SourceSpan,
+    ty: TypeId,
+) -> Result<Diagnostic, FactQueryError> {
+    let context = CompilationCheckerContext::new(*binding_context);
+    let actual = bray_checker::diagnostic_type(&context, ty)?;
+
+    Ok(Diagnostic::new(
+        DiagnosticId::new(span.range().start().bytes()),
+        DiagnosticKind::CheckingTargetSelectionNeedsIndirection,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+    .with_arg(DiagnosticArg::actual_type(actual))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TargetSelectionNeedsIndirection)))
 }

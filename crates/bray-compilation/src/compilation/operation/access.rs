@@ -8,3 +8,4 @@ mod subject;
 mod target;
 
 pub(super) use constrained::is_constrained;
+pub(in crate::compilation) use target::target_selection_error;

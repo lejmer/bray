@@ -739,11 +739,12 @@ mod tests {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));
 
-        let [borrowed, kept, reference] = [
-            body.storage(MirStorageKind::Local),
+        let [borrowed, kept] = [
             body.storage(MirStorageKind::Local),
             body.storage(MirStorageKind::Local),
         ];
+
+        let reference = body.reference(MirStorageKind::Local, BorrowKind::Mutable);
 
         let entry = body.block();
 
@@ -773,7 +774,7 @@ mod tests {
     fn a_call_changes_only_what_it_borrows_mutably() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));
-        let reference = body.storage(MirStorageKind::Parameter(1));
+        let reference = body.reference(MirStorageKind::Parameter(1), BorrowKind::Mutable);
 
         let [changed, kept] = [
             body.storage(MirStorageKind::Local),

@@ -557,7 +557,10 @@ impl Parser {
                 SyntaxKind::DotStarToken => {
                     builder.push_target_selection_operation(self.parse_target_selection_operation());
                 }
-                SyntaxKind::OpenBracketToken if !self.should_parse_slice_index_operation() => {
+                SyntaxKind::OpenBracketToken if self.should_parse_slice_index_operation() => {
+                    builder.push_slice_index_operation(self.parse_slice_index_operation(at_boundary));
+                }
+                SyntaxKind::OpenBracketToken => {
                     builder.push_element_index_operation(self.parse_element_index_operation(at_boundary));
                 }
                 _ => break,

@@ -9,8 +9,8 @@ use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperatio
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
 use super::task::{MirAsyncOperation, MirFrameInitializer};
 use crate::{
-    MirAnonymousCallableReference, MirCall, MirCallableReference, MirCleanupPhase, MirNullableQuery, MirOperand,
-    MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
+    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableReference, MirCleanupPhase, MirNullableQuery,
+    MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
 };
 
 /// The checked semantic role of one store operation.
@@ -278,6 +278,25 @@ impl MirOperation {
 }
 
 impl MirOperationKind {
+    /// Returns the operand that an operation which runs a callable gives for an input of the callable, where a receiver
+    /// comes first: an argument of a call, or an operand of an operation that replaces a call.
+    pub fn callable_input(&self, position: u32) -> Option<&MirOperand> {
+        match self {
+            Self::Call(call)
+            | Self::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call), ..
+            }) => call
+                .arguments()
+                .iter()
+                .find(|argument| call.input_position(argument) == position)
+                .map(MirCallArgument::value),
+            Self::Memory(memory) if memory.contract().is_some() => memory
+                .operands()
+                .get(usize::try_from(position).expect("an input position fits")),
+            _ => None,
+        }
+    }
+
     /// Returns the input retained by the caller until a task admission succeeds.
     /// Rejection leaves that owner available to the checked failure cleanup edge.
     pub fn input_preserved_on_rejection(&self) -> Option<&MirOperand> {

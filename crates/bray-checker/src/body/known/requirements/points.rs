@@ -404,8 +404,11 @@ impl BodyPremises<'_> {
     /// still borrows that part.
     fn add_lent(&self, location: BodyLocation, terms: ValueTerms<'_, '_>, lent: &mut Vec<ChangedValue>) {
         if let Some(completion) = completion_at(self.unit, location) {
+            // Storage behind a raw pointer isn't part of the values that hold the pointer.
             for place in self.terms.lent_places(location, completion.result) {
-                self.add_around(&place, 0, terms, lent);
+                if !self.follow_pointer(&place.projections) {
+                    self.add_around(&place, 0, terms, lent);
+                }
             }
         }
     }

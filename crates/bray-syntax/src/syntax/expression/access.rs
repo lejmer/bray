@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{ExpressionSyntax, SyntaxKind};
+use crate::{ExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind};
 
 define_source_syntax_node! {
     /// Access expression.
@@ -88,6 +88,14 @@ define_source_syntax_node! {
                 push_element_index_operation;
                 ty: ElementIndexOperationSyntax;
                 kind: SyntaxKind::ElementIndexOperation;
+            },
+            {
+                /// Returns slice-index operations in source order.
+                slice_index_operations;
+                /// Appends a slice-index operation.
+                push_slice_index_operation;
+                ty: SliceIndexOperationSyntax;
+                kind: SyntaxKind::SliceIndexOperation;
             }
         ],
     }

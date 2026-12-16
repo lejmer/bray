@@ -146,17 +146,39 @@ pub enum AccessPathRoot {
     External,
 }
 
-/// An entry of a `borrows(...)` clause: a root and the fields under it, reached through borrows.
+/// A step of an access path in a `borrows(...)` or `writes(...)` entry, after its root.
+///
+/// A field step selects on the target of a borrow, as in an expression.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum AccessPathStep<I: SemanticIds = SymbolIds> {
+    /// A field of a struct.
+    #[semantic(tag = 1)]
+    Field(I::Symbol<StructFieldSymbolId>),
+    /// An element of a tuple.
+    #[semantic(tag = 2)]
+    TupleElement(SymbolOrdinal),
+    /// `.*`, the target of a borrow, a box or a raw pointer.
+    #[semantic(tag = 3)]
+    Target,
+    /// `[i]`, one element of an array, a slice or a raw pointer. The step doesn't keep which one.
+    #[semantic(tag = 4)]
+    Element,
+    /// `[a..b]`, a range of elements of an array, a slice or a raw pointer. The step doesn't keep which one.
+    #[semantic(tag = 5)]
+    Range,
+}
+
+/// An entry of a `borrows(...)` or `writes(...)` clause: a root and the steps after it.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct AccessPath<I: SemanticIds = SymbolIds> {
     root: AccessPathRoot,
-    fields: Arc<[I::Symbol<StructFieldSymbolId>]>,
+    steps: Arc<[AccessPathStep<I>]>,
 }
 
 impl<I: SemanticIds> AccessPath<I> {
-    /// Creates a path from its root and the fields after it.
-    pub fn new(root: AccessPathRoot, fields: impl IntoIterator<Item = I::Symbol<StructFieldSymbolId>>) -> Self {
-        Self { root, fields: shared_slice(fields) }
+    /// Creates a path from its root and the steps after it.
+    pub fn new(root: AccessPathRoot, steps: impl IntoIterator<Item = AccessPathStep<I>>) -> Self {
+        Self { root, steps: shared_slice(steps) }
     }
 
     /// Returns the storage that the path starts from.
@@ -164,14 +186,15 @@ impl<I: SemanticIds> AccessPath<I> {
         self.root
     }
 
-    /// Returns the fields that the path selects after its root, in order.
-    pub fn fields(&self) -> &[I::Symbol<StructFieldSymbolId>] {
-        &self.fields
+    /// Returns the steps of the path after its root, in order.
+    pub fn steps(&self) -> &[AccessPathStep<I>] {
+        &self.steps
     }
 
-    /// Whether the storage that another path reaches lies within what this one reaches.
+    /// Whether the storage that another path names lies within what this one names. An element or a range covers
+    /// every element or range of the same storage, because the steps don't keep which one they select.
     pub fn covers(&self, other: &Self) -> bool {
-        self.root == other.root && other.fields.starts_with(&self.fields)
+        self.root == other.root && other.steps.starts_with(&self.steps)
     }
 }
 

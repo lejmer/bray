@@ -653,7 +653,7 @@ mod tests {
             let (mut body, _, borrowed, holder, sink) = body();
 
             let entry = body.block();
-            let reference = body.reference(kind);
+            let reference = body.reference(MirStorageKind::Local, kind);
             let borrow = body.borrow(entry, kind, &borrowed);
 
             body.store(entry, &reference, MirOperand::Value(borrow));

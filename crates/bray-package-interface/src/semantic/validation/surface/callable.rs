@@ -190,8 +190,8 @@ impl InterfaceSemantics {
                 bray_symbols::AccessPathRoot::Parameter(ordinal) => {
                     ordinal.to_index().is_some_and(|ordinal| ordinal < signature.parameters().len())
                 }
-                // A result keeps only borrows that a call is lent, and storage outside the program isn't. It has no fields.
-                bray_symbols::AccessPathRoot::External => is_write && entry.fields().is_empty(),
+                // A result keeps only borrows that a call is lent, and storage outside the program isn't. It has no parts.
+                bray_symbols::AccessPathRoot::External => is_write && entry.steps().is_empty(),
             };
 
             if !is_valid {

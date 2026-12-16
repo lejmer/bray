@@ -460,6 +460,8 @@ fn a_borrows_clause_names_inputs_and_their_fields() {
         ("borrows(self)", DiagnosticKind::BindingUnresolvedName),
         ("borrows(item.missing)", DiagnosticKind::BindingUnresolvedName),
         ("borrows(item.id.missing)", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(item.id.*)", DiagnosticKind::CheckingTargetSelectionNeedsIndirection),
+        ("borrows(item.id[0])", DiagnosticKind::CheckingAccessPathClauseUnsupported),
     ] {
         assert_rejected(
             &format!("func count(pos item: &Item) -> i32 {clause} {{ return 1; }}"),
@@ -467,13 +469,156 @@ fn a_borrows_clause_names_inputs_and_their_fields() {
             None,
         );
     }
+}
 
-    let source = format!("{DECLARATIONS}func count(pos pair: &(Item, Item)) -> i32 borrows(pair.0) {{ return 1; }}");
+const SHELF: &str = r#"
+    struct Shelf { mut items: [Item; 4]; mut count: usize; mut flag: bool; }
+    struct Rack { mut shelf: &mut Shelf; mut label: Item; }
+"#;
 
-    assert_goal_state_diagnostic_kind(
-        compilation(&source).check_diagnostics(),
-        DiagnosticKind::CheckingAccessPathClauseUnsupported,
-    );
+#[test]
+fn a_clause_entry_names_targets_tuple_elements_elements_and_ranges() {
+    for declaration in [
+        "func lend(pos item: &Item) -> &i32 borrows(item.*.id) { return &item.id; }",
+        "func lend(pos item: &Item) -> &Item borrows(item.*) { return item; }",
+        "func lend(pos pair: &(Item, Item)) -> &Item borrows(pair.0) { return &pair.0; }",
+        "func lend(pos shelf: &Shelf, pos index: usize) -> &Item borrows(shelf.items[index]) { return &shelf.items[index]; }",
+        "func lend(pos shelf: &Shelf) -> &Item borrows(shelf.items[0]) { return &shelf.items[0]; }",
+        "func lend(pos shelf: &Shelf) -> &[Item] borrows(shelf.items[0..2]) { return &shelf.items[0..2]; }",
+        "func lend(pos shelf: &Shelf) -> &[Item] borrows(shelf.items[shelf.count..]) { return &shelf.items[2..]; }",
+        "func lend(pos rack: &Rack) -> &Item borrows(rack.shelf.items[0]) { return &rack.shelf.items[0]; }",
+        "func lend(pos rack: &Rack) -> &Item borrows(rack.shelf.*.items[0]) { return &rack.shelf.items[0]; }",
+    ] {
+        assert_borrows(&format!("{SHELF}{declaration}"), true);
+    }
+
+    for (clause, kind) in [
+        (
+            "borrows(shelf.items[shelf.flag])",
+            DiagnosticKind::CheckingAccessPathClauseUnsupported,
+        ),
+        (
+            "borrows(shelf.items[1 + 2])",
+            DiagnosticKind::CheckingAccessPathClauseUnsupported,
+        ),
+        ("borrows(shelf.items[0..missing])", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(shelf.count[0])", DiagnosticKind::CheckingAccessPathClauseUnsupported),
+        (
+            "borrows(shelf.items[0].*)",
+            DiagnosticKind::CheckingTargetSelectionNeedsIndirection,
+        ),
+    ] {
+        assert_rejected(
+            &format!("{SHELF} func count(pos shelf: &Shelf) -> i32 {clause} {{ return 1; }}"),
+            kind,
+            None,
+        );
+    }
+}
+
+#[test]
+fn a_result_that_borrows_through_a_borrow_field_leaves_the_rest_free() {
+    for (changed, valid) in [
+        ("rack.label.id = 2;", true),
+        ("rack.shelf.count = 2;", true),
+        ("rack.shelf.items[1].id = 2;", false),
+        ("rack.shelf.items[0].id = 2;", false),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {SHELF}
+                func first(pos rack: &mut Rack) -> &mut Item borrows(rack.shelf.items[0])
+                {{
+                    return &mut rack.shelf.items[0];
+                }}
+                func caller(pos rack: &mut Rack) -> i32
+                {{
+                    let item = first(rack);
+
+                    {changed}
+                    item.id = 3;
+
+                    return item.id;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+}
+
+#[test]
+fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the_rest_alone() {
+    for (clause, valid) in [
+        ("borrows(buffer.pointer.address[0..buffer.count])", true),
+        ("borrows(buffer.pointer.address.*)", true),
+        ("", false),
+    ] {
+        let source = format!(
+            r#"
+                {DECLARATIONS}
+                using core.memory;
+
+                struct Address<T>
+                    requires(trusted core.memory.sole_ownership<T>(pointer = self.address))
+                {{
+                    address: DataPointer<T>;
+                }}
+                struct Buffer<T> {{ pointer: Address<T>; mut count: usize; }}
+
+                extern trusted func lend<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
+                    ensures(result.length() == buffer.count && buffer.count > 0)
+                    {clause}
+                    uses(raw_memory);
+
+                func fill(pos buffer: &mut Buffer<u32>)
+                    ensures(buffer.count > 0)
+                {{
+                    let values = trusted lend<u32>(buffer);
+
+                    values[0] = 1;
+                }}
+
+                func first(pos buffer: &mut Buffer<u32>) -> &mut u32
+                    {clause}
+                {{
+                    let values = trusted lend<u32>(buffer);
+
+                    return &mut values[0];
+                }}
+
+                func find(pos buffer: &mut Buffer<u32>, pos key: u32) -> (&mut u32)?
+                    {clause}
+                {{
+                    let values = trusted lend<u32>(buffer);
+                    let count: usize = values.length();
+                    let mut index: usize = 0;
+
+                    while index < count
+                    {{
+                        if values[index] == key
+                        {{
+                            return &mut values[index];
+                        }}
+
+                        index += 1;
+                    }}
+
+                    return none;
+                }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{clause}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
+        }
+    }
 }
 
 const PAIR: &str = r#"
