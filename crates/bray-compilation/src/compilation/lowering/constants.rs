@@ -4,8 +4,9 @@ use bray_checker::body::{CalledBody, constant_facts};
 use bray_checker::{ConstantReferenceResolution, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, CallFacts, ConstantDefinitionState, ConstantInstanceKey, ConstantTermData,
-    ConstantTermId, GenericSubstitutionId, ImplementationRequirementKey, SelfTypeContext, TraitApplicationId, TypeId,
+    AnyConstantDefinitionId, AnySymbolId, CallFacts, CheckedConstraintKind, ConstantDefinitionState,
+    ConstantInstanceKey, ConstantTermData, ConstantTermId, GenericSubstitutionId, ImplementationRequirementKey,
+    SelfTypeContext, TypeId,
 };
 
 use super::super::Compilation;
@@ -38,7 +39,7 @@ impl Compilation {
     pub(super) fn named_constant(
         &self,
         constant: ConstantTermId,
-        constraints: &[(TypeId, TraitApplicationId)],
+        constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<CalledBody, FactQueryError> {
         let named = self.constant_declaration(constant, constraints, cancellation)?;
@@ -97,7 +98,7 @@ impl Compilation {
     fn constant_declaration(
         &self,
         constant: ConstantTermId,
-        constraints: &[(TypeId, TraitApplicationId)],
+        constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<NamedConstant, FactQueryError> {
         let values = self.semantic_value_store()?;

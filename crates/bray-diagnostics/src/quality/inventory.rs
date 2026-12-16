@@ -1048,6 +1048,9 @@ impl DiagnosticKind {
                 &[DeclarationName, ExpectedType],
                 note_components!(&[DeclarationName, ExpectedType], DiagnosticNoteKind::ReturnRequiredResult),
             ),
+            Self::CheckingElseBodyRequired => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AddElseBody))
+            }
             Self::CheckingCallableAddressTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingFixedLayoutQueryTypeUnsupported => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))

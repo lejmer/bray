@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
@@ -132,6 +132,8 @@ pub(super) fn add_relationship_constraints<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let yielding = yielding_owners(request, expressions, regions);
+
     for &expression_id in expressions {
         if request.is_cancelled() {
             return false;
@@ -198,7 +200,9 @@ where
                     }
                 }
 
-                if structured.blocks().len() < 2 {
+                // Without an else body, a conditional completes as `unit` when its condition fails, unless its bodies
+                // yield a value. Then the failing path must be unreachable.
+                if structured.blocks().len() == structured.operands().len() && !yielding.contains(&expression_id) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -294,6 +298,26 @@ where
     }
 
     true
+}
+
+/// Returns the expressions that a `yield` in one of their bodies gives a value.
+fn yielding_owners<C>(
+    request: CheckerUnitView<'_, C>,
+    expressions: &[BoundExpressionId],
+    regions: &ExpressionTypeRegions,
+) -> BTreeSet<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    expressions
+        .iter()
+        .filter_map(|expression| match request.view().expression(*expression)? {
+            BoundExpression::ControlTransfer(transfer) if transfer.kind() == BoundControlTransferKind::Yield => {
+                Some(regions.result(transfer.target()?)?.owner())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 pub(super) fn add_operand_expectation<C>(

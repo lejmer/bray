@@ -170,6 +170,10 @@ pub enum DiagnosticNoteKind {
     PublicDependencyRequired,
     /// Supply the declared result on each normal callable exit.
     ReturnRequiredResult,
+    /// Add an else body, or establish the condition before the conditional.
+    AddElseBody,
+    /// Remove or assert an implementation member's requirement, or make it follow from the trait member's.
+    FollowTraitRequirement,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
@@ -264,6 +268,8 @@ impl DiagnosticNoteKind {
             Self::UniqueTestIdentityRequired => "unique_test_identity_required",
             Self::PublicDependencyRequired => "public_dependency_required",
             Self::ReturnRequiredResult => "return_required_result",
+            Self::AddElseBody => "add_else_body",
+            Self::FollowTraitRequirement => "follow_trait_requirement",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",

@@ -29,7 +29,7 @@ pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
     bind_declared_execution_requirements, bind_declared_trusted_capabilities, compiler_known_type_requirements,
-    contract_entry_predicate, contract_target_inputs,
+    contract_entry_predicate, contract_target_inputs, own_entry_count,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_clause_header,

@@ -2,10 +2,10 @@ use super::super::selection::format_english_callable_abi;
 use super::super::source::{format_english_quoted_text, format_english_type};
 use bray_diagnostics::{
     DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase, DiagnosticCallableConstness,
-    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
-    DiagnosticCallableExecution, DiagnosticCallableParameterMode, DiagnosticCallablePosition, DiagnosticCallableTrust,
-    DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory,
-    DiagnosticReceiverMode, DiagnosticTraitFulfillmentMismatch,
+    DiagnosticCallableContractMismatch, DiagnosticCallableExecution, DiagnosticCallableParameterMode,
+    DiagnosticCallablePosition, DiagnosticCallableTrust, DiagnosticConstraintCategory,
+    DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory, DiagnosticReceiverMode,
+    DiagnosticTraitFulfillmentMismatch,
 };
 
 pub(crate) fn format_english_trait_fulfillment_mismatch(mismatch: &DiagnosticTraitFulfillmentMismatch) -> String {
@@ -249,42 +249,9 @@ fn format_english_callable_contract_mismatch(mismatch: &DiagnosticCallableContra
     let ordinal = |index: u64| index.saturating_add(1);
 
     match mismatch {
-        DiagnosticCallableContractMismatch::ClauseCount { surface, required, provided } => format!(
-            "the trait requires {required} {} but the fulfillment declares {provided}",
-            format_english_callable_contract_surface(*surface),
-        ),
-        DiagnosticCallableContractMismatch::ClauseOrdinal { surface, index } => format!(
-            "{} clause {} appears in a different declaration position",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-        ),
-        DiagnosticCallableContractMismatch::ClauseKind { surface, index } => format!(
-            "{} clause {} uses a different directive kind",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-        ),
-        DiagnosticCallableContractMismatch::ClauseCategory { surface, index, required, provided } => format!(
-            "{} clause {} is {}, but the trait requires {}",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-            format_english_callable_clause_category(*provided),
-            format_english_callable_clause_category(*required),
-        ),
-        DiagnosticCallableContractMismatch::PredicateDependencies { surface, index } => format!(
-            "{} predicate clause {} depends on different values",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-        ),
-        DiagnosticCallableContractMismatch::PredicateCondition { surface, index } => format!(
-            "{} predicate clause {} requires a different trusted condition",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-        ),
-        DiagnosticCallableContractMismatch::TraitSatisfaction { surface, index } => format!(
-            "{} trait clause {} has a different subject or trait application",
-            format_english_callable_contract_surface(*surface),
-            ordinal(*index),
-        ),
+        DiagnosticCallableContractMismatch::AddedRequirement { index } => {
+            format!("requirement {} isn't one that the trait member states", ordinal(*index),)
+        }
         DiagnosticCallableContractMismatch::Behavior { phase, component } => format!(
             "the {} {} differ from the trait member",
             format_english_callable_behavior_phase(*phase),
@@ -305,13 +272,6 @@ const fn format_english_constraint_category(value: DiagnosticConstraintCategory)
     }
 }
 
-const fn format_english_callable_clause_category(value: DiagnosticCallableContractClauseCategory) -> &'static str {
-    match value {
-        DiagnosticCallableContractClauseCategory::Predicate => "a predicate",
-        DiagnosticCallableContractClauseCategory::TraitSatisfaction => "a trait requirement",
-    }
-}
-
 const fn format_english_callable_behavior_phase(value: DiagnosticCallableBehaviorPhase) -> &'static str {
     match value {
         DiagnosticCallableBehaviorPhase::Invocation => "invocation",
@@ -327,13 +287,5 @@ const fn format_english_callable_behavior_component(value: DiagnosticCallableBeh
         DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution requirements",
         DiagnosticCallableBehaviorComponent::LifecycleObligations => "lifecycle obligations",
         DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
-    }
-}
-
-const fn format_english_callable_contract_surface(value: DiagnosticCallableContractSurface) -> &'static str {
-    match value {
-        DiagnosticCallableContractSurface::InvocationPreconditions => "invocation preconditions",
-        DiagnosticCallableContractSurface::StaticConstraints => "compile-time constraints",
-        DiagnosticCallableContractSurface::CompletionPostconditions => "completion postconditions",
     }
 }

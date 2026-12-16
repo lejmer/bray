@@ -408,11 +408,11 @@ pub trait CheckerRequestContext: Sync {
         Ok(DiagnosticResult::without_diagnostics(ImplementationSelection::Unavailable))
     }
 
-    /// Selects an implementation using exact trait constraints established by the active source context.
+    /// Selects an implementation using the constraints established by the active source context.
     fn implementation_selection_with_constraint_evidence(
         &self,
         requirement: ImplementationRequirementKey,
-        _evidence: &[(TypeId, TraitApplicationId)],
+        _evidence: &[bray_symbols::CheckedConstraintKind],
     ) -> CheckerQueryResult<DiagnosticResult<ImplementationSelection>, Self::UpstreamError> {
         self.implementation_selection(requirement, &[])
     }

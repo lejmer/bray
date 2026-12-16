@@ -344,16 +344,22 @@ impl Compilation {
 
         let clauses = self.predicate_clauses(callable, cancellation)?;
 
+        // A clause that an implementation member takes on from its trait member has no source of its own. It points at
+        // the implementation member.
+        let declaration = self
+            .symbol_graph()?
+            .declaration_syntax_anchor(callable.into_any())
+            .expect("the declaration of a checked body has source");
+
         Ok(predicates(&clauses, kind)
             .filter(|(_, predicate)| keep(predicate))
             .map(|(clause, _)| {
                 let expression = source
                     .expressions()
                     .iter()
-                    .find(|expression| expression.ordinal() == clause.ordinal())
-                    .expect("a bound clause comes from the template of its declaration");
+                    .find(|expression| expression.ordinal() == clause.ordinal());
 
-                source_span(expression.expression().syntax())
+                source_span(expression.map_or(declaration, |expression| expression.expression().syntax()))
             })
             .collect())
     }

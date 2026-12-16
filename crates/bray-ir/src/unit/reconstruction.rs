@@ -164,6 +164,13 @@ fn keep_marks(
         .filter_map(|block| mappings.block(*block))
         .collect::<BTreeSet<_>>();
 
+    let required_unreachable = unit
+        .required_unreachable()
+        .iter()
+        .filter(|block| !terminators.contains_key(block))
+        .filter_map(|block| mappings.block(*block))
+        .collect::<BTreeSet<_>>();
+
     let scope_end = |end: &MirScopeEnd| {
         let block = mappings.block(end.block())?;
         let before = &unit.block(end.block())?.operations()[..end.position()];
@@ -176,6 +183,7 @@ fn keep_marks(
     reconstructed.cleanup_candidates = candidates.keys().copied().collect();
     reconstructed.cleanup_exits = candidates.into_values().collect();
     reconstructed.asserted_checks = checks.into_iter().collect();
+    reconstructed.required_unreachable = required_unreachable.into_iter().collect();
     reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }
 

@@ -10,12 +10,12 @@ mod target_control;
 
 pub use callable::{
     DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase, DiagnosticCallableConstness,
-    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
-    DiagnosticCallableExecution, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
-    DiagnosticCallableOverloadProblem, DiagnosticCallableParameterMode, DiagnosticCallablePosition,
-    DiagnosticCallableTrust, DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
-    DiagnosticGenericParameterCategory, DiagnosticImplementationFamily, DiagnosticImplementationFamilySubject,
-    DiagnosticImplementationOverloadProblem, DiagnosticReceiverMode, DiagnosticTraitFulfillmentMismatch,
+    DiagnosticCallableContractMismatch, DiagnosticCallableExecution, DiagnosticCallableOverloadArm,
+    DiagnosticCallableOverloadContext, DiagnosticCallableOverloadProblem, DiagnosticCallableParameterMode,
+    DiagnosticCallablePosition, DiagnosticCallableTrust, DiagnosticConstraintCategory,
+    DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory, DiagnosticImplementationFamily,
+    DiagnosticImplementationFamilySubject, DiagnosticImplementationOverloadProblem, DiagnosticReceiverMode,
+    DiagnosticTraitFulfillmentMismatch,
 };
 pub use expression::{
     DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticConstantOperation,

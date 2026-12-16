@@ -410,7 +410,7 @@ where
     pub(crate) fn implementation_selection_with_constraint_evidence(
         self,
         requirement: bray_symbols::ImplementationRequirementKey,
-        evidence: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
+        evidence: &[bray_symbols::CheckedConstraintKind],
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ImplementationSelection>, C::UpstreamError>
     {
         self.context

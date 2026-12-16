@@ -1,4 +1,5 @@
 use bray_bound_tree::{BoundExpressionId, BoundOperator, BoundStructuredExpression, BoundStructuredExpressionKind};
+use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind};
 
 use super::super::super::LoweringError;
@@ -149,7 +150,18 @@ impl Lowerer<'_> {
                 LoweredExpression::terminated(Self::retained_source(&source))
             }
             Some(block) => self.lower_yielding_block(block, current, join, ty, self.active_scopes.len(), None)?,
-            None => LoweredExpression::continuing(current, Some(self.unit_operand(ty)), Self::retained_source(&source)),
+            None if self.type_representation(ty) == Some(RepresentationRole::Unit) => {
+                LoweredExpression::continuing(current, Some(self.unit_operand(ty)), Self::retained_source(&source))
+            }
+            // A conditional that produces a value without an else body relies on its conditions to cover every path.
+            None => {
+                self.builder
+                    .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
+
+                self.builder.mark_required_unreachable(current);
+
+                LoweredExpression::terminated(Self::retained_source(&source))
+            }
         };
 
         self.finish_result_edge(else_completion, join, ty)?;

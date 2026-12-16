@@ -553,6 +553,8 @@ define_diagnostic_kinds! {
     CheckingAsyncFinalizationOutsideAsyncCallable,
     /// A callable reaches its end without supplying its required result.
     CheckingCallableResultRequired,
+    /// A conditional that yields a value has no else body, and its condition can fail.
+    CheckingElseBodyRequired,
     /// A callable address operation names a type without a foreign callable ABI.
     CheckingCallableAddressTypeUnsupported,
     /// A fixed-layout helper names a type without a complete fixed-size representation.
@@ -1030,6 +1032,7 @@ impl DiagnosticKind {
             Self::CheckingUnresolvedFinalization => 7125,
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCallableResultRequired => 7121,
+            Self::CheckingElseBodyRequired => 7163,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
             Self::CheckingTrailingLayoutQueryTypeUnsupported => 7107,
@@ -1412,6 +1415,7 @@ impl DiagnosticKind {
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
+            Self::CheckingElseBodyRequired => "checking_else_body_required",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
             Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",

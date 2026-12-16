@@ -1,0 +1,218 @@
+use bray_compilation::Compilation;
+use bray_diagnostics::DiagnosticKind;
+use bray_symbols::ConstantValueKind;
+
+use crate::support::fixtures::source_errors;
+use crate::test_support::{compilation, source_constant_value};
+
+const VERSIONS: &str = r#"
+    module app;
+
+    struct Version
+    {
+        major: u32;
+    }
+
+    impl Version(Comparable<Version>)
+    {
+        const func compare(pos rhs: &Version) -> Ordering?
+        {
+            if self.major < rhs.major
+            {
+                return Ordering.Less;
+            }
+
+            if self.major > rhs.major
+            {
+                return Ordering.Greater;
+            }
+
+            return Ordering.Equal;
+        }
+    }
+
+    struct Unordered
+    {
+    }
+
+    impl Unordered(Comparable<Unordered>)
+    {
+        const TOTAL_ORDER: bool = false;
+
+        const func compare(pos rhs: &Unordered) -> Ordering?
+        {
+            return none;
+        }
+    }
+
+    const func total<T>() -> bool with(T: Comparable<T>)
+    {
+        return T(Comparable<T>).TOTAL_ORDER;
+    }
+
+    impl Version(Equatable<Version>)
+    {
+        const func equals(pos rhs: &Version) -> bool
+        {
+            return self.major == rhs.major;
+        }
+    }
+
+    const func versions(pos left: Version, pos right: Version) -> [bool; 5]
+    {
+        return [left < right, left <= right, left > right, left >= right, left != right];
+    }
+
+    const func unordered(pos left: Unordered, pos right: Unordered) -> [bool; 4]
+    {
+        return [left < right, left <= right, left > right, left >= right];
+    }
+"#;
+
+#[test]
+fn built_in_comparisons_state_whether_their_order_is_total() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        const INTEGER: bool = i32(Comparable<i32>).TOTAL_ORDER;
+        const BOOLEAN: bool = bool(Comparable<bool>).TOTAL_ORDER;
+        const CHARACTER: bool = char(Comparable<char>).TOTAL_ORDER;
+        const REAL: bool = r64(Comparable<r64>).TOTAL_ORDER;
+        const GENERIC_INTEGER: bool = total<u8>();
+        const GENERIC_REAL: bool = total<r32>();
+        const SOURCE_DEFAULT: bool = total<Version>();
+        const SOURCE_OVERRIDE: bool = total<Unordered>();
+    "#
+    ));
+
+    assert_boolean_constants(
+        &compilation,
+        &[
+            ("INTEGER", true),
+            ("BOOLEAN", true),
+            ("CHARACTER", true),
+            ("REAL", false),
+            ("GENERIC_INTEGER", true),
+            ("GENERIC_REAL", false),
+            ("SOURCE_DEFAULT", true),
+            ("SOURCE_OVERRIDE", false),
+        ],
+    );
+}
+
+#[test]
+fn relational_operators_test_the_ordering_and_are_false_without_one() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        const LESS: [bool; 5] = versions({{ major = 1 }}, {{ major = 2 }});
+        const EQUAL: [bool; 5] = versions({{ major = 2 }}, {{ major = 2 }});
+        const GREATER: [bool; 5] = versions({{ major = 3 }}, {{ major = 2 }});
+        const NONE: [bool; 4] = unordered({{}}, {{}});
+        const BOOLEAN: [bool; 4] = [false < true, false <= true, false > true, false >= true];
+    "#
+    ));
+
+    assert_boolean_array_constants(
+        &compilation,
+        &[
+            ("LESS", &[true, true, false, false, true]),
+            ("EQUAL", &[false, true, false, true, false]),
+            ("GREATER", &[false, false, true, true, true]),
+            ("NONE", &[false, false, false, false]),
+            ("BOOLEAN", &[true, true, false, false]),
+        ],
+    );
+}
+
+#[test]
+fn total_order_constraints_reject_reals() {
+    let source = format!(
+        r#"{VERSIONS}
+        func sort<T>() with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER) {{}}
+        func holds() {{ sort<i32>(); sort<bool>(); sort<Version>(); }}
+        func fails() {{ sort<r64>(); }}
+    "#
+    );
+
+    let errors = source_errors(&source);
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, "sort<r64>()".to_owned()))
+            && errors.iter().all(|(_, text)| text.starts_with("sort")),
+        "{errors:#?}"
+    );
+}
+
+fn assert_boolean_constants(compilation: &Compilation, expected: &[(&str, bool)]) {
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    for &(name, expected) in expected {
+        let value = source_constant_value(compilation, name);
+
+        assert!(
+            matches!(value.kind(), ConstantValueKind::Boolean(value) if *value == expected),
+            "{name}: {value:?}"
+        );
+    }
+}
+
+fn assert_boolean_array_constants(compilation: &Compilation, expected: &[(&str, &[bool])]) {
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let values = compilation.semantic_value_store().expect("the value store is available");
+
+    for &(name, expected) in expected {
+        let value = source_constant_value(compilation, name);
+
+        let ConstantValueKind::Array(elements) = value.kind() else {
+            panic!("{name}: {value:?}");
+        };
+
+        let actual = elements
+            .iter()
+            .map(|element| matches!(values.constant_value_data(*element).kind(), ConstantValueKind::Boolean(true)))
+            .collect::<Vec<_>>();
+
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
+fn a_total_order_always_returns_an_ordering() {
+    let source = r#"
+        module app;
+
+        func total<T>(pos left: &T, pos right: &T) -> Ordering with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
+        {
+            return if let ?ordering = left.compare(right)
+            {
+                yield ordering;
+            };
+        }
+
+        func partial<T>(pos left: &T, pos right: &T) -> Ordering with(T: Comparable<T>)
+        {
+            return if let ?found = left.compare(right)
+            {
+                yield found;
+            };
+        }
+    "#;
+
+    let errors = source_errors(source);
+
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [(DiagnosticKind::CheckingElseBodyRequired, text)] if text.starts_with("if let ?found")
+        ),
+        "{errors:#?}"
+    );
+}

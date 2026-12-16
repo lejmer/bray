@@ -9,15 +9,9 @@ use crate::compilation::binder::binding_query_error;
 use crate::fact::FactQueryError;
 
 use super::check::CompatibilityContext;
-use super::check::resolve_query;
-use super::constraint::substitute_requirement_trait_application;
-use super::mismatch::{
-    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory, CallableContractMismatch,
-    CallableContractSurface,
-};
-use super::types::{
-    dependency_contracts_are_compatible, phase_dependencies_are_compatible, substitute_requirement_type,
-};
+use super::check::{fulfillment_self_context, resolve_query};
+use super::mismatch::{CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch};
+use super::types::{dependency_contracts_are_compatible, phase_dependencies_are_compatible};
 
 pub(super) fn callable_contract_mismatch(
     context: &CompatibilityContext<'_, '_>,
@@ -32,6 +26,11 @@ pub(super) fn callable_contract_mismatch(
 
     let input_count = signature.value().parameters().len() + usize::from(signature.value().receiver().is_some());
 
+    let own_self = fulfillment_self_context(binding_context, fulfillment.into_any())?
+        .expect("an implementation member has a `Self`");
+
+    let own_self = context.values.intern_type(bray_symbols::TypeData::ContextualSelf(own_self))?;
+
     let requirement = resolve_query!(binding_context, diagnostics, CallableContractsQuery, requirement);
 
     let fulfillment = resolve_query!(binding_context, diagnostics, CallableContractsQuery, fulfillment);
@@ -39,6 +38,7 @@ pub(super) fn callable_contract_mismatch(
     contract_set_mismatch(
         context,
         generic_substitution,
+        own_self,
         input_count,
         requirement.value(),
         fulfillment.value(),
@@ -48,41 +48,22 @@ pub(super) fn callable_contract_mismatch(
 fn contract_set_mismatch(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
+    own_self: bray_symbols::TypeId,
     input_count: usize,
     requirement: &CallableContractSet,
     fulfillment: &CallableContractSet,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
-    if let Some(mismatch) = contract_clause_mismatch(
+    // An implementation member promises what the trait member promises, so only what it asks of its callers needs a
+    // check here. Its body is proven against the promises.
+    if let Some(index) = added_requirement(
         context,
         generic_substitution,
+        own_self,
         input_count,
         requirement.invocation_preconditions(),
         fulfillment.invocation_preconditions(),
-        CallableContractSurface::InvocationPreconditions,
     )? {
-        return Ok(Some(mismatch));
-    }
-
-    if let Some(mismatch) = contract_clause_mismatch(
-        context,
-        generic_substitution,
-        input_count,
-        requirement.static_constraints(),
-        fulfillment.static_constraints(),
-        CallableContractSurface::StaticConstraints,
-    )? {
-        return Ok(Some(mismatch));
-    }
-
-    if let Some(mismatch) = contract_clause_mismatch(
-        context,
-        generic_substitution,
-        input_count,
-        requirement.normal_completion_postconditions(),
-        fulfillment.normal_completion_postconditions(),
-        CallableContractSurface::CompletionPostconditions,
-    )? {
-        return Ok(Some(mismatch));
+        return Ok(Some(CallableContractMismatch::AddedRequirement { index }));
     }
 
     if let Some(component) = phase_behavior_mismatch(
@@ -116,92 +97,142 @@ fn contract_set_mismatch(
     }
 }
 
-fn contract_clause_mismatch(
+/// Returns the position of the first requirement of the implementation member that asks more of its callers than the
+/// trait member does. An asserted requirement asks nothing of them. An ordinary one asks nothing more where the trait
+/// member's ordinary requirements, written for the implementation, establish it.
+fn added_requirement(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
+    own_self: bray_symbols::TypeId,
     input_count: usize,
     requirement: &[CallableContractClause],
     fulfillment: &[CallableContractClause],
-    surface: CallableContractSurface,
-) -> Result<Option<CallableContractMismatch>, FactQueryError> {
-    let values = context.values;
-    let trait_application = context.trait_application;
+) -> Result<Option<usize>, FactQueryError> {
+    let mut established = None;
 
-    if requirement.len() != fulfillment.len() {
-        return Ok(Some(CallableContractMismatch::ClauseCount {
-            surface,
-            required: requirement.len(),
-            provided: fulfillment.len(),
-        }));
-    }
-
-    for (index, (requirement, fulfillment)) in requirement.iter().zip(fulfillment).enumerate() {
-        if requirement.ordinal() != fulfillment.ordinal() {
-            return Ok(Some(CallableContractMismatch::ClauseOrdinal { surface, index }));
-        }
-
-        if requirement.kind() != fulfillment.kind() {
-            return Ok(Some(CallableContractMismatch::ClauseKind { surface, index }));
-        }
-
-        let mismatch = match (requirement.value(), fulfillment.value()) {
-            (
-                bray_symbols::CallableContractClauseValue::Predicate(requirement),
-                bray_symbols::CallableContractClauseValue::Predicate(fulfillment),
-            ) => {
-                if requirement.is_trusted() != fulfillment.is_trusted()
-                    || (requirement.is_trusted()
-                        && !trusted_predicates_are_compatible(
-                            context,
-                            generic_substitution,
-                            input_count,
-                            requirement,
-                            fulfillment,
-                        )?)
-                {
-                    Some(CallableContractMismatch::PredicateCondition { surface, index })
-                } else {
-                    (!dependency_contracts_are_compatible(
-                        context,
-                        generic_substitution,
-                        requirement.dependency_contract(),
-                        fulfillment.dependency_contract(),
-                    )?)
-                    .then_some(CallableContractMismatch::PredicateDependencies { surface, index })
-                }
-            }
-            (
-                bray_symbols::CallableContractClauseValue::TraitSatisfaction {
-                    subject: requirement_subject,
-                    application: requirement_application,
-                },
-                bray_symbols::CallableContractClauseValue::TraitSatisfaction {
-                    subject: fulfillment_subject,
-                    application: fulfillment_application,
-                },
-            ) => (!(substitute_requirement_type(context, generic_substitution, requirement_subject)?
-                == fulfillment_subject
-                && substitute_requirement_trait_application(
-                    values,
-                    trait_application,
-                    generic_substitution,
-                    requirement_application,
-                )? == fulfillment_application))
-                .then_some(CallableContractMismatch::TraitSatisfaction { surface, index }),
-            (required, provided) => Some(CallableContractMismatch::ClauseCategory {
-                surface,
-                index,
-                required: callable_clause_category(&required),
-                provided: callable_clause_category(&provided),
-            }),
+    for (index, provided) in fulfillment.iter().enumerate() {
+        let Some(provided) = provided.predicate() else {
+            return Ok(Some(index));
         };
 
-        if mismatch.is_some() {
-            return Ok(mismatch);
+        if provided.assertion().is_some() {
+            continue;
+        }
+
+        let asks_nothing_more = if provided.is_trusted() {
+            trusted_requirement_is_stated(context, generic_substitution, input_count, requirement, provided)?
+        } else {
+            let established = match &mut established {
+                Some(established) => established,
+                None => established.insert(established_requirements(
+                    context,
+                    generic_substitution,
+                    own_self,
+                    input_count,
+                    requirement,
+                )?),
+            };
+
+            match provided.condition() {
+                Some(condition) => bray_checker::execution_condition_follows(
+                    &bray_checker::execution_condition_from_type_term(context.values, condition, input_count)?,
+                    established,
+                ),
+                None => false,
+            }
+        };
+
+        if !asks_nothing_more {
+            return Ok(Some(index));
         }
     }
 
     Ok(None)
+}
+
+/// Returns the conditions that the trait member's callers establish, written for the implementation member.
+fn established_requirements(
+    context: &CompatibilityContext<'_, '_>,
+    generic_substitution: Option<GenericSubstitutionId>,
+    own_self: bray_symbols::TypeId,
+    input_count: usize,
+    requirement: &[CallableContractClause],
+) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
+    let mut established = Vec::new();
+
+    for required in requirement {
+        let Some(required) = required.predicate() else {
+            continue;
+        };
+
+        let Some(condition) = required
+            .condition()
+            .filter(|_| !required.is_trusted() && required.assertion().is_none())
+        else {
+            continue;
+        };
+
+        let condition = substitute_requirement_term(context, generic_substitution, own_self, condition)?;
+
+        established.push(bray_checker::execution_condition_from_type_term(
+            context.values,
+            condition,
+            input_count,
+        )?);
+    }
+
+    Ok(established)
+}
+
+/// Whether the trait member states the implementation member's trusted requirement `provided`.
+fn trusted_requirement_is_stated(
+    context: &CompatibilityContext<'_, '_>,
+    generic_substitution: Option<GenericSubstitutionId>,
+    input_count: usize,
+    requirement: &[CallableContractClause],
+    provided: bray_symbols::PredicateSemanticSummary,
+) -> Result<bool, FactQueryError> {
+    for required in requirement {
+        let Some(required) = required.predicate().filter(|required| required.is_trusted()) else {
+            continue;
+        };
+
+        if trusted_predicates_are_compatible(context, generic_substitution, input_count, required, provided)?
+            && dependency_contracts_are_compatible(
+                context,
+                generic_substitution,
+                required.dependency_contract(),
+                provided.dependency_contract(),
+            )?
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Writes a trait member's condition for the implementation member, where `Self` is the implementation's.
+fn substitute_requirement_term(
+    context: &CompatibilityContext<'_, '_>,
+    generic_substitution: Option<GenericSubstitutionId>,
+    own_self: bray_symbols::TypeId,
+    condition: bray_symbols::ConstantTermId,
+) -> Result<bray_symbols::ConstantTermId, FactQueryError> {
+    let values = context.values;
+    let application = values.trait_application_data(context.trait_application);
+    let condition = values.substitute_constant_term(condition, application.substitution())?;
+
+    let condition = match generic_substitution {
+        Some(substitution) => values.substitute_constant_term(condition, substitution)?,
+        None => condition,
+    };
+
+    Ok(values.substitute_contextual_self_in_constant_term(
+        condition,
+        bray_symbols::SelfTypeContext::Trait(application.definition()),
+        own_self,
+    )?)
 }
 
 fn trusted_predicates_are_compatible(
@@ -279,13 +310,4 @@ fn phase_behavior_mismatch(
     )?;
 
     Ok((!dependencies_match).then_some(CallableBehaviorComponent::Dependencies))
-}
-
-const fn callable_clause_category(value: &bray_symbols::CallableContractClauseValue) -> CallableContractClauseCategory {
-    match value {
-        bray_symbols::CallableContractClauseValue::Predicate(_) => CallableContractClauseCategory::Predicate,
-        bray_symbols::CallableContractClauseValue::TraitSatisfaction { .. } => {
-            CallableContractClauseCategory::TraitSatisfaction
-        }
-    }
 }

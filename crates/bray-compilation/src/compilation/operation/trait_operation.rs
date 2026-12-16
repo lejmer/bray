@@ -498,8 +498,8 @@ impl Compilation {
                 .map_err(FactQueryError::from);
         }
 
-        if let Some(definition) = contract.fixed_callable_result_type() {
-            return super::super::substitution::named_type(binding_context.semantic_values(), definition).map(Some);
+        if let Some(result) = contract.intern_fixed_callable_result(binding_context.semantic_values()) {
+            return result.map(Some).map_err(FactQueryError::SemanticValueStore);
         }
 
         if contract.role() == bray_compiler_known::CompilerKnownOperationRole::Equality {
@@ -531,8 +531,8 @@ impl Compilation {
             };
         }
 
-        if let Some(definition) = contract.fixed_callable_result_type() {
-            return super::super::substitution::named_type(binding_context.semantic_values(), definition).map(Some);
+        if let Some(result) = contract.intern_fixed_callable_result(binding_context.semantic_values()) {
+            return result.map(Some).map_err(FactQueryError::SemanticValueStore);
         }
 
         if contract.role() == bray_compiler_known::CompilerKnownOperationRole::Equality {

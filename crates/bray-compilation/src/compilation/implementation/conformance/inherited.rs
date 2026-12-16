@@ -1,0 +1,204 @@
+use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
+use bray_symbols::{
+    CallableContractClause, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, GenericArgument,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, MemberLookupResult, SelfTypeContext,
+    SemanticValue, SymbolIds, SymbolQueryRequest, TypeData, TypeId,
+};
+
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
+
+/// The trait member that an implementation member fulfills, and what turns the trait member's view of its contract
+/// into the implementation member's: the implementation's `Self`, the trait's arguments and the member's own generic
+/// parameters stand where the trait member's were. Inputs keep their positions, so nothing else changes.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::compilation) struct FulfilledMember {
+    pub(in crate::compilation) requirement: CallableSymbolId,
+    trait_self: SelfTypeContext,
+    own_self: TypeId,
+    application: GenericSubstitutionId,
+    member: Option<GenericSubstitutionId>,
+}
+
+impl FulfilledMember {
+    /// Finds the trait member that `fulfillment` fulfills. A member that fulfills none, or whose generic parameters
+    /// don't line up with the trait member's, has none. Conformance reports such a member.
+    pub(in crate::compilation) fn of(
+        context: &CompilationBindingContext<'_>,
+        fulfillment: CallableSymbolId,
+    ) -> BindingQueryResult<Option<Self>> {
+        if !matches!(fulfillment, CallableSymbolId::TraitFulfillment(_)) {
+            return Ok(None);
+        }
+
+        let Some(implementation) = context
+            .containing_symbol(fulfillment.into_any())?
+            .and_then(ImplementationSymbolId::try_from_any)
+        else {
+            return Ok(None);
+        };
+
+        let coherence =
+            context.resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))?;
+
+        let Some(application) = coherence.value().trait_application() else {
+            return Ok(None);
+        };
+
+        let values = context.semantic_values();
+        let application = values.trait_application_data(application);
+
+        let name = match context.symbols().member_name(fulfillment.into_any()) {
+            Some(name) => name,
+            None => context
+                .imported_symbols()?
+                .and_then(|symbols| symbols.member_name(fulfillment.into_any()))
+                .expect("an implementation member has a name"),
+        };
+
+        let MemberLookupResult::Found(requirement) =
+            context.lookup_member(application.definition().into(), name.as_str())?
+        else {
+            return Ok(None);
+        };
+
+        let Some(requirement) = CallableSymbolId::try_from_any(requirement) else {
+            return Ok(None);
+        };
+
+        let Some(member) = member_substitution(context, requirement, fulfillment)? else {
+            return Ok(None);
+        };
+
+        let own_self =
+            SelfTypeContext::try_new(implementation.into_any()).expect("an implementation gives its members a `Self`");
+
+        let own_self = values
+            .intern_type(TypeData::ContextualSelf(own_self))
+            .map_err(BindingQueryError::SemanticValue)?;
+
+        Ok(Some(Self {
+            requirement,
+            trait_self: SelfTypeContext::Trait(application.definition()),
+            own_self,
+            application: application.substitution(),
+            member,
+        }))
+    }
+
+    /// Writes a part of the trait member's contract for the implementation member.
+    pub(in crate::compilation) fn apply<T: SemanticValue<SymbolIds, Mapped<SymbolIds> = T>>(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        value: &T,
+    ) -> BindingQueryResult<T> {
+        let values = context.semantic_values();
+
+        let value = values
+            .substitute_value(value, self.application)
+            .and_then(|value| values.substitute_contextual_self_in_value(&value, self.trait_self, self.own_self))
+            .map_err(BindingQueryError::SemanticValue)?;
+
+        match self.member {
+            Some(member) => values
+                .substitute_value(&value, member)
+                .map_err(BindingQueryError::SemanticValue),
+            None => Ok(value),
+        }
+    }
+}
+
+/// Returns the contract clauses that an implementation member takes on from the trait member it fulfills, written for
+/// the implementation member and numbered as in the trait member. A trait member whose contract has errors gives none:
+/// they are reported at the trait member.
+pub(in crate::compilation) fn inherited_contract_clauses(
+    context: &CompilationBindingContext<'_>,
+    fulfillment: CallableSymbolId,
+) -> BindingQueryResult<Vec<CallableContractClause>> {
+    let Some(fulfilled) = FulfilledMember::of(context, fulfillment)? else {
+        return Ok(Vec::new());
+    };
+
+    let required = context.resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
+        fulfilled.requirement,
+    ))?;
+
+    if required.diagnostics().has_errors() {
+        return Ok(Vec::new());
+    }
+
+    required
+        .value()
+        .iter()
+        .map(|clause| {
+            let predicate = clause.predicate().expect("a predicate contract holds predicates");
+
+            Ok(CallableContractClause::new(
+                clause.ordinal(),
+                clause.kind(),
+                fulfilled.apply(context, &predicate)?,
+            ))
+        })
+        .collect()
+}
+
+/// Returns what puts the implementation member's generic parameters in place of the trait member's, or `None` when they
+/// don't line up. `Some(None)` means that neither has any.
+fn member_substitution(
+    context: &CompilationBindingContext<'_>,
+    requirement: CallableSymbolId,
+    fulfillment: CallableSymbolId,
+) -> BindingQueryResult<Option<Option<GenericSubstitutionId>>> {
+    let values = context.semantic_values();
+
+    let (Some(requirement), Some(fulfillment)) = (
+        GenericOwnerId::try_new(requirement.into_any()),
+        GenericOwnerId::try_new(fulfillment.into_any()),
+    ) else {
+        return Ok(Some(None));
+    };
+
+    let required =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(requirement))?;
+
+    let provided =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(fulfillment))?;
+
+    let (required, provided) = (required.value().parameters(), provided.value().parameters());
+
+    if required.is_empty() && provided.is_empty() {
+        return Ok(Some(None));
+    }
+
+    if required.len() != provided.len() {
+        return Ok(None);
+    }
+
+    let mut arguments = Vec::with_capacity(provided.len());
+
+    for (required, provided) in required.iter().zip(provided) {
+        arguments.push(match (required, provided) {
+            (GenericParameterSymbolId::Type(_), GenericParameterSymbolId::Type(provided)) => GenericArgument::Type(
+                values
+                    .intern_type(TypeData::TypeParameter(*provided))
+                    .map_err(BindingQueryError::SemanticValue)?,
+            ),
+            (GenericParameterSymbolId::Const(_), GenericParameterSymbolId::Const(provided)) => {
+                GenericArgument::Constant(
+                    values
+                        .intern_constant_term(ConstantTermData::Parameter(*provided))
+                        .map_err(BindingQueryError::SemanticValue)?,
+                )
+            }
+            _ => return Ok(None),
+        });
+    }
+
+    let substitution = GenericSubstitutionData::try_new(requirement, required.iter().copied(), arguments)
+        .expect("parameters of matching kinds make a valid substitution");
+
+    values
+        .intern_generic_substitution(substitution)
+        .map(|substitution| Some(Some(substitution)))
+        .map_err(BindingQueryError::SemanticValue)
+}

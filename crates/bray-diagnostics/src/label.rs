@@ -204,6 +204,8 @@ pub enum DiagnosticLabelKind {
     ExecutionRequirementFailure,
     /// A callable body that falls through without its result.
     CallableResultRequired,
+    /// A conditional without an else body whose condition can fail.
+    ConditionCanFail,
     /// Label for a callable that cannot serve as a product entry.
     InvalidProductEntry,
     /// Label for a callable or type that cannot cross a foreign boundary.
@@ -335,6 +337,7 @@ impl DiagnosticLabelKind {
             Self::ChangedOwnedInput => "changed_owned_input",
             Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",
+            Self::ConditionCanFail => "condition_can_fail",
             Self::InvalidProductEntry => "invalid_product_entry",
             Self::InvalidForeignBoundary => "invalid_foreign_boundary",
             Self::OverlappingImplementation => "overlapping_implementation",

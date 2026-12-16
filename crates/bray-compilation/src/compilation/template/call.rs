@@ -580,42 +580,53 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .expect("checked relational operator retains Ordering representation")
         });
 
-        let call_type = match ordering {
-            Some(ordering) => self
-                .context
-                .semantic_values()
-                .intern_non_generic_named_type(bray_symbols::NamedTypeSymbolId::Union(ordering.definition()))?,
-            None => result_type,
-        };
-
-        let call_id = CheckedTemplateNodeId::new(index(self.nodes.len()));
-
-        self.nodes.push(CheckedTemplateNode::new(call, call_type));
-
         let Some(ordering) = ordering else {
+            let call_id = self.push_node(call, result_type);
+
             return Ok(CheckedTemplateOperation::Unary {
                 operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
                 operand: call_id,
             });
         };
 
+        // `compare` returns `Ordering?`. The operator holds when the result is present and passes the variant test.
+        let values = self.context.semantic_values();
+
+        let ordering_type =
+            values.intern_non_generic_named_type(bray_symbols::NamedTypeSymbolId::Union(ordering.definition()))?;
+
+        let call_type = values.intern_type(bray_symbols::TypeData::Nullable(ordering_type))?;
+
+        let call_id = self.push_node(call, call_type);
+
+        let present = self.nullable_test(call_id, call_type, true)?;
+        let present = self.push_node(present, result_type);
+
+        let payload = self.push_node(CheckedTemplateOperation::NullableValue { subject: call_id }, ordering_type);
+
         let (variant, matched_result) = operator
             .ordering_test(ordering.less_variant(), ordering.greater_variant())
             .expect("relational operator retains its Ordering test");
 
-        let test = CheckedTemplateOperation::VariantTest { subject: call_id, variant: variant.into() };
+        let mut test = self.push_node(
+            CheckedTemplateOperation::VariantTest { subject: payload, variant: variant.into() },
+            result_type,
+        );
 
-        if matched_result {
-            return Ok(test);
+        if !matched_result {
+            test = self.push_node(
+                CheckedTemplateOperation::Unary {
+                    operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
+                    operand: test,
+                },
+                result_type,
+            );
         }
 
-        let test_id = CheckedTemplateNodeId::new(index(self.nodes.len()));
-
-        self.nodes.push(CheckedTemplateNode::new(test, result_type));
-
-        Ok(CheckedTemplateOperation::Unary {
-            operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
-            operand: test_id,
+        Ok(CheckedTemplateOperation::ShortCircuit {
+            kind: bray_bound_tree::CheckedTemplateShortCircuitKind::And,
+            left: present,
+            right: test,
         })
     }
 }

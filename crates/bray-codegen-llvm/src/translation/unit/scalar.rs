@@ -117,7 +117,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, right) = self.intrinsic_operand(operand_type, right)?;
 
-        let (less, greater) = match (left, right) {
+        // `compare` returns `Ordering?`. Integers always have an order. Reals have none when either operand is NaN.
+        let (less, greater, ordered) = match (left, right) {
             (BasicValueEnum::IntValue(left), BasicValueEnum::IntValue(right)) => {
                 let signed = self.signed_integer(concrete_type);
 
@@ -134,6 +135,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         right,
                         "compare.greater",
                     ))?,
+                    None,
                 )
             }
             (BasicValueEnum::FloatValue(left), BasicValueEnum::FloatValue(right)) => (
@@ -149,12 +151,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     right,
                     "compare.greater",
                 ))?,
+                Some(llvm(self.builder.build_float_compare(
+                    inkwell::FloatPredicate::ORD,
+                    left,
+                    right,
+                    "compare.ordered",
+                ))?),
             ),
             unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
         };
 
+        let ordering_type = self
+            .aggregate_fields(result_type)
+            .last()
+            .expect("the comparison result is a nullable Ordering")
+            .ty();
+
         let mapping = self
-            .type_mapping(result_type)
+            .type_mapping(ordering_type)
             .expect("checked MIR translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
@@ -169,9 +183,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let [less_variant, equal_variant, greater_variant] = variants;
 
-        let less_tag = self.union_variant_tag(result_type, less_variant, tag_type)?;
-        let equal_tag = self.union_variant_tag(result_type, equal_variant, tag_type)?;
-        let greater_tag = self.union_variant_tag(result_type, greater_variant, tag_type)?;
+        let less_tag = self.union_variant_tag(ordering_type, less_variant, tag_type)?;
+        let equal_tag = self.union_variant_tag(ordering_type, equal_variant, tag_type)?;
+        let greater_tag = self.union_variant_tag(ordering_type, greater_variant, tag_type)?;
 
         let not_less = llvm(self.builder.build_select(greater, greater_tag, equal_tag, "compare.not_less"))?;
 
@@ -179,13 +193,23 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let selected_tag = llvm(self.builder.build_select(less, less_tag, not_less, "compare.ordering.tag"))?;
 
-        let llvm_type = self.types.map(result_type)?;
+        let llvm_type = self.types.map(ordering_type)?;
         let storage = self.allocate_temporary(llvm_type, "compare.ordering")?;
 
         llvm(self.builder.build_store(storage, llvm_type.const_zero()))?;
         llvm(self.builder.build_store(storage, selected_tag))?;
 
-        llvm(self.builder.build_load(llvm_type, storage, "compare.ordering.value"))
+        let ordering = llvm(self.builder.build_load(llvm_type, storage, "compare.ordering.value"))?;
+        let present = self.construct_nullable_present(result_type, ordering)?;
+
+        let Some(ordered) = ordered else {
+            return Ok(present);
+        };
+
+        let absent = self.types.map(result_type)?.const_zero();
+        let absent = self.initialize_value(absent, result_type, "compare.absent")?;
+
+        llvm(self.builder.build_select(ordered, present, absent, "compare.result"))
     }
 
     fn intrinsic_operand(

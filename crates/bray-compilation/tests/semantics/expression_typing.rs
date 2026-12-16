@@ -3,7 +3,7 @@ use crate::test_support::{
     source_function_body_key,
 };
 use bray_bound_tree::{BoundCallableTarget, SemanticSelection};
-use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticType};
+use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticNoteKind, DiagnosticType};
 use bray_symbols::ConstantValueKind;
 
 #[test]
@@ -724,4 +724,53 @@ fn a_propagated_value_must_have_a_form_that_propagates() {
 
         bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
     }
+}
+
+#[test]
+fn a_conditional_without_an_else_body_yields_only_where_its_condition_holds() {
+    let source = r#"
+        module app;
+
+        func proven(pos value: u32) -> u32
+            requires(value < 10)
+        {
+            return if value < 10 { yield value; };
+        }
+
+        func unproven(pos count: u32) -> u32
+        {
+            return if count < 10 { yield count; };
+        }
+
+        func statement(pos limit: u32)
+        {
+            if limit < 10 { return; }
+        }
+    "#;
+
+    let compilation = compilation(source);
+
+    let errors = compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error has a source").range();
+            let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+            (
+                diagnostic.kind(),
+                span.slice_str(source).expect("an error lies in the source"),
+                notes,
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingElseBodyRequired,
+            "if count < 10 { yield count; }",
+            vec![DiagnosticNoteKind::AddElseBody]
+        )]
+    );
 }

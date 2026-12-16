@@ -367,13 +367,6 @@ where
         })
 }
 
-pub(crate) fn named_type<C>(request: CheckerUnitView<'_, C>, definition: NamedTypeSymbolId) -> TypeId
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    intern_named_type(request.semantic_values(), definition)
-}
-
 pub(crate) fn intern_named_type(values: &SemanticValueStore, definition: NamedTypeSymbolId) -> TypeId {
     values
         .intern_non_generic_named_type(definition)

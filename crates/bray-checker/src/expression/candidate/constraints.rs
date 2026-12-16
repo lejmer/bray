@@ -4,7 +4,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
     GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection, ProofOutcome,
-    SymbolQueryRequest, TypeId,
+    SymbolQueryRequest,
 };
 
 use crate::{
@@ -89,7 +89,7 @@ where
 
     let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
     let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
-    let evidence = trait_constraint_evidence(&active);
+    let evidence = active.iter().copied().collect::<Vec<_>>();
 
     for constraint in required.value().constraints() {
         let (subject, application) = match constraint.kind() {
@@ -189,7 +189,7 @@ where
 
         diagnostics.extend(normalizer.take_diagnostics());
 
-        if evidence.contains(&(subject, application)) {
+        if active.contains(&CheckedConstraintKind::TraitSatisfaction { subject, application }) {
             continue;
         }
 
@@ -211,11 +211,11 @@ where
     Ok(true)
 }
 
-/// Returns the normalized trait evidence available in the caller's generic scopes.
-pub fn active_trait_constraint_evidence<C>(
+/// Returns the normalized constraints of the caller's generic scopes.
+pub fn active_constraint_evidence<C>(
     request: CheckerUnitView<'_, C>,
     diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<Vec<(TypeId, bray_symbols::TraitApplicationId)>, C::UpstreamError>
+) -> CheckerQueryResult<Vec<CheckedConstraintKind>, C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<GenericConstraintsQuery>
@@ -225,19 +225,7 @@ where
     let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
     let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
 
-    Ok(trait_constraint_evidence(&active))
-}
-
-fn trait_constraint_evidence(
-    constraints: &BTreeSet<CheckedConstraintKind>,
-) -> Vec<(TypeId, bray_symbols::TraitApplicationId)> {
-    constraints
-        .iter()
-        .filter_map(|constraint| match constraint {
-            CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((*subject, *application)),
-            _ => None,
-        })
-        .collect()
+    Ok(active.into_iter().collect())
 }
 
 fn active_generic_constraints<C>(
@@ -338,8 +326,10 @@ where
 
     let mut selections = Vec::new();
     let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
-    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
-    let evidence = trait_constraint_evidence(&active);
+
+    let evidence = active_generic_constraints(request, diagnostics, &mut normalizer)?
+        .into_iter()
+        .collect::<Vec<_>>();
 
     for constraint in constraints.value().constraints() {
         let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {

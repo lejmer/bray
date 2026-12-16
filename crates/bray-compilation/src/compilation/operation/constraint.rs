@@ -3,7 +3,7 @@ use bray_diagnostics::DiagnosticBag;
 
 use bray_symbols::{
     AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericOwnerId, GenericTypeConstraintsQuery,
-    SymbolQueryRequest, TraitApplicationId, TypeId,
+    SymbolQueryRequest,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -48,13 +48,7 @@ pub(super) fn enclosing_generic_constraints(
     Ok(result)
 }
 
-/// Returns the traits that constraints say types implement.
-pub(super) fn constraint_evidence(constraints: &[CheckedConstraint]) -> Vec<(TypeId, TraitApplicationId)> {
-    constraints
-        .iter()
-        .filter_map(|constraint| match constraint.kind() {
-            CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((subject, application)),
-            _ => None,
-        })
-        .collect()
+/// Returns what constraints say, as evidence for the implementations that they select.
+pub(super) fn constraint_evidence(constraints: &[CheckedConstraint]) -> Vec<CheckedConstraintKind> {
+    constraints.iter().map(|constraint| constraint.kind()).collect()
 }

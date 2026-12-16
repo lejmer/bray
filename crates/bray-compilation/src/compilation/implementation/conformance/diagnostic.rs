@@ -1,9 +1,9 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase,
-    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
-    DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory,
-    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticReceiverMode,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticTraitFulfillmentMismatch, SeverityKind,
+    DiagnosticCallableContractMismatch, DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
+    DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticReceiverMode, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticTraitFulfillmentMismatch, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -13,9 +13,8 @@ use bray_symbols::{
 };
 
 use super::compatibility::{
-    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory, CallableContractMismatch,
-    CallableContractSurface, ConstraintCategory, GenericConstraintMismatch, GenericParameterCategory,
-    GenericSurfaceMismatch, TraitFulfillmentMismatch,
+    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch, ConstraintCategory,
+    GenericConstraintMismatch, GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch,
 };
 use super::member::MemberSlot;
 use crate::compilation::Compilation;
@@ -242,48 +241,8 @@ fn diagnostic_callable_contract_mismatch(
     let diagnostic_count = |value| diagnostic_count(implementation, value);
 
     let mismatch = match mismatch {
-        CallableContractMismatch::ClauseCount { surface, required, provided } => {
-            DiagnosticCallableContractMismatch::ClauseCount {
-                surface: diagnostic_callable_contract_surface(surface),
-                required: diagnostic_count(required)?,
-                provided: diagnostic_count(provided)?,
-            }
-        }
-        CallableContractMismatch::ClauseOrdinal { surface, index } => {
-            DiagnosticCallableContractMismatch::ClauseOrdinal {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-            }
-        }
-        CallableContractMismatch::ClauseKind { surface, index } => DiagnosticCallableContractMismatch::ClauseKind {
-            surface: diagnostic_callable_contract_surface(surface),
-            index: diagnostic_count(index)?,
-        },
-        CallableContractMismatch::ClauseCategory { surface, index, required, provided } => {
-            DiagnosticCallableContractMismatch::ClauseCategory {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-                required: diagnostic_callable_clause_category(required),
-                provided: diagnostic_callable_clause_category(provided),
-            }
-        }
-        CallableContractMismatch::PredicateDependencies { surface, index } => {
-            DiagnosticCallableContractMismatch::PredicateDependencies {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-            }
-        }
-        CallableContractMismatch::PredicateCondition { surface, index } => {
-            DiagnosticCallableContractMismatch::PredicateCondition {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-            }
-        }
-        CallableContractMismatch::TraitSatisfaction { surface, index } => {
-            DiagnosticCallableContractMismatch::TraitSatisfaction {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-            }
+        CallableContractMismatch::AddedRequirement { index } => {
+            DiagnosticCallableContractMismatch::AddedRequirement { index: diagnostic_count(index)? }
         }
         CallableContractMismatch::Behavior { phase, component } => DiagnosticCallableContractMismatch::Behavior {
             phase: diagnostic_callable_behavior_phase(phase),
@@ -303,17 +262,6 @@ const fn diagnostic_constraint_category(value: ConstraintCategory) -> Diagnostic
         ConstraintCategory::TraitSatisfaction => DiagnosticConstraintCategory::TraitSatisfaction,
         ConstraintCategory::TypeEquality => DiagnosticConstraintCategory::TypeEquality,
         ConstraintCategory::Condition => DiagnosticConstraintCategory::Condition,
-    }
-}
-
-const fn diagnostic_callable_clause_category(
-    value: CallableContractClauseCategory,
-) -> DiagnosticCallableContractClauseCategory {
-    match value {
-        CallableContractClauseCategory::Predicate => DiagnosticCallableContractClauseCategory::Predicate,
-        CallableContractClauseCategory::TraitSatisfaction => {
-            DiagnosticCallableContractClauseCategory::TraitSatisfaction
-        }
     }
 }
 
@@ -353,16 +301,6 @@ const fn diagnostic_receiver_mode(mode: bray_symbols::ReceiverMode) -> Diagnosti
     }
 }
 
-const fn diagnostic_callable_contract_surface(value: CallableContractSurface) -> DiagnosticCallableContractSurface {
-    match value {
-        CallableContractSurface::InvocationPreconditions => DiagnosticCallableContractSurface::InvocationPreconditions,
-        CallableContractSurface::StaticConstraints => DiagnosticCallableContractSurface::StaticConstraints,
-        CallableContractSurface::CompletionPostconditions => {
-            DiagnosticCallableContractSurface::CompletionPostconditions
-        }
-    }
-}
-
 pub(super) fn conformance_diagnostic(
     symbols: &bray_symbols::SymbolGraph,
     kind: DiagnosticKind,
@@ -389,11 +327,22 @@ pub(super) fn conformance_diagnostic(
 
     let primary_span = SourceSpan::new(anchor.source_id(), anchor.range());
 
+    let added_requirement = matches!(
+        mismatch,
+        Some(DiagnosticTraitFulfillmentMismatch::CallableContract(
+            DiagnosticCallableContractMismatch::AddedRequirement { .. }
+        ))
+    );
+
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_primary_span(primary_span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TraitFulfillment, primary_span))
         .with_arg(member)
         .with_optional_arg(mismatch.map(DiagnosticArg::trait_fulfillment_mismatch));
+
+    if added_requirement {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::FollowTraitRequirement));
+    }
 
     for (kind, symbol) in related {
         let Some(anchor) = symbols.declaration_syntax_anchor(symbol) else {

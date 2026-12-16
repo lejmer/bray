@@ -713,3 +713,61 @@ fn a_value_that_paths_meet_with_keeps_its_evidence_inside_another_value() {
         )],
     );
 }
+
+#[test]
+fn an_implementation_member_promises_what_its_trait_member_promises() {
+    assert_unproven(
+        r#"
+            trait Source
+            {
+                func next() -> u32 ensures(result > 5);
+            }
+
+            struct Seven {}
+
+            impl Seven(Source)
+            {
+                func next() -> u32 { return 7; }
+            }
+
+            struct Three {}
+
+            impl Three(Source)
+            {
+                func next() -> u32 { return 3; }
+            }
+
+            func through<T>(pos source: &T) -> u32 with(T: Source) ensures(result > 5) { return source.next(); }
+        "#,
+        &[("func next() -> u32 { return 3; }", &["return 3"])],
+    );
+}
+
+#[test]
+fn an_implementation_member_can_promise_more_than_its_trait_member() {
+    assert_unproven(
+        r#"
+            trait Source
+            {
+                func next() -> u32 ensures(result > 5);
+            }
+
+            struct Nine {}
+
+            impl Nine(Source)
+            {
+                func next() -> u32 ensures(result == 9) { return 9; }
+            }
+
+            struct Eight {}
+
+            impl Eight(Source)
+            {
+                func next() -> u32 ensures(result == 9) { return 8; }
+            }
+
+            func known(pos source: &Nine) -> u32 ensures(result == 9, result > 5) { return source.next(); }
+        "#,
+        &[("result == 9", &["return 8"])],
+    );
+}

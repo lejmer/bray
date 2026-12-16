@@ -16,8 +16,8 @@ use bray_ir::{
 use bray_lowering::EndCalls;
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
-    CallableSymbolId, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind, TargetDependency,
-    TargetInput, TargetInputs, TraitApplicationId, TypeData, TypeId,
+    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind,
+    TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
 };
 use bray_target::TargetPropertyKind;
 
@@ -403,7 +403,7 @@ impl Compilation {
             Vec::new()
         } else {
             self.check_unit(key, cancellation, |request| {
-                bray_checker::active_trait_constraint_evidence(request, &mut DiagnosticBag::new())
+                bray_checker::active_constraint_evidence(request, &mut DiagnosticBag::new())
             })?
         };
 
@@ -423,7 +423,7 @@ impl Compilation {
         &self,
         callable: CallableInstanceData,
         implementation: Option<CallImplementation>,
-        constraints: &[(TypeId, TraitApplicationId)],
+        constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Option<CalledBody>, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -495,7 +495,7 @@ impl Compilation {
         callable: CallableInstanceData,
         requirement: ImplementationRequirementKey,
         declared: Option<&CallFacts>,
-        constraints: &[(TypeId, TraitApplicationId)],
+        constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Option<CalledBody>, FactQueryError> {
         let constants = self.semantic_value_store()?;

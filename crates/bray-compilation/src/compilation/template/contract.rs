@@ -138,6 +138,29 @@ impl Compilation {
                 .map_err(binding_query_error);
         }
 
+        // An entry past the member's own contract is one that it takes on from the trait member it fulfills.
+        if let Some(fulfilled) =
+            crate::compilation::implementation::FulfilledMember::of(&binding, callable.callable_symbol())
+                .map_err(binding_query_error)?
+            && let first = crate::compilation::binder::own_entry_count(&binding, callable.callable_symbol())
+                .map_err(binding_query_error)?
+            && ordinal.raw() >= first
+        {
+            let requirement = CallableDefinitionId::try_new(fulfilled.requirement.into_any())
+                .expect("a trait member is a callable definition");
+
+            let (template, diagnostics) = self
+                .declared_predicate_template(requirement, SymbolOrdinal::new(ordinal.raw() - first), cancellation)?
+                .into_parts();
+
+            let template = template
+                .map(|template| fulfilled.apply(&binding, &template))
+                .transpose()
+                .map_err(binding_query_error)?;
+
+            return Ok(DiagnosticResult::new(template, diagnostics));
+        }
+
         let source = binding
             .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(
                 callable.callable_symbol(),

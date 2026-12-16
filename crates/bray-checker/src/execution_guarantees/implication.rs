@@ -11,7 +11,11 @@ pub fn execution_condition_is_implied(
     assumptions: &[ExecutionCondition],
     inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
 ) -> bool {
-    let condition = remap_execution_condition_inputs(condition, inputs);
+    execution_condition_follows(&remap_execution_condition_inputs(condition, inputs), assumptions)
+}
+
+/// Checks whether assumptions that hold together establish a condition over the same inputs.
+pub fn execution_condition_follows(condition: &ExecutionCondition, assumptions: &[ExecutionCondition]) -> bool {
     let mut known = Default::default();
 
     for assumption in assumptions {

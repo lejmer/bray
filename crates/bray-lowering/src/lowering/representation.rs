@@ -24,6 +24,8 @@ pub(super) struct RunResultRepresentation {
 #[derive(Clone, Copy)]
 pub(super) struct OrderingRepresentation {
     pub(super) ty: TypeId,
+    /// The `Ordering?` result of `compare`.
+    pub(super) result: TypeId,
     pub(super) less_variant: UnionVariantSymbolId,
     pub(super) greater_variant: UnionVariantSymbolId,
 }
@@ -108,8 +110,11 @@ impl Lowerer<'_> {
             .semantic_values()
             .intern_non_generic_named_type(NamedTypeSymbolId::Union(representation.definition()))?;
 
+        let result = self.input.semantic_values().intern_type(TypeData::Nullable(ty))?;
+
         Ok(OrderingRepresentation {
             ty,
+            result,
             less_variant: representation.less_variant(),
             greater_variant: representation.greater_variant(),
         })

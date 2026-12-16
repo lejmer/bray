@@ -144,7 +144,7 @@ impl Compilation {
         let context = self.checker_context_for(key.unit(), cancellation)?;
         let semantic_context = semantic_unit_context(context.symbols(), bound);
 
-        let evidence = bray_checker::active_trait_constraint_evidence(
+        let evidence = bray_checker::active_constraint_evidence(
             bray_checker::CheckerUnitView::new(bound, &semantic_context, &context),
             &mut diagnostics,
         )?;
@@ -190,7 +190,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         input: IterationInput,
-        evidence: &[(TypeId, bray_symbols::TraitApplicationId)],
+        evidence: &[bray_symbols::CheckedConstraintKind],
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(Vec<IterationSourceCandidate>, bool), FactQueryError> {

@@ -7,8 +7,8 @@ use bray_checker::body::{
     PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
     calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan,
     escaping_borrows, evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes,
-    mutually_borrowing_owners, raw_accesses, rejected_accesses, unproven_requirement_diagnostics,
-    unproven_value_diagnostics,
+    mutually_borrowing_owners, raw_accesses, reached_unreachable_diagnostics, rejected_accesses,
+    unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -209,11 +209,12 @@ impl Compilation {
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
-        // checks, union payloads and trusted evidence about the values that end need proofs, so other bodies skip their
-        // clauses.
+        // checks, blocks that must be unreachable, union payloads and trusted evidence about the values that end need
+        // proofs, so other bodies skip their clauses.
         let needs_proofs = own_clauses.needs_proofs()
             || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
+            || !mir.required_unreachable().is_empty()
             || accesses_union_payload(mir)
             || calls_with_requirements(mir, compile_time)
             || calls_with_trusted_requirements(mir)
@@ -565,6 +566,18 @@ impl Compilation {
                 self.check_unit(key, cancellation, |request| unproven_value_diagnostics(request, &values))?;
 
             errors = errors.merged(&unproven);
+        }
+
+        let reached = obligations
+            .reached_unreachable_blocks()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if !reached.is_empty() {
+            let reached = self.check_unit(key, cancellation, |request| {
+                Ok(reached_unreachable_diagnostics(request, &reached))
+            })?;
+
+            errors = errors.merged(&reached);
         }
 
         let unfollowed = obligations

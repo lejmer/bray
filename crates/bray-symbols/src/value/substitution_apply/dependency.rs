@@ -46,7 +46,7 @@ impl SemanticValueStore {
         self.substitute_value_data(value, &Substitution::Generic(substitution))
     }
 
-    pub(super) fn substitute_value_data<T: SemanticValue<SymbolIds>>(
+    pub(in super::super) fn substitute_value_data<T: SemanticValue<SymbolIds>>(
         &self,
         value: &T,
         substitution: &Substitution<'_>,

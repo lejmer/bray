@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundAssignmentOperator, BoundCallResult, BoundExpressionId, BoundOperator, ConversionTarget, OperatorTarget,
-    SelectedConversion, StorageAccessPurpose,
+    PatternProjection, SelectedConversion, StorageAccessPurpose,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
@@ -374,7 +374,7 @@ impl Lowerer<'_> {
 
     fn trait_binary_result_type(&self, operator: BoundOperator, result_type: TypeId) -> Result<TypeId, LoweringError> {
         if operator.ordering_test((), ()).is_some() {
-            return Ok(self.ordering_representation()?.ty);
+            return Ok(self.ordering_representation()?.result);
         }
 
         Ok(result_type)
@@ -403,6 +403,8 @@ impl Lowerer<'_> {
             return Ok((current, value));
         }
 
+        // `compare` returns `Ordering?`. An absent result makes every relational operator false. A present one is
+        // tested against one variant.
         let representation = self.ordering_representation()?;
         let result_type = self.expression_type(expression);
 
@@ -414,15 +416,37 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
+        let (present, present_value) = self.propagation_branch(&source, representation.result)?;
+
+        self.builder.set_terminator(
+            current,
+            Self::retained_source(&source),
+            MirTerminatorKind::PatternBranch {
+                subject: value.observed(),
+                predicate: MirPatternPredicate::NullablePresent,
+                matched: MirEdge::new(present, [Self::retained_operand(&value)]),
+                unmatched: MirEdge::new(join, [self.boolean_operand(result_type, false)]),
+            },
+        );
+
+        let ordering = self.project_pattern_value(
+            expression,
+            present,
+            &source,
+            present_value,
+            PatternProjection::NullableValue,
+            representation.ty,
+        )?;
+
         let (variant, matched_result) = operator
             .ordering_test(representation.less_variant, representation.greater_variant)
             .expect("relational operator retains its Ordering test");
 
         self.builder.set_terminator(
-            current,
+            present,
             source,
             MirTerminatorKind::PatternBranch {
-                subject: value,
+                subject: ordering,
                 predicate: MirPatternPredicate::ActiveUnionVariant(variant),
                 matched: MirEdge::new(join, [self.boolean_operand(result_type, matched_result)]),
                 unmatched: MirEdge::new(join, [self.boolean_operand(result_type, !matched_result)]),

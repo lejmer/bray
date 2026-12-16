@@ -324,11 +324,23 @@ scope Ambient at ambient {
         surface { trait Comparable<Rhs> {} }
     }
 
+    declaration ComparableTotalOrder {
+        owner Comparable;
+
+        surface { const TOTAL_ORDER: bool = true; }
+    }
+
     declaration ComparableCall {
         owner Comparable;
         operation Comparison;
 
-        surface { func compare(pos rhs: &Rhs) -> Ordering; }
+        surface {
+            func compare(pos rhs: &Rhs) -> Ordering?
+                when(TOTAL_ORDER)
+                {
+                    ensures(result matches ?_)
+                };
+        }
     }
 
     declaration ConvertTo {

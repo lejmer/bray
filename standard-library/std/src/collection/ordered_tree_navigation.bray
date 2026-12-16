@@ -248,8 +248,8 @@ internal func ordered_key_within_end<Key>(pos key: &Key, pos end: (&Key)?, inclu
 
     return match key.compare(upper)
     {
-        case Ordering.Less { yield true; }
-        case Ordering.Equal { yield inclusive; }
-        case Ordering.Greater { yield false; }
+        case ?Ordering.Less { yield true; }
+        case ?Ordering.Equal { yield inclusive; }
+        case ?Ordering.Greater | none { yield false; }
     };
 }
