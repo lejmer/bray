@@ -107,11 +107,21 @@ where
 
             Ok(requirements)
         }
-        BoundOperator::Exponentiate if signed => Ok(vec![terms.binary(
-            ConstantBinaryOperation::GreaterOrEqual,
-            right,
-            terms.integer(BigInt::ZERO)?,
-        )?]),
+        BoundOperator::Exponentiate => {
+            let mut requirements = Vec::with_capacity(3);
+
+            if signed {
+                requirements.push(terms.binary(
+                    ConstantBinaryOperation::GreaterOrEqual,
+                    right,
+                    terms.integer(BigInt::ZERO)?,
+                )?);
+            }
+
+            requirements.extend(fits(ConstantBinaryOperation::Exponentiate)?);
+
+            Ok(requirements)
+        }
         _ => Ok(Vec::new()),
     }
 }

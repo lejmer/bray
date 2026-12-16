@@ -2200,7 +2200,7 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
 }
 
 #[test]
-fn wrapping_power_uses_its_machine_domain_and_leaves_conditions_exact() {
+fn a_power_requires_a_non_negative_exponent_and_leaves_conditions_exact() {
     let provider = compilation(
         r#"
         module api;

@@ -1,4 +1,5 @@
 use super::fixtures::compilation;
+use bray_ir::{MirBinaryOperator, MirOperationKind, MirPanicCause, MirUnitKey};
 
 /// Returns how many requirement checks of a program reach code generation.
 fn runtime_checks(source: &str) -> usize {
@@ -207,4 +208,71 @@ fn an_operand_survives_the_checks_of_a_later_operand() {
 
     // Reaching code generation means that the lowered body is valid.
     runtime_checks(program);
+}
+
+/// Returns whether code generation finds that the check of an operation of `ty` on two constants always fails.
+///
+/// Code generation evaluates the check of constant operands. A check that passes leaves the operation, and a check that
+/// fails leaves only its panic.
+fn check_fails(ty: &str, left: &str, operator: &str, right: &str) -> bool {
+    let source = format!(
+        "module app;
+        func compute() -> {ty}
+        {{
+            let left: {ty} = {left};
+            let right: {ty} = {right};
+            return left {operator} right;
+        }}
+        func main() {{ compute(); }}"
+    );
+
+    let compilation = compilation(&source);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let graph = compilation
+        .codegen_graph_for_test()
+        .expect("the program must reach code generation");
+
+    let operations = || {
+        graph
+            .instances()
+            .iter()
+            .filter(|instance| !matches!(instance.key().template(), MirUnitKey::Predicate(_)))
+            .flat_map(|instance| instance.mir().operations())
+    };
+
+    let operated = operations().any(|operation| {
+        matches!(
+            operation.kind(),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Add | MirBinaryOperator::Multiply | MirBinaryOperator::Exponentiate,
+                ..
+            }
+        )
+    });
+
+    let panics = operations()
+        .any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(MirPanicCause::Assertion(_))));
+
+    assert_ne!(operated, panics, "{source}");
+
+    panics
+}
+
+#[test]
+fn a_power_must_fit_its_type() {
+    for (ty, over, at) in [
+        ("u8", ("2", "8"), ("2", "7")),
+        ("i8", ("2", "7"), ("-2", "7")),
+        ("u64", ("2", "64"), ("2", "63")),
+        ("i64", ("2", "63"), ("-2", "63")),
+    ] {
+        assert!(check_fails(ty, over.0, "**", over.1), "{ty}: {over:?}");
+        assert!(!check_fails(ty, at.0, "**", at.1), "{ty}: {at:?}");
+    }
 }
