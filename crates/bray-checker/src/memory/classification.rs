@@ -197,7 +197,7 @@ where
         | ImplementationHook::GuardedNew
         | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),
-        hook if hook.is_numeric_policy() => Ok(None),
+        hook if hook.is_numeric_policy() || hook.is_integer_operator() => Ok(None),
         hook => panic!(
             "Memory-operation classification received a hook outside its operation catalog. in classify_core_operation, hook: {:?}",
             hook

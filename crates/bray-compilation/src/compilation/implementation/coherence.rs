@@ -945,6 +945,43 @@ mod tests {
     }
 
     #[test]
+    fn a_source_implementation_cannot_take_the_key_of_a_built_in_integer_operator() {
+        let addition = |subject: &str| {
+            format!(
+                r#"
+                module app;
+
+                struct Meters
+                {{
+                    value: u32;
+                }}
+
+                impl Addition = {subject}(Add<{subject}>)
+                {{
+                    type Output = {subject};
+
+                    func add(pos rhs: &{subject}) -> {subject}
+                    {{
+                        return *rhs;
+                    }}
+                }}
+                "#
+            )
+        };
+
+        let duplicate = compilation(&addition("u32"));
+
+        assert!(
+            diagnostic_kinds(coherence_diagnostics(&duplicate))
+                .contains(&DiagnosticKind::CheckingOverlappingImplementation)
+        );
+
+        let distinct = compilation(&addition("Meters"));
+
+        assert!(diagnostic_kinds(coherence_diagnostics(&distinct)).is_empty());
+    }
+
+    #[test]
     fn disjoint_subject_patterns_do_not_require_an_overload_family() {
         let compilation = compilation(&format!(
             "{OVERLOAD_SURFACE}{}",

@@ -74,7 +74,10 @@ impl Compilation {
 
         Ok(hook
             .filter(|hook| {
-                hook.is_available() && (hook.hook().is_numeric_policy() || hook.hook().is_generator_iteration())
+                hook.is_available()
+                    && (hook.hook().is_numeric_policy()
+                        || hook.hook().is_integer_operator()
+                        || hook.hook().is_generator_iteration())
             })
             .map(|hook| hook.hook()))
     }
@@ -131,6 +134,15 @@ impl Compilation {
             .map_err(Into::into);
         }
 
+        let checks = match integer_operator(hook) {
+            Some((operator, unary)) => {
+                let checker = self.checker_context(cancellation)?;
+
+                self.integer_operator_checks(&checker, operator, unary, result, cancellation)?
+            }
+            None => std::sync::Arc::from([]),
+        };
+
         bray_lowering::lower_numeric_callable(
             self.semantic_value_store()?,
             self.available_compiler_known_symbols(),
@@ -140,6 +152,7 @@ impl Compilation {
             &parameters,
             result,
             instance.key().target(),
+            &checks,
         )
         .map_err(Into::into)
     }
@@ -177,6 +190,31 @@ impl Compilation {
             "demanded callable {definition:?} ({identity:?}) has no executable body, compiler-provided implementation or native import"
         );
     }
+}
+
+/// Returns the source operator of a built-in integer operator implementation, and whether it is the prefix form.
+const fn integer_operator(
+    hook: bray_compiler_known::ImplementationHook,
+) -> Option<(bray_bound_tree::BoundOperator, bool)> {
+    use bray_bound_tree::BoundOperator as Operator;
+    use bray_compiler_known::ImplementationHook as Hook;
+
+    Some(match hook {
+        Hook::IntegerAdd => (Operator::Add, false),
+        Hook::IntegerSubtract => (Operator::Subtract, false),
+        Hook::IntegerMultiply => (Operator::Multiply, false),
+        Hook::IntegerDivide => (Operator::Divide, false),
+        Hook::IntegerRemainder => (Operator::Remainder, false),
+        Hook::IntegerExponentiate => (Operator::Exponentiate, false),
+        Hook::IntegerBitAnd => (Operator::BitwiseAnd, false),
+        Hook::IntegerBitOr => (Operator::BitwiseOr, false),
+        Hook::IntegerBitXor => (Operator::BitwiseXor, false),
+        Hook::IntegerShiftLeft => (Operator::ShiftLeft, false),
+        Hook::IntegerShiftRight => (Operator::ShiftRight, false),
+        Hook::IntegerBitNot => (Operator::BitwiseNot, true),
+        Hook::IntegerNegate => (Operator::Subtract, true),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

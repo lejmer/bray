@@ -74,6 +74,19 @@ impl Compilation {
             ));
         };
 
+        let context = self.checker_context_for(key.unit(), cancellation)?;
+
+        let unary =
+            matches!(expression, BoundExpression::Unary(_)) && !unit.view().is_negated_literal(key.expression());
+
+        let built_in = |operand| bray_checker::built_in_operator_supported(&context, operand, operator, unary);
+
+        // Operands of one scalar type apply the operator directly, even where a built-in implementation of its trait
+        // exists, so its requirement is checked where it applies.
+        if arguments.iter().all(|argument| *argument == subject) && built_in(subject) {
+            return Ok(None);
+        }
+
         let candidate = self
             .trait_operation_candidate_data(
                 binding_context,
@@ -94,20 +107,20 @@ impl Compilation {
             )?
             .map(TraitOperationCandidate::into_candidate);
 
-        if candidate.is_none() {
-            let context = self.checker_context_for(key.unit(), cancellation)?;
-            let mut built_in = false;
+        // Without an implementation, operands that all have the operator apply it directly. An operand that never
+        // returns fits any other.
+        let never = |operand| {
+            self.available_compiler_known_symbols()
+                .type_representation(binding_context.semantic_values(), operand)
+                == Some(bray_compiler_known::RepresentationRole::Never)
+        };
 
-            let unary =
-                matches!(expression, BoundExpression::Unary(_)) && !unit.view().is_negated_literal(key.expression());
-
-            for operand in std::iter::once(subject).chain(arguments.iter().copied()) {
-                built_in |= bray_checker::built_in_operator_supported(&context, operand, operator, unary);
-            }
-
-            if built_in {
-                return Ok(None);
-            }
+        if candidate.is_none()
+            && std::iter::once(subject)
+                .chain(arguments.iter().copied())
+                .all(|operand| never(operand) || built_in(operand))
+        {
+            return Ok(None);
         }
 
         let resolution = self.select_operation(

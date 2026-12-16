@@ -468,43 +468,54 @@ impl Compilation {
                 continue;
             };
 
-            let requirements = bray_checker::integer_operator_requirements(&checker, operator, unary, ty)?;
+            let entries = self.integer_operator_checks(&checker, operator, unary, ty, cancellation)?;
 
-            if requirements.is_empty() {
-                continue;
+            if !entries.is_empty() {
+                slot.insert(entries);
             }
-
-            let names = if unary {
-                &["value"][..]
-            } else {
-                &["left", "right"][..]
-            };
-
-            let names = names
-                .iter()
-                .map(|name| bray_symbols::CallableParameterName::try_new(*name).expect("an operand name is not empty"))
-                .collect::<Vec<_>>();
-
-            let arguments = contract_argument_names(false, &names);
-
-            let inputs = (0..names.len()).collect::<Arc<[_]>>();
-
-            let entries = requirements
-                .into_iter()
-                .map(|condition| {
-                    Ok(EntryCheck {
-                        predicate: MirPredicateReference::condition(condition, vec![ty; names.len()]),
-                        inputs: Arc::clone(&inputs),
-                        reads_result: false,
-                        message: Some(self.condition_report(condition, &arguments, cancellation)?),
-                    })
-                })
-                .collect::<Result<Arc<[_]>, FactQueryError>>()?;
-
-            slot.insert(entries);
         }
 
         Ok(checks)
+    }
+
+    /// Returns the checks of the asserted requirements of a built-in integer operator on operands of type `ty`. Each
+    /// failed check reports its condition over the operands, named as the `std.numeric` policies name them.
+    pub(in crate::compilation) fn integer_operator_checks(
+        &self,
+        checker: &crate::compilation::checker::CompilationCheckerContext<'_>,
+        operator: bray_bound_tree::BoundOperator,
+        unary: bool,
+        ty: bray_symbols::TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
+        let requirements = bray_checker::integer_operator_requirements(checker, operator, unary, ty)?;
+
+        let names = if unary {
+            &["value"][..]
+        } else {
+            &["left", "right"][..]
+        };
+
+        let names = names
+            .iter()
+            .map(|name| bray_symbols::CallableParameterName::try_new(*name).expect("an operand name is not empty"))
+            .collect::<Vec<_>>();
+
+        let arguments = contract_argument_names(false, &names);
+
+        let inputs = (0..names.len()).collect::<Arc<[_]>>();
+
+        requirements
+            .into_iter()
+            .map(|condition| {
+                Ok(EntryCheck {
+                    predicate: MirPredicateReference::condition(condition, vec![ty; names.len()]),
+                    inputs: Arc::clone(&inputs),
+                    reads_result: false,
+                    message: Some(self.condition_report(condition, &arguments, cancellation)?),
+                })
+            })
+            .collect()
     }
 
     /// Returns the string that a failed check of the asserted contract entry `predicate` of

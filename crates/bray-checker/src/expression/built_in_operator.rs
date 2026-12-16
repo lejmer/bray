@@ -169,6 +169,15 @@ pub(super) fn apply_operand_expectations<C>(
             );
         };
 
+        // An operand of a type without the operator selects an implementation of its trait instead, such as
+        // `u64(Multiply<Duration>)`.
+        if [*left, *right]
+            .into_iter()
+            .any(|operand| lacks_operator(request, types, operand, operation.operator))
+        {
+            continue;
+        }
+
         if let Some(ty) = built_in_operand_type(request, types, *left, operation.operator) {
             add_operand_expectation(request, session, *right, ty);
 
@@ -241,6 +250,26 @@ where
     type_representation(request, ty)
         .filter(|role| representation_supports_operator(*role, operator, false))
         .map(|_| ty)
+}
+
+/// Returns whether an operand has a type that is known and has no built-in operator.
+fn lacks_operator<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    expression: BoundExpressionId,
+    operator: BoundOperator,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    types
+        .expression(expression)
+        .filter(|result| !result.is_recovered())
+        .is_some_and(|result| {
+            type_representation(request, observed_type(request, result.ty())).is_none_or(|role| {
+                role != RepresentationRole::Never && !representation_supports_operator(role, operator, false)
+            })
+        })
 }
 
 fn selected_result_type<C>(

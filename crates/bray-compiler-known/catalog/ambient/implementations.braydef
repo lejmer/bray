@@ -133,6 +133,312 @@ scope Ambient at ambient {
         surface { consume func convert_checked() -> Result<Target, ConversionError> executes(pure, total) {} }
     }
 
+    declaration IntegerAddImplementation {
+        surface { impl IntegerAdd = T(Add<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerAddOutput {
+        owner IntegerAddImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerAddCall {
+        owner IntegerAddImplementation;
+        implementation IntegerAdd;
+
+        surface { func add(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerSubtractImplementation {
+        surface { impl IntegerSubtract = T(Subtract<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerSubtractOutput {
+        owner IntegerSubtractImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerSubtractCall {
+        owner IntegerSubtractImplementation;
+        implementation IntegerSubtract;
+
+        surface { func subtract(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerMultiplyImplementation {
+        surface { impl IntegerMultiply = T(Multiply<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerMultiplyOutput {
+        owner IntegerMultiplyImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerMultiplyCall {
+        owner IntegerMultiplyImplementation;
+        implementation IntegerMultiply;
+
+        surface { func multiply(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerDivideImplementation {
+        surface { impl IntegerDivide = T(Divide<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerDivideOutput {
+        owner IntegerDivideImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerDivideCall {
+        owner IntegerDivideImplementation;
+        implementation IntegerDivide;
+
+        surface { func divide(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerRemainderImplementation {
+        surface { impl IntegerRemainder = T(Remainder<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerRemainderOutput {
+        owner IntegerRemainderImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerRemainderCall {
+        owner IntegerRemainderImplementation;
+        implementation IntegerRemainder;
+
+        surface { func remainder(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerExponentiateImplementation {
+        surface { impl IntegerExponentiate = T(Exponentiate<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerExponentiateOutput {
+        owner IntegerExponentiateImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerExponentiateCall {
+        owner IntegerExponentiateImplementation;
+        implementation IntegerExponentiate;
+
+        surface { func exponentiate(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerBitAndImplementation {
+        surface { impl IntegerBitAnd = T(BitAnd<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerBitAndOutput {
+        owner IntegerBitAndImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerBitAndCall {
+        owner IntegerBitAndImplementation;
+        implementation IntegerBitAnd;
+
+        surface { func bit_and(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerBitOrImplementation {
+        surface { impl IntegerBitOr = T(BitOr<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerBitOrOutput {
+        owner IntegerBitOrImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerBitOrCall {
+        owner IntegerBitOrImplementation;
+        implementation IntegerBitOr;
+
+        surface { func bit_or(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerBitXorImplementation {
+        surface { impl IntegerBitXor = T(BitXor<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerBitXorOutput {
+        owner IntegerBitXorImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerBitXorCall {
+        owner IntegerBitXorImplementation;
+        implementation IntegerBitXor;
+
+        surface { func bit_xor(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerShiftLeftImplementation {
+        surface { impl IntegerShiftLeft = T(ShiftLeft<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerShiftLeftOutput {
+        owner IntegerShiftLeftImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerShiftLeftCall {
+        owner IntegerShiftLeftImplementation;
+        implementation IntegerShiftLeft;
+
+        surface { func shift_left(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerShiftRightImplementation {
+        surface { impl IntegerShiftRight = T(ShiftRight<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerShiftRightOutput {
+        owner IntegerShiftRightImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerShiftRightCall {
+        owner IntegerShiftRightImplementation;
+        implementation IntegerShiftRight;
+
+        surface { func shift_right(pos rhs: &T) -> T borrows() executes(pure) {} }
+    }
+
+    declaration IntegerBitNotImplementation {
+        surface { impl IntegerBitNot = T(BitNot) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerBitNotOutput {
+        owner IntegerBitNotImplementation;
+
+        surface { type Output = T; }
+    }
+
+    declaration IntegerBitNotCall {
+        owner IntegerBitNotImplementation;
+        implementation IntegerBitNot;
+
+        surface { func bit_not() -> T borrows() executes(pure) {} }
+    }
+
+    declaration I8NegateImplementation {
+        surface { impl I8Negate = i8(Negate) {} }
+    }
+
+    declaration I8NegateOutput {
+        owner I8NegateImplementation;
+
+        surface { type Output = i8; }
+    }
+
+    declaration I8NegateCall {
+        owner I8NegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> i8 borrows() executes(pure) {} }
+    }
+
+    declaration I16NegateImplementation {
+        surface { impl I16Negate = i16(Negate) {} }
+    }
+
+    declaration I16NegateOutput {
+        owner I16NegateImplementation;
+
+        surface { type Output = i16; }
+    }
+
+    declaration I16NegateCall {
+        owner I16NegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> i16 borrows() executes(pure) {} }
+    }
+
+    declaration I32NegateImplementation {
+        surface { impl I32Negate = i32(Negate) {} }
+    }
+
+    declaration I32NegateOutput {
+        owner I32NegateImplementation;
+
+        surface { type Output = i32; }
+    }
+
+    declaration I32NegateCall {
+        owner I32NegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> i32 borrows() executes(pure) {} }
+    }
+
+    declaration I64NegateImplementation {
+        surface { impl I64Negate = i64(Negate) {} }
+    }
+
+    declaration I64NegateOutput {
+        owner I64NegateImplementation;
+
+        surface { type Output = i64; }
+    }
+
+    declaration I64NegateCall {
+        owner I64NegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> i64 borrows() executes(pure) {} }
+    }
+
+    declaration I128NegateImplementation {
+        surface { impl I128Negate = i128(Negate) {} }
+    }
+
+    declaration I128NegateOutput {
+        owner I128NegateImplementation;
+
+        surface { type Output = i128; }
+    }
+
+    declaration I128NegateCall {
+        owner I128NegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> i128 borrows() executes(pure) {} }
+    }
+
+    declaration IsizeNegateImplementation {
+        surface { impl IsizeNegate = isize(Negate) {} }
+    }
+
+    declaration IsizeNegateOutput {
+        owner IsizeNegateImplementation;
+
+        surface { type Output = isize; }
+    }
+
+    declaration IsizeNegateCall {
+        owner IsizeNegateImplementation;
+        implementation IntegerNegate;
+
+        surface { func negate() -> isize borrows() executes(pure) {} }
+    }
+
     declaration HeapStorageImplementation {
         surface { impl HeapStorage = Heap(Storage<T>) {} }
     }

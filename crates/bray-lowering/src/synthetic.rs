@@ -5,6 +5,7 @@ mod heap;
 mod integer;
 mod lifecycle;
 mod numeric;
+mod operator;
 
 pub use context::{DestructionBody, SyntheticLoweringContext};
 pub use error::SyntheticLoweringError;

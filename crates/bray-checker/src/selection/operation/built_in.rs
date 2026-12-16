@@ -61,8 +61,18 @@ where
         _ => false,
     };
 
-    (operands_match && role.is_some_and(|role| representation_supports_operation(role, contract.role())))
-        .then_some(contract.role())
+    // The operator traits of integers have built-in implementations in the catalog, which check the operators'
+    // requirements.
+    let built_in = role.is_some_and(|role| {
+        representation_supports_operation(role, contract.role())
+            && (role.integer_representation().is_none()
+                || matches!(
+                    contract.role(),
+                    CompilerKnownOperationRole::Equality | CompilerKnownOperationRole::Comparison
+                ))
+    });
+
+    (operands_match && built_in).then_some(contract.role())
 }
 
 /// Returns whether the target representation supplies one source operator directly. `unary` selects the prefix form of
