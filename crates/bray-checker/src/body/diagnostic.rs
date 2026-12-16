@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, CheckedSemanticSelections, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundStructuredExpressionKind,
+    CheckedSemanticSelections, SemanticSelection,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation,
@@ -389,6 +390,23 @@ fn invocation<'a, C: CheckerRequestContext + ?Sized>(
 type Inputs = Vec<DiagnosticCondition>;
 
 /// Returns how the inputs of a call are shown as the callee declares them and as the caller supplies them.
+/// Returns the place that an expression borrows, or the expression itself when it isn't a borrow.
+fn borrowed_place<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> BoundExpressionId {
+    match request.view().expression(expression) {
+        Some(BoundExpression::Structured(borrow)) if borrow.kind() == BoundStructuredExpressionKind::Borrow => {
+            let [place] = borrow.operands() else {
+                panic!("borrow {expression:?} has one operand");
+            };
+
+            *place
+        }
+        _ => expression,
+    }
+}
+
 fn inputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selection: Option<&SemanticSelection>,
@@ -414,9 +432,11 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
             DiagnosticCondition::Named(vec![name])
         });
 
-        // The callee evaluates a default itself, so only its name is known.
+        // The callee evaluates a default itself, so only its name is known. A borrowed argument is named by its place.
         let supplied = match input.expression() {
-            Some(expression) => DiagnosticCondition::Source(expression_snippet(request, expression)),
+            Some(expression) => {
+                DiagnosticCondition::Source(expression_snippet(request, borrowed_place(request, expression)))
+            }
             None => declared.clone(),
         };
 
