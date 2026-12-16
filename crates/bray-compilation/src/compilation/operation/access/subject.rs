@@ -90,6 +90,8 @@ impl Compilation {
             .map_err(FactQueryError::from)
     }
 
+    /// Returns the type that field access, indexing, slicing and method calls select on: the target of every borrow
+    /// and box that the subject holds, as implicit projection describes.
     pub(in crate::compilation::operation) fn resolve_access_subject_type(
         &self,
         binding_context: &CompilationBindingContext<'_>,
@@ -100,7 +102,7 @@ impl Compilation {
             ty = self.resolve_contextual_self_type(binding_context, ty, diagnostics)?;
 
             match binding_context.semantic_values().type_data(ty) {
-                TypeData::Borrow { target, .. } => ty = *target,
+                TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
                 _ => return Ok(ty),
             }
         }

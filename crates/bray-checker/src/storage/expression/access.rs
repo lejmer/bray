@@ -257,11 +257,50 @@ where
                 self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached)
             }
             MemberStorage::Projection(projection) => {
+                let receiver = self.through_boxes(expression, receiver, None)?;
+
                 self.project_access(expression, receiver, projection, self.expression_type(expression))
             }
             MemberStorage::BorrowTarget => self.borrow_target_access(expression, receiver),
             MemberStorage::Value => self.temporary_access(expression),
             MemberStorage::Recovered => self.conservative_subject_access(expression, receiver),
+        }
+    }
+
+    /// Follows the boxes that an access reaches, as implicit projection does, until it reaches `subject` or no box.
+    /// Borrows need no step of their own, because the plan names the target of a borrow by the borrow's path.
+    pub(super) fn through_boxes(
+        &mut self,
+        expression: BoundExpressionId,
+        mut access: StorageAccessId,
+        subject: Option<bray_symbols::TypeId>,
+    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+        loop {
+            let reached = self
+                .builder()
+                .access(access)
+                .unwrap_or_else(|| panic!("an implicit projection has a planned subject, expression: {expression:?}"))
+                .reached_type();
+
+            let owner = self.request.semantic_values().unborrowed_type(reached);
+
+            if Some(owner) == subject {
+                return Ok(access);
+            }
+
+            let TypeData::OwnedIndirection { target, .. } = self.request.semantic_values().type_data(owner) else {
+                return Ok(access);
+            };
+
+            let target = *target;
+
+            if !self.plan_owned_borrows(owner)? {
+                return self.conservative_subject_access(expression, access);
+            }
+
+            let reached = bray_bound_tree::ExpressionTypeResult::new(target, self.expression_type(expression).status());
+
+            access = self.project_access(expression, access, StorageProjection::OwnedTarget, reached)?;
         }
     }
 
