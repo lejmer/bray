@@ -206,6 +206,26 @@ func borrow_layers(pos shared: &Counter, pos mut exclusive: &mut Counter)
 
 `&&T` shares a shared-borrow value. `&&mut T` shares a mutable-borrow value without gaining mutation authority over `T`. `&mut &T` can replace or mutate the stored shared-borrow value. `&mut &mut T` can replace or mutate the stored mutable-borrow value. Reachable operations follow the capabilities of the complete path through every layer.
 
+### Target paths
+
+`p.*` names the target of the borrow, box or raw pointer that `p` holds. A written path means the same storage in every context, so `counter` names the binding and `counter.*` names the borrowed `Counter` in code, in `borrows(...)` and `writes(...)`, and in predicates such as `same(result.*, machine.state)`. Field access, indexing and method calls on a borrow or a box select on its target, so `counter.value` needs no `.*`. Raw pointers never project implicitly.
+
+```bray
+func reset(pos slot: &mut Counter)
+{
+    slot.* = { value = 0, };
+}
+
+func inspect(pos exclusive: &mut Counter)
+{
+    let shared: &Counter = &exclusive.*;
+
+    inspect_counter(shared);
+}
+```
+
+Assigning `slot.*` replaces the whole borrowed value and disposes the old one. `&exclusive.*` is an explicit shared reborrow, and `&mut exclusive.*` a mutable one. See [target paths](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths).
+
 A stored borrow never extends the reached storage lifetime. Returning or storing one is valid only when the inferred dependency contract of the destination preserves its source storage and every required capability.
 
 ## Partial moves and reinitialization
@@ -288,7 +308,7 @@ func owned_buffer() -> Buffer
 }
 ```
 
-The result of `same` depends on the storage reached through `value`. `borrows(...)` lists the lent borrows a result can depend on, as `preferred` does for both of its parameters. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
+The result of `same` depends on the storage reached through `value`. `borrows(...)` limits the result to storage reachable from its entries, as `preferred` does for both of its parameters. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
 
 ### Product and exact-thread roots
 

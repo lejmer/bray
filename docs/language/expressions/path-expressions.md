@@ -334,7 +334,7 @@ the operand of a borrow expression, an entry of a `borrows(...)` or `writes(...)
 ```bray
 func reset(pos slot: &mut Counter)
 {
-    slot.* = Counter { value = 0, };
+    slot.* = { value = 0, };
 }
 ```
 
@@ -387,8 +387,9 @@ For `p: DataPointer<T>`, `p.*`, `p[i]` and `p[a..b]` are trusted places with the
 the address, `p[i]` names the `T` at element offset `i`, and `p[a..b]` names the `[T]` range from element `a` up to,
 but not including, element `b`. Raw pointers still have no arithmetic syntax and no implicit field access.
 
-A use of a raw place has the [trusted caller obligations](../contracts-and-trust/trusted-caller-obligations.md) of the
-matching built-in operation for the storage it names:
+A use of a raw place is a raw memory access. It needs the `raw_memory` capability, like the built-in operations, and
+has the [trusted caller obligations](../contracts-and-trust/trusted-caller-obligations.md) of the matching operation for
+the storage it names:
 
 - Observing it, by copy or move, needs the requirements of
   [`read`](../targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md).
