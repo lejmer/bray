@@ -268,6 +268,7 @@ pub enum DiagnosticNoteKind {
     DistinguishOverloadArms,
     StoreRecursiveFieldIndirectly,
     EndValueBeforeAwait,
+    MarkTrustedPredicate,
 }
 
 impl DiagnosticNoteKind {
@@ -404,6 +405,7 @@ impl DiagnosticNoteKind {
             Self::DistinguishOverloadArms => "distinguish_overload_arms",
             Self::StoreRecursiveFieldIndirectly => "store_recursive_field_indirectly",
             Self::EndValueBeforeAwait => "end_value_before_await",
+            Self::MarkTrustedPredicate => "mark_trusted_predicate",
         }
     }
 }

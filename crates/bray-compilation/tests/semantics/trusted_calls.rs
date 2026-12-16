@@ -194,3 +194,53 @@ predicate unchecked(cursor: &Cursor) = selected_count(cursor) > 0;
         &[("selected_count(cursor)", &[])],
     );
 }
+
+#[test]
+fn a_contract_marks_each_trusted_predicate_that_it_calls() {
+    let source = r#"
+        trusted module app;
+
+        struct Marker {}
+        struct Held requires(sealed(marker = &self.marker)) { marker: Marker; }
+
+        trusted predicate sealed(marker: &Marker);
+        predicate wrapped(marker: &Marker) = sealed(marker);
+
+        func marked(pos marker: &Marker) requires(trusted sealed(marker), trusted wrapped(marker)) {}
+        func main_thread() requires(main_thread_execution()) {}
+        func required(pos marker: &Marker) requires(sealed(marker)) {}
+        func nested(pos marker: &Marker) requires(true && sealed(marker)) {}
+        trusted func made() -> Marker ensures(sealed(marker = &result)) { return Marker {}; }
+        trusted func guarded(pos marker: &Marker) -> Marker when(sealed(marker)) { ensures(trusted sealed(marker = &result)) } { return Marker {}; }
+    "#;
+
+    let unmarked = crate::test_support::compilation(source)
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            assert_eq!(
+                diagnostic.kind(),
+                bray_diagnostics::DiagnosticKind::CheckingTrustedPredicateNotMarked
+            );
+
+            diagnostic
+                .primary_span()
+                .expect("the error points at the call")
+                .range()
+                .slice_str(source)
+                .expect("the call lies in the source")
+                .to_owned()
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        unmarked,
+        [
+            "sealed(marker)",
+            "sealed(marker)",
+            "sealed(marker = &result)",
+            "sealed(marker)",
+            "sealed(marker = &self.marker)"
+        ]
+    );
+}

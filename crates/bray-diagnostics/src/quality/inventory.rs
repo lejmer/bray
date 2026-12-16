@@ -1183,6 +1183,10 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AddElseBody))
             }
+            Self::CheckingTrustedPredicateNotMarked => Self::quality_source(
+                &[DeclarationName],
+                note_components!(&[DeclarationName], DiagnosticNoteKind::MarkTrustedPredicate),
+            ),
             Self::CheckingTargetSelectionNeedsIndirection => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], DiagnosticNoteKind::TargetSelectionNeedsIndirection),

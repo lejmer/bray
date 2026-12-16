@@ -559,6 +559,8 @@ define_diagnostic_kinds! {
     CheckingElseBodyRequired,
     /// A `.*` selects the target of a value that isn't a borrow, a box or a raw data pointer.
     CheckingTargetSelectionNeedsIndirection,
+    /// A contract clause calls a trusted predicate without `trusted` in front of the call.
+    CheckingTrustedPredicateNotMarked,
     /// A callable address operation names a type without a foreign callable ABI.
     CheckingCallableAddressTypeUnsupported,
     /// A fixed-layout helper names a type without a complete fixed-size representation.
@@ -1039,6 +1041,7 @@ impl DiagnosticKind {
             Self::CheckingCallableResultRequired => 7121,
             Self::CheckingElseBodyRequired => 7163,
             Self::CheckingTargetSelectionNeedsIndirection => 7164,
+            Self::CheckingTrustedPredicateNotMarked => 7165,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
             Self::CheckingTrailingLayoutQueryTypeUnsupported => 7107,
@@ -1424,6 +1427,7 @@ impl DiagnosticKind {
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
             Self::CheckingElseBodyRequired => "checking_else_body_required",
             Self::CheckingTargetSelectionNeedsIndirection => "checking_target_selection_needs_indirection",
+            Self::CheckingTrustedPredicateNotMarked => "checking_trusted_predicate_not_marked",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
             Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",

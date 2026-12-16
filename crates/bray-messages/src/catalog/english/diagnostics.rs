@@ -2229,6 +2229,9 @@ const NOTE_DISTINGUISH_OVERLOAD_ARMS: &[MessageTemplatePart] = &[MessageTemplate
 const NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Store one field on the cycle behind an indirection, such as `box[Heap] T`, so that the type has a finite size.",
 )];
+const NOTE_MARK_TRUSTED_PREDICATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Write `trusted` in front of the call, so that the contract shows that it relies on trusted code.",
+)];
 const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
 )];
@@ -2353,7 +2356,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ListInOneOverloadFamily
         | DiagnosticNoteKind::DistinguishOverloadArms
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
-        | DiagnosticNoteKind::EndValueBeforeAwait => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::EndValueBeforeAwait
+        | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -2788,6 +2792,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingElseBodyRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "conditional yields a value without an else body, but its condition can fail",
         )]),
+        DiagnosticKind::CheckingTrustedPredicateNotMarked => MessageTemplate::new(&[
+            MessageTemplatePart::Text("trusted predicate "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(" needs `trusted` in front of it in a contract"),
+        ]),
         DiagnosticKind::CheckingTargetSelectionNeedsIndirection => MessageTemplate::new(&[
             MessageTemplatePart::Text("`.*` doesn't apply to a value of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3433,6 +3442,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
         }
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
+        DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }
