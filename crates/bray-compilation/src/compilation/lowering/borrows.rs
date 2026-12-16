@@ -51,6 +51,9 @@ enum Content {
     /// Guarded storage whose content has what `targets` looks for, in the value or behind any borrow in it. Code that
     /// gets the value can change the content even behind a shared borrow.
     Guarded,
+    /// Atomic or guarded storage, in the value or behind any borrow in it. Code that gets only a shared borrow of the
+    /// value can still change it.
+    SharedChange,
     /// A value of this struct, in the value or where code that gets the value can write. Any two instances of a generic
     /// struct count as the same one.
     Whole {
@@ -124,6 +127,11 @@ impl TypeContents {
         Self::changing(Content::ChangeablePlace, Self::place(kind, target))
     }
 
+    /// Answers whether code that gets only a shared borrow of a value can change it.
+    pub(super) fn shared_changes() -> Self {
+        Self::of(Content::SharedChange)
+    }
+
     /// Answers whether a value has guarded storage that can take in a borrow, in it or behind any borrow in it.
     pub(super) fn guarded_borrows() -> Self {
         Self::guarded(Self::borrows())
@@ -195,6 +203,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) stored_named: TypeContents,
     /// Which types have guarded storage that can take in a borrow, in them or behind a borrow in them.
     pub(super) guarded: TypeContents,
+    /// Which types code can change behind a shared borrow.
+    pub(super) shared: TypeContents,
     /// Whether a value of a type that the body doesn't know can take in a borrow that the body makes.
     pub(super) unknown_takes_borrows: bool,
 }
@@ -214,6 +224,7 @@ impl Compilation {
         let mut stored = TypeContents::stored_borrows();
         let mut stored_named = TypeContents::stored_places();
         let mut guarded = TypeContents::guarded_borrows();
+        let mut shared = TypeContents::shared_changes();
 
         for ty in mir
             .storages()
@@ -228,12 +239,14 @@ impl Compilation {
             self.may_contain(ty, &mut stored)?;
             self.may_contain(ty, &mut stored_named)?;
             self.may_contain(ty, &mut guarded)?;
+            self.may_contain(ty, &mut shared)?;
 
             if let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 self.may_contain(*target, &mut any)?;
                 self.may_contain(*target, &mut named)?;
                 self.may_contain(*target, &mut stored)?;
                 self.may_contain(*target, &mut guarded)?;
+                self.may_contain(*target, &mut shared)?;
             }
         }
 
@@ -252,6 +265,7 @@ impl Compilation {
             stored,
             stored_named,
             guarded,
+            shared,
             unknown_takes_borrows,
         })
     }
@@ -356,8 +370,8 @@ impl Compilation {
 
                     through_mutable || self.may_contain(*target, guarded)?
                 }
-                // Guarded storage behind a borrow of either kind can change.
-                Content::Guarded => self.may_contain_within(*target, visiting, known)?,
+                // Guarded and atomic storage behind a borrow of either kind can change.
+                Content::Guarded | Content::SharedChange => self.may_contain_within(*target, visiting, known)?,
             },
             TypeData::ExactInteger { .. } => false,
             TypeData::Callable(callable) => {
@@ -390,6 +404,12 @@ impl Compilation {
             | TypeData::Nullable(element) => self.may_contain_within(*element, visiting, known)?,
             TypeData::OwnedIndirection { target, .. } => self.may_contain_within(*target, visiting, known)?,
             TypeData::Named { definition, substitution }
+                if matches!(known.content, Content::SharedChange)
+                    && matches!(self.memory_field(*definition, *substitution)?, Some((MemoryField::Guarded, _))) =>
+            {
+                true
+            }
+            TypeData::Named { definition, substitution }
                 if matches!(known.content, Content::Guarded)
                     && let Some((MemoryField::Guarded, content)) = self.memory_field(*definition, *substitution)? =>
             {
@@ -416,6 +436,7 @@ impl Compilation {
                     | RepresentationRole::DevicePointer,
                 ) => matches!(known.content, Content::RawPointer),
                 Some(role) if is_plain(role) => false,
+                Some(RepresentationRole::Atomic) if matches!(known.content, Content::SharedChange) => true,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
                     let element = available
                         .unary_representation_argument(values, role, ty)
@@ -429,7 +450,7 @@ impl Compilation {
                     false
                 }
                 Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
-                    Content::OutsideCode | Content::UnknownPart | Content::Guarded => {
+                    Content::OutsideCode | Content::UnknownPart | Content::Guarded | Content::SharedChange => {
                         let completion = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a future keeps the type of its completion value");
@@ -467,7 +488,8 @@ impl Compilation {
                 | Content::MutableBorrow
                 | Content::StoredBorrow
                 | Content::RawPointer
-                | Content::UnknownPart => true,
+                | Content::UnknownPart
+                | Content::SharedChange => true,
                 Content::LentBorrow
                 | Content::StoredLentBorrow
                 | Content::Completion

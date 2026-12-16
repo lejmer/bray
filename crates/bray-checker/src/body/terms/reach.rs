@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
@@ -20,7 +20,7 @@ use crate::body::dense::DenseSet;
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::{LivenessAnalysis, LivenessState};
-use crate::body::loans::{BodyLoans, EndChanges, Holder, LoanAnalysis, LoanId, LoanState, Loans};
+use crate::body::loans::{BodyLoans, EndChanges, Holder, LoanAnalysis, LoanId, LoanState, Loans, SharedChanges};
 use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
 use crate::execution_guarantees::decode_condition;
@@ -52,17 +52,59 @@ pub(super) struct WrittenLoan {
     pub(super) kept: Option<Arc<[StorageProjection]>>,
     /// Whether the borrowed value itself stays, so that only what its references reach can change.
     pub(super) is_settled: bool,
+    /// Whether the loan is a shared borrow of a reference, so that the write changes what the reference reaches.
+    is_reached: bool,
+    /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
+    /// they hold atomic or guarded storage.
+    pub(super) changed: Option<SharedChanges>,
+}
+
+impl WrittenLoan {
+    const fn new(loan: LoanId, kept: Option<Arc<[StorageProjection]>>) -> Self {
+        Self {
+            loan,
+            kept,
+            is_settled: false,
+            is_reached: false,
+            changed: None,
+        }
+    }
+
+    /// Returns the write through a shared loan, which changes only the atomic and guarded storage that it reaches.
+    fn shared(loans: &Loans<'_>, loan: LoanId) -> Self {
+        let (is_reached, changed) = loans.shared_changes(loan);
+
+        Self { is_reached, changed, ..Self::new(loan, None) }
+    }
+
+    /// Returns the place that the location writes to.
+    pub(super) fn place(&self, loans: &Loans<'_>) -> MirPlace {
+        let place = loans.loan(self.loan).place();
+
+        match loans.values().type_data(place.ty()) {
+            TypeData::Borrow { target, .. } if self.is_reached => {
+                place.project(MirProjectionKind::Dereference, *target)
+            }
+            _ => place.clone(),
+        }
+    }
 }
 
 /// The loans that the code at a location gets, with the type of the value that brings them, when it is known.
 struct GivenLoans {
     len: usize,
     by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
+    /// Whether the code can change what a shared borrow leads to, where its storage allows that.
+    passes_shared: bool,
 }
 
 impl GivenLoans {
-    fn new(loans: &Loans<'_>) -> Self {
-        Self { len: loans.len(), by_type: Vec::new() }
+    fn new(loans: &Loans<'_>, passes_shared: bool) -> Self {
+        Self {
+            len: loans.len(),
+            by_type: Vec::new(),
+            passes_shared,
+        }
     }
 
     /// Returns the loans that come with values of a type.
@@ -89,9 +131,16 @@ impl GivenLoans {
     /// Returns the loans that the code can write through. A part stays the same when no value lets the code change it.
     fn written(&self, state: &LoanState, loans: &Loans<'_>) -> Box<[WrittenLoan]> {
         let mut written = BTreeMap::new();
+        let mut shared = BTreeSet::new();
 
         for (ty, given) in &self.by_type {
-            for loan in state.writable(loans, given) {
+            for loan in state.writable(loans, given, self.passes_shared) {
+                if loans.loan(loan).kind() == BorrowKind::Shared {
+                    shared.insert(loan);
+
+                    continue;
+                }
+
                 let kept = ty.and_then(|ty| (loans.rules.kept_parts)(loans.loan(loan).place().ty(), ty));
 
                 written
@@ -105,9 +154,18 @@ impl GivenLoans {
             }
         }
 
+        // Code can change what an input reaches behind a shared borrow, where its storage allows that.
+        shared.extend(
+            self.by_type
+                .iter()
+                .flat_map(|(_, given)| given.iter())
+                .filter(|loan| self.passes_shared && changes_reached(loans, *loan)),
+        );
+
         written
             .into_iter()
-            .map(|(loan, kept)| WrittenLoan { loan, kept, is_settled: false })
+            .map(|(loan, kept)| WrittenLoan::new(loan, kept))
+            .chain(shared.into_iter().map(|loan| WrittenLoan::shared(loans, loan)))
             .collect()
     }
 }
@@ -192,7 +250,7 @@ impl<'body> MutableInputs<'body> {
                     !loan.is_made_by_body() && loan.place().storage() == *input
                 })
             })
-            .map(|loan| WrittenLoan { loan, kept: None, is_settled: false })
+            .map(|loan| WrittenLoan::new(loan, None))
             .collect()
     }
 }
@@ -255,7 +313,7 @@ impl Reach {
                         settled = settled_receiver(unit, loans, operation);
 
                         let given_to = |writes: &WriteSet| {
-                            let mut given = GivenLoans::new(loans);
+                            let mut given = GivenLoans::new(loans, writes.passes_shared_borrows());
 
                             if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
                                 let reached = given.with(None);
@@ -275,7 +333,12 @@ impl Reach {
                                     if !position
                                         .is_some_and(|position| analysis.add_written_parts(state, id, position, into))
                                     {
-                                        analysis.add_written_loans(state, operand, into);
+                                        analysis.add_written_loans(
+                                            state,
+                                            operand,
+                                            writes.passes_shared_borrows(),
+                                            into,
+                                        );
                                     }
                                 });
                             }
@@ -285,12 +348,12 @@ impl Reach {
 
                         if hands_out_pointer(unit, loans, id) {
                             // Nothing may write through a pointer that comes from a shared borrow.
-                            for loan in state.writable(loans, &given_to(&WriteSet::anything()).all()) {
+                            for loan in state.writable(loans, &given_to(&WriteSet::anything()).all(), false) {
                                 pointers.push((id, pointed_into(unit, loans.loan(loan).place())));
                             }
                         }
 
-                        let mut given = writes.map_or_else(|| GivenLoans::new(loans), given_to);
+                        let mut given = writes.map_or_else(|| GivenLoans::new(loans, false), given_to);
 
                         // The operands say what a call with a declared write set gets.
                         let by_others = writes.is_some_and(|writes| !writes.is_listed());
@@ -311,7 +374,9 @@ impl Reach {
                     }
                     BodyLocation::Terminator(block) => {
                         let terminator = unit.block(block).expect("an ordered block belongs to its body").terminator();
-                        let mut given = GivenLoans::new(loans);
+
+                        // Other tasks can also change atomic and guarded storage through a shared borrow.
+                        let mut given = GivenLoans::new(loans, true);
 
                         // Other tasks run meanwhile, and they may hold any borrow that is still in use.
                         if let Some(live) = stops.get(&block) {
@@ -537,6 +602,17 @@ fn add_written(
     let (storage, _) = facts.move_paths().named(storage, projections);
 
     state.add_storage_loans(&body.loans, storage, given.with(ty));
+}
+
+/// Whether a loan is a whole input that is a shared borrow of storage that code can change through it. A part of an input
+/// that a declaration names lies within the whole one.
+fn changes_reached(loans: &Loans<'_>, loan: LoanId) -> bool {
+    let loan = loans.loan(loan);
+
+    !loan.is_made_by_body()
+        && loan.place().projections().is_empty()
+        && matches!(loans.values().type_data(loan.place().ty()), TypeData::Borrow { kind: BorrowKind::Shared, target }
+            if (loans.rules.changes_shared)(*target))
 }
 
 /// Whether an effect leaves another value in its place, or none.

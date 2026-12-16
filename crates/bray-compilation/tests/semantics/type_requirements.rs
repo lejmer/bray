@@ -365,6 +365,20 @@ fn trusted_code_vouches_for_a_value_that_it_returns_where_it_makes_it() {
 }
 
 #[test]
+fn trusted_code_vouches_for_a_copied_value_that_it_returns_inside_a_nullable() {
+    let declarations = "struct Ticket requires(trusted live(&self.marker)) { marker: Marker; }
+        const func ticket_marker(pos ticket: &(Ticket?)) -> &Marker requires(ticket matches ?_) executes(pure, total) {
+            match ticket { case ?taken { return &taken.marker; } case none { panic(\"missing ticket\"); } }
+        }
+        trusted func made() -> Ticket? ensures(result matches none || trusted live(ticket_marker(&result))) {
+            let ticket: Ticket = { marker = Marker {} };
+            return ticket;
+        }";
+
+    assert_eq!(trusted_errors(&format!("{OWNER}\n{declarations}")), []);
+}
+
+#[test]
 fn a_copied_pointer_keeps_what_trusted_code_established_about_it_where_paths_meet() {
     // The destructor gives the construction cleanup paths, which meet the paths that a panic takes.
     let declarations = "using core.memory;

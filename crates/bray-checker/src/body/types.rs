@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
@@ -36,13 +37,15 @@ pub(super) struct TrustedTypes {
 
 impl BodyTypes {
     /// Returns the types of the values in a body and in the conditions that its proofs read, also in what `callees` says
-    /// about the `const` functions that those call.
+    /// about the `const` functions that those call. `shared_changes` are the parts that writes through shared borrows can
+    /// change, which the body doesn't name itself.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         request: CheckerUnitView<'_, C>,
         unit: &MirUnit,
         own: &BodyClauses<'_>,
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
         callees: &KnownCallees,
+        shared_changes: BTreeSet<StorageProjection>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = request.semantic_values();
         let length = sequence_length(request);
@@ -80,7 +83,7 @@ impl BodyTypes {
             _ => None,
         });
 
-        let mut parts = matched.collect::<BTreeSet<_>>();
+        let mut parts = matched.chain(shared_changes).collect::<BTreeSet<_>>();
 
         let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
             for projection in projections {

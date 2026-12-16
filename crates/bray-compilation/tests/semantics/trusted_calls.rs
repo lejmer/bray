@@ -244,3 +244,181 @@ fn a_contract_marks_each_trusted_predicate_that_it_calls() {
         ]
     );
 }
+
+#[test]
+fn code_that_gets_a_shared_borrow_can_change_atomic_and_guarded_storage() {
+    let source = r#"
+trusted module app;
+
+using core.atomic;
+using core.memory;
+
+struct Counter { value: core.atomic.Atomic<u32>; plain: u32; }
+struct Lock { value: core.memory.Guarded<u32>; }
+
+trusted predicate settled(counter: &core.atomic.Atomic<u32>);
+trusted predicate fixed(value: &u32);
+trusted predicate held(value: &core.memory.Guarded<u32>);
+
+func needs(pos counter: &core.atomic.Atomic<u32>) writes() requires(trusted settled(counter = counter)) {}
+func needs_fixed(pos value: &u32) writes() requires(trusted fixed(value = value)) {}
+func needs_held(pos value: &core.memory.Guarded<u32>) writes() requires(trusted held(value = value)) {}
+func needs_plain(pos counter: &Counter) writes() requires(counter.plain > 3) {}
+func share(pos counter: &core.atomic.Atomic<u32>) {}
+func share_whole(pos counter: &Counter) {}
+func share_lock(pos lock: &Lock) {}
+func look(pos counter: &core.atomic.Atomic<u32>) writes() {}
+trusted func mark(pos counter: &core.atomic.Atomic<u32>) ensures(trusted settled(counter = counter)) {}
+
+func stored(pos counter: &core.atomic.Atomic<u32>) requires(trusted settled(counter = counter))
+{
+    look(counter);
+    needs(counter);
+    core.atomic.store<u32, 0>(counter, 1);
+    needs(counter);
+}
+
+func shared(pos counter: &core.atomic.Atomic<u32>) requires(trusted settled(counter = counter))
+{
+    share(counter);
+    needs(counter);
+}
+
+func whole(pos counter: &Counter)
+    requires(trusted settled(counter = &counter.value), trusted fixed(value = &counter.plain), counter.plain > 3)
+{
+    share_whole(counter);
+    needs_fixed(&counter.plain);
+    needs_plain(counter);
+    needs(&counter.value);
+}
+
+func local(pos plain: u32) requires(plain > 3)
+{
+    let counter = Counter { value = core.atomic.initialize<u32>(0), plain = plain };
+    trusted mark(&counter.value);
+    share_whole(&counter);
+    needs_plain(&counter);
+    needs(&counter.value);
+}
+
+func guarded(pos lock: &Lock) requires(trusted held(value = &lock.value))
+{
+    share_lock(lock);
+    needs_held(&lock.value);
+}
+
+struct Marker {}
+trusted predicate ready(marker: &Marker);
+func needs_ready(pos marker: &Marker) writes() requires(trusted ready(marker = marker)) {}
+
+trusted predicate admitted(marker: &Marker);
+
+const func held_marker<T>(pos guard: &(TicketGuard<T>?)) -> &Marker
+    requires(guard matches ?_)
+    executes(pure, total)
+{
+    match guard
+    {
+        case ?taken { return &taken.acquisition; }
+        case none { panic("missing acquisition"); }
+    }
+}
+
+struct TicketGuard<T>
+    requires(trusted admitted(marker = &self.acquisition))
+{
+    ticketed: &Ticketed<T>;
+    acquisition: Marker;
+
+    trusted destruct()
+        ensures(trusted ready(marker = &self.ticketed.instance))
+        executes(total)
+    {
+        _ = core.atomic.fetch_add<u32, 3>(&self.ticketed.tickets, 1);
+        core.atomic.notify_all<u32>(&self.ticketed.tickets);
+    }
+}
+
+struct Ticketed<T>
+    requires(trusted ready(marker = &self.instance))
+{
+    instance: Marker;
+    tickets: core.atomic.Atomic<u32>;
+    value: core.memory.Guarded<T>;
+
+    trusted func try_lock() -> TicketGuard<T>?
+        requires(trusted ready(marker = &self.instance))
+        ensures(
+            trusted ready(marker = &self.instance),
+            result matches none || trusted admitted(marker = held_marker<T>(&result)),
+        )
+    {
+        let observed = core.atomic.load<u32, 1>(&self.tickets);
+
+        if observed > 3
+        {
+            return none;
+        }
+
+        let (_, won) = core.atomic.compare_exchange<u32, 3, 1>(&self.tickets, expected = observed, desired = 1);
+
+        if !won
+        {
+            return none;
+        }
+
+        let guard: TicketGuard<T> = { acquisition = Marker {}, ticketed = &self };
+
+        return guard;
+    }
+
+    func take()
+    {
+        core.atomic.store<u32, 0>(&self.tickets, 1);
+        share(&self.tickets);
+        needs_ready(&self.instance);
+    }
+}
+
+func ticketed(pos ticketed: &Ticketed<u32>)
+{
+    core.atomic.store<u32, 0>(&ticketed.tickets, 1);
+    share(&ticketed.tickets);
+    needs_ready(&ticketed.instance);
+}
+"#;
+
+    let text = |span: bray_source::SourceSpan| span.range().slice_str(source).expect("the span lies in the source");
+
+    let unproven = crate::test_support::compilation(source)
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            assert_eq!(
+                diagnostic.kind(),
+                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+            );
+
+            let ends = diagnostic
+                .related_locations()
+                .iter()
+                .filter(|related| related.kind() == bray_diagnostics::DiagnosticRelatedLocationKind::TrustedEvidenceEnd)
+                .map(|related| text(related.span()))
+                .collect::<Vec<_>>();
+
+            (text(diagnostic.primary_span().expect("the error names a call")), ends)
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        unproven,
+        [
+            ("needs(counter)", vec!["core.atomic.store<u32, 0>(counter, 1)"]),
+            ("needs(counter)", vec!["share(counter)"]),
+            ("needs(&counter.value)", vec!["share_whole(counter)"]),
+            ("needs(&counter.value)", vec!["share_whole(&counter)"]),
+            ("needs_held(&lock.value)", vec!["share_lock(lock)"]),
+        ]
+    );
+}

@@ -36,6 +36,8 @@ struct Referent {
 #[derive(Clone, Copy, Default)]
 struct Kept<'kept> {
     parts: &'kept [StorageProjection],
+    /// The paths to the only parts that change, when the write changes the value in place.
+    changed: Option<&'kept [Box<[StorageProjection]>]>,
     /// Whether the value itself stays, so that only what its references reach can change.
     is_settled: bool,
 }
@@ -96,8 +98,9 @@ impl TermAnalysis<'_> {
 
     /// Renames each place that the loans written through at a location borrow.
     pub(super) fn rename_borrowed(&self, state: &mut TermState, location: BodyLocation) {
-        for WrittenLoan { loan, kept, is_settled } in self.reach().written(location) {
-            let place = self.body.loans.loan(*loan).place();
+        for written in self.reach().written(location) {
+            let WrittenLoan { kept, is_settled, changed, .. } = written;
+            let place = written.place(&self.body.loans);
 
             self.rename_place(
                 state,
@@ -107,6 +110,7 @@ impl TermAnalysis<'_> {
                 None,
                 Kept {
                     parts: kept.as_deref().unwrap_or_default(),
+                    changed: changed.as_deref(),
                     is_settled: *is_settled,
                 },
             );
@@ -160,10 +164,17 @@ impl TermAnalysis<'_> {
         let changed = if referent.exact {
             let old = referent.parts.iter().fold(whole.clone(), |term, part| part_of(&term, *part));
 
-            let changed = kept
-                .parts
-                .iter()
-                .fold(changed, |changed, part| with_part(&changed, &[*part], part_of(&old, *part)));
+            let changed = match kept.changed {
+                Some(paths) => paths.iter().fold(old.clone(), |value, path| {
+                    let part = path.iter().fold(changed.clone(), |whole, part| part_of(&whole, *part));
+
+                    with_part(&value, path, part)
+                }),
+                None => kept
+                    .parts
+                    .iter()
+                    .fold(changed, |changed, part| with_part(&changed, &[*part], part_of(&old, *part))),
+            };
 
             if kept.is_settled {
                 with_borrows(changed, &old)
@@ -224,6 +235,11 @@ impl TermAnalysis<'_> {
         };
 
         let (before, behind) = projections.split_at(reference);
+
+        // A place that only a declaration names, such as the field that a call lends, lies inside what the body tracks.
+        if paths.leading_to(storage, before).1 < before.len() {
+            return None;
+        }
 
         let path = paths.exact(storage, before)?;
 

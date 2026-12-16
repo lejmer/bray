@@ -1,4 +1,6 @@
-use bray_bound_tree::CheckedMemoryOperationKind;
+use std::collections::BTreeSet;
+
+use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
@@ -7,7 +9,7 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
 use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
-use super::super::dense::DenseSet;
+use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
@@ -39,6 +41,15 @@ impl<'body> BodyLoans<'body> {
             initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
             loans,
         }
+    }
+
+    /// Returns the parts below borrowed places that writes through shared borrows can change. The body doesn't name them
+    /// itself.
+    pub fn shared_change_parts(&self) -> BTreeSet<StorageProjection> {
+        (0..self.loans.loans.len())
+            .filter_map(|index| self.loans.shared_changes(LoanId::from_index(index)).1)
+            .flat_map(|paths| paths.iter().flat_map(|path| path.iter().copied()).collect::<Vec<_>>())
+            .collect()
     }
 
     /// Returns what the body may change, when a clause of its declaration says it.
@@ -131,26 +142,28 @@ impl<'body> LoanAnalysis<'body> {
         into.union_with(&held.inside);
     }
 
-    /// Adds the loans through which code that gets an operand may write. It can't write through a shared borrow, but it
-    /// may through what lies inside the borrowed value.
+    /// Adds the loans through which code that gets an operand may write. It can't write through a shared borrow unless it
+    /// `passes_shared` borrows to change what they reach, but it may through what lies inside the borrowed value.
     pub(in crate::body) fn add_written_loans(
         &self,
         state: &LoanState,
         operand: &MirOperand,
+        passes_shared: bool,
         into: &mut DenseSet<LoanId>,
     ) {
         let mut held = self.nothing();
 
         self.add_operand(state, operand, &mut held);
 
-        let is_shared = self.unit.operand_type(operand).is_some_and(|ty| {
+        let keeps_target = self.unit.operand_type(operand).is_some_and(|ty| {
             matches!(
                 self.loans.values.type_data(ty),
-                TypeData::Borrow { kind: BorrowKind::Shared, .. }
+                TypeData::Borrow { kind: BorrowKind::Shared, target }
+                    if !(passes_shared && (self.loans.rules.changes_shared)(*target))
             )
         });
 
-        if !is_shared {
+        if !keeps_target {
             into.union_with(&held.own);
         }
 
