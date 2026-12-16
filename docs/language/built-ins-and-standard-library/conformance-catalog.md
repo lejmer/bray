@@ -166,6 +166,9 @@ For each target-available integer scalar type `T`, Bray provides exact implement
 Their associated types, cursor behavior, order, finiteness, and cardinality follow the
 [range-expression contract](../expressions/range-expressions.md).
 
+Bray provides the `Equatable` and `Comparable` implementations for scalar types, `string`, and type forms that
+[built-in implementations](built-in-trait-implementations.md#built-in-implementations) lists.
+
 ## Built-in paths
 
 The reserved built-in paths are:
@@ -220,8 +223,7 @@ The recognized declarations under `std.string` are:
 - `Utf8Error.InvalidEncoding`,
 - the inherent `impl string` and its `length`, `is_empty`, `get`, `slice`, `characters`, `as_bytes`, and static
   `from_utf8` members,
-- `impl StringEquatable = string(Equatable<string>)` and its `equals` fulfillment,
-- the internal primitives `scalar_count`, `empty`, `equal`, `scalar_at`, `scalar_slice`, `utf8`, and `decode_utf8`,
+- the internal primitives `scalar_count`, `empty`, `scalar_at`, `scalar_slice`, `utf8`, and `decode_utf8`,
 - `ScalarCursor`, `impl ScalarCursorIterator = ScalarCursor(Iterator)`, and its `next` fulfillment.
 
 `Utf8Error.InvalidEncoding` has ordinal zero.

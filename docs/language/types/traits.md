@@ -156,8 +156,8 @@ SubjectType(TraitApplication).predicate_name(...)
 
 `MemberName` is the selected constant-valued or type-valued member declared by that trait.
 
-When the subject is an implementation-eligible type-form subject, the subject must be grouped before the trait
-application:
+When the subject begins with a prefix type form, such as `&`, `box`, `view`, or `func`, the subject must be grouped
+before the trait application:
 
 ```bray
 (&SubjectType)(TraitApplication).MemberName
@@ -375,7 +375,7 @@ Outside the declaring trait and an implementation of that trait, a trait type-va
 SubjectType(TraitApplication).MemberName
 ```
 
-Grouped subject syntax is required for implementation-eligible type-form subjects:
+Grouped subject syntax is required for subjects that begin with a prefix type form:
 
 ```bray
 (&Vec<T>)(Iterable).Cursor
@@ -566,7 +566,7 @@ Finalization and destruction do not depend on which trait view or trait implemen
 
 For named type subjects, this behavior is provided by the type's type-wide lifecycle declaration.
 
-For implementation-eligible type-form subjects, this behavior is the lifecycle behavior produced by the type form.
+For type-form subjects, this behavior is the lifecycle behavior produced by the type form.
 
 Multiple traits can require `finalize` or `destruct` from the same implementing subject.
 
@@ -1043,9 +1043,17 @@ Relational comparison uses `Comparable<Rhs>`:
 ```bray
 trait Comparable<Rhs>
 {
-    func compare(pos rhs: &Rhs) -> Ordering;
+    const TOTAL_ORDER: bool = true;
+
+    func compare(pos rhs: &Rhs) -> Ordering?
+        when(TOTAL_ORDER)
+        {
+            ensures(result matches ?_)
+        };
 }
 ```
+
+`compare` returns no value when the two values can't be ordered, such as a real NaN and any other value.
 
 `Ordering` is the built-in comparison result:
 
@@ -1058,9 +1066,22 @@ union Ordering
 }
 ```
 
-`<`, `<=`, `>`, and `>=` are derived from the returned `Ordering`.
+`<`, `<=`, `>`, and `>=` are derived from the result of `compare`. `left < right` holds when it is `Less`, and
+`left <= right` holds when it is `Less` or `Equal`. `>` and `>=` mirror them. When `compare` returns no value, all four
+are false.
 
 The relational operators are not implemented separately.
+
+`TOTAL_ORDER` states that every two values can be ordered. Its default is `true`, and an implementation whose values
+can't always be ordered sets it to `false`. Generic code that relies on a total order, such as sorting, states it:
+
+```bray
+func sort<T>(pos values: &mut [T])
+    with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
+{
+    ...
+}
+```
 
 `MatrixMultiply<Rhs>` is the built-in trait for `@`.
 

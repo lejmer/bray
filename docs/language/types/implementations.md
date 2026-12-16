@@ -56,7 +56,7 @@ For a generic trait application:
 ```bray
 impl Point(Comparable<Point>)
 {
-    func compare(pos other: &Point) -> Ordering
+    func compare(pos other: &Point) -> Ordering?
     {
         ...
     }
@@ -110,14 +110,10 @@ Trait implementation subjects can be:
 - a named type subject,
 - a generic named type subject,
 - an inferred implementation parameter used as a type subject,
-- an implementation-eligible type-form subject.
+- a type-form subject.
 
-Implementation-eligible type-form subjects are:
-
-- `&T`,
-- `&mut T`.
-
-No other type form is implementation-eligible unless this chapter explicitly defines it as implementation-eligible.
+A type-form subject is any [type form](type-forms.md): a borrow, a nullable type, a tuple, an array, a slice, an owned
+indirection, a trait view, or a callable type. Its parts can be named types or inferred implementation parameters.
 
 These are distinct exact implementation subjects:
 
@@ -165,7 +161,7 @@ An implementation for `&mut T` does not make `&T` satisfy the same trait applica
 A value of type `&mut T` can reach an implementation for `&T` only when ordinary expression rules create an explicit
 shared reborrow and method resolution is then performed on the shared-borrow type.
 
-For a trait implementation with an implementation-eligible type-form subject, `Self` is the whole type form.
+For a trait implementation with a type-form subject, `Self` is the whole type form.
 
 Inside `impl VecReadIterable = &Vec<T>(Iterable)`, `Self` is `&Vec<T>`.
 
@@ -464,18 +460,18 @@ A trait can have generic parameters.
 Trait generic parameter lists use the same type-parameter and const-parameter syntax as other generic declarations.
 
 ```bray
-trait Comparable<Other>
+trait Equatable<Other>
 {
-    func compare(pos other: &Other) -> Ordering;
+    func equals(pos other: &Other) -> bool;
 }
 ```
 
 A trait implementation supplies a concrete trait application.
 
 ```bray
-impl Point(Comparable<Point>)
+impl Point(Equatable<Point>)
 {
-    func compare(pos other: &Point) -> Ordering
+    func equals(pos other: &Point) -> bool
     {
         ...
     }
@@ -485,10 +481,10 @@ impl Point(Comparable<Point>)
 A generic implementation can satisfy a parameterized set of trait applications.
 
 ```bray
-impl BufferComparable = Buffer<T>(Comparable<Buffer<T>>)
-    with(T: Comparable<T>)
+impl BufferEquatable = Buffer<T>(Equatable<Buffer<T>>)
+    with(T: Equatable<T>)
 {
-    func compare(pos other: &Buffer<T>) -> Ordering
+    func equals(pos other: &Buffer<T>) -> bool
     {
         ...
     }
@@ -498,7 +494,7 @@ impl BufferComparable = Buffer<T>(Comparable<Buffer<T>>)
 Generic implementation parameters are inferred from the implementing subject and trait application.
 
 ```bray
-impl BufferComparable = Buffer<T>(Comparable<Buffer<T>>)
+impl BufferEquatable = Buffer<T>(Equatable<Buffer<T>>)
 ```
 
 An otherwise unresolved generic name that appears in the implementing subject or trait application becomes an
@@ -518,7 +514,7 @@ The `with(...)` clause cannot introduce implementation parameters by itself.
 
 Every inferred implementation parameter must appear in the implementing subject or trait application.
 
-An inferred implementation parameter can appear inside an implementation-eligible type-form subject.
+An inferred implementation parameter can appear inside a type-form subject.
 
 ```bray
 impl VecReadIterable = &Vec<T>(Iterable)
@@ -890,9 +886,9 @@ overload (&mut SubjectType)(TraitName) =
 
 For a generic named type subject, the overload header names the shared subject type declaration.
 
-For an implementation-eligible type-form subject, the overload header names the exact shared type-form subject.
+For a type-form subject, the overload header names the exact shared type-form subject.
 
-The grouped subject form is required for implementation-eligible type-form subjects in overload headers.
+A type-form subject is grouped in an overload header, as in `(&Buffer)` or `(Buffer?)`.
 
 `TraitName` is the trait declaration whose applications are being grouped.
 
@@ -1057,7 +1053,7 @@ A static predicate expression can require that an implementing subject satisfy a
 
 ```bray
 func max<T>(left: T, right: T) -> T
-    with(T: Comparable<T>)
+    with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
 {
     ...
 }
@@ -1065,8 +1061,7 @@ func max<T>(left: T, right: T) -> T
 
 The left side of a trait satisfaction constraint is an implementing subject.
 
-It can be a named type subject, a generic parameter used as a type subject, or an implementation-eligible type-form
-subject.
+It can be a named type subject, a generic parameter used as a type subject, or a type-form subject.
 
 ```bray
 with(&T: Iterable)
@@ -1088,7 +1083,7 @@ If the trait declaration is not generic, the trait name alone is the exact trait
 with(I: Iterator)
 ```
 
-When a qualified member reference uses a constrained implementation-eligible type-form subject, the subject is grouped:
+When a qualified member reference uses a subject that begins with a prefix type form, the subject is grouped:
 
 ```bray
 (&T)(Iterable).Element
@@ -1191,8 +1186,8 @@ Result type, expected type, and type-valued member outputs do not select an arm.
 
 A trait-qualified receiver expression can select an exact trait application before member lookup.
 
-Trait implementations for implementation-eligible type-form subjects participate in method resolution only when the
-receiver expression has that exact receiver type.
+Trait implementations for type-form subjects participate in method resolution only when the receiver expression has
+that exact receiver type.
 
 Method resolution does not create a shared borrow or mutable borrow solely to search for a type-form implementation.
 
@@ -1245,7 +1240,11 @@ A package dependency does not silently make dependency implementations participa
 Transitive dependency implementations do not participate unless using declarations or re-exports explicitly make them
 visible according to module and implementation coherence rules.
 
-For each exact coherence key, Bray requires at most one participating implementation in a coherence domain.
+[Built-in implementations](../built-ins-and-standard-library/built-in-trait-implementations.md) participate in every
+coherence domain without a `using` declaration.
+
+For each exact coherence key, Bray requires at most one participating implementation in a coherence domain. A source
+implementation therefore can't have the exact coherence key of a built-in implementation.
 
 Path qualification can name an implementation declaration.
 

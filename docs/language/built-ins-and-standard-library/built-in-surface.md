@@ -25,7 +25,9 @@ built-in iteration traits `Iterable`, `Iterator`, and `FiniteIterator`, - the bu
 traits `ElementIndex<Selector>`, `MutableElementIndex<Selector>`, `SliceIndex<Bound>`, and `MutableSliceIndex<Bound>`, -
 the built-in `Copyable` contract used by static constraints, - the built-in `RangeElement` marker implemented only by
 target-available integer scalar types, - the built-in operator traits defined by the type rules, including `Add<Rhs>`,
-`Equatable<Rhs>`, and `Comparable<Rhs>`, - the built-in `Ordering` result used by relational comparison, - the built-in
+`Equatable<Rhs>`, and `Comparable<Rhs>`, - the built-in `Ordering` result used by relational comparison, - the
+[built-in implementations](built-in-trait-implementations.md#built-in-implementations) of `Equatable` and `Comparable`
+for scalar types, `string`, and type forms, - the built-in
 literals and special values `true`, `false`, `unit`, and `none`.
 
 `Heap` is an ambient built-in struct declaration with the stable built-in declaration key `Heap`. Default-storage owned
