@@ -209,10 +209,7 @@ pub(in crate::translation::unit) fn local_outcome_aliases(
         let terminator = block.terminator().kind();
 
         let edges: Vec<&MirCallReportEdge> = match terminator {
-            MirTerminatorKind::CheckCallOutcome { reported, panicked, cancelled, .. } => {
-                [panicked, cancelled].into_iter().chain(reported.as_deref()).collect()
-            }
-            MirTerminatorKind::CheckCallReport { reported, .. } => vec![reported],
+            MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => vec![panicked, cancelled],
             _ => Vec::new(),
         };
 
@@ -303,10 +300,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
 
         let terminator = block.terminator().kind();
 
-        if matches!(
-            terminator,
-            MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::CheckCallReport { .. }
-        ) {
+        if matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. }) {
             return false;
         }
 

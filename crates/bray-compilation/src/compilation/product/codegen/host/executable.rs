@@ -199,7 +199,6 @@ impl Compilation {
                 .any(|role| role.service_class() == Some(RuntimeServiceClass::Execution))
         {
             runtime_roles.insert(RuntimeAbiRole::ExecutionShutdown);
-            runtime_roles.insert(RuntimeAbiRole::CleanupIncidentReporting);
         }
 
         let requirements =

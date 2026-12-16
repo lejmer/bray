@@ -243,12 +243,8 @@ impl Lowerer<'_> {
             .builder
             .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
-        let reports = self.allocate_pending_reports(current, &source)?;
-
         self.catch_targets.push(CatchTarget {
             block: handler,
-            success,
-            reports: reports.clone(),
             report_type: *report_type,
             scope_depth: self.active_scopes.len(),
         });
@@ -269,17 +265,8 @@ impl Lowerer<'_> {
             );
         }
 
-        let mut success_result = Some(MirOperand::Value(success_value));
-
-        let success = self.forward_cleanup_incidents(success, &source, &reports, &mut success_result)?;
-
-        let success_result = self.construct_result(
-            success,
-            &source,
-            result_type,
-            true,
-            success_result.expect("successful catch retains its value"),
-        )?;
+        let success_result =
+            self.construct_result(success, &source, result_type, true, MirOperand::Value(success_value))?;
 
         self.builder.set_terminator(
             success,
@@ -381,22 +368,9 @@ impl Lowerer<'_> {
 
         // A runtime protocol panics on its own and never enters the cancellation of this run.
         let cancels = selected && call.is_none_or(MirCall::may_enter_current_run_cancellation);
-        let reports = selected && call.is_none_or(MirCall::may_report_completion);
-
-        // The view shares immutable collection paths while failure handlers are constructed.
-        let collection = reports.then(|| self.report_collection().clone());
 
         if !unwinds {
-            let mut value = Some(Self::retained_operand(value));
-
-            let block = match collection {
-                Some(collection) => {
-                    collection.check_completed_report(&mut self.builder, current, source, &mut value)?
-                }
-                None => current,
-            };
-
-            return Ok((block, value.expect("normal invocation retains its result")));
+            return Ok((current, Self::retained_operand(value)));
         }
 
         let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
@@ -419,10 +393,6 @@ impl Lowerer<'_> {
 
         let edge = MirEdge::new(completed, [Self::retained_operand(value)]);
 
-        let reported = collection
-            .map(|collection| collection.report_edge(&mut self.builder, source, &edge).map(Box::new))
-            .transpose()?;
-
         let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let returned_input = self
@@ -436,7 +406,6 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirTerminatorKind::CheckCallOutcome {
                 completed: edge,
-                reported,
                 panicked: MirCallReportEdge::new(MirEdge::new(panicked, []), Self::retained_place(&report)),
                 cancelled: MirCallReportEdge::new(MirEdge::new(cancelled, []), Self::retained_place(&report)),
                 returned_input,

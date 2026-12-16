@@ -114,7 +114,7 @@ impl CleanupOutcome {
     pub(crate) fn state_constants(
         values: &bray_symbols::SemanticValueStore,
         ty: TypeId,
-    ) -> Result<(TypeId, [bray_symbols::ConstantValueId; 4]), bray_symbols::SemanticValueStoreError> {
+    ) -> Result<(TypeId, [bray_symbols::ConstantValueId; 3]), bray_symbols::SemanticValueStoreError> {
         let value = |state: MirCleanupState| {
             let MirOperand::Constant { value, .. } =
                 crate::operand::integer_constant(values, ty, u64::from(state.code()))?
@@ -129,7 +129,6 @@ impl CleanupOutcome {
             ty,
             [
                 value(MirCleanupState::Normal)?,
-                value(MirCleanupState::Incidents)?,
                 value(MirCleanupState::Cancelled)?,
                 value(MirCleanupState::Panicked)?,
             ],

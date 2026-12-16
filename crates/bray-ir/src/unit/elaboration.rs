@@ -14,4 +14,4 @@ pub use plan::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
     MirMatchedEnds, MirValueEnd,
 };
-pub use prune::{MirCleanupReport, MirCleanupReports, possible_routes, prune_cleanup};
+pub use prune::{MirCleanupReport, possible_routes, prune_cleanup};

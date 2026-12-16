@@ -114,10 +114,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let field = ExecutableTemplateField::TaskTerminalState;
 
                 let state = match read_u32(&mut self.reader, field)? {
-                    0 => bray_ir::MirTaskTerminalState::Completed {
-                        value: self.operand()?,
-                        report: self.optional_operand()?,
-                    },
+                    0 => bray_ir::MirTaskTerminalState::Completed(self.operand()?),
                     1 => bray_ir::MirTaskTerminalState::Cancelled(self.operand()?),
                     2 => bray_ir::MirTaskTerminalState::Panicked(self.operand()?),
                     other => return Err(unknown_tag(field, other)),
@@ -133,9 +130,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
-            12 => Ok(Operation::TransferCleanupIncident {
+            12 => Ok(Operation::ReportCleanupIncident {
                 incident: self.place()?,
-                report: self.place()?,
                 producer: MirCallableReference::new(self.callable_instance()?, self.value()?),
                 invocation: self.call_result()?,
                 runtime: self.runtime_reference()?,

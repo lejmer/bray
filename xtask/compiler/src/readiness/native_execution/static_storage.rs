@@ -45,8 +45,8 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
         "bray-native-static-cleanup-failure-",
         RepeatableFixtureAudit::new(
             &[STATIC_CLEANUP_FAILURE],
-            1,
-            "static cleanup failure after a successful root",
+            0,
+            "a static cleanup failure is reported without changing the exit status",
             &["bray.static.host."],
         ),
     )?;

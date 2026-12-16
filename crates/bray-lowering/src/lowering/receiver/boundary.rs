@@ -67,11 +67,8 @@ impl Lowerer<'_> {
 
         self.builder.mark_cleanup_candidate(tail, bray_ir::MirCleanupExit::Enclosing);
 
-        self.builder.set_terminator(
-            tail,
-            Self::retained_source(source),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        self.builder
+            .set_terminator(tail, Self::retained_source(source), MirTerminatorKind::Return { value: None });
 
         Ok(Some(MirCleanupContinuation::new(storage, tail)))
     }

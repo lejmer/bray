@@ -457,7 +457,7 @@ pub(super) fn branch(condition: &MirPlace, then: MirEdge, otherwise: MirEdge) ->
     }
 }
 
-pub(super) const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None, report: None };
+pub(super) const RETURN: MirTerminatorKind = MirTerminatorKind::Return { value: None };
 
 pub(super) fn exact_path(paths: &MovePaths, place: &MirPlace) -> MovePathId {
     paths

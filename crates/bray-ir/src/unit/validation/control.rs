@@ -53,12 +53,8 @@ pub(super) fn validate_terminator(
         MirTerminatorKind::InlineAssembly(assembly) => {
             validate_inline_assembly(unit, block_id, assembly)?;
         }
-        MirTerminatorKind::Return { value, report } => {
-            if report.is_some() && unit.kind().protected_frame().is_some() {
-                return Err(site.error(Rule::ReturnReportInProtectedFrame));
-            }
-
-            for operand in value.iter().chain(report) {
+        MirTerminatorKind::Return { value } => {
+            if let Some(operand) = value {
                 validate_operand(unit, operand, block_id, None)?;
             }
         }
@@ -110,35 +106,10 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edges.panicked())?;
             validate_cleanup_start(unit, block_id, edges.cancelled())?;
         }
-        MirTerminatorKind::CheckCallReport { completed, reported } => {
-            if !block
-                .operations()
-                .last()
-                .and_then(|operation| unit.operation(*operation))
-                .is_some_and(|operation| {
-                    matches!(
-                        operation.kind(),
-                        crate::MirOperationKind::Call(_)
-                            | crate::MirOperationKind::Async(crate::MirAsyncOperation::CommitAwaitedCompletion { .. })
-                    )
-                })
-            {
-                return Err(site.error(Rule::CallReportWithoutCall));
-            }
-
-            validate_local_edge(unit, block_id, block.kind(), completed)?;
-            validate_report_edge(unit, block_id, block.kind(), reported)?;
-        }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            reported,
-            panicked,
-            cancelled,
-            returned_input,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, returned_input } => {
             validate_call_outcome_check(unit, block_id, block, completed, *returned_input)?;
 
-            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+            for edge in [panicked, cancelled] {
                 validate_report_edge(unit, block_id, block.kind(), edge)?;
             }
         }
@@ -182,8 +153,7 @@ pub(super) fn validate_terminator(
                 | MirTerminatorKind::InlineAssembly(_)
                 | MirTerminatorKind::ContinueCleanup(_)
                 | MirTerminatorKind::CheckCallOutcome { .. }
-                | MirTerminatorKind::CheckCallReport { .. }
-                | MirTerminatorKind::Return { value: None, report: None }
+                | MirTerminatorKind::Return { value: None }
                 | MirTerminatorKind::Unreachable
                 | MirTerminatorKind::PropagatePanic { .. }
                 | MirTerminatorKind::PropagateCancellation { .. }

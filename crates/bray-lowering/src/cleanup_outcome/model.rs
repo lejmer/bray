@@ -9,12 +9,12 @@ pub(crate) enum CleanupFailure {
     Cancellation(Option<MirOperand>),
 }
 
-/// Retains cleanup incidents until every selected obligation has been resolved.
+/// Collects how cleanup ends, a panic or a cancellation, until every selected obligation has been resolved.
 #[derive(Clone)]
 pub(crate) struct CleanupOutcome {
     pub(super) state: MirPlace,
     pub(super) retention: Option<std::sync::Arc<bray_ir::MirFrameRetention>>,
-    pub(super) states: [bray_symbols::ConstantValueId; 4],
+    pub(super) states: [bray_symbols::ConstantValueId; 3],
     pub(super) boolean: TypeId,
     pub(super) report: MirPlace,
     pub(super) incoming_report: Rc<Cell<Option<bray_ir::MirStorageId>>>,
@@ -35,7 +35,7 @@ impl CleanupOutcome {
         report: TypeId,
         unit: TypeId,
         runtime_abi: RuntimeAbiVersion,
-        states: (TypeId, [bray_symbols::ConstantValueId; 4]),
+        states: (TypeId, [bray_symbols::ConstantValueId; 3]),
         kind: MirStorageKind,
     ) -> Result<Self, MirCapacityError> {
         // Every generated operation retains the same Arc-backed source provenance.
@@ -60,7 +60,7 @@ impl CleanupOutcome {
 
     pub(crate) fn from_collection(
         collection: bray_ir::MirCleanupCollection,
-        states: [bray_symbols::ConstantValueId; 4],
+        states: [bray_symbols::ConstantValueId; 3],
         boolean: TypeId,
         unit: TypeId,
         runtime_abi: RuntimeAbiVersion,
@@ -106,11 +106,6 @@ impl CleanupOutcome {
         self.retention = retention.or(self.retention);
 
         self
-    }
-
-    /// Returns the place of the collected report.
-    pub(crate) const fn report_place(&self) -> &MirPlace {
-        &self.report
     }
 
     pub(crate) fn report(&self) -> MirOperand {

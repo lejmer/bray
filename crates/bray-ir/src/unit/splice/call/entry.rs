@@ -56,19 +56,11 @@ pub fn inline_call(
     let last = call_block.operations().last() == Some(&site);
 
     let (mut continuation, exits) = match call_block.terminator().kind() {
-        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } if last => (
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } if last => (
             MirTerminatorKind::Goto(completed.clone()),
-            InlineExits {
-                result,
-                reported: reported.as_deref(),
-                failure: Some((panicked, cancelled)),
-            },
+            InlineExits { result, failure: Some((panicked, cancelled)) },
         ),
-        MirTerminatorKind::CheckCallReport { completed, reported } if last => (
-            MirTerminatorKind::Goto(completed.clone()),
-            InlineExits { result, reported: Some(reported), failure: None },
-        ),
-        kind if !call.may_propagate_panic() => (kind.clone(), InlineExits { result, reported: None, failure: None }),
+        kind if !call.may_propagate_panic() => (kind.clone(), InlineExits { result, failure: None }),
         _ => return Ok(None),
     };
 
@@ -389,14 +381,11 @@ fn body_is_compatible(
             .iter()
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { .. }))
         && callee.blocks().iter().all(|block| match block.terminator().kind() {
-            MirTerminatorKind::Return { value, report } => {
-                (report.is_none() || exits.reported.is_some())
-                    && value.as_ref().is_none_or(|value| {
-                        let returned = concrete_type(callee.operand_type(value).expect("return type"), types);
+            MirTerminatorKind::Return { value } => value.as_ref().is_none_or(|value| {
+                let returned = concrete_type(callee.operand_type(value).expect("return type"), types);
 
-                        exits.result.is_some_and(|(_, ty)| returned == ty)
-                    })
-            }
+                exits.result.is_some_and(|(_, ty)| returned == ty)
+            }),
             MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. } => {
                 exits.failure.is_some()
             }

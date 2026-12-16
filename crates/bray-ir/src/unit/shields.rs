@@ -253,7 +253,7 @@ mod tests {
     }
 
     fn returned() -> MirTerminatorKind {
-        MirTerminatorKind::Return { value: None, report: None }
+        MirTerminatorKind::Return { value: None }
     }
 
     /// Shields one cleanup in the entry block and leaves the shield in a joined block.

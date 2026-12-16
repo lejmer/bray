@@ -132,7 +132,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         let broadcast = outcome
-            .check(builder, broadcast, source, false)
+            .check(builder, broadcast, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
@@ -156,7 +156,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         let resolution = outcome
-            .check(builder, resolution, source, false)
+            .check(builder, resolution, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(resolution, source.clone(), MirTerminatorKind::Goto(MirEdge::new(completed, [])));

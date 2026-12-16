@@ -39,10 +39,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
                 self.edge(otherwise)?;
             }
-            MirTerminatorKind::Return { value, report } => {
+            MirTerminatorKind::Return { value } => {
                 self.wire.write_u32(5);
                 self.optional_operand(value.as_ref())?;
-                self.optional_operand(report.as_ref())?;
             }
             MirTerminatorKind::Unreachable => self.wire.write_u32(6),
             MirTerminatorKind::Suspend {
@@ -128,26 +127,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(item.slot());
                 self.edge(exhausted)?;
             }
-            MirTerminatorKind::CheckCallReport { completed, reported } => {
-                self.wire.write_u32(18);
-                self.edge(completed)?;
-                self.report_edge(reported)?;
-            }
-            MirTerminatorKind::CheckCallOutcome {
-                completed,
-                reported,
-                panicked,
-                cancelled,
-                returned_input,
-            } => {
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, returned_input } => {
                 self.wire.write_u32(17);
                 self.edge(completed)?;
-
-                write_bool(&mut self.wire, reported.is_some());
-
-                for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
-                    self.report_edge(edge)?;
-                }
+                self.report_edge(panicked)?;
+                self.report_edge(cancelled)?;
 
                 write_bool(&mut self.wire, returned_input.is_some());
 

@@ -298,8 +298,8 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
                 types.insert(operand.ty());
             }
         }
-        MirTerminatorKind::Return { value, report } => {
-            for operand in value.iter().chain(report) {
+        MirTerminatorKind::Return { value } => {
+            if let Some(operand) = value {
                 collect_operand_types(operand, types);
             }
         }
@@ -318,14 +318,10 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_cleanup_edge_types(edges.panicked(), types);
             collect_cleanup_edge_types(edges.cancelled(), types);
         }
-        MirTerminatorKind::CheckCallReport { completed, reported } => {
-            collect_edge_types(completed, types);
-            collect_report_edge_types(reported, types);
-        }
-        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } => {
             collect_edge_types(completed, types);
 
-            for edge in reported.as_deref().into_iter().chain([panicked, cancelled]) {
+            for edge in [panicked, cancelled] {
                 collect_report_edge_types(edge, types);
             }
         }
@@ -382,9 +378,8 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
                 collect_operand_types(operand, types);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident { incident, report, invocation, .. } => {
+        MirAsyncOperation::ReportCleanupIncident { incident, invocation, .. } => {
             collect_place_types(incident, types);
-            collect_place_types(report, types);
             collect_call_result_types(*invocation, types);
         }
     }
@@ -405,7 +400,6 @@ fn collect_host_types(operation: &MirHostOperation, types: &mut BTreeSet<TypeId>
         | MirHostOperation::ResolveRootTerminal { error: None, .. }
         | MirHostOperation::BeginProductEntry
         | MirHostOperation::BeginStaticCleanup
-        | MirHostOperation::ReportCleanupIncidents { .. }
         | MirHostOperation::StructuredShutdown { .. } => {}
     }
 }
@@ -572,7 +566,7 @@ mod tests {
         builder.set_terminator(entry, source.clone(), branch);
 
         for block in [then_block, else_block] {
-            builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: None });
         }
 
         let unit = builder.finish(entry);

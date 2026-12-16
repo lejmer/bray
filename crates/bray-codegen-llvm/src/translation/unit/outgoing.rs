@@ -159,11 +159,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn transfer_cleanup_incident(
+    pub(super) fn report_cleanup_incident(
         &mut self,
         operation: MirOperationId,
         incident: &MirPlace,
-        destination: &MirPlace,
         runtime: MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
         let mapping = self
@@ -226,25 +225,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .build_store(address, record)
             .map_err(CodegenFailure::backend_library)?;
 
-        let destination = self.place(destination)?;
+        let reporting = self.types.context().i32_type().const_int(1, false);
 
-        let current = self
-            .builder
-            .build_load(
-                crate::native::panic_report_type(self.types.context()),
-                destination,
-                "incident.collection",
-            )
-            .map_err(CodegenFailure::backend_library)?;
+        let status = self
+            .invoke_native_runtime(runtime, &[address.into(), reporting.into()])?
+            .expect("incident reporting returns its status");
 
-        let report = self
-            .invoke_native_runtime(runtime, &[address.into(), current])?
-            .expect("incident retention returns the owned report");
-
-        self.builder
-            .build_store(destination, report)
-            .map_err(CodegenFailure::backend_library)?;
-
-        Ok(())
+        crate::translation::require_runtime_success(
+            self.module,
+            self.types.context(),
+            &self.builder,
+            status,
+            "incident.report",
+        )
     }
 }

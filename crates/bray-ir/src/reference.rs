@@ -467,18 +467,6 @@ impl MirCall {
             && !self.has_non_unwinding_invocation()
     }
 
-    /// Returns whether this call can complete normally and still leave a report of a cleanup incident to its caller,
-    /// which only a declared execution property excludes.
-    pub fn may_report_completion(&self) -> bool {
-        self.invocation == bray_symbols::CallableInvocation::Bray
-            && !matches!(self.target, MirCallTarget::Runtime(_) | MirCallTarget::Predicate(_))
-            && matches!(self.result, BoundCallResult::Immediate(_))
-            && self.intrinsic.is_none()
-            && self
-                .phase_behaviors()
-                .is_none_or(|behavior| behavior.invocation().may_report_completion())
-    }
-
     /// Creates a checked call reconstructed from a compiled dependency.
     #[expect(
         clippy::too_many_arguments,

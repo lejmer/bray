@@ -59,7 +59,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 llvm(self.builder.build_switch(discriminant, otherwise_route, &llvm_cases))?;
             }
-            MirTerminatorKind::Return { value, report } => self.translate_return(value.as_ref(), report.as_ref())?,
+            MirTerminatorKind::Return { value } => self.translate_return(value.as_ref())?,
             MirTerminatorKind::Unreachable => {
                 self.clear_moved_reports()?;
                 llvm(self.builder.build_unreachable())?;
@@ -155,15 +155,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 llvm(self.builder.build_switch(tag, cancelled_route, &cases))?;
             }
-            MirTerminatorKind::CheckCallReport { completed, reported } => {
-                self.translate_call_outcome(completed, Some(reported), None)?;
-            }
-            MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } => {
                 if self.ends_with_empty_admission(block) {
                     return self.translate_goto(completed);
                 }
 
-                self.translate_call_outcome(completed, reported.as_deref(), Some((panicked, cancelled)))?;
+                self.translate_call_outcome(completed, panicked, cancelled)?;
             }
         }
 
@@ -497,17 +494,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(integer_constant(tag_type, tag))
     }
 
-    pub(super) fn translate_return(
-        &mut self,
-        value: Option<&MirOperand>,
-        report: Option<&MirOperand>,
-    ) -> Result<(), CodegenFailure> {
+    pub(super) fn translate_return(&mut self, value: Option<&MirOperand>) -> Result<(), CodegenFailure> {
         if self.frame_context.is_some() {
-            assert!(
-                report.is_none(),
-                "protected frames publish owned reports with their terminal state"
-            );
-
             if value.is_some() {
                 panic!("checked MIR control translation violated an established compiler contract");
             }
@@ -527,18 +515,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
 
             return Ok(());
-        }
-
-        match report {
-            Some(MirOperand::Move(place)) if self.publishes_report_slots() => {
-                self.publish_normal_report_slot(place)?;
-            }
-            Some(report) => {
-                let report = self.operand(report)?;
-
-                self.publish_normal_report(report)?;
-            }
-            None => {}
         }
 
         match self.signature.result() {

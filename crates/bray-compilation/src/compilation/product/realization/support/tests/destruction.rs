@@ -514,7 +514,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
     assert!(
         reachable.iter().any(|id| matches!(
             broadcast.block(*id).expect("fixture MIR block must exist").terminator().kind(),
-            MirTerminatorKind::Return { value: None, report: None }
+            MirTerminatorKind::Return { value: None }
         )),
         "a failed projection returns to the enclosing traversal"
     );
@@ -616,7 +616,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
                 .iter()
                 .filter(|operation| matches!(
                     operation.kind(),
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { .. })
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
                 ))
                 .count(),
             usize::from(calls != 0 && !result.is_empty()),
@@ -842,7 +842,6 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         completed,
         panicked,
         cancelled,
-        reported: Some(_),
         returned_input: None,
     } = generated
         .block(call_block)
@@ -876,7 +875,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
                     .expect("fixture MIR operation must exist")
                     .kind()
                 {
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
                         incident,
                         producer,
                         ..
@@ -972,7 +971,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         if matches!(operation.kind(), MirOperationKind::Call(call) if call.target() == &MirCallTarget::Direct(*producer))
             || matches!(
                 operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { .. })
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
             )
         {
             requirements.push(
@@ -1019,11 +1018,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     assert_eq!(collections[0], collections[1]);
 
     assert!(
-        generated.operations().iter().any(|operation| matches!(operation.kind(),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { report, .. })
-                if report == collections[0].report()
+        generated.operations().iter().any(|operation| matches!(
+            operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
         )),
-        "quiescence and transfer append to the same enclosing report"
+        "a returned Error is reported at once"
     );
 
     for target in [panicked.target(), cancelled.target(), matched.target()] {
@@ -1090,7 +1089,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     assert!(success.operations().iter().all(|id| !matches!(
         generated.operation(*id).expect("fixture MIR operation must exist").kind(),
-        MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident { .. })
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
     )));
 
     assert!(
@@ -1210,10 +1209,7 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
         .expect("the future lifecycle broadcasts to its inactive frame");
 
     assert!(
-        matches!(
-            block.terminator().kind(),
-            MirTerminatorKind::CheckCallOutcome { reported: None, .. }
-        ),
+        matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }),
         "{:?}",
         block.terminator().kind()
     );

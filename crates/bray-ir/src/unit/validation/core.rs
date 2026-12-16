@@ -172,10 +172,7 @@ fn validate_host_sequence(unit: &MirUnit) -> Result<(), MirValidationError> {
 
     if !matches!(
         &preceding[cleanup..],
-        [
-            MirOperationKind::Host(MirHostOperation::BeginStaticCleanup),
-            MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }),
-        ]
+        [MirOperationKind::Host(MirHostOperation::BeginStaticCleanup)]
     ) {
         return Err(at(cleanup).error(Rule::HostStaticCleanup));
     }

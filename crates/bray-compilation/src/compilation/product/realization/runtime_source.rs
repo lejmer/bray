@@ -519,7 +519,7 @@ mod tests {
 
     #[test]
     #[ignore = "tier:exhaustive"]
-    fn report_transfer_consumes_the_production_value_and_reporting_consumes_a_slot() {
+    fn reporting_consumes_a_report_slot() {
         for target in bray_target::NativeTarget::ALL {
             let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
                 "module app;",
@@ -556,14 +556,7 @@ mod tests {
                 .expect("fixture unary representation must resolve")
                 .expect("successful fixture query must contain its expected result");
 
-            for (parameter, accepts_value) in [(report, true), (pointer, false)] {
-                let transfer = CodegenCallableSignature::new(
-                    [pointer, parameter].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
-                    CodegenResultMapping::direct(report, None, []),
-                    CallableAbi::C,
-                    false,
-                );
-
+            for (parameter, accepted) in [(report, false), (pointer, true)] {
                 let reporting = CodegenCallableSignature::new(
                     [CodegenParameterMapping::direct(parameter, None, [])],
                     CodegenResultMapping::direct(
@@ -580,26 +573,13 @@ mod tests {
                 assert_eq!(
                     runtime_source_signature_matches(
                         &compilation,
-                        RuntimeAbiRole::CleanupIncidentTransfer,
-                        &transfer,
-                        &CancellationToken::new(),
-                        &mut bray_diagnostics::DiagnosticBag::new()
-                    )
-                    .expect("fixture runtime signature must be checked"),
-                    Some(accepts_value),
-                    "{target:?}"
-                );
-
-                assert_eq!(
-                    runtime_source_signature_matches(
-                        &compilation,
                         RuntimeAbiRole::PanicReporting,
                         &reporting,
                         &CancellationToken::new(),
                         &mut bray_diagnostics::DiagnosticBag::new()
                     )
                     .expect("fixture runtime signature must be checked"),
-                    Some(!accepts_value),
+                    Some(accepted),
                     "{target:?}"
                 );
             }

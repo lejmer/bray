@@ -342,7 +342,7 @@ trusted func main() -> i32
             let bounded = indexed[default_value()..default_value()];
 
             assert(core.atomic.load<usize, 1>(&SOURCES) == 6, "conversion failed to consume each source once");
-            assert(core.atomic.load<usize, 1>(&INCIDENTS) == 0, "operation report was destroyed before its owner");
+            assert(core.atomic.load<usize, 1>(&INCIDENTS) == 17, "an operation exit error was not reported at once");
             assert(core.atomic.load<usize, 1>(&EXITS) == 17, "an operation skipped its selected exit");
             assert(element == 619 && complete == 619 && lower == 619 && upper == 619 && bounded == 619);
             assert(defaulted.value == 619 && constructed.value == 619, "construction lost its result");
@@ -363,7 +363,7 @@ trusted func main() -> i32
             }
 
             checked = true;
-            panic("consume the retained operation reports");
+            panic("leave the checked operations");
 
             yield unit;
         };
@@ -374,7 +374,7 @@ trusted func main() -> i32
     assert(core.atomic.load<usize, 1>(&SOURCES) == 6, "conversion destroyed a source twice");
     assert(core.atomic.load<usize, 1>(&TARGETS) == 7, "conversion or construction lost a target owner");
 
-    assert(core.atomic.load<usize, 1>(&INCIDENTS) == 17, "operation composition lost a retained exit report");
+    assert(core.atomic.load<usize, 1>(&INCIDENTS) == 17, "operation composition lost an exit error");
 
     {
         _ = catch
@@ -560,7 +560,7 @@ func assert_cleanup_counts(pos sources: usize, pos targets: usize, pos incidents
     assert(core.atomic.load<usize, 1>(&SOURCES) == sources, "failed conversion lost or repeated source destruction");
     assert(core.atomic.load<usize, 1>(&TARGETS) == targets, "failed conversion lost or repeated target destruction");
     assert(core.atomic.load<usize, 1>(&EXITS) == incidents, "failed conversion ran an unexpected exit");
-    assert(core.atomic.load<usize, 1>(&INCIDENTS) == incidents, "failed conversion lost a retained exit report");
+    assert(core.atomic.load<usize, 1>(&INCIDENTS) == incidents, "failed conversion lost an exit error");
 }
 
 func verify_generator_iteration()

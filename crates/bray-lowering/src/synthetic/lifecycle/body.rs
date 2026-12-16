@@ -20,7 +20,6 @@ pub fn lower_lifecycle<C: SyntheticLoweringContext + ?Sized>(
         context,
         abandoned: None,
         collection: None,
-        pending_reports: None,
         frame: None,
         frame_states: Vec::new(),
         continuation: None,
@@ -167,30 +166,19 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     None
                 };
 
-                let completions = crate::cleanup_outcome::CleanupOutcome::completions(
-                    self.pending_reports.as_ref(),
-                    &mut builder,
-                    end,
-                    &source,
-                    return_value,
-                )
-                .map_err(|cause| self.capacity_error(cause))?;
-
-                for (block, value, report) in completions {
-                    builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value, report });
-                }
+                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: return_value });
             }
             bray_ir::MirGeneratedLifecycleRole::Quiesce
             | bray_ir::MirGeneratedLifecycleRole::Destroy(_)
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                 let end = self.push_generated_lifecycle_operations(&mut builder, entry, &source, reference, place)?;
 
-                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None });
             }
             bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
                 let end = self.push_owned_storage_release(&mut builder, entry, &source, place)?;
 
-                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+                builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None });
             }
         }
 
@@ -264,11 +252,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )),
         );
 
-        builder.set_terminator(
-            lifecycle_end,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(lifecycle_end, source.clone(), MirTerminatorKind::Return { value: None });
 
         Ok(())
     }

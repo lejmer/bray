@@ -1236,7 +1236,7 @@ mod tests {
             panic!("test protected-frame block must validate");
         };
 
-        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
         let state = MirFrameState::new(MirFrameStateId::new(0), entry, bray_ir::MirFrameRetention::new(entry, []));
 

@@ -88,9 +88,7 @@ impl Lowerer<'_> {
             Some(CallOutcome::Runtime)
         } else {
             match &operation {
-                MirOperationKind::Call(call) if call.may_propagate_panic() || call.may_report_completion() => {
-                    Some(CallOutcome::Selected)
-                }
+                MirOperationKind::Call(call) if call.may_propagate_panic() => Some(CallOutcome::Selected),
                 _ => None,
             }
         };

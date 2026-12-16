@@ -176,7 +176,6 @@ mod tests {
             source,
             MirTerminatorKind::Return {
                 value: Some(MirOperand::Value(site.result().expect("fixture `result` call must succeed"))),
-                report: None,
             },
         );
 

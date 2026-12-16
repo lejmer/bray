@@ -60,14 +60,13 @@ fn operation_text(operation: &InspectionMirOperation) -> String {
         | "publish_terminal_state"
         | "execute_cleanup_broadcast"
         | "execute_lifecycle_resolution"
-        | "transfer_cleanup_incident"
+        | "report_cleanup_incident"
         | "destroy_terminal_task" => async_operation(operation),
         "materialize_static"
         | "select_test_entry"
         | "execute_root"
         | "observe_root_terminal"
         | "resolve_root_terminal"
-        | "report_cleanup_incidents"
         | "begin_static_cleanup"
         | "structured_shutdown" => host_operation(operation),
         _ => generic_operation(operation),
@@ -398,8 +397,8 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
         }
         "execute_cleanup_broadcast" => String::from("async execute_cleanup_broadcast"),
         "execute_lifecycle_resolution" => String::from("async execute_lifecycle_resolution"),
-        "transfer_cleanup_incident" => {
-            format!("async transfer_cleanup_incident {}", operand_for(operation, "incident"))
+        "report_cleanup_incident" => {
+            format!("async report_cleanup_incident {}", operand_for(operation, "incident"))
         }
         "destroy_terminal_task" => format!("async destroy_terminal_task {}", operand_for(operation, "task")),
         _ => generic_operation(operation),
@@ -422,7 +421,6 @@ fn host_operation(operation: &InspectionMirOperation) -> String {
         ),
         "observe_root_terminal" => String::from("host observe_root_terminal"),
         "resolve_root_terminal" => String::from("host resolve_root_terminal"),
-        "report_cleanup_incidents" => String::from("host report_cleanup_incidents"),
         "begin_static_cleanup" => String::from("host begin_static_cleanup"),
         "structured_shutdown" => String::from("host structured_shutdown"),
         _ => generic_operation(operation),

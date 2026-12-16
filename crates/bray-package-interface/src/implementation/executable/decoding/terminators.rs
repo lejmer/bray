@@ -37,10 +37,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     otherwise: self.edge()?,
                 })
             }
-            5 => Ok(MirTerminatorKind::Return {
-                value: self.optional_operand()?,
-                report: self.optional_operand()?,
-            }),
+            5 => Ok(MirTerminatorKind::Return { value: self.optional_operand()? }),
             6 => Ok(MirTerminatorKind::Unreachable),
             7 => {
                 let field = ExecutableTemplateField::SuspensionKind;
@@ -125,15 +122,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 item: self.block_id()?,
                 exhausted: self.edge()?,
             }),
-            18 => Ok(MirTerminatorKind::CheckCallReport {
-                completed: self.edge()?,
-                reported: self.report_edge()?,
-            }),
             17 => Ok(MirTerminatorKind::CheckCallOutcome {
                 completed: self.edge()?,
-                reported: read_bool(&mut self.reader, ExecutableTemplateField::CompletedReport)?
-                    .then(|| self.report_edge().map(Box::new))
-                    .transpose()?,
                 panicked: self.report_edge()?,
                 cancelled: self.report_edge()?,
                 returned_input: read_bool(&mut self.reader, ExecutableTemplateField::ReturnedInput)?

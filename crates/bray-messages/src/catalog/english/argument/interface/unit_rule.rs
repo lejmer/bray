@@ -161,7 +161,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::SuspensionPayloadMissing => "suspends for a task event without a payload",
         Rule::SuspensionPayloadUnexpected => "suspends for an await or a yield with a payload",
         Rule::SuspensionResumeTarget => "resumes a suspension at a different block than its frame state starts at",
-        Rule::CallReportWithoutCall => "takes a call report in a block that does not end with a call",
         Rule::CallOutcomeWithoutFallibleOperation => {
             "checks a call outcome in a block whose last operation cannot panic"
         }
@@ -176,7 +175,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupBroadcastTerminator => {
             "ends a cancellation cleanup block with something other than a jump, branch, switch, inline assembly, cleanup continuation, call outcome check, call report, plain return, unreachable mark, panic propagation or cancellation propagation"
         }
-        Rule::ReturnReportInProtectedFrame => "returns a report from a protected frame template",
         Rule::RangeItemBlockKind => "iterates a range into an item block that is not an ordinary block",
         Rule::RangeItemParameterCount => "iterates a range into an item block that does not have exactly one parameter",
         Rule::RangeItemParameterType => {

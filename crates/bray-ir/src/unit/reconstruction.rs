@@ -625,7 +625,7 @@ mod tests {
             .expect("the unit has room for a storage");
 
         push_store(&mut builder, entry, source.clone(), pointer, ty);
-        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None });
 
         let unit = builder.finish(entry);
 
@@ -773,7 +773,6 @@ mod tests {
             source,
             MirTerminatorKind::Return {
                 value: Some(MirOperand::Value(second.result().expect("duplicate has a result"))),
-                report: None,
             },
         );
 
@@ -797,10 +796,8 @@ mod tests {
         assert_eq!(rewritten.operations().len(), 1);
         assert_eq!(mappings.operation(second.operation()), None);
 
-        let MirTerminatorKind::Return {
-            value: Some(MirOperand::Value(returned)),
-            report: None,
-        } = rewritten.block(rewritten.entry()).expect("entry exists").terminator().kind()
+        let MirTerminatorKind::Return { value: Some(MirOperand::Value(returned)) } =
+            rewritten.block(rewritten.entry()).expect("entry exists").terminator().kind()
         else {
             panic!("rebuilt return must use a value");
         };
@@ -845,7 +842,7 @@ mod tests {
             )),
         );
 
-        builder.set_terminator(lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(lifecycle, source, MirTerminatorKind::Return { value: None });
 
         assert_round_trip(builder.finish(entry));
     }
@@ -907,13 +904,10 @@ mod tests {
         builder.set_terminator(
             normal,
             source.clone(),
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(output)),
-                report: None,
-            },
+            MirTerminatorKind::Return { value: Some(MirOperand::Value(output)) },
         );
 
-        builder.set_terminator(alternate, source, MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(alternate, source, MirTerminatorKind::Return { value: None });
 
         assert_round_trip(builder.finish(entry));
     }
@@ -938,11 +932,7 @@ mod tests {
         let external_resume = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let broadcast = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        builder.set_terminator(
-            broadcast,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(broadcast, source.clone(), MirTerminatorKind::Return { value: None });
 
         let cancellation = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
@@ -980,13 +970,9 @@ mod tests {
             },
         );
 
-        builder.set_terminator(resume, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(resume, source.clone(), MirTerminatorKind::Return { value: None });
 
-        builder.set_terminator(
-            external_resume,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(external_resume, source.clone(), MirTerminatorKind::Return { value: None });
 
         builder.set_terminator(
             cancellation,
@@ -997,11 +983,7 @@ mod tests {
             )),
         );
 
-        builder.set_terminator(
-            lifecycle,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(lifecycle, source.clone(), MirTerminatorKind::Return { value: None });
 
         builder
             .push_storage(source.clone(), MirStorageKind::FrameCompletion, ty)
@@ -1009,11 +991,7 @@ mod tests {
 
         let retained_broadcast = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        builder.set_terminator(
-            retained_broadcast,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(retained_broadcast, source.clone(), MirTerminatorKind::Return { value: None });
 
         let place = crate::MirPlace::new(storage, [], ty);
 
@@ -1116,7 +1094,7 @@ mod tests {
 
             push_store(&mut builder, dead, source.clone(), storage, ty);
 
-            builder.set_terminator(dead, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+            builder.set_terminator(dead, source.clone(), MirTerminatorKind::Return { value: None });
         }
 
         let live_storage = builder
@@ -1150,10 +1128,7 @@ mod tests {
         builder.set_terminator(
             exit,
             source,
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(exit_value)),
-                report: None,
-            },
+            MirTerminatorKind::Return { value: Some(MirOperand::Value(exit_value)) },
         );
 
         (builder.finish(entry), dead)

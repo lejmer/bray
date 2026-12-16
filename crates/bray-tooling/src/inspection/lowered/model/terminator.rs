@@ -85,13 +85,9 @@ pub(super) fn inspection_terminator(
 
             "inline_assembly"
         }
-        MirTerminatorKind::Return { value, report } => {
+        MirTerminatorKind::Return { value } => {
             if let Some(value) = value {
                 parts.operand("value", value, &context)?;
-            }
-
-            if let Some(report) = report {
-                parts.operand("report", report, &context)?;
             }
 
             "return"
@@ -132,19 +128,8 @@ pub(super) fn inspection_terminator(
 
             "forward_run_result"
         }
-        MirTerminatorKind::CheckCallReport { completed, reported } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, .. } => {
             parts.edge("completed", completed, None, &context)?;
-            parts.report_edge("reported", reported, &context)?;
-
-            "check_call_report"
-        }
-        MirTerminatorKind::CheckCallOutcome { completed, reported, panicked, cancelled, .. } => {
-            parts.edge("completed", completed, None, &context)?;
-
-            if let Some(reported) = reported {
-                parts.report_edge("reported", reported, &context)?;
-            }
-
             parts.report_edge("cancelled", cancelled, &context)?;
             parts.report_edge("panicked", panicked, &context)?;
 

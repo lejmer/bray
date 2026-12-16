@@ -673,8 +673,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirAsyncOperation::TransferCleanupIncident { incident, report, runtime, .. } => {
-                self.transfer_cleanup_incident(operation_id, incident, report, *runtime)?;
+            MirAsyncOperation::ReportCleanupIncident { incident, runtime, .. } => {
+                self.report_cleanup_incident(operation_id, incident, *runtime)?;
 
                 Ok(None)
             }

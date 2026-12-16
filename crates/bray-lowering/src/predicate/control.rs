@@ -396,7 +396,6 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             panicked,
             cancelled,
             report,
-            None,
             Some(value),
         )
         .map_err(capacity)?;

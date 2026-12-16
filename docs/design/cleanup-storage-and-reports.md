@@ -101,9 +101,10 @@ and structural forwarding transfers existing records instead of reserving anothe
 complete local bundle atomically with the new owner. Initialized inputs retain their ownership until construction
 commits.
 
-An outgoing failure transfers backing into a run, report, or host sink. It can outlive the completed frame without
-keeping the entire frame alive. Quiescence resolves child runs before an error becomes an incident whose remaining
-operation is synchronous destruction. A bridge able to produce several distinct outcomes admits the corresponding
+An outgoing failure transfers backing into a run or report. It can outlive the completed frame without keeping the
+entire frame alive. An error that no caller receives, such as a finalizer's error on a failing exit, becomes an incident.
+Quiescence resolves child runs first, then the incident is reported through the product's report handler and destroyed
+at once. Generated code never carries incidents to a later report. A bridge able to produce several distinct outcomes admits the corresponding
 bounded capacity.
 
 A protected `PanicReport` has a movable inline primary header and separately owned suppressed records. Caller-provided

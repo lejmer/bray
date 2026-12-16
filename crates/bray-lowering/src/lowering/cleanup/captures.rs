@@ -103,7 +103,7 @@ impl Lowerer<'_> {
             self.builder
                 .push_operation(block, Self::retained_source(source), operation, None)?;
 
-            block = outcome.check(&mut self.builder, block, source, false)?;
+            block = outcome.check(&mut self.builder, block, source)?;
         }
 
         let panicked = self

@@ -93,13 +93,11 @@ impl Lowerer<'_> {
             upper = lower;
         }
 
-        self.set_ordinary_destination(
+        self.set_destination(
             current,
             source,
             destination,
             pending.as_ref().map(|place| MirOperand::Move(Self::retained_place(place))),
-            scope_depth,
-            exit,
         )
     }
 
@@ -147,7 +145,6 @@ impl Lowerer<'_> {
         let cancelled = self.builder.push_block(Self::retained_source(source), kind)?;
 
         let completed = outcome.dispatch(&mut self.builder, lifecycle, source, panicked, cancelled, &mut None)?;
-        let completed = self.forward_cleanup_incidents(completed, source, &outcome, &mut None)?;
 
         let panic = self
             .catch_targets

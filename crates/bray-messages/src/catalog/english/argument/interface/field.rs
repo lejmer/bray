@@ -243,7 +243,6 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::SwitchCaseCount => "switch case count",
         Field::BranchAlternateCount => "branch alternate count",
         Field::SuspensionKind => "suspension kind",
-        Field::CompletedReport => "completed report",
         Field::ReturnedInput => "returned input",
         Field::CleanupPhase => "cleanup phase",
         Field::CleanupContinuation => "cleanup continuation",

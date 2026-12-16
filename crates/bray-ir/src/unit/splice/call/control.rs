@@ -13,8 +13,6 @@ use crate::{
 pub(super) struct InlineExits<'unit> {
     /// The caller's value for the result of the call, and its type.
     pub(super) result: Option<(MirValueId, TypeId)>,
-    /// The edge of a normal return that leaves a report.
-    pub(super) reported: Option<&'unit MirCallReportEdge>,
     /// The edges of a panic and a cancellation.
     pub(super) failure: Option<(&'unit MirCallReportEdge, &'unit MirCallReportEdge)>,
 }
@@ -145,8 +143,8 @@ fn inline_outcome(
         })
     };
 
-    let (report, edge, value) = match kind {
-        MirTerminatorKind::Return { value, report: None } => {
+    let (report, edge) = match kind {
+        MirTerminatorKind::Return { value } => {
             return Ok(MirTerminatorKind::Goto(MirEdge::new(
                 normal.0,
                 returned(value)
@@ -154,14 +152,9 @@ fn inline_outcome(
                     .chain(normal.1.iter().copied().map(MirOperand::Value)),
             )));
         }
-        MirTerminatorKind::Return { value, report: Some(report) } => {
-            (report, exits.reported.expect("checked report exit"), returned(value))
-        }
-        MirTerminatorKind::PropagatePanic { report, .. } => {
-            (report, exits.failure.expect("checked panic exit").0, None)
-        }
+        MirTerminatorKind::PropagatePanic { report, .. } => (report, exits.failure.expect("checked panic exit").0),
         MirTerminatorKind::PropagateCancellation { report, .. } => {
-            (report, exits.failure.expect("checked cancellation exit").1, None)
+            (report, exits.failure.expect("checked cancellation exit").1)
         }
         kind => return Ok(kind),
     };
@@ -172,19 +165,5 @@ fn inline_outcome(
     remap_report_edge(&mut edge, ids);
     store(builder, block, source, edge.report().clone(), report)?;
 
-    // The call's result has no value of its own on an exit that skips the join.
-    let returned = exits
-        .result
-        .map(|(result, _)| ids.value(result))
-        .zip(value)
-        .into_iter()
-        .collect();
-
-    let arguments = edge.edge().arguments().iter().cloned().map(|mut argument| {
-        argument.substitute_values(&returned);
-
-        argument
-    });
-
-    Ok(MirTerminatorKind::Goto(MirEdge::new(edge.target(), arguments)))
+    Ok(MirTerminatorKind::Goto(edge.edge().clone()))
 }

@@ -199,7 +199,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
             | MirAsyncOperation::ComposeAwaitedFrame { .. }
             | MirAsyncOperation::CommitAwaitedCompletion { .. }
             | MirAsyncOperation::ResolveTask { .. }
-            | MirAsyncOperation::TransferCleanupIncident { .. }
+            | MirAsyncOperation::ReportCleanupIncident { .. }
             | MirAsyncOperation::DestroyTerminalTask { .. },
         ) => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Async(_) => block_kind == MirBlockKind::Ordinary,
@@ -295,7 +295,7 @@ fn validate_operation_result(
                     | MirAsyncOperation::DestroyInactiveFrame { .. }
                     | MirAsyncOperation::ResolveInactiveFrame { .. }
                     | MirAsyncOperation::QuiesceInactiveFrame { .. }
-                    | MirAsyncOperation::TransferCleanupIncident { .. }
+                    | MirAsyncOperation::ReportCleanupIncident { .. }
                     | MirAsyncOperation::DestroyTerminalTask { .. }
             )
     );
@@ -582,10 +582,9 @@ fn validate_async_operation(
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameDestruction, site)?;
         }
-        MirAsyncOperation::TransferCleanupIncident { incident, report, runtime, .. } => {
+        MirAsyncOperation::ReportCleanupIncident { incident, runtime, .. } => {
             validate_place(unit, incident, block, Some(operation_id))?;
-            validate_place(unit, report, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentTransfer, site)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentConsumer, site)?;
         }
         MirAsyncOperation::DestroyTerminalTask { task } => {
             validate_operand(unit, task, block, Some(operation_id))?;

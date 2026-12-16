@@ -81,10 +81,7 @@ fn negative_integer_literals_publish_representable_mir_constants() {
             .blocks()
             .iter()
             .find_map(|block| match block.terminator().kind() {
-                MirTerminatorKind::Return {
-                    value: Some(MirOperand::Constant { value, .. }),
-                    report: None,
-                } => Some(*value),
+                MirTerminatorKind::Return { value: Some(MirOperand::Constant { value, .. }) } => Some(*value),
                 _ => None,
             })
             .expect("negative literal must lower directly to a typed constant");
@@ -137,10 +134,7 @@ fn runtime_default_expression_roots_lower_to_mir() {
 
     assert!(matches!(
         lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
-        Some(MirTerminatorKind::Return {
-            value: Some(MirOperand::Constant { .. }),
-            report: None
-        })
+        Some(MirTerminatorKind::Return { value: Some(MirOperand::Constant { .. }) })
     ));
 }
 
@@ -155,10 +149,7 @@ fn constant_references_lower_to_closed_mir_operands() {
 
     assert!(matches!(
         lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
-        Some(MirTerminatorKind::Return {
-            value: Some(MirOperand::Constant { .. }),
-            report: None
-        })
+        Some(MirTerminatorKind::Return { value: Some(MirOperand::Constant { .. }) })
     ));
 }
 

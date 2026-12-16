@@ -108,13 +108,9 @@ pub(super) fn async_operation(
             runtime_reference("runtime", *runtime, parts);
 
             match state {
-                MirTaskTerminalState::Completed { value, report } => {
+                MirTaskTerminalState::Completed(value) => {
                     parts.attribute("state", "completed");
                     parts.operand("value", value, context)?;
-
-                    if let Some(report) = report {
-                        parts.operand("report", report, context)?;
-                    }
                 }
                 MirTaskTerminalState::Cancelled(report) => {
                     parts.attribute("state", "cancelled");
@@ -152,14 +148,13 @@ pub(super) fn async_operation(
 
             "destroy_inactive_frame"
         }
-        MirAsyncOperation::TransferCleanupIncident { incident, report, producer, invocation, runtime } => {
+        MirAsyncOperation::ReportCleanupIncident { incident, producer, invocation, runtime } => {
             callable_reference("producer", *producer, parts, context);
             parts.r#type("invocation_result", invocation.ty(), context)?;
             runtime_reference("runtime", *runtime, parts);
             parts.place("incident", incident, context)?;
-            parts.place("report", report, context)?;
 
-            "transfer_cleanup_incident"
+            "report_cleanup_incident"
         }
         MirAsyncOperation::DestroyTerminalTask { task } => {
             parts.operand("task", task, context)?;
@@ -238,11 +233,6 @@ pub(super) fn host_operation(operation: &MirHostOperation, parts: &mut Operation
             runtime_reference("entry_failure", *entry_failure, parts);
 
             "resolve_root_terminal"
-        }
-        MirHostOperation::ReportCleanupIncidents { runtime } => {
-            runtime_reference("runtime", *runtime, parts);
-
-            "report_cleanup_incidents"
         }
         MirHostOperation::BeginProductEntry => "begin_product_entry",
         MirHostOperation::BeginStaticCleanup => "begin_static_cleanup",

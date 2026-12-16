@@ -155,9 +155,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        outcome
-            .forward_incidents(builder, completed, source, self.pending_reports.as_ref(), value)
-            .map_err(invalid)
+        Ok(completed)
     }
 
     pub(super) fn check_lifecycle_value(
@@ -167,42 +165,21 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         value: bray_ir::MirValueId,
         result: bray_symbols::TypeId,
-        reports: bool,
     ) -> Result<(MirBlockId, bray_ir::MirValueId), C::Error> {
         if matches!(builder.last_operation(block).map(|operation| operation.kind()),
             Some(bray_ir::MirOperationKind::Call(call)) if call.has_non_unwinding_invocation())
         {
-            if !reports {
-                return Ok((block, value));
-            }
-
-            let outcome = self
-                .collection
-                .as_ref()
-                .or(self.pending_reports.as_ref())
-                .expect("normal reporting lifecycle retains its incident owner");
-
-            let mut value = Some(bray_ir::MirOperand::Value(value));
-
-            let block = outcome
-                .check_completed_report(builder, block, source, &mut value)
-                .map_err(|cause| self.capacity_error(cause))?;
-
-            let Some(bray_ir::MirOperand::Value(value)) = value else {
-                unreachable!("normal lifecycle report transfer retains its value");
-            };
-
             return Ok((block, value));
         }
 
         if let Some(collection) = &self.collection {
             let (completed, result, failed) = collection
-                .check_completion(builder, block, source, Some(bray_ir::MirOperand::Value(value)), reports)
+                .check_completion(builder, block, source, Some(bray_ir::MirOperand::Value(value)))
                 .map_err(|cause| self.capacity_error(cause))?;
 
             let terminal = match self.continuation {
                 Some(continuation) => MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-                None => MirTerminatorKind::Return { value: None, report: None },
+                None => MirTerminatorKind::Return { value: None },
             };
 
             builder.set_terminator(failed, source.clone(), terminal);
@@ -237,23 +214,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let edge = MirEdge::new(completed, [bray_ir::MirOperand::Value(value)]);
 
-        let reported = reports
-            .then(|| {
-                self.pending_reports
-                    .as_ref()
-                    .expect("standalone reporting lifecycle has its pending owner")
-                    .report_edge(builder, source, &edge)
-                    .map(Box::new)
-            })
-            .transpose()
-            .map_err(invalid)?;
-
         builder.set_terminator(
             block,
             source.clone(),
             MirTerminatorKind::CheckCallOutcome {
                 completed: edge,
-                reported,
                 panicked: bray_ir::MirCallReportEdge::new(MirEdge::new(panicked, []), report.clone()),
                 cancelled: bray_ir::MirCallReportEdge::new(MirEdge::new(cancelled, []), report.clone()),
                 returned_input: None,
@@ -293,26 +258,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         mut terminator: MirTerminatorKind,
     ) -> Result<(), C::Error> {
         let invalid = |cause| self.capacity_error(cause);
-        let mut block = block;
-
-        if let Some(pending) = &self.pending_reports {
-            let (state, report) = match &mut terminator {
-                MirTerminatorKind::PropagatePanic { report, .. } => (bray_ir::MirCleanupState::Panicked, report),
-                MirTerminatorKind::PropagateCancellation { report, .. } => {
-                    (bray_ir::MirCleanupState::Cancelled, report)
-                }
-                _ => panic!("cleanup propagation carries an owned abnormal report"),
-            };
-
-            let retained = builder.push_block(source.clone(), builder.block_kind(block)).map_err(invalid)?;
-
-            pending
-                .retain_report(builder, block, source, MirEdge::new(retained, []), state, report.clone())
-                .map_err(invalid)?;
-
-            *report = pending.report();
-            block = retained;
-        }
 
         if builder.block_kind(block) != MirBlockKind::CleanupBroadcast {
             builder.set_terminator(block, source.clone(), terminator);

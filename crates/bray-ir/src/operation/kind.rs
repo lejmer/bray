@@ -295,7 +295,7 @@ impl MirOperationKind {
     /// Whether this operation introduces an owning cleanup boundary, including retained incident destruction.
     pub fn owns_cleanup_collection(&self) -> bool {
         match self {
-            Self::Async(MirAsyncOperation::TransferCleanupIncident { .. }) => true,
+            Self::Async(MirAsyncOperation::ReportCleanupIncident { .. }) => true,
             Self::Quiesce { collection, .. }
             | Self::ReleaseBuffer { collection, .. }
             | Self::ReleaseOwnedStorage { collection, .. }

@@ -1020,10 +1020,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
                             MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
                         )
                     }) {
-                        assert!(matches!(
-                            block.terminator().kind(),
-                            MirTerminatorKind::CheckCallOutcome { reported: Some(_), .. }
-                        ));
+                        assert!(matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
                     }
                 }
             }

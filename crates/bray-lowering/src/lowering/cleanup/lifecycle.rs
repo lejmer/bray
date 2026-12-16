@@ -85,15 +85,10 @@ impl Lowerer<'_> {
 
         let outcome = outcome.with_retention(retention);
 
-        let reports = matches!(
-            operation,
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
-        );
-
         self.builder
             .push_operation(block, Self::retained_source(source), operation, None)?;
 
-        let completed = outcome.check(&mut self.builder, block, source, reports)?;
+        let completed = outcome.check(&mut self.builder, block, source)?;
 
         if local {
             self.finish_finalizer_outcome(completed, source, &outcome, &mut None)
@@ -200,7 +195,6 @@ impl Lowerer<'_> {
             &place,
             (MirCallableReference::new(callable.callable, callable.abi), invocation),
             payloads,
-            callable.phase_behaviors.body().may_report_completion(),
         )?;
 
         // Keep the owner broadcastable throughout finalizer mutation. Destruction
@@ -216,7 +210,7 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        let block = outcome.check(&mut self.builder, block, source, false)?;
+        let block = outcome.check(&mut self.builder, block, source)?;
 
         if local {
             self.finish_finalizer_outcome(block, source, &outcome, &mut None)
@@ -243,8 +237,6 @@ impl Lowerer<'_> {
             bray_ir::MirTerminatorKind::Unreachable,
         );
 
-        let completed = outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?;
-
-        self.forward_cleanup_incidents(completed, source, outcome, value)
+        Ok(outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?)
     }
 }

@@ -73,7 +73,7 @@ impl Compilation {
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let incident_type_identity =
-                    if let MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { incident, .. }) =
+                    if let MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) =
                         data.kind()
                     {
                         let ty = self.concrete_codegen_type(

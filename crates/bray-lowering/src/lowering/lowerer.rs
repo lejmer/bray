@@ -51,8 +51,6 @@ pub(super) struct LoopTarget {
 
 pub(super) struct CatchTarget {
     pub(super) block: MirBlockId,
-    pub(super) success: MirBlockId,
-    pub(super) reports: crate::cleanup_outcome::CleanupOutcome,
     pub(super) report_type: bray_symbols::TypeId,
     pub(super) scope_depth: usize,
 }
@@ -92,7 +90,6 @@ pub(super) struct Lowerer<'unit> {
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
     /// How control leaves at the cleanup candidates being placed.
     pub(super) cleanup_exit: bray_ir::MirCleanupExit,
-    pub(super) pending_reports: Option<crate::cleanup_outcome::CleanupOutcome>,
     /// The receiver of the destructor being lowered, which the destructor's owner ends after the body.
     pub(super) consumed_receiver: Option<StorageIdentityId>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
@@ -169,7 +166,6 @@ impl<'unit> Lowerer<'unit> {
             broadcast_outcome: None,
             cleanup_outcome: None,
             cleanup_exit: bray_ir::MirCleanupExit::Successful,
-            pending_reports: None,
             consumed_receiver,
             abnormal_cleanup_machine: None,
             terminal_state_blocks: std::collections::HashMap::new(),
@@ -184,8 +180,6 @@ impl<'unit> Lowerer<'unit> {
         let entry = self
             .builder
             .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-        self.pending_reports = Some(self.allocate_pending_reports(entry, &source)?);
 
         let completion = match root {
             BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
@@ -234,7 +228,7 @@ impl<'unit> Lowerer<'unit> {
 
                 self.publish_completion(block, &completion.source, value)?;
             } else {
-                self.return_completed(block, &completion.source, completion.value)?;
+                self.return_completed(block, &completion.source, completion.value);
             }
         }
 
@@ -1103,18 +1097,7 @@ mod tests {
         fn lower_pruned(&self) -> bray_ir::MirUnit {
             let mir = lower_unit(self.input()).unwrap_or_else(|error| panic!("checked unit must lower: {error:?}"));
 
-            let state = available_compiler_known_symbols()
-                .representation_symbol::<bray_symbols::StructSymbolId>(
-                    bray_compiler_known::RepresentationRole::ScalarU32,
-                )
-                .expect("the cleanup state has a scalar type");
-
-            let state = self
-                .values
-                .intern_non_generic_named_type(bray_symbols::NamedTypeSymbolId::Struct(state))
-                .unwrap_or_else(|error| panic!("cleanup state type must intern: {error:?}"));
-
-            crate::prune_cleanup(mir, &self.values, state, &|_| bray_ir::MirCleanupReport::Failure)
+            crate::prune_cleanup(mir, &|_| bray_ir::MirCleanupReport::Failure)
                 .unwrap_or_else(|error| panic!("pruned unit must fit: {error:?}"))
         }
 

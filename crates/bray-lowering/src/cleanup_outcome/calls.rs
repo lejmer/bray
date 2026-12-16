@@ -12,7 +12,6 @@ impl CleanupOutcome {
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
-        reports: bool,
     ) -> Result<MirBlockId, MirCapacityError> {
         if builder.borrow_cleanup_collection(block, &self.collection()) {
             let continuation = builder.push_block(source.clone(), builder.block_kind(block))?;
@@ -22,9 +21,7 @@ impl CleanupOutcome {
             return Ok(continuation);
         }
 
-        // Cleanup runtimes can complete with incidents even without a panic or
-        // cancellation. Own that report just as for their failing outcomes.
-        let (completed, _, continuation) = self.check_completion(builder, block, source, None, reports)?;
+        let (completed, _, continuation) = self.check_completion(builder, block, source, None)?;
 
         builder.set_terminator(
             completed,
@@ -49,16 +46,8 @@ impl CleanupOutcome {
 
         // Abandoned child retirement moves non-panic reports into the existing
         // run incident chain before delivering its empty cancellation outcome.
-        let (completed, _) = check_call_outcome(
-            builder,
-            block,
-            source,
-            panicked,
-            continuation,
-            incoming_report.clone(),
-            None,
-            None,
-        )?;
+        let (completed, _) =
+            check_call_outcome(builder, block, source, panicked, continuation, incoming_report.clone(), None)?;
 
         builder.set_terminator(
             completed,
@@ -77,14 +66,13 @@ impl CleanupOutcome {
         Ok(continuation)
     }
 
-    /// Returns the successful result path and the continuation shared with retained incidents.
+    /// Returns the successful result path and the continuation shared with retained failures.
     pub(crate) fn check_completion(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: Option<MirOperand>,
-        reports: bool,
     ) -> Result<(MirBlockId, Option<MirOperand>, MirBlockId), MirCapacityError> {
         let incoming_report = self.incoming_report(builder, source)?;
         let kind = builder.block_kind(block);
@@ -98,16 +86,8 @@ impl CleanupOutcome {
             Some(MirOperationKind::Call(call)) if !call.may_enter_current_run_cancellation()
         );
 
-        let (completed, value) = check_call_outcome(
-            builder,
-            block,
-            source,
-            panicked,
-            cancelled,
-            incoming_report,
-            reports.then_some(self),
-            value,
-        )?;
+        let (completed, value) =
+            check_call_outcome(builder, block, source, panicked, cancelled, incoming_report, value)?;
 
         if cancels {
             self.retain_failure(

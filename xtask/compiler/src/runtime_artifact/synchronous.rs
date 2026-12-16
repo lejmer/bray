@@ -95,7 +95,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
         (
             "cleanup-error",
             include_str!("../../../fixtures/native-execution/static-cleanup-failure.bray"),
-            1,
+            0,
             "",
             "cleanup_error",
         ),

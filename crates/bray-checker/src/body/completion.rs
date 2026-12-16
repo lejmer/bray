@@ -25,7 +25,7 @@ pub(super) fn completion_at(unit: &MirUnit, location: BodyLocation) -> Option<Co
 
             match operation.kind() {
                 MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-                    state: MirTaskTerminalState::Completed { value, .. },
+                    state: MirTaskTerminalState::Completed(value),
                     ..
                 }) => Some(Completion { result: Some(value) }),
                 _ => None,

@@ -59,11 +59,6 @@ pub enum MirHostOperation {
     BeginStaticCleanup,
     /// Retains product entry ownership until static cleanup begins.
     BeginProductEntry,
-    /// Report and destroy cleanup incidents transferred to the host.
-    ReportCleanupIncidents {
-        /// Selected private cleanup-reporting ABI role.
-        runtime: MirRuntimeReference,
-    },
     /// Shut product execution infrastructure down in checked order.
     StructuredShutdown {
         /// Optional selected execution service retired before common host storage.

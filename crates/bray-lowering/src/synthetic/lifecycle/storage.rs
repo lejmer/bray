@@ -21,14 +21,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<(bray_ir::MirBlockId, MirPlace), C::Error> {
         let borrowed = self.push_selected_call(builder, block, source, storage_place, borrow.clone(), borrow.result)?;
 
-        let (block, borrowed) = self.check_lifecycle_value(
-            builder,
-            block,
-            source,
-            borrowed,
-            borrow.result.ty(),
-            borrow.phase_behaviors.invocation().may_report_completion(),
-        )?;
+        let (block, borrowed) = self.check_lifecycle_value(builder, block, source, borrowed, borrow.result.ty())?;
 
         let temporary = builder
             .push_storage(source.clone(), MirStorageKind::Temporary, borrow.result.ty())
@@ -239,7 +232,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 };
 
                 let block = outcome
-                    .check(builder, block, source, false)
+                    .check(builder, block, source)
                     .map_err(|cause| self.capacity_error(cause))?;
 
                 return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
@@ -273,7 +266,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 };
 
                 let block = outcome
-                    .check(builder, block, source, false)
+                    .check(builder, block, source)
                     .map_err(|cause| self.capacity_error(cause))?;
 
                 return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
@@ -390,7 +383,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         }
 
         let block = outcome
-            .check(builder, block, source, false)
+            .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
@@ -428,7 +421,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         self.push_selected_call(builder, block, source, storage_place, release, result)?;
 
         let block = outcome
-            .check(builder, block, source, false)
+            .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)

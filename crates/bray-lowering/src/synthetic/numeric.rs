@@ -70,7 +70,7 @@ pub fn lower_numeric_callable(
         SyntheticLoweringError::SemanticValue,
     )?;
 
-    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: Some(value), report: None });
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: Some(value) });
 
     Ok(builder.finish(entry))
 }

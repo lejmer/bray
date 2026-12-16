@@ -124,7 +124,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .collection
             .as_ref()
             .expect("cleanup frame borrows its collection")
-            .check(builder, work, source, false)
+            .check(builder, work, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         let broadcast_end = if let Some(finished) = finished {
@@ -139,11 +139,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             broadcast_end
         };
 
-        builder.set_terminator(
-            broadcast_end,
-            source.clone(),
-            MirTerminatorKind::Return { value: None, report: None },
-        );
+        builder.set_terminator(broadcast_end, source.clone(), MirTerminatorKind::Return { value: None });
 
         let collection = self.collection.take().expect("cleanup frame borrows its collection");
 
@@ -201,7 +197,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         let end = outcome
-            .check(builder, broadcast, source, false)
+            .check(builder, broadcast, source)
             .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
@@ -238,10 +234,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 block,
                 source,
                 MirOperationKind::Async(bray_ir::MirAsyncOperation::PublishTerminalState {
-                    state: bray_ir::MirTaskTerminalState::Completed {
-                        value: MirOperand::Immediate { ty: unit, value: bray_ir::MirImmediateValue::Unit },
-                        report: None,
-                    },
+                    state: bray_ir::MirTaskTerminalState::Completed(MirOperand::Immediate {
+                        ty: unit,
+                        value: bray_ir::MirImmediateValue::Unit,
+                    }),
                     runtime: bray_ir::MirRuntimeReference::new(
                         bray_runtime_interface::RuntimeAbiRole::TerminalPublication,
                         builder.target().runtime_abi(),
@@ -331,7 +327,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let (block, _) = self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?;
 
         outcome
-            .check(builder, block, source, false)
+            .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))
     }
 

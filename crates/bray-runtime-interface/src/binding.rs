@@ -114,7 +114,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::TaskEventDestruction
             | RuntimeAbiRole::TaskCancellationRequest
             | RuntimeAbiRole::Wake
-            | RuntimeAbiRole::CleanupIncidentReporting
             | RuntimeAbiRole::ExecutionShutdown
             | RuntimeAbiRole::RuntimeInitialization
             | RuntimeAbiRole::WorkerDemand
