@@ -120,6 +120,7 @@ fixed_syntax_text! {
     "**=" => StarStarEqualsToken,
     "..." => EllipsisToken,
     ".." => DotDotToken,
+    ".*" => DotStarToken,
     ":" => ColonToken,
     "." => DotToken,
     "?" => QuestionToken,

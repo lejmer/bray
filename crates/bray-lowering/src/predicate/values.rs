@@ -301,6 +301,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 MirOperand::Copy(place.project(MirProjectionKind::NullableValue, ty))
             }
+            CheckedTemplateOperation::Target { subject } => {
+                let (continued, value) = self.node(block, *subject)?;
+
+                block = continued;
+
+                let place = self.place(block, value)?;
+
+                MirOperand::Copy(place.project(MirProjectionKind::Dereference, ty))
+            }
             CheckedTemplateOperation::TupleElement { subject, index } => {
                 let (continued, value) = self.node(block, *subject)?;
 

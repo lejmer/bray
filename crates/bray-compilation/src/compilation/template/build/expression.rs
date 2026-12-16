@@ -82,6 +82,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 | CheckedTemplateOperation::Project { .. }
                 | CheckedTemplateOperation::TupleElement { .. }
                 | CheckedTemplateOperation::NullableValue { .. }
+                | CheckedTemplateOperation::Target { .. }
                 | CheckedTemplateOperation::Index { .. }
                 | CheckedTemplateOperation::Convert { .. }
                 | CheckedTemplateOperation::Declaration { .. }
@@ -378,6 +379,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 _ => Err(incomplete("unsupported_structured_expression")),
             },
             BoundExpression::MemberAccess(member) => {
+                if member.selector() == Some(&bray_bound_tree::BoundMemberSelector::Target) {
+                    return self.target_selection(member.receiver());
+                }
+
                 if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                     return Ok(CheckedTemplateOperation::TupleElement {
                         subject: self.place_expression(member.receiver())?,

@@ -194,6 +194,8 @@ pub enum BoundMemberSelector {
     Name(SymbolName),
     /// A tuple element selector.
     TupleElement(u32),
+    /// The `.*` selector, which names the target of a borrow, a box or a raw data pointer.
+    Target,
 }
 
 /// A variant reference whose containing type is supplied contextually.

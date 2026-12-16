@@ -71,7 +71,8 @@ pub(super) fn token_spacing(
         );
 
     let member = (previous == SyntaxKind::DotToken
-        || current == SyntaxKind::DotToken && (can_end_expression(previous) || previous_was_generic_delimiter))
+        || matches!(current, SyntaxKind::DotToken | SyntaxKind::DotStarToken)
+            && (can_end_expression(previous) || previous_was_generic_delimiter))
         .then_some(no_space(FormatterRule::MemberAccessSpacing));
 
     let directive = previous_was_directive_marker.then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
@@ -97,7 +98,9 @@ pub(super) fn token_spacing(
         uses_space,
     });
 
-    let word = (is_word(previous) || closes_delimiter(previous)).then_some(space(FormatterRule::WordSpacing));
+    // A `.*` ends its operand like a closing delimiter, as in `slot.* as Int`.
+    let word = (is_word(previous) || closes_delimiter(previous) || previous == SyntaxKind::DotStarToken)
+        .then_some(space(FormatterRule::WordSpacing));
 
     [
         generic,
@@ -414,7 +417,7 @@ fn can_end_expression(kind: SyntaxKind) -> bool {
                 | SyntaxKind::UnitKeyword
         )
         || closes_delimiter(kind)
-        || matches!(kind, SyntaxKind::QuestionToken)
+        || matches!(kind, SyntaxKind::QuestionToken | SyntaxKind::DotStarToken)
 }
 
 fn is_module_declaration(kind: SyntaxKind) -> bool {

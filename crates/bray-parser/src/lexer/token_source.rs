@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn operator_and_punctuation_tokens_use_longest_matching() {
         let tokens = token_stream(
-            "-> == != <= >= && || << >> ** += -= *= /= %= @= &= |= ^= <<= >>= **= .. ( ) { } [ ] , ; : . ? = + - * / % @ & | ^ ~ ! < > _",
+            "-> == != <= >= && || << >> ** += -= *= /= %= @= &= |= ^= <<= >>= **= .. .* ( ) { } [ ] , ; : . ? = + - * / % @ & | ^ ~ ! < > _",
         );
 
         assert_eq!(
@@ -525,6 +525,7 @@ mod tests {
                 SyntaxKind::GreaterGreaterEqualsToken,
                 SyntaxKind::StarStarEqualsToken,
                 SyntaxKind::DotDotToken,
+                SyntaxKind::DotStarToken,
                 SyntaxKind::OpenParenToken,
                 SyntaxKind::CloseParenToken,
                 SyntaxKind::OpenBraceToken,
@@ -553,6 +554,20 @@ mod tests {
                 SyntaxKind::UnderscoreToken,
                 SyntaxKind::EndOfFileToken,
             ]
+        );
+    }
+
+    #[test]
+    fn target_selection_is_one_token_and_a_star_directly_after_it_is_an_error() {
+        let tokens = token_stream("1.* x.* ** 2");
+
+        assert_eq!(token_texts(&tokens), ["1", ".*", "x", ".*", "**", "2", ""]);
+
+        let source = consumed_source("x.**2");
+
+        assert_eq!(
+            diagnostic_kinds(source.diagnostics()),
+            [DiagnosticKind::LexicalStarAfterTargetSelection]
         );
     }
 

@@ -129,6 +129,14 @@ where
             .cloned()
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {
+            if member.selector() == Some(&bray_bound_tree::BoundMemberSelector::Target) {
+                if is_box(semantics, values, member.receiver()) {
+                    return ExecutionCondition::unknown();
+                }
+
+                return expression_condition(normalization, member.receiver());
+            }
+
             if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                 return expression_condition(normalization, member.receiver()).project(
                     bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)),
@@ -222,6 +230,15 @@ where
     }
 }
 
+/// Returns whether `receiver.*` names the target of a box. A place names a borrow and its target by the same path, but
+/// it has no component for the target of a box, so conditions about one stay unknown.
+fn is_box(semantics: &CheckedExpressionSemantics, values: &SemanticValueStore, receiver: BoundExpressionId) -> bool {
+    semantics
+        .types()
+        .expression(receiver)
+        .is_some_and(|ty| matches!(values.type_data(ty.ty()), bray_symbols::TypeData::OwnedIndirection { .. }))
+}
+
 pub(crate) fn expression_place(
     unit: &BoundUnit,
     semantics: &CheckedExpressionSemantics,
@@ -271,6 +288,16 @@ pub(crate) fn expression_place(
                 return Some(place);
             }
             BoundExpression::MemberAccess(member) => {
+                if member.selector() == Some(&bray_bound_tree::BoundMemberSelector::Target) {
+                    if is_box(semantics, values, member.receiver()) {
+                        return None;
+                    }
+
+                    expression = member.receiver();
+
+                    continue;
+                }
+
                 if let Some(bray_bound_tree::BoundMemberSelector::TupleElement(index)) = member.selector() {
                     projections.push(StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)));
 

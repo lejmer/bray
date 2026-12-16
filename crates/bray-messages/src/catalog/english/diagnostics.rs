@@ -1552,6 +1552,10 @@ const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
 ];
 
+const LEXICAL_STAR_AFTER_TARGET_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "`.*` can't be directly followed by `*`",
+)];
+
 const LEXICAL_MALFORMED_NUMERIC_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("malformed numeric literal")];
 
@@ -2119,7 +2123,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::DeferredDependencyUnavailable => RenderedDiagnosticNoteKind::Note,
         DiagnosticNoteKind::ReturnRequiredResult
         | DiagnosticNoteKind::AddElseBody
-        | DiagnosticNoteKind::FollowTraitRequirement => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::FollowTraitRequirement
+        | DiagnosticNoteKind::SeparateStarFromTargetSelection
+        | DiagnosticNoteKind::TargetSelectionNeedsIndirection => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -2323,6 +2329,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::LexicalUnknownEscape => MessageTemplate::new(LEXICAL_UNKNOWN_ESCAPE),
         DiagnosticKind::LexicalInvalidUnicodeEscape => MessageTemplate::new(LEXICAL_INVALID_UNICODE_ESCAPE),
         DiagnosticKind::LexicalUnterminatedBlockComment => MessageTemplate::new(LEXICAL_UNTERMINATED_BLOCK_COMMENT),
+        DiagnosticKind::LexicalStarAfterTargetSelection => MessageTemplate::new(LEXICAL_STAR_AFTER_TARGET_SELECTION),
         DiagnosticKind::SyntaxExpectedToken => MessageTemplate::new(SYNTAX_EXPECTED_TOKEN),
         DiagnosticKind::SyntaxExpectedExpression => MessageTemplate::new(SYNTAX_EXPECTED_EXPRESSION),
         DiagnosticKind::SyntaxUnexpectedToken => MessageTemplate::new(SYNTAX_UNEXPECTED_TOKEN),
@@ -2557,6 +2564,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingElseBodyRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "conditional yields a value without an else body, but its condition can fail",
         )]),
+        DiagnosticKind::CheckingTargetSelectionNeedsIndirection => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`.*` doesn't apply to a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+        ]),
         DiagnosticKind::CheckingCallableResultRequired => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text(" can reach the end of its body without returning "),
@@ -3129,6 +3140,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
+        )]),
+        DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
+        )]),
+        DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
         )]),
     }
 }

@@ -394,6 +394,18 @@ where
                 Ok(*value)
             }
             CheckedTemplateOperation::TupleElement { subject, index } => self.evaluate_tuple_element(*subject, *index),
+            CheckedTemplateOperation::Target { subject } => {
+                let subject = self.evaluate_node(*subject)?;
+
+                match self.context.semantic_values().constant_value_data(subject).kind() {
+                    ConstantValueKind::Borrowed(referent) => Ok(*referent),
+                    // A borrow of a static names runtime storage, which has no constant value.
+                    ConstantValueKind::StaticAddress(_) => Err(TemplateEvaluationFailure::invalid_expression(
+                        bray_diagnostics::DiagnosticExpressionCategory::MemberAccess,
+                    )),
+                    value => panic!("a checked target selection evaluates a borrow, found {value:?}"),
+                }
+            }
             CheckedTemplateOperation::Project { subject, member } => {
                 let subject = self.evaluate_node(*subject)?;
 

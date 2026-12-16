@@ -466,6 +466,10 @@ where
         member: &bray_bound_tree::BoundMemberAccessExpression,
         ty: TypeId,
     ) -> Result<ConstantTermId, EvaluationFailure> {
+        if member.selector() == Some(&BoundMemberSelector::Target) {
+            return self.evaluate_target_selection(expression, member.receiver());
+        }
+
         let projection = if let Some(BoundMemberSelector::TupleElement(ordinal)) = member.selector() {
             ConstantProjectionKind::TupleElement(SymbolOrdinal::new(*ordinal))
         } else {
@@ -512,6 +516,26 @@ where
         }
 
         Ok(self.intern_term(ConstantTermData::Value(value)))
+    }
+
+    /// Evaluates `receiver.*` to the value that a constant borrow refers to.
+    fn evaluate_target_selection(
+        &mut self,
+        expression: BoundExpressionId,
+        receiver: BoundExpressionId,
+    ) -> Result<ConstantTermId, EvaluationFailure> {
+        let receiver = self.evaluate(receiver)?;
+
+        if self.term_value(receiver).is_none() {
+            return Err(EvaluationFailure::invalid_expression(expression));
+        }
+
+        let receiver = self.closed_value(receiver, expression)?;
+
+        match self.request.semantic_values().constant_value_data(receiver).kind() {
+            ConstantValueKind::Borrowed(referent) => Ok(self.intern_term(ConstantTermData::Value(*referent))),
+            _ => Err(EvaluationFailure::invalid_expression(expression)),
+        }
     }
 
     pub(super) fn evaluate_construction(

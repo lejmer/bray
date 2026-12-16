@@ -3,8 +3,8 @@ use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallOperationSyntax, CasePatternSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax,
     GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
-    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
-    TypeExpressionSyntax,
+    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken, TargetSelectionOperationSyntax,
+    TraitApplicationSyntax, TypeExpressionSyntax,
 };
 
 pub(in crate::syntax) fn first_expression(
@@ -102,6 +102,14 @@ define_source_syntax_node! {
                 push_member_access_operation;
                 ty: MemberAccessOperationSyntax;
                 kind: SyntaxKind::MemberAccessOperation;
+            },
+            {
+                /// Returns target-selection postfix operations in source order.
+                target_selection_operations;
+                /// Appends a target-selection postfix operation.
+                push_target_selection_operation;
+                ty: TargetSelectionOperationSyntax;
+                kind: SyntaxKind::TargetSelectionOperation;
             },
             {
                 /// Returns element-index postfix operations in source order.

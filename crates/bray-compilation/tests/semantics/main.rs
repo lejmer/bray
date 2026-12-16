@@ -72,6 +72,7 @@ mod sequence_and_nullable;
 mod storage_flow;
 mod storage_plans;
 mod structural_patterns;
+mod target_paths;
 mod terminal_destructor;
 mod text_literals;
 mod trait_result_dependencies;

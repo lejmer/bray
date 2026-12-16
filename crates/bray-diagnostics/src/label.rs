@@ -82,6 +82,8 @@ pub enum DiagnosticLabelKind {
     MalformedLiteral,
     /// Label for a numeric suffix that is not accepted.
     InvalidNumericSuffix,
+    /// Label for a `*` that directly follows a `.*` token.
+    StarAfterTargetSelection,
     /// Label for the start of an unterminated character literal.
     UnterminatedCharacterLiteralStart,
     /// Label for the start of an unterminated string literal.
@@ -276,6 +278,7 @@ impl DiagnosticLabelKind {
             Self::InvalidOperatorOrPunctuation => "invalid_operator_or_punctuation",
             Self::MalformedLiteral => "malformed_literal",
             Self::InvalidNumericSuffix => "invalid_numeric_suffix",
+            Self::StarAfterTargetSelection => "star_after_target_selection",
             Self::UnterminatedCharacterLiteralStart => "unterminated_character_literal_start",
             Self::UnterminatedStringLiteralStart => "unterminated_string_literal_start",
             Self::UnknownEscape => "unknown_escape",

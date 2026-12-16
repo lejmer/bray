@@ -1,11 +1,31 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation, StorageProjection};
+use bray_bound_tree::{BoundExpressionId, CheckedTemplateNodeId, CheckedTemplateOperation, StorageProjection};
 use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind, TypeId};
 
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 
 impl SourceTemplateBuilder<'_, '_, '_> {
+    /// Names the target of the borrow that `receiver` holds. The target of a box goes through its storage policy, which
+    /// a template can't reach, as for a box pattern.
+    pub(super) fn target_selection(
+        &mut self,
+        receiver: BoundExpressionId,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let ty = self
+            .types
+            .expression(receiver)
+            .expect("a target selection has a checked receiver type")
+            .ty();
+
+        match self.context.semantic_values().type_data(ty) {
+            bray_symbols::TypeData::Borrow { .. } => {
+                Ok(CheckedTemplateOperation::Target { subject: self.place_expression(receiver)? })
+            }
+            _ => Err(super::build::incomplete("unsupported const target of a box")),
+        }
+    }
+
     pub(super) fn integer_node(&mut self, ty: TypeId, value: u64) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let value = self.context.semantic_values().intern_constant_value(ConstantValueData::new(
             ty,

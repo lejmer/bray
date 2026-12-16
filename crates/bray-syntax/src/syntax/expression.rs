@@ -19,6 +19,7 @@ mod type_form;
 pub use access::{
     AccessExpressionSyntax, AccessExpressionSyntaxBuilder, ElementIndexOperationSyntax,
     ElementIndexOperationSyntaxBuilder, MemberAccessOperationSyntax, MemberAccessOperationSyntaxBuilder,
+    TargetSelectionOperationSyntax, TargetSelectionOperationSyntaxBuilder,
 };
 pub use assertion::{AssertionExpressionSyntax, AssertionExpressionSyntaxBuilder};
 pub use call::{

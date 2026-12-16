@@ -459,6 +459,15 @@ impl ExpressionBinder {
 
                     self.bind_member_access(binder, &member, origin, current, lookup_access, access)
                 }
+                SyntaxKind::TargetSelectionOperation => {
+                    let target = operation
+                        .cast::<bray_syntax::TargetSelectionOperationSyntax>()
+                        .expect("a target selection operation node casts to its syntax");
+
+                    let origin = binder.postfix_origin(syntax, &target);
+
+                    self.bind_target_selection(binder, &target, origin, current, access)
+                }
                 SyntaxKind::ElementIndexOperation => self.bind_structured_with_operand(
                     binder,
                     scope,

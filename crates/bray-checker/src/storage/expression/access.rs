@@ -9,6 +9,8 @@ use crate::CheckerRequestContext;
 
 pub(super) enum MemberStorage {
     Projection(StorageProjection),
+    /// The target of a borrow, which the plan names by the path of the borrow itself.
+    BorrowTarget,
     Value,
     Recovered,
 }
@@ -116,7 +118,31 @@ where
             Some(BoundMemberSelector::TupleElement(index)) => Ok(MemberStorage::Projection(
                 StorageProjection::TupleElement(SymbolOrdinal::new(*index)),
             )),
+            Some(BoundMemberSelector::Target) => Ok(self.target_projection(expression)),
             Some(BoundMemberSelector::Name(_)) | None => self.selected_member_projection(expression),
+        }
+    }
+
+    /// Returns how `receiver.*` reaches the target of the indirection that the receiver holds.
+    fn target_projection(&self, expression: BoundExpressionId) -> MemberStorage {
+        let Some(bray_bound_tree::BoundExpression::MemberAccess(member)) = self.request.view().expression(expression)
+        else {
+            missing_node(expression)
+        };
+
+        let receiver = self
+            .types
+            .expression(member.receiver())
+            .unwrap_or_else(|| panic!("a target selection has a checked receiver type, expression: {expression:?}"));
+
+        if receiver.is_recovered() || self.expression_type(expression).is_recovered() {
+            return MemberStorage::Recovered;
+        }
+
+        match self.request.semantic_values().type_data(receiver.ty()) {
+            TypeData::Borrow { .. } => MemberStorage::BorrowTarget,
+            TypeData::OwnedIndirection { .. } => MemberStorage::Projection(StorageProjection::OwnedTarget),
+            data => panic!("a checked target selection has an indirection receiver, found {data:?}"),
         }
     }
 
@@ -215,12 +241,45 @@ where
         storage: MemberStorage,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
         match storage {
+            MemberStorage::Projection(StorageProjection::OwnedTarget) => {
+                let owner = self
+                    .builder()
+                    .access(receiver)
+                    .unwrap_or_else(|| panic!("a box target has a planned owner, expression: {expression:?}"))
+                    .reached_type();
+
+                if !self.plan_owned_borrows(owner)? {
+                    return self.conservative_subject_access(expression, receiver);
+                }
+
+                let reached = self.expression_type(expression);
+
+                self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached)
+            }
             MemberStorage::Projection(projection) => {
                 self.project_access(expression, receiver, projection, self.expression_type(expression))
             }
+            MemberStorage::BorrowTarget => self.borrow_target_access(expression, receiver),
             MemberStorage::Value => self.temporary_access(expression),
             MemberStorage::Recovered => self.conservative_subject_access(expression, receiver),
         }
+    }
+
+    fn borrow_target_access(
+        &mut self,
+        expression: BoundExpressionId,
+        borrow: StorageAccessId,
+    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+        let borrow = self.borrowed_value_access(expression, borrow)?;
+
+        let borrow = self.builder().access(borrow).unwrap_or_else(|| {
+            panic!("a target selection requires planned storage access, expression: {expression:?}")
+        });
+
+        let root = borrow.root();
+        let projections = borrow.projections().to_vec();
+
+        self.push_expression_access(expression, root, projections, self.expression_type(expression))
     }
 
     pub(super) fn project_access(

@@ -39,7 +39,7 @@ where
 
                         mutable_projection &= request.member_allows_mutation(target.member())?;
                     }
-                    Some(BoundMemberSelector::TupleElement(_)) => {}
+                    Some(BoundMemberSelector::TupleElement(_) | BoundMemberSelector::Target) => {}
                     None => return Err(invalid_selection_input()),
                 }
 

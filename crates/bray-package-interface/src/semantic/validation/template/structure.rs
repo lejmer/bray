@@ -548,6 +548,7 @@ fn validate_operation_references(
         | InterfaceCheckedTemplateOperation::RepeatedArray { .. }
         | InterfaceCheckedTemplateOperation::TupleElement { .. }
         | InterfaceCheckedTemplateOperation::NullableValue { .. }
+        | InterfaceCheckedTemplateOperation::Target { .. }
         | InterfaceCheckedTemplateOperation::Conditional { .. }
         | InterfaceCheckedTemplateOperation::ShortCircuit { .. } => {}
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {

@@ -196,6 +196,11 @@ pub(super) fn validate_operation_type(
             tuple_element_type(semantics, template, *subject, *index) == Some(ty),
             Rule::ProjectedValueType,
         ),
+        InterfaceCheckedTemplateOperation::Target { subject } => ensure(
+            matches!(node_type(template, *subject).and_then(|subject| type_at(semantics, subject)),
+                Some(InterfaceType::Borrow { target, .. }) if *target == ty),
+            Rule::ProjectedValueType,
+        ),
     }
 }
 

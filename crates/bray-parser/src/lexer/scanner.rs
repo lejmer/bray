@@ -164,8 +164,16 @@ fn scan_operator_or_punctuation_token(snapshot: &SourceSnapshot, start: TextSize
         .expect("an operator character is a token by itself");
 
     let end = text_size_from_usize(text_size_to_usize(start) + length);
+    let token = make_token(kind, start, end);
 
-    TokenScan::clean(make_token(kind, start, end))
+    // `x.**2` would otherwise read as `x.* * 2`, so a `*` directly after `.*` is an error.
+    if kind == SyntaxKind::DotStarToken && run[length..].starts_with('*') {
+        let star = TextRange::new(end, text_size_from_usize(text_size_to_usize(end) + 1));
+
+        return TokenScan::with_diagnostic(token, diagnostic::star_after_target_selection(snapshot, star));
+    }
+
+    TokenScan::clean(token)
 }
 
 fn scan_invalid_identifier_like_token(snapshot: &SourceSnapshot, start: TextSize, end: TextSize) -> TokenScan {

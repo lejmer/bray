@@ -119,10 +119,10 @@ impl DiagnosticKind {
             BlockCommentNeedsTerminator, BomOnlyAllowedAtStart, CharacterLiteralMustContainOneScalar,
             CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, IdentifierSpellingMustBeValid,
             IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid,
-            PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SourceFileMustBeReadable, SourceIdsAreCompact,
-            SourceInputNeedsStableIdentity, SourceInputRequired, SourceMustBeUtf8, SourceMustMatchFormatterOutput,
-            SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar,
-            WorkerBudgetMustBePositive,
+            PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SeparateStarFromTargetSelection,
+            SourceFileMustBeReadable, SourceIdsAreCompact, SourceInputNeedsStableIdentity, SourceInputRequired,
+            SourceMustBeUtf8, SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact,
+            StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
         };
 
         match self {
@@ -469,6 +469,9 @@ impl DiagnosticKind {
             Self::LexicalUnknownEscape => Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown)),
             Self::LexicalInvalidUnicodeEscape => {
                 Self::quality_source(&[TokenText], note_components!(&[TokenText], UnicodeEscapeMustBeScalar))
+            }
+            Self::LexicalStarAfterTargetSelection => {
+                Self::quality_source(&[], note_components!(&[], SeparateStarFromTargetSelection))
             }
             Self::LexicalUnterminatedBlockComment => Self::quality_source(
                 &[],
@@ -1051,6 +1054,10 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AddElseBody))
             }
+            Self::CheckingTargetSelectionNeedsIndirection => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::TargetSelectionNeedsIndirection),
+            ),
             Self::CheckingCallableAddressTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingFixedLayoutQueryTypeUnsupported => {
                 Self::quality_source(&[MemoryOperation], primary_components!(&[MemoryOperation]))
