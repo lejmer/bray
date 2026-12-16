@@ -105,6 +105,54 @@ Unary and binary expressions using overloadable tokens do not consume operands.
 
 Unary and binary operand evaluation order is defined by the general expression evaluation order rules.
 
+## Integer arithmetic
+
+Integer operands of `+`, `-`, `*`, `/`, `%`, `**`, `&`, `|`, `^`, `<<`, and `>>` have the same integer type, and the
+result has that type. A shift amount has the type of the shifted value. Unary `-` and `~` produce the operand's type.
+
+Each operator has an
+[asserted requirement](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions) that states when
+its result exists:
+
+| Operation                  | Asserted requirement                                                              |
+|----------------------------|-----------------------------------------------------------------------------------|
+| `a + b`, `a - b`, `a * b`  | the exact result fits the type                                                    |
+| `a / b`, `a % b`           | `b != 0`, and for a signed type, not the minimum value divided by `-1`            |
+| `a ** b`                   | `b >= 0`, and the exact result fits the type                                      |
+| `a << b`, `a >> b`         | `b >= 0` and `b` is less than the bit width of the type                           |
+| `-a`                       | `a` is not the minimum value. Unsigned types have no `-`                          |
+
+A requirement that [contract reasoning](../contracts-and-trust/contract-reasoning.md) establishes needs no check. Any
+other requirement is checked at run time, and a false one panics. A `total` or `const` body has to establish each
+requirement, as for any asserted requirement. Index access follows the same rule.
+
+Integer division rounds toward zero, and the remainder has the sign of the dividend. `a == (a / b) * b + a % b` holds
+whenever the requirements of `/` and `%` hold.
+
+`<<` moves bits toward the most significant end and drops the bits that move past it. `>>` fills with the sign bit for a
+signed type and with zero for an unsigned type. `&`, `|`, `^`, and `~` work on the two's complement bits and always have
+a result.
+
+The
+[`std.numeric` arithmetic policies](../built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies)
+wrap, saturate, or return no value instead. Code that wants one of these behaviors calls them explicitly.
+
+```bray
+func share(pos amount: u64, pos people: u64) -> u64
+{
+    return amount / people;
+}
+
+func grow(pos size: u64, pos extra: u64) -> u64
+{
+    return std.numeric.saturating_add(size, extra);
+}
+```
+
+The division in `share` is checked at run time, because nothing establishes that `people` isn't zero. Adding
+`requires(people > 0)` removes the check and moves the condition to the callers. `grow` never panics, because it
+asks for saturation instead of a requirement.
+
 ## Real exponentiation
 
 Real operands of `**` have the same real type, and the result has that type. `**=` and built-in generic exponentiation

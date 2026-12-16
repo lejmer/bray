@@ -148,8 +148,8 @@ A condition satisfies a requirement exactly when the rules below establish it.
 
      When a rule establishes another condition, the levels are calculated again with that condition.
 
-   Conditions in contracts use exact integers. In a function body, the result of an operation is exact when these rules
-   prove that it fits its type. Otherwise nothing is known about it except its type.
+   Conditions in contracts use exact integers. In a function body, an integer operation that completes has the exact
+   result, because its [asserted requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic) holds.
 6. **Lengths.** For a fixed-size array `x` of type `[T; N]`, `x.length()` is `N`. A slice projection `x[a..b]` has the
    length `b - a`. An omitted start is `0` and an omitted end is `x.length()`, so `x[..].length()` is `x.length()`.
 7. **Sizes.** The length of a slice or array is at most the largest `isize` value of the target. When trusted evidence

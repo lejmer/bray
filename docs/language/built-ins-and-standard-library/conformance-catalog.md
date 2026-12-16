@@ -204,7 +204,12 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `in_truncation_domain<Target, Source>(source)`,
 - `truncate_to<Target, Source>(source)`,
 - `saturate_to<Target, Source>(source)`,
-- `wrap_to<Target, Source>(source)`.
+- `wrap_to<Target, Source>(source)`,
+- `wrapping_add<T>(left, right)`, `wrapping_subtract<T>(left, right)`, and `wrapping_multiply<T>(left, right)`,
+- `saturating_add<T>(left, right)`, `saturating_subtract<T>(left, right)`, and `saturating_multiply<T>(left, right)`,
+- `checked_add<T>(left, right)`, `checked_subtract<T>(left, right)`, `checked_multiply<T>(left, right)`,
+  `checked_divide<T>(left, right)`, `checked_remainder<T>(left, right)`, `checked_shift_left<T>(left, right)`, and
+  `checked_shift_right<T>(left, right)`.
 
 The `RoundingRule` variants have the listed ordinal order from zero through four.
 
