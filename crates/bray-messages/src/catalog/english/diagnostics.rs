@@ -2117,7 +2117,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::InterfaceDependencyContext
         | DiagnosticNoteKind::LinkPlanContext
         | DiagnosticNoteKind::DeferredDependencyUnavailable => RenderedDiagnosticNoteKind::Note,
-        DiagnosticNoteKind::ReturnRequiredResult | DiagnosticNoteKind::AddElseBody => RenderedDiagnosticNoteKind::Help,
+        DiagnosticNoteKind::ReturnRequiredResult
+        | DiagnosticNoteKind::AddElseBody
+        | DiagnosticNoteKind::FollowTraitRequirement => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -3124,6 +3126,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Add an else body, or establish before the `if` that its condition holds, for example with a requirement or a constraint in a `with(...)` clause.",
+        )]),
+        DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
         )]),
     }
 }

@@ -2,8 +2,8 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase,
     DiagnosticCallableContractMismatch, DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
     DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticReceiverMode, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticTraitFulfillmentMismatch, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticReceiverMode, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticTraitFulfillmentMismatch, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -327,11 +327,22 @@ pub(super) fn conformance_diagnostic(
 
     let primary_span = SourceSpan::new(anchor.source_id(), anchor.range());
 
+    let added_requirement = matches!(
+        mismatch,
+        Some(DiagnosticTraitFulfillmentMismatch::CallableContract(
+            DiagnosticCallableContractMismatch::AddedRequirement { .. }
+        ))
+    );
+
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_primary_span(primary_span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TraitFulfillment, primary_span))
         .with_arg(member)
         .with_optional_arg(mismatch.map(DiagnosticArg::trait_fulfillment_mismatch));
+
+    if added_requirement {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::FollowTraitRequirement));
+    }
 
     for (kind, symbol) in related {
         let Some(anchor) = symbols.declaration_syntax_anchor(symbol) else {

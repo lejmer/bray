@@ -97,9 +97,9 @@ fn contract_set_mismatch(
     }
 }
 
-/// Returns the position of the first requirement of the implementation member that the trait member doesn't state. An
-/// implementation member can't ask more of its callers than the trait member does. Whether it asserts a requirement
-/// doesn't matter.
+/// Returns the position of the first requirement of the implementation member that asks more of its callers than the
+/// trait member does. An asserted requirement asks nothing of them. An ordinary one asks nothing more where the trait
+/// member's ordinary requirements, written for the implementation, establish it.
 fn added_requirement(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
@@ -108,17 +108,41 @@ fn added_requirement(
     requirement: &[CallableContractClause],
     fulfillment: &[CallableContractClause],
 ) -> Result<Option<usize>, FactQueryError> {
-    for (index, provided) in fulfillment.iter().enumerate() {
-        let mut stated = false;
+    let mut established = None;
 
-        for required in requirement {
-            if predicate_is_stated(context, generic_substitution, own_self, input_count, required, provided)? {
-                stated = true;
-                break;
-            }
+    for (index, provided) in fulfillment.iter().enumerate() {
+        let Some(provided) = provided.predicate() else {
+            return Ok(Some(index));
+        };
+
+        if provided.assertion().is_some() {
+            continue;
         }
 
-        if !stated {
+        let asks_nothing_more = if provided.is_trusted() {
+            trusted_requirement_is_stated(context, generic_substitution, input_count, requirement, provided)?
+        } else {
+            let established = match &mut established {
+                Some(established) => established,
+                None => established.insert(established_requirements(
+                    context,
+                    generic_substitution,
+                    own_self,
+                    input_count,
+                    requirement,
+                )?),
+            };
+
+            match provided.condition() {
+                Some(condition) => bray_checker::execution_condition_follows(
+                    &bray_checker::execution_condition_from_type_term(context.values, condition, input_count)?,
+                    established,
+                ),
+                None => false,
+            }
+        };
+
+        if !asks_nothing_more {
             return Ok(Some(index));
         }
     }
@@ -126,41 +150,66 @@ fn added_requirement(
     Ok(None)
 }
 
-/// Whether the implementation member's requirement `provided` is the trait member's requirement `required`.
-fn predicate_is_stated(
+/// Returns the conditions that the trait member's callers establish, written for the implementation member.
+fn established_requirements(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     own_self: bray_symbols::TypeId,
     input_count: usize,
-    required: &CallableContractClause,
-    provided: &CallableContractClause,
-) -> Result<bool, FactQueryError> {
-    let (Some(required), Some(provided)) = (required.predicate(), provided.predicate()) else {
-        return Ok(false);
-    };
+    requirement: &[CallableContractClause],
+) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
+    let mut established = Vec::new();
 
-    if required.is_trusted() != provided.is_trusted() {
-        return Ok(false);
+    for required in requirement {
+        let Some(required) = required.predicate() else {
+            continue;
+        };
+
+        let Some(condition) = required
+            .condition()
+            .filter(|_| !required.is_trusted() && required.assertion().is_none())
+        else {
+            continue;
+        };
+
+        let condition = substitute_requirement_term(context, generic_substitution, own_self, condition)?;
+
+        established.push(bray_checker::execution_condition_from_type_term(
+            context.values,
+            condition,
+            input_count,
+        )?);
     }
 
-    let same_condition = if required.is_trusted() {
-        trusted_predicates_are_compatible(context, generic_substitution, input_count, required, provided)?
-    } else {
-        let condition = required
-            .condition()
-            .map(|condition| substitute_requirement_term(context, generic_substitution, own_self, condition))
-            .transpose()?;
+    Ok(established)
+}
 
-        condition == provided.condition()
-    };
+/// Whether the trait member states the implementation member's trusted requirement `provided`.
+fn trusted_requirement_is_stated(
+    context: &CompatibilityContext<'_, '_>,
+    generic_substitution: Option<GenericSubstitutionId>,
+    input_count: usize,
+    requirement: &[CallableContractClause],
+    provided: bray_symbols::PredicateSemanticSummary,
+) -> Result<bool, FactQueryError> {
+    for required in requirement {
+        let Some(required) = required.predicate().filter(|required| required.is_trusted()) else {
+            continue;
+        };
 
-    Ok(same_condition
-        && dependency_contracts_are_compatible(
-            context,
-            generic_substitution,
-            required.dependency_contract(),
-            provided.dependency_contract(),
-        )?)
+        if trusted_predicates_are_compatible(context, generic_substitution, input_count, required, provided)?
+            && dependency_contracts_are_compatible(
+                context,
+                generic_substitution,
+                required.dependency_contract(),
+                provided.dependency_contract(),
+            )?
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// Writes a trait member's condition for the implementation member, where `Self` is the implementation's.

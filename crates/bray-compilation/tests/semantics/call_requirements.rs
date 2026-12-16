@@ -1,5 +1,5 @@
 use crate::test_support::compilation;
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 
 const DECLARATIONS: &str = r#"
     module app;
@@ -369,6 +369,13 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
             func take(pos value: u32) -> u32 requires(value > 5) { return value; }
         }
 
+        struct Weaker {}
+
+        impl Weaker(Source)
+        {
+            func take(pos value: u32) -> u32 requires(value > 0) { return value; }
+        }
+
         struct Silent {}
 
         impl Silent(Source)
@@ -380,7 +387,7 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
 
         impl Asserting(Source)
         {
-            func take(pos value: u32) -> u32 requires(assert(value > 5)) { return value; }
+            func take(pos value: u32) -> u32 requires(assert(value > 9)) { return value; }
         }
 
         struct Stricter {}
@@ -394,14 +401,79 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
         func silent(pos source: &Silent) -> u32 { return source.take(3); }
     "#;
 
+    let compilation = compilation(source);
+
+    let errors = compilation
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let span = diagnostic.primary_span().expect("an error has a source").range();
+            let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+            (
+                diagnostic.kind(),
+                span.slice_str(source).expect("an error lies in the source"),
+                notes,
+            )
+        })
+        .collect::<Vec<_>>();
+
     assert_eq!(
-        crate::support::fixtures::source_errors(source),
+        errors,
         [
             (
                 DiagnosticKind::CheckingIncompatibleTraitFulfillment,
-                "func take(pos value: u32) -> u32 requires(value > 9) { return value; }".to_owned()
+                "func take(pos value: u32) -> u32 requires(value > 9) { return value; }",
+                vec![DiagnosticNoteKind::FollowTraitRequirement]
             ),
-            (DiagnosticKind::CheckingRequirementNotProven, "source.take(3)".to_owned()),
+            (
+                DiagnosticKind::CheckingRequirementNotProven,
+                "source.take(3)",
+                vec![DiagnosticNoteKind::RequirementEvidenceRequired]
+            ),
         ]
+    );
+}
+
+#[test]
+fn an_operator_implementation_can_assert_what_its_trait_member_does_not_require() {
+    let source = r#"
+        module app;
+
+        struct Scale
+        {
+            factor: r64;
+        }
+
+        struct Vector
+        {
+            x: r64;
+        }
+
+        impl Vector(Divide<Scale>)
+        {
+            type Output = Vector;
+
+            func divide(pos rhs: &Scale) -> Vector requires(assert(rhs.factor != 0.0))
+            {
+                return { x = self.x / rhs.factor };
+            }
+        }
+
+        func halve(pos vector: Vector) -> Vector
+        {
+            let half: Scale = { factor = 2.0 };
+
+            return vector / half;
+        }
+    "#;
+
+    let compilation = compilation(source);
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
     );
 }
