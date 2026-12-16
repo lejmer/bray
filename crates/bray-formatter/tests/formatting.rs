@@ -2582,6 +2582,31 @@ func build() -> Marker
 }
 
 #[test]
+fn writes_a_construction_with_generic_arguments_like_any_construction() {
+    assert_formats_to(
+        r#"
+module app;
+func build() -> Holder<u32>
+{
+    return Holder<u32> {
+        value = 1 };
+}
+"#,
+        r#"
+module app;
+
+func build() -> Holder<u32>
+{
+    return Holder<u32>
+    {
+        value = 1
+    };
+}
+"#,
+    );
+}
+
+#[test]
 fn writes_empty_struct_construction_field_inline() {
     assert_formats_to(
         r#"

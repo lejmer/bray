@@ -53,6 +53,13 @@ impl ExpressionBinder {
 
                     self.bind_generic_application(binder, &arguments, current)
                 }
+                SyntaxKind::StructConstructionBody => {
+                    let body = operation
+                        .cast::<bray_syntax::StructConstructionBodySyntax>()
+                        .expect("a construction body node casts to its syntax");
+
+                    self.bind_struct_construction(binder, scope, &body, Some(current))
+                }
                 SyntaxKind::ConversionOperation => {
                     let Some(conversion) = operation.cast::<ConversionOperationSyntax>() else {
                         failure = Some(BindingError::UnsupportedSyntax);

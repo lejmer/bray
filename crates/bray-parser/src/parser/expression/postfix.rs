@@ -45,7 +45,7 @@ impl Parser {
                 PostfixOperationStart::Parenthesized => self.parse_call_postfix(expression),
                 PostfixOperationStart::Generic => match self.generic_argument_list_follower() {
                     Some(SyntaxKind::OpenParenToken) => self.parse_call_postfix(expression),
-                    Some(_) => self.parse_generic_application_postfix(expression),
+                    Some(_) => self.parse_generic_application_postfix(expression, at_boundary),
                     None => break,
                 },
                 PostfixOperationStart::NullablePropagation => self.parse_nullable_propagation_postfix(expression),
@@ -112,12 +112,22 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_generic_application_postfix(&mut self, expression: ExpressionSyntax) -> ExpressionSyntax {
+    /// Parses a generic argument list after an expression, and the body of a construction when one follows, as in
+    /// `Holder<u32> { value = 1 }`.
+    fn parse_generic_application_postfix(
+        &mut self,
+        expression: ExpressionSyntax,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> ExpressionSyntax {
         let start = expression.full_range().start();
         let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
 
         builder.push_expression(expression);
         builder.push_generic_argument_list(self.parse_expression_generic_argument_list());
+
+        if self.at(SyntaxKind::OpenBraceToken) && !at_boundary(self) {
+            builder.push_struct_construction_body(self.parse_struct_construction_body());
+        }
 
         builder.build()
     }
@@ -690,6 +700,37 @@ mod tests {
 
             assert_eq!(expression.operator_token().map(|token| token.kind()), Some(operator), "{text}");
             assert_eq!(count_generic_argument_lists(&expression), 0, "{text}");
+            assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn a_construction_body_follows_generic_arguments() {
+        for (text, bodies) in [
+            ("Holder<u32> { value = 1 };", 1),
+            ("Holder<u32> {};", 1),
+            ("Holder<u32> { value = 1 }.value;", 1),
+            ("Holder<u32>;", 0),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+            let diagnostics = parser.finish();
+            let mut found = 0;
+
+            bray_syntax::walk_syntax_node(&expression, |event| {
+                if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event
+                    && node.kind() == SyntaxKind::StructConstructionBody
+                {
+                    found += 1;
+                }
+
+                bray_syntax::SyntaxWalkControl::Continue
+            });
+
+            assert_eq!(found, bodies, "{text}");
+            assert_eq!(count_generic_argument_lists(&expression), 1, "{text}");
             assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
         }
     }

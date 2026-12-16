@@ -32,7 +32,8 @@ impl Compilation {
             operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
         })?;
 
-        let Some(result_type) = self.construction_result_type(binding_context, unit, semantics, key.expression())?
+        let Some(result_type) =
+            self.construction_result_type(binding_context, unit, semantics, key.expression(), diagnostics)?
         else {
             if let Some(variant) = self.unqualified_variant_reference(unit, key.expression()) {
                 diagnostics.add(super::union::unqualified_variant_diagnostic(
@@ -162,17 +163,27 @@ impl Compilation {
         unit: &bray_bound_tree::BoundUnit,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         expression: BoundExpressionId,
+        diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TypeId>, FactQueryError> {
         let types = semantics.types();
 
         if let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression)
             && let Some(head) = construction.head()
-            && let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
+        {
+            if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
                 target,
             ))) = semantics.selections().expression(head)
-            && target.is_type_qualifier()
-        {
-            return Ok(Some(target.result_type()));
+                && target.is_type_qualifier()
+            {
+                return Ok(Some(target.result_type()));
+            }
+
+            // A head with generic arguments, as in `Holder<u32> { value = 1 }`, names the whole type.
+            if let Some(BoundExpression::Name(name)) = unit.view().expression(head)
+                && name.generic_argument_list().is_some()
+            {
+                return self.member_receiver_type(binding_context, unit, types, head, diagnostics);
+            }
         }
 
         if let Some(result) = self.qualified_union_result_type(binding_context, unit, types, expression)? {

@@ -416,6 +416,11 @@ fn a_construction_makes_only_the_type_that_it_names() {
         ("func make() -> Marker { return Marker {}; }", None),
         ("func make() -> Holder<u8> { return Holder { value = 1 }; }", None),
         ("func make() -> Holder<u8>? { return Holder { value = 1 }; }", None),
+        ("func make() -> Holder<u8> { return Holder<u8> { value = 1 }; }", None),
+        (
+            "func make() -> u32 { let holder = Holder<u32> { value = 1 }; return holder.value; }",
+            None,
+        ),
         ("func make() -> Other { return Marker {}; }", Some(INCOMPATIBLE)),
         ("func make() -> u32 { return Marker {}; }", Some(INCOMPATIBLE)),
         (

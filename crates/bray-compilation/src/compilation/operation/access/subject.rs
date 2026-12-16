@@ -12,7 +12,7 @@ use crate::compilation::substitution::contextual_self_type;
 use crate::fact::FactQueryError;
 
 impl Compilation {
-    pub(super) fn member_receiver_type(
+    pub(in crate::compilation::operation) fn member_receiver_type(
         &self,
         context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
