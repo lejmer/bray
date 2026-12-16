@@ -14,8 +14,10 @@ use super::places::{LoanId, LoanOrigin, is_shared_reference};
 pub(super) struct CallPart {
     /// The part, behind the borrow that the call gets.
     pub(super) place: MirPlace,
-    /// The loan of a borrow of the part that the call makes. A part behind a shared reference has none, because nothing
-    /// can change it while the reference's own borrow lasts.
+    /// The loan of a borrow that the call makes for the part. A part behind a shared reference that the input holds
+    /// gets a shared borrow of the way to that reference, which keeps the input from ending while the result reaches
+    /// through it. A part behind a shared reference that the call gets has none, because nothing can change it while
+    /// that reference's own borrow lasts.
     pub(super) loan: Option<LoanId>,
     /// Whether the result can keep a borrow of the part.
     pub(super) kept: bool,
@@ -81,14 +83,32 @@ impl Parts {
                     continue;
                 };
 
+                let lent = projections.len();
+
                 projections.extend(part.path.iter().cloned());
 
-                let (storage, projections) = facts.move_paths().named(storage, &projections);
+                let held_reference = projections[lent..]
+                    .iter()
+                    .position(|projection| is_shared_reference(values, projection))
+                    .map(|index| lent + index);
 
-                let place = MirPlace::new(storage, projections.iter().cloned(), part_type(part, ty));
+                let (named_storage, named) = facts.move_paths().named(storage, &projections);
 
-                let loan = (!projections.iter().any(|projection| is_shared_reference(values, projection)))
-                    .then(|| borrow(LoanOrigin::Borrow(operation_id), place.clone(), kind));
+                let place = MirPlace::new(named_storage, named.iter().cloned(), part_type(part, ty));
+
+                let origin = LoanOrigin::Borrow(operation_id);
+
+                let loan = if !named.iter().any(|projection| is_shared_reference(values, projection)) {
+                    Some(borrow(origin, place.clone(), kind))
+                } else {
+                    held_reference.map(|index| {
+                        let (storage, way) = facts.move_paths().named(storage, &projections[..index]);
+
+                        let way = MirPlace::new(storage, way.iter().cloned(), projections[index].source_type());
+
+                        borrow(origin, way, BorrowKind::Shared)
+                    })
+                };
 
                 calls.entry((operation_id, part.position)).or_default().push(CallPart {
                     place,
@@ -163,6 +183,15 @@ impl Parts {
             })
             .max_by_key(|part| part.projections.len())
             .map(|part| (part.position, part.loan))
+    }
+
+    /// Returns the loan of each part of a body's input that the body's declaration names, with whether the body's result
+    /// can keep it.
+    pub(super) fn of_storage(&self, storage: MirStorageId) -> impl Iterator<Item = (LoanId, bool)> {
+        self.body
+            .iter()
+            .filter(move |part| part.storage == storage)
+            .map(|part| (part.loan, part.kept))
     }
 
     /// Returns whether the body's result can keep a loan of an input, and whether the body can change what it borrows,

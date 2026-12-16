@@ -549,6 +549,38 @@ fn a_result_that_borrows_through_a_borrow_field_leaves_the_rest_free() {
 }
 
 #[test]
+fn a_result_that_borrows_through_a_shared_borrow_field_keeps_the_holder() {
+    for (changed, valid) in [
+        ("holder.label.id = 2;", true),
+        ("holder.shelf = other;", false),
+        ("holder = { shelf = other, label = { id = 0 } };", false),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {SHELF}
+                struct Holder {{ mut shelf: &Shelf; mut label: Item; }}
+                func first(pos holder: &mut Holder) -> &Item borrows(holder.shelf.items[0])
+                {{
+                    return &holder.shelf.items[0];
+                }}
+                func caller(pos shelf: &Shelf, pos other: &Shelf) -> i32
+                {{
+                    let mut holder: Holder = {{ shelf = shelf, label = {{ id = 1 }} }};
+                    let item = first(&mut holder);
+
+                    {changed}
+
+                    return item.id;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+}
+
+#[test]
 fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the_rest_alone() {
     for (clause, valid) in [
         ("borrows(buffer.pointer.address[0..buffer.count])", true),

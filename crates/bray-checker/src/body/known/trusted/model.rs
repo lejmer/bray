@@ -86,9 +86,17 @@ pub(super) struct Goal {
     pub(super) required: Vec<ExecutionCondition>,
     /// What a call that requires them says about them as evidence, for the proofs that assume it.
     pub(super) evidence: Vec<EvidenceId>,
-    /// The value, by its owner, when the goal is what the value's type requires of it. Only such a goal may use what
-    /// the value's own type says it owns.
-    pub(super) value: Option<ExecutionCondition>,
+    /// The value, when the goal is what the value's type requires of it. Only such a goal may use what the value's own
+    /// type says it owns.
+    pub(super) value: Option<GoalValue>,
+}
+
+/// The value that a goal about what a type requires is about.
+pub(super) struct GoalValue {
+    /// The value by its owner.
+    pub(super) owner: ExecutionCondition,
+    /// What the value was before the body changed it, when a term names that. It satisfied what its type requires.
+    pub(super) original: Option<ExecutionCondition>,
 }
 
 /// A promise that a call makes only when a trusted condition holds at its start.

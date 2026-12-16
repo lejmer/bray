@@ -599,6 +599,7 @@ trusted internal func acquire_domain_entry(pos key: usize) -> DomainEntry
     ensures(trusted domain_entry_owned(owner = &result))
 {
     let inactive = trusted lambda(pos key: usize) -> DomainEntry
+        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
         ensures(trusted domain_entry_owned(owner = &result))
     {
         return

@@ -277,6 +277,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     uses(raw_memory, intrinsic)
 {
     let registration_guard = trusted lambda(pos key: usize) -> RegistrationGuard
+        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
         ensures(trusted registration_guard_owned(owner = &result))
     {
         return

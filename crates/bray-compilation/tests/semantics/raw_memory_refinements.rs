@@ -121,6 +121,132 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
 }
 
 #[test]
+fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
+    let source = r#"trusted module std.test;
+        using core.memory;
+        using std.memory;
+        struct Marker {}
+        trusted predicate held(marker: &Marker);
+        struct Lock<T> { value: core.memory.Guarded<T>; }
+        struct Guard<T>
+            requires(trusted held(&self.marker))
+        {
+            lock: &Lock<T>;
+            marker: Marker;
+
+            trusted func pointer() -> DataPointer<T>
+                ensures(
+                    trusted core.memory.valid_write<T>(pointer = result, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = result),
+                    trusted core.memory.initialized_as<T>(pointer = result),
+                    trusted core.memory.exclusive_alias_valid<T>(pointer = result),
+                    trusted core.memory.epoch_current<T>(pointer = result),
+                    trusted core.memory.synchronized_access<T>(pointer = result),
+                    trusted core.memory.movement_stable<T>(pointer = result),
+                    trusted core.memory.finalization_pending<T>(pointer = result),
+                )
+            {
+                return core.memory.guarded_address<T>(&self.lock.value);
+            }
+
+            trusted mut func get() -> &mut T
+                borrows(self.lock.value)
+                uses(raw_memory, unchecked_alias)
+            {
+                let value = self.pointer();
+
+                return trusted std.memory.borrow_mut_from<T, Guard<T>>(&mut self, value);
+            }
+        }
+        struct Counter { mut count: usize; }
+        trusted func bump(pos guard: &mut Guard<Counter>)
+        {
+            let counter = trusted guard.get();
+
+            counter.count += 1;
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
+    let source = r#"trusted module std.test;
+        using std.memory;
+        trusted predicate ready();
+        struct Provider
+            requires(trusted ready())
+        {
+            mut residency: std.memory.RawBuffer<Residency>;
+            mut observing: bool;
+            mut observed: u64?;
+
+            trusted destruct() {}
+        }
+        struct Residency { epoch: u32; }
+        extern trusted func pin(pos provider: &Provider) -> u32;
+        extern trusted func residency(pos provider: &Provider) -> &Residency;
+        struct Row { mut key: usize; mut provider: Provider?; }
+        trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
+            borrows(rows.pointer.address[0..rows.initialized])
+            uses(raw_memory)
+        {
+            let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
+            let count: usize = slots.length();
+            let mut index: usize = 0;
+
+            while index < count
+            {
+                if slots[index].key == key
+                {
+                    return &mut slots[index];
+                }
+
+                index += 1;
+            }
+
+            return none;
+        }
+        struct Host { mut rows: std.memory.RawBuffer<Row>?; }
+        struct Anchor { marker: u32; }
+        extern trusted func host_value(pos anchor: &mut Anchor) -> &mut Host;
+        func probe(pos anchor: &mut Anchor, pos key: usize) -> u32
+        {
+            let host = trusted host_value(anchor);
+
+            if let ?rows = host.rows
+            {
+                if let ?row = trusted find(&mut rows, key)
+                {
+                    if let ?provider = row.provider
+                    {
+                        if !provider.observing && (key == 0 || (trusted residency(&provider)).epoch == 1)
+                        {
+                            provider.observing = true;
+                            provider.observed = none;
+
+                            let callback = pin(&provider);
+                            let cell = trusted residency(&provider);
+
+                            return callback + cell.epoch;
+                        }
+                    }
+                }
+            }
+
+            return 0;
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
     let source = r#"trusted module std.test;
         using std.memory;
