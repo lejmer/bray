@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator::{
     self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot,
-    LogicalOr, Multiply, NotEqual, Remainder, Subtract,
+    LogicalOr, Multiply, NotEqual, Remainder, ShiftRight, Subtract,
 };
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{
@@ -520,6 +520,31 @@ fn arithmetic_goes_level_by_level() {
             up_to(&is(Multiply, &c, &c), 9),
             true,
         ),
+    ] {
+        assert_eq!(decide(&facts, &goal) == Some(true), expected, "{facts:?} {goal:?}");
+    }
+}
+
+#[test]
+fn a_quotient_of_a_value_that_is_not_negative_is_at_most_the_value() {
+    let [a, b] = [LARGE, LARGE + 1].map(value);
+
+    let at_least = |least, value: &Condition| is(LessEqual, &integer(least), value);
+
+    let (quotient, shifted) = (is(Divide, &a, &b), is(ShiftRight, &a, &b));
+
+    let nested = is(Divide, &is(Divide, &a, &integer(10)), &integer(2));
+
+    for (facts, goal, expected) in [
+        (vec![at_least(1, &b)], is(LessEqual, &quotient, &a), true),
+        (vec![], is(LessEqual, &quotient, &a), false),
+        (vec![at_least(1, &a), at_least(2, &b)], is(Less, &quotient, &a), true),
+        (vec![at_least(1, &a), at_least(1, &b)], is(Less, &quotient, &a), false),
+        (vec![at_least(2, &b)], is(Less, &quotient, &a), false),
+        (vec![], is(LessEqual, &shifted, &a), true),
+        (vec![at_least(1, &a), at_least(1, &b)], is(Less, &shifted, &a), true),
+        (vec![at_least(1, &a)], is(Less, &shifted, &a), false),
+        (vec![at_least(1, &a)], is(Less, &nested, &a), true),
     ] {
         assert_eq!(decide(&facts, &goal) == Some(true), expected, "{facts:?} {goal:?}");
     }

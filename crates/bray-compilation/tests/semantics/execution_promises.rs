@@ -266,6 +266,46 @@ fn a_loop_ends_when_a_count_shrinks() {
 }
 
 #[test]
+fn a_loop_ends_when_a_quotient_shrinks() {
+    assert_broken(
+        r#"
+            func digits(pos from: u64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest > 0 { rest = rest / 10; }
+            }
+
+            func halves(pos from: u64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest > 0 { rest = rest >> 1; }
+            }
+
+            func middle(pos values: &[u32], pos low: usize, pos high: usize) -> u32 executes(pure, total)
+            {
+                if low >= high || high > values.length()
+                {
+                    return 0;
+                }
+
+                return values[low + (high - low) / 2];
+            }
+
+            func stays(pos from: u64) executes(pure, total)
+            {
+                let mut rest = from;
+
+                while rest > 0 { rest = rest / 1; }
+            }
+        "#,
+        // Dividing by 1 keeps the count.
+        &[("total", "rest > 0")],
+    );
+}
+
+#[test]
 fn loops_inside_loops_end_on_their_own() {
     assert_broken(
         r#"

@@ -223,6 +223,26 @@ impl Terms {
             .flatten()
     }
 
+    /// Returns the operations with these operators in a term, also those inside other operations.
+    pub(super) fn operations_in(&self, term: &Term, operators: &[BoundOperator]) -> Vec<(BoundOperator, Vec<Term>)> {
+        let mut found = Vec::new();
+        let mut pending = vec![term.sum];
+
+        while let Some(sum) = pending.pop() {
+            for (part, _) in &self.sums.keys()[sum] {
+                if let Part::Operation(operator, operands) = &self.parts.keys()[*part] {
+                    pending.extend(operands.iter().map(|operand| operand.sum));
+
+                    if operators.contains(operator) {
+                        found.push((*operator, operands.clone()));
+                    }
+                }
+            }
+        }
+
+        found
+    }
+
     pub(super) fn term(&mut self, value: &ExecutionCondition, types: &ValueTypes) -> Term {
         let value = value.computed_value();
 
