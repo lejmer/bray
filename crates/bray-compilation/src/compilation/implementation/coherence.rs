@@ -9,9 +9,9 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationOverloadSymbolId, ImplementationParticipationKind,
-    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SymbolGraph,
-    SymbolOrigin, diagnostic_symbol_kind,
+    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
+    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SymbolGraph, SymbolOrigin,
+    diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -165,14 +165,22 @@ impl Compilation {
         }
 
         for (left, right) in requires_family {
-            let family = families.single_family(left.implementation());
-
-            if family.is_some() && families.single_family(right.implementation()) == family {
-                continue;
-            }
-
             let left_participant = participants.get(&left.implementation()).copied();
             let right_participant = participants.get(&right.implementation()).copied();
+
+            // The two subjects overlap, so both implementations belong to the family of the shared subject and trait.
+            // A built-in implementation is always a member, and a declared one is a member once a family lists it.
+            let member = |header: &ImplementationHeader,
+                          participant: Option<&bray_symbols::ParticipatingImplementation>| {
+                families.listed.contains(&header.implementation())
+                    || participant.is_some_and(|participant| {
+                        participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
+                    })
+            };
+
+            if member(left, left_participant) && member(right, right_participant) {
+                continue;
+            }
 
             let left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
@@ -257,6 +265,23 @@ impl Compilation {
 
         let mut resolved = ResolvedImplementationFamilies::default();
 
+        // Every declaration with the same subject and trait extends one family, so an arm may appear only once across
+        // all of them.
+        let mut seen = BTreeMap::<ImplementationSymbolId, Vec<SyntaxAnchor>>::new();
+
+        if let Some(imported) = imported {
+            for family in imported.implementation_overloads() {
+                for arm in family.arms() {
+                    if let AnySymbolId::NamedTraitImplementation(implementation) = arm {
+                        let implementation = ImplementationSymbolId::from(*implementation);
+
+                        resolved.listed.insert(implementation);
+                        seen.entry(implementation).or_default();
+                    }
+                }
+            }
+        }
+
         for family in symbols
             .implementation_overloads()
             .iter()
@@ -305,8 +330,6 @@ impl Compilation {
                 &mut resolved.diagnostics,
             )?;
 
-            let mut seen = BTreeMap::<ImplementationSymbolId, Vec<SyntaxAnchor>>::new();
-
             for arm_anchor in family.arm_syntax() {
                 let path = arm_anchor.find_descendant::<PathSyntax>(self.syntax_tree()).ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
@@ -332,7 +355,7 @@ impl Compilation {
 
                 let implementation = ImplementationSymbolId::from(implementation);
 
-                resolved.memberships.entry(implementation).or_default().insert(family.id());
+                resolved.listed.insert(implementation);
 
                 let identity = symbol_diagnostic_identity(symbols, imported, implementation.into_any())?;
 
@@ -395,45 +418,20 @@ impl Compilation {
             }
         }
 
-        if let Some(imported) = imported {
-            for family in imported.implementation_overloads() {
-                for arm in family.arms() {
-                    if let AnySymbolId::NamedTraitImplementation(implementation) = arm {
-                        resolved
-                            .memberships
-                            .entry(ImplementationSymbolId::from(*implementation))
-                            .or_default()
-                            .insert(family.id());
-                    }
-                }
-            }
-        }
-
         Ok(resolved)
     }
 }
 
 #[derive(Default)]
 struct ResolvedImplementationFamilies {
-    memberships: BTreeMap<ImplementationSymbolId, BTreeSet<ImplementationOverloadSymbolId>>,
+    /// The implementations that an overload declaration lists.
+    listed: BTreeSet<ImplementationSymbolId>,
     diagnostics: DiagnosticBag,
 }
 
 struct ImplementationDiagnosticContext {
     subject: DiagnosticType,
     trait_definition: bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
-}
-
-impl ResolvedImplementationFamilies {
-    fn single_family(&self, implementation: ImplementationSymbolId) -> Option<ImplementationOverloadSymbolId> {
-        let families = self.memberships.get(&implementation)?;
-
-        if families.len() != 1 {
-            return None;
-        }
-
-        families.first().copied()
-    }
 }
 
 fn bind_family_header(
@@ -1194,6 +1192,80 @@ overload (Buffer<Bytes>?)(Reader) =
             diagnostics,
             DiagnosticKind::CheckingDuplicateImplementationOverloadArm,
         );
+    }
+
+    #[test]
+    fn overload_declarations_with_one_subject_and_trait_extend_one_family() {
+        let implementations = r#"
+            impl BytesReader = Buffer<T>(Reader<Bytes>)
+            {
+            }
+
+            impl LinesReader = Buffer<T>(Reader<Lines>)
+            {
+            }
+
+            overload Buffer(Reader) =
+            {
+                BytesReader,
+            }
+        "#;
+
+        let extended = compilation(&format!(
+            "{OVERLOAD_SURFACE}{implementations}{}",
+            "overload Buffer(Reader) = { LinesReader, }"
+        ));
+
+        assert!(diagnostic_kinds(coherence_diagnostics(&extended)).is_empty());
+
+        // An arm that the family already lists isn't added again.
+        let repeated = compilation(&format!(
+            "{OVERLOAD_SURFACE}{implementations}{}",
+            "overload Buffer(Reader) = { LinesReader, BytesReader, }"
+        ));
+
+        assert_eq!(
+            diagnostic_kinds(coherence_diagnostics(&repeated)),
+            [DiagnosticKind::CheckingDuplicateImplementationOverloadArm]
+        );
+    }
+
+    #[test]
+    fn a_built_in_implementation_belongs_to_the_family_of_its_subject_and_trait() {
+        let conversion = |family: &str| {
+            format!(
+                r#"
+                module app;
+
+                struct Port
+                {{
+                    value: u16;
+                }}
+
+                impl PortConversion = u16(CheckedConvertTo<Port>)
+                {{
+                    type Error = ConversionError;
+
+                    consume func convert_checked() -> Result<Port, ConversionError>
+                    {{
+                        return Error(ConversionError.OutOfRange);
+                    }}
+                }}
+                {family}
+                "#
+            )
+        };
+
+        let ungrouped = compilation(&conversion(""));
+
+        assert!(
+            diagnostic_kinds(coherence_diagnostics(&ungrouped))
+                .contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads)
+        );
+
+        let grouped = compilation(&conversion("overload u16(CheckedConvertTo) = { PortConversion, }"));
+
+        assert!(diagnostic_kinds(coherence_diagnostics(&grouped)).is_empty());
     }
 
     #[test]

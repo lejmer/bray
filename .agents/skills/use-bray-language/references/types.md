@@ -400,7 +400,7 @@ func read_byte(pos mut buffer: Buffer) -> u8?
 }
 ```
 
-Trait satisfaction requires an explicit participating implementation for the exact `(ImplementingSubject, TraitApplication)` key. Multiple applications of one generic trait for a subject require named implementations and an explicit implementation overload family, and a borrow subject groups its prefix as in `(&Buffer)`. Overlapping keys are rejected, and Bray never ranks one implementation as more specific. Expected types, result types, ownership availability, and apparently narrower constraints never select an implementation, conversion, operator, or overload arm.
+Trait satisfaction requires an explicit participating implementation for the exact `(ImplementingSubject, TraitApplication)` key. Multiple applications of one generic trait for a subject require named implementations and an explicit implementation overload family, and a borrow subject groups its prefix as in `(&Buffer)`. Every overload declaration with the same subject and trait extends one family, in any module or package, and built-in implementations are already members, so `overload u16(CheckedConvertTo) = { PortConversion }` adds a source arm next to the built-in integer conversions. Overlapping keys are rejected, and Bray never ranks one implementation as more specific. Expected types, result types, ownership availability, and apparently narrower constraints never select an implementation, conversion, operator, or overload arm.
 
 ## Language-integration contracts
 

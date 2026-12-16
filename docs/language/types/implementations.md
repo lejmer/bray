@@ -894,6 +894,34 @@ A type-form subject is grouped in an overload header, as in `(&Buffer)` or `(Buf
 
 `ImplementationName` names a previously declared named trait implementation.
 
+One implementation overload family exists for each implementing subject and trait declaration. Every participating
+overload declaration with that subject and trait adds its arms to the family, so a family can be extended in several
+modules and packages. An arm that the family already lists can't be listed again.
+
+[Built-in implementations](../built-ins-and-standard-library/built-in-trait-implementations.md) belong to the family of
+their subject and trait. A source implementation for the same subject and trait joins that family through an overload
+declaration that lists only the source implementation:
+
+```bray
+impl PortConversion = u16(CheckedConvertTo<Port>)
+{
+    type Error = ConversionError;
+
+    consume func convert_checked() -> Result<Port, ConversionError>
+    {
+        ...
+    }
+}
+
+overload u16(CheckedConvertTo) =
+{
+    PortConversion,
+}
+```
+
+The built-in `u16(CheckedConvertTo<T>)` implementations for integer types `T` stay in the family next to
+`PortConversion`.
+
 Each listed implementation must implement the same implementing subject and an application of the named trait
 declaration.
 
@@ -998,7 +1026,8 @@ impl BufferOtherBytesReader = Buffer(Reader<Bytes>) // invalid
 ```
 
 If more than one participating implementation for the same implementing subject and generic trait declaration exists in
-a coherence domain, those implementations must be named and must be grouped by an implementation overload declaration.
+a coherence domain, every source implementation among them must be named and listed by an implementation overload
+declaration for that subject and trait. Built-in implementations are members of the family without being listed.
 
 A concrete non-overloaded trait implementation can use the unnamed `impl ImplementingSubject(TraitApplication)` form.
 
