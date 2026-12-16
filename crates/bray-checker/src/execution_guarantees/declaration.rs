@@ -1,7 +1,7 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticResult, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
@@ -148,6 +148,7 @@ fn asserted_total_postcondition(assertion: SourceSpan, promise: SourceSpan) -> D
         assertion,
     ))
     .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::TotalPromise, promise))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveAssertionUnderTotal))
 }
 
 /// Rejects the declared dependencies and write sets that checking can't verify against the body yet.

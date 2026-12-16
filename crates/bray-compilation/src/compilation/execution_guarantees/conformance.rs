@@ -91,7 +91,7 @@ impl Compilation {
                 valid = false;
 
                 if let Some(source) = source {
-                    diagnostics.add(super::failure::guarantee_diagnostic(
+                    diagnostics.add(super::failure::hinted_guarantee_diagnostic(
                         obligation,
                         source,
                         bray_checker::ExecutionVerificationFailure {
@@ -99,6 +99,7 @@ impl Compilation {
                             source,
                             cause: bray_diagnostics::DiagnosticExecutionProofFailure::ContractMismatch,
                         },
+                        Some(bray_diagnostics::DiagnosticNoteKind::PromiseWhatTraitPromises),
                     ));
                 }
             }

@@ -204,6 +204,44 @@ pub enum DiagnosticNoteKind {
     FalseAssertedCondition,
     /// Preserve the owner and dependencies when transferring a witness.
     TrustedWitnessTransferRequired,
+    /// Pass a smaller argument on each call that leads back to the function.
+    ShrinkRecursiveArgument,
+    /// Compare a loop counter with a bound and move it toward the bound on each pass.
+    BoundLoopCounter,
+    /// Check before an operation, such as indexing or a call with an asserted requirement, that it can't panic.
+    CheckBeforePanickingOperation,
+    /// Call only declarations that make the promise, which the note names.
+    CallPromisingDeclaration,
+    /// Make a path return normally, or cover only inputs on which it can't be reached.
+    ReturnOnPromisedPaths,
+    /// Change a local copy instead of storage that the promise rules out changing.
+    ChangeLocalCopy,
+    /// Establish a postcondition on every path that returns, or promise less.
+    EstablishPostcondition,
+    /// Promise at least what the trait member promises.
+    PromiseWhatTraitPromises,
+    /// Remove an assertion that a promise to complete normally rules out.
+    RemoveAssertionUnderTotal,
+    /// State a condition that no runtime check can establish without `assert(...)`.
+    RemoveUncheckableAssertion,
+    /// State a contract condition only with values that a package interface can describe.
+    StatePortableCondition,
+    /// Name the changed storage in the write set, or change a local copy.
+    NameChangedStorage,
+    /// State a condition without a predicate that leads back to it.
+    StateConditionWithoutCycle,
+    /// Declare the trusted capability, which the note names, in `uses(...)`.
+    DeclareTrustedCapability,
+    /// Borrow an input that a postcondition mentions, or state the condition about the result.
+    BorrowMentionedInput,
+    /// Remove `external` from the write set of a `const` function, or remove `const`.
+    RemoveExternalWrite,
+    /// Keep a value with its own storage or cleanup in a static.
+    KeepUniqueValueInStatic,
+    /// Compute one constant in a cycle without reading the others.
+    BreakConstantCycle,
+    /// Give a compile-time operator operands that its built-in form accepts.
+    ConstantOperationNeedsAcceptedOperands,
 }
 
 impl DiagnosticNoteKind {
@@ -295,6 +333,25 @@ impl DiagnosticNoteKind {
             Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",
             Self::TrustedWitnessTransferRequired => "trusted_witness_transfer_required",
             Self::FalseAssertedCondition => "false_asserted_condition",
+            Self::ShrinkRecursiveArgument => "shrink_recursive_argument",
+            Self::BoundLoopCounter => "bound_loop_counter",
+            Self::CheckBeforePanickingOperation => "check_before_panicking_operation",
+            Self::CallPromisingDeclaration => "call_promising_declaration",
+            Self::ReturnOnPromisedPaths => "return_on_promised_paths",
+            Self::ChangeLocalCopy => "change_local_copy",
+            Self::EstablishPostcondition => "establish_postcondition",
+            Self::PromiseWhatTraitPromises => "promise_what_trait_promises",
+            Self::RemoveAssertionUnderTotal => "remove_assertion_under_total",
+            Self::RemoveUncheckableAssertion => "remove_uncheckable_assertion",
+            Self::StatePortableCondition => "state_portable_condition",
+            Self::NameChangedStorage => "name_changed_storage",
+            Self::StateConditionWithoutCycle => "state_condition_without_cycle",
+            Self::DeclareTrustedCapability => "declare_trusted_capability",
+            Self::BorrowMentionedInput => "borrow_mentioned_input",
+            Self::RemoveExternalWrite => "remove_external_write",
+            Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
+            Self::BreakConstantCycle => "break_constant_cycle",
+            Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",
         }
     }
 }

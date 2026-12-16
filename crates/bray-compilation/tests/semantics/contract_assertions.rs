@@ -11,6 +11,10 @@ fn errors(declarations: &str) -> Vec<(DiagnosticKind, Vec<String>)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
+            if diagnostic.kind() == DiagnosticKind::CheckingContractAssertionUnderTotal {
+                bray_testing::assert_goal_state_diagnostic(diagnostic);
+            }
+
             let labels = diagnostic.labels().iter().map(|label| {
                 label
                     .span()

@@ -130,24 +130,38 @@ impl DiagnosticKind {
                 &[ActualSyntaxKind],
                 note_components!(&[ActualSyntaxKind], DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper),
             ),
-            Self::CheckingContractConditionNotPortable
-            | Self::CheckingContractAssertionMessageNotLiteral
-            | Self::CheckingContractAssertionUnderTotal
-            | Self::CheckingWriteSetExceeded
-            | Self::CheckingConstantWritesExternal => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingContractAssertionMessageNotLiteral => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingContractConditionNotPortable => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::StatePortableCondition))
+            }
+            Self::CheckingContractAssertionUnderTotal => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveAssertionUnderTotal))
+            }
+            Self::CheckingWriteSetExceeded => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameChangedStorage))
+            }
+            Self::CheckingConstantWritesExternal => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveExternalWrite))
+            }
             Self::CheckingContractAssertionNotCheckable => Self::quality_source(
                 &[DiagnosticArgName::UncheckableCondition],
-                primary_components!(&[DiagnosticArgName::UncheckableCondition]),
+                note_components!(
+                    &[DiagnosticArgName::UncheckableCondition],
+                    DiagnosticNoteKind::RemoveUncheckableAssertion
+                ),
             ),
             Self::CheckingPostconditionChangedOwnedInput => Self::quality_source(
                 &[
                     DiagnosticArgName::ReferencedName,
                     DiagnosticArgName::OwnedInputChange,
                 ],
-                primary_components!(&[
-                    DiagnosticArgName::ReferencedName,
-                    DiagnosticArgName::OwnedInputChange
-                ]),
+                note_components!(
+                    &[
+                        DiagnosticArgName::ReferencedName,
+                        DiagnosticArgName::OwnedInputChange
+                    ],
+                    DiagnosticNoteKind::BorrowMentionedInput
+                ),
             ),
             Self::CheckingPostconditionNotProven => {
                 Self::quality_source(&[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[]))
@@ -683,9 +697,10 @@ impl DiagnosticKind {
             Self::CheckingTypeRepresentationRecursionLimitExceeded => {
                 Self::quality_source(&[ActualCount, MaximumCount], primary_components!(&[ActualCount, MaximumCount]))
             }
-            Self::CheckingRecursiveCondition => {
-                Self::quality_source(&[DeclarationName], primary_components!(&[DeclarationName]))
-            }
+            Self::CheckingRecursiveCondition => Self::quality_source(
+                &[DeclarationName],
+                note_components!(&[DeclarationName], DiagnosticNoteKind::StateConditionWithoutCycle),
+            ),
             Self::CheckingPredicateNestingLimitExceeded => Self::quality_source(
                 &[DeclarationName, MaximumCount],
                 primary_components!(&[DeclarationName, MaximumCount]),
@@ -714,9 +729,18 @@ impl DiagnosticKind {
             Self::CheckingMissingForeignCallableDirective => {
                 Self::quality_source(&[ExpectedSyntaxKind], primary_components!(&[ExpectedSyntaxKind]))
             }
+            Self::CheckingUndeclaredTrustedCapability => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kind: DiagnosticNoteKind::DeclareTrustedCapability,
+                        args: &[ReferencedName],
+                    },
+                ],
+            ),
             Self::CheckingForeignCallableRequiresCapability
             | Self::CheckingUnavailableNativeLinkInput
-            | Self::CheckingUndeclaredTrustedCapability
             | Self::CheckingUnusedTrustedCapability
             | Self::CheckingTrustedCapabilityRequiresTrustedCallable
             | Self::CheckingMutableIndexContractRequired
@@ -822,12 +846,13 @@ impl DiagnosticKind {
                 &[ExpressionCategory],
                 note_components!(&[ExpressionCategory], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
             ),
-            Self::CheckingNonMaterializableConstant => {
-                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
-            }
+            Self::CheckingNonMaterializableConstant => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::KeepUniqueValueInStatic),
+            ),
             Self::CheckingInvalidConstantOperation => Self::quality_source(
                 &[ConstantOperation],
-                note_components!(&[ConstantOperation], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
+                note_components!(&[ConstantOperation], DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands),
             ),
             Self::CheckingConstantLiteralNotRepresentable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
@@ -856,7 +881,9 @@ impl DiagnosticKind {
                 &[ConstantOperation, ActualType],
                 primary_components!(&[ConstantOperation, ActualType]),
             ),
-            Self::CheckingCyclicConstantDefinition => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingCyclicConstantDefinition => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::BreakConstantCycle))
+            }
             Self::CheckingRefinementCapacityExceeded => {
                 Self::quality_source(&[RefinementCapacity], primary_components!(&[RefinementCapacity]))
             }

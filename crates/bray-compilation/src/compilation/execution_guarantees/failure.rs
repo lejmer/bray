@@ -2,7 +2,7 @@ use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticExecutionProofFailure as FailureCause, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{ExecutionProofFailure, check_execution_proof_dependencies};
@@ -41,10 +41,47 @@ pub(super) fn execution_proof_failure(
     failure
 }
 
+/// Returns the error for an execution promise or a postcondition that a body doesn't keep, with the help note for
+/// the cause of the failure.
 pub(in crate::compilation) fn guarantee_diagnostic(
     obligation: ExecutionObligation,
     source: SourceSpan,
     failure: ExecutionVerificationFailure<SourceSpan>,
+) -> Diagnostic {
+    let hint = guarantee_hint(obligation, failure.cause);
+
+    hinted_guarantee_diagnostic(obligation, source, failure, hint)
+}
+
+/// Returns what the user can change when a body doesn't keep `obligation` because of `cause`.
+fn guarantee_hint(obligation: ExecutionObligation, cause: FailureCause) -> Option<DiagnosticNoteKind> {
+    match cause {
+        // The source errors behind these causes have their own diagnostics.
+        FailureCause::Recovery
+        | FailureCause::DependencyErrors
+        | FailureCause::Circular
+        | FailureCause::DepthLimit { .. } => None,
+        _ if matches!(obligation, ExecutionObligation::Postcondition(_)) => {
+            Some(DiagnosticNoteKind::EstablishPostcondition)
+        }
+        FailureCause::UnboundedRecursion => Some(DiagnosticNoteKind::ShrinkRecursiveArgument),
+        FailureCause::UnboundedLoop => Some(DiagnosticNoteKind::BoundLoopCounter),
+        FailureCause::Panic => Some(DiagnosticNoteKind::CheckBeforePanickingOperation),
+        FailureCause::Cancellation | FailureCause::NonReturningPath => Some(DiagnosticNoteKind::ReturnOnPromisedPaths),
+        FailureCause::InputMutation => Some(DiagnosticNoteKind::ChangeLocalCopy),
+        FailureCause::Unproven | FailureCause::MissingEvidence | FailureCause::ContractMismatch => {
+            Some(DiagnosticNoteKind::CallPromisingDeclaration)
+        }
+    }
+}
+
+/// Returns the error for an execution promise or a postcondition that a body doesn't keep, with `hint` as its help
+/// note.
+pub(in crate::compilation) fn hinted_guarantee_diagnostic(
+    obligation: ExecutionObligation,
+    source: SourceSpan,
+    failure: ExecutionVerificationFailure<SourceSpan>,
+    hint: Option<DiagnosticNoteKind>,
 ) -> Diagnostic {
     let kind = if matches!(obligation, ExecutionObligation::Postcondition(_)) {
         DiagnosticKind::CheckingPostconditionNotProven
@@ -73,15 +110,26 @@ pub(in crate::compilation) fn guarantee_diagnostic(
         );
     }
 
-    if kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven {
-        diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
+    let property = (kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven).then(|| {
+        DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
             &obligation
                 .property()
                 .expect("only a source execution property uses its property diagnostic"),
-        )));
+        ))
+    });
+
+    if let Some(hint) = hint {
+        let mut note = DiagnosticNote::new(hint);
+
+        // The note names the promise that a called function has to make.
+        if hint == DiagnosticNoteKind::CallPromisingDeclaration {
+            note = note.with_arg(property.clone().expect("only an execution property names a promise to call"));
+        }
+
+        diagnostic = diagnostic.with_note(note);
     }
 
-    diagnostic
+    diagnostic.with_optional_arg(property)
 }
 
 pub(super) fn dependency_verification_failure(
@@ -131,6 +179,7 @@ pub(super) fn unrepresentable_condition_diagnostic(source: SourceSpan) -> Diagno
         DiagnosticLabelKind::ContractConditionNotPortable,
         source,
     ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StatePortableCondition))
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
@@ -210,6 +259,57 @@ mod diagnostic_tests {
         assert_eq!(diagnostic.kind().as_str(), "checking_postcondition_not_proven");
         assert_eq!(diagnostic.primary_span(), Some(declaration));
         assert!(diagnostic.labels().iter().any(|label| label.span() == dependency));
+    }
+
+    /// Each cause of a broken promise has its own hint, and the hint that calls a promising function names the
+    /// promise.
+    #[test]
+    fn each_cause_of_a_broken_promise_has_its_hint() {
+        use bray_diagnostics::DiagnosticNoteKind as Hint;
+
+        let total = ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None);
+
+        for (obligation, cause, expected) in [
+            (total, FailureCause::UnboundedRecursion, Some(Hint::ShrinkRecursiveArgument)),
+            (total, FailureCause::UnboundedLoop, Some(Hint::BoundLoopCounter)),
+            (total, FailureCause::Panic, Some(Hint::CheckBeforePanickingOperation)),
+            (total, FailureCause::Cancellation, Some(Hint::ReturnOnPromisedPaths)),
+            (total, FailureCause::NonReturningPath, Some(Hint::ReturnOnPromisedPaths)),
+            (total, FailureCause::MissingEvidence, Some(Hint::CallPromisingDeclaration)),
+            (total, FailureCause::ContractMismatch, Some(Hint::CallPromisingDeclaration)),
+            (total, FailureCause::Unproven, Some(Hint::CallPromisingDeclaration)),
+            (total, FailureCause::DependencyErrors, None),
+            (total, FailureCause::Circular, None),
+            (
+                ExecutionObligation::Property(bray_checker::ExecutionProperty::Pure, None),
+                FailureCause::InputMutation,
+                Some(Hint::ChangeLocalCopy),
+            ),
+            (
+                ExecutionObligation::Postcondition(span(1).into()),
+                FailureCause::Unproven,
+                Some(Hint::EstablishPostcondition),
+            ),
+        ] {
+            let diagnostic = guarantee_diagnostic(
+                obligation,
+                span(1),
+                ExecutionVerificationFailure { condition: None, source: span(3), cause },
+            );
+
+            let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+            assert_eq!(notes, Vec::from_iter(expected), "{cause:?}");
+
+            if expected == Some(Hint::CallPromisingDeclaration) {
+                assert!(diagnostic.notes()[0].args().iter().any(|argument| matches!(
+                    argument.value(),
+                    bray_diagnostics::DiagnosticArgValue::ReferencedName(_)
+                )));
+            }
+
+            bray_testing::assert_goal_state_diagnostic(&diagnostic);
+        }
     }
 
     #[test]

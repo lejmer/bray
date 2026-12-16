@@ -39,6 +39,13 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String)> {
             let range = diagnostic.primary_span().expect("an error has a source").range();
             let text = range.slice_str(&source).expect("an error lies in the source");
 
+            if matches!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingWriteSetExceeded | DiagnosticKind::CheckingConstantWritesExternal
+            ) {
+                bray_testing::assert_goal_state_diagnostic(diagnostic);
+            }
+
             if diagnostic.kind() == DiagnosticKind::CheckingWriteSetExceeded {
                 assert!(
                     diagnostic

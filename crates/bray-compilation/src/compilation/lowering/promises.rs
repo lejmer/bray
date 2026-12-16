@@ -22,7 +22,7 @@ use bray_symbols::{CallFacts, CallableConstness, CallableInstanceData, ConstantT
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
-use crate::compilation::execution_guarantees::guarantee_diagnostic;
+use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The execution promises of a body's own declaration, each with where the source states it.
@@ -50,14 +50,31 @@ impl PromiseSource {
         }
     }
 
-    fn diagnostic(self, failure: ExecutionVerificationFailure<SourceSpan>, unit: &BoundUnit) -> Diagnostic {
+    /// Returns the error for a broken promise. `at_operator` says whether the check of a built-in operator's
+    /// requirement breaks it.
+    fn diagnostic(
+        self,
+        failure: ExecutionVerificationFailure<SourceSpan>,
+        unit: &BoundUnit,
+        at_operator: bool,
+    ) -> Diagnostic {
+        let operator_hint = DiagnosticNoteKind::GuardIntegerOperation;
+
         match self {
+            Self::Property(obligation, source) if at_operator => {
+                hinted_guarantee_diagnostic(obligation, source, failure, Some(operator_hint))
+            }
             Self::Property(obligation, source) => guarantee_diagnostic(obligation, source, failure),
             Self::WriteSet(source) => exceeded_write_set(source, &failure),
             Self::Constant(_) => {
                 let id = DiagnosticId::new(failure.source.start().bytes());
+                let diagnostic = constant_eligibility_diagnostic(id, unit, failure.source);
 
-                constant_eligibility_diagnostic(id, unit, failure.source)
+                if at_operator {
+                    diagnostic.with_note(DiagnosticNote::new(operator_hint))
+                } else {
+                    diagnostic
+                }
             }
         }
     }
@@ -274,16 +291,11 @@ impl Compilation {
                 cause: broken.cause,
             };
 
-            let mut diagnostic = source.diagnostic(failure, bound.result().value());
-
             // Only the check of a built-in operator's requirement panics at the operator itself.
-            if broken.cause == DiagnosticExecutionProofFailure::Panic
-                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor))
-            {
-                diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::GuardIntegerOperation));
-            }
+            let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
+                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor));
 
-            errors.add(diagnostic);
+            errors.add(source.diagnostic(failure, bound.result().value(), at_operator));
         }
 
         Ok(errors)
@@ -404,6 +416,7 @@ fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<
         failure.source,
     ))
     .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::NameChangedStorage))
 }
 
 /// Whether `anchor` is the source of an operator in `unit`, compound assignments included.

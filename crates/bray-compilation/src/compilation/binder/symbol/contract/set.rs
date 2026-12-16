@@ -450,6 +450,13 @@ mod tests {
         assert!(diagnostic.primary_span().is_some());
 
         assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUndeclaredTrustedCapability);
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+        assert_eq!(
+            rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
+            ["Add 'foreign_call' to the declaration's `uses(...)` clause."]
+        );
     }
 
     #[test]

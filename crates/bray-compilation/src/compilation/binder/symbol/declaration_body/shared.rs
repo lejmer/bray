@@ -331,7 +331,10 @@ pub(super) fn contract_assertion(
         diagnostics.add(match argument {
             Some(argument) => diagnostic
                 .with_arg(argument.clone())
-                .with_label(DiagnosticLabel::primary(label, span).with_arg(argument)),
+                .with_label(DiagnosticLabel::primary(label, span).with_arg(argument))
+                .with_note(bray_diagnostics::DiagnosticNote::new(
+                    bray_diagnostics::DiagnosticNoteKind::RemoveUncheckableAssertion,
+                )),
             None => diagnostic.with_label(DiagnosticLabel::primary(label, span)),
         });
 

@@ -102,7 +102,8 @@ impl Compilation {
             {
                 for domain in declared.value().domains() {
                     for property in &domain.properties {
-                        diagnostics.add(super::failure::guarantee_diagnostic(
+                        // Without a body, nothing that calls could make the promise.
+                        diagnostics.add(super::failure::hinted_guarantee_diagnostic(
                             bray_checker::ExecutionObligation::Property(
                                 property.property,
                                 (!domain.guards.is_empty()).then_some(property.source.into()),
@@ -113,6 +114,7 @@ impl Compilation {
                                 source: property.source,
                                 cause: bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence,
                             },
+                            None,
                         ));
                     }
                 }

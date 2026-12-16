@@ -220,7 +220,7 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
 
     assert_eq!(
         note.message(),
-        "supply constant arguments that satisfy the selected callable's requires(...) clauses"
+        "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs."
     );
 }
 
