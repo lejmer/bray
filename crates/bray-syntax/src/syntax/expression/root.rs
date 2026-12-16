@@ -3,8 +3,8 @@ use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallOperationSyntax, CasePatternSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax,
     GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
-    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken, TargetSelectionOperationSyntax,
-    TraitApplicationSyntax, TypeExpressionSyntax,
+    PrimaryExpressionSyntax, SliceIndexOperationSyntax, StructConstructionBodySyntax, SyntaxKind, SyntaxToken,
+    TargetSelectionOperationSyntax, TraitApplicationSyntax, TypeExpressionSyntax,
 };
 
 pub(in crate::syntax) fn first_expression(
@@ -150,6 +150,14 @@ define_source_syntax_node! {
                 push_conversion_operation;
                 ty: ConversionOperationSyntax;
                 kind: SyntaxKind::ConversionOperation;
+            },
+            {
+                /// Returns the bodies of constructions whose type has generic arguments, in source order.
+                struct_construction_bodies;
+                /// Appends the body of a construction whose type has generic arguments.
+                push_struct_construction_body;
+                ty: StructConstructionBodySyntax;
+                kind: SyntaxKind::StructConstructionBody;
             },
         ],
     }
