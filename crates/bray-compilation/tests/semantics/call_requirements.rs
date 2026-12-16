@@ -390,6 +390,25 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
             func take(pos value: u32) -> u32 requires(assert(value > 9)) { return value; }
         }
 
+        trait Sink
+        {
+            func put(pos value: u32);
+        }
+
+        struct WithinType {}
+
+        impl WithinType(Sink)
+        {
+            func put(pos value: u32) requires(value >= 0, value <= 4294967295) {}
+        }
+
+        struct BeyondType {}
+
+        impl BeyondType(Sink)
+        {
+            func put(pos value: u32) requires(value >= 1) {}
+        }
+
         struct Stricter {}
 
         impl Stricter(Source)
@@ -422,6 +441,11 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
     assert_eq!(
         errors,
         [
+            (
+                DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                "func put(pos value: u32) requires(value >= 1) {}",
+                vec![DiagnosticNoteKind::FollowTraitRequirement]
+            ),
             (
                 DiagnosticKind::CheckingIncompatibleTraitFulfillment,
                 "func take(pos value: u32) -> u32 requires(value > 9) { return value; }",

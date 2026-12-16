@@ -228,7 +228,7 @@ fn callable_type_template(
     }
 }
 
-fn callable_signature_error(
+pub(super) fn callable_signature_error(
     callable: bray_symbols::AnySymbolId,
     cause: bray_symbols::CallableSignatureTemplateError,
 ) -> FactQueryError {

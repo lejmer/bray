@@ -2,7 +2,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallableContractsQuery, CallablePhaseBehavior, CallableSignatureQuery,
-    CallableSymbolId, GenericSubstitutionId, SymbolQueryRequest,
+    CallableSignatureTemplate, CallableSymbolId, GenericSubstitutionId, ReceiverMode, SymbolQueryRequest,
+    TypeExpressionTemplate,
 };
 
 use crate::compilation::binder::binding_query_error;
@@ -31,6 +32,12 @@ pub(super) fn callable_contract_mismatch(
 
     let own_self = context.values.intern_type(bray_symbols::TypeData::ContextualSelf(own_self))?;
 
+    let limits = {
+        let signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, fulfillment);
+
+        input_limits(context, fulfillment, signature.value(), input_count)?
+    };
+
     let requirement = resolve_query!(binding_context, diagnostics, CallableContractsQuery, requirement);
 
     let fulfillment = resolve_query!(binding_context, diagnostics, CallableContractsQuery, fulfillment);
@@ -40,9 +47,49 @@ pub(super) fn callable_contract_mismatch(
         generic_substitution,
         own_self,
         input_count,
+        &limits,
         requirement.value(),
         fulfillment.value(),
     )
+}
+
+/// Returns what the types of the implementation member's inputs say about every value they hold, such as that a `u32`
+/// is never negative.
+fn input_limits(
+    context: &CompatibilityContext<'_, '_>,
+    fulfillment: CallableSymbolId,
+    signature: &CallableSignatureTemplate,
+    input_count: usize,
+) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
+    let values = context.values;
+    let available = context.binding_context.compilation().available_compiler_known_symbols();
+
+    let receiver = signature.receiver().map(|receiver| {
+        matches!(receiver.mode(), ReceiverMode::Consuming | ReceiverMode::ConsumingMutable).then_some(context.subject)
+    });
+
+    let parameters = signature
+        .parameter_type_templates(values)
+        .map_err(|cause| super::callable::callable_signature_error(fulfillment.into_any(), cause))?
+        .into_iter()
+        .map(|ty| match ty {
+            TypeExpressionTemplate::Resolved(ty) => Some(ty),
+            _ => None,
+        });
+
+    let mut limits = Vec::new();
+
+    for (position, ty) in (0_u32..).zip(receiver.into_iter().chain(parameters)) {
+        let Some(ty) = ty else {
+            continue;
+        };
+
+        for limit in bray_checker::integer_input_limits(values, available, ty, position)? {
+            limits.push(bray_checker::execution_condition_from_type_term(values, limit, input_count)?);
+        }
+    }
+
+    Ok(limits)
 }
 
 fn contract_set_mismatch(
@@ -50,6 +97,7 @@ fn contract_set_mismatch(
     generic_substitution: Option<GenericSubstitutionId>,
     own_self: bray_symbols::TypeId,
     input_count: usize,
+    limits: &[bray_checker::ExecutionCondition],
     requirement: &CallableContractSet,
     fulfillment: &CallableContractSet,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
@@ -60,6 +108,7 @@ fn contract_set_mismatch(
         generic_substitution,
         own_self,
         input_count,
+        limits,
         requirement.invocation_preconditions(),
         fulfillment.invocation_preconditions(),
     )? {
@@ -99,12 +148,14 @@ fn contract_set_mismatch(
 
 /// Returns the position of the first requirement of the implementation member that asks more of its callers than the
 /// trait member does. An asserted requirement asks nothing of them. An ordinary one asks nothing more where the trait
-/// member's ordinary requirements, written for the implementation, establish it.
+/// member's ordinary requirements, written for the implementation, establish it together with the `limits` of the
+/// input types.
 fn added_requirement(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     own_self: bray_symbols::TypeId,
     input_count: usize,
+    limits: &[bray_checker::ExecutionCondition],
     requirement: &[CallableContractClause],
     fulfillment: &[CallableContractClause],
 ) -> Result<Option<usize>, FactQueryError> {
@@ -124,13 +175,14 @@ fn added_requirement(
         } else {
             let established = match &mut established {
                 Some(established) => established,
-                None => established.insert(established_requirements(
-                    context,
-                    generic_substitution,
-                    own_self,
-                    input_count,
-                    requirement,
-                )?),
+                None => {
+                    let mut conditions =
+                        established_requirements(context, generic_substitution, own_self, input_count, requirement)?;
+
+                    conditions.extend_from_slice(limits);
+
+                    established.insert(conditions)
+                }
             };
 
             match provided.condition() {
