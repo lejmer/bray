@@ -80,7 +80,10 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
             // A place that the body moved a value out of holds no references any more.
             if premises.terms.carries_borrows(storage.ty()) {
                 let Seen { term, owner } = terms.held_in(id);
-                let term = owner.as_ref().map_or_else(|| term.clone(), |owner| owned_contents(&term, owner));
+
+                let term = owner
+                    .as_ref()
+                    .map_or_else(|| term.clone(), |owner| owned_contents(&term, owner));
 
                 premises.add_changed(&Seen { term, owner }, storage.ty(), Where::BehindReferences, &mut behind);
             }
@@ -334,12 +337,10 @@ impl BodyPremises<'_> {
                 }
 
                 // A pointer that lowering makes to reach a place doesn't use what is there.
-                if !self.reaches_place(operation) {
-                    operation.kind().for_each_place_effect(|storage, inside, effect| {
-                        if !(builds && self.is_passing(storage, inside)) {
-                            add_effect(storage, inside, effect, used);
-                        }
-                    });
+                if !builds && !self.reaches_place(operation) {
+                    operation
+                        .kind()
+                        .for_each_place_effect(|storage, inside, effect| add_effect(storage, inside, effect, used));
                 }
             }
             BodyLocation::Terminator(block) => {
