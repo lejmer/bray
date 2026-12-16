@@ -4,8 +4,8 @@ use bray_binder::NameAccess;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticImplementationOverloadProblem, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
-    SeverityKind,
+    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -133,6 +133,15 @@ impl Compilation {
                         let right_context =
                             self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
+                        // A source implementation with the key of a built-in one adds nothing.
+                        let built_in = |participant: Option<&bray_symbols::ParticipatingImplementation>| {
+                            participant
+                                .is_some_and(|participant| {
+                                    participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
+                                })
+                                .then_some(DiagnosticNoteKind::UseBuiltInImplementation)
+                        };
+
                         add_participant_diagnostic(
                             &mut diagnostics,
                             left_participant,
@@ -140,6 +149,7 @@ impl Compilation {
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &left_context,
                             right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
+                            built_in(right_participant),
                         );
 
                         add_participant_diagnostic(
@@ -149,6 +159,7 @@ impl Compilation {
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &right_context,
                             left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
+                            built_in(left_participant),
                         );
 
                         continue;
@@ -193,6 +204,7 @@ impl Compilation {
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &left_context,
                 right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
+                None,
             );
 
             add_participant_diagnostic(
@@ -202,6 +214,7 @@ impl Compilation {
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &right_context,
                 left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
+                None,
             );
         }
 
@@ -587,15 +600,25 @@ fn add_participant_diagnostic(
     kind: DiagnosticKind,
     context: &ImplementationDiagnosticContext,
     related: Option<SyntaxAnchor>,
+    note: Option<DiagnosticNoteKind>,
 ) {
     let Some(participant) = participant else {
         return;
     };
 
+    let participant_diagnostic = |anchor| {
+        let diagnostic = participant_diagnostic(anchor, kind, context, related);
+
+        match note {
+            Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
+            None => diagnostic,
+        }
+    };
+
     match participant.evidence().kind() {
         ImplementationParticipationKind::Declared => {
             if let Some(anchor) = symbols.declaration_syntax_anchor(participant.implementation().into_any()) {
-                diagnostics.add(participant_diagnostic(anchor, kind, context, related));
+                diagnostics.add(participant_diagnostic(anchor));
             }
         }
         ImplementationParticipationKind::ExplicitUsing => {
@@ -605,7 +628,7 @@ fn add_participant_diagnostic(
                     .using_declarations()
                     .iter()
                     .copied()
-                    .map(|anchor| participant_diagnostic(anchor, kind, context, related)),
+                    .map(participant_diagnostic),
             );
         }
         ImplementationParticipationKind::CompilerKnown => {}
@@ -940,6 +963,53 @@ mod tests {
 
         // A source type isn't an integer type, so its conversion is disjoint from the built-in ones.
         let distinct = compilation(&conversion("Port", "u8"));
+
+        assert!(diagnostic_kinds(coherence_diagnostics(&distinct)).is_empty());
+    }
+
+    #[test]
+    fn a_source_implementation_cannot_take_the_key_of_a_built_in_integer_operator() {
+        let addition = |subject: &str| {
+            format!(
+                r#"
+                module app;
+
+                struct Meters
+                {{
+                    value: u32;
+                }}
+
+                impl Addition = {subject}(Add<{subject}>)
+                {{
+                    type Output = {subject};
+
+                    func add(pos rhs: &{subject}) -> {subject}
+                    {{
+                        return *rhs;
+                    }}
+                }}
+                "#
+            )
+        };
+
+        let duplicate = compilation(&addition("u32"));
+
+        // The built-in implementation already exists, so the diagnostic says to use it.
+        let overlap = coherence_diagnostics(&duplicate)
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation)
+            .expect("the duplicate key is an overlap");
+
+        assert_eq!(
+            overlap
+                .notes()
+                .iter()
+                .map(bray_diagnostics::DiagnosticNote::kind)
+                .collect::<Vec<_>>(),
+            vec![bray_diagnostics::DiagnosticNoteKind::UseBuiltInImplementation]
+        );
+
+        let distinct = compilation(&addition("Meters"));
 
         assert!(diagnostic_kinds(coherence_diagnostics(&distinct)).is_empty());
     }

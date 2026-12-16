@@ -1,6 +1,7 @@
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{
-    CompilerKnownDeclarationKey, CompilerKnownOperationRole, NumericRepresentationKind, RepresentationRole,
+    CompilerKnownDeclarationKey, CompilerKnownOperationRole, IntegerRepresentation, NumericRepresentationKind,
+    RepresentationRole,
 };
 use bray_symbols::{
     ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, TraitApplicationId,
@@ -60,17 +61,28 @@ where
         _ => false,
     };
 
-    (operands_match && role.is_some_and(|role| representation_supports_operation(role, contract.role())))
-        .then_some(contract.role())
+    // The operator traits of integers have built-in implementations in the catalog, which check the operators'
+    // requirements.
+    let built_in = role.is_some_and(|role| {
+        representation_supports_operation(role, contract.role())
+            && (role.integer_representation().is_none()
+                || matches!(
+                    contract.role(),
+                    CompilerKnownOperationRole::Equality | CompilerKnownOperationRole::Comparison
+                ))
+    });
+
+    (operands_match && built_in).then_some(contract.role())
 }
 
-/// Returns whether the target representation supplies one source operator directly.
-pub fn built_in_operator_supported<C>(request: &C, subject: TypeId, operator: BoundOperator) -> bool
+/// Returns whether the target representation supplies one source operator directly. `unary` selects the prefix form of
+/// `-`.
+pub fn built_in_operator_supported<C>(request: &C, subject: TypeId, operator: BoundOperator, unary: bool) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
     type_representation_for_context(request, subject)
-        .is_some_and(|role| representation_supports_operator(role, operator))
+        .is_some_and(|role| representation_supports_operator(role, operator, unary))
 }
 
 /// Resolves a compiler-defined type-valued operation result when one applies.
@@ -158,7 +170,12 @@ where
         .unwrap_or_else(|error| panic!("a built-in boolean constant must intern: {error:?}"))
 }
 
-pub(crate) const fn representation_supports_operator(role: RepresentationRole, operator: BoundOperator) -> bool {
+/// Returns whether a representation supplies one source operator directly. `unary` selects the prefix form of `-`.
+pub(crate) const fn representation_supports_operator(
+    role: RepresentationRole,
+    operator: BoundOperator,
+    unary: bool,
+) -> bool {
     if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual) && matches!(role, RepresentationRole::String)
     {
         return true;
@@ -170,6 +187,9 @@ pub(crate) const fn representation_supports_operator(role: RepresentationRole, o
         }
         BoundOperator::MatrixMultiply => false,
         BoundOperator::Add => representation_supports_operation(role, CompilerKnownOperationRole::BinaryAdd),
+        BoundOperator::Subtract if unary => {
+            representation_supports_operation(role, CompilerKnownOperationRole::UnaryNegate)
+        }
         BoundOperator::Subtract => representation_supports_operation(role, CompilerKnownOperationRole::BinarySubtract),
         BoundOperator::Multiply => representation_supports_operation(role, CompilerKnownOperationRole::BinaryMultiply),
         BoundOperator::Divide => representation_supports_operation(role, CompilerKnownOperationRole::BinaryDivide),
@@ -200,17 +220,23 @@ pub(crate) const fn representation_supports_operator(role: RepresentationRole, o
 
 const fn representation_supports_operation(role: RepresentationRole, operation: CompilerKnownOperationRole) -> bool {
     match operation {
-        CompilerKnownOperationRole::UnaryNegate
-        | CompilerKnownOperationRole::BinaryAdd
+        CompilerKnownOperationRole::BinaryAdd
         | CompilerKnownOperationRole::BinarySubtract
         | CompilerKnownOperationRole::BinaryMultiply
         | CompilerKnownOperationRole::BinaryDivide
         | CompilerKnownOperationRole::BinaryExponentiate => role.numeric_kind().is_some(),
-        CompilerKnownOperationRole::BinaryRemainder => {
+        // Unsigned types have no `-`.
+        CompilerKnownOperationRole::UnaryNegate => {
             matches!(
+                role.integer_representation(),
+                Some(IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned)
+            ) || matches!(
                 role.numeric_kind(),
-                Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real)
+                Some(NumericRepresentationKind::Real | NumericRepresentationKind::Complex)
             )
+        }
+        CompilerKnownOperationRole::BinaryRemainder => {
+            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer))
         }
         CompilerKnownOperationRole::UnaryBitNot
         | CompilerKnownOperationRole::BinaryBitAnd
@@ -279,16 +305,19 @@ mod tests {
         assert!(super::representation_supports_operator(
             RepresentationRole::String,
             bray_bound_tree::BoundOperator::Equal,
+            false,
         ));
 
         assert!(super::representation_supports_operator(
             RepresentationRole::String,
             bray_bound_tree::BoundOperator::NotEqual,
+            false,
         ));
 
         assert!(!super::representation_supports_operator(
             RepresentationRole::String,
             bray_bound_tree::BoundOperator::Less,
+            false,
         ));
     }
 }

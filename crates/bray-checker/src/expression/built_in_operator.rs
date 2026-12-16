@@ -169,6 +169,15 @@ pub(super) fn apply_operand_expectations<C>(
             );
         };
 
+        // An operand of a type without the operator selects an implementation of its trait instead, such as
+        // `u64(Multiply<Duration>)`.
+        if [*left, *right]
+            .into_iter()
+            .any(|operand| lacks_operator(request, types, operand, operation.operator))
+        {
+            continue;
+        }
+
         if let Some(ty) = built_in_operand_type(request, types, *left, operation.operator) {
             add_operand_expectation(request, session, *right, ty);
 
@@ -239,8 +248,28 @@ where
     let ty = observed_type(request, result.ty());
 
     type_representation(request, ty)
-        .filter(|role| representation_supports_operator(*role, operator))
+        .filter(|role| representation_supports_operator(*role, operator, false))
         .map(|_| ty)
+}
+
+/// Returns whether an operand has a type that is known and has no built-in operator.
+fn lacks_operator<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    expression: BoundExpressionId,
+    operator: BoundOperator,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    types
+        .expression(expression)
+        .filter(|result| !result.is_recovered())
+        .is_some_and(|result| {
+            type_representation(request, observed_type(request, result.ty())).is_none_or(|role| {
+                role != RepresentationRole::Never && !representation_supports_operator(role, operator, false)
+            })
+        })
 }
 
 fn selected_result_type<C>(
@@ -321,7 +350,9 @@ where
 
     let role = type_representation(request, operand)?;
 
-    if !representation_supports_operator(role, operation.operator) {
+    let unary = operands.len() == 1 && !request.view().is_negated_literal(operation.expression);
+
+    if !representation_supports_operator(role, operation.operator, unary) {
         return None;
     }
 
@@ -338,6 +369,7 @@ fn numeric_operation_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let unary = matches!(expression, BoundExpression::Unary(_)) && !request.view().is_negated_literal(expression_id);
     let mut operand_type = None;
 
     for operand in expression.child_expressions() {
@@ -349,7 +381,7 @@ where
 
         match type_representation(request, ty) {
             Some(RepresentationRole::Never) => {}
-            Some(role) if representation_supports_operator(role, operator) => {
+            Some(role) if representation_supports_operator(role, operator, unary) => {
                 operand_type.get_or_insert(ty);
             }
             _ => return None,
@@ -358,13 +390,13 @@ where
 
     if let Some(result) = session.expression_type(expression_id).filter(|result| !result.is_recovered())
         && type_representation(request, observed_type(request, result.ty()))
-            .is_some_and(|role| representation_supports_operator(role, operator))
+            .is_some_and(|role| representation_supports_operator(role, operator, unary))
     {
         return Some(observed_type(request, result.ty()));
     }
 
     if let Some(expected) = session.unique_matching_expectation(expression_id, |ty| {
-        type_representation(request, ty).is_some_and(|role| representation_supports_operator(role, operator))
+        type_representation(request, ty).is_some_and(|role| representation_supports_operator(role, operator, unary))
     }) {
         return Some(expected);
     }

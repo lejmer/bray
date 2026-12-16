@@ -5,13 +5,14 @@ use bray_ir::{
 };
 use bray_symbols::{AvailableCompilerKnownSymbols, CallableInstanceData, SemanticValueStore, TypeId};
 
-use crate::SyntheticLoweringError;
+use crate::{EntryCheck, SyntheticLoweringError};
 
-/// Realizes a demanded numeric policy as a normal callable without adding a runtime wrapper.
-/// Callers have already established its checked type constraint and ordinary input requirements.
+/// Realizes a demanded numeric policy or integer operator as a normal callable without adding a runtime wrapper.
+/// Callers have already established its checked type constraint and ordinary input requirements. `checks` are the
+/// asserted requirements of an integer operator, which its body checks, and are empty for every other hook.
 #[expect(
     clippy::too_many_arguments,
-    reason = "numeric callable synthesis joins semantic stores, checked callable types, implementation hook, and target"
+    reason = "numeric callable synthesis joins semantic stores, checked callable types, implementation hook, target and checks"
 )]
 pub fn lower_numeric_callable(
     values: &SemanticValueStore,
@@ -22,6 +23,7 @@ pub fn lower_numeric_callable(
     parameters: &[TypeId],
     result: TypeId,
     target: &MirTargetContract,
+    checks: &[EntryCheck],
 ) -> Result<MirUnit, SyntheticLoweringError> {
     let source = MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
@@ -36,15 +38,42 @@ pub fn lower_numeric_callable(
         .push_block(source.clone(), MirBlockKind::Ordinary)
         .map_err(SyntheticLoweringError::Capacity)?;
 
-    let mut inputs = Vec::with_capacity(parameters.len());
+    let mut places = Vec::with_capacity(parameters.len());
 
     for (ordinal, ty) in (0..).zip(parameters) {
         let storage = builder
             .push_storage(source.clone(), MirStorageKind::Parameter(ordinal), *ty)
             .map_err(SyntheticLoweringError::Capacity)?;
 
-        inputs.push((MirOperand::Copy(MirPlace::new(storage, [], *ty)), *ty));
+        places.push(MirPlace::new(storage, [], *ty));
     }
+
+    if hook.is_integer_operator() {
+        crate::synthetic::operator::lower(
+            &mut builder,
+            values,
+            symbols,
+            &source,
+            entry,
+            hook,
+            &places,
+            result,
+            checks,
+        )?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    assert!(checks.is_empty(), "only an integer operator checks requirements in its body");
+
+    let inputs = places
+        .into_iter()
+        .map(|place| {
+            let ty = place.ty();
+
+            (MirOperand::Copy(place), ty)
+        })
+        .collect::<Vec<_>>();
 
     let pointer_width = target.machine().pointer_width_bits().get();
 

@@ -294,6 +294,32 @@ define_catalog_enum! {
         IntegerCheckedShiftLeft => "IntegerCheckedShiftLeft",
         /// Shifts right two integers, giving no result when the operator's requirement fails.
         IntegerCheckedShiftRight => "IntegerCheckedShiftRight",
+        /// Adds two integers, and panics where the operator's asserted requirement fails.
+        IntegerAdd => "IntegerAdd",
+        /// Subtracts two integers, and panics where the operator's asserted requirement fails.
+        IntegerSubtract => "IntegerSubtract",
+        /// Multiplies two integers, and panics where the operator's asserted requirement fails.
+        IntegerMultiply => "IntegerMultiply",
+        /// Divides two integers, and panics where the operator's asserted requirement fails.
+        IntegerDivide => "IntegerDivide",
+        /// Takes the remainder of two integers, and panics where the operator's asserted requirement fails.
+        IntegerRemainder => "IntegerRemainder",
+        /// Raises an integer to an integer power, and panics where the operator's asserted requirement fails.
+        IntegerExponentiate => "IntegerExponentiate",
+        /// Applies bitwise conjunction to two integers, and panics where the operator's asserted requirement fails.
+        IntegerBitAnd => "IntegerBitAnd",
+        /// Applies bitwise disjunction to two integers, and panics where the operator's asserted requirement fails.
+        IntegerBitOr => "IntegerBitOr",
+        /// Applies bitwise exclusive disjunction to two integers, and panics where the operator's asserted requirement fails.
+        IntegerBitXor => "IntegerBitXor",
+        /// Shifts an integer left, and panics where the operator's asserted requirement fails.
+        IntegerShiftLeft => "IntegerShiftLeft",
+        /// Shifts an integer right, and panics where the operator's asserted requirement fails.
+        IntegerShiftRight => "IntegerShiftRight",
+        /// Complements the bits of an integer, and panics where the operator's asserted requirement fails.
+        IntegerBitNot => "IntegerBitNot",
+        /// Negates a signed integer, and panics where the operator's asserted requirement fails.
+        IntegerNegate => "IntegerNegate",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
@@ -350,6 +376,27 @@ impl ImplementationHook {
                 | Self::IntegerCheckedRemainder
                 | Self::IntegerCheckedShiftLeft
                 | Self::IntegerCheckedShiftRight
+        )
+    }
+
+    /// Whether this hook is a built-in implementation of an integer operator trait. Its body checks the operator's
+    /// asserted requirements, which a call through the trait doesn't, and then applies the operator.
+    pub const fn is_integer_operator(self) -> bool {
+        matches!(
+            self,
+            Self::IntegerAdd
+                | Self::IntegerSubtract
+                | Self::IntegerMultiply
+                | Self::IntegerDivide
+                | Self::IntegerRemainder
+                | Self::IntegerExponentiate
+                | Self::IntegerBitAnd
+                | Self::IntegerBitOr
+                | Self::IntegerBitXor
+                | Self::IntegerShiftLeft
+                | Self::IntegerShiftRight
+                | Self::IntegerBitNot
+                | Self::IntegerNegate
         )
     }
 
@@ -584,6 +631,19 @@ mod tests {
             ImplementationHook::IntegerCheckedRemainder,
             ImplementationHook::IntegerCheckedShiftLeft,
             ImplementationHook::IntegerCheckedShiftRight,
+            ImplementationHook::IntegerAdd,
+            ImplementationHook::IntegerSubtract,
+            ImplementationHook::IntegerMultiply,
+            ImplementationHook::IntegerDivide,
+            ImplementationHook::IntegerRemainder,
+            ImplementationHook::IntegerExponentiate,
+            ImplementationHook::IntegerBitAnd,
+            ImplementationHook::IntegerBitOr,
+            ImplementationHook::IntegerBitXor,
+            ImplementationHook::IntegerShiftLeft,
+            ImplementationHook::IntegerShiftRight,
+            ImplementationHook::IntegerBitNot,
+            ImplementationHook::IntegerNegate,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,

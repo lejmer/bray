@@ -2135,6 +2135,10 @@ const NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS: &[MessageTemplatePart] = 
     "Use operands that this built-in operator accepts, for example convert both to the same numeric type first.",
 )];
 
+const NOTE_USE_BUILT_IN_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Bray already implements this trait for this type. Remove this implementation and use the built-in one as it is.",
+)];
+
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2229,7 +2233,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RemoveExternalWrite
         | DiagnosticNoteKind::KeepUniqueValueInStatic
         | DiagnosticNoteKind::BreakConstantCycle
-        | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
+        | DiagnosticNoteKind::UseBuiltInImplementation => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -3283,6 +3288,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }
+        DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
     }
 }
 

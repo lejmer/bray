@@ -166,9 +166,9 @@ For each target-available integer scalar type `T`, Bray provides exact implement
 Their associated types, cursor behavior, order, finiteness, and cardinality follow the
 [range-expression contract](../expressions/range-expressions.md).
 
-Bray provides the `Equatable` and `Comparable` implementations for scalar types, `string`, and type forms, and the
-`CheckedConvertTo` implementations between integer types, that
-[built-in implementations](built-in-trait-implementations.md#built-in-implementations) lists.
+Bray provides the `Equatable` and `Comparable` implementations for scalar types, `string`, and type forms, the
+arithmetic operator implementations for numeric types, and the `CheckedConvertTo` implementations between integer types,
+that [built-in implementations](built-in-trait-implementations.md#built-in-implementations) lists.
 
 ## Built-in paths
 

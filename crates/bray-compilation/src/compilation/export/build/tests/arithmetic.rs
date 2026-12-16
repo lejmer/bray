@@ -289,3 +289,115 @@ fn a_power_must_fit_its_type() {
         assert!(!check_fails(ty, at.0, "**", at.1), "{ty}: {at:?}");
     }
 }
+
+#[test]
+fn an_integer_operation_through_its_trait_checks_its_requirement() {
+    // A call through `Add.add` doesn't check the requirement of `+`, so the built-in implementation checks it.
+    let generic = |ty: &str, operation: &str| {
+        format!(
+            r#"
+            module app;
+
+            func sum<T>(pos left: T, pos right: T) -> T
+                with(T: Copyable, T: Add<T>, T(Add<T>).Output == T, T: Negate, T(Negate).Output == T)
+            {{
+                return {operation};
+            }}
+
+            func main()
+            {{
+                let left: {ty} = 6;
+                let right: {ty} = 2;
+
+                sum<{ty}>(left, right);
+            }}
+            "#
+        )
+    };
+
+    assert!(runtime_checks(&generic("i32", "left + right")) > 0);
+    assert!(runtime_checks(&generic("i32", "-left")) > 0);
+}
+
+#[test]
+fn unsigned_types_have_no_negation_and_reals_no_remainder() {
+    let rejected = |source: &str| {
+        compilation(source)
+            .check_diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate)
+    };
+
+    assert!(rejected("module app; func negate(pos value: u32) -> u32 { return -value; }"));
+
+    assert!(rejected(
+        "module app; func rest(pos left: r64, pos right: r64) -> r64 { return left % right; }"
+    ));
+
+    assert!(rejected(
+        r#"
+        module app;
+
+        func negate<T>(pos value: T) -> T with(T: Copyable, T: Negate, T(Negate).Output == T)
+        {
+            return -value;
+        }
+
+        func main()
+        {
+            let value: u32 = 1;
+
+            negate<u32>(value);
+        }
+        "#
+    ));
+}
+
+#[test]
+fn an_operator_on_an_integer_and_another_type_selects_a_source_implementation() {
+    let scale = |family: &str| {
+        format!(
+            r#"
+            module app;
+
+            struct Duration
+            {{
+                seconds: u64;
+            }}
+
+            impl DurationScale = u64(Multiply<Duration>)
+            {{
+                type Output = Duration;
+
+                func multiply(pos rhs: &Duration) -> Duration
+                {{
+                    return {{ seconds = rhs.seconds }};
+                }}
+            }}
+            {family}
+
+            func twice(pos duration: Duration) -> Duration
+            {{
+                let factor: u64 = 2;
+
+                return factor * duration;
+            }}
+
+            func main()
+            {{
+                twice({{ seconds = 3 }});
+            }}
+            "#
+        )
+    };
+
+    // `u64(Multiply<u64>)` is built in, so another application of `Multiply` for `u64` joins its family.
+    let ungrouped = compilation(&scale(""));
+
+    assert!(
+        ungrouped.check_diagnostics().iter().any(|diagnostic| diagnostic.kind()
+            == bray_diagnostics::DiagnosticKind::CheckingUngroupedImplementationOverloads)
+    );
+
+    assert_eq!(runtime_checks(&scale("overload u64(Multiply) = { DurationScale }")), 0);
+}
