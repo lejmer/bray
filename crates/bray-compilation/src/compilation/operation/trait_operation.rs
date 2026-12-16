@@ -98,8 +98,11 @@ impl Compilation {
             let context = self.checker_context_for(key.unit(), cancellation)?;
             let mut built_in = false;
 
+            let unary =
+                matches!(expression, BoundExpression::Unary(_)) && !unit.view().is_negated_literal(key.expression());
+
             for operand in std::iter::once(subject).chain(arguments.iter().copied()) {
-                built_in |= bray_checker::built_in_operator_supported(&context, operand, operator);
+                built_in |= bray_checker::built_in_operator_supported(&context, operand, operator, unary);
             }
 
             if built_in {

@@ -289,3 +289,34 @@ fn a_power_must_fit_its_type() {
         assert!(!check_fails(ty, at.0, "**", at.1), "{ty}: {at:?}");
     }
 }
+
+#[test]
+fn unsigned_types_have_no_negation_and_reals_no_remainder() {
+    let rejected = |source: &str| {
+        compilation(source)
+            .check_diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate)
+    };
+
+    assert!(rejected("module app; func negate(pos value: u32) -> u32 { return -value; }"));
+    assert!(rejected("module app; func rest(pos left: r64, pos right: r64) -> r64 { return left % right; }"));
+
+    assert!(rejected(
+        r#"
+        module app;
+
+        func negate<T>(pos value: T) -> T with(T: Copyable, T: Negate, T(Negate).Output == T)
+        {
+            return -value;
+        }
+
+        func main()
+        {
+            let value: u32 = 1;
+
+            negate<u32>(value);
+        }
+        "#
+    ));
+}

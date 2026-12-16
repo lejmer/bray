@@ -67,6 +67,20 @@ impl<'unit> BoundUnitView<'unit> {
                     if target.is_type_qualifier())
     }
 
+    /// Returns whether an expression is a prefix `-` applied to a literal, which adapts as a negative literal instead of
+    /// negating a value.
+    pub fn is_negated_literal(self, id: BoundExpressionId) -> bool {
+        let Some(BoundExpression::Unary(unary)) = self.expression(id) else {
+            return false;
+        };
+
+        unary.operator() == crate::BoundOperator::Subtract
+            && matches!(
+                unary.operands(),
+                [operand] if matches!(self.expression(*operand), Some(BoundExpression::Literal(_)))
+            )
+    }
+
     /// Returns the real and imaginary literal operands of a complex literal expression.
     ///
     /// The real literal may have a leading minus. Addition or subtraction supplies the
