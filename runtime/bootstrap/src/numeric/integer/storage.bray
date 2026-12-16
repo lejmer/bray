@@ -208,7 +208,7 @@ trusted internal func grow_from(pos value: &mut Natural, pos source: &[u64])
         index += 1;
     }
 
-    _ = trusted std.memory.replace_value<Natural>(value, replacement);
+    value.* = replacement;
 }
 
 // A fixed-depth search keeps normalization independent of the highest set bit's position.

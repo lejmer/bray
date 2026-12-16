@@ -41,7 +41,7 @@ trusted internal func root_frame(pos frame: &mut usize) -> bray.runtime.bootstra
 
     let token = trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(pointer);
 
-    _ = trusted std.memory.replace_value<usize>(frame, 0);
+    frame.* = 0;
 
     return
     {

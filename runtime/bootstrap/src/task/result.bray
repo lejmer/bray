@@ -276,7 +276,7 @@ trusted internal func restore(pos mut owner: Transfer, pos status: u32) -> u32
         staged_outcome()
     );
 
-    _ = std.memory.replace_value<bray.runtime.bootstrap.ReportOutcome>(owner.source, value);
+    owner.source.* = value;
 
     return status;
 }
