@@ -322,9 +322,16 @@ fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> 
     let mut root = name;
     let mut path = Vec::new();
 
-    while let ExecutionConditionKind::Projection(part, whole) = root.kind() {
-        path.push(*part);
-        root = whole;
+    loop {
+        match root.kind() {
+            ExecutionConditionKind::Projection(part, whole) => {
+                path.push(*part);
+                root = whole;
+            }
+            // A value with some parts replaced is where the value that it was is.
+            ExecutionConditionKind::Constructed(base, _) => root = base,
+            _ => break,
+        }
     }
 
     path.reverse();

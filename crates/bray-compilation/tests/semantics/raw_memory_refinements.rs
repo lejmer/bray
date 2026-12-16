@@ -473,3 +473,43 @@ fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_it
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
+    let source = r#"trusted module std.test;
+        using std.memory;
+        struct Entry { key: u32; mut tag: u32?; }
+        struct Host { mut events: std.memory.RawBuffer<Entry>?; }
+        trusted func find(pos buffer: &mut std.memory.RawBuffer<Entry>, pos key: u32) -> (&mut Entry)?
+            uses(raw_memory)
+        {
+            let rows = trusted std.memory.initialized_slice_mut<Entry>(buffer);
+
+            if rows.length() > 0 && rows[0].key == key
+            {
+                return &mut rows[0];
+            }
+
+            return none;
+        }
+        extern trusted func touch(pos tag: &(u32?));
+        trusted func select(pos host: &mut Host, pos key: u32) -> u32
+        {
+            if let ?events = host.events
+            {
+                if let ?entry = trusted find(&mut events, key)
+                {
+                    trusted touch(&entry.tag);
+                    trusted touch(&entry.tag);
+                    return 1;
+                }
+            }
+
+            return 0;
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

@@ -54,13 +54,6 @@ impl Carrier {
 
 /// Returns the part of a value that another value is, whatever else has changed in either of them.
 pub(super) fn part_within(holder: &ExecutionCondition, value: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
-    // The value inside a nullable whose value was replaced is the value that replaced it.
-    if let ExecutionConditionKind::Projection(StorageProjection::NullableValue, owner) = holder.kind()
-        && let Some((_, held)) = overlay(owner).1.iter().find(|(part, _)| *part == StorageProjection::NullableValue)
-    {
-        return part_within(held, value);
-    }
-
     let (base, parts) = overlay(holder);
 
     if base == overlay(value).0 {
@@ -91,6 +84,20 @@ pub(super) fn part_within(holder: &ExecutionCondition, value: &ExecutionConditio
 
             Some(path)
         })
+        .or_else(|| part_within(replaced_value(holder)?, value))
+}
+
+/// Returns the value that replaced the value inside a nullable, when the term is the value inside such a nullable.
+fn replaced_value(term: &ExecutionCondition) -> Option<&ExecutionCondition> {
+    let ExecutionConditionKind::Projection(StorageProjection::NullableValue, owner) = term.kind() else {
+        return None;
+    };
+
+    overlay(owner)
+        .1
+        .iter()
+        .find(|(part, _)| *part == StorageProjection::NullableValue)
+        .map(|(_, held)| held)
 }
 
 /// Returns the part of a value that a path leads to.
