@@ -1,4 +1,4 @@
-use bray_codegen::{BackendSelectionError, CodegenCallSite, CodegenInstanceKey, CodegenUnitKey};
+use bray_codegen::{BackendSelectionError, CodegenInstanceKey, CodegenUnitKey};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_declarations::{ContainerId, DeclarationId};
 use bray_ir::MirOperationId;
@@ -69,8 +69,6 @@ pub(crate) enum ProductQueryContext {
     Source(SourceId),
     /// Product construction for one concrete code generation instance.
     Instance(CodegenInstanceKey),
-    /// Product construction for one exact MIR call site.
-    CallSite(CodegenCallSite),
     /// Product construction for one resolved callable instance value.
     CallableData(CallableInstanceData),
     /// Product construction for one implementation instance.
@@ -149,8 +147,6 @@ pub(crate) enum ProductDataKind {
     GenericOwner,
     /// A callable fulfillment supplied by an implementation.
     CallableFulfillment,
-    /// A built-in intrinsic selected for a call.
-    Intrinsic,
     /// A built-in conversion plan.
     ConversionPlan,
     /// A compiler-known representation declaration.

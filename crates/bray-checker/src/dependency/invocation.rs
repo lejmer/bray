@@ -71,11 +71,12 @@ impl<C: CheckerRequestContext + ?Sized> Resolver<'_, C> {
                 .context()
                 .witness_callable(invocation.callable, invocation.requirement, &[])?
         else {
-            return Ok(match super::witness::built_in_operation(request, invocation.requirement) {
-                // A built-in operation only reads its operands.
-                Some(_) => Vec::new(),
+            return Ok(if super::witness::is_built_in_conversion(request, invocation.requirement) {
+                // A built-in conversion only reads its operand.
+                Vec::new()
+            } else {
                 // The enclosing contract retains the unresolved selection.
-                None => vec![effect.clone()],
+                vec![effect.clone()]
             });
         };
 

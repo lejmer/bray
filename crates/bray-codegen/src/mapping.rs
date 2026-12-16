@@ -24,7 +24,7 @@ pub use native_static::CodegenNativeStaticMapping;
 pub use product_host::{CodegenProductHostMapping, CodegenProductHostStatic, LINKED_PRODUCT_HOST_SYMBOL};
 pub use reference::{
     CodegenCallSite, CodegenCallableMapping, CodegenCallableTarget, CodegenCleanupRequirement, CodegenHelperMapping,
-    CodegenOperationMapping, CodegenTerminatorMapping, IntrinsicCall,
+    CodegenOperationMapping, CodegenTerminatorMapping,
 };
 pub use static_storage::{
     CodegenStaticFinalization, CodegenStaticInstanceKey, CodegenStaticRelocation, CodegenStaticStorageMapping,

@@ -76,7 +76,8 @@ impl Compilation {
             .filter(|hook| {
                 hook.is_available()
                     && (hook.hook().is_numeric_policy()
-                        || hook.hook().is_integer_operator()
+                        || hook.hook().is_scalar_operator()
+                        || hook.hook().is_string_comparison()
                         || hook.hook().is_generator_iteration())
             })
             .map(|hook| hook.hook()))
@@ -200,19 +201,19 @@ const fn integer_operator(
     use bray_compiler_known::ImplementationHook as Hook;
 
     Some(match hook {
-        Hook::IntegerAdd => (Operator::Add, false),
-        Hook::IntegerSubtract => (Operator::Subtract, false),
-        Hook::IntegerMultiply => (Operator::Multiply, false),
-        Hook::IntegerDivide => (Operator::Divide, false),
-        Hook::IntegerRemainder => (Operator::Remainder, false),
-        Hook::IntegerExponentiate => (Operator::Exponentiate, false),
-        Hook::IntegerBitAnd => (Operator::BitwiseAnd, false),
-        Hook::IntegerBitOr => (Operator::BitwiseOr, false),
-        Hook::IntegerBitXor => (Operator::BitwiseXor, false),
-        Hook::IntegerShiftLeft => (Operator::ShiftLeft, false),
-        Hook::IntegerShiftRight => (Operator::ShiftRight, false),
-        Hook::IntegerBitNot => (Operator::BitwiseNot, true),
-        Hook::IntegerNegate => (Operator::Subtract, true),
+        Hook::ScalarAdd => (Operator::Add, false),
+        Hook::ScalarSubtract => (Operator::Subtract, false),
+        Hook::ScalarMultiply => (Operator::Multiply, false),
+        Hook::ScalarDivide => (Operator::Divide, false),
+        Hook::ScalarRemainder => (Operator::Remainder, false),
+        Hook::ScalarExponentiate => (Operator::Exponentiate, false),
+        Hook::ScalarBitAnd => (Operator::BitwiseAnd, false),
+        Hook::ScalarBitOr => (Operator::BitwiseOr, false),
+        Hook::ScalarBitXor => (Operator::BitwiseXor, false),
+        Hook::ScalarShiftLeft => (Operator::ShiftLeft, false),
+        Hook::ScalarShiftRight => (Operator::ShiftRight, false),
+        Hook::ScalarBitNot => (Operator::BitwiseNot, true),
+        Hook::ScalarNegate => (Operator::Subtract, true),
         _ => return None,
     })
 }

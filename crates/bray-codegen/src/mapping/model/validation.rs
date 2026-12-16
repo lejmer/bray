@@ -180,7 +180,6 @@ pub fn mapped_symbol_runtime_roles(
 pub fn mapped_runtime_references(
     unit: &CodegenUnit,
     symbols: &[CodegenSymbolMapping],
-    callables: &[crate::CodegenCallableMapping],
 ) -> BTreeSet<MirRuntimeReference> {
     let mut references = demanded_runtime_references(unit);
 
@@ -210,16 +209,6 @@ pub fn mapped_runtime_references(
             .map(Some)
             .chain([None])
             .flat_map(|entry| mapped_symbol_runtime_roles(entry, native_outcome_boundary))
-            .map(|role| MirRuntimeReference::new(role, unit.target().runtime_abi())),
-    );
-
-    references.extend(
-        callables
-            .iter()
-            .filter_map(|callable| match callable.intrinsic_operation() {
-                Some(crate::IntrinsicCall::Binary(operator)) => operator.runtime_role(),
-                _ => None,
-            })
             .map(|role| MirRuntimeReference::new(role, unit.target().runtime_abi())),
     );
 
@@ -434,7 +423,7 @@ mod tests {
             symbol.signature().clone(),
         );
 
-        let references = mapped_runtime_references(request.unit(), std::slice::from_ref(&direct), &[]);
+        let references = mapped_runtime_references(request.unit(), std::slice::from_ref(&direct));
 
         assert!(
             !references
@@ -448,7 +437,7 @@ mod tests {
             CodegenLinkage::Export,
         ));
 
-        let references = mapped_runtime_references(request.unit(), &[callback], &[]);
+        let references = mapped_runtime_references(request.unit(), &[callback]);
 
         for role in crate::FOREIGN_CALLBACK_RUNTIME_ROLES {
             assert!(references.iter().any(|reference| reference.role() == role));
@@ -508,7 +497,7 @@ mod tests {
             symbol.signature().clone().with_panic_report_context(),
         );
 
-        let references = mapped_runtime_references(request.unit(), &[direct], &[]);
+        let references = mapped_runtime_references(request.unit(), &[direct]);
 
         assert!(
             !references

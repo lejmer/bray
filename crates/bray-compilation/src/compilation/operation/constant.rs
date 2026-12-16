@@ -59,11 +59,7 @@ impl Compilation {
 
         let constraints = super::constraint::enclosing_generic_constraints(context, owner, diagnostics)?;
 
-        let checker = crate::compilation::checker::CompilationCheckerContext::new(*context);
-        let built_in = bray_checker::built_in_trait_constant(&checker, subject, application, member).is_some();
-
-        // A built-in implementation's constant is resolved from the term once its subject is known.
-        if built_in || super::access::is_constrained(&constraints, requirement) {
+        if super::access::is_constrained(&constraints, requirement) {
             let Some(target) =
                 self.resolve_constant_member(context, member.into(), application_data.substitution(), diagnostics)?
             else {

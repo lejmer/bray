@@ -4,9 +4,9 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirCall, MirCallIntrinsic,
-    MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace,
-    MirSourceAnchor, MirTerminatorKind, MirUnaryOperator,
+    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirCall, MirCallTarget,
+    MirCallableReference, MirEdge, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirSourceAnchor,
+    MirTerminatorKind, MirUnaryOperator,
 };
 use bray_symbols::{BorrowKind, CallableAbi, ConstantValueData, ConstantValueKind, TypeData, TypeId};
 
@@ -107,26 +107,19 @@ impl Lowerer<'_> {
                 ),
                 self.expression_type(id),
             )?,
-            OperatorTarget::TraitConstraint { member, requirement, .. } => {
-                let intrinsic = unary_operator(operator).map(MirCallIntrinsic::Unary).unwrap_or_else(|| {
-                    panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
-                });
-
-                self.push_checked_call(
-                    id,
-                    current,
-                    Self::retained_source(&source),
-                    MirCall::protocol(
-                        MirCallTarget::Direct(MirCallableReference::new(member, CallableAbi::Bray)),
-                        BoundCallResult::Immediate(self.expression_type(id)),
-                        [operand],
-                        [],
-                    )
-                    .with_trait_dispatch(requirement)
-                    .with_intrinsic(intrinsic),
-                    self.expression_type(id),
-                )?
-            }
+            OperatorTarget::TraitConstraint { member, requirement, .. } => self.push_checked_call(
+                id,
+                current,
+                Self::retained_source(&source),
+                MirCall::protocol(
+                    MirCallTarget::Direct(MirCallableReference::new(member, CallableAbi::Bray)),
+                    BoundCallResult::Immediate(self.expression_type(id)),
+                    [operand],
+                    [],
+                )
+                .with_trait_dispatch(requirement),
+                self.expression_type(id),
+            )?,
         };
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
@@ -342,17 +335,6 @@ impl Lowerer<'_> {
                 self.lower_trait_binary_result(id, operator, current, source, value)
             }
             OperatorTarget::TraitConstraint { member, requirement, .. } => {
-                let intrinsic_operator = match operator {
-                    BoundOperator::NotEqual => BoundOperator::Equal,
-                    _ => operator,
-                };
-
-                let intrinsic = binary_operator(intrinsic_operator)
-                    .map(MirCallIntrinsic::Binary)
-                    .unwrap_or_else(|| {
-                        panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
-                    });
-
                 let (current, value) = self.push_checked_call(
                     id,
                     current,
@@ -363,8 +345,7 @@ impl Lowerer<'_> {
                         [left, right],
                         [],
                     )
-                    .with_trait_dispatch(requirement)
-                    .with_intrinsic(intrinsic),
+                    .with_trait_dispatch(requirement),
                     result_type,
                 )?;
 
@@ -681,14 +662,5 @@ fn binary_operator(operator: BoundOperator) -> Option<MirBinaryOperator> {
         | BoundOperator::MatrixMultiply
         | BoundOperator::BitwiseNot
         | BoundOperator::LogicalNot => None,
-    }
-}
-
-fn unary_operator(operator: BoundOperator) -> Option<MirUnaryOperator> {
-    match operator {
-        BoundOperator::Subtract => Some(MirUnaryOperator::Negate),
-        BoundOperator::LogicalNot => Some(MirUnaryOperator::Not),
-        BoundOperator::BitwiseNot => Some(MirUnaryOperator::BitwiseNot),
-        _ => None,
     }
 }

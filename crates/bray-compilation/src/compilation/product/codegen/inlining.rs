@@ -167,7 +167,7 @@ impl InliningContext for ConcreteMirQueries<'_> {
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) => Some(callee),
-            ConcreteCodegenCallee::Intrinsic(_) => None,
+            ConcreteCodegenCallee::Conversion(_) => None,
         })
     }
 

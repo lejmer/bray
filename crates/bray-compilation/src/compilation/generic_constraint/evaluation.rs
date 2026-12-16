@@ -564,9 +564,7 @@ impl Compilation {
 
         let context = CompilationCheckerContext::new(self.binding_context(cancellation)?);
 
-        let built_in = bray_checker::built_in_trait_operation(&context, subject, application);
-
-        let outcome = if built_in.is_some() {
+        let outcome = if bray_checker::is_built_in_conversion(&context, subject, application) {
             ProofOutcome::Proven
         } else if self.is_copyable_trait(application_data.definition())? {
             self.evaluate_copyable_constraint(unit, subject, substitution, cancellation, &mut diagnostics)?

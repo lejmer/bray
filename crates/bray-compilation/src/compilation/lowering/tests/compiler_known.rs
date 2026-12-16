@@ -2,10 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, CheckedMemoryOperationKind, OperatorTarget, SelectedOperation, SemanticSelection};
 use bray_compiler_known::ImplementationHook;
-use bray_ir::{
-    MirBinaryOperator, MirCallIntrinsic, MirCallTarget, MirOperationKind, MirPanicCause, MirTerminatorKind,
-    MirTextOperationKind,
-};
+use bray_ir::{MirCallTarget, MirOperationKind, MirPanicCause, MirTerminatorKind, MirTextOperationKind};
 use bray_symbols::BorrowKind;
 
 use super::support::{lowered_mir, standard_text_compilation};
@@ -144,14 +141,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         ]
     );
 
-    let equals_hooks = implementation_hooks_for_key(
-        &compilation,
-        "equals",
-        source_trait_callable_fulfillment_body_key(&compilation, "equals"),
-    );
-
-    assert_eq!(equals_hooks, [ImplementationHook::StringEquals]);
-
     let primitive_hooks = string_hooks
         .into_iter()
         .chain(character_hooks)
@@ -164,7 +153,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
             hooks
         })
         .chain(encode_utf8_hooks)
-        .chain(equals_hooks)
         .collect::<BTreeSet<_>>();
 
     assert_eq!(
@@ -172,7 +160,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         BTreeSet::from([
             ImplementationHook::StringScalarCount,
             ImplementationHook::StringIsEmpty,
-            ImplementationHook::StringEquals,
             ImplementationHook::StringScalarAt,
             ImplementationHook::StringScalarSlice,
             ImplementationHook::StringUtf8,
@@ -306,7 +293,7 @@ fn trait_qualified_standard_text_calls_lower_to_direct_calls() {
 }
 
 #[test]
-fn direct_compiler_known_trait_calls_retain_builtin_intrinsics() {
+fn generic_trait_calls_dispatch_through_the_constraint() {
     let compilation = standard_text_compilation(&[concat!(
         "module std.direct_trait_call;\n",
         "func generic_equal<T>(pos left: &T, pos right: &T) -> bool\n",
@@ -337,8 +324,7 @@ fn direct_compiler_known_trait_calls_retain_builtin_intrinsics() {
 
     assert_eq!(calls.len(), 1);
     assert!(calls[0].trait_dispatch().is_some());
-
-    assert_eq!(calls[0].intrinsic(), Some(MirCallIntrinsic::Binary(MirBinaryOperator::Equal)));
+    assert_eq!(calls[0].conversion(), None);
 }
 
 #[test]

@@ -6,26 +6,6 @@ use bray_symbols::{CallableExecution, ConstantValueId, TypeId};
 
 use crate::{CodegenInstanceKey, CodegenSymbolKey};
 
-/// A compiler-defined call realized directly by a code generator.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum IntrinsicCall {
-    /// A scalar unary operation.
-    Unary(bray_ir::MirUnaryOperator),
-    /// A scalar binary operation.
-    Binary(bray_ir::MirBinaryOperator),
-    /// A scalar three-way comparison producing the compiler-known ordering representation.
-    Comparison {
-        /// Variant returned when the left operand is less than the right operand.
-        less: bray_symbols::UnionVariantSymbolId,
-        /// Variant returned when both operands compare equal.
-        equal: bray_symbols::UnionVariantSymbolId,
-        /// Variant returned when the left operand is greater than the right operand.
-        greater: bray_symbols::UnionVariantSymbolId,
-    },
-    /// An exact compiler-defined conversion plan.
-    Conversion(bray_ir::SelectedConversion),
-}
-
 /// Maps one semantic callable reference in MIR to its concrete generated definition.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenCallableMapping {
@@ -63,8 +43,8 @@ pub enum CodegenCallSite {
 pub enum CodegenCallableTarget {
     /// A generated or imported callable definition.
     Instance(CodegenInstanceKey),
-    /// A compiler-defined operation emitted directly by the backend.
-    Intrinsic(IntrinsicCall),
+    /// A built-in conversion emitted directly by the backend.
+    Conversion(bray_ir::SelectedConversion),
 }
 
 impl CodegenCallableMapping {
@@ -83,18 +63,18 @@ impl CodegenCallableMapping {
         }
     }
 
-    /// Creates a mapping to a compiler-defined operation emitted directly by the backend.
-    pub const fn intrinsic(
+    /// Creates a mapping to a built-in conversion emitted directly by the backend.
+    pub const fn for_conversion(
         owner: CodegenInstanceKey,
         site: CodegenCallSite,
         reference: MirCallableReference,
-        intrinsic: IntrinsicCall,
+        conversion: bray_ir::SelectedConversion,
     ) -> Self {
         Self {
             owner,
             site,
             reference,
-            target: CodegenCallableTarget::Intrinsic(intrinsic),
+            target: CodegenCallableTarget::Conversion(conversion),
         }
     }
 
@@ -118,18 +98,18 @@ impl CodegenCallableMapping {
         &self.target
     }
 
-    /// Returns the generated callable definition when this call is not intrinsic.
+    /// Returns the generated callable definition when this call isn't a built-in conversion.
     pub const fn instance(&self) -> Option<&CodegenInstanceKey> {
         match &self.target {
             CodegenCallableTarget::Instance(instance) => Some(instance),
-            CodegenCallableTarget::Intrinsic(_) => None,
+            CodegenCallableTarget::Conversion(_) => None,
         }
     }
 
-    /// Returns the compiler-defined operation emitted for an intrinsic call.
-    pub const fn intrinsic_operation(&self) -> Option<&IntrinsicCall> {
+    /// Returns the built-in conversion emitted for this call.
+    pub const fn conversion(&self) -> Option<&bray_ir::SelectedConversion> {
         match &self.target {
-            CodegenCallableTarget::Intrinsic(intrinsic) => Some(intrinsic),
+            CodegenCallableTarget::Conversion(conversion) => Some(conversion),
             CodegenCallableTarget::Instance(_) => None,
         }
     }

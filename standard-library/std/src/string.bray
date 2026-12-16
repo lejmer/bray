@@ -47,19 +47,9 @@ impl string
     }
 }
 
-impl StringEquatable = string(Equatable<string>)
-{
-    func equals(pos rhs: &string) -> bool
-    {
-        return internal equal(&self, rhs);
-    }
-}
-
 extern internal func scalar_count(pos value: &string) -> usize;
 
 extern internal func empty(pos value: &string) -> bool;
-
-extern internal func equal(pos left: &string, pos right: &string) -> bool;
 
 extern internal func scalar_at(pos value: &string, index: usize) -> char?;
 

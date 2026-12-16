@@ -204,7 +204,7 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::CallTarget => "call target kind",
         Field::CallCleanup => "call cleanup flag",
         Field::CallTraitDispatch => "call trait dispatch",
-        Field::CallIntrinsic => "call intrinsic",
+        Field::CallConversion => "call conversion",
         Field::CallableDispatch => "callable dispatch",
         Field::CallablePhaseBehaviors => "callable phase behaviors",
         Field::CallResult => "call result",

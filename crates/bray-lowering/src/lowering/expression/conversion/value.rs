@@ -1,7 +1,6 @@
 use bray_bound_tree::{BoundCallResult, BoundExpressionId, ConversionTarget, SelectedConversion};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallIntrinsic, MirCallTarget, MirCallableReference, MirOperand, MirOperationKind,
-    MirSourceAnchor,
+    MirBlockId, MirCall, MirCallTarget, MirCallableReference, MirOperand, MirOperationKind, MirSourceAnchor,
 };
 use bray_symbols::CallableAbi;
 
@@ -72,7 +71,7 @@ impl Lowerer<'_> {
                     [],
                 )
                 .with_trait_dispatch(*requirement)
-                .with_intrinsic(MirCallIntrinsic::Conversion(conversion.target_type())),
+                .with_conversion(conversion.target_type()),
                 conversion.target_type(),
             ),
         }

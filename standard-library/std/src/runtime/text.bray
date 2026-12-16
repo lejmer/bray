@@ -84,6 +84,60 @@ trusted internal func equals(
     return true;
 }
 
+trusted internal func compare(
+    pos left_data: DataPointer<u8>,
+    pos left_length: usize,
+    pos right_data: DataPointer<u8>,
+    pos right_length: usize,
+) -> Ordering
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+    ensures(
+        trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = left_data, count = left_length),
+        trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
+        trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
+    )
+    uses(raw_memory)
+{
+    // UTF-8 bytes in order compare like the code points they encode.
+    let mut index: usize = 0;
+
+    while index < left_length && index < right_length
+    {
+        let left: u8 = trusted internal std.memory.byte_buffer_read(left_data, index = index);
+        let right: u8 = trusted internal std.memory.byte_buffer_read(right_data, index = index);
+
+        if left < right
+        {
+            return Ordering.Less;
+        }
+
+        if left > right
+        {
+            return Ordering.Greater;
+        }
+
+        index += 1;
+    }
+
+    if left_length < right_length
+    {
+        return Ordering.Less;
+    }
+
+    if left_length > right_length
+    {
+        return Ordering.Greater;
+    }
+
+    return Ordering.Equal;
+}
+
 trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u32?
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),

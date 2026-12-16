@@ -17,7 +17,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let result = match operation.kind() {
             MirTextOperationKind::ScalarCount => self.text_scalar_count(operation_id, operation)?,
             MirTextOperationKind::IsEmpty => self.text_is_empty(operation)?,
-            MirTextOperationKind::Equals => self.text_equals(operation_id, operation)?,
+            MirTextOperationKind::Equals => {
+                self.text_comparison(operation_id, operation, MirStandardLibraryHelper::StringEquals)?
+            }
+            MirTextOperationKind::Compare => {
+                self.text_comparison(operation_id, operation, MirStandardLibraryHelper::StringCompare)?
+            }
             MirTextOperationKind::ScalarAt => self.text_scalar_at(operation_id, operation)?,
             MirTextOperationKind::ScalarSlice => self.text_scalar_slice(operation_id, operation)?,
             MirTextOperationKind::Utf8 => self.text_utf8(operation)?,

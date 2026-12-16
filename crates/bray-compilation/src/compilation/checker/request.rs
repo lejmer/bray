@@ -527,10 +527,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         application: TraitApplicationId,
         member: TraitTypeMemberSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
-        if let Some(ty) = bray_checker::built_in_operation_result_type(self, subject, application, member) {
-            return Ok(DiagnosticResult::without_diagnostics(Some(ty)));
-        }
-
         let requirement = ImplementationRequirementKey::new(subject, application);
 
         let (instance, mut diagnostics) =

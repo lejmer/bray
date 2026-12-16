@@ -221,7 +221,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         if !matches!(call.target(), MirCallTarget::Direct(reference) if reference.abi() == CallableAbi::Bray)
             || !matches!(call.result(), BoundCallResult::Immediate(_))
             || call.is_cleanup()
-            || call.intrinsic().is_some()
+            || call.conversion().is_some()
         {
             return Ok(None);
         }

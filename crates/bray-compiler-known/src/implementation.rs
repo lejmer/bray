@@ -234,6 +234,8 @@ define_catalog_enum! {
         StringIsEmpty => "StringIsEmpty",
         /// Compares two UTF-8 text values for equality.
         StringEquals => "StringEquals",
+        /// Orders two strings by their code points from the start.
+        StringCompare => "StringCompare",
         /// Returns one Unicode scalar by scalar index.
         StringScalarAt => "StringScalarAt",
         /// Copies one half-open Unicode scalar range into owned text.
@@ -290,32 +292,36 @@ define_catalog_enum! {
         IntegerCheckedShiftLeft => "IntegerCheckedShiftLeft",
         /// Shifts right two integers, giving no result when the operator's requirement fails.
         IntegerCheckedShiftRight => "IntegerCheckedShiftRight",
-        /// Adds two integers, and panics where the operator's asserted requirement fails.
-        IntegerAdd => "IntegerAdd",
-        /// Subtracts two integers, and panics where the operator's asserted requirement fails.
-        IntegerSubtract => "IntegerSubtract",
-        /// Multiplies two integers, and panics where the operator's asserted requirement fails.
-        IntegerMultiply => "IntegerMultiply",
-        /// Divides two integers, and panics where the operator's asserted requirement fails.
-        IntegerDivide => "IntegerDivide",
+        /// Adds two numbers, and panics where the operator's asserted requirement fails.
+        ScalarAdd => "ScalarAdd",
+        /// Subtracts two numbers, and panics where the operator's asserted requirement fails.
+        ScalarSubtract => "ScalarSubtract",
+        /// Multiplies two numbers, and panics where the operator's asserted requirement fails.
+        ScalarMultiply => "ScalarMultiply",
+        /// Divides two numbers, and panics where the operator's asserted requirement fails.
+        ScalarDivide => "ScalarDivide",
         /// Takes the remainder of two integers, and panics where the operator's asserted requirement fails.
-        IntegerRemainder => "IntegerRemainder",
-        /// Raises an integer to an integer power, and panics where the operator's asserted requirement fails.
-        IntegerExponentiate => "IntegerExponentiate",
-        /// Applies bitwise conjunction to two integers, and panics where the operator's asserted requirement fails.
-        IntegerBitAnd => "IntegerBitAnd",
-        /// Applies bitwise disjunction to two integers, and panics where the operator's asserted requirement fails.
-        IntegerBitOr => "IntegerBitOr",
-        /// Applies bitwise exclusive disjunction to two integers, and panics where the operator's asserted requirement fails.
-        IntegerBitXor => "IntegerBitXor",
+        ScalarRemainder => "ScalarRemainder",
+        /// Raises a number to a power, and panics where the operator's asserted requirement fails.
+        ScalarExponentiate => "ScalarExponentiate",
+        /// Applies bitwise conjunction to two integers.
+        ScalarBitAnd => "ScalarBitAnd",
+        /// Applies bitwise disjunction to two integers.
+        ScalarBitOr => "ScalarBitOr",
+        /// Applies bitwise exclusive disjunction to two integers.
+        ScalarBitXor => "ScalarBitXor",
         /// Shifts an integer left, and panics where the operator's asserted requirement fails.
-        IntegerShiftLeft => "IntegerShiftLeft",
+        ScalarShiftLeft => "ScalarShiftLeft",
         /// Shifts an integer right, and panics where the operator's asserted requirement fails.
-        IntegerShiftRight => "IntegerShiftRight",
-        /// Complements the bits of an integer, and panics where the operator's asserted requirement fails.
-        IntegerBitNot => "IntegerBitNot",
-        /// Negates a signed integer, and panics where the operator's asserted requirement fails.
-        IntegerNegate => "IntegerNegate",
+        ScalarShiftRight => "ScalarShiftRight",
+        /// Complements the bits of an integer.
+        ScalarBitNot => "ScalarBitNot",
+        /// Negates a number, and panics where the operator's asserted requirement fails.
+        ScalarNegate => "ScalarNegate",
+        /// Compares two scalar values for equality, with IEEE meaning for reals.
+        ScalarEquals => "ScalarEquals",
+        /// Orders two scalar values, with no ordering when either real operand is NaN.
+        ScalarCompare => "ScalarCompare",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
@@ -375,25 +381,32 @@ impl ImplementationHook {
         )
     }
 
-    /// Whether this hook is a built-in implementation of an integer operator trait. Its body checks the operator's
-    /// asserted requirements, which a call through the trait doesn't, and then applies the operator.
-    pub const fn is_integer_operator(self) -> bool {
+    /// Whether this hook is a built-in implementation of an operator trait for a scalar type. Its body checks the
+    /// operator's asserted requirements, which a call through the trait doesn't, and then applies the operator.
+    pub const fn is_scalar_operator(self) -> bool {
         matches!(
             self,
-            Self::IntegerAdd
-                | Self::IntegerSubtract
-                | Self::IntegerMultiply
-                | Self::IntegerDivide
-                | Self::IntegerRemainder
-                | Self::IntegerExponentiate
-                | Self::IntegerBitAnd
-                | Self::IntegerBitOr
-                | Self::IntegerBitXor
-                | Self::IntegerShiftLeft
-                | Self::IntegerShiftRight
-                | Self::IntegerBitNot
-                | Self::IntegerNegate
+            Self::ScalarAdd
+                | Self::ScalarSubtract
+                | Self::ScalarMultiply
+                | Self::ScalarDivide
+                | Self::ScalarRemainder
+                | Self::ScalarExponentiate
+                | Self::ScalarBitAnd
+                | Self::ScalarBitOr
+                | Self::ScalarBitXor
+                | Self::ScalarShiftLeft
+                | Self::ScalarShiftRight
+                | Self::ScalarBitNot
+                | Self::ScalarNegate
+                | Self::ScalarEquals
+                | Self::ScalarCompare
         )
+    }
+
+    /// Whether this hook is a built-in implementation of `Equatable` or `Comparable` for `string`.
+    pub const fn is_string_comparison(self) -> bool {
+        matches!(self, Self::StringEquals | Self::StringCompare)
     }
 
     /// Fixed operations that observe supplied values deterministically and always complete.
@@ -410,6 +423,7 @@ impl ImplementationHook {
                 | Self::StringScalarCount
                 | Self::StringIsEmpty
                 | Self::StringEquals
+                | Self::StringCompare
                 | Self::StringScalarAt
                 | Self::MemorySizeOf
                 | Self::MemoryAlignOf
@@ -594,6 +608,7 @@ mod tests {
             ImplementationHook::StringScalarCount,
             ImplementationHook::StringIsEmpty,
             ImplementationHook::StringEquals,
+            ImplementationHook::StringCompare,
             ImplementationHook::StringScalarAt,
             ImplementationHook::StringScalarSlice,
             ImplementationHook::StringUtf8,
@@ -622,19 +637,21 @@ mod tests {
             ImplementationHook::IntegerCheckedRemainder,
             ImplementationHook::IntegerCheckedShiftLeft,
             ImplementationHook::IntegerCheckedShiftRight,
-            ImplementationHook::IntegerAdd,
-            ImplementationHook::IntegerSubtract,
-            ImplementationHook::IntegerMultiply,
-            ImplementationHook::IntegerDivide,
-            ImplementationHook::IntegerRemainder,
-            ImplementationHook::IntegerExponentiate,
-            ImplementationHook::IntegerBitAnd,
-            ImplementationHook::IntegerBitOr,
-            ImplementationHook::IntegerBitXor,
-            ImplementationHook::IntegerShiftLeft,
-            ImplementationHook::IntegerShiftRight,
-            ImplementationHook::IntegerBitNot,
-            ImplementationHook::IntegerNegate,
+            ImplementationHook::ScalarAdd,
+            ImplementationHook::ScalarSubtract,
+            ImplementationHook::ScalarMultiply,
+            ImplementationHook::ScalarDivide,
+            ImplementationHook::ScalarRemainder,
+            ImplementationHook::ScalarExponentiate,
+            ImplementationHook::ScalarBitAnd,
+            ImplementationHook::ScalarBitOr,
+            ImplementationHook::ScalarBitXor,
+            ImplementationHook::ScalarShiftLeft,
+            ImplementationHook::ScalarShiftRight,
+            ImplementationHook::ScalarBitNot,
+            ImplementationHook::ScalarNegate,
+            ImplementationHook::ScalarEquals,
+            ImplementationHook::ScalarCompare,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,

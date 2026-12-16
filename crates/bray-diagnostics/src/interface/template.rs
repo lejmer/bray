@@ -93,7 +93,7 @@ define_executable_template_fields! {
     CallTarget => "call_target";
     CallCleanup => "call_cleanup";
     CallTraitDispatch => "call_trait_dispatch";
-    CallIntrinsic => "call_intrinsic";
+    CallConversion => "call_conversion";
     CallableDispatch => "callable_dispatch";
     CallablePhaseBehaviors => "callable_phase_behaviors";
     CallResult => "call_result";

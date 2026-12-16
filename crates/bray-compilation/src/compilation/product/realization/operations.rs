@@ -270,7 +270,7 @@ impl Compilation {
 
                 match self.concrete_codegen_callee(owner, &demand, entry.default_provider(), target, cancellation)? {
                     super::super::specialization::ConcreteCodegenCallee::Instance(instance) => instance,
-                    super::super::specialization::ConcreteCodegenCallee::Intrinsic(_) => {
+                    super::super::specialization::ConcreteCodegenCallee::Conversion(_) => {
                         panic!("view entries retain callable implementations")
                     }
                 }

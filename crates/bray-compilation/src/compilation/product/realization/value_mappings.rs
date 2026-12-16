@@ -36,8 +36,8 @@ impl Compilation {
                     demand.reference(),
                     instance.key().clone(),
                 ),
-                ConcreteCodegenCallee::Intrinsic(intrinsic) => {
-                    CodegenCallableMapping::intrinsic(owner.clone(), demand.site(), demand.reference(), intrinsic)
+                ConcreteCodegenCallee::Conversion(conversion) => {
+                    CodegenCallableMapping::for_conversion(owner.clone(), demand.site(), demand.reference(), conversion)
                 }
             };
 

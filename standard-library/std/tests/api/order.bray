@@ -124,3 +124,50 @@ func ordering_algorithms()
     assert(unstable.values[2] == 3);
     assert(unstable.values[3] == 4);
 }
+
+func compare_values<Value>(pos left: Value, pos right: Value) -> Ordering?
+    with(Value: Comparable<Value>, disposable<Value>())
+{
+    return left.compare(&right);
+}
+
+func same_values<Value>(pos left: Value, pos right: Value) -> bool
+    with(Value: Equatable<Value>, disposable<Value>())
+{
+    return left == right;
+}
+
+func sum<Value>(pos left: Value, pos right: Value) -> Value
+    with(Value: Copyable, Value: Add<Value>, Value(Add<Value>).Output == Value)
+{
+    return left + right;
+}
+
+func divide(pos left: r64, pos right: r64) -> r64
+{
+    return left / right;
+}
+
+@test
+func reals_compare_through_their_trait_bound()
+{
+    let not_a_number: r64 = divide(0.0, 0.0);
+
+    assert(std.order.minimum(2.5, 1.5) == 1.5);
+    assert(compare_values<r64>(1.0, 2.0) matches ?Ordering.Less);
+    assert(compare_values<r64>(not_a_number, 1.0) matches none);
+    assert(!same_values<r64>(not_a_number, not_a_number));
+    assert(sum<r64>(1.5, 2.25) == 3.75);
+    assert(sum<c64>(1.0 + 2.0i, 0.5 - 1.0i) == 1.5 + 1.0i);
+}
+
+@test
+func strings_compare_by_code_point_through_their_trait_bound()
+{
+    assert(std.order.maximum("apple", "banana") == "banana");
+    assert(compare_values<string>("ab", "abc") matches ?Ordering.Less);
+    assert(compare_values<string>("b", "abc") matches ?Ordering.Greater);
+    assert(compare_values<string>("bray", "bray") matches ?Ordering.Equal);
+    assert(same_values<string>("bray", "bray"));
+    assert(!same_values<string>("bray", "brew"));
+}

@@ -15,6 +15,8 @@ pub enum MirTextOperationKind {
     IsEmpty,
     /// Compare text values for equality.
     Equals,
+    /// Order text values by their code points from the start.
+    Compare,
     /// Select one Unicode scalar by scalar index.
     ScalarAt,
     /// Copy one half-open scalar range into owned text.

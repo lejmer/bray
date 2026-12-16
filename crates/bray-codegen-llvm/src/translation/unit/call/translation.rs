@@ -1,7 +1,7 @@
 use super::super::core::UnitTranslator;
 use super::super::support::pointer_value;
 use bray_codegen::{CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenTypeKind};
-use bray_ir::{MirCall, MirCallArgument, MirCallTarget};
+use bray_ir::{MirCall, MirCallTarget};
 use inkwell::values::{BasicValueEnum, FunctionValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -55,16 +55,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .callable(self.instance.key(), CodegenCallSite::Operation(operation))
                     .expect("checked MIR call translation requires an established mapping or value");
 
-                if let Some(intrinsic) = mapping.intrinsic_operation() {
-                    let operand_type = call
-                        .arguments()
-                        .first()
-                        .map(MirCallArgument::value)
-                        .map(|operand| self.operand_type(operand))
-                        .expect("checked MIR call translation requires an established mapping or value");
+                if let Some(conversion) = mapping.conversion() {
+                    let [operand] = semantic_arguments else {
+                        panic!("a built-in conversion call has one argument, not {semantic_arguments:?}");
+                    };
 
-                    let result =
-                        self.translate_intrinsic_call(intrinsic, operand_type, call.result().ty(), semantic_arguments)?;
+                    let result = self.translate_conversion_plan(*operand, conversion)?;
 
                     if retains_call_outcome {
                         let context = self.checked_call_panic_report_context()?;

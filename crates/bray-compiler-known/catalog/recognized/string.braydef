@@ -74,21 +74,6 @@ scope StandardString at std.string {
         }
     }
 
-    declaration StandardStringEquatableImplementation {
-        identity name StringEquatable;
-
-        surface {
-            impl StringEquatable = string(Equatable<string>) {}
-        }
-    }
-
-    declaration StandardStringEquatableEquals {
-        owner StandardStringEquatableImplementation;
-        identity name equals;
-
-        surface { func equals(pos rhs: &string) -> bool {} }
-    }
-
     declaration StandardStringLengthPrimitive {
         identity name scalar_count;
         implementation StringScalarCount;
@@ -103,18 +88,6 @@ scope StandardString at std.string {
         implementation StringIsEmpty;
 
         surface { extern internal func empty(pos value: &string) -> bool; }
-    }
-
-    declaration StandardStringEqualityPrimitive {
-        identity name equal;
-        implementation StringEquals;
-
-        surface {
-            extern internal func equal(
-                pos left: &string,
-                pos right: &string,
-            ) -> bool;
-        }
     }
 
     declaration StandardStringGetPrimitive {
@@ -251,6 +224,19 @@ scope StandardRuntimeText at std.runtime.text {
                 pos right_data: DataPointer<u8>,
                 pos right_length: usize,
             ) -> bool;
+        }
+    }
+
+    declaration StandardRuntimeStringCompare {
+        identity name compare;
+
+        surface {
+            trusted internal func compare(
+                pos left_data: DataPointer<u8>,
+                pos left_length: usize,
+                pos right_data: DataPointer<u8>,
+                pos right_length: usize,
+            ) -> Ordering;
         }
     }
 

@@ -109,9 +109,7 @@ impl Compilation {
                 )?,
             );
 
-            if bray_checker::built_in_trait_operation(&context, requirement.subject(), requirement.trait_application())
-                .is_some()
-            {
+            if bray_checker::is_built_in_conversion(&context, requirement.subject(), requirement.trait_application()) {
                 continue;
             }
 
