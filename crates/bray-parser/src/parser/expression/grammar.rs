@@ -87,6 +87,29 @@ pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 3] =
     SyntaxKind::EndOfFileToken,
 ];
 
+/// The tokens after whose `>` a `<` in an expression starts a generic argument list instead of comparing.
+pub(in crate::parser::expression) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [SyntaxKind; 19] = [
+    SyntaxKind::OpenParenToken,
+    SyntaxKind::DotToken,
+    SyntaxKind::OpenBracketToken,
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::CloseParenToken,
+    SyntaxKind::CloseBracketToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::CommaToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::ColonToken,
+    SyntaxKind::QuestionToken,
+    SyntaxKind::EqualsToken,
+    SyntaxKind::EqualsEqualsToken,
+    SyntaxKind::BangEqualsToken,
+    SyntaxKind::AmpersandAmpersandToken,
+    SyntaxKind::PipePipeToken,
+    SyntaxKind::PipeToken,
+    SyntaxKind::CaretToken,
+    SyntaxKind::EndOfFileToken,
+];
+
 pub(in crate::parser::expression) fn at_literal_expression_start(kind: SyntaxKind) -> bool {
     kind.is_literal() || matches!(kind, SyntaxKind::FalseKeyword | SyntaxKind::TrueKeyword)
 }

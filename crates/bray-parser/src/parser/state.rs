@@ -1,4 +1,4 @@
-use bray_diagnostics::{Diagnostic, DiagnosticBag};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticNoteKind};
 use bray_source::SourceSnapshot;
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
@@ -158,6 +158,20 @@ impl Parser {
 
     pub(super) fn skip_one(&mut self) -> Option<SyntaxToken> {
         self.cursor.skip_one()
+    }
+
+    /// Runs `parse` with a help note on every syntax diagnostic that it reports.
+    pub(super) fn parse_with_syntax_note<T>(
+        &mut self,
+        note: DiagnosticNoteKind,
+        parse: impl FnOnce(&mut Parser) -> T,
+    ) -> T {
+        let outer = self.cursor.replace_syntax_note(Some(note));
+        let parsed = parse(self);
+
+        self.cursor.replace_syntax_note(outer);
+
+        parsed
     }
 
     pub(super) fn record_syntax_diagnostic(&mut self, diagnostic: Diagnostic) {

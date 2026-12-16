@@ -20,6 +20,7 @@ The detailed rules are defined in the following sections:
 - `expression` accepts every expression form, while restricted expression roots deliberately accept less in particular contexts so the parser can produce a precise tree.
 - Precedence and associativity follow the grammar structure. Binary levels use repetition for left association, right-associative and prefix forms use right recursion, and postfix forms use repetition.
 - `subject matches case-pattern` has non-associative comparison precedence. Its pattern owns `|` alternatives.
+- In an expression, `<` after an access path starts a generic argument list only when its matching `>` is followed by `(`, `.`, `[`, `{`, `)`, `]`, `}`, `,`, `;`, `:`, `?`, `=`, `==`, `!=`, `&&`, `||`, `|`, `^` or the end of the input. Otherwise it is less-than, so `a < b && c >> 1 > 0` compares. Write `(a < b) || c > (d)` when a comparison would otherwise read as generic arguments.
 - `if` and `while` accept chains of ordinary boolean operands and `let case-pattern = comparison-expression` operands separated by `&&`. Write `if let ?value = input && value > 0`. A `let` operand is not parenthesized and cannot occur under `||` or negation. Group an initializer or ordinary operand when it contains boolean operators.
 - A range expression supplies both bounds around one top-level `..`. Inside square brackets, a top-level `..` selects slicing and a grouped range is an ordinary element selector.
 
