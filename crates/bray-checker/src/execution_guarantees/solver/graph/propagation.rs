@@ -325,15 +325,14 @@ impl Graph {
 
         let rewritten = self.rewritten(condition);
 
-        // Calls with equal arguments have equal results. Equal values have equal parts, which matters for a part that has a
-        // simpler value already, because only that one replaces it.
-        let is_known_part = |value: &ExecutionCondition| {
-            matches!(value.kind(), K::Projection(..) | K::Descriptor(..)) && self.replacements.contains_key(value)
-        };
+        // Calls with equal arguments have equal results, and equal values have equal parts. An integer comparison keeps the
+        // parts that it compares, so every part needs this equality, not only one that has a simpler value already.
+        // Otherwise which of two equal values stands for both would decide what follows.
+        let is_part = |value: &ExecutionCondition| matches!(value.kind(), K::Projection(..) | K::Descriptor(..));
 
         let same = condition
             .observations()
-            .filter(|value| is_same_call(value, value) || is_known_part(value))
+            .filter(|value| is_same_call(value, value) || is_part(value))
             .filter_map(|value| {
                 let rewritten = value.map_children(|part| part.with_equalities(&self.replacements));
 
