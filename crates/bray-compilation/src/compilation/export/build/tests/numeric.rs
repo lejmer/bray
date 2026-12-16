@@ -646,3 +646,158 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
     );
 }
 
+#[test]
+fn the_integer_query_holds_only_for_integer_types() {
+    let provider = standard_library_compilation(NUMERIC_SOURCES);
+
+    for (ty, integer) in [
+        ("u8", true),
+        ("i128", true),
+        ("usize", true),
+        ("isize", true),
+        ("bool", false),
+        ("r64", false),
+        ("char", false),
+        ("[u8; 1]", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using std.numeric;
+
+            const INTEGER: bool = std.numeric.integer<{ty}>();
+        "#
+        );
+
+        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+        let imported = execution_consumer(&provider, &source);
+
+        for compilation in [&local, &imported] {
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{ty}: {:#?}",
+                compilation.check_diagnostics()
+            );
+
+            assert_eq!(
+                source_constant_value(compilation, "INTEGER").kind(),
+                &ConstantValueKind::Boolean(integer),
+                "{ty}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_integer_policy_with_another_type_says_that_it_takes_integer_types() {
+    for (ty, result, call) in [
+        ("bool", "bool?", "std.numeric.checked_add(left, right)"),
+        ("r64", "r64", "std.numeric.wrapping_multiply(left, right)"),
+        ("char", "char", "std.numeric.saturating_subtract<char>(left, right)"),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using std.numeric;
+
+            func invalid(pos left: {ty}, pos right: {ty}) -> {result}
+            {{
+                return {call};
+            }}
+        "#
+        );
+
+        let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+
+        let notes = compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+            .map(|diagnostic| diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            notes,
+            [vec![
+                bray_diagnostics::DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
+            ]],
+            "{call}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
+    let operations = [
+        ("wrapping_add", ""),
+        ("wrapping_subtract", ""),
+        ("wrapping_multiply", ""),
+        ("saturating_add", ""),
+        ("saturating_subtract", ""),
+        ("saturating_multiply", ""),
+        ("checked_add", "?"),
+        ("checked_subtract", "?"),
+        ("checked_multiply", "?"),
+        ("checked_divide", "?"),
+        ("checked_remainder", "?"),
+        ("checked_shift_left", "?"),
+        ("checked_shift_right", "?"),
+    ];
+
+    let types = ["u8", "i32", "u128", "i128", "isize"];
+
+    let functions = types
+        .iter()
+        .flat_map(|ty| {
+            operations.iter().map(move |(operation, nullable)| {
+                format!(
+                    "
+            public func {operation}_{ty}(pos left: {ty}, pos right: {ty}) -> {ty}{nullable}
+            {{
+                return std.numeric.{operation}(left, right);
+            }}
+        "
+                )
+            })
+        })
+        .collect::<String>();
+
+    // A generic caller can rely on the condition that it requires in turn.
+    let source = format!(
+        r#"
+        module app;
+
+        using std.numeric;
+
+        public func either<T>(pos left: T, pos right: T) -> T?
+            with(std.numeric.integer<T>())
+        {{
+            return std.numeric.checked_add(left, right);
+        }}
+
+        public func generic_caller(pos left: u16, pos right: u16) -> u16?
+        {{
+            return either(left, right);
+        }}
+        {functions}
+    "#
+    );
+
+    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    // One body for each operation and type, and one for the generic caller's `u16`. Every body is valid MIR.
+    assert_eq!(
+        compilation
+            .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::CompilerProvidedCallable(_)))
+            .expect("the program must reach code generation"),
+        operations.len() * types.len() + 1
+    );
+}

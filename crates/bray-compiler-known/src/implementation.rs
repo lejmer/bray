@@ -266,6 +266,34 @@ define_catalog_enum! {
         NumericTruncationSupported => "NumericTruncationSupported",
         /// Observes whether a scalar value belongs to its selected truncation domain.
         NumericTruncationDomain => "NumericTruncationDomain",
+        /// Checks whether a type is a fixed-width or machine-sized integer type.
+        NumericInteger => "NumericInteger",
+        /// Adds two integers, wrapping the result to the type's bit width.
+        IntegerWrappingAdd => "IntegerWrappingAdd",
+        /// Subtracts two integers, wrapping the result to the type's bit width.
+        IntegerWrappingSubtract => "IntegerWrappingSubtract",
+        /// Multiplies two integers, wrapping the result to the type's bit width.
+        IntegerWrappingMultiply => "IntegerWrappingMultiply",
+        /// Adds two integers, limiting the result to the type's range.
+        IntegerSaturatingAdd => "IntegerSaturatingAdd",
+        /// Subtracts two integers, limiting the result to the type's range.
+        IntegerSaturatingSubtract => "IntegerSaturatingSubtract",
+        /// Multiplies two integers, limiting the result to the type's range.
+        IntegerSaturatingMultiply => "IntegerSaturatingMultiply",
+        /// Adds two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedAdd => "IntegerCheckedAdd",
+        /// Subtracts two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedSubtract => "IntegerCheckedSubtract",
+        /// Multiplies two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedMultiply => "IntegerCheckedMultiply",
+        /// Divides two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedDivide => "IntegerCheckedDivide",
+        /// Takes the remainder of two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedRemainder => "IntegerCheckedRemainder",
+        /// Shifts left two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedShiftLeft => "IntegerCheckedShiftLeft",
+        /// Shifts right two integers, giving no result when the operator's requirement fails.
+        IntegerCheckedShiftRight => "IntegerCheckedShiftRight",
         /// Copies a shared range into its iteration cursor.
         RangeSharedIterate => "RangeSharedIterate",
         /// Moves a range into its iteration cursor.
@@ -286,11 +314,34 @@ define_catalog_enum! {
 }
 
 impl ImplementationHook {
-    /// Whether this hook implements the recognized numeric truncation contract.
+    /// Whether this hook implements a recognized numeric policy, whose body the compiler provides for each type.
     pub const fn is_numeric_policy(self) -> bool {
         matches!(
             self,
-            Self::NumericTruncate | Self::NumericTruncationSupported | Self::NumericTruncationDomain
+            Self::NumericTruncate
+                | Self::NumericTruncationSupported
+                | Self::NumericTruncationDomain
+                | Self::NumericInteger
+        ) || self.is_integer_arithmetic()
+    }
+
+    /// Whether this hook is an integer operation that gives a result where the operator has an asserted requirement.
+    pub const fn is_integer_arithmetic(self) -> bool {
+        matches!(
+            self,
+            Self::IntegerWrappingAdd
+                | Self::IntegerWrappingSubtract
+                | Self::IntegerWrappingMultiply
+                | Self::IntegerSaturatingAdd
+                | Self::IntegerSaturatingSubtract
+                | Self::IntegerSaturatingMultiply
+                | Self::IntegerCheckedAdd
+                | Self::IntegerCheckedSubtract
+                | Self::IntegerCheckedMultiply
+                | Self::IntegerCheckedDivide
+                | Self::IntegerCheckedRemainder
+                | Self::IntegerCheckedShiftLeft
+                | Self::IntegerCheckedShiftRight
         )
     }
 
@@ -511,6 +562,20 @@ mod tests {
             ImplementationHook::NumericTruncate,
             ImplementationHook::NumericTruncationSupported,
             ImplementationHook::NumericTruncationDomain,
+            ImplementationHook::NumericInteger,
+            ImplementationHook::IntegerWrappingAdd,
+            ImplementationHook::IntegerWrappingSubtract,
+            ImplementationHook::IntegerWrappingMultiply,
+            ImplementationHook::IntegerSaturatingAdd,
+            ImplementationHook::IntegerSaturatingSubtract,
+            ImplementationHook::IntegerSaturatingMultiply,
+            ImplementationHook::IntegerCheckedAdd,
+            ImplementationHook::IntegerCheckedSubtract,
+            ImplementationHook::IntegerCheckedMultiply,
+            ImplementationHook::IntegerCheckedDivide,
+            ImplementationHook::IntegerCheckedRemainder,
+            ImplementationHook::IntegerCheckedShiftLeft,
+            ImplementationHook::IntegerCheckedShiftRight,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,
             ImplementationHook::RangeNext,

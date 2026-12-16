@@ -1,3 +1,4 @@
+mod arithmetic;
 mod context;
 mod error;
 mod generator;

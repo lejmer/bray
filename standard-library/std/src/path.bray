@@ -415,7 +415,7 @@ internal func utf16_byte_length(pos encoded: &[u8]) -> Result<usize, PathError>
             yield 4;
         };
 
-        match bytes.checked_add(utf16_bytes)
+        match std.numeric.checked_add(bytes, utf16_bytes)
         {
             case ?total { bytes = total; }
             case none { return Error(PathError.MemoryLayout); }

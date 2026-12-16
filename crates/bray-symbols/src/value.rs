@@ -59,7 +59,7 @@ pub use ty::{
 };
 pub use witness::{DependencyWitnessCarrier, DependencyWitnessSupport};
 
-pub use numeric::NumericTruncation;
+pub use numeric::{NumericTruncation, integer_policy_representation};
 
 pub use ownership::{DependencyOwnedResult, DependencyOwnedTransfer};
 pub use preservation::DependencyValuePreservation;

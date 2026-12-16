@@ -16,3 +16,72 @@ extern const func truncate_to<Target, Source>(pos source: Source) -> Target
     with(Source: Copyable, supports_truncation<Target, Source>())
     requires(in_truncation_domain<Target, Source>(source))
     executes(pure, total);
+
+/// Whether `T` is a fixed-width or machine-sized integer type.
+extern const func integer<T>() -> bool
+    executes(pure, total);
+
+/// Returns the exact result of `left + right` reduced to the bit width of `T`.
+extern func wrapping_add<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the exact result of `left - right` reduced to the bit width of `T`.
+extern func wrapping_subtract<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the exact result of `left * right` reduced to the bit width of `T`.
+extern func wrapping_multiply<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the exact result of `left + right`, or the nearest minimum or maximum of `T` when it doesn't fit.
+extern func saturating_add<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the exact result of `left - right`, or the nearest minimum or maximum of `T` when it doesn't fit.
+extern func saturating_subtract<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the exact result of `left * right`, or the nearest minimum or maximum of `T` when it doesn't fit.
+extern func saturating_multiply<T>(pos left: T, pos right: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left + right`, or none when the operator's requirement doesn't hold.
+extern func checked_add<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left - right`, or none when the operator's requirement doesn't hold.
+extern func checked_subtract<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left * right`, or none when the operator's requirement doesn't hold.
+extern func checked_multiply<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left / right`, or none when the operator's requirement doesn't hold.
+extern func checked_divide<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left % right`, or none when the operator's requirement doesn't hold.
+extern func checked_remainder<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left << right`, or none when the operator's requirement doesn't hold.
+extern func checked_shift_left<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the result of `left >> right`, or none when the operator's requirement doesn't hold.
+extern func checked_shift_right<T>(pos left: T, pos right: T) -> T?
+    with(integer<T>())
+    executes(pure, total);

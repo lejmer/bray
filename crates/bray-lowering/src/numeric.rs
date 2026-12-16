@@ -1,6 +1,9 @@
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBinaryOperator, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind};
-use bray_symbols::{ConstantValueData, ConstantValueKind, NumericTruncation, SemanticValueStore, TypeId};
+use bray_symbols::{
+    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantValueData, ConstantValueKind, NumericTruncation,
+    SemanticValueStore, TypeId,
+};
 
 pub(crate) fn can_lower_directly(
     values: &SemanticValueStore,
@@ -10,10 +13,35 @@ pub(crate) fn can_lower_directly(
     hook == ImplementationHook::NumericTruncate || values.substitution_is_concrete(callable.substitution())
 }
 
+/// Answers a numeric policy's question about its type arguments, for a call whose type arguments are concrete.
+pub(crate) fn type_query(
+    values: &SemanticValueStore,
+    symbols: &AvailableCompilerKnownSymbols,
+    callable: CallableInstanceData,
+    hook: ImplementationHook,
+    pointer_width: u16,
+) -> bool {
+    match hook {
+        ImplementationHook::NumericInteger => {
+            bray_symbols::integer_policy_representation(values, symbols, callable).is_some()
+        }
+        ImplementationHook::NumericTruncationSupported => {
+            NumericTruncation::for_instance(values, symbols, callable, pointer_width).is_some()
+        }
+        _ => panic!("numeric policy {hook:?} isn't a question about its type arguments"),
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a numeric value joins semantic stores, the checked callable, its hook, target width, input and emission"
+)]
 pub(crate) fn lower_numeric_value<E>(
     values: &SemanticValueStore,
+    symbols: &AvailableCompilerKnownSymbols,
+    callable: CallableInstanceData,
     hook: ImplementationHook,
-    plan: Option<NumericTruncation>,
+    pointer_width: u16,
     input: Option<(MirOperand, TypeId)>,
     result: TypeId,
     mut emit: impl FnMut(MirOperationKind, TypeId) -> Result<MirOperand, E>,
@@ -24,10 +52,13 @@ pub(crate) fn lower_numeric_value<E>(
         ty: result,
     };
 
-    if hook == ImplementationHook::NumericTruncationSupported {
-        assert!(input.is_none(), "numeric type support query has no value arguments");
+    if matches!(
+        hook,
+        ImplementationHook::NumericTruncationSupported | ImplementationHook::NumericInteger
+    ) {
+        assert!(input.is_none(), "numeric type query has no value arguments");
 
-        return Ok(boolean(plan.is_some()));
+        return Ok(boolean(type_query(values, symbols, callable, hook, pointer_width)));
     }
 
     let Some((input, ty)) = input else {
@@ -47,7 +78,8 @@ pub(crate) fn lower_numeric_value<E>(
 
     assert_eq!(hook, ImplementationHook::NumericTruncationDomain);
 
-    let plan = plan.expect("checked numeric policy satisfies its supported scalar type constraint");
+    let plan = NumericTruncation::for_instance(values, symbols, callable, pointer_width)
+        .expect("checked numeric policy satisfies its supported scalar type constraint");
 
     let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
         return Ok(boolean(true));

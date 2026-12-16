@@ -97,27 +97,27 @@ impl Compilation {
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
-        if hook.is_generator_iteration() {
-            let parameters = signature
-                .parameters()
-                .iter()
-                .map(|parameter| match parameter {
-                    bray_codegen::CodegenParameterMapping::Direct { ty, .. } => *ty,
-                    bray_codegen::CodegenParameterMapping::Indirect { pointee, .. } => *pointee,
-                    bray_codegen::CodegenParameterMapping::Ignore => {
-                        panic!("generator protocol receiver has represented storage")
-                    }
-                })
-                .collect::<Vec<_>>();
-
-            let result = match signature.result() {
-                bray_codegen::CodegenResultMapping::Direct { ty, .. } => *ty,
-                bray_codegen::CodegenResultMapping::Indirect { pointee, .. } => *pointee,
-                bray_codegen::CodegenResultMapping::Void => {
-                    panic!("generator protocol produces a represented result")
+        let parameters = signature
+            .parameters()
+            .iter()
+            .map(|parameter| match parameter {
+                bray_codegen::CodegenParameterMapping::Direct { ty, .. } => *ty,
+                bray_codegen::CodegenParameterMapping::Indirect { pointee, .. } => *pointee,
+                bray_codegen::CodegenParameterMapping::Ignore => {
+                    panic!("compiler-provided callable parameter has represented storage")
                 }
-            };
+            })
+            .collect::<Vec<_>>();
 
+        let result = match signature.result() {
+            bray_codegen::CodegenResultMapping::Direct { ty, .. } => *ty,
+            bray_codegen::CodegenResultMapping::Indirect { pointee, .. } => *pointee,
+            bray_codegen::CodegenResultMapping::Void => {
+                panic!("compiler-provided callable produces a represented result")
+            }
+        };
+
+        if hook.is_generator_iteration() {
             return bray_lowering::lower_generator_callable(
                 self.semantic_value_store()?,
                 self.available_compiler_known_symbols(),
@@ -131,19 +131,6 @@ impl Compilation {
             .map_err(Into::into);
         }
 
-        let parameters = signature
-            .parameters()
-            .iter()
-            .map(|parameter| match parameter {
-                bray_codegen::CodegenParameterMapping::Direct { ty, .. } => *ty,
-                _ => panic!("checked numeric policy has direct scalar parameters"),
-            })
-            .collect::<Vec<_>>();
-
-        let bray_codegen::CodegenResultMapping::Direct { ty: result, .. } = signature.result() else {
-            panic!("checked numeric policy has a direct scalar result");
-        };
-
         bray_lowering::lower_numeric_callable(
             self.semantic_value_store()?,
             self.available_compiler_known_symbols(),
@@ -151,7 +138,7 @@ impl Compilation {
             callable,
             hook,
             &parameters,
-            *result,
+            result,
             instance.key().target(),
         )
         .map_err(Into::into)

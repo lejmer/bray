@@ -85,16 +85,14 @@ pub(super) fn with_references<C: CheckerRequestContext + ?Sized>(
 fn is_intrinsically_observational(call: &SelectedCall) -> bool {
     matches!(call.target(), bray_bound_tree::BoundCallableTarget::Predicate(_))
         || call.constness() == bray_symbols::CallableConstness::Constant
-        || matches!(
-            call.implementation_hook(),
-            Some(
-                bray_compiler_known::ImplementationHook::SequenceLength
-                    | bray_compiler_known::ImplementationHook::SequenceIsEmpty
-                    | bray_compiler_known::ImplementationHook::NumericTruncate
-                    | bray_compiler_known::ImplementationHook::NumericTruncationSupported
-                    | bray_compiler_known::ImplementationHook::NumericTruncationDomain
-            )
-        )
+        || call.implementation_hook().is_some_and(|hook| {
+            hook.is_numeric_policy()
+                || matches!(
+                    hook,
+                    bray_compiler_known::ImplementationHook::SequenceLength
+                        | bray_compiler_known::ImplementationHook::SequenceIsEmpty
+                )
+        })
 }
 
 pub(super) fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
