@@ -116,7 +116,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             other => return Err(unknown_tag(field, other)),
         };
 
-        let intrinsic = self.call_intrinsic()?;
+        let conversion = self.call_conversion()?;
 
         let witness_count = self.count(ExecutableTemplateField::WitnessCount)?;
         let mut witnesses = self.items(witness_count)?;
@@ -135,25 +135,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             phase_behaviors,
             dispatch_witnesses,
             trait_dispatch,
-            intrinsic,
+            conversion,
             witnesses,
         )
         .with_cleanup(cleanup)
         .with_invocation(invocation))
     }
 
-    fn call_intrinsic(&mut self) -> Result<Option<bray_ir::MirCallIntrinsic>, ExecutableTemplateDecodeError> {
-        Ok(match read_u32(&mut self.reader, ExecutableTemplateField::CallIntrinsic)? {
+    fn call_conversion(&mut self) -> Result<Option<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
+        Ok(match read_u32(&mut self.reader, ExecutableTemplateField::CallConversion)? {
             0 => None,
-            1 => Some(bray_ir::MirCallIntrinsic::Unary(self.unary_operator()?)),
-            2 => Some(bray_ir::MirCallIntrinsic::Binary(self.binary_operator()?)),
-            3 => Some(bray_ir::MirCallIntrinsic::Conversion(self.ty()?)),
-            4 => Some(bray_ir::MirCallIntrinsic::Comparison {
-                less: self.exact_symbol()?,
-                equal: self.exact_symbol()?,
-                greater: self.exact_symbol()?,
-            }),
-            other => return Err(unknown_tag(ExecutableTemplateField::CallIntrinsic, other)),
+            1 => Some(self.ty()?),
+            other => return Err(unknown_tag(ExecutableTemplateField::CallConversion, other)),
         })
     }
 
@@ -170,7 +163,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             other => return Err(unknown_tag(field, other)),
         };
 
-        let intrinsic = self.call_intrinsic()?;
+        let conversion = self.call_conversion()?;
         let count = self.count(ExecutableTemplateField::WitnessCount)?;
         let mut witnesses = self.items(count)?;
 
@@ -178,7 +171,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             witnesses.push(self.implementation()?);
         }
 
-        Ok(bray_ir::MirCallableSelection::new(reference, dispatch, intrinsic, witnesses))
+        Ok(bray_ir::MirCallableSelection::new(reference, dispatch, conversion, witnesses))
     }
 
     pub(super) fn phase_behaviors(&mut self) -> Result<Option<CallablePhaseBehaviors>, ExecutableTemplateDecodeError> {

@@ -129,7 +129,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             None => self.wire.write_u32(0),
         }
 
-        self.call_intrinsic(call.intrinsic())?;
+        self.call_conversion(call.conversion())?;
 
         write_count(&mut self.wire, call.witnesses().len());
 
@@ -141,27 +141,13 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn call_intrinsic(
+    fn call_conversion(
         &mut self,
-        intrinsic: Option<bray_ir::MirCallIntrinsic>,
+        conversion: Option<bray_symbols::TypeId>,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        match intrinsic {
-            Some(bray_ir::MirCallIntrinsic::Unary(operator)) => {
+        match conversion {
+            Some(target) => {
                 self.wire.write_u32(1);
-                self.unary_operator(operator);
-            }
-            Some(bray_ir::MirCallIntrinsic::Binary(operator)) => {
-                self.wire.write_u32(2);
-                self.binary_operator(operator);
-            }
-            Some(bray_ir::MirCallIntrinsic::Comparison { less, equal, greater }) => {
-                self.wire.write_u32(4);
-                self.symbol(less.into())?;
-                self.symbol(equal.into())?;
-                self.symbol(greater.into())?;
-            }
-            Some(bray_ir::MirCallIntrinsic::Conversion(target)) => {
-                self.wire.write_u32(3);
                 self.ty(target)?;
             }
             None => self.wire.write_u32(0),
@@ -185,7 +171,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             None => self.wire.write_u32(0),
         }
 
-        self.call_intrinsic(selection.intrinsic())?;
+        self.call_conversion(selection.conversion())?;
         write_count(&mut self.wire, selection.witnesses().len());
 
         for witness in selection.witnesses() {

@@ -8,10 +8,7 @@ mod validation;
 
 pub use arithmetic::{integer_input_limits, integer_operator_requirements};
 pub(crate) use built_in::representation_supports_operator;
-pub use built_in::{
-    built_in_operation_result_type, built_in_operator_supported, built_in_trait_constant,
-    built_in_trait_constant_default, built_in_trait_operation,
-};
+pub use built_in::{built_in_operator_supported, built_in_trait_constant_default, is_built_in_conversion};
 pub(crate) use conversion::c_variadic_promotion_target;
 pub(super) use conversion::implicit_input_conversion;
 pub use conversion::{

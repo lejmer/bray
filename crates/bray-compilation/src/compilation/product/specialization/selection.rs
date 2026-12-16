@@ -1,6 +1,5 @@
 use bray_codegen::{
     CodegenImplementationWitness, CodegenInstanceKey, CodegenSpecialization, CodegenTarget, DemandedCallableInstance,
-    IntrinsicCall,
 };
 use bray_ir::{MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirTargetContract, MirUnitKey};
 use bray_symbols::{
@@ -22,7 +21,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 pub(in crate::compilation::product) enum ConcreteCodegenCallee {
     Instance(ConcreteCodegenInstance),
-    Intrinsic(IntrinsicCall),
+    Conversion(bray_ir::SelectedConversion),
 }
 
 type ConcreteStaticSelection = (
@@ -313,59 +312,29 @@ impl Compilation {
             cancellation,
         )?;
 
+        // Only a built-in conversion has no implementation.
         let Some(witness) = witness else {
-            let intrinsic = demand.intrinsic().ok_or_else(|| {
-                ProductQueryFailure::missing(ProductQueryContext::CallSite(demand.site()), ProductDataKind::Intrinsic)
-            })?;
+            let target = demand
+                .conversion()
+                .unwrap_or_else(|| panic!("a generic call without an implementation is a conversion: {requirement:?}"));
+
+            let target = values
+                .substitute_type(target, owner_substitution)
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            let target = substitute_contextual_self(values, target, contextual_self)?;
 
             let context = crate::compilation::checker::CompilationCheckerContext::new(binding_context);
 
-            assert!(
-                bray_checker::built_in_trait_operation(&context, subject, application).is_some(),
-                "an intrinsic call without an implementation must be a built-in operation: {requirement:?}"
-            );
+            let conversion =
+                bray_checker::built_in_conversion_plan_for_context(&context, subject, target).ok_or_else(|| {
+                    ProductQueryFailure::missing(
+                        ProductQueryContext::ImplementationRequirement(requirement),
+                        ProductDataKind::ConversionPlan,
+                    )
+                })?;
 
-            let intrinsic = match intrinsic {
-                bray_ir::MirCallIntrinsic::Unary(operator) => IntrinsicCall::Unary(operator),
-                bray_ir::MirCallIntrinsic::Binary(operator) => {
-                    let data = values.type_data(subject);
-
-                    let operand = match data {
-                        bray_symbols::TypeData::Borrow { target, .. } => *target,
-                        _ => subject,
-                    };
-
-                    let representation = self.available_compiler_known_symbols().type_representation(values, operand);
-
-                    IntrinsicCall::Binary(match representation {
-                        Some(role) if role.complex_component().is_some() => operator.for_complex(),
-                        Some(role) if role.real_format().is_some() => operator.for_real(),
-                        _ => operator,
-                    })
-                }
-                bray_ir::MirCallIntrinsic::Comparison { less, equal, greater } => {
-                    IntrinsicCall::Comparison { less, equal, greater }
-                }
-                bray_ir::MirCallIntrinsic::Conversion(target) => {
-                    let target = values
-                        .substitute_type(target, owner_substitution)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let target = substitute_contextual_self(values, target, contextual_self)?;
-
-                    let conversion = bray_checker::built_in_conversion_plan_for_context(&context, subject, target)
-                        .ok_or_else(|| {
-                            ProductQueryFailure::missing(
-                                ProductQueryContext::ImplementationRequirement(requirement),
-                                ProductDataKind::ConversionPlan,
-                            )
-                        })?;
-
-                    IntrinsicCall::Conversion(conversion)
-                }
-            };
-
-            return Ok(ConcreteCodegenCallee::Intrinsic(intrinsic));
+            return Ok(ConcreteCodegenCallee::Conversion(conversion));
         };
 
         witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(witness, cancellation)?);

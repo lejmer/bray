@@ -211,7 +211,7 @@ where
             continue;
         }
 
-        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
+        if crate::is_built_in_conversion(request.context(), subject, application) {
             continue;
         }
 
@@ -367,7 +367,7 @@ where
 
         diagnostics.extend(normalizer.take_diagnostics());
 
-        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
+        if crate::is_built_in_conversion(request.context(), subject, application) {
             continue;
         }
 

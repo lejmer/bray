@@ -4,7 +4,6 @@ using std.string;
 using std.string.ScalarCursorIterator;
 using std.bytes;
 using std.iteration;
-using std.string.StringEquatable;
 using std.testing;
 
 func generically_equal<T>(pos left: T, pos right: T) -> bool

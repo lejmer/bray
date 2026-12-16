@@ -2673,7 +2673,7 @@ fn standard_memory_api_fixture_checks() {
 }
 
 #[test]
-fn standard_string_equality_satisfies_source_and_imported_generic_constraints() {
+fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_constraints() {
     let provider = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
@@ -2682,14 +2682,23 @@ fn standard_string_equality_satisfies_source_and_imported_generic_constraints() 
             module bray.standard_library_tests.string_operations;
 
             func generic_equal<T>(pos left: T, pos right: T) -> bool
-                with(T: Equatable<T>)
+                with(T: Equatable<T>, disposable<T>())
             {
                 return left == right;
+            }
+
+            func generic_less<T>(pos left: T, pos right: T) -> bool
+                with(T: Comparable<T>, disposable<T>())
+            {
+                return left < right;
             }
 
             func source_string_equality()
             {
                 assert(generic_equal<string>("same", "same"));
+                assert(generic_less<string>("ab", "abc"));
+                assert("ab" < "b");
+                assert(generic_less<r64>(1.5, 2.5));
             }
         "#,
     ]);
@@ -2727,17 +2736,24 @@ fn standard_string_equality_satisfies_source_and_imported_generic_constraints() 
         r#"
             module bray.standard_library_tests.string_operations;
 
-            using std.string.StringEquatable;
-
             func generic_equal<T>(pos left: T, pos right: T) -> bool
-                with(T: Equatable<T>)
+                with(T: Equatable<T>, disposable<T>())
             {
                 return left == right;
+            }
+
+            func generic_less<T>(pos left: T, pos right: T) -> bool
+                with(T: Comparable<T>, disposable<T>())
+            {
+                return left < right;
             }
 
             func imported_string_equality()
             {
                 assert(generic_equal<string>("same", "same"));
+                assert(generic_less<string>("ab", "abc"));
+                assert("ab" < "b");
+                assert(generic_less<r64>(1.5, 2.5));
             }
         "#,
     );

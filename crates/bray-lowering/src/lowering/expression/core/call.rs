@@ -3,10 +3,9 @@ use std::sync::Arc;
 use bray_bound_tree::{
     BoundCallableTarget, BoundExpression, BoundExpressionId, SelectedArgument, SelectedCall, SemanticSelection,
 };
-use bray_compiler_known::CompilerKnownOperationRole;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirCall, MirCallArgument, MirCallIntrinsic, MirCallTarget, MirCallableReference,
-    MirConstantCall, MirOperationContract, MirSourceAnchor, MirUnaryOperator,
+    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirConstantCall, MirOperationContract,
+    MirSourceAnchor,
 };
 use bray_symbols::CallableConstness;
 
@@ -224,7 +223,7 @@ impl Lowerer<'_> {
         arguments: Vec<MirCallArgument>,
     ) -> MirCall {
         // MIR owns the immutable checked call contract independently of the selection table.
-        let call = MirCall::selected(
+        MirCall::selected(
             target,
             selection.resolution().result(),
             arguments,
@@ -235,102 +234,7 @@ impl Lowerer<'_> {
             selection.witnesses().iter().copied(),
         )
         .with_invocation(selection.invocation())
-        .with_constant(constant_call(selection));
-
-        match self.compiler_known_direct_call_intrinsic(selection) {
-            Some(intrinsic) => call.with_intrinsic(intrinsic),
-            None => call,
-        }
-    }
-
-    fn compiler_known_direct_call_intrinsic(
-        &self,
-        selection: &bray_bound_tree::SelectedCall,
-    ) -> Option<MirCallIntrinsic> {
-        selection.resolution().trait_dispatch()?;
-
-        let BoundCallableTarget::Declaration(instance) = selection.target() else {
-            return None;
-        };
-
-        let callable = instance.definition().symbol();
-        let available = self.input.available_compiler_known_symbols();
-
-        if available
-            .operation_contract(CompilerKnownOperationRole::Comparison)
-            .and_then(|contract| contract.callable())
-            .map(Into::into)
-            == Some(callable)
-        {
-            let ordering = available.ordering_representation()?;
-
-            return Some(MirCallIntrinsic::Comparison {
-                less: ordering.less_variant(),
-                equal: ordering.equal_variant(),
-                greater: ordering.greater_variant(),
-            });
-        }
-
-        [
-            (
-                CompilerKnownOperationRole::UnaryNegate,
-                MirCallIntrinsic::Unary(MirUnaryOperator::Negate),
-            ),
-            (
-                CompilerKnownOperationRole::UnaryBitNot,
-                MirCallIntrinsic::Unary(MirUnaryOperator::BitwiseNot),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryAdd,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Add),
-            ),
-            (
-                CompilerKnownOperationRole::BinarySubtract,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Subtract),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryMultiply,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Multiply),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryDivide,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Divide),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryRemainder,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Remainder),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryBitAnd,
-                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseAnd),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryBitOr,
-                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseOr),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryBitXor,
-                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseXor),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryShiftLeft,
-                MirCallIntrinsic::Binary(MirBinaryOperator::ShiftLeft),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryShiftRight,
-                MirCallIntrinsic::Binary(MirBinaryOperator::ShiftRight),
-            ),
-            (
-                CompilerKnownOperationRole::Equality,
-                MirCallIntrinsic::Binary(MirBinaryOperator::Equal),
-            ),
-        ]
-        .into_iter()
-        .find_map(|(role, intrinsic)| {
-            let contract = available.operation_contract(role)?;
-
-            (contract.callable().map(Into::into) == Some(callable)).then_some(intrinsic)
-        })
+        .with_constant(constant_call(selection))
     }
 }
 

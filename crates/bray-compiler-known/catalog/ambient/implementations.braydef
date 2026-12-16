@@ -145,7 +145,7 @@ scope Ambient at ambient {
 
     declaration IntegerAddCall {
         owner IntegerAddImplementation;
-        implementation IntegerAdd;
+        implementation ScalarAdd;
 
         surface { func add(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -162,7 +162,7 @@ scope Ambient at ambient {
 
     declaration IntegerSubtractCall {
         owner IntegerSubtractImplementation;
-        implementation IntegerSubtract;
+        implementation ScalarSubtract;
 
         surface { func subtract(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -179,7 +179,7 @@ scope Ambient at ambient {
 
     declaration IntegerMultiplyCall {
         owner IntegerMultiplyImplementation;
-        implementation IntegerMultiply;
+        implementation ScalarMultiply;
 
         surface { func multiply(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -196,7 +196,7 @@ scope Ambient at ambient {
 
     declaration IntegerDivideCall {
         owner IntegerDivideImplementation;
-        implementation IntegerDivide;
+        implementation ScalarDivide;
 
         surface { func divide(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -213,7 +213,7 @@ scope Ambient at ambient {
 
     declaration IntegerRemainderCall {
         owner IntegerRemainderImplementation;
-        implementation IntegerRemainder;
+        implementation ScalarRemainder;
 
         surface { func remainder(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -230,7 +230,7 @@ scope Ambient at ambient {
 
     declaration IntegerExponentiateCall {
         owner IntegerExponentiateImplementation;
-        implementation IntegerExponentiate;
+        implementation ScalarExponentiate;
 
         surface { func exponentiate(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -247,7 +247,7 @@ scope Ambient at ambient {
 
     declaration IntegerBitAndCall {
         owner IntegerBitAndImplementation;
-        implementation IntegerBitAnd;
+        implementation ScalarBitAnd;
 
         surface { func bit_and(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -264,7 +264,7 @@ scope Ambient at ambient {
 
     declaration IntegerBitOrCall {
         owner IntegerBitOrImplementation;
-        implementation IntegerBitOr;
+        implementation ScalarBitOr;
 
         surface { func bit_or(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -281,7 +281,7 @@ scope Ambient at ambient {
 
     declaration IntegerBitXorCall {
         owner IntegerBitXorImplementation;
-        implementation IntegerBitXor;
+        implementation ScalarBitXor;
 
         surface { func bit_xor(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -298,7 +298,7 @@ scope Ambient at ambient {
 
     declaration IntegerShiftLeftCall {
         owner IntegerShiftLeftImplementation;
-        implementation IntegerShiftLeft;
+        implementation ScalarShiftLeft;
 
         surface { func shift_left(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -315,7 +315,7 @@ scope Ambient at ambient {
 
     declaration IntegerShiftRightCall {
         owner IntegerShiftRightImplementation;
-        implementation IntegerShiftRight;
+        implementation ScalarShiftRight;
 
         surface { func shift_right(pos rhs: &T) -> T borrows() executes(pure) {} }
     }
@@ -332,7 +332,7 @@ scope Ambient at ambient {
 
     declaration IntegerBitNotCall {
         owner IntegerBitNotImplementation;
-        implementation IntegerBitNot;
+        implementation ScalarBitNot;
 
         surface { func bit_not() -> T borrows() executes(pure) {} }
     }
@@ -349,7 +349,7 @@ scope Ambient at ambient {
 
     declaration I8NegateCall {
         owner I8NegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> i8 borrows() executes(pure) {} }
     }
@@ -366,7 +366,7 @@ scope Ambient at ambient {
 
     declaration I16NegateCall {
         owner I16NegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> i16 borrows() executes(pure) {} }
     }
@@ -383,7 +383,7 @@ scope Ambient at ambient {
 
     declaration I32NegateCall {
         owner I32NegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> i32 borrows() executes(pure) {} }
     }
@@ -400,7 +400,7 @@ scope Ambient at ambient {
 
     declaration I64NegateCall {
         owner I64NegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> i64 borrows() executes(pure) {} }
     }
@@ -417,7 +417,7 @@ scope Ambient at ambient {
 
     declaration I128NegateCall {
         owner I128NegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> i128 borrows() executes(pure) {} }
     }
@@ -434,9 +434,1069 @@ scope Ambient at ambient {
 
     declaration IsizeNegateCall {
         owner IsizeNegateImplementation;
-        implementation IntegerNegate;
+        implementation ScalarNegate;
 
         surface { func negate() -> isize borrows() executes(pure) {} }
+    }
+
+    declaration IntegerEquatableImplementation {
+        surface { impl IntegerEquatable = T(Equatable<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerEquatableCall {
+        owner IntegerEquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &T) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration IntegerComparableImplementation {
+        surface { impl IntegerComparable = T(Comparable<T>) with(T: RangeElement) {} }
+    }
+
+    declaration IntegerComparableCall {
+        owner IntegerComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &T) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration BoolEquatableImplementation {
+        surface { impl BoolEquatable = bool(Equatable<bool>) {} }
+    }
+
+    declaration BoolEquatableCall {
+        owner BoolEquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &bool) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration BoolComparableImplementation {
+        surface { impl BoolComparable = bool(Comparable<bool>) {} }
+    }
+
+    declaration BoolComparableCall {
+        owner BoolComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &bool) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration CharEquatableImplementation {
+        surface { impl CharEquatable = char(Equatable<char>) {} }
+    }
+
+    declaration CharEquatableCall {
+        owner CharEquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &char) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration CharComparableImplementation {
+        surface { impl CharComparable = char(Comparable<char>) {} }
+    }
+
+    declaration CharComparableCall {
+        owner CharComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &char) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration StringEquatableImplementation {
+        surface { impl StringEquatable = string(Equatable<string>) {} }
+    }
+
+    declaration StringEquatableCall {
+        owner StringEquatableImplementation;
+        implementation StringEquals;
+
+        surface { func equals(pos rhs: &string) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration StringComparableImplementation {
+        surface { impl StringComparable = string(Comparable<string>) {} }
+    }
+
+    declaration StringComparableCall {
+        owner StringComparableImplementation;
+        implementation StringCompare;
+
+        surface { func compare(pos rhs: &string) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration R16EquatableImplementation {
+        surface { impl R16Equatable = r16(Equatable<r16>) {} }
+    }
+
+    declaration R16EquatableCall {
+        owner R16EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &r16) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration R16ComparableImplementation {
+        surface { impl R16Comparable = r16(Comparable<r16>) {} }
+    }
+
+    declaration R16ComparableTotalOrder {
+        owner R16ComparableImplementation;
+
+        surface { const TOTAL_ORDER: bool = false; }
+    }
+
+    declaration R16ComparableCall {
+        owner R16ComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &r16) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration R16AddImplementation {
+        surface { impl R16Add = r16(Add<r16>) {} }
+    }
+
+    declaration R16AddOutput {
+        owner R16AddImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16AddCall {
+        owner R16AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &r16) -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R16SubtractImplementation {
+        surface { impl R16Subtract = r16(Subtract<r16>) {} }
+    }
+
+    declaration R16SubtractOutput {
+        owner R16SubtractImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16SubtractCall {
+        owner R16SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &r16) -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R16MultiplyImplementation {
+        surface { impl R16Multiply = r16(Multiply<r16>) {} }
+    }
+
+    declaration R16MultiplyOutput {
+        owner R16MultiplyImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16MultiplyCall {
+        owner R16MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &r16) -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R16DivideImplementation {
+        surface { impl R16Divide = r16(Divide<r16>) {} }
+    }
+
+    declaration R16DivideOutput {
+        owner R16DivideImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16DivideCall {
+        owner R16DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &r16) -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R16ExponentiateImplementation {
+        surface { impl R16Exponentiate = r16(Exponentiate<r16>) {} }
+    }
+
+    declaration R16ExponentiateOutput {
+        owner R16ExponentiateImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16ExponentiateCall {
+        owner R16ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &r16) -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R16NegateImplementation {
+        surface { impl R16Negate = r16(Negate) {} }
+    }
+
+    declaration R16NegateOutput {
+        owner R16NegateImplementation;
+
+        surface { type Output = r16; }
+    }
+
+    declaration R16NegateCall {
+        owner R16NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> r16 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32EquatableImplementation {
+        surface { impl R32Equatable = r32(Equatable<r32>) {} }
+    }
+
+    declaration R32EquatableCall {
+        owner R32EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &r32) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration R32ComparableImplementation {
+        surface { impl R32Comparable = r32(Comparable<r32>) {} }
+    }
+
+    declaration R32ComparableTotalOrder {
+        owner R32ComparableImplementation;
+
+        surface { const TOTAL_ORDER: bool = false; }
+    }
+
+    declaration R32ComparableCall {
+        owner R32ComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &r32) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration R32AddImplementation {
+        surface { impl R32Add = r32(Add<r32>) {} }
+    }
+
+    declaration R32AddOutput {
+        owner R32AddImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32AddCall {
+        owner R32AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &r32) -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32SubtractImplementation {
+        surface { impl R32Subtract = r32(Subtract<r32>) {} }
+    }
+
+    declaration R32SubtractOutput {
+        owner R32SubtractImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32SubtractCall {
+        owner R32SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &r32) -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32MultiplyImplementation {
+        surface { impl R32Multiply = r32(Multiply<r32>) {} }
+    }
+
+    declaration R32MultiplyOutput {
+        owner R32MultiplyImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32MultiplyCall {
+        owner R32MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &r32) -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32DivideImplementation {
+        surface { impl R32Divide = r32(Divide<r32>) {} }
+    }
+
+    declaration R32DivideOutput {
+        owner R32DivideImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32DivideCall {
+        owner R32DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &r32) -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32ExponentiateImplementation {
+        surface { impl R32Exponentiate = r32(Exponentiate<r32>) {} }
+    }
+
+    declaration R32ExponentiateOutput {
+        owner R32ExponentiateImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32ExponentiateCall {
+        owner R32ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &r32) -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R32NegateImplementation {
+        surface { impl R32Negate = r32(Negate) {} }
+    }
+
+    declaration R32NegateOutput {
+        owner R32NegateImplementation;
+
+        surface { type Output = r32; }
+    }
+
+    declaration R32NegateCall {
+        owner R32NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> r32 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64EquatableImplementation {
+        surface { impl R64Equatable = r64(Equatable<r64>) {} }
+    }
+
+    declaration R64EquatableCall {
+        owner R64EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &r64) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration R64ComparableImplementation {
+        surface { impl R64Comparable = r64(Comparable<r64>) {} }
+    }
+
+    declaration R64ComparableTotalOrder {
+        owner R64ComparableImplementation;
+
+        surface { const TOTAL_ORDER: bool = false; }
+    }
+
+    declaration R64ComparableCall {
+        owner R64ComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &r64) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration R64AddImplementation {
+        surface { impl R64Add = r64(Add<r64>) {} }
+    }
+
+    declaration R64AddOutput {
+        owner R64AddImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64AddCall {
+        owner R64AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &r64) -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64SubtractImplementation {
+        surface { impl R64Subtract = r64(Subtract<r64>) {} }
+    }
+
+    declaration R64SubtractOutput {
+        owner R64SubtractImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64SubtractCall {
+        owner R64SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &r64) -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64MultiplyImplementation {
+        surface { impl R64Multiply = r64(Multiply<r64>) {} }
+    }
+
+    declaration R64MultiplyOutput {
+        owner R64MultiplyImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64MultiplyCall {
+        owner R64MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &r64) -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64DivideImplementation {
+        surface { impl R64Divide = r64(Divide<r64>) {} }
+    }
+
+    declaration R64DivideOutput {
+        owner R64DivideImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64DivideCall {
+        owner R64DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &r64) -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64ExponentiateImplementation {
+        surface { impl R64Exponentiate = r64(Exponentiate<r64>) {} }
+    }
+
+    declaration R64ExponentiateOutput {
+        owner R64ExponentiateImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64ExponentiateCall {
+        owner R64ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &r64) -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R64NegateImplementation {
+        surface { impl R64Negate = r64(Negate) {} }
+    }
+
+    declaration R64NegateOutput {
+        owner R64NegateImplementation;
+
+        surface { type Output = r64; }
+    }
+
+    declaration R64NegateCall {
+        owner R64NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> r64 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128EquatableImplementation {
+        surface { impl R128Equatable = r128(Equatable<r128>) {} }
+    }
+
+    declaration R128EquatableCall {
+        owner R128EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &r128) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration R128ComparableImplementation {
+        surface { impl R128Comparable = r128(Comparable<r128>) {} }
+    }
+
+    declaration R128ComparableTotalOrder {
+        owner R128ComparableImplementation;
+
+        surface { const TOTAL_ORDER: bool = false; }
+    }
+
+    declaration R128ComparableCall {
+        owner R128ComparableImplementation;
+        implementation ScalarCompare;
+
+        surface { func compare(pos rhs: &r128) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
+    declaration R128AddImplementation {
+        surface { impl R128Add = r128(Add<r128>) {} }
+    }
+
+    declaration R128AddOutput {
+        owner R128AddImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128AddCall {
+        owner R128AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &r128) -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128SubtractImplementation {
+        surface { impl R128Subtract = r128(Subtract<r128>) {} }
+    }
+
+    declaration R128SubtractOutput {
+        owner R128SubtractImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128SubtractCall {
+        owner R128SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &r128) -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128MultiplyImplementation {
+        surface { impl R128Multiply = r128(Multiply<r128>) {} }
+    }
+
+    declaration R128MultiplyOutput {
+        owner R128MultiplyImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128MultiplyCall {
+        owner R128MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &r128) -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128DivideImplementation {
+        surface { impl R128Divide = r128(Divide<r128>) {} }
+    }
+
+    declaration R128DivideOutput {
+        owner R128DivideImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128DivideCall {
+        owner R128DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &r128) -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128ExponentiateImplementation {
+        surface { impl R128Exponentiate = r128(Exponentiate<r128>) {} }
+    }
+
+    declaration R128ExponentiateOutput {
+        owner R128ExponentiateImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128ExponentiateCall {
+        owner R128ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &r128) -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration R128NegateImplementation {
+        surface { impl R128Negate = r128(Negate) {} }
+    }
+
+    declaration R128NegateOutput {
+        owner R128NegateImplementation;
+
+        surface { type Output = r128; }
+    }
+
+    declaration R128NegateCall {
+        owner R128NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> r128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32EquatableImplementation {
+        surface { impl C32Equatable = c32(Equatable<c32>) {} }
+    }
+
+    declaration C32EquatableCall {
+        owner C32EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &c32) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration C32AddImplementation {
+        surface { impl C32Add = c32(Add<c32>) {} }
+    }
+
+    declaration C32AddOutput {
+        owner C32AddImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32AddCall {
+        owner C32AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &c32) -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32SubtractImplementation {
+        surface { impl C32Subtract = c32(Subtract<c32>) {} }
+    }
+
+    declaration C32SubtractOutput {
+        owner C32SubtractImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32SubtractCall {
+        owner C32SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &c32) -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32MultiplyImplementation {
+        surface { impl C32Multiply = c32(Multiply<c32>) {} }
+    }
+
+    declaration C32MultiplyOutput {
+        owner C32MultiplyImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32MultiplyCall {
+        owner C32MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &c32) -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32DivideImplementation {
+        surface { impl C32Divide = c32(Divide<c32>) {} }
+    }
+
+    declaration C32DivideOutput {
+        owner C32DivideImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32DivideCall {
+        owner C32DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &c32) -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32ExponentiateImplementation {
+        surface { impl C32Exponentiate = c32(Exponentiate<c32>) {} }
+    }
+
+    declaration C32ExponentiateOutput {
+        owner C32ExponentiateImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32ExponentiateCall {
+        owner C32ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &c32) -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C32NegateImplementation {
+        surface { impl C32Negate = c32(Negate) {} }
+    }
+
+    declaration C32NegateOutput {
+        owner C32NegateImplementation;
+
+        surface { type Output = c32; }
+    }
+
+    declaration C32NegateCall {
+        owner C32NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> c32 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64EquatableImplementation {
+        surface { impl C64Equatable = c64(Equatable<c64>) {} }
+    }
+
+    declaration C64EquatableCall {
+        owner C64EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &c64) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration C64AddImplementation {
+        surface { impl C64Add = c64(Add<c64>) {} }
+    }
+
+    declaration C64AddOutput {
+        owner C64AddImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64AddCall {
+        owner C64AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &c64) -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64SubtractImplementation {
+        surface { impl C64Subtract = c64(Subtract<c64>) {} }
+    }
+
+    declaration C64SubtractOutput {
+        owner C64SubtractImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64SubtractCall {
+        owner C64SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &c64) -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64MultiplyImplementation {
+        surface { impl C64Multiply = c64(Multiply<c64>) {} }
+    }
+
+    declaration C64MultiplyOutput {
+        owner C64MultiplyImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64MultiplyCall {
+        owner C64MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &c64) -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64DivideImplementation {
+        surface { impl C64Divide = c64(Divide<c64>) {} }
+    }
+
+    declaration C64DivideOutput {
+        owner C64DivideImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64DivideCall {
+        owner C64DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &c64) -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64ExponentiateImplementation {
+        surface { impl C64Exponentiate = c64(Exponentiate<c64>) {} }
+    }
+
+    declaration C64ExponentiateOutput {
+        owner C64ExponentiateImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64ExponentiateCall {
+        owner C64ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &c64) -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C64NegateImplementation {
+        surface { impl C64Negate = c64(Negate) {} }
+    }
+
+    declaration C64NegateOutput {
+        owner C64NegateImplementation;
+
+        surface { type Output = c64; }
+    }
+
+    declaration C64NegateCall {
+        owner C64NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> c64 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128EquatableImplementation {
+        surface { impl C128Equatable = c128(Equatable<c128>) {} }
+    }
+
+    declaration C128EquatableCall {
+        owner C128EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &c128) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration C128AddImplementation {
+        surface { impl C128Add = c128(Add<c128>) {} }
+    }
+
+    declaration C128AddOutput {
+        owner C128AddImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128AddCall {
+        owner C128AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &c128) -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128SubtractImplementation {
+        surface { impl C128Subtract = c128(Subtract<c128>) {} }
+    }
+
+    declaration C128SubtractOutput {
+        owner C128SubtractImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128SubtractCall {
+        owner C128SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &c128) -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128MultiplyImplementation {
+        surface { impl C128Multiply = c128(Multiply<c128>) {} }
+    }
+
+    declaration C128MultiplyOutput {
+        owner C128MultiplyImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128MultiplyCall {
+        owner C128MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &c128) -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128DivideImplementation {
+        surface { impl C128Divide = c128(Divide<c128>) {} }
+    }
+
+    declaration C128DivideOutput {
+        owner C128DivideImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128DivideCall {
+        owner C128DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &c128) -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128ExponentiateImplementation {
+        surface { impl C128Exponentiate = c128(Exponentiate<c128>) {} }
+    }
+
+    declaration C128ExponentiateOutput {
+        owner C128ExponentiateImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128ExponentiateCall {
+        owner C128ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &c128) -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C128NegateImplementation {
+        surface { impl C128Negate = c128(Negate) {} }
+    }
+
+    declaration C128NegateOutput {
+        owner C128NegateImplementation;
+
+        surface { type Output = c128; }
+    }
+
+    declaration C128NegateCall {
+        owner C128NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> c128 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256EquatableImplementation {
+        surface { impl C256Equatable = c256(Equatable<c256>) {} }
+    }
+
+    declaration C256EquatableCall {
+        owner C256EquatableImplementation;
+        implementation ScalarEquals;
+
+        surface { func equals(pos rhs: &c256) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration C256AddImplementation {
+        surface { impl C256Add = c256(Add<c256>) {} }
+    }
+
+    declaration C256AddOutput {
+        owner C256AddImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256AddCall {
+        owner C256AddImplementation;
+        implementation ScalarAdd;
+
+        surface { func add(pos rhs: &c256) -> c256 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256SubtractImplementation {
+        surface { impl C256Subtract = c256(Subtract<c256>) {} }
+    }
+
+    declaration C256SubtractOutput {
+        owner C256SubtractImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256SubtractCall {
+        owner C256SubtractImplementation;
+        implementation ScalarSubtract;
+
+        surface { func subtract(pos rhs: &c256) -> c256 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256MultiplyImplementation {
+        surface { impl C256Multiply = c256(Multiply<c256>) {} }
+    }
+
+    declaration C256MultiplyOutput {
+        owner C256MultiplyImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256MultiplyCall {
+        owner C256MultiplyImplementation;
+        implementation ScalarMultiply;
+
+        surface { func multiply(pos rhs: &c256) -> c256 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256DivideImplementation {
+        surface { impl C256Divide = c256(Divide<c256>) {} }
+    }
+
+    declaration C256DivideOutput {
+        owner C256DivideImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256DivideCall {
+        owner C256DivideImplementation;
+        implementation ScalarDivide;
+
+        surface { func divide(pos rhs: &c256) -> c256 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256ExponentiateImplementation {
+        surface { impl C256Exponentiate = c256(Exponentiate<c256>) {} }
+    }
+
+    declaration C256ExponentiateOutput {
+        owner C256ExponentiateImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256ExponentiateCall {
+        owner C256ExponentiateImplementation;
+        implementation ScalarExponentiate;
+
+        surface { func exponentiate(pos rhs: &c256) -> c256 borrows() executes(pure, total) {} }
+    }
+
+    declaration C256NegateImplementation {
+        surface { impl C256Negate = c256(Negate) {} }
+    }
+
+    declaration C256NegateOutput {
+        owner C256NegateImplementation;
+
+        surface { type Output = c256; }
+    }
+
+    declaration C256NegateCall {
+        owner C256NegateImplementation;
+        implementation ScalarNegate;
+
+        surface { func negate() -> c256 borrows() executes(pure, total) {} }
     }
 
     declaration HeapStorageImplementation {

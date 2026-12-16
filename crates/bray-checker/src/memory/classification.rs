@@ -174,6 +174,7 @@ where
         | ImplementationHook::StringScalarCount
         | ImplementationHook::StringIsEmpty
         | ImplementationHook::StringEquals
+        | ImplementationHook::StringCompare
         | ImplementationHook::StringScalarAt
         | ImplementationHook::StringScalarSlice
         | ImplementationHook::StringUtf8
@@ -195,7 +196,7 @@ where
         | ImplementationHook::GuardedNew
         | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),
-        hook if hook.is_numeric_policy() || hook.is_integer_operator() => Ok(None),
+        hook if hook.is_numeric_policy() || hook.is_scalar_operator() => Ok(None),
         hook => panic!(
             "Memory-operation classification received a hook outside its operation catalog. in classify_core_operation, hook: {:?}",
             hook

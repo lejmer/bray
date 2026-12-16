@@ -16,7 +16,7 @@ use bray_target::NativeTarget;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-const SCALAR_COMPARISON_CALL_SOURCE: &str = concat!(
+const BUILT_IN_COMPARISON_SOURCE: &str = concat!(
     "module app;\n",
     "\n",
     "func compare_values<Value>(pos left: Value, pos right: Value) -> Ordering?\n",
@@ -40,6 +40,11 @@ const SCALAR_COMPARISON_CALL_SOURCE: &str = concat!(
     "public func compare_bool(pos left: bool, pos right: bool) -> Ordering?\n",
     "{\n",
     "    return compare_values<bool>(left, right);\n",
+    "}\n",
+    "\n",
+    "public func compare_string(pos left: string, pos right: string) -> Ordering?\n",
+    "{\n",
+    "    return compare_values<string>(left, right);\n",
     "}\n",
 );
 
@@ -207,8 +212,8 @@ public func invoke<T>(pos value: T)
 
 #[test]
 #[ignore = "tier:native"]
-fn scalar_comparison_callable_is_lowered_as_native_intrinsic() {
-    assert_source_emits_valid_native_units(SCALAR_COMPARISON_CALL_SOURCE, crate::BuildConfiguration::Development);
+fn built_in_comparisons_emit_native_code_through_a_trait_bound() {
+    assert_source_emits_valid_native_units(BUILT_IN_COMPARISON_SOURCE, crate::BuildConfiguration::Development);
 }
 
 #[test]

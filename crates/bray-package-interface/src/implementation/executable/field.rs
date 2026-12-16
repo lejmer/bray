@@ -91,7 +91,7 @@ define_executable_template_fields! {
     CallTarget => "Call target category.";
     CallCleanup => "Call cleanup flag.";
     CallTraitDispatch => "Call trait-dispatch presence.";
-    CallIntrinsic => "Call intrinsic category.";
+    CallConversion => "Call built-in conversion target.";
     CallableDispatch => "Callable selection dispatch presence.";
     CallablePhaseBehaviors => "Callable phase-behavior presence.";
     CallResult => "Call result category.";

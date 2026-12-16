@@ -35,9 +35,9 @@ impl DemandedCallableInstance {
         self.selection.trait_dispatch()
     }
 
-    /// Returns the compiler-defined realization available after concrete specialization.
-    pub const fn intrinsic(&self) -> Option<bray_ir::MirCallIntrinsic> {
-        self.selection.intrinsic()
+    /// Returns the target type of the built-in conversion available after concrete specialization.
+    pub const fn conversion(&self) -> Option<bray_symbols::TypeId> {
+        self.selection.conversion()
     }
 
     /// Returns selected implementation witnesses in canonical semantic order.

@@ -43,7 +43,7 @@ impl Compilation {
 
             let definition = values.trait_application_data(application).definition();
 
-            if bray_checker::built_in_trait_operation(&context, subject, application).is_some()
+            if bray_checker::is_built_in_conversion(&context, subject, application)
                 || self.is_copyable_trait(definition)?
             {
                 continue;

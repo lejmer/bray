@@ -37,10 +37,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(empty.into())
     }
 
-    pub(super) fn text_equals(
+    /// Compares two strings with `helper`, which returns whether they are equal or how they are ordered.
+    pub(super) fn text_comparison(
         &mut self,
         operation_id: MirOperationId,
         operation: &MirTextOperation,
+        helper: MirStandardLibraryHelper,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let operands = self.text_operands(operation)?;
 
@@ -54,7 +56,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.invoke_text_helper(
             operation_id,
-            MirStandardLibraryHelper::StringEquals,
+            helper,
             &[
                 left_data.into(),
                 left_length.into(),

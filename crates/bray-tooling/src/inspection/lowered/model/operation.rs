@@ -450,6 +450,7 @@ fn text_operation_parts(
             bray_ir::MirTextOperationKind::ScalarCount => "scalar_count",
             bray_ir::MirTextOperationKind::IsEmpty => "is_empty",
             bray_ir::MirTextOperationKind::Equals => "equals",
+            bray_ir::MirTextOperationKind::Compare => "compare",
             bray_ir::MirTextOperationKind::ScalarAt => "scalar_at",
             bray_ir::MirTextOperationKind::ScalarSlice => "scalar_slice",
             bray_ir::MirTextOperationKind::Utf8 => "utf8",

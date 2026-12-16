@@ -5,7 +5,7 @@ use bray_compiler_known::{
 };
 use bray_symbols::{
     ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, TraitApplicationId,
-    TraitConstantMemberSymbolId, TraitTypeMemberSymbolId, TypeId,
+    TraitConstantMemberSymbolId, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -13,66 +13,38 @@ use crate::representation::{representation_type_for_context, type_representation
 
 use super::conversion::built_in_conversion_plan_for_context;
 
-/// Returns the compiler-defined operation that satisfies one trait application.
+/// Returns whether a built-in plain conversion satisfies one trait application. No implementation declares a built-in
+/// conversion: every other built-in trait operation is an implementation in the catalog.
 ///
-/// `None` leaves the requirement available for ordinary implementation selection.
-pub fn built_in_trait_operation<C>(
-    request: &C,
-    subject: TypeId,
-    application: TraitApplicationId,
-) -> Option<CompilerKnownOperationRole>
+/// `false` leaves the requirement to ordinary implementation selection.
+pub fn is_built_in_conversion<C>(request: &C, subject: TypeId, application: TraitApplicationId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
     let application = request.semantic_values().trait_application_data(application);
 
-    let contract = CompilerKnownOperationRole::ALL
-        .iter()
-        .filter_map(|role| request.available_compiler_known_symbols().operation_contract(*role))
-        .find(|contract| contract.trait_definition() == application.definition())?;
+    let Some(contract) = request
+        .available_compiler_known_symbols()
+        .operation_contract(CompilerKnownOperationRole::PlainConversion)
+    else {
+        return false;
+    };
+
+    if contract.trait_definition() != application.definition() {
+        return false;
+    }
 
     let substitution = request.semantic_values().generic_substitution_data(application.substitution());
 
-    if contract.role() == CompilerKnownOperationRole::PlainConversion {
-        let [binding] = substitution.bindings() else {
-            panic!(
-                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_operation"
-            );
-        };
-
-        let GenericArgument::Type(target) = binding.argument() else {
-            panic!(
-                "Canonical semantic value construction or lookup failed without an available store cause. in built_in_trait_operation"
-            );
-        };
-
-        let conversion = built_in_conversion_plan_for_context(request, subject, target);
-
-        return conversion.map(|_| contract.role());
-    }
-
-    let role = type_representation_for_context(request, subject);
-
-    let operands_match = match substitution.bindings() {
-        [] => true,
-        [binding] => {
-            matches!(binding.argument(), GenericArgument::Type(operand) if operand == subject)
-        }
-        _ => false,
+    let [binding] = substitution.bindings() else {
+        panic!("a plain conversion has one target, not {substitution:?}");
     };
 
-    // The operator traits of integers have built-in implementations in the catalog, which check the operators'
-    // requirements.
-    let built_in = role.is_some_and(|role| {
-        representation_supports_operation(role, contract.role())
-            && (role.integer_representation().is_none()
-                || matches!(
-                    contract.role(),
-                    CompilerKnownOperationRole::Equality | CompilerKnownOperationRole::Comparison
-                ))
-    });
+    let GenericArgument::Type(target) = binding.argument() else {
+        panic!("a plain conversion target is a type, not {binding:?}");
+    };
 
-    (operands_match && built_in).then_some(contract.role())
+    built_in_conversion_plan_for_context(request, subject, target).is_some()
 }
 
 /// Returns whether the target representation supplies one source operator directly. `unary` selects the prefix form of
@@ -83,57 +55,6 @@ where
 {
     type_representation_for_context(request, subject)
         .is_some_and(|role| representation_supports_operator(role, operator, unary))
-}
-
-/// Resolves a compiler-defined type-valued operation result when one applies.
-pub fn built_in_operation_result_type<C>(
-    request: &C,
-    subject: TypeId,
-    application: TraitApplicationId,
-    member: TraitTypeMemberSymbolId,
-) -> Option<TypeId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let application_data = request.semantic_values().trait_application_data(application);
-
-    let contract = CompilerKnownOperationRole::ALL
-        .iter()
-        .filter_map(|role| request.available_compiler_known_symbols().operation_contract(*role))
-        .find(|contract| contract.trait_definition() == application_data.definition())?;
-
-    if contract.result_type_member() != Some(member)
-        || built_in_trait_operation(request, subject, application).is_none()
-    {
-        return None;
-    }
-
-    Some(subject)
-}
-
-/// Returns the value of a trait constant in a built-in implementation, when one applies.
-///
-/// `Comparable.TOTAL_ORDER` is `false` for reals, which have no order for NaN, and `true` for every other built-in
-/// comparison.
-pub fn built_in_trait_constant<C>(
-    request: &C,
-    subject: TypeId,
-    application: TraitApplicationId,
-    member: TraitConstantMemberSymbolId,
-) -> Option<ConstantValueId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    if !is_total_order(request, member)
-        || built_in_trait_operation(request, subject, application) != Some(CompilerKnownOperationRole::Comparison)
-    {
-        return None;
-    }
-
-    let total = type_representation_for_context(request, subject)
-        .is_some_and(|role| role.numeric_kind() != Some(NumericRepresentationKind::Real));
-
-    Some(boolean_value(request, total))
 }
 
 /// Returns the default of a built-in trait constant, which an implementation has when it doesn't set the constant.

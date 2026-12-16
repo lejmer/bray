@@ -70,7 +70,7 @@ impl MirCallableReference {
 pub struct MirCallableSelection {
     reference: MirCallableReference,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-    intrinsic: Option<MirCallIntrinsic>,
+    conversion: Option<bray_symbols::TypeId>,
     witnesses: Arc<[ImplementationInstanceId]>,
 }
 
@@ -79,13 +79,13 @@ impl MirCallableSelection {
     pub fn new(
         reference: MirCallableReference,
         trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-        intrinsic: Option<MirCallIntrinsic>,
+        conversion: Option<bray_symbols::TypeId>,
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
     ) -> Self {
         Self {
             reference,
             trait_dispatch,
-            intrinsic,
+            conversion,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -100,9 +100,9 @@ impl MirCallableSelection {
         self.trait_dispatch
     }
 
-    /// Returns the checked intrinsic alternative for concrete specialization.
-    pub const fn intrinsic(&self) -> Option<MirCallIntrinsic> {
-        self.intrinsic
+    /// Returns the target type of the built-in conversion that realizes this call after specialization.
+    pub const fn conversion(&self) -> Option<bray_symbols::TypeId> {
+        self.conversion
     }
 
     /// Returns every selected implementation witness.
@@ -283,7 +283,7 @@ pub struct MirCall {
     constant: Option<Arc<MirConstantCall>>,
     dispatch_witnesses: Arc<[ImplementationInstanceId]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-    intrinsic: Option<MirCallIntrinsic>,
+    conversion: Option<bray_symbols::TypeId>,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -323,26 +323,6 @@ impl MirConstantCall {
     pub fn witnesses(&self) -> &[ImplementationInstanceId] {
         &self.witnesses
     }
-}
-
-/// A compiler-defined operation that may realize a generic protocol call after specialization.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum MirCallIntrinsic {
-    /// A scalar unary operation.
-    Unary(crate::MirUnaryOperator),
-    /// A scalar binary operation.
-    Binary(crate::MirBinaryOperator),
-    /// A scalar three-way comparison producing the compiler-known ordering representation.
-    Comparison {
-        /// Variant returned when the left operand is less than the right operand.
-        less: bray_symbols::UnionVariantSymbolId,
-        /// Variant returned when both operands compare equal.
-        equal: bray_symbols::UnionVariantSymbolId,
-        /// Variant returned when the left operand is greater than the right operand.
-        greater: bray_symbols::UnionVariantSymbolId,
-    },
-    /// A compiler-defined conversion to the retained target type.
-    Conversion(bray_symbols::TypeId),
 }
 
 impl MirCall {
@@ -463,7 +443,7 @@ impl MirCall {
         self.invocation == bray_symbols::CallableInvocation::Bray
             && !matches!(self.target, MirCallTarget::Runtime(_))
             && matches!(self.result, BoundCallResult::Immediate(_))
-            && self.intrinsic.is_none()
+            && self.conversion.is_none()
             && !self.has_non_unwinding_invocation()
     }
 
@@ -479,7 +459,7 @@ impl MirCall {
         phase_behaviors: Option<CallablePhaseBehaviors>,
         dispatch_witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
         trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
-        intrinsic: Option<MirCallIntrinsic>,
+        conversion: Option<bray_symbols::TypeId>,
         witnesses: impl IntoIterator<Item = SelectedImplementationWitness>,
     ) -> Self {
         Self {
@@ -493,7 +473,7 @@ impl MirCall {
             constant: None,
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
-            intrinsic,
+            conversion,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -535,7 +515,7 @@ impl MirCall {
             constant: None,
             dispatch_witnesses: Arc::from([]),
             trait_dispatch: None,
-            intrinsic: None,
+            conversion: None,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -547,9 +527,9 @@ impl MirCall {
         self
     }
 
-    /// Returns a protocol call with its compiler-defined concrete realization retained.
-    pub const fn with_intrinsic(mut self, intrinsic: MirCallIntrinsic) -> Self {
-        self.intrinsic = Some(intrinsic);
+    /// Returns a protocol call that a built-in conversion to `target` realizes after specialization.
+    pub const fn with_conversion(mut self, target: bray_symbols::TypeId) -> Self {
+        self.conversion = Some(target);
 
         self
     }
@@ -580,7 +560,7 @@ impl MirCall {
             constant: None,
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
-            intrinsic: None,
+            conversion: None,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -599,7 +579,7 @@ impl MirCall {
         Some(MirCallableSelection::new(
             *reference,
             self.trait_dispatch,
-            self.intrinsic,
+            self.conversion,
             self.dispatch_witnesses
                 .iter()
                 .copied()
@@ -637,9 +617,9 @@ impl MirCall {
         self.trait_dispatch
     }
 
-    /// Returns the compiler-defined operation available for concrete protocol realization.
-    pub const fn intrinsic(&self) -> Option<MirCallIntrinsic> {
-        self.intrinsic
+    /// Returns the target type of the built-in conversion available for concrete protocol realization.
+    pub const fn conversion(&self) -> Option<bray_symbols::TypeId> {
+        self.conversion
     }
 
     /// Returns exact implementation requirements and witnesses in canonical order.

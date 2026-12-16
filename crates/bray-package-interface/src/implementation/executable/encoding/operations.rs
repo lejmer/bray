@@ -545,6 +545,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirTextOperationKind::CharacterIsNumeric => 12,
             MirTextOperationKind::CharacterIsWhitespace => 13,
             MirTextOperationKind::Release => 14,
+            MirTextOperationKind::Compare => 15,
         });
     }
 

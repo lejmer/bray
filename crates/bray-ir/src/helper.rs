@@ -377,6 +377,7 @@ fn collect_text_helpers(operation: &crate::MirTextOperation, helpers: &mut Vec<M
     let standard = match operation.kind() {
         crate::MirTextOperationKind::ScalarCount => Some(MirStandardLibraryHelper::StringScalarCount),
         crate::MirTextOperationKind::Equals => Some(MirStandardLibraryHelper::StringEquals),
+        crate::MirTextOperationKind::Compare => Some(MirStandardLibraryHelper::StringCompare),
         crate::MirTextOperationKind::ScalarAt => Some(MirStandardLibraryHelper::StringScalarAt),
         crate::MirTextOperationKind::ScalarSlice => Some(MirStandardLibraryHelper::StringScalarSlice),
         crate::MirTextOperationKind::FromUtf8 => Some(MirStandardLibraryHelper::StringFromUtf8),
@@ -409,6 +410,8 @@ pub enum MirStandardLibraryHelper {
     StringScalarCount,
     /// Compare two UTF-8 byte sequences.
     StringEquals,
+    /// Order two UTF-8 byte sequences.
+    StringCompare,
     /// Select one Unicode scalar from UTF-8 text.
     StringScalarAt,
     /// Copy one Unicode scalar range into owned text.
@@ -433,11 +436,12 @@ pub enum MirStandardLibraryHelper {
 
 impl MirStandardLibraryHelper {
     /// Every standard-library helper in stable order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::MemoryAllocate,
         Self::MemoryDeallocate,
         Self::StringScalarCount,
         Self::StringEquals,
+        Self::StringCompare,
         Self::StringScalarAt,
         Self::StringScalarSlice,
         Self::StringFromUtf8,

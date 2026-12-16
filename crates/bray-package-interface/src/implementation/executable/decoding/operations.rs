@@ -451,6 +451,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             12 => Ok(MirTextOperationKind::CharacterIsNumeric),
             13 => Ok(MirTextOperationKind::CharacterIsWhitespace),
             14 => Ok(MirTextOperationKind::Release),
+            15 => Ok(MirTextOperationKind::Compare),
             other => Err(unknown_tag(field, other)),
         }
     }

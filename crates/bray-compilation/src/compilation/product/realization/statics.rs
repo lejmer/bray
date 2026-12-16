@@ -295,7 +295,6 @@ impl Compilation {
             unit,
             &operations,
             &static_storages,
-            &callables,
             executable_host,
             platform_overrides,
             target,

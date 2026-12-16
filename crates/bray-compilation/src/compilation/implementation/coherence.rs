@@ -967,8 +967,8 @@ mod tests {
     }
 
     #[test]
-    fn a_source_implementation_cannot_take_the_key_of_a_built_in_integer_operator() {
-        let addition = |subject: &str| {
+    fn a_source_implementation_cannot_take_the_key_of_a_built_in_scalar_implementation() {
+        let implementation = |subject: &str, header: &str, member: &str| {
             format!(
                 r#"
                 module app;
@@ -978,39 +978,61 @@ mod tests {
                     value: u32;
                 }}
 
-                impl Addition = {subject}(Add<{subject}>)
+                impl Source = {subject}({header})
                 {{
-                    type Output = {subject};
-
-                    func add(pos rhs: &{subject}) -> {subject}
-                    {{
-                        return *rhs;
-                    }}
+                    {member}
                 }}
                 "#
             )
         };
 
-        let duplicate = compilation(&addition("u32"));
+        let addition = |subject: &str| {
+            implementation(
+                subject,
+                &format!("Add<{subject}>"),
+                &format!("type Output = {subject}; func add(pos rhs: &{subject}) -> {subject} {{ return *rhs; }}"),
+            )
+        };
+
+        let equality = |subject: &str| {
+            implementation(
+                subject,
+                &format!("Equatable<{subject}>"),
+                &format!("func equals(pos rhs: &{subject}) -> bool {{ return true; }}"),
+            )
+        };
 
         // The built-in implementation already exists, so the diagnostic says to use it.
-        let overlap = coherence_diagnostics(&duplicate)
-            .iter()
-            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation)
-            .expect("the duplicate key is an overlap");
+        for source in [
+            addition("u32"),
+            addition("r64"),
+            addition("c64"),
+            equality("bool"),
+            equality("string"),
+        ] {
+            let duplicate = compilation(&source);
 
-        assert_eq!(
-            overlap
-                .notes()
+            let overlap = coherence_diagnostics(&duplicate)
                 .iter()
-                .map(bray_diagnostics::DiagnosticNote::kind)
-                .collect::<Vec<_>>(),
-            vec![bray_diagnostics::DiagnosticNoteKind::UseBuiltInImplementation]
-        );
+                .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation)
+                .unwrap_or_else(|| panic!("the duplicate key is an overlap: {source}"));
 
-        let distinct = compilation(&addition("Meters"));
+            assert_eq!(
+                overlap
+                    .notes()
+                    .iter()
+                    .map(bray_diagnostics::DiagnosticNote::kind)
+                    .collect::<Vec<_>>(),
+                vec![bray_diagnostics::DiagnosticNoteKind::UseBuiltInImplementation]
+            );
+        }
 
-        assert!(diagnostic_kinds(coherence_diagnostics(&distinct)).is_empty());
+        for source in [addition("Meters"), equality("Meters")] {
+            assert!(
+                diagnostic_kinds(coherence_diagnostics(&compilation(&source))).is_empty(),
+                "{source}"
+            );
+        }
     }
 
     #[test]

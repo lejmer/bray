@@ -7,9 +7,10 @@ use bray_symbols::{AvailableCompilerKnownSymbols, CallableInstanceData, Semantic
 
 use crate::{EntryCheck, SyntheticLoweringError};
 
-/// Realizes a demanded numeric policy or integer operator as a normal callable without adding a runtime wrapper.
-/// Callers have already established its checked type constraint and ordinary input requirements. `checks` are the
-/// asserted requirements of an integer operator, which its body checks, and are empty for every other hook.
+/// Realizes a demanded numeric policy, scalar operator or string comparison as a normal callable without adding a
+/// runtime wrapper. Callers have already established its checked type constraint and ordinary input requirements.
+/// `checks` are the asserted requirements of an integer operator, which its body checks, and are empty for every other
+/// hook.
 #[expect(
     clippy::too_many_arguments,
     reason = "numeric callable synthesis joins semantic stores, checked callable types, implementation hook, target and checks"
@@ -48,7 +49,7 @@ pub fn lower_numeric_callable(
         places.push(MirPlace::new(storage, [], *ty));
     }
 
-    if hook.is_integer_operator() {
+    if hook.is_scalar_operator() {
         crate::synthetic::operator::lower(
             &mut builder,
             values,
@@ -60,6 +61,12 @@ pub fn lower_numeric_callable(
             result,
             checks,
         )?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    if hook.is_string_comparison() {
+        crate::synthetic::operator::lower_text(&mut builder, values, &source, entry, hook, &places, result)?;
 
         return Ok(builder.finish(entry));
     }
