@@ -294,11 +294,18 @@ impl Compilation {
         let erased_requirement_reports =
             self.lowering_erased_requirement_reports(expressions.result().value().selections(), cancellation)?;
 
+        let operator_checks = self.lowering_operator_checks(
+            unit.result().value(),
+            expressions.result().value().selections(),
+            cancellation,
+        )?;
+
         let input = input
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
             .with_asserted_postconditions(asserted_postconditions.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
+            .with_operator_checks(&operator_checks)
             .with_proven_requirements(self.proves_requirements(key, cancellation)?);
 
         let span = self

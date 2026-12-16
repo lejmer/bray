@@ -16,7 +16,8 @@ fn recursion_ends_when_an_unsigned_integer_shrinks() {
             ("total", "stays(n)"),
             ("total", "grows(n + 1)"),
             ("total", "swaps(right, left - 1)"),
-            ("total", "signed(n - 1)"),
+            // A negative count ends the recursion when its subtraction fails.
+            ("total", "n - 1"),
         ],
     );
 }
@@ -61,7 +62,7 @@ fn recursion_can_have_one_measure_after_another() {
 
             func refills(pos first: u32, pos second: u32) executes(total)
             {
-                if second > 0 {
+                if second > 0 && first < 100 {
                     refills(first + 1, second - 1);
                 } else if first > 0 {
                     refills(first - 1, 10);

@@ -1,3 +1,4 @@
+mod arithmetic;
 mod built_in;
 mod construction;
 mod conversion;
@@ -5,6 +6,7 @@ mod role;
 mod select;
 mod validation;
 
+pub use arithmetic::{integer_input_limits, integer_operator_requirements};
 pub(crate) use built_in::representation_supports_operator;
 pub use built_in::{
     built_in_operation_result_type, built_in_operator_supported, built_in_trait_constant,

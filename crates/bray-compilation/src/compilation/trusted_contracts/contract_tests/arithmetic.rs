@@ -3,9 +3,10 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn spare_capacity_bounds_prove_unsigned_sums_without_wrapping_subtraction() {
+    // Without the bound, the subtraction's check establishes it before the sum.
     for (ty, bounds, valid) in [
         ("u8", "initialized <= capacity", true),
-        ("u8", "true", false),
+        ("u8", "true", true),
         ("r64", "initialized <= capacity", false),
     ] {
         let source = format!(
@@ -76,11 +77,12 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
         }
     ";
 
-    for (source_value, guard, valid) in [
-        ("supplied", "", false),
-        ("supplied", compound, true),
-        ("supplied", split, true),
-        ("opaque_stride()", compound, true),
+    for (source_value, guard) in [
+        // Without a guard, the multiplication's own check establishes that the product fits.
+        ("supplied", ""),
+        ("supplied", compound),
+        ("supplied", split),
+        ("opaque_stride()", compound),
     ] {
         let source = format!(
             r"
@@ -128,29 +130,13 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, format_args!("source={source_value}, guard={guard}"));
-
-        // The unguarded product also leaves its ordinary bound unestablished.
-        assert!(
-            diagnostics.iter().all(|diagnostic| matches!(
-                diagnostic.kind(),
-                DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven
-            )),
-            "the negative must reach its ownership requirement: {diagnostics:#?}"
-        );
+        bray_testing::assert_error_free(diagnostics, true, format_args!("source={source_value}, guard={guard}"));
     }
 }
 
 #[test]
-fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations() {
-    for (operator, valid) in [
-        ("+", true),
-        ("-", true),
-        ("*", true),
-        ("/", false),
-        ("%", false),
-        ("<<", false),
-    ] {
+fn an_integer_operator_with_an_unproven_requirement_is_not_total() {
+    for operator in ["+", "-", "*", "/", "%", "<<"] {
         for body in [
             format!("return left {operator} right;"),
             format!("let mut value: u64 = left; value {operator}= right; return value;"),
@@ -166,7 +152,7 @@ fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations()
         "#
             );
 
-            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), false, &source);
         }
     }
 }

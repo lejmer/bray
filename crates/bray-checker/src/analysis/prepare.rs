@@ -388,7 +388,7 @@ impl PreparedBodyAnalysis {
             self.has_restricted_operations |= matches!(
                 semantics.selections().expression(expression),
                 Some(bray_bound_tree::SemanticSelection::Operation(operation))
-                    if operation.has_restricted_domain()
+                    if operation.has_restricted_domain(request.unit().key().kind().uses_machine_arithmetic())
             );
 
             if let BoundExpression::ControlTransfer(transfer) = node

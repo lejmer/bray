@@ -203,7 +203,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> Option<OperationDomainEvidence> {
         if !self.certify_predicate
             && !matches!(self.semantics.selections().expression(expression),
-                Some(bray_bound_tree::SemanticSelection::Operation(operation)) if operation.has_restricted_domain())
+                Some(bray_bound_tree::SemanticSelection::Operation(operation))
+                    if operation.has_restricted_domain(self.request.unit().key().kind().uses_machine_arithmetic()))
         {
             return None;
         }

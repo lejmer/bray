@@ -270,7 +270,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 self.fits_type(state, &self.operand(state, operation.operand()), conversion.target_type())
             }
             Some(SemanticSelection::Operation(operation @ SelectedOperation::Index { .. })) => {
-                operation.has_restricted_domain() && self.index_in_bounds(state, expression)
+                operation.has_restricted_domain(self.request.unit().key().kind().uses_machine_arithmetic())
+                    && self.index_in_bounds(state, expression)
             }
             _ => true,
         }

@@ -158,11 +158,12 @@ impl SelectedOperation {
         }
     }
 
-    /// Returns whether this built-in operation is only defined for some of its operands' values.
-    pub const fn has_restricted_domain(&self) -> bool {
+    /// Returns whether this built-in operation is only defined for some of its operands' values, in machine or exact
+    /// arithmetic.
+    pub const fn has_restricted_domain(&self, machine_arithmetic: bool) -> bool {
         match self {
             Self::Operator { target, .. } | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
-                matches!(target, OperatorTarget::BuiltIn(operator) if operator.builtin_may_panic())
+                matches!(target, OperatorTarget::BuiltIn(operator) if operator.builtin_may_panic(machine_arithmetic))
             }
             Self::Index { target, .. } => matches!(
                 target,
@@ -172,12 +173,13 @@ impl SelectedOperation {
         }
     }
 
-    /// Returns whether this operation can panic directly or through a selected implementation.
-    pub fn may_propagate_synchronous_panic(&self, expression: &BoundExpression) -> bool {
+    /// Returns whether this operation can panic directly or through a selected implementation, in machine or exact
+    /// arithmetic.
+    pub fn may_propagate_synchronous_panic(&self, expression: &BoundExpression, machine_arithmetic: bool) -> bool {
         match self {
             Self::Operator { target, .. } | Self::CompoundAssignment(SelectedCompoundAssignment { target, .. }) => {
                 match target {
-                    OperatorTarget::BuiltIn(operator) => operator.builtin_may_panic(),
+                    OperatorTarget::BuiltIn(operator) => operator.builtin_may_panic(machine_arithmetic),
                     OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => true,
                 }
             }

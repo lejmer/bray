@@ -64,8 +64,10 @@ impl Lowerer<'_> {
                             if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)));
 
                     // Admission can split the block even when packing the value cannot panic.
-                    operation.may_propagate_synchronous_panic(bound)
-                        || constructs && self.requires_outgoing_admission(self.expression_type(expression))
+                    operation.may_propagate_synchronous_panic(
+                        bound,
+                        self.input.unit().key().kind().uses_machine_arithmetic(),
+                    ) || constructs && self.requires_outgoing_admission(self.expression_type(expression))
                 }
                 Some(SemanticSelection::Iteration(selection)) => !matches!(
                     self.input

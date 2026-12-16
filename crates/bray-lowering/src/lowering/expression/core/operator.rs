@@ -70,6 +70,12 @@ impl Lowerer<'_> {
                     return Ok(LoweredExpression::continuing(current, Some(operand), source));
                 }
 
+                let checks = self.input.operator_checks(operator, true, self.expression_type(id));
+
+                let (current, operands) = self.lower_operator_checks(id, current, &source, checks, vec![operand])?;
+
+                let [operand] = <[MirOperand; 1]>::try_from(operands).expect("a unary operator has one operand");
+
                 let operator = match operator {
                     BoundOperator::Subtract => MirUnaryOperator::Negate,
                     BoundOperator::LogicalNot => MirUnaryOperator::Not,
@@ -284,6 +290,13 @@ impl Lowerer<'_> {
                 {
                     return self.lower_string_equality(id, current, source, operator, operand_type, [left, right]);
                 }
+
+                let checks = self.input.operator_checks(operator, false, operand_type);
+
+                let (current, operands) =
+                    self.lower_operator_checks(id, current, &source, checks, vec![left, right])?;
+
+                let [left, right] = <[MirOperand; 2]>::try_from(operands).expect("a binary operator has two operands");
 
                 let operator = binary_operator(operator).unwrap_or_else(|| {
                     panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")

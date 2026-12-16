@@ -131,7 +131,7 @@ internal struct State
 
         let maximum: usize = ~0;
 
-        if acquiring && count == maximum
+        if acquiring && count == maximum || operation == 12 && self.workers == maximum
         {
             return 5;
         }

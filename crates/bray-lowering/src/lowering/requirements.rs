@@ -230,6 +230,61 @@ impl Lowerer<'_> {
         Ok(block)
     }
 
+    /// Checks the asserted requirements of a built-in operator before it applies, and returns the operands that it then
+    /// reads. A requirement that the body check proves leaves no check behind.
+    pub(in crate::lowering) fn lower_operator_checks(
+        &mut self,
+        expression: BoundExpressionId,
+        mut block: MirBlockId,
+        source: &MirSourceAnchor,
+        checks: &[EntryCheck],
+        operands: Vec<MirOperand>,
+    ) -> Result<(MirBlockId, Vec<MirOperand>), LoweringError> {
+        if checks.is_empty() {
+            return Ok((block, operands));
+        }
+
+        // Each check and the operation read the same operand values.
+        let places = operands
+            .into_iter()
+            .map(|operand| {
+                let ty = self.builder.operand_type(&operand);
+
+                self.materialize_synthetic_place(block, Self::retained_source(source), operand, ty)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let staged = places
+            .iter()
+            .map(|place| MirOperand::Move(Self::retained_place(place)))
+            .collect::<Vec<_>>();
+
+        for check in checks {
+            let inputs = self.borrow_staged_inputs(
+                expression,
+                block,
+                source,
+                None,
+                check.inputs.iter().map(|position| {
+                    let ordinal = u32::try_from(*position).expect("an operator has few operands");
+
+                    (Some(ordinal), &staged[*position])
+                }),
+            )?;
+
+            let condition = self.push_predicate(block, source, &check.predicate, inputs, &[])?;
+
+            let (success, failure) = self.branch_on_assertion(block, source, condition)?;
+
+            let message = self.assertion_message(check.message)?;
+
+            self.finish_assertion_report(expression, failure, source, message)?;
+            block = success;
+        }
+
+        Ok((block, places.into_iter().map(MirOperand::Copy).collect()))
+    }
+
     /// Evaluates a predicate over borrowed inputs.
     fn push_predicate(
         &mut self,

@@ -399,7 +399,7 @@ internal func append_record_metadata(
     pos mut left: ReportRecords,
     pos right: ReportRecords
 ) -> (ReportRecords, ReportRecords)
-    executes(pure, total)
+    executes(pure)
 {
     if left.count == 0
     {

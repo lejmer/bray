@@ -57,6 +57,13 @@ pub type ErasedRequirementReports =
 
 pub(crate) static NO_ERASED_REQUIREMENT_REPORTS: ErasedRequirementReports = std::collections::BTreeMap::new();
 
+/// The checks of the asserted requirements of each built-in operator that a unit applies, by the operator, whether it is
+/// unary, and the operand type. Each check reads every operand, in order.
+pub type OperatorChecks =
+    std::collections::BTreeMap<(bray_bound_tree::BoundOperator, bool, bray_symbols::TypeId), Arc<[EntryCheck]>>;
+
+pub(crate) static NO_OPERATOR_CHECKS: OperatorChecks = std::collections::BTreeMap::new();
+
 /// A contract entry that a call checks through the clause helper of its callable instance.
 /// The helper depends on the instance that the call selects, so the entry names it by ordinal.
 #[derive(Clone, Debug)]

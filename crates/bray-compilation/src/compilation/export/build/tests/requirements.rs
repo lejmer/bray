@@ -1823,38 +1823,30 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
 }
 
 #[test]
-fn machine_overflow_does_not_certify_an_exact_postcondition() {
-    let invalid = compilation(
-        r#"
-            module api;
+fn a_machine_result_certifies_an_exact_postcondition() {
+    // An addition that doesn't fit panics instead of returning, so a returned sum is the exact one.
+    for clauses in [
+        "ensures(result > value)",
+        "requires(value < 255) ensures(result == value + 1)",
+    ] {
+        let compilation = compilation(&format!(
+            r#"
+                module api;
 
-            func increment(pos value: u8) -> u8
-                ensures(result > value)
-            {
-                return value + 1;
-            }
-        "#,
-    );
+                func increment(pos value: u8) -> u8
+                    {clauses}
+                {{
+                    return value + 1;
+                }}
+            "#
+        ));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        invalid.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven,
-    );
-
-    let valid = compilation(
-        r#"
-            module api;
-
-            func increment(pos value: u8) -> u8
-                requires(value < 255)
-                ensures(result == value + 1)
-            {
-                return value + 1;
-            }
-        "#,
-    );
-
-    assert!(!valid.check_diagnostics().has_errors(), "{:#?}", valid.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{clauses}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
 }
 
 #[test]

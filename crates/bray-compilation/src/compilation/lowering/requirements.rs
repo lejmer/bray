@@ -10,7 +10,9 @@ use bray_checker::contract_argument_names;
 use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
-use bray_lowering::{AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration};
+use bray_lowering::{
+    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration, OperatorChecks,
+};
 use bray_symbols::{
     CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSignatureQuery,
     CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId, PredicateSemanticSummary, SymbolOrdinal,
@@ -427,6 +429,82 @@ impl Compilation {
         }
 
         Ok(reports)
+    }
+
+    /// Returns the checks of the asserted requirements of the built-in integer operators that `selections` apply. Each
+    /// failed check reports its condition over the operands, named as the `std.numeric` policies name them.
+    pub(super) fn lowering_operator_checks(
+        &self,
+        unit: &bray_bound_tree::BoundUnit,
+        selections: &CheckedSemanticSelections,
+        cancellation: &CancellationToken,
+    ) -> Result<OperatorChecks, FactQueryError> {
+        let mut checks = OperatorChecks::new();
+
+        // A condition calculates with exact integers, so its operators always have a result.
+        if !unit.key().kind().uses_machine_arithmetic() {
+            return Ok(checks);
+        }
+
+        let checker = self.checker_context(cancellation)?;
+
+        for entry in selections.entries() {
+            let SemanticSelection::Operation(operation) = entry.selection() else {
+                continue;
+            };
+
+            let Some(bray_bound_tree::OperatorTarget::BuiltIn(operator)) = operation.operator_target() else {
+                continue;
+            };
+
+            let ty = operation.operator_value_type().expect("a selected operator has its value type");
+
+            let unary = matches!(
+                unit.view().expression(entry.expression()),
+                Some(bray_bound_tree::BoundExpression::Unary(_))
+            );
+
+            let std::collections::btree_map::Entry::Vacant(slot) = checks.entry((operator, unary, ty)) else {
+                continue;
+            };
+
+            let requirements = bray_checker::integer_operator_requirements(&checker, operator, unary, ty)?;
+
+            if requirements.is_empty() {
+                continue;
+            }
+
+            let names = if unary {
+                &["value"][..]
+            } else {
+                &["left", "right"][..]
+            };
+
+            let names = names
+                .iter()
+                .map(|name| bray_symbols::CallableParameterName::try_new(*name).expect("an operand name is not empty"))
+                .collect::<Vec<_>>();
+
+            let arguments = contract_argument_names(false, &names);
+
+            let inputs = (0..names.len()).collect::<Arc<[_]>>();
+
+            let entries = requirements
+                .into_iter()
+                .map(|condition| {
+                    Ok(EntryCheck {
+                        predicate: MirPredicateReference::condition(condition, vec![ty; names.len()]),
+                        inputs: Arc::clone(&inputs),
+                        reads_result: false,
+                        message: Some(self.condition_report(condition, &arguments, cancellation)?),
+                    })
+                })
+                .collect::<Result<Arc<[_]>, FactQueryError>>()?;
+
+            slot.insert(entries);
+        }
+
+        Ok(checks)
     }
 
     /// Returns the string that a failed check of the asserted contract entry `predicate` of

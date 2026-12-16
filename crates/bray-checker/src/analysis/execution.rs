@@ -399,6 +399,7 @@ where
                             .view()
                             .expression(expression)
                             .expect("checked operation retains its bound expression"),
+                        self.request().unit().key().kind().uses_machine_arithmetic(),
                     )
             }
             _ => false,

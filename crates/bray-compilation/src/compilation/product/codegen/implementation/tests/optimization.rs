@@ -808,7 +808,7 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
 
 #[test]
 #[ignore = "tier:native"]
-fn runtime_division_by_zero_remains_in_optimized_mir() {
+fn runtime_division_by_zero_panics_instead_of_dividing() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[concat!(
             "module app;\n",
@@ -846,17 +846,24 @@ fn runtime_division_by_zero_remains_in_optimized_mir() {
             .codegen_reachability(roots.clone(), None, &target, options, false, &cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
-        assert!(
+        // The divisor is known to be zero, so the check of the division always fails and the division never runs.
+        let operations = || {
             reachability
                 .graph()
                 .instances()
                 .iter()
                 .flat_map(|instance| instance.mir().operations())
-                .any(|operation| matches!(
-                    operation.kind(),
-                    MirOperationKind::Binary { operator: MirBinaryOperator::Divide, .. }
-                ))
-        );
+        };
+
+        assert!(!operations().any(|operation| matches!(
+            operation.kind(),
+            MirOperationKind::Binary { operator: MirBinaryOperator::Divide, .. }
+        )));
+
+        assert!(operations().any(|operation| matches!(
+            operation.kind(),
+            MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(_))
+        )));
     }
 }
 
