@@ -160,7 +160,7 @@ fn a_total_body_proves_its_integer_operations() {
         errors,
         [(
             bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            Vec::<bray_diagnostics::DiagnosticNoteKind>::new()
+            vec![bray_diagnostics::DiagnosticNoteKind::GuardIntegerOperation]
         )]
     );
 
