@@ -370,6 +370,7 @@ pub(in crate::body) struct TermsAt<'state> {
 }
 
 /// What a call's argument is to a contract.
+#[derive(Clone)]
 pub(in crate::body) struct ArgumentTerm {
     /// What the argument holds when the call starts. An argument that borrows a place stands for what the place holds.
     pub(in crate::body) before: ExecutionCondition,

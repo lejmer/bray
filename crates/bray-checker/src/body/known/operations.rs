@@ -27,6 +27,8 @@ pub(super) struct FoundInBlock {
     pub(super) values: DecidedValues,
     /// Each condition that the block asked about without a proof.
     pub(super) failed: Vec<ExecutionCondition>,
+    /// The calls that the block makes frames for, which complete where the body awaits them.
+    pub(super) frames: Vec<StartedCall>,
 }
 
 /// Finds what the operations of one block say, and decides what its calls require.
@@ -43,11 +45,16 @@ pub(super) struct BlockPass<'pass, 'body> {
     pub(super) facts: Option<Facts>,
     /// A call that the pass just visited. What it promises speaks of what its arguments hold after it.
     started: Option<StartedCall>,
+    frames: Vec<StartedCall>,
 }
 
 /// A call that has started, with what its arguments were then.
+#[derive(Clone)]
 pub(super) struct StartedCall {
     pub(super) operation: MirOperationId,
+    /// The operation after which the call has completed, and whose result is the call's. The call of an async callable
+    /// completes where the body awaits its frame.
+    completion: MirOperationId,
     arguments: Vec<ArgumentTerm>,
 }
 
@@ -58,7 +65,7 @@ impl StartedCall {
             .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
             .collect();
 
-        Self { operation: id, arguments }
+        Self { operation: id, completion: id, arguments }
     }
 
     /// Returns what the arguments held when the call started.
@@ -68,7 +75,7 @@ impl StartedCall {
 
     /// Returns what the arguments and then the result hold once the call has completed.
     pub(super) fn after(&self, premises: &BodyPremises<'_>, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
-        let result = match premises.operation(self.operation).result() {
+        let result = match premises.operation(self.completion).result() {
             Some(result) => terms.observed(&MirOperand::Value(result)),
             None => ExecutionCondition::unknown(),
         };
@@ -98,6 +105,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             failed: Vec::new(),
             facts: None,
             started: None,
+            frames: Vec::new(),
         }
     }
 
@@ -116,6 +124,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             postconditions: self.postconditions,
             values: self.values.decided,
             failed: self.failed,
+            frames: self.frames,
         })
     }
 
@@ -124,7 +133,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             let completed = self.completed_call(&call, terms)?;
 
             self.add(OperationFacts {
-                operation: call.operation,
+                operation: call.completion,
                 started: Vec::new(),
                 completed,
             });
@@ -146,6 +155,11 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             self.start_call(id, &call, terms)?;
         } else if self.premises.callees.body_of(id, operation).is_some() {
             self.started = Some(StartedCall::new(id, operation, terms));
+        } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) = operation.kind()
+            && let Some(frame) = self.premises.awaited.get(&self.block)
+            && let Some(call) = self.known.frames.get(frame)
+        {
+            self.started = Some(StartedCall { completion: id, ..call.clone() });
         }
 
         if let Some(definition) = self.definition(operation, terms) {
@@ -254,8 +268,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let requirements = call.behaviors.invocation().predicate_requirements();
 
-        let promises = call.completes
-            && !self.premises.awaits_cleanup(operation)
+        let promises = !self.premises.awaits_cleanup(operation)
             && (call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty());
 
         if requirements.is_empty() && !promises {
@@ -295,8 +308,10 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         self.add(OperationFacts { operation, started, completed: Vec::new() });
 
-        if promises {
+        if promises && call.completes {
             self.started = Some(call_started);
+        } else if promises {
+            self.frames.push(call_started);
         }
 
         Ok(())
