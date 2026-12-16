@@ -2,13 +2,13 @@ use bray_bound_tree::StorageProjection;
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
 
 use super::collect::ConditionPart;
-use super::model::{ByType, Carrier, EvidenceId, Goal, TrustedConditions};
+use super::model::{ByType, Carrier, EvidenceId, Goal, GoalValue, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::requirements::{ChangedValue, ValuePoints, ValueTerms};
-use crate::body::parts::part_of;
+use crate::body::parts::{original, part_of};
 use crate::body::terms::{BodyTerms, NamePoint};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -167,11 +167,18 @@ impl TrustedConditions<'_, '_> {
                     None => vec![ExecutionCondition::unknown()],
                 };
 
+                // A term by the value's owner can't name an element at an index that the body doesn't know, but one of
+                // what the value contains can.
+                let original = [&owner[0], &value.term]
+                    .into_iter()
+                    .map(original)
+                    .find(|original| self.is_named(original));
+
                 self.goals.push(Goal {
                     location,
                     required,
                     evidence: Vec::new(),
-                    value: Some(owner[0].clone()),
+                    value: Some(GoalValue { owner: owner[0].clone(), original }),
                 });
 
                 found.push(ValueGoal {
@@ -185,7 +192,8 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Finds what each goal may assume of the values that it names: what their types require of them with a trusted part.
-    /// A value that the body made or changed itself is no name, so the goals about it prove its requirements instead.
+    /// A value that the body made or changed itself is no name, so the goals about it prove its requirements instead. What
+    /// it was before the body changed it satisfied them, and the body still has it, so those goals may assume that.
     pub(super) fn rely_on_types(&mut self) -> Result<(), SemanticValueStoreError> {
         let premises = self.premises;
 
@@ -202,11 +210,17 @@ impl TrustedConditions<'_, '_> {
                 self.add_named_values(part, &mut named);
             }
 
+            let original = self.goals[number]
+                .value
+                .as_ref()
+                .and_then(|value| value.original.clone())
+                .filter(|original| !named.contains(original));
+
             let mut assumed = Vec::new();
 
             let location = self.goals[number].location;
 
-            for value in named {
+            for value in named.into_iter().chain(original.clone()) {
                 let ty = premises
                     .groups
                     .types()
@@ -221,7 +235,11 @@ impl TrustedConditions<'_, '_> {
                 let held = [value.without_owners()];
                 let carrier = Carrier { value: held[0].clone(), parts: vec![Vec::new()] };
 
-                if !premises.trusted.copyable.contains(&ty) && !self.holds(self.held_at(location), &carrier) {
+                let is_held = premises.trusted.copyable.contains(&ty)
+                    || Some(&value) == original.as_ref()
+                    || self.holds(self.held_at(location), &carrier);
+
+                if !is_held {
                     continue;
                 }
 
@@ -263,6 +281,16 @@ impl TrustedConditions<'_, '_> {
 
     /// Adds the values that a term names whose types require trusted conditions of them.
     fn add_named_values(&self, term: &ExecutionCondition, named: &mut Vec<ExecutionCondition>) {
+        // A value that the body made or changed is no name, but what it is made of may be.
+        if self.is_named(term) && !named.contains(term) {
+            named.push(term.clone());
+        }
+
+        term.children().for_each(|child| self.add_named_values(child, named));
+    }
+
+    /// Whether a term names a value that the body didn't make and whose type requires something trusted.
+    fn is_named(&self, term: &ExecutionCondition) -> bool {
         let premises = self.premises;
 
         let required = premises.groups.types().type_of(term).and_then(|ty| {
@@ -271,12 +299,7 @@ impl TrustedConditions<'_, '_> {
             (!requirement.trusted.is_empty()).then_some(())
         });
 
-        // A value that the body made or changed is no name, but what it is made of may be.
-        if required.is_some() && premises.relies_on(&term.without_owners()) && !named.contains(term) {
-            named.push(term.clone());
-        }
-
-        term.children().for_each(|child| self.add_named_values(child, named));
+        required.is_some() && premises.relies_on(&term.without_owners())
     }
 }
 

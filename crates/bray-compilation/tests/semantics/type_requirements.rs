@@ -543,3 +543,101 @@ fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_i
 
     assert_eq!(errors_in(source), []);
 }
+
+#[test]
+fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
+    let source = "trusted module app;
+    trusted predicate ready();
+    trusted predicate hosted();
+    struct Provider requires(trusted hosted(), trusted ready()) { mut observing: bool; mut observed: u64?; }
+    extern trusted func pin(pos provider: &Provider) -> u32;
+    struct Product { mut provider: Provider?; }
+    struct Products { mut first: Product; }
+    extern trusted func find(pos products: &mut Products) -> (&mut Product)?;
+    func found(pos products: &mut Products) -> u32
+    {
+        if let ?product = trusted find(products)
+        {
+            if let ?provider = product.provider
+            {
+                provider.observing = true;
+
+                return pin(&provider);
+            }
+        }
+
+        return 0;
+    }
+    struct Rows { pointer: DataPointer<Product>; count: usize; }
+    extern trusted func find_row(pos rows: &mut Rows) -> (&mut Product)? borrows(rows.pointer[0..rows.count]);
+    func stored(pos rows: &mut Rows) -> u32
+    {
+        if let ?product = trusted find_row(rows)
+        {
+            if let ?provider = product.provider
+            {
+                provider.observing = true;
+
+                return pin(&provider);
+            }
+        }
+
+        return 0;
+    }
+    struct Residency { epoch: u64; }
+    extern trusted func residency(pos provider: &Provider) -> &Residency;
+    struct Host { mut rows: Rows?; }
+    func probed(pos host: &mut Host, pos epoch: u64) -> u32 requires(trusted hosted())
+    {
+        if let ?rows = host.rows
+        {
+            if let ?product = trusted find_row(&mut rows)
+            {
+                if let ?provider = product.provider
+                {
+                    if !provider.observing && (epoch == 0 || (trusted residency(&provider)).epoch == epoch)
+                    {
+                        provider.observing = true;
+                        provider.observed = none;
+
+                        return pin(&provider);
+                    }
+                }
+            }
+        }
+
+        return 0;
+    }
+    func direct(pos provider: &mut Provider) -> u32
+    {
+        provider.observing = true;
+
+        return pin(&provider.*);
+    }
+    func inside(pos product: &mut Product) -> u32
+    {
+        if let ?provider = product.provider
+        {
+            provider.observing = true;
+
+            return pin(&provider);
+        }
+
+        return 0;
+    }
+    func later(pos product: &mut Product) -> u32
+    {
+        let rewrite = lambda(pos provider: &mut Provider) { provider.observing = false; };
+
+        if let ?provider = product.provider
+        {
+            rewrite(&mut provider);
+
+            return pin(&provider);
+        }
+
+        return 0;
+    }";
+
+    assert_eq!(errors_in(source), []);
+}

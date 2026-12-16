@@ -15,6 +15,21 @@ pub(super) fn overlay(term: &ExecutionCondition) -> (&ExecutionCondition, &[(Sto
     }
 }
 
+/// Returns the value that a term starts from, before the body replaced parts of it or of the values that it lies in. A
+/// part that the body replaced whole starts from what replaced it.
+pub(super) fn original(term: &ExecutionCondition) -> ExecutionCondition {
+    match term.kind() {
+        ExecutionConditionKind::Constructed(base, _) => original(base),
+        ExecutionConditionKind::Projection(part, value) => {
+            match overlay(value).1.iter().find(|(written, _)| written == part) {
+                Some((_, replaced)) => original(replaced),
+                None => original(value).project(*part),
+            }
+        }
+        _ => term.clone(),
+    }
+}
+
 /// How a slice's term names its elements: by another slice that holds them. What a slice is, such as its length, stays
 /// the same when its elements change.
 const ELEMENTS: StorageProjection = StorageProjection::AnyElement;

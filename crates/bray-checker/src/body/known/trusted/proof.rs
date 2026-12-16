@@ -133,7 +133,7 @@ impl TrustedConditions<'_, '_> {
         owned: &[(EvidenceId, ExecutionCondition)],
         goal: &Goal,
     ) -> Vec<ExecutionCondition> {
-        let Some(value) = &goal.value else {
+        let Some(value) = goal.value.as_ref().map(|value| &value.owner) else {
             return Vec::new();
         };
 
