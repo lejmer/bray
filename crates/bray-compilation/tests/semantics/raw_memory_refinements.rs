@@ -513,3 +513,68 @@ fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn memory_that_a_result_owns_stays_with_the_body_across_other_calls() {
+    for (between, kept) in [
+        ("", true),
+        ("other();", true),
+        ("let x = other_value();", true),
+        ("change(&mut allocation);", false),
+    ] {
+        let source = format!(
+            r#"trusted module std.test;
+            using std.memory;
+            using core.memory;
+
+            trusted func other() {{}}
+            trusted func other_value() -> u32 {{ return 1; }}
+            trusted func change(pos allocation: &mut std.memory.RawAllocation) {{}}
+
+            trusted func get(pos bytes: usize) -> std.memory.RawAllocation?
+                ensures(
+                    result matches none || trusted core.memory.valid_write<u8>(
+                        pointer = payload(&result).pointer.address,
+                        count = bytes
+                    )
+                )
+            {{
+                return none;
+            }}
+
+            const func payload(pos owner: &(std.memory.RawAllocation?)) -> &std.memory.RawAllocation
+                requires(owner matches ?_)
+                executes(pure, total)
+            {{
+                return match owner {{ case ?held {{ yield &held; }} case none {{ panic("missing"); }} }};
+            }}
+
+            trusted func write(pos allocation: std.memory.RawAllocation)
+                requires(trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = 8))
+            {{
+                _ = allocation;
+            }}
+
+            trusted func caller()
+            {{
+                let mut allocation = match consume trusted get(8) {{ case ?owner {{ yield owner; }} case none {{ return; }} }};
+                {between}
+                trusted write(allocation);
+            }}
+            "#
+        );
+
+        let found = std_memory_diagnostics(&source)
+            .iter()
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
+
+        let expected = if kept {
+            Vec::new()
+        } else {
+            vec![DiagnosticKind::CheckingTrustedObligationNotProven]
+        };
+
+        assert_eq!(found, expected, "{between}");
+    }
+}

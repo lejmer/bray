@@ -333,15 +333,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
         }
 
-        if let Some(origin) = given_memory(premises.terms, call.operation, premises.operation(call.operation)) {
-            for (condition, _) in &parts {
-                self.add_owned(condition, condition, origin);
-            }
-        }
-
-        let mut found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
-
         // A call gives its result, and each input that it changes, as values that satisfy what their types require.
+        let mut required = Vec::new();
+        let mut owned_result = Vec::new();
+
         if ContractCall::of(premises.operation(call.operation)).is_some() {
             for (index, (value, owner)) in after.iter().zip(&owned.after).enumerate() {
                 let is_result = index + 1 == after.len();
@@ -350,11 +345,29 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     continue;
                 };
 
-                if is_result || before.get(index) != Some(value) {
-                    found.extend(self.add_value_requirements(premises.constants.unborrowed_type(ty), value, owner)?);
+                let unborrowed = premises.constants.unborrowed_type(ty);
+
+                if is_result && unborrowed == ty {
+                    owned_result = self.value_requirements(ty, value, owner)?;
+                } else if is_result || before.get(index) != Some(value) {
+                    required.extend(self.value_requirements(unborrowed, value, owner)?);
                 }
             }
         }
+
+        // The body owns the memory that the call says it owns, and the memory that the type of a result that it owns
+        // says the result owns.
+        if let Some(origin) = given_memory(premises.terms, call.operation, premises.operation(call.operation)) {
+            for (condition, _) in parts.iter().chain(owned_result.iter().map(|(part, _)| part)) {
+                self.add_owned(condition, condition, origin);
+            }
+        }
+
+        required.extend(owned_result);
+
+        let mut found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
+
+        found.extend(self.add_required_evidence(required));
 
         let step = self.steps.entry(BodyLocation::Operation(call.operation)).or_default();
 

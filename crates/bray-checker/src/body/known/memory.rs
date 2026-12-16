@@ -10,7 +10,7 @@ use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::find::BodyPremises;
 use super::lent::lent_operands;
-use super::operations::{ContractCall, is_trusted};
+use super::operations::ContractCall;
 use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
@@ -768,10 +768,10 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
     )
 }
 
-/// Returns the origin of the memory that a call with a trusted promise may give to the body with its result.
+/// Returns the origin of the memory that a call may give to the body with its result. Code outside the body may know
+/// the memory too, unless the call or the type of its result says that the body owns it.
 pub(super) fn given_memory(terms: &BodyTerms<'_>, id: MirOperationId, operation: &MirOperation) -> Option<Origin> {
-    let promises = ContractCall::of(operation)?.behaviors.body().predicate_guarantees();
-    let makes_promise = terms.uses_outside(id) && promises.iter().any(is_trusted);
+    ContractCall::of(operation)?;
 
-    operation.result().filter(|_| makes_promise).map(Origin::Given)
+    operation.result().filter(|_| terms.uses_outside(id)).map(Origin::Given)
 }

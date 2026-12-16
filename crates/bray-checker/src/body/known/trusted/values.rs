@@ -1,6 +1,7 @@
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
 
+use super::collect::ConditionPart;
 use super::model::{ByType, Carrier, EvidenceId, Goal, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
@@ -51,6 +52,19 @@ impl TrustedConditions<'_, '_> {
         value: &ExecutionCondition,
         owner: &ExecutionCondition,
     ) -> Result<Vec<EvidenceId>, SemanticValueStoreError> {
+        let parts = self.value_requirements(ty, value, owner)?;
+
+        Ok(self.add_required_evidence(parts))
+    }
+
+    /// Returns what the type of a value requires of it, and what the types of the parts of it that the body uses require
+    /// of those, with whether each part says who owns memory.
+    pub(super) fn value_requirements(
+        &self,
+        ty: TypeId,
+        value: &ExecutionCondition,
+        owner: &ExecutionCondition,
+    ) -> Result<Vec<(ConditionPart, ByType)>, SemanticValueStoreError> {
         let mut found = Vec::new();
 
         for (parts, ty) in self.premises.required_parts(ty) {
@@ -67,15 +81,26 @@ impl TrustedConditions<'_, '_> {
                         ByType::Condition
                     };
 
-                    if let Some(id) = self.add_evidence(part) {
-                        self.evidence[id.index()].by_type = Some(by_type);
-                        found.push(id);
-                    }
+                    found.push((part, by_type));
                 }
             }
         }
 
         Ok(found)
+    }
+
+    /// Adds what types require of values as evidence, and returns the evidence.
+    pub(super) fn add_required_evidence(&mut self, parts: Vec<(ConditionPart, ByType)>) -> Vec<EvidenceId> {
+        let mut found = Vec::new();
+
+        for (part, by_type) in parts {
+            if let Some(id) = self.add_evidence(part) {
+                self.evidence[id.index()].by_type = Some(by_type);
+                found.push(id);
+            }
+        }
+
+        found
     }
 
     /// Adds a goal for each trusted condition that a value has to satisfy where the body makes or changes it, and returns
