@@ -616,3 +616,33 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
         );
     }
 }
+
+#[test]
+fn integer_truncation_keeps_a_value_that_fits_the_target() {
+    let source = r#"
+        module app;
+
+        using std.numeric;
+
+        public func doubled(pos length: i32) -> u64
+            ensures(result <= 4294967294)
+            executes(total)
+        {
+            if length < 0
+            {
+                return 0;
+            }
+
+            return std.numeric.truncate_to<u64>(length) * 2;
+        }
+    "#;
+
+    let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source]));
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}
+
