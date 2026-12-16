@@ -134,11 +134,11 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
 
     let mut execution = trusted take_attachment_execution(&owner);
 
-    let mut incidents = trusted cleanup_attachment_domains(&owner, &mut execution);
+    let mut failures = trusted cleanup_attachment_domains(&owner, &mut execution);
 
     if execution matches ?_
     {
-        incidents += trusted retire_attachment_execution(execution, &owner);
+        failures += trusted retire_attachment_execution(execution, &owner);
     }
 
     let mut retired_domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>? = none;
@@ -147,7 +147,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
         let completed: AttachmentRetirement = trusted retire(owner.identity, owner.native_thread, &mut retired_domains);
     }
 
-    return incidents;
+    return failures;
 }
 
 internal struct AttachmentRetirement
@@ -474,9 +474,9 @@ trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.threa
         yield trusted release_attachment_exit(lease, owner);
     };
 
-    let incidents = trusted complete_attachment_exit(selected);
+    let failures = trusted complete_attachment_exit(selected);
 
-    if incidents != 0
+    if failures != 0
     {
         return 1;
     }

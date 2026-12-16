@@ -137,6 +137,7 @@ impl MirOperationKind {
                 visit_place_operands(incident, &mut visit);
             }
             Self::Borrow { place, .. }
+            | Self::ReportPanic { report: place, .. }
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::ReleaseOwnedStorage { place, .. }
@@ -377,6 +378,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         MirOperationKind::Store { destination, .. }
         | MirOperationKind::Borrow { place: destination, .. }
         | MirOperationKind::Quiesce { place: destination, .. }
+        | MirOperationKind::ReportPanic { report: destination, .. }
         | MirOperationKind::ReleaseBuffer { place: destination, .. }
         | MirOperationKind::ReleaseOwnedStorage { place: destination, .. }
         | MirOperationKind::Destroy { place: destination, .. }

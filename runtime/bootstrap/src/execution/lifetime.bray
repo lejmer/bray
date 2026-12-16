@@ -231,7 +231,7 @@ trusted internal func finish_services(pos owner: &bray.runtime.bootstrap.executi
 }
 
 @abi(c)
-trusted internal func release_owned_pin(pos owner: Reference) -> u32
+trusted internal func release_owned_pin(pos owner: Reference)
     requires(trusted retained(owner = &owner), trusted pinned(owner = &owner))
     uses(intrinsic)
 {
@@ -242,21 +242,10 @@ trusted internal func release_owned_pin(pos owner: Reference) -> u32
         trusted core.target.abort();
     }
 
-    let value = trusted domain(&owner);
-
-    let incidents = if core.atomic.load<u32, 1>(&value.completion) == 3
-    {
-        yield trusted drain_reports(&owner);
-    }
-    else
-    {
-        yield 0;
-    };
-
-    return incidents + trusted retire_pin(&owner);
+    trusted retire_pin(&owner);
 }
 
-trusted internal func release_pin(pos owner: Reference) -> u32
+trusted internal func release_pin(pos owner: Reference)
     requires(
         trusted retained(owner = &owner),
         trusted pinned(owner = &owner),
@@ -265,12 +254,12 @@ trusted internal func release_pin(pos owner: Reference) -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    return trusted retire_pin(&owner);
+    trusted retire_pin(&owner);
 }
 
 // Both consuming boundaries keep their complete owner through this final
 // operation. Only the last pin can transfer the domain into allocation cleanup.
-trusted internal func retire_pin(pos owner: &Reference) -> u32
+trusted internal func retire_pin(pos owner: &Reference)
     requires(
         trusted retained(owner = owner),
         trusted pinned(owner = owner),
@@ -290,7 +279,7 @@ trusted internal func retire_pin(pos owner: &Reference) -> u32
 
     if previous != 1
     {
-        return 0;
+        return;
     }
 
     if core.atomic.load<usize, 1>(&value.owners) != 0 || core.atomic.load<u32, 1>(&value.completion) != 3
@@ -299,7 +288,7 @@ trusted internal func retire_pin(pos owner: &Reference) -> u32
     }
 
     // Keep the initialized domain and its actual driver through callbacks.
-    // They may still access closed services or append a disposal incident.
+    // They may still access closed services.
     let last = trusted lambda(pos owner: &Reference)
         requires(trusted retained(owner = owner))
         ensures(trusted retiring(owner = owner))
@@ -307,12 +296,7 @@ trusted internal func retire_pin(pos owner: &Reference) -> u32
 
     trusted last(owner);
     trusted release_services(owner);
-
-    let incidents = trusted drain_reports(owner);
-
     trusted destroy_domain(owner);
-
-    return incidents;
 }
 
 trusted internal func destroy_domain(pos owner: &Reference)
@@ -325,7 +309,6 @@ trusted internal func destroy_domain(pos owner: &Reference)
             std.sync.Once<bray.runtime.bootstrap.worker.Reference>,
             std.sync.Once<bray.runtime.bootstrap.deadline.Reference>,
             std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>,
-            std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>,
             std.memory.RawAllocation,
             bray.runtime.bootstrap.task.ArenaReference
         )
@@ -334,10 +317,9 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.sync.once.valid(&result.1.prepared.instance),
             trusted std.sync.once.valid(&result.2.prepared.instance),
             trusted std.sync.spin_lock.valid(&result.3.prepared.instance),
-            trusted std.sync.spin_lock.valid(&result.4.prepared.instance),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0),
-            trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.6)
+            trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.5)
         )
         uses(raw_memory)
     {
@@ -374,9 +356,6 @@ trusted internal func destroy_domain(pos owner: &Reference)
             trusted std.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(
                 std.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>>(&value.failure)
             ),
-            trusted std.memory.read<std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>>(
-                std.memory.address_of<std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>>(&value.reports)
-            ),
             trusted std.memory.read<std.memory.RawAllocation>(
                 std.memory.address_of<std.memory.RawAllocation>(&value.allocation)
             ),
@@ -388,15 +367,12 @@ trusted internal func destroy_domain(pos owner: &Reference)
 
     let arena =
     {
-        let (queue_owner, worker_cell, deadline_cell, failure_state, retired_reports, allocation, arena) = trusted take(
-            owner
-        );
+        let (queue_owner, worker_cell, deadline_cell, failure_state, allocation, arena) = trusted take(owner);
 
         {
             _ = worker_cell;
             _ = deadline_cell;
             _ = failure_state;
-            _ = retired_reports;
         }
 
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(queue_owner);
@@ -435,12 +411,12 @@ internal const func pin_reference(pos owner: &(Reference?)) -> &Reference
     };
 }
 
-trusted internal func release_task_pin(pos owner: Reference?) -> u32
+trusted internal func release_task_pin(pos owner: Reference?)
     requires(trusted optional_pin(owner = &owner))
 {
     if owner matches none
     {
-        return 0;
+        return;
     }
 
     let take = trusted lambda(pos owner: Reference?) -> Reference
@@ -462,11 +438,5 @@ trusted internal func release_task_pin(pos owner: Reference?) -> u32
 
     let execution = trusted take(owner);
 
-    let incidents = trusted release_pin(execution);
-
-    // Task storage can outlive its driver, whose release drains every incident
-    // before retiring its own pin. Storage retirement invokes no producer.
-    assert(incidents == 0, "task storage retirement follows driver incident draining");
-
-    return 0;
+    trusted release_pin(execution);
 }

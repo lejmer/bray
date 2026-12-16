@@ -111,6 +111,7 @@ fn operation_callable_instances(
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }
         | MirOperationKind::SuppressReport { .. }
+        | MirOperationKind::ReportPanic { .. }
         | MirOperationKind::Borrow { .. }
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }

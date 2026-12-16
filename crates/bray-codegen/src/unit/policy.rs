@@ -323,6 +323,7 @@ const fn operation_weight(operation: &MirOperationKind) -> u64 {
         | MirOperationKind::Destroy { .. } => 2,
         MirOperationKind::AdmitOutgoing { .. }
         | MirOperationKind::SuppressReport { .. }
+        | MirOperationKind::ReportPanic { .. }
         | MirOperationKind::DischargeOutgoing { .. }
         | MirOperationKind::Call(_)
         | MirOperationKind::Memory(_)

@@ -360,7 +360,7 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
         return status;
     }
 
-    let incidents = trusted retire_entry_execution(&selected, &saved);
+    let retirement = trusted retire_entry_execution(&selected, &saved);
 
     trusted restore_entry_execution(&selected, &mut saved);
 
@@ -373,7 +373,7 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
     {
         yield status;
     }
-    else if incidents != 0
+    else if retirement != 0
     {
         yield 5;
     }

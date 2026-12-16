@@ -226,29 +226,6 @@ trusted internal func retain_primary(
     return records;
 }
 
-// Attach an already owned detached chain without creating another report owner.
-trusted internal func append_report_records(
-    pos mut report: PanicReportData,
-    pos mut records: ReportRecords
-) -> PanicReportData
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted native_report_callbacks(report = &report))
-    ensures(trusted native_report_callbacks(report = &result))
-{
-    let mut existing: ReportRecords =
-    {
-        head = report.outgoing_head,
-        tail = report.outgoing_tail,
-        count = report.outgoing_count
-    };
-
-    trusted report_records_append(
-        std.memory.address_of_mut<ReportRecords>(&mut existing),
-        std.memory.address_of_mut<ReportRecords>(&mut records)
-    );
-
-    return trusted with_report_records(report, existing);
-}
-
 // Install a complete incident chain while preserving the native callback contract.
 trusted internal func with_report_records(
     pos mut report: PanicReportData,

@@ -58,7 +58,7 @@ pub use provider::{
     NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference, NativeProviderReferences,
     NativeProviderRelease, NativeProviderRetain,
 };
-pub use records::{NativeReportRecords, NativeReportSegment};
+pub use records::NativeReportRecords;
 pub use run_result::NativeRunResultLayout;
 pub use runtime::{
     MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeFrameActionCallback, NativeFrameAffinity,

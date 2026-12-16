@@ -160,7 +160,7 @@ trusted internal func release_wait(pos owner: WaitRegistration)
 {
     let waiter = trusted release_wait_target(owner);
 
-    _ = trusted dispose_reference(waiter);
+    trusted dispose_reference(waiter);
 }
 
 // Retire the selected target and transfer the remaining independent task
@@ -176,10 +176,7 @@ trusted internal func release_wait_target(pos owner: WaitRegistration) -> Refere
 
     match consume owner.resources.target
     {
-        case WaitTarget.Task(reference)
-        {
-            _ = trusted dispose_reference(reference);
-        }
+        case WaitTarget.Task(reference) { trusted dispose_reference(reference); }
         case WaitTarget.Event(reference, _, callback)
         {
             trusted bray.runtime.bootstrap.event.release_callback(callback);

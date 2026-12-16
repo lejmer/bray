@@ -206,7 +206,7 @@ trusted internal func resolve(
 
     trusted bray.runtime.bootstrap.activation.execution.commit(&mut cursor, phase);
 
-    let (mut released, remaining, mut incidents, release_status, consumed) =
+    let (mut released, remaining, release_status, consumed) =
         trusted bray.runtime.bootstrap.activation.execution.invoke(&mut cursor, callback, ready, 5, 0);
 
     // No header access follows consuming retirement, including failure handling.
@@ -225,12 +225,10 @@ trusted internal func resolve(
         yield 0;
     };
 
-    let combined = trusted bray.runtime.bootstrap.suppress_report(
+    let completed = trusted bray.runtime.bootstrap.suppress_report(
         report,
         trusted bray.runtime.bootstrap.activation.execution.take_report(&mut released)
     );
-
-    let completed = trusted bray.runtime.bootstrap.append_report_records(combined, incidents);
 
     // Reports own their used records and providers separately from unused reservations.
     if trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0

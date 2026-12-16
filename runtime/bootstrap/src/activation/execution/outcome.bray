@@ -28,11 +28,9 @@ internal func cleanup_exit(pos kind: u32) -> usize
     return (kind - 1) as usize;
 }
 
-// Retain an owned cleanup report. The source outcome remains in header.progress.
-trusted internal func retain_incident(
-    pos incidents: &mut bray.runtime.bootstrap.ReportRecords,
-    pos report: bray.runtime.bootstrap.PanicReportData,
-)
+// No code receives this owned report, so it is reported at once and then destroyed. A report doesn't change the outcome
+// that it came with.
+trusted internal func report_unreceived(pos report: bray.runtime.bootstrap.PanicReportData)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &report),
@@ -43,18 +41,13 @@ trusted internal func retain_incident(
         return;
     }
 
-    let mut incoming = trusted bray.runtime.bootstrap.retain_report(report);
-
-    trusted bray.runtime.bootstrap.report_records_append(
-        std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(incidents),
-        std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut incoming)
-    );
+    _ = trusted bray.runtime.bootstrap.consume_record_values(trusted bray.runtime.bootstrap.retain_report(report), 1);
 }
 
-// Retaining a primary needs a report record. A provider that contained its
+// Reporting a primary needs a report record. A provider that contained its
 // panic in Progress published none, so the report takes one of the frame's
 // admitted records.
-trusted internal func retain_progress_incident(
+trusted internal func report_progress(
     pos header: &mut bray.runtime.bootstrap.activation.Header,
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
 )
@@ -66,7 +59,7 @@ trusted internal func retain_progress_incident(
 {
     let report = trusted admitted_report(trusted take_report(progress), &mut header.outgoing);
 
-    trusted retain_incident(&mut header.incidents, report);
+    trusted report_unreceived(report);
 }
 
 trusted internal func admitted_report(
@@ -178,7 +171,7 @@ trusted internal func accept_progress(
         }
         else
         {
-            trusted retain_progress_incident(header, &mut progress);
+            trusted report_progress(header, &mut progress);
         }
 
         return;
@@ -187,7 +180,7 @@ trusted internal func accept_progress(
     if suspended(progress.kind)
     {
         header.state = progress.state;
-        trusted retain_progress_incident(header, &mut progress);
+        trusted report_progress(header, &mut progress);
 
         if operation == 3
         {
@@ -238,7 +231,7 @@ trusted internal func accept_progress(
     }
     else
     {
-        trusted retain_progress_incident(header, &mut progress);
+        trusted report_progress(header, &mut progress);
     }
 
     header.phase = bray.runtime.bootstrap.activation.TERMINAL;
@@ -264,11 +257,11 @@ trusted internal func take_report(
 // Taking a terminal outcome does not consume the frame's remaining action allowance.
 trusted internal func take_terminal(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor
-) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress,)
+) -> bray.runtime.bootstrap.activation.Progress
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
     )
     uses(intrinsic)
 {
@@ -279,17 +272,10 @@ trusted internal func take_terminal(
         trusted core.target.abort();
     }
 
-    let incidents = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
-        &mut resident.incidents,
-        bray.runtime.bootstrap.empty_records()
-    );
-
-    let progress = std.memory.replace_value<bray.runtime.bootstrap.activation.Progress>(
+    return std.memory.replace_value<bray.runtime.bootstrap.activation.Progress>(
         &mut resident.progress,
         bray.runtime.bootstrap.activation.empty_progress()
     );
-
-    return (incidents, progress);
 }
 
 // Commit a detached frame only after its selected synchronous capture cleanup.

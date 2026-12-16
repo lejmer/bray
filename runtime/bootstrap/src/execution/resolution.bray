@@ -86,7 +86,7 @@ trusted internal func task_resolution_action(
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(output.task);
     let result = trusted transfer_task_result(selected, &owner, output);
 
-    _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+    trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return result;
 }

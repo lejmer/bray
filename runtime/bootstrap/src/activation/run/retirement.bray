@@ -9,7 +9,7 @@ trusted internal func retire(
     pos mut cursor: Cursor,
     pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
     pos ready: bray.runtime.bootstrap.activation.callback.Ready,
-) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.ReportRecords, u32)
+) -> (bray.runtime.bootstrap.ReportRecords, u32)
     requires(
         trusted selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -26,7 +26,6 @@ trusted internal func retire(
             Cursor,
             bray.runtime.bootstrap.activation.Progress,
             bray.runtime.bootstrap.ReportRecords,
-            bray.runtime.bootstrap.ReportRecords,
             u32,
             bray.runtime.bootstrap.activation.Progress
         )
@@ -39,7 +38,7 @@ trusted internal func retire(
             trusted selected(cursor = &result.0),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
             trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.5.report),
+            trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.4.report),
         )
         uses(intrinsic)
     {
@@ -57,7 +56,7 @@ trusted internal func retire(
                 trusted core.target.abort();
             }
 
-            let (incidents, outcome) = trusted bray.runtime.bootstrap.activation.execution.take_terminal(&mut cursor);
+            let outcome = trusted bray.runtime.bootstrap.activation.execution.take_terminal(&mut cursor);
 
             {
                 let retained = trusted bray.runtime.bootstrap.activation.execution.access(&mut cursor);
@@ -86,7 +85,6 @@ trusted internal func retire(
                 cursor,
                 bray.runtime.bootstrap.activation.empty_progress(),
                 bray.runtime.bootstrap.empty_records(),
-                incidents,
                 bray.runtime.bootstrap.STATUS_SUCCESS,
                 outcome
             );
@@ -104,8 +102,13 @@ trusted internal func retire(
 
         // Admission precedes all mutation. On deferral, both headers and their links
         // remain intact. On success, only the retained parent may be accessed again.
-        let (progress, remaining, incidents, status, outcome) =
-            trusted bray.runtime.bootstrap.activation.execution.invoke(&mut cursor, callback, ready, 5, 0);
+        let (progress, remaining, status, outcome) = trusted bray.runtime.bootstrap.activation.execution.invoke(
+            &mut cursor,
+            callback,
+            ready,
+            5,
+            0
+        );
 
         if status == bray.runtime.bootstrap.STATUS_SUCCESS
         {
@@ -114,18 +117,17 @@ trusted internal func retire(
             );
         }
 
-        return (cursor, progress, remaining, incidents, status, outcome);
+        return (cursor, progress, remaining, status, outcome);
     };
 
-    let (ancestor, progress, remaining, mut incidents, status, outcome) = trusted consuming(cursor, callback, ready);
+    let (ancestor, progress, remaining, status, outcome) = trusted consuming(cursor, callback, ready);
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        return (incidents, remaining, status);
+        return (remaining, status);
     }
 
-    let retain = trusted lambda(
-        pos incidents: &mut bray.runtime.bootstrap.ReportRecords,
+    let report = trusted lambda(
         pos mut first: bray.runtime.bootstrap.activation.Progress,
         pos second: bray.runtime.bootstrap.activation.Progress,
     ) -> bray.runtime.bootstrap.activation.Progress
@@ -136,10 +138,9 @@ trusted internal func retire(
         )
         ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     {
-        // The second report owns its provider independently. Disposing the first
+        // The second report owns its provider independently. Reporting the first
         // record's previous primary cannot consume this retained report owner.
-        trusted bray.runtime.bootstrap.activation.execution.retain_incident(
-            incidents,
+        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
             trusted bray.runtime.bootstrap.activation.execution.take_report(&mut first)
         );
 
@@ -149,14 +150,13 @@ trusted internal func retire(
     let (retained, discarded) = trusted deliver(ancestor, before.disposition, progress, outcome);
 
     // All header access has ended before report disposal can invoke native code.
-    let mut incident = trusted retain(&mut incidents, discarded, retained);
+    let mut incident = trusted report(discarded, retained);
 
-    trusted bray.runtime.bootstrap.activation.execution.retain_incident(
-        &mut incidents,
+    trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
         trusted bray.runtime.bootstrap.activation.execution.take_report(&mut incident)
     );
 
-    return (incidents, remaining, status);
+    return (remaining, status);
 }
 
 trusted internal func deliver(
@@ -196,9 +196,10 @@ trusted internal func deliver(
             return (progress, incoming);
         }
 
-        // Abandonment has no result to install. Retain its non-panic reports in
-        // the run's incident chain before delivering the expected cancellation.
-        // A panic still transfers its report to the continuing parent's handler.
+        // Abandonment has no result to install. No code receives the report of a
+        // completed or cancelled child, so it is reported before the expected
+        // cancellation is delivered. A panic still transfers its report to the
+        // continuing parent's handler.
         if incoming.kind == 1 || incoming.kind == 2
         {
             parent.incoming =

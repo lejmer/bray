@@ -103,69 +103,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
-            ReportSegmentMark {
-                "Attach cleanup context to an exclusively owned report segment.", "report_segment_mark",
-                native: (REPORT_SEGMENT_MARK_SYMBOL = "bray_runtime_report_segment_mark", [Pointer, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report_segment_mark"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSegmentTake {
-                "Detach an ordered cleanup segment and its context.", "report_segment_take",
-                native: (REPORT_SEGMENT_TAKE_SYMBOL = "bray_runtime_report_segment_take", [Pointer, Pointer, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report_segment_take"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSinkTransfer {
-                "Update an exclusively borrowed cleanup sink.", "report_sink_transfer",
-                native: (REPORT_SINK_TRANSFER_SYMBOL = "bray_runtime_report_sink_transfer", [Pointer, Pointer, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report.sink.transfer"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSinkBegin {
-                "Update an exclusively borrowed cleanup sink.", "report_sink_begin",
-                native: (REPORT_SINK_BEGIN_SYMBOL = "bray_runtime_report_sink_begin", [Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("report.sink.begin"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSinkTake {
-                "Update an exclusively borrowed cleanup sink.", "report_sink_take",
-                native: (REPORT_SINK_TAKE_SYMBOL = "bray_runtime_report_sink_take", [Pointer, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("report.sink.take"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSinkFinish {
-                "Update an exclusively borrowed cleanup sink.", "report_sink_finish",
-                native: (REPORT_SINK_FINISH_SYMBOL = "bray_runtime_report_sink_finish", [Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report.sink.finish"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportSegmentConsumer {
-                "Report and consume an owned cleanup segment with its origin.", "report_segment_consumer",
-                native: (REPORT_SEGMENT_CONSUMER_SYMBOL = "bray_runtime_report_segment_consumer", [Pointer, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("consume_segment"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
             CleanupIncidentConsumer {
                 "Consume an exclusively transferred typed cleanup incident.", "cleanup_incident_consumer",
                 native: (CLEANUP_INCIDENT_CONSUMER_SYMBOL = "bray_runtime_cleanup_incident_consumer", [Pointer, U32] -> U32),
@@ -314,8 +251,8 @@ macro_rules! runtime_role_catalog {
             }
             ExecutionOwnerRelease {
                 "Consume the actual native execution owner and retire its service claim and pin.", "execution_owner_release",
-                native: (EXECUTION_OWNER_RELEASE_SYMBOL = "bray_runtime_execution_owner_release", [Pointer, Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer, Pointer] -> U32,
+                native: (EXECUTION_OWNER_RELEASE_SYMBOL = "bray_runtime_execution_owner_release", [Pointer, Pointer] -> Void),
+                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_release"), host_control: false,
                 capabilities: [], effects: []
             }
@@ -1878,16 +1815,16 @@ macro_rules! runtime_role_catalog {
             }
             ActivationStep {
                 "Advance the exclusively owned activation chain by one producer transition.", "activation_step",
-                native: (ACTIVATION_STEP_SYMBOL = "bray_runtime_activation_step", [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer, Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer, Pointer] -> U32,
+                native: (ACTIVATION_STEP_SYMBOL = "bray_runtime_activation_step", [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer] -> U32),
+                call_hook: (), compiler: C [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer] -> U32,
                 owner: Host, availability: All, bootstrap: ("activation.run.dispatch"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             ActivationDispatch {
                 "Dispatch a retaining callback or retire a committed activation without accessing released storage.", "activation_dispatch",
-                native: (ACTIVATION_DISPATCH_SYMBOL = "bray_runtime_activation_dispatch", [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer, Pointer] -> U32),
+                native: (ACTIVATION_DISPATCH_SYMBOL = "bray_runtime_activation_dispatch", [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer] -> U32),
                 call_hook: (),
-                compiler: C [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer, Pointer] -> U32,
+                compiler: C [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer] -> U32,
                 owner: Host, availability: All, bootstrap: ("activation.execution.execute"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []

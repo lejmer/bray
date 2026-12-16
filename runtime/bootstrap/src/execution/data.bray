@@ -65,5 +65,4 @@ internal struct Domain
     workers: std.sync.Once<bray.runtime.bootstrap.worker.Reference>;
     deadlines: std.sync.Once<bray.runtime.bootstrap.deadline.Reference>;
     failure: std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>;
-    reports: std.sync.SpinLock<bray.runtime.bootstrap.report.sink.State>;
 }

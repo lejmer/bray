@@ -1,6 +1,6 @@
 use crate::{
-    NativeActivationExecution, NativeCleanupStorageShape, NativeFrameState, NativeInactiveFrame, NativeReportRecords,
-    NativeRunOutcome, NativeTaskHandle, NativeValueCleanupCallback,
+    NativeActivationExecution, NativeCleanupStorageShape, NativeFrameState, NativeInactiveFrame, NativeRunOutcome,
+    NativeTaskHandle, NativeValueCleanupCallback,
 };
 
 /// Constructs one typed cleanup frame without executing its body. The caller
@@ -95,8 +95,6 @@ pub struct NativeTaskDispatchServices {
     pub invoke: for<'a> extern "C" fn(&mut crate::NativeActivationInvocation<'a>),
     /// Checks the active execution lane without changing the frame.
     pub ready: for<'a> extern "C" fn(&mut crate::NativeActivationInvocation<'a>),
-    /// Transfers admitted incident records and releases unused records.
-    pub transfer: extern "C" fn(&NativeActivationExecution, &mut NativeReportRecords, &mut NativeReportRecords),
     /// Delivers a registered task's wake notification.
     pub wake: extern "C" fn(&NativeTaskReference, u32) -> u32,
     /// Withdraws the suspended native wait when Source abandons ordinary work.
@@ -146,12 +144,11 @@ mod tests {
 
     #[test]
     fn task_dispatch_services_match_bray_callbacks() {
-        assert_abi_layout!(NativeTaskDispatchServices, size: 40, align: 8, fields: {
+        assert_abi_layout!(NativeTaskDispatchServices, size: 32, align: 8, fields: {
             invoke: 0,
             ready: 8,
-            transfer: 16,
-            wake: 24,
-            cancel_wait: 32,
+            wake: 16,
+            cancel_wait: 24,
         });
     }
 }

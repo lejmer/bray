@@ -219,7 +219,7 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
     // the number.
     let entry = |status| format!(" (first failure: entry status {status})");
 
-    let causes: [(_, _, _, &dyn Fn(u32) -> String); 6] = [
+    let causes: [(_, _, _, &dyn Fn(u32) -> String); 5] = [
         (
             failures.execution_scopes,
             "execution scope retirement",
@@ -231,12 +231,6 @@ fn cleanup_failures(failures: bray_test_protocol::TestCleanupFailures) -> String
             "thread attachment release",
             "thread attachment releases",
             &attachment,
-        ),
-        (
-            failures.retained_owners,
-            "retained runtime owner release",
-            "retained runtime owner releases",
-            &runtime,
         ),
         (
             failures.entry_continuations,
@@ -423,17 +417,16 @@ mod tests {
                 TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
                     execution_scopes: cause(1, Some(1)),
                     thread_attachments: cause(2, Some(7)),
-                    retained_owners: cause(1, None),
                     entry_continuations: cause(1, Some(5)),
                     product_task_entries: cause(3, Some(37)),
                     timeout_registrations: cause(1, Some(4)),
                 }),
                 None,
                 "Test app.example: 1 execution scope retirement (first failure: runtime not initialized on this \
-                 thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 retained runtime \
-                 owner release, 1 runtime step around the test entry (first failure: entry status 5), 3 product task \
-                 entry retirements (first failure: unknown runtime status 37) and 1 timeout registration release \
-                 (first failure: runtime contract failure) failed during test cleanup",
+                 thread), 2 thread attachment releases (first failure: attachment exit code 7), 1 runtime step \
+                 around the test entry (first failure: entry status 5), 3 product task entry retirements (first \
+                 failure: unknown runtime status 37) and 1 timeout registration release (first failure: runtime \
+                 contract failure) failed during test cleanup",
             ),
             (
                 TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {

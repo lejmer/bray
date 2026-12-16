@@ -6,13 +6,12 @@ using internal bray.runtime.bootstrap;
 using core.memory;
 using std.memory;
 
-// The claim retains these three independent native output slots. Producer
+// The claim retains these two independent native output slots. Producer
 // callbacks cannot alias them or consume their owner through same-run reentry.
 trusted internal predicate destinations(
     root: DataPointer<bray.runtime.bootstrap.activation.Header>,
     output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
     records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
 );
 
 @abi(c)
@@ -24,11 +23,10 @@ trusted internal func dispatch(
     pos abandoning: u8,
     pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
     pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
 ) -> u32
     requires(
         trusted owned(root = root),
-        trusted destinations(root = root, output = output, records = records, incidents = incidents),
+        trusted destinations(root = root, output = output, records = records),
         trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
             pointer = callback
         ),
@@ -50,16 +48,10 @@ trusted internal func dispatch(
         pos abandoning: bool,
         pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
         pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-        pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    ) -> (
-            bray.runtime.bootstrap.activation.Progress,
-            bray.runtime.bootstrap.ReportRecords,
-            bray.runtime.bootstrap.ReportRecords,
-            u32
-        )
+    ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
         requires(
             trusted owned(root = root),
-            trusted destinations(root = root, output = output, records = records, incidents = incidents),
+            trusted destinations(root = root, output = output, records = records),
             trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
         )
@@ -69,8 +61,6 @@ trusted internal func dispatch(
             trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Progress>(pointer = output),
             trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = incidents, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = incidents),
         )
     {
         let acquire = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>) -> Cursor
@@ -95,20 +85,18 @@ trusted internal func dispatch(
         return trusted step(cursor, invoke, admit, cancellation);
     };
 
-    let (progress, remaining, retired, status) = trusted dispatch_step(
+    let (progress, remaining, status) = trusted dispatch_step(
         root,
         invoke,
         admit,
         cancellation != 0,
         abandoning != 0,
         output,
-        records,
-        incidents
+        records
     );
 
     trusted std.memory.write<bray.runtime.bootstrap.activation.Progress>(output, progress);
     trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(records, remaining);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(incidents, retired);
 
     return status;
 }

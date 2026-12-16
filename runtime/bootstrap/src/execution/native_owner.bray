@@ -152,7 +152,7 @@ trusted internal func native_owner_detach(pos input: DataPointer<Owner>)
 }
 
 @abi(c)
-trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos scope: DataPointer<u8>) -> u32
+trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos scope: DataPointer<u8>)
     requires(
         blocking_execution(),
         trusted native_owner_slot(owner = &input),
@@ -194,7 +194,7 @@ trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos sc
     // even while cleanup is bound to another execution. Keep both contexts.
     let owner = trusted take(&input);
 
-    return trusted release_owned_pin(trusted close_owner(&entered.current, owner));
+    trusted release_owned_pin(trusted close_owner(&entered.current, owner));
 }
 
 // The same-domain case borrows the actual installed context, including its

@@ -509,7 +509,6 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         for cause in [
             failures.execution_scopes,
             failures.thread_attachments,
-            failures.retained_owners,
             failures.entry_continuations,
             failures.product_task_entries,
             failures.timeout_registrations,
@@ -570,7 +569,6 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
         21 => TestInfrastructureFailureKind::Cleanup(TestCleanupFailures {
             execution_scopes: decode_cleanup_cause(decoder, Field::CleanupExecutionScopes)?,
             thread_attachments: decode_cleanup_cause(decoder, Field::CleanupThreadAttachments)?,
-            retained_owners: decode_cleanup_cause(decoder, Field::CleanupRetainedOwners)?,
             entry_continuations: decode_cleanup_cause(decoder, Field::CleanupEntryContinuations)?,
             product_task_entries: decode_cleanup_cause(decoder, Field::CleanupProductTaskEntries)?,
             timeout_registrations: decode_cleanup_cause(decoder, Field::CleanupTimeoutRegistrations)?,
@@ -722,7 +720,6 @@ mod tests {
                 TestInfrastructureFailureKind::Cleanup(crate::TestCleanupFailures {
                     execution_scopes: crate::TestCleanupCause { count: 1, first_status: Some(4) },
                     thread_attachments: crate::TestCleanupCause { count: 2, first_status: Some(1) },
-                    retained_owners: crate::TestCleanupCause { count: 3, first_status: None },
                     ..Default::default()
                 }),
                 None,

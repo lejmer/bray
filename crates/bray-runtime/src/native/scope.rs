@@ -8,7 +8,7 @@ use bray_runtime_abi::NativeRuntimeStatus;
 unsafe extern "C" {
     safe fn bray_runtime_execution_scope_enter(storage: *mut u8, bytes: usize, align: usize, isolate: u32) -> u64;
     safe fn bray_runtime_execution_scope_finish(storage: *mut u8) -> NativeRuntimeStatus;
-    safe fn bray_runtime_execution_owner_release(owner: &mut super::state::RetainedRuntime, scope: *const u8) -> u32;
+    safe fn bray_runtime_execution_owner_release(owner: &mut super::state::RetainedRuntime, scope: *const u8);
     safe fn bray_runtime_execution_owner_scope_enter(
         storage: *mut u8,
         bytes: usize,
@@ -86,10 +86,10 @@ impl Scope {
         self.retire()
     }
 
-    pub(super) fn release_owner(&self, owner: &mut super::state::RetainedRuntime) -> u32 {
+    pub(super) fn release_owner(&self, owner: &mut super::state::RetainedRuntime) {
         assert!(self.active, "execution release borrows its complete live entry scope");
 
-        bray_runtime_execution_owner_release(owner, self.storage.0.as_ptr().cast())
+        bray_runtime_execution_owner_release(owner, self.storage.0.as_ptr().cast());
     }
 
     fn retire(&mut self) -> NativeRuntimeStatus {

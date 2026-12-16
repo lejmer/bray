@@ -280,8 +280,6 @@ pub struct TestCleanupFailures {
     pub execution_scopes: TestCleanupCause,
     /// Thread attachments that could not be released. The status is the attachment exit code.
     pub thread_attachments: TestCleanupCause,
-    /// Retained runtime owners that could not be released. This cause reports no status.
-    pub retained_owners: TestCleanupCause,
     /// Failed runtime steps around the test entry, before or after it. The status comes from whichever step failed, so
     /// it has no single code space.
     pub entry_continuations: TestCleanupCause,
@@ -296,7 +294,6 @@ impl TestCleanupFailures {
     pub const fn total(self) -> u64 {
         self.execution_scopes.count as u64
             + self.thread_attachments.count as u64
-            + self.retained_owners.count as u64
             + self.entry_continuations.count as u64
             + self.product_task_entries.count as u64
             + self.timeout_registrations.count as u64

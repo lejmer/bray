@@ -71,7 +71,8 @@ trusted internal func admit_source_task(
     if status != 0
     {
         _ = trusted bray.runtime.bootstrap.task.destroy_claim(&owner);
-        _ = trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+
+        trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
         return (none, status);
     }

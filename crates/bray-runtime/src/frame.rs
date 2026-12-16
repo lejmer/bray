@@ -250,6 +250,7 @@ impl RuntimePanic {
         records
     }
 
+    #[cfg(test)]
     pub(crate) fn from_records(records: crate::outgoing::OutgoingRecords) -> Self {
         let (head, tail, count) = records.into_parts();
 
@@ -287,6 +288,7 @@ impl RuntimePanic {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn consume(&mut self, reporting: bool) -> bray_runtime_abi::NativeRuntimeStatus {
         self.report.consume(reporting)
     }

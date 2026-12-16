@@ -79,23 +79,19 @@ fn activation_retirement_requires_retained_native_destinations() {
     let cases = [
         ("", false),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = other, output = output, records = records, incidents = incidents))",
+            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = other, output = output, records = records))",
             false,
         ),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = other_output, records = records, incidents = incidents))",
+            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = other_output, records = records))",
             false,
         ),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = other_records, incidents = incidents))",
+            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = other_records))",
             false,
         ),
         (
-            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records, incidents = other_records))",
-            false,
-        ),
-        (
-            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records, incidents = incidents))",
+            "requires(trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records))",
             true,
         ),
     ].into_iter().enumerate().map(|(case, (requirement, valid))| {
@@ -114,7 +110,6 @@ fn activation_retirement_requires_retained_native_destinations() {
                 pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
                 pos other_output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
                 pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-                pos incidents: DataPointer<bray.runtime.bootstrap.ReportRecords>,
                 pos other_records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
             ) -> u32
                 requires(
@@ -132,7 +127,7 @@ fn activation_retirement_requires_retained_native_destinations() {
                 )
                 {requirement}
             {{
-                return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 5, 0, output, records, incidents);
+                return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 5, 0, output, records);
             }}
             "#
         );

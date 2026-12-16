@@ -1,7 +1,7 @@
 #[cfg(test)]
 use bray_runtime_abi::NativeRunOutcome;
 
-use bray_runtime_abi::{NativePanicPrimary, NativePanicReport, NativeReportRecords, NativeReportSegment};
+use bray_runtime_abi::{NativePanicPrimary, NativePanicReport, NativeReportRecords};
 
 // These declarations bind the compiler-owned trusted Bray provider. The private callers
 // transfer only live, exclusively owned handles and keep the linked image resident.
@@ -119,26 +119,6 @@ unsafe extern "C" {
         destination: &mut NativeReportRecords,
         source: &mut NativeReportRecords,
     );
-
-    pub(crate) safe fn bray_runtime_report_segment_take(
-        chain: &mut NativeReportRecords,
-        metadata: &mut NativeReportSegment,
-        destination: &mut NativeReportRecords,
-    );
-
-    #[cfg(test)]
-    pub(crate) safe fn bray_runtime_report_sink_transfer(
-        state: &mut crate::shutdown::CleanupReportState,
-        records: &mut NativeReportRecords,
-        metadata: &mut NativeReportSegment,
-    );
-
-    pub(crate) safe fn bray_runtime_report_sink_begin(state: &mut crate::shutdown::CleanupReportState) -> u32;
-    pub(crate) safe fn bray_runtime_report_sink_take(
-        state: &mut crate::shutdown::CleanupReportState,
-        batch: &mut NativeReportRecords,
-    ) -> u32;
-    pub(crate) safe fn bray_runtime_report_sink_finish(state: &mut crate::shutdown::CleanupReportState);
 
     pub(crate) safe fn bray_runtime_cleanup_incident_consumer(
         incident: &mut bray_runtime_abi::NativeCleanupIncident,

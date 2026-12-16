@@ -64,7 +64,6 @@ internal struct Header
     mut retained_lanes: u32;
     mut broadcasted: u32;
     mut progress: Progress;
-    mut incidents: bray.runtime.bootstrap.ReportRecords;
     mut outgoing: bray.runtime.bootstrap.ReportRecords;
     mut destination: usize;
     mut incoming: Progress;

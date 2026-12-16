@@ -44,7 +44,7 @@ internal struct PreparedStart
             trusted withdraw_registration(&owner.execution.execution, registration);
         }
 
-        _ = trusted release_pin(trusted close_owner(owner.selected, owner.execution));
+        trusted release_pin(trusted close_owner(owner.selected, owner.execution));
     }
 }
 

@@ -471,7 +471,5 @@ trusted internal func retire_backing(pos pointer: DataPointer<Reference>)
     // keeps the execution alive through every callback and its cleanup.
     close(owner);
 
-    _ = trusted bray.runtime.bootstrap.execution.release_pin(
-        trusted bray.runtime.bootstrap.execution.take_pin(backing)
-    );
+    trusted bray.runtime.bootstrap.execution.release_pin(trusted bray.runtime.bootstrap.execution.take_pin(backing));
 }

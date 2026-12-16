@@ -66,7 +66,7 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
                 }
                 case Error((rejected, status))
                 {
-                    _ = trusted release_pin(rejected);
+                    trusted release_pin(rejected);
 
                     return status;
                 }

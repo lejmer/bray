@@ -24,8 +24,8 @@ impl CleanupOutcome {
         self.retain_failure(builder, block, source, completed, incoming)
     }
 
-    /// Retains an unobserved child-run panic. It becomes the panic outcome of an
-    /// ordinary exit and a suppressed report beneath a cancellation or panic.
+    /// Retains an unobserved child-run panic. It becomes the panic outcome of an ordinary exit and is attached to the
+    /// report of a panicking one. No code receives it beneath a cancellation, so there it is reported at once.
     pub(crate) fn retain_child_panic(
         &self,
         builder: &mut MirUnitBuilder,
@@ -38,13 +38,35 @@ impl CleanupOutcome {
 
         self.store(builder, block, source, &slot, report)?;
 
+        let kind = builder.block_kind(block);
+        let reported = builder.push_block(source.clone(), kind)?;
+        let retained = builder.push_block(source.clone(), kind)?;
+
+        let (to_reported, reported_result) = forward_cleanup_edge(builder, source, reported, &completed)?;
+
+        let (to_retained, retained_result) = forward_cleanup_edge(builder, source, retained, &completed)?;
+
+        self.switch(builder, block, source, [(MirCleanupState::Cancelled, to_reported)], to_retained);
+
+        builder.push_operation(
+            reported,
+            source.clone(),
+            MirOperationKind::ReportPanic {
+                report: slot,
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::ReportConsumer, self.runtime_abi),
+            },
+            None,
+        )?;
+
+        builder.set_terminator(reported, source.clone(), MirTerminatorKind::Goto(reported_result));
+
         self.retain_ranked(
             builder,
-            block,
+            retained,
             source,
-            completed,
+            retained_result,
             MirCleanupState::Panicked,
-            &[MirCleanupState::Cancelled, MirCleanupState::Panicked],
+            &[MirCleanupState::Panicked],
         )
     }
 

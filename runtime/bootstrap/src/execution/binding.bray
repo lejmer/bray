@@ -146,7 +146,7 @@ const internal func present_binding(pos owner: &(Binding?)) -> &Binding
     };
 }
 
-trusted internal func release_driver_binding(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> u32
+trusted internal func release_driver_binding(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner)
     requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     uses(foreign_call, intrinsic)
@@ -159,27 +159,21 @@ trusted internal func release_driver_binding(pos owner: &bray.runtime.bootstrap.
 
     let binding = trusted take_retiring_binding(owner);
 
-    let incidents = if binding matches ?_
+    if binding matches ?_
     {
         let selected = trusted take_owned_binding(binding);
         let release = selected.release;
 
-        yield match consume selected.ownership
+        match consume selected.ownership
         {
-            case BindingOwnership.Open(_, _) { yield trusted core.target.abort(); }
-            case BindingOwnership.Cleanup(execution_pin) { yield trusted release(execution_pin); }
-        };
+            case BindingOwnership.Open(_, _) { trusted core.target.abort(); }
+            case BindingOwnership.Cleanup(execution_pin) { trusted release(execution_pin); }
+        }
     }
-    else
-    {
-        yield 0;
-    };
 
     match consume trusted bray.runtime.bootstrap.host.execution_context(previous)
     {
         case Ok(_) {}
         case Error(_) { trusted core.target.abort(); }
     }
-
-    return incidents;
 }

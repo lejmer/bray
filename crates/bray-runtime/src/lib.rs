@@ -22,7 +22,6 @@ mod product;
 mod report_provider;
 mod root;
 mod scheduler;
-mod shutdown;
 mod task;
 mod timeout;
 
@@ -49,9 +48,6 @@ pub(crate) use root::execute_synchronous_root;
 pub use root::{RootCancellationHandle, RootCancellationSource};
 pub use scheduler::{
     ReadyTask, Scheduler, SchedulerError, SchedulerLimits, TaskRegistration, TaskWakeHandle, TimerRegistration,
-};
-pub use shutdown::{
-    CleanupIncident, CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, finish_product_shutdown,
 };
 pub use task::{
     JoinWaitRegistration, JoinWake, TaskAdmission, TaskControlBlock, TaskFailureKind, TaskId, TaskObservationError,
