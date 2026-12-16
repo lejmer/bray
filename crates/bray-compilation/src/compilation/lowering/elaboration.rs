@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
@@ -452,6 +452,23 @@ impl Compilation {
             })
             .collect::<Result<BTreeMap<_, _>, FactQueryError>>()?;
 
+        // A part that can end unfinished is finished when its own finalizer is known to complete.
+        let mut finalizers = proofs.ended.finalizers.clone();
+
+        let unfinished_types = unfinished
+            .values()
+            .flat_map(|(whole, parts)| whole.iter().chain(parts.iter().flatten()))
+            .filter_map(|path| path.last().map(MirProjection::result_type))
+            .collect::<BTreeSet<_>>();
+
+        for ty in &unfinished_types {
+            if !finalizers.contains_key(ty)
+                && let Some(finalizer) = self.completable_finalizer(*ty, cancellation)?
+            {
+                finalizers.insert(*ty, finalizer);
+            }
+        }
+
         let unfinished_parts = |ty: TypeId, whole: bool| {
             let (whole_parts, parts) = unfinished.get(&ty).unwrap_or_else(|| {
                 panic!("the body check asks what of a value can end unfinished only for values that end, not {ty:?}")
@@ -481,11 +498,11 @@ impl Compilation {
 
         let finalizer = |ty: TypeId| {
             assert!(
-                proofs.ended.owners.contains(&ty),
-                "the body check asks only for finalizers of values that end"
+                proofs.ended.owners.contains(&ty) || unfinished_types.contains(&ty),
+                "the body check asks only for finalizers of values that end and of their parts that can end unfinished"
             );
 
-            proofs.ended.finalizers.get(&ty).cloned()
+            finalizers.get(&ty).cloned()
         };
 
         let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {

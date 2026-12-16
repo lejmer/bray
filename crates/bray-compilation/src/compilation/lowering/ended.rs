@@ -90,7 +90,7 @@ impl Compilation {
 
     /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and
     /// total always runs, so it has none here.
-    fn completable_finalizer(
+    pub(super) fn completable_finalizer(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
