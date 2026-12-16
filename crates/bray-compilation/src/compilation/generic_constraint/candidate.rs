@@ -1,24 +1,49 @@
+use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    GenericConstraintObligationKey, GenericConstraintTemplate, ImplementationCandidate, ImplementationRequirementKey,
-    ImplementationSelection, ProofOutcome, TraitApplicationId, TypeId,
+    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintTemplate, GenericConstraintsQuery,
+    ImplementationCandidate, ImplementationRequirementKey, ImplementationSelection, PredicateSemanticSummary,
+    ProofOutcome, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId, TypeId,
 };
 
 use super::super::Compilation;
+use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// The trait constraints that a search for an implementation can rely on.
+/// The constraints that a search for an implementation can rely on.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::compilation) struct ConstraintEvidence<'search> {
     /// The constraints of the generic declarations around the place that needs the implementation.
-    declared: &'search [(TypeId, TraitApplicationId)],
+    declared: &'search [CheckedConstraintKind],
     /// The requirements that the search already tries to satisfy.
     pending: &'search [ImplementationRequirementKey],
 }
 
 impl<'search> ConstraintEvidence<'search> {
-    pub(in crate::compilation) const fn new(declared: &'search [(TypeId, TraitApplicationId)]) -> Self {
+    pub(in crate::compilation) const fn new(declared: &'search [CheckedConstraintKind]) -> Self {
         Self { declared, pending: &[] }
+    }
+
+    /// Whether a declared constraint states the predicate that a candidate requires with `substitution`.
+    fn declares_predicate(
+        self,
+        compilation: &Compilation,
+        predicate: PredicateSemanticSummary,
+        substitution: bray_symbols::GenericSubstitutionId,
+    ) -> Result<bool, FactQueryError> {
+        let Some(condition) = predicate.condition() else {
+            return Ok(false);
+        };
+
+        let condition = compilation
+            .semantic_value_store()?
+            .substitute_constant_term(condition, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(self.declared.iter().any(|declared| {
+            matches!(declared, CheckedConstraintKind::Predicate(declared)
+                if declared.domain() == predicate.domain() && declared.condition() == Some(condition))
+        }))
     }
 }
 
@@ -65,23 +90,29 @@ impl Compilation {
 
         for constraint in candidate.constraints() {
             let (subject, application) = match constraint {
-                GenericConstraintTemplate::Resolved(constraint) => {
-                    let bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } =
-                        constraint.kind()
-                    else {
+                GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
+                    CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                        let subject = values
+                            .substitute_type(subject, candidate.substitution())
+                            .map_err(FactQueryError::SemanticValueStore)?;
+
+                        let application = values
+                            .substitute_trait_application(application, candidate.substitution())
+                            .map_err(FactQueryError::SemanticValueStore)?;
+
+                        (subject, application)
+                    }
+                    CheckedConstraintKind::Predicate(predicate) => {
+                        if !evidence.declares_predicate(self, predicate, candidate.substitution())? {
+                            return Ok(false);
+                        }
+
+                        continue;
+                    }
+                    CheckedConstraintKind::TypeEquality { .. } | CheckedConstraintKind::Condition { .. } => {
                         return Ok(false);
-                    };
-
-                    let subject = values
-                        .substitute_type(subject, candidate.substitution())
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let application = values
-                        .substitute_trait_application(application, candidate.substitution())
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    (subject, application)
-                }
+                    }
+                },
                 GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
                     let resolved = self.resolve_trait_satisfaction_constraint(
                         subject,
@@ -96,14 +127,29 @@ impl Compilation {
 
                     *resolved
                 }
-                GenericConstraintTemplate::Source { .. }
-                | GenericConstraintTemplate::TypeEquality { .. }
-                | GenericConstraintTemplate::Condition { .. } => {
+                GenericConstraintTemplate::Source { ordinal, .. } => {
+                    let declared =
+                        match self.source_constraint_predicate(candidate, *ordinal, evidence, cancellation)? {
+                            Some(predicate) => {
+                                evidence.declares_predicate(self, predicate, candidate.substitution())?
+                            }
+                            None => false,
+                        };
+
+                    if !declared {
+                        return Ok(false);
+                    }
+
+                    continue;
+                }
+                GenericConstraintTemplate::TypeEquality { .. } | GenericConstraintTemplate::Condition { .. } => {
                     return Ok(false);
                 }
             };
 
-            if !evidence.declared.contains(&(subject, application))
+            if !evidence
+                .declared
+                .contains(&CheckedConstraintKind::TraitSatisfaction { subject, application })
                 && !self.evidence_selects_implementation(subject, application, evidence, cancellation)?
             {
                 return Ok(false);
@@ -111,6 +157,43 @@ impl Compilation {
         }
 
         Ok(true)
+    }
+
+    /// Returns the predicate that a candidate's source constraint states, when a declared constraint could state it too.
+    fn source_constraint_predicate(
+        &self,
+        candidate: &ImplementationCandidate,
+        ordinal: SymbolOrdinal,
+        evidence: ConstraintEvidence<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<PredicateSemanticSummary>, FactQueryError> {
+        if !evidence
+            .declared
+            .iter()
+            .any(|declared| matches!(declared, CheckedConstraintKind::Predicate(_)))
+        {
+            return Ok(None);
+        }
+
+        let owner = self
+            .semantic_value_store()?
+            .generic_substitution_data(candidate.substitution())
+            .owner();
+
+        let constraints = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        Ok(constraints
+            .value()
+            .constraints()
+            .iter()
+            .find(|constraint| constraint.ordinal() == ordinal)
+            .and_then(|constraint| match constraint.kind() {
+                CheckedConstraintKind::Predicate(predicate) => Some(predicate),
+                _ => None,
+            }))
     }
 
     /// Whether an implementation exists for a type that is still open because the declared constraints say enough about

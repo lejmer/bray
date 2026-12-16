@@ -5,10 +5,11 @@ use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericOwnerId, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, SemanticValueStore,
-    StructSymbol, StructSymbolId, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitTypeMemberSymbolId, TypeId,
-    UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
+    AnySymbolId, AvailableCompilerKnownSymbols, CheckedConstraintKind, DeclaredTypeRepresentation, GenericOwnerId,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult,
+    NamedTypeSymbolId, SemanticValueStore, StructSymbol, StructSymbolId, SymbolName, SymbolQueryRequest,
+    TraitApplicationId, TraitTypeMemberSymbolId, TypeId, UnionSymbol, UnionSymbolId, UnionVariantSymbol,
+    UnionVariantSymbolId,
 };
 use bray_target::{TargetAtomicRepresentation, TargetProfile};
 
@@ -501,7 +502,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     fn implementation_selection_with_constraint_evidence(
         &self,
         requirement: ImplementationRequirementKey,
-        evidence: &[(TypeId, TraitApplicationId)],
+        evidence: &[CheckedConstraintKind],
     ) -> CheckerQueryResult<DiagnosticResult<ImplementationSelection>> {
         if let Some(witness) = self.matching_implementation_witness(requirement, &[])? {
             return Ok(DiagnosticResult::without_diagnostics(ImplementationSelection::Selected(

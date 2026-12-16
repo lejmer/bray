@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome, TraitApplicationId, TypeId,
+    CheckedConstraintKind, ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection,
+    ImplementationSelectionCandidate, ImplementationSelectionQuery, ProofOutcome,
 };
 
 use super::super::Compilation;
@@ -57,7 +57,7 @@ impl Compilation {
     pub(in crate::compilation) fn implementation_selection_with_constraint_evidence(
         &self,
         key: ImplementationRequirementKey,
-        evidence: &[(TypeId, TraitApplicationId)],
+        evidence: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<ImplementationSelection>>, FactQueryError> {
         // Nothing declared adds anything to what closed types say themselves.
@@ -85,11 +85,14 @@ impl Compilation {
     pub(in crate::compilation) fn selected_implementation(
         &self,
         requirement: ImplementationRequirementKey,
-        declared: &[(TypeId, TraitApplicationId)],
+        declared: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Option<bray_symbols::ImplementationInstanceId>, FactQueryError> {
         // The caller chooses the implementation that satisfies a declared constraint.
-        if declared.contains(&(requirement.subject(), requirement.trait_application())) {
+        if declared.contains(&CheckedConstraintKind::TraitSatisfaction {
+            subject: requirement.subject(),
+            application: requirement.trait_application(),
+        }) {
             return Ok(None);
         }
 

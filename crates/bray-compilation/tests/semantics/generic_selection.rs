@@ -521,3 +521,63 @@ fn a_type_path_calls_the_static_function_of_an_implemented_trait() {
         assert!(kinds.contains(&expected), "{call}: {kinds:?}");
     }
 }
+
+#[test]
+fn an_implementation_that_needs_a_constant_condition_applies_where_the_caller_states_it() {
+    let source = r#"
+        module app;
+
+        trait Keyed
+        {
+            func key() -> u32;
+        }
+
+        trait Flag
+        {
+            const ON: bool;
+        }
+
+        struct Item<T>
+        {
+            value: T;
+        }
+
+        impl Item<T>(Keyed) with(T: Flag, T(Flag).ON)
+        {
+            func key() -> u32 { return 0; }
+        }
+
+        func use_key<I>(pos item: &I) -> u32 with(I: Keyed)
+        {
+            return item.key();
+        }
+
+        func stated<T>(pos item: &Item<T>) -> u32 with(T: Flag, T(Flag).ON)
+        {
+            return use_key<Item<T>>(item);
+        }
+
+        func unstated<T>(pos other: &Item<T>) -> u32 with(T: Flag)
+        {
+            return use_key<Item<T>>(other);
+        }
+    "#;
+
+    let errors = crate::support::fixtures::source_errors(source);
+
+    // Only the caller that doesn't state the condition fails to select the implementation.
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingCannotInferExpressionType, "use_key".to_owned()),
+            (
+                DiagnosticKind::CheckingCannotInferExpressionType,
+                "use_key<Item<T>>(other)".to_owned()
+            ),
+            (
+                DiagnosticKind::CheckingNoApplicableCandidate,
+                "use_key<Item<T>>(other)".to_owned()
+            ),
+        ]
+    );
+}

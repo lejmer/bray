@@ -89,7 +89,7 @@ pub use execution_guarantees::{
     substitute_execution_condition,
 };
 pub use expression::{
-    NestedCallableEvidence, active_trait_constraint_evidence, call_result, check_generic_arguments,
+    NestedCallableEvidence, active_constraint_evidence, call_result, check_generic_arguments,
     generic_constraint_outcome,
 };
 pub use lifecycle::{
