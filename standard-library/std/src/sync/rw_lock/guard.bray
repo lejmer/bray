@@ -44,6 +44,7 @@ struct RwLockReadGuard<T>
         requires(trusted std.sync.rw_lock.read.acquired(&self.acquisition))
         ensures(trusted std.sync.rw_lock.read.acquired(&self.acquisition))
         executes(pure, total)
+        borrows(self.lock.value)
         uses(raw_memory, unchecked_alias)
     {
         let value = self.pointer();
@@ -91,6 +92,7 @@ struct RwLockWriteGuard<T>
         requires(trusted std.sync.rw_lock.write.acquired(&self.acquisition))
         ensures(trusted std.sync.rw_lock.write.acquired(&self.acquisition))
         executes(pure, total)
+        borrows(self.lock.value)
         uses(raw_memory, unchecked_alias)
     {
         let value = self.pointer();
