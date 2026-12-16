@@ -18,8 +18,8 @@ pub(in crate::compilation) use symbol::{
     default_result_dependencies, expression_result_dependencies, extend_dependency_contract_with_statics,
     generic_parameter_ids, has_visible_generic_parameters, imported_call_facts, imported_declaration_template,
     imported_declaration_template_at, imported_implementation, imported_target_dependencies,
-    imported_type_requirements, source_body_semantics, static_dependencies_from_contract, static_dependency_root,
-    static_result_dependencies, symbol_ancestry, type_binder, type_scope, using_path_candidates,
-    visible_generic_parameters, with_declaration_root,
+    imported_type_requirements, own_entry_count, source_body_semantics, static_dependencies_from_contract,
+    static_dependency_root, static_result_dependencies, symbol_ancestry, type_binder, type_scope,
+    using_path_candidates, visible_generic_parameters, with_declaration_root,
 };
 pub(in crate::compilation) use value_type::bind_declared_value_type_templates;

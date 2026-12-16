@@ -310,17 +310,14 @@ impl Compilation {
                     ))
                     .map_err(binding_query_error)?;
 
-                // An imported requirement has no source template.
+                // An imported requirement has no source template, and one that an implementation member takes on from
+                // its trait member has no entry in it.
                 let origin = match template.value() {
-                    bray_symbols::CallableContractTemplate::Source(template) => Some(span(
-                        template
-                            .expressions()
-                            .iter()
-                            .find(|expression| expression.ordinal() == clause.ordinal())
-                            .expect("failing source requirement retains its expression")
-                            .expression()
-                            .syntax(),
-                    )),
+                    bray_symbols::CallableContractTemplate::Source(template) => template
+                        .expressions()
+                        .iter()
+                        .find(|expression| expression.ordinal() == clause.ordinal())
+                        .map(|expression| span(expression.expression().syntax())),
                     _ => None,
                 };
 

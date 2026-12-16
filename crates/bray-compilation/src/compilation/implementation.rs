@@ -10,6 +10,7 @@ mod query;
 mod requirements;
 mod selection;
 
+pub(in crate::compilation) use conformance::{FulfilledMember, inherited_contract_clauses};
 pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{
     TypeValuedMemberResolution, callable_instance, fulfilled_callable, implementation_callable_instance,

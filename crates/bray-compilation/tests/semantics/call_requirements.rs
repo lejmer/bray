@@ -351,3 +351,57 @@ fn a_condition_holds_behind_every_reference_on_the_way() {
         ],
     );
 }
+
+#[test]
+fn an_implementation_member_asks_no_more_than_its_trait_member() {
+    let source = r#"
+        module app;
+
+        trait Source
+        {
+            func take(pos value: u32) -> u32 requires(value > 5);
+        }
+
+        struct Restating {}
+
+        impl Restating(Source)
+        {
+            func take(pos value: u32) -> u32 requires(value > 5) { return value; }
+        }
+
+        struct Silent {}
+
+        impl Silent(Source)
+        {
+            func take(pos value: u32) -> u32 { return value; }
+        }
+
+        struct Asserting {}
+
+        impl Asserting(Source)
+        {
+            func take(pos value: u32) -> u32 requires(assert(value > 5)) { return value; }
+        }
+
+        struct Stricter {}
+
+        impl Stricter(Source)
+        {
+            func take(pos value: u32) -> u32 requires(value > 9) { return value; }
+        }
+
+        func through<T>(pos source: &T) -> u32 with(T: Source) { return source.take(6); }
+        func silent(pos source: &Silent) -> u32 { return source.take(3); }
+    "#;
+
+    assert_eq!(
+        crate::support::fixtures::source_errors(source),
+        [
+            (
+                DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                "func take(pos value: u32) -> u32 requires(value > 9) { return value; }".to_owned()
+            ),
+            (DiagnosticKind::CheckingRequirementNotProven, "source.take(3)".to_owned()),
+        ]
+    );
+}

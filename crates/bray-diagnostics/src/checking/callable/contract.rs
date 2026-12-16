@@ -67,17 +67,6 @@ pub enum DiagnosticCallableParameterMode {
     Mutable,
 }
 
-/// Callable contract surface that differs from a trait requirement.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticCallableContractSurface {
-    /// Conditions required before invocation.
-    InvocationPreconditions,
-    /// Constraints checked during compilation.
-    StaticConstraints,
-    /// Conditions required after normal completion.
-    CompletionPostconditions,
-}
-
 /// Semantic category of one generic constraint.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticConstraintCategory {
@@ -122,15 +111,6 @@ pub enum DiagnosticGenericConstraintMismatch {
     Condition(u64),
 }
 
-/// Value category of one callable contract clause.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticCallableContractClauseCategory {
-    /// A predicate expression.
-    Predicate,
-    /// A type and applied-trait satisfaction requirement.
-    TraitSatisfaction,
-}
-
 /// Callable phase whose behavior differs from a trait requirement.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticCallableBehaviorPhase {
@@ -160,59 +140,10 @@ pub enum DiagnosticCallableBehaviorComponent {
 /// Exact difference between required and provided callable contracts.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticCallableContractMismatch {
-    /// Clause counts differ on one contract surface.
-    ClauseCount {
-        /// Contract surface containing the clauses.
-        surface: DiagnosticCallableContractSurface,
-        /// Number required by the trait member.
-        required: u64,
-        /// Number declared by the fulfillment.
-        provided: u64,
-    },
-    /// Clause ordering differs at one zero-based index.
-    ClauseOrdinal {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
-        index: u64,
-    },
-    /// Clause directive kinds differ at one zero-based index.
-    ClauseKind {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
-        index: u64,
-    },
-    /// Clause value categories differ at one zero-based index.
-    ClauseCategory {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
-        index: u64,
-        /// Category required by the trait member.
-        required: DiagnosticCallableContractClauseCategory,
-        /// Category declared by the fulfillment.
-        provided: DiagnosticCallableContractClauseCategory,
-    },
-    /// Predicate dependencies differ at one zero-based clause index.
-    PredicateDependencies {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
-        index: u64,
-    },
-    /// Trusted predicate meaning or acknowledgement differs at one clause index.
-    PredicateCondition {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
-        index: u64,
-    },
-    /// Trait subject or application differs at one zero-based clause index.
-    TraitSatisfaction {
-        /// Contract surface containing the clause.
-        surface: DiagnosticCallableContractSurface,
-        /// Index of the mismatching clause.
+    /// The implementation member asks its callers for more than the trait member does, starting with the requirement at
+    /// this zero-based index.
+    AddedRequirement {
+        /// Index of the first requirement that the trait member doesn't state.
         index: u64,
     },
     /// One behavior component differs during one callable phase.

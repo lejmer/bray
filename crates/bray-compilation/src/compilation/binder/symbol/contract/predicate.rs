@@ -5,7 +5,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractsQuery,
     CallableExecutionRequirement, CallablePredicateContractsQuery, CallableSymbolId, PredicateSemanticSummary,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    SymbolOrdinal, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
 };
 use bray_syntax::{
     EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
@@ -162,7 +162,51 @@ fn bind_callable_predicate_contracts(
 
     predicates.sort_by_key(|clause| clause.ordinal());
 
+    // An implementation member also promises what the trait member it fulfills does. Those clauses come after its own,
+    // numbered past every entry of its own contract. One that restates a clause of the trait member keeps its own.
+    let inherited = crate::compilation::implementation::inherited_contract_clauses(context, owner)?;
+
+    if !inherited.is_empty() {
+        let first = own_entry_count(context, owner)?;
+
+        for clause in inherited {
+            let condition = clause.predicate().map(|predicate| predicate.condition());
+
+            let restated = predicates
+                .iter()
+                .any(|own| own.kind() == clause.kind() && own.predicate().map(|own| own.condition()) == condition);
+
+            if !restated {
+                predicates.push(CallableContractClause::new(
+                    SymbolOrdinal::new(first + clause.ordinal().raw()),
+                    clause.kind(),
+                    clause.predicate().expect("an inherited clause is a predicate"),
+                ));
+            }
+        }
+    }
+
     Ok(DiagnosticResult::new(predicates.into(), diagnostics))
+}
+
+/// Returns how many entries a callable's own contract has, which is one past the ordinal of its last entry.
+pub(in crate::compilation) fn own_entry_count(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<u32> {
+    let template =
+        context.resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractTemplateQuery>::new(owner))?;
+
+    let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
+        return Ok(0);
+    };
+
+    Ok(source
+        .expressions()
+        .iter()
+        .map(|expression| expression.ordinal().raw() + 1)
+        .max()
+        .unwrap_or(0))
 }
 
 pub(in crate::compilation::binder::symbol) fn guarded_postcondition(

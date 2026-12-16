@@ -54,35 +54,7 @@ impl DiagnosticGenericConstraintMismatchJson {
 #[derive(Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticCallableContractMismatchJson {
-    ClauseCount {
-        surface: &'static str,
-        required: u64,
-        provided: u64,
-    },
-    ClauseOrdinal {
-        surface: &'static str,
-        index: u64,
-    },
-    ClauseKind {
-        surface: &'static str,
-        index: u64,
-    },
-    ClauseCategory {
-        surface: &'static str,
-        index: u64,
-        required: &'static str,
-        provided: &'static str,
-    },
-    PredicateDependencies {
-        surface: &'static str,
-        index: u64,
-    },
-    PredicateCondition {
-        surface: &'static str,
-        index: u64,
-    },
-    TraitSatisfaction {
-        surface: &'static str,
+    AddedRequirement {
         index: u64,
     },
     Behavior {
@@ -99,37 +71,7 @@ impl DiagnosticCallableContractMismatchJson {
         use bray_diagnostics::DiagnosticCallableContractMismatch as Mismatch;
 
         match mismatch {
-            Mismatch::ClauseCount { surface, required, provided } => Self::ClauseCount {
-                surface: callable_contract_surface_key(*surface),
-                required: *required,
-                provided: *provided,
-            },
-            Mismatch::ClauseOrdinal { surface, index } => Self::ClauseOrdinal {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-            },
-            Mismatch::ClauseKind { surface, index } => Self::ClauseKind {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-            },
-            Mismatch::ClauseCategory { surface, index, required, provided } => Self::ClauseCategory {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-                required: callable_clause_category_key(*required),
-                provided: callable_clause_category_key(*provided),
-            },
-            Mismatch::PredicateDependencies { surface, index } => Self::PredicateDependencies {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-            },
-            Mismatch::PredicateCondition { surface, index } => Self::PredicateCondition {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-            },
-            Mismatch::TraitSatisfaction { surface, index } => Self::TraitSatisfaction {
-                surface: callable_contract_surface_key(*surface),
-                index: *index,
-            },
+            Mismatch::AddedRequirement { index } => Self::AddedRequirement { index: *index },
             Mismatch::Behavior { phase, component } => Self::Behavior {
                 phase: callable_behavior_phase_key(*phase),
                 component: callable_behavior_component_key(*component),
@@ -154,15 +96,6 @@ const fn constraint_category_key(value: bray_diagnostics::DiagnosticConstraintCa
         bray_diagnostics::DiagnosticConstraintCategory::TraitSatisfaction => "trait_satisfaction",
         bray_diagnostics::DiagnosticConstraintCategory::TypeEquality => "type_equality",
         bray_diagnostics::DiagnosticConstraintCategory::Condition => "condition",
-    }
-}
-
-const fn callable_clause_category_key(
-    value: bray_diagnostics::DiagnosticCallableContractClauseCategory,
-) -> &'static str {
-    match value {
-        bray_diagnostics::DiagnosticCallableContractClauseCategory::Predicate => "predicate",
-        bray_diagnostics::DiagnosticCallableContractClauseCategory::TraitSatisfaction => "trait_satisfaction",
     }
 }
 
@@ -196,15 +129,5 @@ pub(in crate::output::diagnostic::json) const fn receiver_mode_key(
         bray_diagnostics::DiagnosticReceiverMode::Mutable => "mutable",
         bray_diagnostics::DiagnosticReceiverMode::Consuming => "consuming",
         bray_diagnostics::DiagnosticReceiverMode::ConsumingMutable => "consuming_mutable",
-    }
-}
-
-pub(in crate::output::diagnostic::json) const fn callable_contract_surface_key(
-    value: bray_diagnostics::DiagnosticCallableContractSurface,
-) -> &'static str {
-    match value {
-        bray_diagnostics::DiagnosticCallableContractSurface::InvocationPreconditions => "invocation_preconditions",
-        bray_diagnostics::DiagnosticCallableContractSurface::StaticConstraints => "static_constraints",
-        bray_diagnostics::DiagnosticCallableContractSurface::CompletionPostconditions => "completion_postconditions",
     }
 }

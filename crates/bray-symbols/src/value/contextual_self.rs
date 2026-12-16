@@ -47,6 +47,19 @@ impl SemanticValueStore {
         self.substitute_constant_term_data(term, &super::substitution_apply::Substitution::Types(&types))
     }
 
+    /// Replaces one declaration context's `Self` throughout every type of a semantic value.
+    pub fn substitute_contextual_self_in_value<T: crate::SemanticValue<crate::SymbolIds>>(
+        &self,
+        value: &T,
+        context: SelfTypeContext,
+        replacement: TypeId,
+    ) -> Result<T::Mapped<crate::SymbolIds>, SemanticValueStoreError> {
+        let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
+        let types = std::collections::BTreeMap::from([(contextual, replacement)]);
+
+        self.substitute_value_data(value, &super::substitution_apply::Substitution::Types(&types))
+    }
+
     /// Replaces one declaration context's `Self` throughout a trait application.
     pub fn substitute_contextual_self_in_application(
         &self,

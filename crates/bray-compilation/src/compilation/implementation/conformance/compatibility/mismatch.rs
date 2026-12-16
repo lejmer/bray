@@ -66,19 +66,6 @@ pub(in crate::compilation::implementation::conformance) enum GenericConstraintMi
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::compilation::implementation::conformance) enum CallableContractSurface {
-    InvocationPreconditions,
-    StaticConstraints,
-    CompletionPostconditions,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::compilation::implementation::conformance) enum CallableContractClauseCategory {
-    Predicate,
-    TraitSatisfaction,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::compilation::implementation::conformance) enum CallableBehaviorPhase {
     Invocation,
     DeferredExecution,
@@ -96,35 +83,8 @@ pub(in crate::compilation::implementation::conformance) enum CallableBehaviorCom
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::compilation::implementation::conformance) enum CallableContractMismatch {
-    ClauseCount {
-        surface: CallableContractSurface,
-        required: usize,
-        provided: usize,
-    },
-    ClauseOrdinal {
-        surface: CallableContractSurface,
-        index: usize,
-    },
-    ClauseKind {
-        surface: CallableContractSurface,
-        index: usize,
-    },
-    ClauseCategory {
-        surface: CallableContractSurface,
-        index: usize,
-        required: CallableContractClauseCategory,
-        provided: CallableContractClauseCategory,
-    },
-    PredicateDependencies {
-        surface: CallableContractSurface,
-        index: usize,
-    },
-    PredicateCondition {
-        surface: CallableContractSurface,
-        index: usize,
-    },
-    TraitSatisfaction {
-        surface: CallableContractSurface,
+    /// The implementation member asks its callers for more than the trait member does.
+    AddedRequirement {
         index: usize,
     },
     Behavior {
