@@ -37,13 +37,14 @@ struct BufferedReader<Source>
 struct BufferedWriter<Sink>
 {
     internal mut sink: Sink;
-    internal mut storage: std.bytes.Buffer;
-    internal capacity: usize;
-    internal mut start: usize;
-    internal mut length: usize;
+    internal mut staging: StagedBytes;
+
+    /// Whether the writer holds no staged bytes, so that its end can't return an error.
+    predicate drained(writer: &BufferedWriter<Sink>) = StagedBytes.empty(bytes = &writer.staging);
 
     construct(pos sink: Sink, capacity: usize) -> Result<Self, IoError>
         requires(capacity > 0)
+        ensures(result matches Error(_) | Ok({ staging = { length = 0, .. }, .. }))
     {
         if capacity == 0
         {
@@ -55,13 +56,43 @@ struct BufferedWriter<Sink>
         let writer: BufferedWriter<Sink> =
         {
             sink = sink,
-            storage = storage,
-            capacity = capacity,
-            start = 0,
-            length = 0,
+            staging = StagedBytes
+            {
+                storage = storage,
+                capacity = capacity,
+                start = 0,
+                length = 0,
+            },
         };
 
         return Ok(writer);
+    }
+}
+
+/// The bytes that a buffered writer holds until it drains them. They are lost when it ends while it still holds some.
+struct StagedBytes
+{
+    internal mut storage: std.bytes.Buffer;
+    internal capacity: usize;
+    internal mut start: usize;
+    internal mut length: usize;
+
+    /// Whether no staged bytes remain.
+    predicate empty(bytes: &StagedBytes) = bytes.length == 0;
+
+    finalize() -> Result<unit, IoError>
+        when(StagedBytes.empty(bytes = &self))
+        {
+            executes(pure, total)
+            ensures(result matches Ok(_))
+        }
+    {
+        if self.length > 0
+        {
+            return Error(io_error(kind = Unflushed, native_code = 0, transferred = 0));
+        }
+
+        return Ok(unit);
     }
 }
 

@@ -12,6 +12,8 @@ union IoErrorKind
     BrokenStream;
     TimedOut;
     Other;
+    /// A buffered writer ended while it still held staged bytes.
+    Unflushed;
 }
 
 impl IoErrorKindEquatable = IoErrorKind(Equatable<IoErrorKind>)
@@ -36,6 +38,7 @@ internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
         case IoErrorKind.BrokenStream { yield 7; }
         case IoErrorKind.TimedOut { yield 8; }
         case IoErrorKind.Other { yield 9; }
+        case IoErrorKind.Unflushed { yield 10; }
     };
 }
 

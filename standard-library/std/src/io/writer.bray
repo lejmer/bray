@@ -103,21 +103,24 @@ internal func normalize_buffer_drain_error(pos error: IoError) -> IoError
 
 internal func buffer_bytes<Sink>(pos writer: &mut BufferedWriter<Sink>, pos source: &[u8]) -> usize
 {
-    let capacity: usize = writer.capacity;
-    let available: usize = capacity - writer.length;
+    let capacity: usize = writer.staging.capacity;
+    let available: usize = capacity - writer.staging.length;
     let source_length: usize = source.length();
     let accepted: usize = smaller(source_length, available);
-    let destination: &mut [u8] = writer.storage.as_slice_mut();
+    let destination: &mut [u8] = writer.staging.storage.as_slice_mut();
 
     if accepted > 0
     {
         let accepted_source: &[u8] = &source[0..accepted];
-        let available_destination: &mut [u8] = &mut destination[writer.length..writer.length + accepted];
+
+        let available_destination: &mut [u8] = &mut destination[
+            writer.staging.length..writer.staging.length + accepted
+        ];
 
         trusted internal std.memory.copy_bytes(available_destination, accepted_source);
     }
 
-    writer.length += accepted;
+    writer.staging.length += accepted;
 
     return accepted;
 }
@@ -127,17 +130,18 @@ impl BufferedWriter<Sink>
     mut func drain_buffered() -> Result<usize, IoError>
         with(Sink: Writer)
         requires(blocking_execution())
+        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let mut committed: usize = 0;
 
-        while self.start < self.length
+        while self.staging.start < self.staging.length
         {
-            let pending_length: usize = self.length - self.start;
+            let pending_length: usize = self.staging.length - self.staging.start;
 
             let result: Result<usize, IoError> =
             {
-                let bytes: &[u8] = self.storage.as_slice();
-                let pending: &[u8] = &bytes[self.start..self.length];
+                let bytes: &[u8] = self.staging.storage.as_slice();
+                let pending: &[u8] = &bytes[self.staging.start..self.staging.length];
 
                 yield self.sink.write(pending);
             };
@@ -151,20 +155,20 @@ impl BufferedWriter<Sink>
             {
                 case Ok(next)
                 {
-                    self.start += next - committed;
+                    self.staging.start += next - committed;
                     committed = next;
                 }
                 case Error(error)
                 {
-                    self.start += error.transferred - committed;
+                    self.staging.start += error.transferred - committed;
 
                     return Error(error);
                 }
             }
         }
 
-        self.start = 0;
-        self.length = 0;
+        self.staging.start = 0;
+        self.staging.length = 0;
 
         return Ok(committed);
     }
@@ -172,6 +176,7 @@ impl BufferedWriter<Sink>
     mut func flush_buffered() -> Result<unit, IoError>
         with(Sink: Writer)
         requires(blocking_execution())
+        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let committed: usize = try self.drain_buffered();
         let result: Result<unit, IoError> = self.sink.flush();
@@ -194,12 +199,12 @@ impl BufferedWriter<Sink>
             return Ok(0);
         }
 
-        if source_length <= self.capacity - self.length
+        if source_length <= self.staging.capacity - self.staging.length
         {
             return Ok(buffer_bytes(&mut self, source));
         }
 
-        if self.length > 0
+        if self.staging.length > 0
         {
             let drained: Result<usize, IoError> = self.drain_buffered();
 
@@ -210,7 +215,7 @@ impl BufferedWriter<Sink>
             }
         }
 
-        if source_length >= self.capacity
+        if source_length >= self.staging.capacity
         {
             let result: Result<usize, IoError> = self.sink.write(source);
 
@@ -223,17 +228,18 @@ impl BufferedWriter<Sink>
     mut async func drain_buffered_async() -> Result<usize, IoError>
         with(Sink: AsyncWriter)
         requires(blocking_execution())
+        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let mut committed: usize = 0;
 
-        while self.start < self.length
+        while self.staging.start < self.staging.length
         {
-            let pending_length: usize = self.length - self.start;
+            let pending_length: usize = self.staging.length - self.staging.start;
 
             let result: Result<usize, IoError> =
             {
-                let bytes: &[u8] = self.storage.as_slice();
-                let pending: &[u8] = &bytes[self.start..self.length];
+                let bytes: &[u8] = self.staging.storage.as_slice();
+                let pending: &[u8] = &bytes[self.staging.start..self.staging.length];
 
                 yield await self.sink.write_async(pending);
             };
@@ -247,20 +253,20 @@ impl BufferedWriter<Sink>
             {
                 case Ok(next)
                 {
-                    self.start += next - committed;
+                    self.staging.start += next - committed;
                     committed = next;
                 }
                 case Error(error)
                 {
-                    self.start += error.transferred - committed;
+                    self.staging.start += error.transferred - committed;
 
                     return Error(error);
                 }
             }
         }
 
-        self.start = 0;
-        self.length = 0;
+        self.staging.start = 0;
+        self.staging.length = 0;
 
         return Ok(committed);
     }
@@ -268,6 +274,7 @@ impl BufferedWriter<Sink>
     mut async func flush_buffered_async() -> Result<unit, IoError>
         with(Sink: AsyncWriter)
         requires(blocking_execution())
+        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let committed: usize = try await self.drain_buffered_async();
         let result: Result<unit, IoError> = await self.sink.flush_async();
@@ -290,12 +297,12 @@ impl BufferedWriter<Sink>
             return Ok(0);
         }
 
-        if source_length <= self.capacity - self.length
+        if source_length <= self.staging.capacity - self.staging.length
         {
             return Ok(buffer_bytes(&mut self, source));
         }
 
-        if self.length > 0
+        if self.staging.length > 0
         {
             let drained: Result<usize, IoError> = await self.drain_buffered_async();
 
@@ -306,7 +313,7 @@ impl BufferedWriter<Sink>
             }
         }
 
-        if source_length >= self.capacity
+        if source_length >= self.staging.capacity
         {
             let result: Result<usize, IoError> = await self.sink.write_async(source);
 
@@ -327,6 +334,32 @@ impl BufferedWriter<Sink>
             case Ok(_) { return Ok(self.sink); }
             case Error(error) { return Error(error); }
         }
+    }
+
+    /// Drains the staged bytes and ends the writer. The caller receives the error of the sink, so the bytes that it
+    /// couldn't drain end without another error.
+    consume mut func finish() -> Result<unit, IoError>
+        with(Sink: Writer, disposable<Sink>())
+        requires(blocking_execution())
+    {
+        let result: Result<unit, IoError> = self.flush_buffered();
+
+        self.staging.start = 0;
+        self.staging.length = 0;
+
+        return result;
+    }
+
+    consume mut async func finish_async() -> Result<unit, IoError>
+        with(Sink: AsyncWriter, disposable<Sink>())
+        requires(blocking_execution())
+    {
+        let result: Result<unit, IoError> = await self.flush_buffered_async();
+
+        self.staging.start = 0;
+        self.staging.length = 0;
+
+        return result;
     }
 
     consume mut func into_sink() -> Result<Sink, IoError>
