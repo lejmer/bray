@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
@@ -56,6 +56,24 @@ impl BodyTypes {
             .chain(own.inputs.iter().copied())
             .chain(own.completion.map(|completion| completion.result))
             .collect::<BTreeSet<_>>();
+
+        // A constant can have a type that no storage or value of the body has, such as the source of a conversion.
+        let mut add_constant = |operand: &MirOperand| {
+            if let MirOperand::Constant { ty, .. } | MirOperand::ConstantTerm { ty, .. } = operand {
+                types.insert(*ty);
+            }
+        };
+
+        for operation in unit.operations() {
+            operation.kind().for_each_operand(&mut add_constant);
+        }
+
+        for block in unit.blocks() {
+            let kind = block.terminator().kind();
+
+            kind.for_each_input(&mut add_constant);
+            kind.for_each_successor_edge(|edge| edge.arguments().iter().for_each(&mut add_constant));
+        }
 
         let matched = unit.operations().iter().filter_map(|operation| match operation.kind() {
             MirOperationKind::PatternProjection { projection, .. } => pattern_component(*projection),
