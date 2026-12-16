@@ -247,9 +247,24 @@ impl CompilerKnownOperationContract {
         self.result_type_member
     }
 
-    /// Returns the exact named result type required from the selected callable, when fixed.
+    /// Returns the named type that the selected callable's result holds, when fixed. The callable returns it as a
+    /// nullable type, as `compare` returns `Ordering?`.
     pub const fn fixed_callable_result_type(self) -> Option<NamedTypeSymbolId> {
         self.fixed_callable_result_type
+    }
+
+    /// Interns the exact result type required from the selected callable, when fixed.
+    pub fn intern_fixed_callable_result(
+        self,
+        values: &crate::SemanticValueStore,
+    ) -> Option<Result<crate::TypeId, crate::SemanticValueStoreError>> {
+        let definition = self.fixed_callable_result_type?;
+
+        Some(
+            values
+                .intern_non_generic_named_type(definition)
+                .and_then(|named| values.intern_type(crate::TypeData::Nullable(named))),
+        )
     }
 
     /// Returns the trait callable selected by this operation, when it has one.

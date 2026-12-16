@@ -241,7 +241,7 @@ impl PathEquatable = Path(Equatable<Path>)
 
 impl PathComparable = Path(Comparable<Path>)
 {
-    func compare(pos rhs: &Path) -> Ordering
+    func compare(pos rhs: &Path) -> Ordering?
     {
         let left: &[u8] = native_bytes(&self.native);
         let right: &[u8] = native_bytes(&rhs.native);

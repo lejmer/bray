@@ -8,7 +8,6 @@ use bray_symbols::{
     ReceiverMode, TypeData, TypeId,
 };
 
-use crate::representation::named_type;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::{CompilerKnownOperationEvidence, ImplementationSelectionEvidence};
@@ -411,15 +410,10 @@ where
         } => {
             let callable_result = match callable_result {
                 RequiredCallableResult::Expression(result) => result,
-                RequiredCallableResult::FixedContractType => {
-                    let Some(definition) = contract.fixed_callable_result_type() else {
-                        panic!(
-                            "Semantic-selection inputs do not describe the requested bound unit or operation category. in trait_operation_matches"
-                        );
-                    };
-
-                    named_type(request, definition)
-                }
+                RequiredCallableResult::FixedContractType => contract
+                    .intern_fixed_callable_result(request.semantic_values())
+                    .expect("a fixed-result operation contract retains its result type")
+                    .unwrap_or_else(|error| panic!("the fixed operation result type must intern: {error:?}")),
             };
 
             signature_matches(evidence.signature(), receiver, &parameter_types, callable_result, receiver_mode)

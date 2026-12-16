@@ -89,6 +89,18 @@ impl Compilation {
             )));
         }
 
+        if let Some(value) = self.built_in_trait_constant_default(definition, cancellation)? {
+            let values = self.semantic_value_store()?;
+
+            let term = values
+                .intern_constant_term(ConstantTermData::Value(value))
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            return Ok(DiagnosticResult::without_diagnostics(ConstantDefinitionState::Defined(
+                ConstantDefinition::new(values.constant_value_data(value).ty(), term),
+            )));
+        }
+
         let Some(key) = self.constant_template_key(definition)? else {
             let binding_context = self.binding_context(cancellation)?;
 
@@ -261,6 +273,22 @@ impl Compilation {
                 Ok((DiagnosticResult::new(*checked.value(), diagnostics), Box::new([])))
             },
         )
+    }
+
+    /// Returns the default of a built-in trait constant, which has no source to evaluate.
+    pub(in crate::compilation) fn built_in_trait_constant_default(
+        &self,
+        definition: AnyConstantDefinitionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bray_symbols::ConstantValueId>, FactQueryError> {
+        let AnyConstantDefinitionId::TraitMember(member) = definition else {
+            return Ok(None);
+        };
+
+        Ok(bray_checker::built_in_trait_constant_default(
+            &self.checker_context(cancellation)?,
+            member,
+        ))
     }
 
     pub(in crate::compilation) fn constant_template_key(

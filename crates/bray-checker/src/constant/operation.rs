@@ -157,9 +157,7 @@ fn fold_boolean_binary(
     let value = match operator {
         BoundOperator::LogicalAnd => left && right,
         BoundOperator::LogicalOr => left || right,
-        BoundOperator::Equal => left == right,
-        BoundOperator::NotEqual => left != right,
-        _ => return Err(ConstantOperationError::Invalid),
+        _ => return fold_ordered(operator, &left, &right),
     };
 
     Ok(ConstantValueKind::Boolean(value))

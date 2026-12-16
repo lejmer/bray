@@ -25,6 +25,7 @@ mod callbacks;
 mod cleanup;
 mod cleanup_contracts;
 mod cleanup_shapes;
+mod comparison;
 mod complex_literals;
 mod condition_refinements;
 mod confined_execution;

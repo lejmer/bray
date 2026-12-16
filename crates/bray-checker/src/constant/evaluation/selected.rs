@@ -5,8 +5,8 @@ use bray_bound_tree::{
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    SymbolOrdinal, TypeId,
+    CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
+    ConstantValueId, ConstantValueKind, ImplementationInstanceId, NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -42,7 +42,7 @@ where
             }
             OperatorTarget::BuiltIn(_) => {}
             OperatorTarget::Trait { operator, fulfillment, witness, .. } if *operator == operation => {
-                return self.evaluate_call(expression, *fulfillment, Some(*witness), operands, ty);
+                return self.evaluate_trait_operator(expression, operation, *fulfillment, *witness, operands, ty);
             }
             OperatorTarget::Trait { .. } => {
                 panic!("trait operator selection at {expression:?} must match {operation:?}, actual: {target:?}");
@@ -62,6 +62,59 @@ where
                 "checked operator {operation:?} at {expression:?} must have unary or binary operands, actual: {operands:?}"
             ),
         }
+    }
+
+    /// Evaluates an operator that a trait implementation carries out. A relational operator tests the ordering that
+    /// `compare` returns, and is false when it returns none.
+    fn evaluate_trait_operator(
+        &mut self,
+        expression: BoundExpressionId,
+        operation: BoundOperator,
+        fulfillment: CallableInstanceData,
+        witness: ImplementationInstanceId,
+        operands: &[BoundExpressionId],
+        ty: TypeId,
+    ) -> Result<ConstantTermId, EvaluationFailure> {
+        let values = self.request.semantic_values();
+
+        let holds = match operation {
+            BoundOperator::Less | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual => {
+                let representation = self
+                    .request
+                    .available_compiler_known_symbols()
+                    .ordering_representation()
+                    .expect("a selected comparison has the built-in `Ordering`");
+
+                let result_type = values
+                    .intern_non_generic_named_type(NamedTypeSymbolId::Union(representation.definition()))
+                    .and_then(|ordering| values.intern_type(TypeData::Nullable(ordering)))
+                    .unwrap_or_else(|error| panic!("`Ordering?` must intern: {error:?}"));
+
+                let result = self.evaluate_call(expression, fulfillment, Some(witness), operands, result_type)?;
+                let result = self.closed_value(result, expression)?;
+
+                match values.constant_value_data(result).kind() {
+                    ConstantValueKind::NullableAbsent => false,
+                    ConstantValueKind::NullablePresent(ordering) => {
+                        let ConstantValueKind::Union { variant, .. } = values.constant_value_data(*ordering).kind()
+                        else {
+                            panic!("`compare` at {expression:?} returns an `Ordering`");
+                        };
+
+                        match operation {
+                            BoundOperator::Less => *variant == representation.less_variant(),
+                            BoundOperator::LessEqual => *variant != representation.greater_variant(),
+                            BoundOperator::Greater => *variant == representation.greater_variant(),
+                            _ => *variant != representation.less_variant(),
+                        }
+                    }
+                    kind => panic!("`compare` at {expression:?} returns an `Ordering?`, actual: {kind:?}"),
+                }
+            }
+            _ => return self.evaluate_call(expression, fulfillment, Some(witness), operands, ty),
+        };
+
+        Ok(self.intern_value_term(ty, ConstantValueKind::Boolean(holds)))
     }
 
     pub(super) fn evaluate_unary_operator(

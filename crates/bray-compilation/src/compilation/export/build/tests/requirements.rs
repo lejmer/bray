@@ -841,7 +841,7 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
 
         impl ValueCompare = Value(Comparable<Value>)
         {
-            func compare(pos rhs: &Value) -> Ordering
+            func compare(pos rhs: &Value) -> Ordering?
                 executes(pure, total)
             {
                 if self.value < rhs.value

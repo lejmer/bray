@@ -156,6 +156,15 @@ impl Compilation {
                     return Ok(ConstantReferenceResolution::Term(term));
                 }
 
+                if let Some(value) = bray_checker::built_in_trait_constant(
+                    &checker,
+                    requirement.subject(),
+                    requirement.trait_application(),
+                    *member,
+                ) {
+                    return Ok(ConstantReferenceResolution::Value(value));
+                }
+
                 let Some(instance) =
                     self.selected_trait_constant_instance(&context, requirement, *member, hint, diagnostics)?
                 else {
