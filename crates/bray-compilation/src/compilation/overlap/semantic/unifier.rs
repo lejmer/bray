@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
     CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericArgumentTemplate,
-    GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId, SemanticReference,
-    SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    GenericConstParameterSymbolId, GenericDeclarationTemplate, GenericParameterSymbolId, GenericSubstitutionData,
+    GenericSubstitutionId, GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore,
+    SemanticValueStoreError, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
@@ -298,6 +299,63 @@ impl<'values> SemanticUnifier<'values> {
         self.type_bindings.insert(parameter, value);
 
         true
+    }
+
+    /// Returns the substitution of a declaration's parameters that the unification found. A parameter stands for
+    /// itself when the unification left it open or bound it to a type that still names parameters.
+    pub(in crate::compilation::overlap) fn substitution(
+        &self,
+        generic: &GenericDeclarationTemplate,
+    ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
+        let mut arguments = Vec::with_capacity(generic.parameters().len());
+
+        for parameter in generic.parameters() {
+            let bound = match *parameter {
+                GenericParameterSymbolId::Type(parameter) => self.resolved_type(parameter).map(GenericArgument::Type),
+                GenericParameterSymbolId::Const(parameter) => {
+                    self.resolved_constant(parameter).map(GenericArgument::Constant)
+                }
+            };
+
+            arguments.push(match bound {
+                Some(argument) => argument,
+                None => self.values.intern_generic_parameter_argument(*parameter)?,
+            });
+        }
+
+        let data = GenericSubstitutionData::try_new(generic.owner(), generic.parameters().iter().copied(), arguments)
+            .expect("a unified implementation header binds each parameter to an argument of its kind");
+
+        self.values.intern_generic_substitution(data)
+    }
+
+    fn resolved_type(&self, mut parameter: GenericTypeParameterSymbolId) -> Option<TypeId> {
+        loop {
+            let bound = self.type_bindings.get(&parameter).copied()?;
+
+            match self.header_type_parameter(bound) {
+                Some(next) => parameter = next,
+                None => return self.values.type_is_concrete(bound).then_some(bound),
+            }
+        }
+    }
+
+    fn resolved_constant(&self, mut parameter: GenericConstParameterSymbolId) -> Option<ConstantTermId> {
+        loop {
+            let bound = self.constant_bindings.get(&parameter).copied()?;
+
+            match self.header_const_parameter(bound) {
+                Some(next) => parameter = next,
+                None => {
+                    let open = self
+                        .parameters
+                        .iter()
+                        .any(|parameter| self.contains_parameter(SemanticReference::ConstantTerm(bound), *parameter));
+
+                    return (!open).then_some(bound);
+                }
+            }
+        }
     }
 
     fn header_type_parameter(&self, ty: TypeId) -> Option<GenericTypeParameterSymbolId> {

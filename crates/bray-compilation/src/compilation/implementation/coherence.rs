@@ -21,7 +21,8 @@ use super::participation::participant_source_anchor;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
 use crate::compilation::limits::try_count_comparison;
-use crate::compilation::overlap::{implementation_headers_overlap, implementation_subjects_overlap};
+use super::ImplementationHeader;
+use crate::compilation::overlap::{HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -77,10 +78,6 @@ impl Compilation {
         let mut comparisons = 0;
 
         for header in &headers {
-            if !self.generic_declaration_may_be_satisfied(header.generic(), cancellation)? {
-                continue;
-            }
-
             let application = values.trait_application_data(header.trait_application());
 
             by_trait.entry(application.definition()).or_insert_with(Vec::new).push(*header);
@@ -126,7 +123,10 @@ impl Compilation {
                         return Ok(diagnostics);
                     }
 
-                    if implementation_headers_overlap(left, right, values) {
+                    let overlap = implementation_headers_overlap(left, right, values)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    if self.overlap_holds([left, right], overlap, cancellation)? {
                         let left_context =
                             self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
@@ -154,7 +154,10 @@ impl Compilation {
                         continue;
                     }
 
-                    if implementation_subjects_overlap(left, right, values) {
+                    let overlap = implementation_subjects_overlap(left, right, values)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    if self.overlap_holds([left, right], overlap, cancellation)? {
                         requires_family.push((*left, *right));
                     }
                 }
@@ -195,6 +198,27 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Returns whether two implementation headers overlap: they unify, and neither `with(...)` clause is disproven
+    /// under the substitution that unifies them.
+    fn overlap_holds(
+        &self,
+        headers: [&ImplementationHeader; 2],
+        overlap: Option<HeaderOverlap>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let Some(substitutions) = overlap else {
+            return Ok(false);
+        };
+
+        for (header, substitution) in headers.into_iter().zip(substitutions) {
+            if self.generic_declaration_disproven(header.generic(), substitution, cancellation)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     fn implementation_diagnostic_context(
@@ -838,6 +862,50 @@ mod tests {
         assert!(!diagnostic_kinds.contains(&DiagnosticKind::CheckingOverlappingImplementation));
 
         assert!(!diagnostic_kinds.contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads));
+    }
+
+    #[test]
+    fn a_constrained_implementation_overlaps_only_where_its_constraints_hold() {
+        // `Buffer<T>` can be `Buffer<Bytes>` only, because only `Bytes` is `Marked`.
+        let surface = format!(
+            "{OVERLOAD_SURFACE}{}",
+            r#"
+                trait Marked
+                {
+                }
+
+                impl BytesMarked = Bytes(Marked)
+                {
+                }
+
+                impl MarkedReader = Buffer<T>(Reader<Lines>)
+                    with(T: Marked)
+                {
+                }
+            "#
+        );
+
+        for (implementation, overlaps) in [
+            ("impl BytesReader = Buffer<Bytes>(Reader<Lines>) {}", true),
+            ("impl LinesReader = Buffer<Lines>(Reader<Lines>) {}", false),
+        ] {
+            let compilation = compilation(&format!("{surface}{implementation}"));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.semantic_diagnostics())
+                    .contains(&DiagnosticKind::CheckingOverlappingImplementation),
+                overlaps,
+                "{implementation}"
+            );
+        }
+
+        // Another application of the trait for a subject that the constraint rules out needs no overload family.
+        let compilation = compilation(&format!(
+            "{surface}{}",
+            "impl LinesBytesReader = Buffer<Lines>(Reader<Bytes>) {}"
+        ));
+
+        assert!(diagnostic_kinds(compilation.semantic_diagnostics()).is_empty());
     }
 
     #[test]

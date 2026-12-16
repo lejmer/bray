@@ -94,7 +94,7 @@ impl ImplementationHeader {
         self.generic.parameters()
     }
 
-    pub(super) const fn generic(&self) -> &GenericDeclarationTemplate {
+    pub(in crate::compilation) const fn generic(&self) -> &GenericDeclarationTemplate {
         &self.generic
     }
 
