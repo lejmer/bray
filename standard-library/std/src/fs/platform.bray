@@ -139,7 +139,7 @@ internal func platform_status_from_io_error(pos error: std.io.IoError) -> std.pl
         case std.io.IoErrorKind.Exhausted { yield 7; }
         case std.io.IoErrorKind.BrokenStream { yield 8; }
         case std.io.IoErrorKind.TimedOut { yield 9; }
-        case std.io.IoErrorKind.Other { yield 10; }
+        case std.io.IoErrorKind.Other | std.io.IoErrorKind.Unflushed { yield 10; }
     };
 
     let code: i64 = match error.platform_code

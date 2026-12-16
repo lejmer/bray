@@ -83,7 +83,7 @@ Buffered construction returns the supplied source or sink alongside `IoError` on
 `IoError`. The returned writer retains the remaining buffered bytes and the sink's updated state, so retry continues
 after the committed prefix.
 
-A buffered writer has a finalizer that drains its staged bytes and can return an error. An
+When a buffered writer ends while it still holds staged bytes, its end returns an error and the bytes are lost. An
 [unfinished](lifecycle/finalization.md) writer can't end on a successful exit. `finish` and `finish_async` consume the
 writer, drain it, and return the error of the sink. A successful flush also finishes the writer until the next write.
 
