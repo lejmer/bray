@@ -156,7 +156,7 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
                 let pointer = API.forward();
 
                 trusted core.memory.deallocate(pointer, bytes = 8, align = 8);
-                API.observe(&owner);
+                API.observe(&owner.*);
             }
         "#
         .replace("API", prefix);
@@ -624,8 +624,8 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
         }
 
         trusted func inspect(pos owner: &mut Anchor)
-            requires(trusted access(owner = &owner))
-            ensures(trusted access(owner = &owner))
+            requires(trusted access(owner = &owner.*))
+            ensures(trusted access(owner = &owner.*))
         {
         }
 
@@ -1137,7 +1137,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     hold = match loan {
                         "carrier" => format!("let holder: {prefix}.Holder = {{ marker = reference }};"),
                         "slot" => format!("let loan: &&{prefix}.Marker = &reference;"),
-                        "referent" => format!("let loan: &{prefix}.Marker = &reference;"),
+                        "referent" => format!("let loan: &{prefix}.Marker = &reference.*;"),
                         _ => String::new(),
                     },
                     release = if loan.is_empty() || loan == "carrier" {
@@ -6427,9 +6427,9 @@ fn escape_summaries_preserve_input_roots_before_alias_expansion() {
                 ESCAPE_BORROW
             }
         "#.replace("ESCAPE_BORROW", extra).replace("CAPABILITY", if wrapped || choice { "intrinsic" } else { "foreign_call" }).replace("PUBLISH_VALUE", if choice {
-            "let selected = choose(&owner, first);\n                _ = core.target.expose_address<u8>(selected.pointer);"
+            "let selected = choose(&owner.*, first);\n                _ = core.target.expose_address<u8>(selected.pointer);"
         } else if wrapped {
-            "let wrapped = wrap(&owner, owner.pointer);\n                _ = core.target.expose_address<Wrapped>(core.memory.address_of<Wrapped>(&wrapped));"
+            "let wrapped = wrap(&owner.*, owner.pointer);\n                _ = core.target.expose_address<Wrapped>(core.memory.address_of<Wrapped>(&wrapped));"
         } else { "expose(owner.pointer);" });
 
         let application =
