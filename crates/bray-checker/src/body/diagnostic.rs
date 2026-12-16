@@ -367,6 +367,7 @@ pub fn changed_input_diagnostic(
         .with_arg(DiagnosticArg::referenced_name(input))
         .with_arg(DiagnosticArg::owned_input_change(change))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, mention))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::BorrowMentionedInput))
 }
 
 /// Returns the expression that makes a call, and what it selected.

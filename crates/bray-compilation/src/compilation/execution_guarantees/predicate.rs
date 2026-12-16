@@ -94,12 +94,16 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Diagnostic, FactQueryError> {
-        self.condition_diagnostic(
-            key,
-            DiagnosticKind::CheckingRecursiveCondition,
-            DiagnosticLabelKind::RecursiveCondition,
-            cancellation,
-        )
+        Ok(self
+            .condition_diagnostic(
+                key,
+                DiagnosticKind::CheckingRecursiveCondition,
+                DiagnosticLabelKind::RecursiveCondition,
+                cancellation,
+            )?
+            .with_note(bray_diagnostics::DiagnosticNote::new(
+                bray_diagnostics::DiagnosticNoteKind::StateConditionWithoutCycle,
+            )))
     }
 
     fn condition_diagnostic(

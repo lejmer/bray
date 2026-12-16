@@ -138,7 +138,7 @@ impl ConstantDiagnostic {
                 diagnostic =
                     diagnostic.with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(context, ty)?));
 
-                None
+                Some(DiagnosticNoteKind::KeepUniqueValueInStatic)
             }
             Self::InvalidExpression(None) | Self::Literal(ConstantLiteralError::Invalid) => {
                 panic!("Constant-evaluation inputs do not describe the requested bound unit. in render");
@@ -155,7 +155,7 @@ impl ConstantDiagnostic {
                 None
             }
             Self::Operation { error: ConstantOperationError::Invalid, .. } => {
-                Some(DiagnosticNoteKind::ConstantExpressionMustBeEvaluable)
+                Some(DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands)
             }
             Self::Literal(ConstantLiteralError::SizeLimitExceeded { .. })
             | Self::Operation {
@@ -163,7 +163,8 @@ impl ConstantDiagnostic {
                 ..
             }
             | Self::Limit { .. } => Some(DiagnosticNoteKind::ConstantEvaluationMustFitLimits),
-            Self::Cycle { .. } | Self::Operation { error: ConstantOperationError::DivisionByZero, .. } => None,
+            Self::Cycle { .. } => Some(DiagnosticNoteKind::BreakConstantCycle),
+            Self::Operation { error: ConstantOperationError::DivisionByZero, .. } => None,
         };
 
         if let Some(note) = note {

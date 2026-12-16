@@ -414,4 +414,7 @@ fn constant_external_write(entry: SourceSpan) -> Diagnostic {
     )
     .with_primary_span(entry)
     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConstantExternalWrite, entry))
+    .with_note(bray_diagnostics::DiagnosticNote::new(
+        bray_diagnostics::DiagnosticNoteKind::RemoveExternalWrite,
+    ))
 }

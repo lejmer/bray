@@ -210,12 +210,21 @@ fn trusted_capability_diagnostic(
     let anchor = origins.first().copied().unwrap_or(fallback);
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
+    let name = DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name));
+
     let mut diagnostic = source_diagnostic(anchor, kind)
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
+        .with_arg(name.clone())
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::InvalidTrustedCapabilityRequirement,
             span,
         ));
+
+    if kind == DiagnosticKind::CheckingUndeclaredTrustedCapability {
+        diagnostic = diagnostic.with_note(
+            bray_diagnostics::DiagnosticNote::new(bray_diagnostics::DiagnosticNoteKind::DeclareTrustedCapability)
+                .with_arg(name),
+        );
+    }
 
     for origin in origins.into_iter().skip(1) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

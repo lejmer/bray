@@ -2053,8 +2053,90 @@ const NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT: &[MessageTemplatePart] = &[MessageTe
     "provide a type annotation or use the expression where an expected type is known",
 )];
 
+const NOTE_SHRINK_RECURSIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Make each call that leads back to this function pass a smaller argument, such as a part of a value that it received, or an unsigned integer that is one less.",
+)];
+
+const NOTE_BOUND_LOOP_COUNTER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Compare a counter with a bound in the loop condition and move it toward the bound on every pass, as in `while i < n { i += 1; }`.",
+)];
+
+const NOTE_CHECK_BEFORE_PANICKING_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Check first that this operation can't panic. For example, compare an index with the length before indexing, or establish the asserted requirement of a call with an `if`. A promise can also cover only the inputs on which no panic is reachable, with `when(...)`.",
+)];
+
+const NOTE_CALL_PROMISING_DECLARATION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Call only functions that promise "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(
+        " here, cleanup included, or add the promise to the `executes(...)` clause of the called function.",
+    ),
+];
+
+const NOTE_RETURN_ON_PROMISED_PATHS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Make this path return normally, or limit the promise with `when(...)` to inputs on which the path can't be reached.",
+)];
+
+const NOTE_CHANGE_LOCAL_COPY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Change a local copy instead, as in `let mut local = value;`, or remove the promise that rules out this change.",
+)];
+
+const NOTE_ESTABLISH_POSTCONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Establish the condition on every path that returns, for example with a branch or with the `ensures(...)` of a function that this calls, or promise less in this `ensures(...)`.",
+)];
+
+const NOTE_PROMISE_WHAT_TRAIT_PROMISES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "An implementation promises at least what its trait member promises. Add the missing `executes(...)` property or `ensures(...)` condition to this declaration.",
+)];
+
+const NOTE_REMOVE_ASSERTION_UNDER_TOTAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove the `assert(...)` and make the body establish the condition. A failed check would break the promise to complete normally.",
+)];
+
+const NOTE_REMOVE_UNCHECKABLE_ASSERTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove the `assert(...)` and state the condition directly. It is then proven where it is needed, like an ordinary condition.",
+)];
+
+const NOTE_STATE_PORTABLE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "State the condition only with the parameters, the result, constants and calls of `const` functions or predicates, so that a package interface can describe it.",
+)];
+
+const NOTE_NAME_CHANGED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Name the changed storage in the declaration's `writes(...)` clause, or change a local copy instead.",
+)];
+
+const NOTE_STATE_CONDITION_WITHOUT_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "State the condition without calling a predicate or function that leads back to it, for example by writing out that part of the condition directly.",
+)];
+
+const NOTE_DECLARE_TRUSTED_CAPABILITY: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Add "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" to the declaration's `uses(...)` clause."),
+];
+
+const NOTE_BORROW_MENTIONED_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Take the parameter as a borrow if callers need the condition about it afterwards, or state the condition about the result instead.",
+)];
+
+const NOTE_REMOVE_EXTERNAL_WRITE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove `external` from the `writes(...)` clause, or remove `const` from the function.",
+)];
+
+const NOTE_KEEP_UNIQUE_VALUE_IN_STATIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A constant is copied wherever it is used, so its value can't have its own storage or cleanup. Declare a `static` to keep one such value, or create it at run time.",
+)];
+
+const NOTE_BREAK_CONSTANT_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Compute one of the constants in the cycle without reading the others, for example from literals.",
+)];
+
+const NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Use operands that this built-in operator accepts, for example convert both to the same numeric type first.",
+)];
+
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "use only operations and values that can be evaluated at compile time",
+    "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
 
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2128,7 +2210,26 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection
         | DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::GuardIntegerOperation
-        | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
+        | DiagnosticNoteKind::ShrinkRecursiveArgument
+        | DiagnosticNoteKind::BoundLoopCounter
+        | DiagnosticNoteKind::CheckBeforePanickingOperation
+        | DiagnosticNoteKind::CallPromisingDeclaration
+        | DiagnosticNoteKind::ReturnOnPromisedPaths
+        | DiagnosticNoteKind::ChangeLocalCopy
+        | DiagnosticNoteKind::EstablishPostcondition
+        | DiagnosticNoteKind::PromiseWhatTraitPromises
+        | DiagnosticNoteKind::RemoveAssertionUnderTotal
+        | DiagnosticNoteKind::RemoveUncheckableAssertion
+        | DiagnosticNoteKind::StatePortableCondition
+        | DiagnosticNoteKind::NameChangedStorage
+        | DiagnosticNoteKind::StateConditionWithoutCycle
+        | DiagnosticNoteKind::DeclareTrustedCapability
+        | DiagnosticNoteKind::BorrowMentionedInput
+        | DiagnosticNoteKind::RemoveExternalWrite
+        | DiagnosticNoteKind::KeepUniqueValueInStatic
+        | DiagnosticNoteKind::BreakConstantCycle
+        | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -3051,7 +3152,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements => {
             MessageTemplate::new(&[MessageTemplatePart::Text(
-                "supply constant arguments that satisfy the selected callable's requires(...) clauses",
+                "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs.",
             )])
         }
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -3159,6 +3260,29 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
         )]),
+        DiagnosticNoteKind::ShrinkRecursiveArgument => MessageTemplate::new(NOTE_SHRINK_RECURSIVE_ARGUMENT),
+        DiagnosticNoteKind::BoundLoopCounter => MessageTemplate::new(NOTE_BOUND_LOOP_COUNTER),
+        DiagnosticNoteKind::CheckBeforePanickingOperation => {
+            MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
+        }
+        DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
+        DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
+        DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),
+        DiagnosticNoteKind::EstablishPostcondition => MessageTemplate::new(NOTE_ESTABLISH_POSTCONDITION),
+        DiagnosticNoteKind::PromiseWhatTraitPromises => MessageTemplate::new(NOTE_PROMISE_WHAT_TRAIT_PROMISES),
+        DiagnosticNoteKind::RemoveAssertionUnderTotal => MessageTemplate::new(NOTE_REMOVE_ASSERTION_UNDER_TOTAL),
+        DiagnosticNoteKind::RemoveUncheckableAssertion => MessageTemplate::new(NOTE_REMOVE_UNCHECKABLE_ASSERTION),
+        DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
+        DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
+        DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
+        DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
+        DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
+        DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
+        DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
+        DiagnosticNoteKind::BreakConstantCycle => MessageTemplate::new(NOTE_BREAK_CONSTANT_CYCLE),
+        DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
+            MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
+        }
     }
 }
 
