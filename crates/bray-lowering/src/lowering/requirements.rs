@@ -146,6 +146,18 @@ impl Lowerer<'_> {
         let call = call.try_map_inputs(|value| {
             let ty = self.builder.operand_type(value);
 
+            // A borrow that the call itself takes, such as an operator's operand, owns nothing, so its staging
+            // leaves nothing to clean up.
+            if matches!(
+                self.input.semantic_values().type_data(ty),
+                bray_symbols::TypeData::Borrow { .. }
+            ) {
+                let place =
+                    self.materialize_synthetic_place(block, Self::retained_source(source), value.clone(), ty)?;
+
+                return Ok(MirOperand::Move(place));
+            }
+
             // The call keeps its input descriptor after ownership moves into staging.
             self.materialize_owned_input(block, source, value.clone(), ty)
         })?;
