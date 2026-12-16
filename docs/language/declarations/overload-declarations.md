@@ -33,7 +33,8 @@ Calls through the overload name use overload selection.
 Callable overload selection rules are defined in [Function overloading](../callables/function-overloading.md).
 
 Implementation overload declarations group named trait implementation declarations under a shared subject and trait
-surface.
+surface. An implementation overload declaration introduces the family for its subject and trait, or extends that family
+when it already exists.
 
 Implementation overload selection rules are defined in [Implementations](../types/implementations.md).
 

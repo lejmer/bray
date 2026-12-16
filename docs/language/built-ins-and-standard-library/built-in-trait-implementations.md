@@ -19,6 +19,9 @@ ownership, borrowing, contract, and target availability rules.
 
 Bray provides the implementations in this section as built-in behavior. They participate in every coherence domain
 without a `using` declaration. A source implementation therefore can't have the exact coherence key of one of them.
+Each belongs to the [implementation overload family](../types/implementations.md#trait-implementation-overload-families)
+of its subject and trait, and a source implementation for the same subject and trait with another trait application
+joins that family through an overload declaration.
 
 ### Scalar types and strings
 
