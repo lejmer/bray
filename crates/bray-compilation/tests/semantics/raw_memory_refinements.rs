@@ -121,6 +121,58 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
 }
 
 #[test]
+fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
+    let source = r#"trusted module std.test;
+        using core.memory;
+        using std.memory;
+        struct Marker {}
+        trusted predicate held(marker: &Marker);
+        struct Lock<T> { value: core.memory.Guarded<T>; }
+        struct Guard<T>
+            requires(trusted held(&self.marker))
+        {
+            lock: &Lock<T>;
+            marker: Marker;
+
+            trusted func pointer() -> DataPointer<T>
+                ensures(
+                    trusted core.memory.valid_write<T>(pointer = result, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = result),
+                    trusted core.memory.initialized_as<T>(pointer = result),
+                    trusted core.memory.exclusive_alias_valid<T>(pointer = result),
+                    trusted core.memory.epoch_current<T>(pointer = result),
+                    trusted core.memory.synchronized_access<T>(pointer = result),
+                    trusted core.memory.movement_stable<T>(pointer = result),
+                    trusted core.memory.finalization_pending<T>(pointer = result),
+                )
+            {
+                return core.memory.guarded_address<T>(&self.lock.value);
+            }
+
+            trusted mut func get() -> &mut T
+                borrows(self.lock.value)
+                uses(raw_memory, unchecked_alias)
+            {
+                let value = self.pointer();
+
+                return trusted std.memory.borrow_mut_from<T, Guard<T>>(&mut self, value);
+            }
+        }
+        struct Counter { mut count: usize; }
+        trusted func bump(pos guard: &mut Guard<Counter>)
+        {
+            let counter = trusted guard.get();
+
+            counter.count += 1;
+        }
+        "#;
+
+    let diagnostics = std_memory_diagnostics(source);
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
     let source = r#"trusted module std.test;
         using std.memory;

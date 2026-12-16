@@ -392,6 +392,32 @@ impl<'body> Loans<'body> {
         }
     }
 
+    /// Replaces the loans of each input in a set, of the whole input or of its parts, with the loans of the parts that the
+    /// body's result keeps, when the body's declaration lets it keep parts of the input. The set is what an anchored
+    /// borrow keeps: it depends on the root of its owner or capability but reaches only what its pointer addresses, and a
+    /// declaration that lets the result keep a part of an input lets it depend on the input's root.
+    pub(super) fn anchor_to_parts(&self, loans: &mut DenseSet<LoanId>) {
+        for (storage, whole, _) in &self.inputs {
+            let parts = self.parts.of_storage(*storage).collect::<Vec<_>>();
+
+            let is_held = loans.contains(*whole) || parts.iter().any(|(part, _)| loans.contains(*part));
+
+            if !is_held || !parts.iter().any(|(_, kept)| *kept) {
+                continue;
+            }
+
+            loans.remove(*whole);
+
+            for (part, kept) in parts {
+                if kept {
+                    loans.insert(part);
+                } else {
+                    loans.remove(part);
+                }
+            }
+        }
+    }
+
     /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
     /// the input.
     pub(in crate::body) fn changes_part(&self, loan: LoanId) -> Option<bool> {

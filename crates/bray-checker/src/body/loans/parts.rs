@@ -185,6 +185,15 @@ impl Parts {
             .map(|part| (part.position, part.loan))
     }
 
+    /// Returns the loan of each part of a body's input that the body's declaration names, with whether the body's result
+    /// can keep it.
+    pub(super) fn of_storage(&self, storage: MirStorageId) -> impl Iterator<Item = (LoanId, bool)> {
+        self.body
+            .iter()
+            .filter(move |part| part.storage == storage)
+            .map(|part| (part.loan, part.kept))
+    }
+
     /// Returns whether the body's result can keep a loan of an input, and whether the body can change what it borrows,
     /// when the body's declaration names parts of the input. A loan of the whole input counts as the part with an empty
     /// path.

@@ -1,3 +1,4 @@
+use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
@@ -329,41 +330,45 @@ impl<'body> LoanAnalysis<'body> {
         memory: &MirMemoryOperation,
     ) -> Held {
         // An operation that replaces a call keeps what the declaration of the callable says.
-        if let Some(declared) = (self.loans.rules.declared)(kind) {
+        let mut given = if let Some(declared) = (self.loans.rules.declared)(kind) {
             let inputs = memory
                 .operands()
                 .iter()
                 .zip(0..)
                 .map(|(operand, position)| (operand, declared.input(position), position));
 
-            let given = self.hand_over(state, inputs, declared.writes.as_ref(), Some(operation));
+            self.hand_over(state, inputs, declared.writes.as_ref(), Some(operation))
+        } else {
+            let kind = memory.kind();
 
-            return Held { own: given.result, inside: given.passed_on };
+            let inputs =
+                memory
+                    .operands()
+                    .iter()
+                    .zip(memory.operand_types())
+                    .zip(0..)
+                    .map(|((operand, ty), position)| {
+                        let index = usize::try_from(position).expect("an operand index fits");
+
+                        let is_lent = !kind.takes_value(index)
+                            && matches!(self.loans.values.type_data(*ty), TypeData::Borrow { .. });
+
+                        let borrows = if is_lent {
+                            InputBorrows::Lent { kept: kind.returns_borrow(), stored: false }
+                        } else {
+                            InputBorrows::Owned
+                        };
+
+                        (operand, borrows, position)
+                    });
+
+            self.hand_over(state, inputs, None, None)
+        };
+
+        // A borrow anchored to an owner or capability depends on its root, but reaches only what its pointer addresses.
+        if matches!(memory.kind(), CheckedMemoryOperationKind::BorrowFrom { .. }) {
+            self.loans.anchor_to_parts(&mut given.result);
         }
-
-        let kind = memory.kind();
-
-        let inputs = memory
-            .operands()
-            .iter()
-            .zip(memory.operand_types())
-            .zip(0..)
-            .map(|((operand, ty), position)| {
-                let index = usize::try_from(position).expect("an operand index fits");
-
-                let is_lent =
-                    !kind.takes_value(index) && matches!(self.loans.values.type_data(*ty), TypeData::Borrow { .. });
-
-                let borrows = if is_lent {
-                    InputBorrows::Lent { kept: kind.returns_borrow(), stored: false }
-                } else {
-                    InputBorrows::Owned
-                };
-
-                (operand, borrows, position)
-            });
-
-        let given = self.hand_over(state, inputs, None, None);
 
         Held { own: given.result, inside: given.passed_on }
     }
