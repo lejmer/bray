@@ -7,7 +7,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, SeverityKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -179,12 +179,14 @@ impl Compilation {
                         .with_arg(DiagnosticArg::actual_type(
                             bray_checker::diagnostic_type(&checker, part).map_err(FactQueryError::from)?,
                         ))
+                        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ChangeFieldTypeOrStateCondition))
                 }
                 _ => Diagnostic::new(id, DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
                     .with_arg(DiagnosticArg::actual_type(
                         bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
                     ))
-                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition))),
+                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StateConditionForTypeParameters)),
             };
 
             diagnostics.add(
@@ -250,7 +252,8 @@ impl Compilation {
                 ))
                 .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span)),
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementForSatisfyingTypes)),
             );
         }
 

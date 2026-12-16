@@ -6,7 +6,7 @@ use bray_bound_tree::{
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel};
-use bray_diagnostics::{DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::{DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, CallableSymbolId, DeclaredStorageShape, GenericArgument,
@@ -181,7 +181,8 @@ impl Compilation {
                     bray_checker::diagnostic_type(&checker, application).map_err(FactQueryError::from)?,
                 ))
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span)),
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetTypeConstraints)),
             );
         }
 

@@ -24,8 +24,9 @@ pub(super) enum DiagnosticComponentContract {
     PrimaryMessage {
         args: &'static [DiagnosticArgName],
     },
+    /// A note of any one of `kinds`, for a diagnostic whose emitter chooses the note from the cause it found.
     Note {
-        kind: DiagnosticNoteKind,
+        kinds: &'static [DiagnosticNoteKind],
         args: &'static [DiagnosticArgName],
     },
     RelatedLocation {
@@ -109,7 +110,7 @@ impl DiagnosticQualityContract {
     /// Returns typed context that a required note of `kind` must render.
     pub fn note_args(self, kind: DiagnosticNoteKind) -> Option<&'static [DiagnosticArgName]> {
         self.components.iter().find_map(|component| match component {
-            DiagnosticComponentContract::Note { kind: action_kind, args } if *action_kind == kind => Some(*args),
+            DiagnosticComponentContract::Note { kinds, args } if kinds.contains(&kind) => Some(*args),
             _ => None,
         })
     }
@@ -225,8 +226,8 @@ fn validate_component(
                 issues.push(DiagnosticQualityIssue::MissingTypedContext);
             }
         }
-        DiagnosticComponentContract::Note { kind, args } => {
-            let note = diagnostic.notes().iter().find(|note| note.kind() == kind);
+        DiagnosticComponentContract::Note { kinds, args } => {
+            let note = diagnostic.notes().iter().find(|note| kinds.contains(&note.kind()));
 
             if note.is_none() {
                 issues.push(DiagnosticQualityIssue::MissingComponent);

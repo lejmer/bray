@@ -134,12 +134,14 @@ impl Compilation {
                             self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
                         // A source implementation with the key of a built-in one adds nothing.
-                        let built_in = |participant: Option<&bray_symbols::ParticipatingImplementation>| {
-                            participant
-                                .is_some_and(|participant| {
-                                    participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
-                                })
-                                .then_some(DiagnosticNoteKind::UseBuiltInImplementation)
+                        let hint = |participant: Option<&bray_symbols::ParticipatingImplementation>| {
+                            if participant.is_some_and(|participant| {
+                                participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
+                            }) {
+                                DiagnosticNoteKind::UseBuiltInImplementation
+                            } else {
+                                DiagnosticNoteKind::SeparateOverlappingImplementations
+                            }
                         };
 
                         add_participant_diagnostic(
@@ -149,7 +151,7 @@ impl Compilation {
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &left_context,
                             right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                            built_in(right_participant),
+                            hint(right_participant),
                         );
 
                         add_participant_diagnostic(
@@ -159,7 +161,7 @@ impl Compilation {
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &right_context,
                             left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                            built_in(left_participant),
+                            hint(left_participant),
                         );
 
                         continue;
@@ -204,7 +206,7 @@ impl Compilation {
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &left_context,
                 right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                None,
+                DiagnosticNoteKind::GroupImplementationOverloads,
             );
 
             add_participant_diagnostic(
@@ -214,7 +216,7 @@ impl Compilation {
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &right_context,
                 left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                None,
+                DiagnosticNoteKind::GroupImplementationOverloads,
             );
         }
 
@@ -557,17 +559,20 @@ fn implementation_overload_diagnostic(
         DiagnosticLabelKind::InvalidOverload
     };
 
-    previous.iter().copied().fold(
-        source_diagnostic(anchor, kind)
-            .with_label(DiagnosticLabel::primary(label, span))
-            .with_arg(DiagnosticArg::implementation_overload_problem(problem)),
-        |diagnostic, previous| {
-            diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FirstDeclaration,
-                SourceSpan::new(previous.source_id(), previous.range()),
-            ))
-        },
-    )
+    let mut diagnostic = source_diagnostic(anchor, kind)
+        .with_label(DiagnosticLabel::primary(label, span))
+        .with_arg(DiagnosticArg::implementation_overload_problem(problem));
+
+    if kind == DiagnosticKind::CheckingInvalidImplementationOverloadArm {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ListMatchingImplementations));
+    }
+
+    previous.iter().copied().fold(diagnostic, |diagnostic, previous| {
+        diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            SourceSpan::new(previous.source_id(), previous.range()),
+        ))
+    })
 }
 
 fn bind_surface_path(
@@ -600,20 +605,14 @@ fn add_participant_diagnostic(
     kind: DiagnosticKind,
     context: &ImplementationDiagnosticContext,
     related: Option<SyntaxAnchor>,
-    note: Option<DiagnosticNoteKind>,
+    note: DiagnosticNoteKind,
 ) {
     let Some(participant) = participant else {
         return;
     };
 
-    let participant_diagnostic = |anchor| {
-        let diagnostic = participant_diagnostic(anchor, kind, context, related);
-
-        match note {
-            Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
-            None => diagnostic,
-        }
-    };
+    let participant_diagnostic =
+        |anchor| participant_diagnostic(anchor, kind, context, related).with_note(DiagnosticNote::new(note));
 
     match participant.evidence().kind() {
         ImplementationParticipationKind::Declared => {

@@ -257,6 +257,17 @@ pub enum DiagnosticNoteKind {
     MarkStaticThreadLocal,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
+    StateConditionForTypeParameters,
+    ChangeFieldTypeOrStateCondition,
+    ImplementForSatisfyingTypes,
+    MeetTypeConstraints,
+    SeparateOverlappingImplementations,
+    GroupImplementationOverloads,
+    ListMatchingImplementations,
+    ListInOneOverloadFamily,
+    DistinguishOverloadArms,
+    StoreRecursiveFieldIndirectly,
+    EndValueBeforeAwait,
 }
 
 impl DiagnosticNoteKind {
@@ -382,6 +393,17 @@ impl DiagnosticNoteKind {
             Self::MarkStaticThreadLocal => "mark_static_thread_local",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
+            Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",
+            Self::ChangeFieldTypeOrStateCondition => "change_field_type_or_state_condition",
+            Self::ImplementForSatisfyingTypes => "implement_for_satisfying_types",
+            Self::MeetTypeConstraints => "meet_type_constraints",
+            Self::SeparateOverlappingImplementations => "separate_overlapping_implementations",
+            Self::GroupImplementationOverloads => "group_implementation_overloads",
+            Self::ListMatchingImplementations => "list_matching_implementations",
+            Self::ListInOneOverloadFamily => "list_in_one_overload_family",
+            Self::DistinguishOverloadArms => "distinguish_overload_arms",
+            Self::StoreRecursiveFieldIndirectly => "store_recursive_field_indirectly",
+            Self::EndValueBeforeAwait => "end_value_before_await",
         }
     }
 }

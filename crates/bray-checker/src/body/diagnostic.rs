@@ -287,22 +287,24 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let cause = DiagnosticArg::execution_proof_failure(DiagnosticExecutionProofFailure::Unproven);
 
-        let kind = if promise.trusted {
-            DiagnosticKind::CheckingTrustedObligationNotProven
+        let (kind, hint) = if promise.trusted {
+            (
+                DiagnosticKind::CheckingTrustedObligationNotProven,
+                DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+            )
         } else {
-            DiagnosticKind::CheckingPostconditionNotProven
+            (
+                DiagnosticKind::CheckingPostconditionNotProven,
+                DiagnosticNoteKind::EstablishPostcondition,
+            )
         };
 
-        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_arg(cause.clone())
             .with_arg(obligation.clone())
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, span));
-
-        if promise.trusted {
-            diagnostic =
-                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::TrustedObligationEvidenceRequired));
-        }
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, span))
+            .with_note(DiagnosticNote::new(hint));
 
         let diagnostic = with_evidence_ends(request, diagnostic, &ends);
 

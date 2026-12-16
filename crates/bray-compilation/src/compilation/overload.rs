@@ -5,8 +5,8 @@ use bray_binder::{NameAccess, SymbolQueryProvider};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
-    DiagnosticCallableOverloadProblem, DiagnosticKind, DiagnosticLabelKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind,
+    DiagnosticCallableOverloadProblem, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -450,15 +450,27 @@ fn problem_diagnostic(
         DiagnosticRelatedLocationKind::ConflictingDeclaration
     };
 
-    related.iter().copied().fold(
-        source_diagnostic(anchor, kind).with_arg(DiagnosticArg::callable_overload_problem(problem)),
-        |diagnostic, related| {
-            diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                relationship,
-                SourceSpan::new(related.source_id(), related.range()),
-            ))
-        },
-    )
+    let hint = match kind {
+        DiagnosticKind::CheckingConflictingCallableOverloadFamily => Some(DiagnosticNoteKind::ListInOneOverloadFamily),
+        DiagnosticKind::CheckingConflictingCallableOverloadSignature => {
+            Some(DiagnosticNoteKind::DistinguishOverloadArms)
+        }
+        _ => None,
+    };
+
+    let diagnostic = source_diagnostic(anchor, kind).with_arg(DiagnosticArg::callable_overload_problem(problem));
+
+    let diagnostic = match hint {
+        Some(hint) => diagnostic.with_note(DiagnosticNote::new(hint)),
+        None => diagnostic,
+    };
+
+    related.iter().copied().fold(diagnostic, |diagnostic, related| {
+        diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+            relationship,
+            SourceSpan::new(related.source_id(), related.range()),
+        ))
+    })
 }
 
 #[cfg(test)]

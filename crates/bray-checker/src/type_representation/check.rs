@@ -710,7 +710,8 @@ where
             DiagnosticLabelKind::InvalidTypeRepresentationContract,
             primary_span,
         ))
-        .with_arg(DiagnosticArg::actual_count(actual));
+        .with_arg(DiagnosticArg::actual_count(actual))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreRecursiveFieldIndirectly));
 
         for location in cycle.locations.iter().copied().filter(|location| *location != primary_span) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

@@ -13,11 +13,14 @@ macro_rules! primary_components {
 }
 
 macro_rules! note_components {
-    ($primary_args:expr, $kind:expr) => {
+    ($primary_args:expr, [$($kind:expr),+ $(,)?]) => {
         &[
             DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
-            DiagnosticComponentContract::Note { kind: $kind, args: &[] },
+            DiagnosticComponentContract::Note { kinds: &[$($kind),+], args: &[] },
         ]
+    };
+    ($primary_args:expr, $kind:expr) => {
+        note_components!($primary_args, [$kind])
     };
 }
 
@@ -31,12 +34,15 @@ macro_rules! related_components {
 }
 
 macro_rules! related_note_components {
-    ($primary_args:expr, $related_kind:expr, $note_kind:expr) => {
+    ($primary_args:expr, $related_kind:expr, [$($note_kind:expr),+ $(,)?]) => {
         &[
             DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
             DiagnosticComponentContract::RelatedLocation { kind: $related_kind, args: &[] },
-            DiagnosticComponentContract::Note { kind: $note_kind, args: &[] },
+            DiagnosticComponentContract::Note { kinds: &[$($note_kind),+], args: &[] },
         ]
+    };
+    ($primary_args:expr, $related_kind:expr, $note_kind:expr) => {
+        related_note_components!($primary_args, $related_kind, [$note_kind])
     };
 }
 
@@ -44,7 +50,7 @@ macro_rules! note_suggestion_components {
     ($primary_args:expr, $note_kind:expr, $suggestion_kind:expr, $applicability:ident) => {
         &[
             DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
-            DiagnosticComponentContract::Note { kind: $note_kind, args: &[] },
+            DiagnosticComponentContract::Note { kinds: &[$note_kind], args: &[] },
             DiagnosticComponentContract::Suggestion {
                 kind: $suggestion_kind,
                 applicability: DiagnosticSuggestionApplicability::$applicability,
@@ -59,7 +65,7 @@ macro_rules! interface_components {
         &[
             DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
             DiagnosticComponentContract::Note {
-                kind: DiagnosticNoteKind::InterfaceDependencyContext,
+                kinds: &[DiagnosticNoteKind::InterfaceDependencyContext],
                 args: &[
                     DiagnosticArgName::ExpectedPackageIdentity,
                     DiagnosticArgName::ExpectedProductIdentity,
@@ -75,7 +81,7 @@ macro_rules! link_plan_components {
         &[
             DiagnosticComponentContract::PrimaryMessage { args: $primary_args },
             DiagnosticComponentContract::Note {
-                kind: DiagnosticNoteKind::LinkPlanContext,
+                kinds: &[DiagnosticNoteKind::LinkPlanContext],
                 args: &[
                     DiagnosticArgName::ActualProductIdentity,
                     DiagnosticArgName::TargetTriple,
@@ -163,9 +169,16 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::BorrowMentionedInput
                 ),
             ),
-            Self::CheckingPostconditionNotProven => {
-                Self::quality_source(&[DiagnosticArgName::ExecutionProofFailure], primary_components!(&[]))
-            }
+            Self::CheckingPostconditionNotProven => Self::quality_source(
+                &[DiagnosticArgName::ExecutionProofFailure],
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::EstablishPostcondition,
+                        DiagnosticNoteKind::PromiseWhatTraitPromises,
+                    ]
+                ),
+            ),
             Self::SourceFileReadFailed => Self::quality_external(
                 &[SourceInput, IoErrorKind],
                 note_components!(&[SourceInput, IoErrorKind], SourceFileMustBeReadable),
@@ -734,7 +747,7 @@ impl DiagnosticKind {
                 &[
                     DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
                     DiagnosticComponentContract::Note {
-                        kind: DiagnosticNoteKind::DeclareTrustedCapability,
+                        kinds: &[DiagnosticNoteKind::DeclareTrustedCapability],
                         args: &[ReferencedName],
                     },
                 ],
@@ -834,21 +847,37 @@ impl DiagnosticKind {
             }
             Self::CheckingTypeConditionNotSatisfied => Self::quality_source(
                 &[ActualType, DeclarationName],
-                primary_components!(&[ActualType, DeclarationName]),
+                note_components!(
+                    &[ActualType, DeclarationName],
+                    [
+                        DiagnosticNoteKind::StateConditionForTypeParameters,
+                        DiagnosticNoteKind::ImplementForSatisfyingTypes,
+                    ]
+                ),
             ),
             Self::CheckingTypeConditionFieldNotSatisfied => Self::quality_source(
                 &[DeclarationName, ReferencedName, ActualType],
-                primary_components!(&[DeclarationName, ReferencedName, ActualType]),
+                note_components!(
+                    &[DeclarationName, ReferencedName, ActualType],
+                    DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
+                ),
             ),
-            Self::CheckingGenericTypeConstraintUnsatisfied => {
-                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
-            }
+            Self::CheckingGenericTypeConstraintUnsatisfied => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::MeetTypeConstraints),
+            ),
             Self::CheckingMutuallyBorrowingOwners => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::LetOneValueBorrowTheOther))
             }
-            Self::CheckingValueKeptAcrossAwait
-            | Self::CheckingTriedValueNotResult
-            | Self::CheckingPropagatedValueNotNullable => {
+            Self::CheckingValueKeptAcrossAwait => Self::quality_source(
+                &[ActualType],
+                related_note_components!(
+                    &[ActualType],
+                    DiagnosticRelatedLocationKind::Suspension,
+                    DiagnosticNoteKind::EndValueBeforeAwait
+                ),
+            ),
+            Self::CheckingTriedValueNotResult | Self::CheckingPropagatedValueNotNullable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingInvalidConstantExpression => Self::quality_source(
@@ -913,7 +942,11 @@ impl DiagnosticKind {
             ),
             Self::CheckingRecursiveTypeRepresentation => Self::quality_source(
                 &[ActualCount],
-                related_components!(&[ActualCount], DiagnosticRelatedLocationKind::RepresentationCycleLocation),
+                related_note_components!(
+                    &[ActualCount],
+                    DiagnosticRelatedLocationKind::RepresentationCycleLocation,
+                    DiagnosticNoteKind::StoreRecursiveFieldIndirectly
+                ),
             ),
             Self::CheckingInvalidLayoutDirective => Self::quality_source(
                 &[LayoutProblem],
@@ -949,18 +982,39 @@ impl DiagnosticKind {
                 &[CallbackStateProblem],
                 note_components!(&[CallbackStateProblem], DiagnosticNoteKind::CallbackStateRequirements),
             ),
-            Self::CheckingExecutionRequirementNotProven
-            | Self::CheckingTrustedObligationNotProven
-            | Self::CheckingRequirementNotProven => {
-                Self::quality_source(&[ContractObligation], primary_components!(&[ContractObligation]))
-            }
+            Self::CheckingExecutionRequirementNotProven => Self::quality_source(
+                &[ContractObligation],
+                note_components!(&[ContractObligation], DiagnosticNoteKind::ExecutionRequirementEvidenceRequired),
+            ),
+            Self::CheckingTrustedObligationNotProven => Self::quality_source(
+                &[ContractObligation],
+                note_components!(&[ContractObligation], DiagnosticNoteKind::TrustedObligationEvidenceRequired),
+            ),
+            Self::CheckingRequirementNotProven => Self::quality_source(
+                &[ContractObligation],
+                note_components!(
+                    &[ContractObligation],
+                    [
+                        DiagnosticNoteKind::RequirementEvidenceRequired,
+                        DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired,
+                        DiagnosticNoteKind::LifecycleRequirementFromType,
+                    ]
+                ),
+            ),
             Self::CheckingTrustedWitnessTransferNotProven => Self::quality_source(
                 &[DiagnosticArgName::WitnessTransfer],
-                primary_components!(&[DiagnosticArgName::WitnessTransfer]),
+                note_components!(
+                    &[DiagnosticArgName::WitnessTransfer],
+                    DiagnosticNoteKind::TrustedWitnessTransferRequired
+                ),
             ),
-            Self::CheckingConstantCallRequirementNotProven => {
-                Self::quality_source(&[ExpressionCategory], primary_components!(&[ExpressionCategory]))
-            }
+            Self::CheckingConstantCallRequirementNotProven => Self::quality_source(
+                &[ExpressionCategory],
+                note_components!(
+                    &[ExpressionCategory],
+                    DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
+                ),
+            ),
             Self::CheckingMissingMutationAuthority => Self::quality_source(
                 &[StorageAccess],
                 note_components!(&[StorageAccess], DiagnosticNoteKind::MakeStorageMutable),
@@ -1037,21 +1091,36 @@ impl DiagnosticKind {
                 &[PatternUnreachability],
                 related_components!(&[PatternUnreachability], DiagnosticRelatedLocationKind::CoveredByPattern),
             ),
-            Self::CheckingOverlappingImplementation | Self::CheckingUngroupedImplementationOverloads => {
-                Self::quality_source(
+            Self::CheckingOverlappingImplementation => Self::quality_source(
+                &[ActualType, InterfaceSymbolIdentity],
+                related_note_components!(
                     &[ActualType, InterfaceSymbolIdentity],
-                    related_components!(
-                        &[ActualType, InterfaceSymbolIdentity],
-                        DiagnosticRelatedLocationKind::ConflictingDeclaration
-                    ),
-                )
-            }
-            Self::CheckingInvalidImplementationOverloadHeader | Self::CheckingInvalidImplementationOverloadArm => {
-                Self::quality_source(
+                    DiagnosticRelatedLocationKind::ConflictingDeclaration,
+                    [
+                        DiagnosticNoteKind::SeparateOverlappingImplementations,
+                        DiagnosticNoteKind::UseBuiltInImplementation,
+                    ]
+                ),
+            ),
+            Self::CheckingUngroupedImplementationOverloads => Self::quality_source(
+                &[ActualType, InterfaceSymbolIdentity],
+                related_note_components!(
+                    &[ActualType, InterfaceSymbolIdentity],
+                    DiagnosticRelatedLocationKind::ConflictingDeclaration,
+                    DiagnosticNoteKind::GroupImplementationOverloads
+                ),
+            ),
+            Self::CheckingInvalidImplementationOverloadHeader => Self::quality_source(
+                &[ImplementationOverloadProblem],
+                primary_components!(&[ImplementationOverloadProblem]),
+            ),
+            Self::CheckingInvalidImplementationOverloadArm => Self::quality_source(
+                &[ImplementationOverloadProblem],
+                note_components!(
                     &[ImplementationOverloadProblem],
-                    primary_components!(&[ImplementationOverloadProblem]),
-                )
-            }
+                    DiagnosticNoteKind::ListMatchingImplementations
+                ),
+            ),
             Self::CheckingDuplicateImplementationOverloadArm => Self::quality_source(
                 &[ImplementationOverloadProblem],
                 related_components!(
@@ -1066,15 +1135,22 @@ impl DiagnosticKind {
                 &[CallableOverloadProblem],
                 related_components!(&[CallableOverloadProblem], DiagnosticRelatedLocationKind::FirstDeclaration),
             ),
-            Self::CheckingConflictingCallableOverloadFamily | Self::CheckingConflictingCallableOverloadSignature => {
-                Self::quality_source(
+            Self::CheckingConflictingCallableOverloadFamily => Self::quality_source(
+                &[CallableOverloadProblem],
+                related_note_components!(
                     &[CallableOverloadProblem],
-                    related_components!(
-                        &[CallableOverloadProblem],
-                        DiagnosticRelatedLocationKind::ConflictingDeclaration
-                    ),
-                )
-            }
+                    DiagnosticRelatedLocationKind::ConflictingDeclaration,
+                    DiagnosticNoteKind::ListInOneOverloadFamily
+                ),
+            ),
+            Self::CheckingConflictingCallableOverloadSignature => Self::quality_source(
+                &[CallableOverloadProblem],
+                related_note_components!(
+                    &[CallableOverloadProblem],
+                    DiagnosticRelatedLocationKind::ConflictingDeclaration,
+                    DiagnosticNoteKind::DistinguishOverloadArms
+                ),
+            ),
             Self::CheckingInvalidNativeLinkDirective => Self::quality_source(
                 &[NativeLinkDirectiveProblem],
                 primary_components!(&[NativeLinkDirectiveProblem]),
@@ -1528,11 +1604,11 @@ impl DiagnosticKind {
                 &[
                     DiagnosticComponentContract::PrimaryMessage { args: &[ExternalToolExit] },
                     DiagnosticComponentContract::Note {
-                        kind: DiagnosticNoteKind::LinkPlanContext,
+                        kinds: &[DiagnosticNoteKind::LinkPlanContext],
                         args: &[ActualProductIdentity, TargetTriple, LinkerDriverIdentity],
                     },
                     DiagnosticComponentContract::Note {
-                        kind: DiagnosticNoteKind::ExternalToolExitRequiresCorrection,
+                        kinds: &[DiagnosticNoteKind::ExternalToolExitRequiresCorrection],
                         args: &[],
                     },
                 ],
