@@ -178,7 +178,7 @@ where
             Ok(bind_declaration_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
         BoundReferenceTarget::Surface(symbol) if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() => {
-            Ok(bind_predicate_candidate(context, symbol, state, generic, diagnostics, candidates)?.absence())
+            Ok(bind_predicate_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
         BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => {
             bind_callable_value(DeclaredValueTypeTerm::Value(target), state, candidates);
@@ -402,7 +402,15 @@ where
         }
 
         if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() {
-            return bind_predicate_candidate(context, symbol, state, generic, diagnostics, candidates);
+            return bind_predicate_candidate(
+                context,
+                symbol,
+                state,
+                generic,
+                inherited_generic,
+                diagnostics,
+                candidates,
+            );
         }
     }
 
@@ -524,6 +532,7 @@ fn bind_predicate_candidate<C>(
     symbol: AnySymbolId,
     state: CallableCandidateTemplateState,
     call_generic: CallGenericContext<'_>,
+    inherited_generic: Option<InheritedGenericContext<'_>>,
     diagnostics: &mut DiagnosticBag,
     candidates: &mut Vec<CallableCandidateTemplate>,
 ) -> BindingQueryResult<DeclarationCandidateOutcome, C::UpstreamError>
@@ -547,26 +556,22 @@ where
     let (signature, signature_diagnostics) =
         resolve_symbol_query_value::<_, PredicateSignatureTemplateQuery>(context, definition)?;
 
-    let (generic, generic_diagnostics) =
-        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, generic_owner)?;
-
-    let Some(generic_arguments) = bind_generic_arguments(context, call_generic, &generic, diagnostics)? else {
+    let Some(generics) =
+        bind_declaration_generics(context, generic_owner, call_generic, inherited_generic, diagnostics)?
+    else {
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
     let is_recovered = context.symbol_is_recovered(symbol)?.unwrap_or(true);
 
-    let state = combine_recovery(
-        state,
-        is_recovered || signature_diagnostics || generic_diagnostics || generic_arguments.has_diagnostics,
-    );
+    let state = combine_recovery(state, is_recovered || signature_diagnostics || generics.has_diagnostics);
 
     candidates.push(CallableCandidateTemplate::Predicate(PredicateCandidateTemplate::new(
         key,
         definition,
         signature,
-        generic,
-        generic_arguments.arguments,
+        generics.declaration,
+        generics.arguments,
         state,
     )));
 
