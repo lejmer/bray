@@ -449,3 +449,23 @@ fn defaults_that_need_each_other_end_the_search() {
         &["small(first())"],
     );
 }
+
+#[test]
+fn a_default_value_knows_the_defaults_of_the_calls_in_it() {
+    assert_unproven(
+        r#"
+            const func capped(pos value: u32, top: u32 = 9) -> u32 { return top; }
+            func nested(value: u32, limit: u32 = capped(value)) requires(limit <= 10) {}
+
+            const func itself(pos value: u32, top: u32 = itself(value)) -> u32 { return top; }
+            const func ping(pos value: u32, top: u32 = pong(value)) -> u32 { return top; }
+            const func pong(pos value: u32, top: u32 = ping(value)) -> u32 { return top; }
+
+            func omitted() { nested(value = 50); }
+            func through_itself() { small(itself(1)); }
+            func through_each_other() { small(ping(1)); }
+        "#,
+        // A default that leads back to itself says nothing about its value.
+        &["small(itself(1))", "small(ping(1))"],
+    );
+}
