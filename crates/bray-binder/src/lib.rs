@@ -14,9 +14,9 @@ mod unit;
 
 pub use binder::BinderDependency;
 pub use binding::{
-    AccessPathClauses, BindingError, CallableTypeQualifiers, ClausePath, TypeExpressionBinder, TypeExpressionImports,
-    TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses, bind_callable_abi,
-    bind_callable_type_directives, bind_directive_template, bind_expression_candidates,
+    AccessPathClauses, BindingError, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseStep,
+    TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses,
+    bind_callable_abi, bind_callable_type_directives, bind_directive_template, bind_expression_candidates,
     bind_expression_candidates_with_syntax, bind_member_callable_template, callable_execution_properties,
     generic_argument_count_diagnostic, malformed_directive_argument_diagnostic, qualified_union_variant,
 };

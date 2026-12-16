@@ -216,7 +216,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_slice_index_operation(
+    pub(in crate::parser::expression) fn parse_slice_index_operation(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> SliceIndexOperationSyntax {

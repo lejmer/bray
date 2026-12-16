@@ -4,20 +4,22 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, PlacedPart, WriteSet};
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{
     MirAsyncOperation, MirFieldReference, MirFrameInitializer, MirOperationId, MirOperationKind, MirProjection,
     MirProjectionKind, MirStorageKind, MirUnit,
 };
 use bray_symbols::{
-    AccessPath, AccessPathRoot, AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSignatureTemplate,
-    CallableSymbolId, ReceiverMode, StructFieldSymbolId, StructFieldTypeQuery, SymbolOrdinal, SymbolQueryRequest,
-    TypeData, TypeId,
+    AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
+    CallableSignatureTemplate, CallableSymbolId, GenericArgument, ReceiverMode, SemanticValueStore,
+    StructFieldTypeQuery, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee, declared_calls};
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -51,8 +53,8 @@ impl Compilation {
     }
 
     /// Returns the parts of inputs that the declarations of calls name, for each call in the order of the operations, and
-    /// those that the body's declaration names. Each part comes as the fields behind the input's borrow, with their
-    /// types in the body.
+    /// those that the body's declaration names. Each part comes as the projections behind the input's borrow, with
+    /// their types in the body.
     pub(super) fn placed_parts(
         &self,
         mir: &MirUnit,
@@ -87,7 +89,7 @@ impl Compilation {
                     mir.operand_type(argument.value()).expect("an argument belongs to its body")
                 };
 
-                calls.push((id, self.part_fields(parts, input, cancellation)?));
+                calls.push((id, self.part_projections(parts, input, cancellation)?));
             }
         }
 
@@ -101,7 +103,7 @@ impl Compilation {
                         .ty()
                 };
 
-                self.part_fields(&declared[&own].parts, input, cancellation)?
+                self.part_projections(&declared[&own].parts, input, cancellation)?
             }
             None => Box::default(),
         };
@@ -109,10 +111,15 @@ impl Compilation {
         Ok((calls, body))
     }
 
-    /// Returns the fields of each part of an input with their types, where `input` gives the type of each input.
-    fn part_fields(
+    /// Returns the projections of each part of an input with their types, where `input` gives the type of each input.
+    ///
+    /// The projections start behind the input's borrow, so a leading `.*` of a borrowed input adds none. A field step
+    /// selects on the target of a borrow. A step through a box, and an index or a range, end the part at the storage
+    /// that holds what they name: the projections have no form for the target of a box, and the steps don't say which
+    /// elements they select.
+    fn part_projections(
         &self,
-        parts: &[InputPart<Arc<[StructFieldSymbolId]>>],
+        parts: &[InputPart<Arc<[AccessPathStep]>>],
         input: impl Fn(u32) -> TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Box<[PlacedPart]>, FactQueryError> {
@@ -121,27 +128,65 @@ impl Compilation {
         let mut projected = Vec::with_capacity(parts.len());
 
         for part in parts {
-            let mut ty = match *values.type_data(input(part.position)) {
-                TypeData::Borrow { target, .. } => target,
-                _ => input(part.position),
+            let input = input(part.position);
+
+            let (mut ty, mut steps) = match *values.type_data(input) {
+                TypeData::Borrow { target, .. } => {
+                    (target, part.path.strip_prefix(&[AccessPathStep::Target]).unwrap_or(&part.path))
+                }
+                _ => (input, &*part.path),
             };
 
-            let mut projections = Vec::with_capacity(part.path.len());
+            let mut projections = Vec::with_capacity(steps.len());
 
-            for field in part.path.iter() {
-                let TypeData::Named { substitution, .. } = *values.type_data(ty) else {
-                    panic!("a clause entry names fields of a struct, not of {ty:?}");
-                };
+            while let Some((step, rest)) = steps.split_first() {
+                steps = rest;
 
-                let template = context
-                    .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(*field))
-                    .map_err(binding_query_error)?;
+                if !matches!(step, AccessPathStep::Target) {
+                    while let TypeData::Borrow { target, .. } = *values.type_data(ty) {
+                        projections.push(MirProjection::new(MirProjectionKind::Dereference, ty, target));
+                        ty = target;
+                    }
+                }
 
-                let field_ty = self.resolve_codegen_type(template.value(), substitution, cancellation)?;
-                let kind = MirProjectionKind::Field(MirFieldReference::Struct(*field));
+                let raw_target = raw_pointer_target(self, values, ty);
 
-                projections.push(MirProjection::new(kind, ty, field_ty));
-                ty = field_ty;
+                match (step, values.type_data(ty)) {
+                    (_, TypeData::OwnedIndirection { .. }) => break,
+                    (AccessPathStep::Field(field), TypeData::Named { substitution, .. }) => {
+                        let template = context
+                            .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(*field))
+                            .map_err(binding_query_error)?;
+
+                        let field_ty = self.resolve_codegen_type(template.value(), *substitution, cancellation)?;
+                        let kind = MirProjectionKind::Field(MirFieldReference::Struct(*field));
+
+                        projections.push(MirProjection::new(kind, ty, field_ty));
+                        ty = field_ty;
+                    }
+                    (AccessPathStep::TupleElement(index), TypeData::Tuple(elements)) => {
+                        let element = elements[index.to_index().expect("a tuple element position fits")];
+
+                        projections.push(MirProjection::new(MirProjectionKind::TupleField(index.raw()), ty, element));
+                        ty = element;
+                    }
+                    (AccessPathStep::Target, TypeData::Borrow { target, .. }) => {
+                        projections.push(MirProjection::new(MirProjectionKind::Dereference, ty, *target));
+                        ty = *target;
+                    }
+                    (AccessPathStep::Target, _) if let Some(target) = raw_target => {
+                        projections.push(MirProjection::new(MirProjectionKind::Dereference, ty, target));
+                        ty = target;
+                    }
+                    (AccessPathStep::Element | AccessPathStep::Range, _) => {
+                        if let Some(target) = raw_target {
+                            projections.push(MirProjection::new(MirProjectionKind::Dereference, ty, target));
+                        }
+
+                        break;
+                    }
+                    (step, data) => panic!("a clause entry's step {step:?} applies to its value, not to {data:?}"),
+                }
             }
 
             projected.push(InputPart {
@@ -238,7 +283,7 @@ impl Compilation {
                 continue;
             }
 
-            let covered = |entries: &[&[StructFieldSymbolId]], path: &[StructFieldSymbolId]| {
+            let covered = |entries: &[&[AccessPathStep]], path: &[AccessPathStep]| {
                 entries.iter().any(|entry| path.starts_with(entry))
             };
 
@@ -434,14 +479,26 @@ enum Changes {
     Behind(TypeId),
 }
 
-/// Returns the paths of the fields of an input that a kind of clause names. A missing clause names the whole input.
-fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec<&[StructFieldSymbolId]> {
+/// Returns the type of the target of a raw pointer type, or nothing for any other type.
+fn raw_pointer_target(compilation: &Compilation, values: &SemanticValueStore, ty: TypeId) -> Option<TypeId> {
+    let TypeData::Named { definition, substitution } = *values.type_data(ty) else {
+        return None;
+    };
+
+    if compiler_known_representation(compilation, definition) != Some(RepresentationRole::RawPointer) {
+        return None;
+    }
+
+    match values.generic_substitution_data(substitution).bindings().first()?.argument() {
+        GenericArgument::Type(target) => Some(target),
+        GenericArgument::Constant(_) => None,
+    }
+}
+
+/// Returns the steps of the parts of an input that a kind of clause names. A missing clause names the whole input.
+fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec<&[AccessPathStep]> {
     match paths {
-        Some(paths) => paths
-            .iter()
-            .filter(|path| path.root() == root)
-            .map(AccessPath::fields)
-            .collect(),
+        Some(paths) => paths.iter().filter(|path| path.root() == root).map(AccessPath::steps).collect(),
         None => vec![&[]],
     }
 }

@@ -180,6 +180,7 @@ fn collect_static_type_path(
         if access.access_expressions().next().is_some()
             || access.member_access_operations().next().is_some()
             || access.element_index_operations().next().is_some()
+            || access.slice_index_operations().next().is_some()
         {
             return None;
         }

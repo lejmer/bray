@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirCall, MirOperationId, MirProjection};
-use bray_symbols::{StructFieldSymbolId, TypeId};
+use bray_symbols::{AccessPathStep, TypeId};
 
 use crate::body::writes::WriteSet;
 
@@ -33,8 +33,8 @@ pub struct DeclaredInputs {
     /// result says it, which tells nothing about raw pointers.
     pub lists_borrows: bool,
     /// The parts of lent inputs that the clauses name, for the inputs that a clause names only parts of. Each part is
-    /// a path of fields behind the input's borrow.
-    pub parts: Box<[InputPart<Arc<[StructFieldSymbolId]>>]>,
+    /// the steps of a clause entry after its root.
+    pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
 }
@@ -47,7 +47,7 @@ pub struct DeclaredInputs {
 pub struct InputPart<Path> {
     /// The position of the input.
     pub position: u32,
-    /// The fields behind the input's borrow.
+    /// The way from the input to the part.
     pub path: Path,
     /// Whether the result can keep a borrow of the part.
     pub kept: bool,

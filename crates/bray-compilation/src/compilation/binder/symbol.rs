@@ -1,5 +1,6 @@
 mod binding;
 mod cache;
+mod clause_path;
 mod completion;
 mod compute;
 mod constant;

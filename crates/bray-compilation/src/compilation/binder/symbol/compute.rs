@@ -4,14 +4,12 @@ use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingQueryContext, ClausePath, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AccessPathRoot, AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
-    ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
-    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery,
-    ImplementationSubjectTemplate, ImplementationSymbolId, ImplementedTraitApplicationQuery,
-    InherentTypeMemberValueQuery, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, StaticDeclaredTypeQuery,
-    StructFieldSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
-    TypeData, TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
+    AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
+    ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
+    ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
+    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -23,6 +21,7 @@ use bray_syntax::{
 use super::super::context::CompilationBindingContext;
 use super::binding::CompilationSymbolQueryEvaluator;
 use super::cache::CompilationSymbolSemantics;
+use super::clause_path::resolve_clause_path;
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
@@ -603,7 +602,7 @@ fn bind_callable_signature(
         let mut resolved = Vec::with_capacity(entries.len());
 
         for entry in entries.iter() {
-            match entry.resolve(|before, name| clause_field(context, &signature, entry.root(), before, name))? {
+            match resolve_clause_path(context, &signature, entry)? {
                 Ok(path) => resolved.push(path),
                 Err(diagnostic) => diagnostics.add(diagnostic),
             }
@@ -629,73 +628,6 @@ fn bind_callable_signature(
             .with_writes(writes),
         diagnostics,
     ))
-}
-
-/// Finds a field by name in the struct that a clause entry reaches: the struct of its root, or that of the field before
-/// the name. A borrow leads to the struct behind it.
-fn clause_field(
-    context: &CompilationBindingContext<'_>,
-    signature: &bray_symbols::CallableSignatureTemplate,
-    root: AccessPathRoot,
-    before: Option<StructFieldSymbolId>,
-    name: &str,
-) -> BindingQueryResult<Option<StructFieldSymbolId>> {
-    let owner = match (before, root) {
-        (Some(field), _) => {
-            let ty = context.resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(field))?;
-
-            named_struct(context, ty.value())?
-        }
-        (None, AccessPathRoot::Receiver) => match signature.receiver() {
-            Some(receiver) => named_struct(context, &TypeExpressionTemplate::Resolved(receiver.ty()))?,
-            None => None,
-        },
-        (None, AccessPathRoot::Parameter(position)) => {
-            let parameters = signature
-                .parameter_type_templates(context.semantic_values)
-                .unwrap_or_else(|error| panic!("a bound signature names its parameter types: {error:?}"));
-
-            match parameters.get(usize::try_from(position.raw()).expect("a position fits")) {
-                Some(ty) => named_struct(context, ty)?,
-                None => None,
-            }
-        }
-        (None, AccessPathRoot::External) => None,
-    };
-
-    let Some(owner) = owner else {
-        return Ok(None);
-    };
-
-    Ok(match context.lookup_member(AnySymbolId::Struct(owner), name)? {
-        MemberLookupResult::Found(AnySymbolId::StructField(field)) => Some(field),
-        _ => None,
-    })
-}
-
-/// Returns the struct that a value of a type is, or that a borrow of that type leads to. `Self` is the struct that
-/// declares the member, or that an implementation is for.
-fn named_struct(
-    context: &CompilationBindingContext<'_>,
-    ty: &TypeExpressionTemplate,
-) -> BindingQueryResult<Option<StructSymbolId>> {
-    Ok(match ty {
-        TypeExpressionTemplate::Named { definition: NamedTypeSymbolId::Struct(owner), .. } => Some(*owner),
-        TypeExpressionTemplate::Borrow { target, .. } => named_struct(context, target)?,
-        TypeExpressionTemplate::Resolved(ty) => match context.semantic_values.type_data(*ty) {
-            TypeData::Borrow { target, .. } => named_struct(context, &TypeExpressionTemplate::Resolved(*target))?,
-            TypeData::Named { definition: NamedTypeSymbolId::Struct(owner), .. }
-            | TypeData::ContextualSelf(SelfTypeContext::NamedType(NamedTypeSymbolId::Struct(owner))) => Some(*owner),
-            TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => {
-                let subject = context
-                    .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(*implementation))?;
-
-                named_struct(context, subject.value().ty())?
-            }
-            _ => None,
-        },
-        _ => None,
-    })
 }
 
 #[cfg(test)]

@@ -24,8 +24,8 @@ pub use error::BindingError;
 pub(crate) use error::BindingResult;
 pub(crate) use expression::ExpressionBinder;
 pub use type_expression::{
-    AccessPathClauses, CallableTypeQualifiers, ClausePath, TypeExpressionBinder, TypeExpressionImports,
-    TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses, bind_callable_abi,
+    AccessPathClauses, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseStep, TypeExpressionBinder,
+    TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses, bind_callable_abi,
     callable_execution_properties, generic_argument_count_diagnostic,
 };
 
