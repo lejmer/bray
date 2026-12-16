@@ -601,7 +601,7 @@ trusted internal func native_directory_next(
 
         let mut units: usize = 0;
 
-        while units < 260 && internal windows_data_u16(&state, offset = 44 + units * 2) != 0
+        while units < 260 && internal windows_data_u16(&state.*, offset = 44 + units * 2) != 0
         {
             units += 1;
         }
@@ -611,7 +611,7 @@ trusted internal func native_directory_next(
             return Error(internal std.io.invalid_transfer_error());
         }
 
-        if internal windows_dot_entry(&state, units = units)
+        if internal windows_dot_entry(&state.*, units = units)
         {
             continue;
         }
@@ -629,10 +629,10 @@ trusted internal func native_directory_next(
             executes(pure, total) {};
 
         preserve(destination, capacity);
-        trusted internal copy_windows_directory_name(&state, units, destination, capacity);
+        trusted internal copy_windows_directory_name(&state.*, units, destination, capacity);
 
         let entry_metadata: FileMetadata = try internal windows_metadata(
-            &state,
+            &state.*,
             size_high_offset = 28,
             size_low_offset = 32,
         );
@@ -823,7 +823,7 @@ trusted internal func copy_windows_directory_path(
     )
     uses(raw_memory, unchecked_init)
 {
-    let initialized: usize = std.memory.initialized_count<u16>(&buffer);
+    let initialized: usize = std.memory.initialized_count<u16>(&buffer.*);
 
     assert(count == initialized * 2, "directory pattern storage must match the source byte count");
 

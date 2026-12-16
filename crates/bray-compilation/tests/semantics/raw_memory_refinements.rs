@@ -314,7 +314,7 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
 
             while index < count
             {
-                total += trusted node(&tree, index = index);
+                total += trusted node(&tree.*, index = index);
                 trusted clear(&mut tree.items, index = index);
 
                 index += 1;
@@ -335,7 +335,7 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
 
                 while index < destination.length()
                 {
-                    let value: usize = node(&tree, index = index);
+                    let value: usize = node(&tree.*, index = index);
 
                     if value != 0
                     {

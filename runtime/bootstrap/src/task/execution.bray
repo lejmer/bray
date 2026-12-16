@@ -86,7 +86,7 @@ trusted internal func snapshot(pos pointer: DataPointer<Reference>, pos output: 
         let mut guard = trusted lock_cell(reference);
         let control = trusted guard.get();
 
-        yield snapshot_value(&control);
+        yield snapshot_value(&control.*);
     };
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Snapshot>(output, value);

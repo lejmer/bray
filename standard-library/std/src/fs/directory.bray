@@ -106,9 +106,9 @@ struct Directory
 }
 
 trusted internal func close_directory(pos directory: &mut Directory) -> Result<unit, std.io.IoError>
-    requires(Directory.complete(value = &directory) || blocking_execution())
-    ensures(result matches Error(_) || Directory.complete(value = &directory))
-    when(Directory.complete(value = &directory))
+    requires(Directory.complete(value = &directory.*) || blocking_execution())
+    ensures(result matches Error(_) || Directory.complete(value = &directory.*))
+    when(Directory.complete(value = &directory.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))

@@ -202,7 +202,7 @@ trusted func borrow_inline_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
 }
 
 @test
-func boxed_values_are_borrowed_through_default_and_custom_storage()
+func boxed_values_are_reached_through_default_and_custom_storage()
 {
     let mut heap: box BoxedCounter = box(
         BoxedCounter
@@ -211,9 +211,9 @@ func boxed_values_are_borrowed_through_default_and_custom_storage()
         }
     );
 
-    std.memory.borrow_box_mut<BoxedCounter, Heap>(&mut heap).value += 41;
+    heap.value += 41;
 
-    assert(std.memory.borrow_box<BoxedCounter, Heap>(&heap).value == 42);
+    assert((&heap.*).value == 42);
 
     let mut inline: box[InlineStorage<BoxedCounter>] BoxedCounter = box[InlineStorage<BoxedCounter>](
         BoxedCounter
@@ -222,7 +222,7 @@ func boxed_values_are_borrowed_through_default_and_custom_storage()
         }
     );
 
-    std.memory.borrow_box_mut<BoxedCounter, InlineStorage<BoxedCounter>>(&mut inline).value += 40;
+    (&mut inline.*).value += 40;
 
-    assert(std.memory.borrow_box<BoxedCounter, InlineStorage<BoxedCounter>>(&inline).value == 42);
+    assert(inline.value == 42);
 }

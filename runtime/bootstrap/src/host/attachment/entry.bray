@@ -14,8 +14,8 @@ trusted internal func thread_attachment_enter() -> u32
     requires(trusted bray.runtime.bootstrap.host.attachment.native_acquisition())
 {
     let transfer = trusted lambda(pos owner: &mut bray.runtime.bootstrap.host.attachment.Owner) -> u32
-        requires(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner))
-        ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner))
+        requires(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner.*))
+        ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner.*))
         executes(total)
     {
         let status = owner.status;

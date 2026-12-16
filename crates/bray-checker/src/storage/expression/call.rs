@@ -51,10 +51,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         }
 
         if let Some(receiver) = selection.and_then(bray_bound_tree::SelectedCall::receiver) {
-            self.plan_invocation_input(
+            self.plan_receiver_input(
                 receiver.expression().into(),
                 receiver.expression(),
                 Self::call_receiver_purpose(receiver.mode()),
+                Some(self.request.semantic_values().unborrowed_type(receiver.target_type())),
             )?;
 
             self.consume_expression_value(
@@ -109,11 +110,36 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         expression: BoundExpressionId,
         purpose: StorageAccessPurpose,
     ) -> Result<bray_bound_tree::StorageAccessId, PlanError<C::UpstreamError>> {
-        if !matches!(purpose, StorageAccessPurpose::Borrow(_)) && occurrence == expression.into() {
+        self.plan_receiver_input(occurrence, expression, purpose, None)
+    }
+
+    /// Plans an input that a call receives as its receiver or indexing subject. When the subject's type is given, the
+    /// input reaches it through the boxes that the expression holds, as implicit projection does.
+    pub(super) fn plan_receiver_input(
+        &mut self,
+        occurrence: bray_bound_tree::BoundExecutionSite,
+        expression: BoundExpressionId,
+        purpose: StorageAccessPurpose,
+        subject: Option<bray_symbols::TypeId>,
+    ) -> Result<bray_bound_tree::StorageAccessId, PlanError<C::UpstreamError>> {
+        let through_box = subject.is_some_and(|subject| {
+            let values = self.request.semantic_values();
+            let owner = values.unborrowed_type(self.expression_type(expression).ty());
+
+            owner != subject && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
+        });
+
+        if !matches!(purpose, StorageAccessPurpose::Borrow(_)) && occurrence == expression.into() && !through_box {
             return self.plan_expression(expression, Some(purpose));
         }
 
         let source = self.plan_expression(expression, Some(StorageAccessPurpose::Read))?;
+
+        let source = if through_box {
+            self.through_boxes(expression, source, subject)?
+        } else {
+            source
+        };
 
         let source = if let StorageAccessPurpose::Borrow(kind) = purpose
             && !(self.has_fresh_borrow(expression, source)
@@ -126,14 +152,28 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         {
             // Invocation borrows reach the referent through existing borrows,
             // rather than retaining the local slot containing the reference.
-            let target = self
-                .request
-                .semantic_values()
-                .unborrowed_type(self.expression_type(expression).ty());
+            let reached = self
+                .builder()
+                .access(source)
+                .expect("an invocation input has a planned source")
+                .reached_type();
+
+            let target = self.request.semantic_values().unborrowed_type(reached);
 
             let source = self.access_with_reached_type(expression, source, target)?;
 
-            self.borrow_access(occurrence, source, kind, self.expression_type(expression).ty())?
+            let result = if through_box {
+                self.request
+                    .semantic_values()
+                    .intern_type(TypeData::Borrow { kind, target })
+                    .unwrap_or_else(|error| {
+                        panic!("the semantic value store interns the borrow of an implicit projection: {error:?}")
+                    })
+            } else {
+                self.expression_type(expression).ty()
+            };
+
+            self.borrow_access(occurrence, source, kind, result)?
         } else {
             source
         };

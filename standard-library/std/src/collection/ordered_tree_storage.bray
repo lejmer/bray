@@ -8,7 +8,7 @@ trusted internal func ordered_tree_reserve<Item>(
     additional: usize
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let current_capacity: usize = ordered_tree_capacity<Item>(&tree);
+    let current_capacity: usize = ordered_tree_capacity<Item>(&tree.*);
 
     if additional <= current_capacity - tree.count
     {
@@ -27,7 +27,7 @@ trusted internal func ordered_tree_reserve<Item>(
         growth = internal std.memory.CapacityGrowth.Amortized,
     );
 
-    try trusted ordered_tree_reallocate<Item>(&mut tree, capacity = replacement_capacity);
+    try trusted ordered_tree_reallocate<Item>(&mut tree.*, capacity = replacement_capacity);
 
     return Ok(unit);
 }
@@ -49,12 +49,12 @@ trusted internal func ordered_tree_reallocate<Item>(
             &mut replacement_nodes
         );
 
-        let source_capacity: usize = ordered_tree_capacity<Item>(&tree);
+        let source_capacity: usize = ordered_tree_capacity<Item>(&tree.*);
         let mut index: usize = 0;
 
         while index < source_capacity
         {
-            let node: OrderedTreeNode = ordered_tree_node<Item>(&tree, index = index);
+            let node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = index);
 
             if trusted internal std.collection.slot.is_present<Item>(&tree.items, index = index)
             {
@@ -76,7 +76,7 @@ trusted internal func ordered_tree_reallocate<Item>(
 
     trusted internal std.memory.raw_buffer_replace<(Item?)>(destination = &mut tree.items, source = replacement_items);
 
-    trusted ordered_tree_rebuild_free<Item>(&mut tree);
+    trusted ordered_tree_rebuild_free<Item>(&mut tree.*);
 
     return Ok(unit);
 }
@@ -180,7 +180,7 @@ trusted internal func ordered_tree_insert_at<Item>(
         }
     }
 
-    trusted ordered_tree_rebalance<Item>(&mut tree, search_parent);
+    trusted ordered_tree_rebalance<Item>(&mut tree.*, search_parent);
 
     return index;
 }
@@ -188,7 +188,7 @@ trusted internal func ordered_tree_insert_at<Item>(
 trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<Item>, index: usize) -> Item
     uses(raw_memory)
 {
-    let node: OrderedTreeNode = ordered_tree_node<Item>(&tree, index = index);
+    let node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = index);
     let mut removed_index: usize = index;
 
     match node.left
@@ -199,13 +199,13 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
             {
                 case ?right
                 {
-                    removed_index = match ordered_tree_minimum<Item>(&tree, right)
+                    removed_index = match ordered_tree_minimum<Item>(&tree.*, right)
                     {
                         case ?minimum { yield minimum; }
                         case none { panic("ordered-tree right subtree requires a minimum"); }
                     };
 
-                    trusted ordered_tree_swap_items<Item>(&mut tree, left = index, right = removed_index);
+                    trusted ordered_tree_swap_items<Item>(&mut tree.*, left = index, right = removed_index);
                 }
                 case none {}
             }
@@ -213,7 +213,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
         case none {}
     }
 
-    let removed_node: OrderedTreeNode = ordered_tree_node<Item>(&tree, index = removed_index);
+    let removed_node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = removed_index);
     let mut child: usize? = removed_node.right;
 
     match removed_node.left
@@ -226,7 +226,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     {
         case ?parent
         {
-            let parent_node: OrderedTreeNode = ordered_tree_node<Item>(&tree, index = parent);
+            let parent_node: OrderedTreeNode = ordered_tree_node<Item>(&tree.*, index = parent);
 
             let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
                 &mut tree.nodes
@@ -276,7 +276,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     tree.free = removed_index;
     tree.count -= 1;
 
-    trusted ordered_tree_rebalance<Item>(&mut tree, removed_node.parent);
+    trusted ordered_tree_rebalance<Item>(&mut tree.*, removed_node.parent);
 
     return item;
 }
@@ -305,7 +305,7 @@ trusted internal func ordered_tree_clear_storage<Item>(
     with(disposable<Item>())
     uses(raw_memory)
 {
-    let slot_capacity: usize = std.memory.capacity<OrderedTreeNode>(&nodes);
+    let slot_capacity: usize = std.memory.capacity<OrderedTreeNode>(&nodes.*);
     let mut free: usize? = none;
 
     {
@@ -315,7 +315,7 @@ trusted internal func ordered_tree_clear_storage<Item>(
         {
             index -= 1;
 
-            let occupied = trusted internal std.collection.slot.is_present<Item>(&items, index = index);
+            let occupied = trusted internal std.collection.slot.is_present<Item>(&items.*, index = index);
 
             if occupied
             {

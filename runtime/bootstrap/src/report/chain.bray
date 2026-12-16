@@ -58,7 +58,7 @@ trusted internal func admit(pos count: usize) -> Owner
         pos status: u32,
         pos records: bray.runtime.bootstrap.ReportRecords
     )
-        ensures(trusted owned(owner = &owner))
+        ensures(trusted owned(owner = &owner.*))
         executes(total)
     {
         owner.records = records;
@@ -126,8 +126,8 @@ trusted internal func invoke(
 
 // Raw transfer requires the pool protocol as well as the exact source owner.
 trusted internal func take(pos owner: &mut Owner) -> bray.runtime.bootstrap.ReportRecords
-    requires(trusted owned(owner = &owner), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(trusted owned(owner = &owner))
+    requires(trusted owned(owner = &owner.*), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted owned(owner = &owner.*))
     executes(total)
 {
     let records = owner.records;

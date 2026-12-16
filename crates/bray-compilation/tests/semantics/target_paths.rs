@@ -35,6 +35,7 @@ fn assert_lowers(body: &str, function: &str) {
     let lowered = source_function_lowering(&compilation, function);
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
+    assert!(lowered.value().is_some(), "{function} has a lowered unit");
 }
 
 #[test]
@@ -193,5 +194,70 @@ fn a_target_path_works_in_contracts_predicates_and_constant_bodies() {
         func read() -> i64 { return PLACED; }
         "#,
         "read",
+    );
+}
+
+#[test]
+fn field_access_method_calls_and_indexing_select_on_the_target_of_a_box() {
+    const BOXED: &str = r#"
+        impl Counter
+        {
+            func get() -> i64 { return self.value; }
+            mut func set() { self.value = 1; }
+        }
+
+        func read(pos counter: &box Counter) -> i64 { return counter.value + counter.get(); }
+        func write(pos counter: &mut box Counter) { counter.value = 2; counter.set(); }
+        func owned(pos counter: box Counter) -> i64 { return counter.value; }
+        func element(pos bytes: &box[Heap] [u8]) -> u8 { return bytes[0]; }
+        func array() -> u8 { let bytes: box[Heap] [u8; 4] = box[Heap]([1, 2, 3, 4]); return bytes[3]; }
+    "#;
+
+    for function in ["read", "write", "owned", "element", "array"] {
+        assert_lowers(BOXED, function);
+    }
+}
+
+#[test]
+fn a_borrow_borrows_the_storage_that_its_operand_names() {
+    assert_eq!(
+        errors(
+            r#"
+            func boxed(pos counter: &box Counter) -> i64
+            {
+                let reached: &Counter = &counter;
+
+                return reached.value;
+            }
+            "#
+        ),
+        [DiagnosticKind::CheckingIncompatibleExpressionType],
+    );
+
+    assert_eq!(
+        errors(
+            r#"
+            func borrowed(pos counter: &mut Counter) -> i64
+            {
+                let reached: &Counter = &counter;
+
+                return reached.value;
+            }
+            "#
+        ),
+        [DiagnosticKind::CheckingIncompatibleExpressionType],
+    );
+
+    assert_lowers(
+        r#"
+        func reborrowed(pos counter: &mut Counter) -> i64
+        {
+            let reached: &Counter = &counter.*;
+            let nested: &&mut Counter = &counter;
+
+            return reached.value + nested.value;
+        }
+        "#,
+        "reborrowed",
     );
 }

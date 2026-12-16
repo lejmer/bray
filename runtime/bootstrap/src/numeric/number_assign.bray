@@ -64,7 +64,7 @@ trusted internal func store_rounded(
     pos precision: usize
 )
 {
-    let bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(&words);
+    let bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(&words.*);
     let mut result_scale: i64 = scale;
     let mut count: usize = (bits + 63) / 64;
 
@@ -73,10 +73,10 @@ trusted internal func store_rounded(
         let shift: usize = bits - precision;
         let index: usize = shift - 1;
 
-        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(&words, index / 64) & 1 <<
+        let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(&words.*, index / 64) & 1 <<
             std.numeric.truncate_to<u64>(index % 64) != 0;
 
-        let sticky: bool = bray.runtime.bootstrap.numeric.integer.words_below(&words, index);
+        let sticky: bool = bray.runtime.bootstrap.numeric.integer.words_below(&words.*, index);
         let mut ordinal: usize = 0;
 
         count = (precision + 63) / 64;
@@ -84,7 +84,7 @@ trusted internal func store_rounded(
         while ordinal < count
         {
             let replacement: u64 = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
-                &words,
+                &words.*,
                 ordinal,
                 -std.numeric.truncate_to<i64>(shift)
             );
@@ -130,7 +130,7 @@ trusted internal func product_assign(pos value: &mut Number, pos factor: &Number
         bray.runtime.bootstrap.numeric.integer.word_count(&value.mantissa) > 16 ||
         bray.runtime.bootstrap.numeric.integer.word_count(&factor.mantissa) > 16
     {
-        let replacement = trusted product(&value, factor, precision);
+        let replacement = trusted product(&value.*, factor, precision);
 
         _ = trusted std.memory.replace_value<Number>(value, replacement);
 
@@ -157,7 +157,7 @@ trusted internal func square_assign(pos value: &mut Number, pos precision: usize
         &value.mantissa
     ) > 16
     {
-        let replacement = trusted product(&value, &value, precision);
+        let replacement = trusted product(&value.*, &value.*, precision);
 
         _ = trusted std.memory.replace_value<Number>(value, replacement);
 
@@ -182,14 +182,14 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
         &value.mantissa
     ) > 16
     {
-        let replacement = trusted divide_small(&value, divisor, precision);
+        let replacement = trusted divide_small(&value.*, divisor, precision);
 
         _ = trusted std.memory.replace_value<Number>(value, replacement);
 
         return;
     }
 
-    if is_zero(&value)
+    if is_zero(&value.*)
     {
         return;
     }
@@ -245,11 +245,11 @@ trusted internal func combine_assign(
     {
         let replacement = if subtract
         {
-            yield trusted difference(&value, right, precision);
+            yield trusted difference(&value.*, right, precision);
         }
         else
         {
-            yield trusted sum(&value, right, precision);
+            yield trusted sum(&value.*, right, precision);
         };
 
         _ = trusted std.memory.replace_value<Number>(value, replacement);
@@ -259,7 +259,7 @@ trusted internal func combine_assign(
 
     let right_negative: bool = right.negative != subtract;
 
-    if is_zero(&value) && is_zero(right)
+    if is_zero(&value.*) && is_zero(right)
     {
         value.negative = value.negative && right_negative;
 
@@ -273,7 +273,7 @@ trusted internal func combine_assign(
         return;
     }
 
-    if is_zero(&value)
+    if is_zero(&value.*)
     {
         trusted copy_from(value, right);
         value.negative = right_negative;
@@ -282,7 +282,7 @@ trusted internal func combine_assign(
         return;
     }
 
-    let a_top: i64 = trusted exponent(&value);
+    let a_top: i64 = trusted exponent(&value.*);
     let b_top: i64 = trusted exponent(right);
 
     let top: i64 = if a_top > b_top

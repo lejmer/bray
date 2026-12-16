@@ -234,8 +234,8 @@ trusted internal func arena_anchor(
 }
 
 trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entries
-    requires(trusted arena_access(owner = &anchor))
-    ensures(trusted arena_access(owner = &anchor))
+    requires(trusted arena_access(owner = &anchor.*))
+    ensures(trusted arena_access(owner = &anchor.*))
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted arena(anchor.owner);
@@ -256,7 +256,7 @@ trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entrie
         )
         executes(pure, total) {};
 
-    trusted permit(&anchor, pointer);
+    trusted permit(&anchor.*, pointer);
 
     return trusted std.memory.borrow_mut_from<Entries, ArenaAnchor>(anchor, pointer);
 }

@@ -535,13 +535,13 @@ trusted internal func cleanup_attachment_domains(
 ) -> u32
     requires(
         trusted attachment_exit_selected(owner = owner),
-        execution matches none || trusted execution_option_owned(owner = &execution),
+        execution matches none || trusted execution_option_owned(owner = &execution.*),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
         trusted attachment_exit_selected(owner = owner),
-        execution matches none || trusted execution_option_owned(owner = &execution)
+        execution matches none || trusted execution_option_owned(owner = &execution.*)
     )
     uses(foreign_call, raw_memory, unchecked_alias, intrinsic)
 {

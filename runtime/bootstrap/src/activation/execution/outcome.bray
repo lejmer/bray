@@ -258,9 +258,9 @@ trusted internal func take_report(
 trusted internal func take_terminal(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor
 ) -> bray.runtime.bootstrap.activation.Progress
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
     )
     uses(intrinsic)
@@ -282,11 +282,11 @@ trusted internal func take_terminal(
 // The caller retains the original inactive or quiescent state through the callback.
 trusted internal func commit(pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor, pos phase: u32)
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         phase == bray.runtime.bootstrap.activation.INACTIVE || phase == bray.runtime.bootstrap.activation.RETAINED,
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted retiring(pointer = cursor.pointer),
     )
     uses(intrinsic)

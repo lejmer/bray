@@ -69,7 +69,7 @@ fn destructor_guarantees_hold_for_what_a_borrow_in_the_value_leads_to() {
             struct Writer
             {{
                 slot: &Owner;
-                trusted destruct() ensures(trusted live(&self.slot))
+                trusted destruct() ensures(trusted live(&self.slot.*))
                 {{
                 }}
             }}
@@ -121,7 +121,7 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
                 slot: &mut Uninit<u32>;
 
                 trusted destruct()
-                    ensures(trusted core.memory.uninit_initialized<u32>(storage = &self.slot))
+                    ensures(trusted core.memory.uninit_initialized<u32>(storage = &self.slot.*))
                 {{
                     core.memory.uninit_write<u32>(self.slot, 42);
                 }}

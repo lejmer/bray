@@ -44,9 +44,9 @@ internal func write_aligned<Destination, Failure>(
     let padding: usize = options.width - length;
     let left: usize = left_padding(padding, options);
 
-    try write_padding<Destination, Failure>(&mut destination, count = left);
+    try write_padding<Destination, Failure>(&mut destination.*, count = left);
     try destination.write(content);
-    try write_padding<Destination, Failure>(&mut destination, count = padding - left);
+    try write_padding<Destination, Failure>(&mut destination.*, count = padding - left);
 
     return Ok(unit);
 }
@@ -297,11 +297,11 @@ internal func write_unsigned_integer<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, negative = false, options = options);
-    try write_leading_zeroes<Destination, Failure>(&mut destination, digits - natural_digits);
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, negative = false, options = options);
+    try write_leading_zeroes<Destination, Failure>(&mut destination.*, digits - natural_digits);
 
-    try write_unsigned_digits<Destination, Failure>(&mut destination, value, radix, uppercase_digits(options));
+    try write_unsigned_digits<Destination, Failure>(&mut destination.*, value, radix, uppercase_digits(options));
 
     return write_padding<Destination, Failure>(destination, padding - left);
 }
@@ -326,11 +326,11 @@ internal func write_signed_integer<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, negative = negative, options = options);
-    try write_leading_zeroes<Destination, Failure>(&mut destination, digits - natural_digits);
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, negative = negative, options = options);
+    try write_leading_zeroes<Destination, Failure>(&mut destination.*, digits - natural_digits);
 
-    try write_signed_digits<Destination, Failure>(&mut destination, normalized, radix, uppercase_digits(options));
+    try write_signed_digits<Destination, Failure>(&mut destination.*, normalized, radix, uppercase_digits(options));
 
     return write_padding<Destination, Failure>(destination, padding - left);
 }
@@ -418,7 +418,7 @@ internal func write_escaped_string<Destination, Failure>(
                 try destination.write(&content[segment_start..index]);
             }
 
-            try write_escape<Destination, Failure>(&mut destination, escaped);
+            try write_escape<Destination, Failure>(&mut destination.*, escaped);
 
             index += 1;
             segment_start = index;
@@ -456,9 +456,9 @@ internal func write_string_value<Destination, Failure>(
             let left: usize = left_padding(padding, options);
 
             try destination.prepare(additional = length + padding);
-            try write_padding<Destination, Failure>(&mut destination, count = left);
-            try write_escaped_string<Destination, Failure>(&mut destination, value);
-            try write_padding<Destination, Failure>(&mut destination, count = padding - left);
+            try write_padding<Destination, Failure>(&mut destination.*, count = left);
+            try write_escaped_string<Destination, Failure>(&mut destination.*, value);
+            try write_padding<Destination, Failure>(&mut destination.*, count = padding - left);
 
             return Ok(unit);
         }
@@ -553,7 +553,7 @@ internal func write_character_value<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = rendered_length + padding);
-    try write_padding<Destination, Failure>(&mut destination, count = left);
+    try write_padding<Destination, Failure>(&mut destination.*, count = left);
 
     if quoted
     {
@@ -564,11 +564,11 @@ internal func write_character_value<Destination, Failure>(
 
     if escaped
     {
-        try write_escape<Destination, Failure>(&mut destination, character_escape_byte(scalar));
+        try write_escape<Destination, Failure>(&mut destination.*, character_escape_byte(scalar));
     }
     else
     {
-        try write_raw_character<Destination, Failure>(&mut destination, &encoding);
+        try write_raw_character<Destination, Failure>(&mut destination.*, &encoding);
     }
 
     if quoted
@@ -578,7 +578,7 @@ internal func write_character_value<Destination, Failure>(
         try destination.write(&quote[..]);
     }
 
-    try write_padding<Destination, Failure>(&mut destination, count = padding - left);
+    try write_padding<Destination, Failure>(&mut destination.*, count = padding - left);
 
     return Ok(unit);
 }

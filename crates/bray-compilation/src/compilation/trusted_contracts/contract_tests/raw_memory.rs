@@ -427,11 +427,12 @@ fn raw_writes_invalidate_only_the_reached_witness_observations() {
 
 #[test]
 fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
-    for (parameter, operation, expected) in [
-        ("Owner", "", None),
-        ("&Owner", "", None),
+    for (parameter, observed, operation, expected) in [
+        ("Owner", "&owner", "", None),
+        ("&Owner", "&owner.*", "", None),
         (
             "Owner",
+            "&owner",
             "_ = trusted core.memory.read<u8>(owner.pointer);",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
@@ -475,10 +476,11 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
             {
                 trusted core.memory.deallocate(allocation, bytes = 1, align = 1);
                 READ_POINTEE
-                observe(&owner);
+                observe(OBSERVED);
             }
         "#
         .replace("PARAMETER", parameter)
+        .replace("OBSERVED", observed)
         .replace("READ_POINTEE", operation);
 
         let application = compilation(&source);

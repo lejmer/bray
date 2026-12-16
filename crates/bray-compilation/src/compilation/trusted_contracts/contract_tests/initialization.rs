@@ -213,12 +213,18 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
 
 #[test]
 fn initialized_storage_requirements_supply_consuming_operations() {
-    for (signature, operation) in [
-        ("pos storage: &mut Uninit<u8>", "core.memory.move_initialized<u8>(storage)"),
-        ("pos mut storage: Uninit<u8>", "core.memory.assume_initialized<u8>(storage)"),
+    for (signature, argument, operation) in [
+        (
+            "pos storage: &mut Uninit<u8>",
+            "&storage.*",
+            "core.memory.move_initialized<u8>(storage)",
+        ),
+        (
+            "pos mut storage: Uninit<u8>",
+            "&storage",
+            "core.memory.assume_initialized<u8>(storage)",
+        ),
     ] {
-        let argument = "&storage";
-
         let source = format!(
             r#"
             trusted module app;

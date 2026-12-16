@@ -48,7 +48,7 @@ trusted internal func current_task(pos selected: &Current) -> (&bray.runtime.boo
 trusted internal func take_task_view(
     pos owner: &((&bray.runtime.bootstrap.task.Reference)?)
 ) -> &bray.runtime.bootstrap.task.Reference
-    requires(owner matches ?_, trusted current_task_view(owner = &owner))
+    requires(owner matches ?_, trusted current_task_view(owner = owner))
     ensures(trusted bray.runtime.bootstrap.task.retained(owner = result))
     borrows()
     executes(pure, total)
@@ -152,7 +152,7 @@ trusted internal func dispatch_task(
 
             let control = trusted guard.get();
 
-            yield bray.runtime.bootstrap.task.execution_value(&control);
+            yield bray.runtime.bootstrap.task.execution_value(&control.*);
         };
 
         yield (bray.runtime.bootstrap.activation.empty_progress(), execution, 6);

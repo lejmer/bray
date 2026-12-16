@@ -425,7 +425,7 @@ fn trusted_evidence_that_a_value_is_finished_lets_it_end_on_a_successful_exit() 
     let body = "struct Holder { session: Session; }
 
         trusted func empty(pos holder: &mut Holder)
-            ensures(trusted core.memory.finished<Holder>(value = &holder))
+            ensures(trusted core.memory.finished<Holder>(value = &holder.*))
         {}
 
         func hold(pos mut holder: Holder)
@@ -456,7 +456,7 @@ fn trusted_evidence_can_say_that_a_value_is_finished_after_a_result() {
         union Outcome { Item(pos value: u32); Done; }
 
         trusted func next(pos holder: &mut Holder) -> Outcome
-            ensures(!(result matches Outcome.Done) || trusted core.memory.finished<Holder>(value = &holder))
+            ensures(!(result matches Outcome.Done) || trusted core.memory.finished<Holder>(value = &holder.*))
         {
             return Outcome.Done;
         }

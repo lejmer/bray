@@ -389,11 +389,11 @@ trusted internal func retire_entry_execution(
 ) -> u32
     requires(
         trusted view_owned(owner = &selected.acquisition),
-        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous)
+        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = previous)
     )
     ensures(
         trusted view_owned(owner = &selected.acquisition),
-        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous)
+        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = previous)
     )
     uses(intrinsic)
 {
@@ -420,7 +420,7 @@ trusted internal func restore_entry_execution(
 )
     requires(
         trusted view_owned(owner = &selected.acquisition),
-        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous)
+        previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous.*)
     )
     ensures(trusted view_owned(owner = &selected.acquisition), previous matches none)
     uses(intrinsic)
@@ -430,7 +430,9 @@ trusted internal func restore_entry_execution(
     let take = trusted lambda(
         pos previous: &mut(bray.runtime.bootstrap.host.ExecutionOwner?)
     ) -> bray.runtime.bootstrap.host.ExecutionOwner?
-        requires(previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous))
+        requires(
+            previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &previous.*)
+        )
         ensures(result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
     {
         return std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, none);

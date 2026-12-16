@@ -62,7 +62,7 @@ trusted internal func demand(
     trusted authorize(pointer);
 
     let reference = trusted borrow_reference(&pointer, pointer);
-    let result = trusted ensure(&reference, workload);
+    let result = trusted ensure(reference, workload);
     let failed = result.stage != 0;
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Failure>(failure, result);
@@ -193,7 +193,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                     {
                         yield if available != 0
                         {
-                            yield FormationChoice.Existing(trusted select_worker(reference, &state, workload));
+                            yield FormationChoice.Existing(trusted select_worker(reference, &state.*, workload));
                         }
                         else
                         {

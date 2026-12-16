@@ -154,7 +154,7 @@ fn repeated_borrows_of_one_scalar_component_preserve_authority() {
             };
 
             let observe_mutable = lambda(pos value: &mut bool)
-                requires(trusted live_bool(&value))
+                requires(trusted live_bool(&value.*))
             {
             };
 

@@ -14,18 +14,18 @@ extern func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 
 extern func uninit_write<T>(pos storage: &mut Uninit<T>, pos value: T) -> &mut T
-    ensures(trusted core.memory.uninit_initialized<T>(storage = &storage));
+    ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
 
 extern trusted func assume_initialized<T>(pos mut storage: Uninit<T>) -> T
     requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
     uses(unchecked_init);
 
 extern trusted func move_initialized<T>(pos storage: &mut Uninit<T>) -> T
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
+    requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     uses(unchecked_init);
 
 trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
+    requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     with(disposable<T>())
     uses(unchecked_init)
 {
@@ -62,28 +62,6 @@ extern trusted func borrow_mut_from<T, Capability>(
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias);
-
-// Borrows the value stored in a box. The result retains the box, so it cannot outlive it.
-func borrow_box<T, S>(pos owner: &box[S] T) -> &T
-    with(S: Storage<T>)
-    executes(pure, total)
-{
-    return match owner
-    {
-        case box(value) { yield &value; }
-    };
-}
-
-// Mutably borrows the value stored in a box. The result holds exclusive access to the box.
-func borrow_box_mut<T, S>(pos owner: &mut box[S] T) -> &mut T
-    with(S: Storage<T>)
-    executes(pure, total)
-{
-    return match owner
-    {
-        case box(value) { yield &mut value; }
-    };
-}
 
 struct Output<T>
 {

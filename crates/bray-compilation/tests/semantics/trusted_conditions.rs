@@ -613,8 +613,8 @@ fn evidence_that_one_path_renews_holds_after_the_paths_meet() {
         &format!(
             r#"{CARRIERS}
 trusted func renew(pos marker: &mut Marker) -> u32
-    requires(trusted live(owner = &marker))
-    ensures(trusted live(owner = &marker))
+    requires(trusted live(owner = &marker.*))
+    ensures(trusted live(owner = &marker.*))
 {{
     return 1;
 }}
@@ -658,8 +658,8 @@ trusted func acquire() -> Owner
 }
 
 trusted func prepare(pos owner: &mut Owner)
-    requires(trusted valid(owner = &owner))
-    ensures(trusted valid(owner = &owner))
+    requires(trusted valid(owner = &owner.*))
+    ensures(trusted valid(owner = &owner.*))
 {
 }
 
@@ -1136,22 +1136,22 @@ predicate pending(owner: &Owner) = selected(cursor = &owner.parent) && live(owne
 const func producer(pos owner: &Producer) -> &Producer { return owner; }
 
 trusted func inspect(pos cursor: &mut Cursor, pos value: &Producer)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
 {
 }
 
 trusted func prepare(pos cursor: &mut Cursor, pos records: &mut u64) -> Invocation
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
     borrows(records)
 {
     return { records = core.memory.null<u64>(), status = 0 };
 }
 
 trusted func admit(pos cursor: &mut Cursor, pos invocation: &mut Invocation)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
 {
 }
 

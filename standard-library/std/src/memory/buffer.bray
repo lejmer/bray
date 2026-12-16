@@ -186,14 +186,14 @@ trusted internal func reserve_raw_buffer<T>(
 ) -> Result<unit, MemoryLayoutError>
     ensures(result matches Error(_) || buffer.initialized + additional <= buffer.capacity)
 {
-    let current_length: usize = initialized_count<T>(&buffer);
+    let current_length: usize = initialized_count<T>(&buffer.*);
 
     if additional <= buffer.capacity - current_length
     {
         return Ok(unit);
     }
 
-    try trusted internal grow_raw_buffer<T>(&mut buffer, additional = additional, growth = growth);
+    try trusted internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
 
     return Ok(unit);
 }
@@ -240,10 +240,10 @@ trusted internal func grow_raw_buffer<T>(
         )
         executes(pure, total) {};
 
-    authorize(&buffer, &replacement);
+    authorize(&buffer.*, &replacement);
 
-    trusted raw_buffer_relocate<T>(source = &mut buffer, destination = &mut replacement);
-    trusted raw_buffer_replace<T>(destination = &mut buffer, source = replacement);
+    trusted raw_buffer_relocate<T>(source = &mut buffer.*, destination = &mut replacement);
+    trusted raw_buffer_replace<T>(destination = &mut buffer.*, source = replacement);
 
     return Ok(unit);
 }
@@ -294,9 +294,9 @@ trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8
     )
     uses(raw_memory, unchecked_init)
 {
-    let initialized: usize = initialized_count<u8>(&buffer);
+    let initialized: usize = initialized_count<u8>(&buffer.*);
 
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer.*);
 
     if count > buffer.capacity - initialized
     {
@@ -343,8 +343,8 @@ trusted internal func copy_spare_raw_bytes(
     executes(total)
     uses(raw_memory, unchecked_init)
 {
-    let initialized: usize = initialized_count<u8>(&buffer);
-    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer);
+    let initialized: usize = initialized_count<u8>(&buffer.*);
+    let destination: DataPointer<u8> = trusted spare_pointer<u8>(&buffer.*);
 
     trusted copy_overlapping<u8>(source = source, destination = destination, count = count);
 

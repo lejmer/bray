@@ -282,7 +282,7 @@ trusted internal func initialize_host() -> u32
             pos prepared: &mut(HostStorage?)
         ) -> u32
             requires(
-                trusted prepared_host_storage(owner = &prepared),
+                trusted prepared_host_storage(owner = &prepared.*),
                 lease.active,
                 trusted host_access_live(owner = &lease.acquisition),
                 trusted host_anchor_matches(anchor = &anchor.acquisition, lease = &lease.acquisition)
@@ -588,13 +588,13 @@ trusted internal func shutdown_host() -> u32
             pos retired: &mut(HostStorage?)
         ) -> u32
             requires(
-                trusted prepared_host_storage(owner = &retired),
+                trusted prepared_host_storage(owner = &retired.*),
                 lease.active,
                 trusted host_access_live(owner = &lease.acquisition),
                 trusted host_anchor_matches(anchor = &anchor.acquisition, lease = &lease.acquisition)
             )
             ensures(
-                trusted prepared_host_storage(owner = &retired),
+                trusted prepared_host_storage(owner = &retired.*),
                 trusted host_access_live(owner = &lease.acquisition),
             )
             executes(total)
@@ -751,7 +751,7 @@ trusted internal func shutdown_host() -> u32
         pos events: &mut(std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?)
     ) -> u32
         requires(
-            trusted prepared_host_storage(owner = &retired),
+            trusted prepared_host_storage(owner = &retired.*),
             lease.active,
             trusted host_access_live(owner = &lease.acquisition),
             trusted host_anchor_matches(anchor = &anchor.acquisition, lease = &lease.acquisition)

@@ -160,8 +160,8 @@ trusted internal func commit_locked(
     requires(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted anchored(owner = &anchor),
-        trusted anchor_matches(anchor = &anchor, lease = lease)
+        trusted anchored(owner = &anchor.*),
+        trusted anchor_matches(anchor = &anchor.*, lease = lease)
     )
     ensures(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
@@ -194,7 +194,7 @@ trusted internal func commit_locked(
 }
 
 trusted internal func detach(pos owner: &mut State) -> bray.runtime.bootstrap.task.Delivery
-    requires(trusted collection_owned(owner = &owner))
+    requires(trusted collection_owned(owner = &owner.*))
     ensures(trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result))
 {
     let next = owner.head;

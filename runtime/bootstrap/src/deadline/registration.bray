@@ -32,13 +32,13 @@ trusted internal func registration(
 
     while true
     {
-        let required = match consume trusted try_register(&owner, &mut prepared, deadline, scope, &header)
+        let required = match consume trusted try_register(owner, &mut prepared, deadline, scope, &header)
         {
             case Ok(admission)
             {
                 if admission.0 == 0
                 {
-                    trusted notify(&owner);
+                    trusted notify(owner);
                     trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, admission.1);
                 }
 
@@ -47,7 +47,7 @@ trusted internal func registration(
             case Error(required) { yield required; }
         };
 
-        if !trusted prepare_growth(&owner, &mut prepared, required, &header)
+        if !trusted prepare_growth(owner, &mut prepared, required, &header)
         {
             return 1;
         }
@@ -93,7 +93,7 @@ trusted internal func try_register(
         return Ok(rejected);
     }
 
-    if count(&current) == value.limit
+    if count(&current.*) == value.limit
     {
         let rejected: (u32, u64) = (2, 0);
 

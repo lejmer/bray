@@ -110,7 +110,7 @@ trusted internal func increment(pos value: &mut Natural)
 
     while index < value.count
     {
-        let combined: u128 = (trusted word(&value, index) as u128) + 1;
+        let combined: u128 = (trusted word(&value.*, index) as u128) + 1;
 
         trusted put(value, index, std.numeric.truncate_to<u64>(combined));
 
@@ -124,7 +124,7 @@ trusted internal func increment(pos value: &mut Natural)
 
     let previous: usize = value.count;
 
-    if previous < capacity(&value)
+    if previous < capacity(&value.*)
     {
         value.count += 1;
         trusted put(value, previous, 1);

@@ -118,8 +118,8 @@ fn implicit_call_reborrows_preserve_local_borrow_values() {
     operation(local);"#,
         r#"let mut local: &mut Counter = counter;
 
-    increment(&mut local);
-    increment(&mut local);"#,
+    increment(&mut local.*);
+    increment(&mut local.*);"#,
         r#"let mut local: &mut Counter = counter;
     let outer: &mut &mut Counter = &mut local;
 
@@ -510,7 +510,7 @@ fn a_borrow_stored_behind_a_reference_protects_its_place() {
         struct Cell { mut value: bool; }
         struct Slot { mut cell: &Cell; }
         func test(pos slot: &mut Slot, pos other: &mut Cell) -> bool {
-            slot.cell = &other;
+            slot.cell = &other.*;
             let stored: &Cell = slot.cell;
             other.value = false;
             return stored.value;
@@ -557,10 +557,10 @@ fn a_mutable_borrow_behind_a_reference_is_never_in_use_twice() {
 #[test]
 fn a_shared_borrow_never_becomes_a_mutable_one() {
     for (operand, ty, allowed) in [
-        ("shared", "Item", false),
+        ("shared.*", "Item", false),
         ("shared", "&Item", true),
-        ("mutable", "Item", true),
-        ("slot.item", "Item", false),
+        ("mutable.*", "Item", true),
+        ("slot.item.*", "Item", false),
         ("slot.item", "&Item", true),
     ] {
         let application = compilation(&format!(

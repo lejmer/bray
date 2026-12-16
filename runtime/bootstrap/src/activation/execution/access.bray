@@ -34,8 +34,8 @@ trusted internal func read(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     root: bool = false,
 ) -> Snapshot
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     uses(intrinsic)
 {
     let header = if root
@@ -76,15 +76,15 @@ trusted internal func read(
 trusted internal func access(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
 ) -> &mut bray.runtime.bootstrap.activation.Header
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )
     uses(raw_memory, unchecked_alias)
 {
-    trusted certify(&cursor, false);
+    trusted certify(&cursor.*, false);
 
     let pointer = cursor.pointer;
 
@@ -97,15 +97,15 @@ trusted internal func access(
 trusted internal func root(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
 ) -> &mut bray.runtime.bootstrap.activation.Header
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )
     uses(raw_memory, unchecked_alias)
 {
-    trusted certify(&cursor, true);
+    trusted certify(&cursor.*, true);
 
     let pointer = cursor.root;
 
@@ -118,8 +118,8 @@ trusted internal func root(
 trusted internal func describe(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
 ) -> bray.runtime.bootstrap.activation.Descriptor
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     uses(intrinsic, raw_memory)
 {
     let header = trusted read(cursor);
@@ -132,7 +132,7 @@ trusted internal func describe(
         pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
         pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>
     )
-        requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+        requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor))
         ensures(
             trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Descriptor>(
                 pointer = descriptor,
@@ -143,13 +143,13 @@ trusted internal func describe(
         )
         executes(pure, total) {};
 
-    trusted authorize(&cursor, descriptor);
+    trusted authorize(&cursor.*, descriptor);
 
     return trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 }
 
 trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run.Cursor, pos root: bool)
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor))
     when(root)
     {
         ensures(

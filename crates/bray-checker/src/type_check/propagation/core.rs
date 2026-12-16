@@ -317,23 +317,9 @@ fn infer_borrow<C>(
             return;
         };
 
-        let is_reborrow = match operand_type {
-            Some(operand_type) => {
-                let data = request.semantic_values().type_data(operand_type);
-
-                matches!(
-                    data,
-                    TypeData::Borrow {
-                        kind: operand_kind,
-                        target,
-                    } if target == expected_target
-                        && (*operand_kind == kind || kind == BorrowKind::Shared)
-                )
-            }
-            None => false,
-        };
-
-        if !is_reborrow && !matches!(request.semantic_values().type_data(*expected_target), TypeData::TraitView(_)) {
+        // The operand names the storage that is borrowed, so it must have the target type, even when it holds a
+        // borrow itself. A borrow of a trait view converts the operand instead.
+        if !matches!(request.semantic_values().type_data(*expected_target), TypeData::TraitView(_)) {
             add_operand_expectation(request, Some(operand), Some(*expected_target), variables, inference);
         }
 
@@ -343,12 +329,6 @@ fn infer_borrow<C>(
     }
 
     if let Some(target) = operand_type {
-        let target_data = request.semantic_values().type_data(target);
-
-        if matches!(target_data, TypeData::Borrow { .. }) {
-            return;
-        }
-
         let ty = request
             .semantic_values()
             .intern_type(TypeData::Borrow { kind, target }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in infer_borrow: {error:?}"));

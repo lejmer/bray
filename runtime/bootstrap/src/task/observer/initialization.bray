@@ -148,9 +148,9 @@ trusted internal func place_state(pos state: State, pos descriptor: bray.runtime
 }
 
 trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtime.bootstrap.task.Reference
-    requires(trusted owned_state(owner = &owner))
+    requires(trusted owned_state(owner = &owner.*))
     ensures(
-        trusted owned_state(owner = &owner),
+        trusted owned_state(owner = &owner.*),
         trusted bray.runtime.bootstrap.task.retained(owner = &result),
         trusted bray.runtime.bootstrap.task.owned_reference(owner = &result)
     )
@@ -177,9 +177,9 @@ trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtim
 }
 
 trusted internal func take_state_provider(pos owner: &mut State) -> bray.runtime.bootstrap.provider.Reference
-    requires(trusted owned_state(owner = &owner))
+    requires(trusted owned_state(owner = &owner.*))
     ensures(
-        trusted owned_state(owner = &owner),
+        trusted owned_state(owner = &owner.*),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result)
     )
     when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = &owner.reference))

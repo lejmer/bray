@@ -94,10 +94,10 @@ trusted internal func retire_frame(
     let permit = trusted lambda(pos owner: &Dispatch, pos selected: &mut bray.runtime.bootstrap.activation.run.Cursor)
         requires(
             trusted dispatch_acquired(owner = &owner.acquisition),
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &selected)
+            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &selected.*)
         )
         ensures(
-            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &selected),
+            trusted bray.runtime.bootstrap.activation.run.selected(cursor = &selected.*),
             trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = selected.pointer),
             trusted bray.runtime.bootstrap.activation.execution.observed(pointer = selected.pointer)
         )

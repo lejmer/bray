@@ -51,8 +51,8 @@ trusted internal func prepared_access(pos owner: &Prepared)
     executes(pure, total) {}
 
 trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: bool) -> bool
-    requires(trusted prepared(owner = &owner), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(trusted prepared(owner = &owner))
+    requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted prepared(owner = &owner.*))
 {
     let pointer = if quiescence
     {
@@ -68,7 +68,7 @@ trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: b
         return true;
     }
 
-    trusted prepared_access(&owner);
+    trusted prepared_access(&owner.*);
 
     let shapes = [trusted input_shape(&owner.input, pointer)];
 
@@ -96,8 +96,8 @@ trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: b
 }
 
 trusted internal func reserve_records(pos owner: &mut Prepared) -> bool
-    requires(trusted prepared(owner = &owner), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(trusted prepared(owner = &owner))
+    requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted prepared(owner = &owner.*))
 {
     // Native output writes target a separate value, then commit through the
     // ordinary owner. Its preparation acquisition is never a native output slot.
@@ -114,8 +114,8 @@ trusted internal func reserve_records(pos owner: &mut Prepared) -> bool
 }
 
 trusted internal func acquire_provider(pos owner: &mut Prepared) -> bool
-    requires(trusted prepared(owner = &owner), trusted bray.runtime.bootstrap.host.product.native_host())
-    ensures(trusted prepared(owner = &owner))
+    requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted prepared(owner = &owner.*))
 {
     let mut provider = trusted bray.runtime.bootstrap.provider.resident_reference();
 
@@ -224,11 +224,11 @@ trusted internal func create(
 
 trusted internal func take_provider(pos owner: &mut Prepared) -> bray.runtime.bootstrap.provider.Reference
     requires(
-        trusted prepared(owner = &owner),
+        trusted prepared(owner = &owner.*),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &owner.provider)
     )
     ensures(
-        trusted prepared(owner = &owner),
+        trusted prepared(owner = &owner.*),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result)
     )
 {

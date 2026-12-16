@@ -83,4 +83,12 @@ impl IndexTarget {
             Self::ArrayElement | Self::SliceElement | Self::ArraySlice | Self::Slice => None,
         }
     }
+
+    /// Returns the type that a custom indexing operation receives as its subject.
+    pub const fn custom_subject(self) -> Option<bray_symbols::TypeId> {
+        match self {
+            Self::Custom { requirement, .. } | Self::TraitConstraint { requirement, .. } => Some(requirement.subject()),
+            Self::ArrayElement | Self::SliceElement | Self::ArraySlice | Self::Slice => None,
+        }
+    }
 }

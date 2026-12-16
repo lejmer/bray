@@ -44,9 +44,9 @@ fn assert_borrows(source: &str, valid: bool) {
 #[test]
 fn a_result_keeps_a_lent_borrow_only_where_its_declared_type_has_a_place_for_one() {
     for (first, second, valid) in [
-        ("take<&Item>(&mut slot)", "take<&Item>(&mut slot)", true),
-        ("take_item(&mut slot)", "take_item(&mut slot)", false),
-        ("take_item(&mut slot)", "take<&Item>(&mut slot)", false),
+        ("take<&Item>(&mut slot.*)", "take<&Item>(&mut slot.*)", true),
+        ("take_item(&mut slot.*)", "take_item(&mut slot.*)", false),
+        ("take_item(&mut slot.*)", "take<&Item>(&mut slot.*)", false),
     ] {
         assert_borrows(
             &format!(
@@ -71,8 +71,8 @@ fn a_type_parameter_is_no_place_for_a_lent_borrow_in_a_generic_caller() {
         r#"
             func caller<T>(pos slot: &mut Slot<T>) -> T with(disposable<T>())
             {
-                let first: T = take<T>(&mut slot);
-                let second: T = take<T>(&mut slot);
+                let first: T = take<T>(&mut slot.*);
+                let second: T = take<T>(&mut slot.*);
 
                 return first;
             }
@@ -131,7 +131,7 @@ fn a_result_that_borrows_the_input_protects_it() {
             func read(pos value: &i32) -> i32 { return 1; }
             func caller(pos slot: &mut Slot<i32>) -> i32
             {
-                let first = get<i32>(&slot);
+                let first = get<i32>(&slot.*);
 
                 slot.item = 2;
 
@@ -148,7 +148,7 @@ fn a_callee_stores_what_it_gets_by_value() {
         r#"
             func caller(pos slot: &mut Slot<&Item>, pos item: &mut Item) -> i32
             {
-                keep<&Item>(&mut slot, &item);
+                keep<&Item>(&mut slot.*, &item.*);
 
                 item.id = 2;
 
@@ -173,8 +173,8 @@ fn an_awaited_result_keeps_only_what_the_completion_can_hold() {
                 async func caller(pos slot: &mut Slot<&Item>) -> i32
                 {{
                     // The completion is declared as `{result}`.
-                    let first = await {callee}(&mut slot);
-                    let second = await later<&Item>(&mut slot);
+                    let first = await {callee}(&mut slot.*);
+                    let second = await later<&Item>(&mut slot.*);
 
                     return first.id;
                 }}
@@ -192,8 +192,8 @@ fn a_future_keeps_every_argument_until_it_completes() {
             async func later<T>(pos slot: &mut Slot<T>) -> T { panic("not called"); }
             async func caller(pos slot: &mut Slot<&Item>) -> i32
             {
-                let pending = later<&Item>(&mut slot);
-                let second: &Item = take<&Item>(&mut slot);
+                let pending = later<&Item>(&mut slot.*);
+                let second: &Item = take<&Item>(&mut slot.*);
                 let first = await pending;
 
                 return first.id;
@@ -209,8 +209,8 @@ fn a_callable_value_may_return_what_it_is_lent() {
         r#"
             func caller<T>(pos slot: &mut Slot<T>, pos call: func(pos slot: &mut Slot<T>) -> T) -> T
             {
-                let first: T = call(&mut slot);
-                let second: T = call(&mut slot);
+                let first: T = call(&mut slot.*);
+                let second: T = call(&mut slot.*);
 
                 return first;
             }
@@ -346,7 +346,7 @@ fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_i
         "func store(pos slot: &mut Slot<&Item>, pos item: &Item) { slot.item = item; }",
         "func store(pos slot: &mut Slot<&Item>, pos item: &Item) { keep<&Item>(slot, item); }",
         "func store(pos slot: Slot<(&mut Slot<&Item>)>, pos item: &Item) { slot.item.item = item; }",
-        "func store(pos slot: &mut Slot<&Item>, pos item: &mut Item) { slot.item = &item; }",
+        "func store(pos slot: &mut Slot<&Item>, pos item: &mut Item) { slot.item = &item.*; }",
         "async func store(pos slot: &mut Slot<&Item>, pos item: &Item) { slot.item = item; }",
         "func store(pos slot: &mut Slot<&Item>, pos other: Slot<&Item>) { slot.item = other.item; }",
         "func store(mut pos slot: Slot<&Item>, pos item: &Item) -> i32 { slot.item = item; return slot.item.id; }",
@@ -374,9 +374,9 @@ fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
         impl Item { func register(pos registry: &mut Registry) {} }";
 
     for (call, valid) in [
-        ("add(&mut slot, &item);", false),
-        ("add_other(&mut slot, &mut other, &item);", true),
-        ("look(&slot, &item);", true),
+        ("add(&mut slot.*, &item.*);", false),
+        ("add_other(&mut slot.*, &mut other.*, &item.*);", true),
+        ("look(&slot.*, &item.*);", true),
     ] {
         assert_borrows(
             &format!(
@@ -403,7 +403,7 @@ fn a_caller_sees_what_a_call_can_store_a_lent_borrow_in() {
 
             func caller(pos registry: &mut Registry, pos item: &mut Item) -> i32
             {{
-                item.register(&mut registry);
+                item.register(&mut registry.*);
                 item.id = 2;
 
                 return registry.slot.item.id;
@@ -667,8 +667,8 @@ fn a_result_that_borrows_a_field_leaves_the_rest_of_the_input_free() {
         ("pair", "pair.left.item.id = 2;", false),
         ("pair", "pair.left = { item = { id = 2 } };", false),
         ("pair", "change(pair);", false),
-        ("&mut pair", "pair.right.item.id = 2;", true),
-        ("&mut pair", "pair.left.item.id = 2;", false),
+        ("&mut pair.*", "pair.right.item.id = 2;", true),
+        ("&mut pair.*", "pair.left.item.id = 2;", false),
         ("&mut owned", "owned.right.item.id = 2;", true),
         ("&mut owned", "owned.left.item.id = 2;", false),
         ("borrowed", "borrowed.right.item.id = 2;", true),

@@ -26,11 +26,11 @@ internal func write_complex_bits<Destination, Failure>(
     let imaginary_sign: Options = Options(sign = Sign.Always);
 
     try destination.prepare(additional = maximum(length, options.width));
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, real_part.negative, options);
-    try write_real_body<Destination, Failure>(&mut destination, &real_part.body, options);
-    try write_requested_sign<Destination, Failure>(&mut destination, imaginary_part.negative, &imaginary_sign);
-    try write_real_body<Destination, Failure>(&mut destination, &imaginary_part.body, options);
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, real_part.negative, options);
+    try write_real_body<Destination, Failure>(&mut destination.*, &real_part.body, options);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, imaginary_part.negative, &imaginary_sign);
+    try write_real_body<Destination, Failure>(&mut destination.*, &imaginary_part.body, options);
     try destination.write(&b"i"[..]);
 
     return write_padding<Destination, Failure>(destination, padding - left);

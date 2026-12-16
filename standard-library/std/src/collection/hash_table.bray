@@ -187,8 +187,8 @@ trusted internal func hash_table_transfer_at<Item>(
 )
 {
     let hash = trusted hash_table_hash(&source.buckets, index = index);
-    let item = trusted hash_table_take<Item>(&mut source, index = index);
-    _ = trusted hash_table_insert_available<Item>(&mut destination, item, hash = hash);
+    let item = trusted hash_table_take<Item>(&mut source.*, index = index);
+    _ = trusted hash_table_insert_available<Item>(&mut destination.*, item, hash = hash);
 }
 
 trusted internal func hash_table_find_hash<Item>(pos table: &HashTable<Item>, pos after: usize?, hash: usize) -> usize?
@@ -249,7 +249,7 @@ trusted internal func hash_table_insert_available<Item>(
 
         if available
         {
-            trusted hash_table_write<Item>(&mut table, item, hash = hash, index = index);
+            trusted hash_table_write<Item>(&mut table.*, item, hash = hash, index = index);
             table.count += 1;
 
             return index;
@@ -273,14 +273,14 @@ trusted internal func hash_table_reserve<Item>(
 
     let required: usize = table.count + additional;
 
-    if required <= hash_table_capacity<Item>(&table)
+    if required <= hash_table_capacity<Item>(&table.*)
     {
         return Ok(unit);
     }
 
     let bucket_count: usize = try hash_table_bucket_count(required);
 
-    try trusted hash_table_reallocate<Item>(&mut table, bucket_count = bucket_count);
+    try trusted hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
 
     return Ok(unit);
 }
@@ -302,7 +302,7 @@ trusted internal func hash_table_reallocate<Item>(
 
         if occupied
         {
-            trusted hash_table_transfer_at<Item>(&mut table, &mut replacement, index = index);
+            trusted hash_table_transfer_at<Item>(&mut table.*, &mut replacement, index = index);
         }
 
         index += 1;
@@ -324,9 +324,9 @@ trusted internal func hash_table_reallocate<Item>(
 
 trusted internal func hash_table_remove_at<Item>(pos table: &mut HashTable<Item>, index: usize) -> Item
 {
-    let removed: Item = trusted hash_table_take<Item>(&mut table, index = index);
+    let removed: Item = trusted hash_table_take<Item>(&mut table.*, index = index);
 
-    trusted hash_table_close_hole<Item>(&mut table, hole = index);
+    trusted hash_table_close_hole<Item>(&mut table.*, hole = index);
 
     return removed;
 }
@@ -355,9 +355,9 @@ trusted internal func hash_table_close_hole<Item>(pos table: &mut HashTable<Item
 
         if current_distance > hole_distance
         {
-            let item: Item = trusted hash_table_take<Item>(&mut table, index = current);
+            let item: Item = trusted hash_table_take<Item>(&mut table.*, index = current);
 
-            trusted hash_table_write<Item>(&mut table, item, hash = item_hash, index = open);
+            trusted hash_table_write<Item>(&mut table.*, item, hash = item_hash, index = open);
 
             open = current;
         }
@@ -382,12 +382,12 @@ trusted internal func hash_table_clear_storage<Item>(
 )
     with(disposable<Item>())
 {
-    let bucket_count = std.memory.capacity<usize>(&buckets);
+    let bucket_count = std.memory.capacity<usize>(&buckets.*);
     let mut index: usize = 0;
 
     while index < bucket_count
     {
-        if trusted hash_table_occupied(&buckets, index = index)
+        if trusted hash_table_occupied(&buckets.*, index = index)
         {
             _ = trusted hash_table_take_storage<Item>(buckets, items, index = index);
         }

@@ -20,8 +20,8 @@ internal struct Cursor
 trusted internal predicate selected(cursor: &Cursor);
 
 trusted internal func current(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
     uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor, root = true);
@@ -32,8 +32,8 @@ trusted internal func current(pos cursor: &mut Cursor)
 }
 
 trusted internal func select(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
     uses(intrinsic)
 {
     let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer);
@@ -43,8 +43,8 @@ trusted internal func select(pos cursor: &mut Cursor)
 }
 
 trusted internal func descend(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
     uses(intrinsic)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
@@ -60,7 +60,7 @@ trusted internal func descend(pos cursor: &mut Cursor)
 
     // The admitted link identifies a retained child under this same native claim.
     let retained = trusted lambda(pos cursor: &mut Cursor)
-        ensures(trusted selected(cursor = &cursor))
+        ensures(trusted selected(cursor = &cursor.*))
         executes(pure, total) {};
 
     trusted retained(cursor);
@@ -68,8 +68,8 @@ trusted internal func descend(pos cursor: &mut Cursor)
 }
 
 trusted internal func begin_broadcast(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
     uses(intrinsic)
 {
     let root = cursor.root;
@@ -86,8 +86,8 @@ trusted internal func begin_broadcast(pos cursor: &mut Cursor)
 }
 
 trusted internal func begin_abandonment(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
 {
     let root = trusted bray.runtime.bootstrap.activation.execution.read(cursor, root = true);
 

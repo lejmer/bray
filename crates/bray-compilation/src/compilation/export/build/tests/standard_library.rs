@@ -612,8 +612,6 @@ fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
 const BOX_BORROW_PRELUDE: &str = r#"
     module app;
 
-    using std.memory;
-
     struct Payload { mut value: i32; }
 
     struct Inline { mut payload: Payload; }
@@ -637,7 +635,7 @@ const BOX_BORROW_PRELUDE: &str = r#"
 "#;
 
 #[test]
-fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
+fn box_targets_reach_payloads_of_default_and_custom_storage() {
     for (policy, construction) in [("Heap", "box"), ("Inline", "box[Inline]")] {
         let source = format!(
             r#"
@@ -647,9 +645,10 @@ fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
             {{
                 let mut owner: box[{policy}] Payload = {construction}(Payload {{ value = 1 }});
 
-                std.memory.borrow_box_mut<Payload, {policy}>(&mut owner).value += 1;
+                owner.value += 1;
+                (&mut owner.*).value += 1;
 
-                return std.memory.borrow_box<Payload, {policy}>(&owner).value;
+                return (&owner.*).value + owner.value;
             }}
             "#
         );
@@ -665,7 +664,7 @@ fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
 }
 
 #[test]
-fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
+fn box_targets_keep_ordinary_borrow_restrictions() {
     for (body, expected) in [
         (
             r#"
@@ -673,7 +672,7 @@ fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
         {
             let owner: box Payload = box(Payload { value = 1 });
 
-            return std.memory.borrow_box<Payload, Heap>(&owner);
+            return &owner.*;
         }
         "#,
             bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
@@ -683,9 +682,9 @@ fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
         func conflict() -> i32
         {
             let mut owner: box Payload = box(Payload { value = 1 });
-            let shared: &Payload = std.memory.borrow_box<Payload, Heap>(&owner);
+            let shared: &Payload = &owner.*;
 
-            std.memory.borrow_box_mut<Payload, Heap>(&mut owner).value = 2;
+            owner.value = 2;
 
             return shared.value;
         }

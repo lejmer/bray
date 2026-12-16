@@ -425,24 +425,26 @@ where
     )))
 }
 
+/// Reports whether a receiver reaches the expected type, itself or through the borrows and boxes that it holds, as
+/// implicit projection does.
 fn receiver_type_supports<C>(
     request: CheckerUnitView<'_, C>,
-    actual: bray_symbols::TypeId,
+    mut actual: bray_symbols::TypeId,
     expected: bray_symbols::TypeId,
 ) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
-    if actual == expected {
-        return true;
+    loop {
+        if actual == expected {
+            return true;
+        }
+
+        match request.semantic_values().type_data(actual) {
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => actual = *target,
+            _ => return false,
+        }
     }
-
-    let data = request.semantic_values().type_data(actual);
-
-    matches!(
-        data,
-        TypeData::Borrow { target, .. } if *target == expected
-    )
 }
 
 const fn receiver_capability_supports(actual: ReceiverCapability, expected: ReceiverMode) -> bool {

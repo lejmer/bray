@@ -3361,8 +3361,8 @@ trusted func arena_anchor(pos owner: &Owner, pos lease: &Lease) -> Anchor
 }
 
 trusted func entries(pos anchor: &mut Anchor) -> &mut Entries
-    requires(trusted access(owner = &anchor))
-    ensures(trusted access(owner = &anchor))
+    requires(trusted access(owner = &anchor.*))
+    ensures(trusted access(owner = &anchor.*))
 {
     return &mut anchor.entries;
 }
@@ -3434,22 +3434,22 @@ async func pause()
             using api;
 
             {asynchronous}func caller(pos owner: {mode}api.Owner, pos again: bool)
-                requires(trusted api.retained(owner = &owner))
+                requires(trusted api.retained(owner = &owner.*))
             {{
                 {repeat} again
                 {{
                     let request: u32 =
                     {{
                         let lease = trusted api.acquire();
-                        let mut anchor = trusted api.arena_anchor(&owner, &lease);
+                        let mut anchor = trusted api.arena_anchor(&owner.*, &lease);
                         let current = trusted api.entries(&mut anchor);
-                        trusted api.update(current, &owner);
+                        trusted api.update(current, &owner.*);
                         {suspension}
                         yield 0;
                     }};
 
                     {mutate}
-                    api.inspect(&owner);
+                    api.inspect(&owner.*);
                 }}
             }}
         "#

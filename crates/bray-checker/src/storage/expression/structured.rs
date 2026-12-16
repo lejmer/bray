@@ -248,9 +248,13 @@ where
         let custom = custom_borrow_kind.is_some();
 
         let receiver_access = if let Some(kind) = custom_borrow_kind {
-            self.plan_invocation_input(receiver.into(), receiver, StorageAccessPurpose::Borrow(kind))?
+            let subject = target.and_then(IndexTarget::custom_subject);
+
+            self.plan_receiver_input(receiver.into(), receiver, StorageAccessPurpose::Borrow(kind), subject)?
         } else {
-            self.plan_expression(receiver, None)?
+            let access = self.plan_expression(receiver, None)?;
+
+            self.through_boxes(receiver, access, None)?
         };
 
         let phase = self.value_consumer_phase(id);

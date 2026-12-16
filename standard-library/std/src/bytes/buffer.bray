@@ -137,7 +137,7 @@ trusted func resize(
 
     let additional: usize = new_length - current_length;
 
-    try reserve(additional = additional, buffer = &mut buffer);
+    try reserve(additional = additional, buffer = &mut buffer.*);
 
     let initialized: usize = trusted internal std.memory.fill_spare_bytes(
         &mut buffer.storage,
@@ -227,7 +227,7 @@ trusted internal func append_repeated(
         return Ok(unit);
     }
 
-    try reserve(additional = count, buffer = &mut buffer);
+    try reserve(additional = count, buffer = &mut buffer.*);
 
     let initialized: usize = trusted internal std.memory.fill_spare_bytes(
         &mut buffer.storage,

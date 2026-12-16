@@ -305,7 +305,7 @@ trusted internal func reserve_deque<T>(
         );
     };
 
-    try trusted reallocate_deque<T>(&mut deque, new_capacity = replacement);
+    try trusted reallocate_deque<T>(&mut deque.*, new_capacity = replacement);
 
     return Ok(unit);
 }
@@ -430,7 +430,7 @@ impl DequeWriteCursorIterator = DequeWriteCursor<T>(Iterator)
 
         self.index = index + 1;
 
-        let value: &mut T = trusted borrow_deque_element_mut<T>(&mut self.values, logical_index = index);
+        let value: &mut T = trusted borrow_deque_element_mut<T>(&mut self.values.*, logical_index = index);
         let mut result: (&mut T)? = none;
 
         result = value;

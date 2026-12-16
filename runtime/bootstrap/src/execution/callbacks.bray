@@ -41,7 +41,7 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
 {
     let mut address = pointer;
     let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
-    let (selected, previous, callback, resumable) = trusted enter_producer(&owner);
+    let (selected, previous, callback, resumable) = trusted enter_producer(&owner.*);
 
     if selected.status != 0
     {
@@ -153,7 +153,7 @@ trusted internal func action_readiness(pos pointer: DataPointer<bray.runtime.boo
     let mut address = pointer;
     let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
 
-    owner.admission = trusted readiness_status(&owner);
+    owner.admission = trusted readiness_status(&owner.*);
 }
 
 trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> u32

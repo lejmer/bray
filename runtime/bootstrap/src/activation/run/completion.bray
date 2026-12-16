@@ -10,11 +10,11 @@ trusted internal func transfer(
     pos ready: bray.runtime.bootstrap.activation.callback.Ready,
 ) -> u32
     requires(
-        trusted selected(cursor = &cursor),
+        trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
-    ensures(trusted selected(cursor = &cursor))
+    ensures(trusted selected(cursor = &cursor.*))
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
     let descriptor = trusted bray.runtime.bootstrap.activation.execution.describe(cursor);
@@ -43,9 +43,9 @@ trusted internal func transfer(
     // Composition bound this exact child's result layout to this parent slot.
     // Root storage was admitted with the descriptor before capture transfer.
     let permit = trusted lambda(pos cursor: &mut Cursor, pos destination: usize)
-        requires(trusted selected(cursor = &cursor))
+        requires(trusted selected(cursor = &cursor.*))
         ensures(
-            trusted selected(cursor = &cursor),
+            trusted selected(cursor = &cursor.*),
             trusted bray.runtime.bootstrap.activation.execution.completion_destination(
                 pointer = cursor.pointer,
                 address = destination

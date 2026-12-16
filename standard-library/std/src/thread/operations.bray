@@ -419,7 +419,7 @@ trusted internal func observe_thread<T>(
     pos propagate_caller_cancellation: bool,
 ) -> RunResult<T>
     requires(blocking_execution())
-    ensures(trusted core.memory.finished<Thread<T>>(value = &thread))
+    ensures(trusted core.memory.finished<Thread<T>>(value = &thread.*))
     uses(unchecked_init)
 {
     assert(thread.active, "native thread ownership has already been observed");

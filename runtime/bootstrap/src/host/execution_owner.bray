@@ -159,8 +159,8 @@ trusted internal func take_execution_owner(pos owner: ExecutionOwner?) -> Execut
 }
 
 trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?))
-    requires(owner matches none || trusted execution_option_owned(owner = &owner))
-    ensures(owner matches none || trusted execution_option_owned(owner = &owner))
+    requires(owner matches none || trusted execution_option_owned(owner = &owner.*))
+    ensures(owner matches none || trusted execution_option_owned(owner = &owner.*))
     when(owner matches ?_)
     {
         ensures(owner matches ?_)
@@ -183,7 +183,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
     // The native call owns the complete context for its duration. Retire the
     // slot's old evidence when taking it, then restore the returned owner.
     let take = trusted lambda(pos owner: &mut(ExecutionOwner?)) -> ExecutionOwner
-        requires(owner matches ?_, trusted execution_option_owned(owner = &owner))
+        requires(owner matches ?_, trusted execution_option_owned(owner = &owner.*))
         ensures(owner matches none, trusted execution_owned(owner = &result))
         uses(intrinsic)
     {

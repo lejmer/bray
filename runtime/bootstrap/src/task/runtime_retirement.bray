@@ -134,7 +134,7 @@ trusted internal func detach_runtime_slot(
         };
     };
 
-    let reference = trusted issue_reference(&lease, &slot, index);
+    let reference = trusted issue_reference(&lease, &slot.*, index);
     let (last, unused, metadata) = trusted close_runtime_admission(&lease, &reference, owner);
 
     let retired: RetiredCell? = if last

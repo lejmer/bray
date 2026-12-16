@@ -177,7 +177,7 @@ trusted internal func duplicate(pos value: &Natural) -> Natural
 
 trusted internal func write_from(pos value: &mut Natural, pos source: &[u64])
 {
-    if source.length() <= capacity(&value)
+    if source.length() <= capacity(&value.*)
     {
         value.count = source.length();
 

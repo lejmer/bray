@@ -303,14 +303,14 @@ trusted internal func fill_zone_name(
     )
     uses(foreign_call, raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
     let capacity: usize = buffer.capacity - initialized;
     let mut written: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_name(
         handle,
-        destination = trusted std.memory.spare_pointer<u8>(&buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer.*),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
@@ -433,7 +433,7 @@ trusted internal func fill_temporal_observation(
     )
     uses(foreign_call, raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
     let capacity: usize = buffer.capacity - initialized;
     let mut written: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
@@ -444,7 +444,7 @@ trusted internal func fill_temporal_observation(
         seconds,
         nanoseconds,
         observation = std.memory.address_of_mut<PlatformTemporalObservation>(observation),
-        abbreviation = trusted std.memory.spare_pointer<u8>(&buffer),
+        abbreviation = trusted std.memory.spare_pointer<u8>(&buffer.*),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),

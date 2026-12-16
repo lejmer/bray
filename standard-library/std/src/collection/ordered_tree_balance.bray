@@ -101,7 +101,7 @@ internal func ordered_tree_rotate_nodes_left(
     let middle: usize? = nodes[pivot].left;
 
     let updated_root: usize? = ordered_tree_connect_node_parent(
-        &mut nodes,
+        &mut nodes.*,
         root,
         parent = parent,
         previous = index,
@@ -119,8 +119,8 @@ internal func ordered_tree_rotate_nodes_left(
         case none {}
     }
 
-    ordered_tree_update_node_height(&mut nodes, index = index);
-    ordered_tree_update_node_height(&mut nodes, index = pivot);
+    ordered_tree_update_node_height(&mut nodes.*, index = index);
+    ordered_tree_update_node_height(&mut nodes.*, index = pivot);
 
     return (pivot, updated_root);
 }
@@ -143,7 +143,7 @@ internal func ordered_tree_rotate_nodes_right(
     let middle: usize? = nodes[pivot].right;
 
     let updated_root: usize? = ordered_tree_connect_node_parent(
-        &mut nodes,
+        &mut nodes.*,
         root,
         parent = parent,
         previous = index,
@@ -161,8 +161,8 @@ internal func ordered_tree_rotate_nodes_right(
         case none {}
     }
 
-    ordered_tree_update_node_height(&mut nodes, index = index);
-    ordered_tree_update_node_height(&mut nodes, index = pivot);
+    ordered_tree_update_node_height(&mut nodes.*, index = index);
+    ordered_tree_update_node_height(&mut nodes.*, index = pivot);
 
     return (pivot, updated_root);
 }
@@ -184,7 +184,7 @@ internal func ordered_tree_rebalance_nodes(
             case none { break; }
         };
 
-        ordered_tree_update_node_height(&mut nodes, index = index);
+        ordered_tree_update_node_height(&mut nodes.*, index = index);
 
         let left_link: usize? = nodes[index].left;
         let right_link: usize? = nodes[index].right;
@@ -228,12 +228,12 @@ internal func ordered_tree_rebalance_nodes(
 
             if left_right_height > left_left_height
             {
-                let (_, rotated_root) = ordered_tree_rotate_nodes_left(&mut nodes, updated_root, index = left_index);
+                let (_, rotated_root) = ordered_tree_rotate_nodes_left(&mut nodes.*, updated_root, index = left_index);
 
                 updated_root = rotated_root;
             }
 
-            let (rotated, rotated_root) = ordered_tree_rotate_nodes_right(&mut nodes, updated_root, index = index);
+            let (rotated, rotated_root) = ordered_tree_rotate_nodes_right(&mut nodes.*, updated_root, index = index);
 
             subtree_root = rotated;
             updated_root = rotated_root;
@@ -263,12 +263,16 @@ internal func ordered_tree_rebalance_nodes(
 
             if right_left_height > right_right_height
             {
-                let (_, rotated_root) = ordered_tree_rotate_nodes_right(&mut nodes, updated_root, index = right_index);
+                let (_, rotated_root) = ordered_tree_rotate_nodes_right(
+                    &mut nodes.*,
+                    updated_root,
+                    index = right_index
+                );
 
                 updated_root = rotated_root;
             }
 
-            let (rotated, rotated_root) = ordered_tree_rotate_nodes_left(&mut nodes, updated_root, index = index);
+            let (rotated, rotated_root) = ordered_tree_rotate_nodes_left(&mut nodes.*, updated_root, index = index);
 
             subtree_root = rotated;
             updated_root = rotated_root;

@@ -288,8 +288,8 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     };
 
     let mark_guard = trusted lambda(pos owner: &mut RegistrationGuard, pos pending: bool)
-        requires(trusted registration_guard_owned(owner = &owner))
-        ensures(trusted registration_guard_owned(owner = &owner))
+        requires(trusted registration_guard_owned(owner = &owner.*))
+        ensures(trusted registration_guard_owned(owner = &owner.*))
         executes(total)
     {
         owner.pending = pending;

@@ -541,7 +541,7 @@ fn independent_witness_survives_a_released_production_guard_in_a_loop() {
                 {
                     let mut guard = lock.lock();
                     let payload = guard.get();
-                    yield produce(&payload);
+                    yield produce(&payload.*);
                 };
                 observe(receipt);
             }

@@ -58,12 +58,12 @@ trusted internal func retain_locked(
     requires(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted arena_access(owner = &anchor)
+        trusted arena_access(owner = &anchor.*)
     )
     ensures(
         trusted retained_option(owner = &result.0),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted arena_access(owner = &anchor)
+        trusted arena_access(owner = &anchor.*)
     )
 {
     let runtime = (trusted arena(anchor.owner)).identity;
@@ -108,7 +108,7 @@ trusted internal func retain_locked(
         };
     };
 
-    let reference = trusted issue(lease, &slot, runtime, handle);
+    let reference = trusted issue(lease, &slot.*, runtime, handle);
 
     {
         let mut guard = trusted lock_cell(&reference);

@@ -178,7 +178,7 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
 
         for publication in [
             "",
-            "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner));",
+            "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner.*));",
         ] {
             let capabilities = match (raw, publication.is_empty()) {
                 (true, false) => "uses(intrinsic, raw_memory, unchecked_init)",

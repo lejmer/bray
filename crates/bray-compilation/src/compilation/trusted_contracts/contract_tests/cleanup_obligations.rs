@@ -118,7 +118,7 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
                 if fail {{ panic("stopped"); }}
             }}
             trusted func observe_mut(pos value: &mut Owner)
-                requires(trusted live(&value)) ensures(trusted live(&value)) executes(total) {{}}
+                requires(trusted live(&value.*)) ensures(trusted live(&value.*)) executes(total) {{}}
             func forget(pos value: &Owner)
             {{
             }}

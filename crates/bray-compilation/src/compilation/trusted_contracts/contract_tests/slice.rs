@@ -12,18 +12,18 @@ fn slice_descriptor_preservation_does_not_preserve_element_authority() {
             trusted module app;
             trusted predicate marked(slice: &[u8]);
             trusted func establish(pos slice: &mut [u8])
-                ensures(trusted marked(slice = &slice))
+                ensures(trusted marked(slice = &slice.*))
             {{
             }}
             func observe(pos slice: &[u8])
-                requires(trusted marked(slice = &slice))
+                requires(trusted marked(slice = &slice.*))
             {{
             }}
             func caller(pos slice: &mut [u8])
             {{
                 establish(slice);
                 {operation}
-                observe(&slice);
+                observe(&slice.*);
             }}
         "#
         );
@@ -82,7 +82,7 @@ fn projected_slices_keep_their_descriptor_in_downstream_contracts() {
     for (input, borrow, change, observed, valid) in [
         ("&[u8]", "&", "", "selected", true),
         ("&[u8; 4]", "&", "", "selected", true),
-        ("&mut [u8]", "&mut ", "if count > 0 { selected[0] = 1; }", "&selected", true),
+        ("&mut [u8]", "&mut ", "if count > 0 { selected[0] = 1; }", "&selected.*", true),
         ("&[u8]", "&", "", "other", false),
     ] {
         let source = format!(
@@ -152,10 +152,10 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
             func caller(pos slice: &mut [u8])
                 executes(total)
             {{
-                if slice.length() > 0 && first(&slice) == 0
+                if slice.length() > 0 && first(&slice.*) == 0
                 {{
                     {operation}
-                    observe(&slice);
+                    observe(&slice.*);
                 }}
             }}
         "#

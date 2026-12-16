@@ -99,7 +99,7 @@ trusted internal func reserve_product_locked(
     {
         if let ?product = trusted find_product(&mut products, key)
         {
-            return if trusted matches_provider(&product, &provider)
+            return if trusted matches_provider(&product.*, &provider.*)
             {
                 yield ProductReservation.Existing;
             }
