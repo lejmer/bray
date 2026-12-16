@@ -143,3 +143,26 @@ fn a_field_is_forgotten_when_other_code_can_change_it() {
         ],
     );
 }
+
+#[test]
+fn a_result_that_borrows_a_field_leaves_the_other_fields_as_they_are() {
+    assert_unproven(
+        r#"
+            func part(pos outer: &mut Outer) -> &mut Inner borrows(outer.inner) writes() { return &mut outer.inner; }
+            func any_part(pos outer: &mut Outer) -> &mut Inner writes() { return &mut outer.inner; }
+
+            func through_part(pos outer: &mut Outer) requires(outer.open > 5)
+            {
+                part(outer).count = 1;
+                high(outer.open);
+            }
+
+            func through_any_part(pos outer: &mut Outer) requires(outer.open > 5)
+            {
+                any_part(outer).count = 1;
+                high(outer.open);
+            }
+        "#,
+        &["high(outer.open)"],
+    );
+}

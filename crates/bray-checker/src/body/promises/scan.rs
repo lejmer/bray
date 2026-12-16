@@ -337,7 +337,12 @@ impl<'body> PromiseScan<'body> {
                 let loans = &self.loans.loans;
                 let mut given = DenseSet::empty(loans.len());
 
-                writes.for_each_operand(kind, |operand| analysis.add_operand_loans(state, operand, &mut given));
+                writes.for_each_operand(kind, |operand, position| {
+                    // A call whose declaration names parts of an input changes only those.
+                    if !position.is_some_and(|position| analysis.add_written_parts(state, id, position, &mut given)) {
+                        analysis.add_operand_loans(state, operand, &mut given);
+                    }
+                });
 
                 if writes.passes_shared_borrows() {
                     state.close_over_referents(loans, &mut given);
@@ -396,7 +401,10 @@ impl<'body> PromiseScan<'body> {
             .iter()
             .filter(|loan| loans.is_outside(*loan))
             .all(|loan| match loans.loan(loan).origin() {
-                LoanOrigin::Lent(position) | LoanOrigin::Contents(position) => permitted.includes(position),
+                // A declaration that names parts of an input lets the body change only those.
+                LoanOrigin::Lent(position) | LoanOrigin::Contents(position) => {
+                    loans.changes_part(loan).unwrap_or_else(|| permitted.includes(position))
+                }
                 // No clause can name a static yet.
                 LoanOrigin::Borrow(_) => false,
             })
@@ -545,6 +553,9 @@ impl<'body> PromiseScan<'body> {
             return state.mutable(loans, &held);
         }
 
+        // A change of a part of an input that the declaration names changes only that part.
+        loans.narrow_to_part(storage, &projections, &mut held);
+
         // The change reaches what the reference itself borrows, not what that storage leads to.
         let mut pending = held.iter().collect::<Vec<_>>();
         let mut seen = held;
@@ -561,7 +572,7 @@ impl<'body> PromiseScan<'body> {
             if !loans.is_outside(loan) && data.is_behind_reference() {
                 let mut behind = DenseSet::empty(loans.len());
 
-                state.add_storage_loans(loans, data.place().storage(), &mut behind);
+                state.referent_loans(loans, loan, &mut behind);
                 pending.extend(behind.iter().filter(|loan: &LoanId| !seen.contains(*loan)));
                 seen.union_with(&behind);
             }

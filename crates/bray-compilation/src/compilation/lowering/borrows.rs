@@ -200,10 +200,11 @@ pub(super) struct BodyBorrowTypes {
 }
 
 impl Compilation {
-    /// Finds out which types in a body can contain which borrows.
+    /// Finds out which types in a body, and in the parts of inputs that results keep, can contain which borrows.
     pub(super) fn body_borrow_types(
         &self,
         mir: &MirUnit,
+        parts: impl Iterator<Item = TypeId>,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<BodyBorrowTypes, FactQueryError> {
@@ -220,6 +221,7 @@ impl Compilation {
             .map(|storage| storage.ty())
             .chain(mir.values().iter().map(|value| value.ty()))
             .chain(accessed_types(mir))
+            .chain(parts)
         {
             self.may_contain(ty, &mut any)?;
             self.may_contain(ty, &mut named)?;
@@ -274,8 +276,12 @@ impl Compilation {
             let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
             let keeps_lent = contract.value().borrows().is_some_and(|kept| {
-                kept.iter()
-                    .any(|entry| signature.value().borrows().is_none_or(|borrows| borrows.contains(entry)))
+                kept.iter().any(|entry| {
+                    signature
+                        .value()
+                        .borrows()
+                        .is_none_or(|borrows| borrows.iter().any(|own| entry.covers(own)))
+                })
             });
 
             if !keeps_lent {

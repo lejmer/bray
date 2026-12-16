@@ -454,10 +454,12 @@ fn a_borrow_of_body_storage_is_not_stored_where_it_outlives_the_body() {
 }
 
 #[test]
-fn a_borrows_clause_names_whole_inputs() {
+fn a_borrows_clause_names_inputs_and_their_fields() {
     for (clause, kind) in [
         ("borrows(missing)", DiagnosticKind::BindingUnresolvedName),
         ("borrows(self)", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(item.missing)", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(item.id.missing)", DiagnosticKind::BindingUnresolvedName),
     ] {
         assert_rejected(
             &format!("func count(pos item: &Item) -> i32 {clause} {{ return 1; }}"),
@@ -466,12 +468,130 @@ fn a_borrows_clause_names_whole_inputs() {
         );
     }
 
-    let source = format!("{DECLARATIONS}func count(pos item: &Item) -> i32 borrows(item.id) {{ return 1; }}");
+    let source = format!("{DECLARATIONS}func count(pos pair: &(Item, Item)) -> i32 borrows(pair.0) {{ return 1; }}");
 
     assert_goal_state_diagnostic_kind(
         compilation(&source).check_diagnostics(),
         DiagnosticKind::CheckingAccessPathClauseUnsupported,
     );
+}
+
+const PAIR: &str = r#"
+    struct Inner { mut item: Item; }
+    struct Pair { mut left: Inner; mut right: Inner; }
+
+    func left(pos pair: &mut Pair) -> &mut Inner borrows(pair.left) { return &mut pair.left; }
+"#;
+
+#[test]
+fn a_result_that_borrows_a_field_leaves_the_rest_of_the_input_free() {
+    for (argument, changed, valid) in [
+        ("pair", "pair.right.item.id = 2;", true),
+        ("pair", "pair.left.item.id = 2;", false),
+        ("pair", "pair.left = { item = { id = 2 } };", false),
+        ("pair", "change(pair);", false),
+        ("&mut pair", "pair.right.item.id = 2;", true),
+        ("&mut pair", "pair.left.item.id = 2;", false),
+        ("&mut owned", "owned.right.item.id = 2;", true),
+        ("&mut owned", "owned.left.item.id = 2;", false),
+        ("borrowed", "borrowed.right.item.id = 2;", true),
+        ("borrowed", "owned.right.item.id = 2;", false),
+    ] {
+        assert_borrows(
+            &format!(
+                r#"
+                {PAIR}
+                func change(pos pair: &mut Pair) {{}}
+                func caller(pos pair: &mut Pair) -> i32
+                {{
+                    let mut owned: Pair = {{ left = {{ item = {{ id = 1 }} }}, right = {{ item = {{ id = 1 }} }} }};
+                    let borrowed = &mut owned;
+                    let part = left({argument});
+
+                    {changed}
+                    part.item.id = 3;
+
+                    return part.item.id;
+                }}
+            "#
+            ),
+            valid,
+        );
+    }
+}
+
+#[test]
+fn a_body_returns_only_the_fields_that_its_declaration_keeps() {
+    for (result, body, valid) in [
+        ("Inner", "return &mut pair.left;", true),
+        ("Item", "return &mut pair.left.item;", true),
+        ("Inner", "return left(pair);", true),
+        ("Inner", "return &mut pair.right;", false),
+        ("Item", "return &mut pair.right.item;", false),
+        ("Pair", "return pair;", false),
+        ("Inner", "return &mut whole(pair).left;", false),
+    ] {
+        let source = format!(
+            r#"
+                {PAIR}
+                func whole(pos pair: &mut Pair) -> &mut Pair {{ return pair; }}
+                func narrow(pos pair: &mut Pair) -> &mut {result} borrows(pair.left) {{ {body} }}
+            "#
+        );
+
+        if valid {
+            assert_borrows(&source, true);
+        } else {
+            assert_rejected(
+                &source,
+                DiagnosticKind::CheckingUndeclaredResultBorrow,
+                Some("pos pair: &mut Pair"),
+            );
+        }
+    }
+
+    for (field, valid) in [("item", true), ("other", false)] {
+        for declaration in [
+            format!(
+                "struct Own {{ item: Item; other: Item; func get() -> &Item borrows(self.item) {{ return &self.{field}; }} }}"
+            ),
+            format!(
+                r#"
+                    struct Own {{ mut item: Item; mut other: Item; }}
+                    trait Next {{ type Output; mut func next() -> Output borrows(self); }}
+                    impl Own(Next)
+                    {{
+                        type Output = (&Item);
+                        mut func next() -> &Item borrows(self.item) {{ return &self.{field}; }}
+                    }}
+                "#
+            ),
+        ] {
+            if valid {
+                assert_borrows(&declaration, true);
+            } else {
+                assert_goal_state_diagnostic_kind(
+                    compilation(&format!("{DECLARATIONS}{declaration}")).check_diagnostics(),
+                    DiagnosticKind::CheckingUndeclaredResultBorrow,
+                );
+            }
+        }
+    }
+
+    for (body, valid) in [("return &pair.left;", true), ("return &pair.right;", false)] {
+        let source = format!(
+            r#"
+                {PAIR}
+                func narrow(pos pair: &Pair) -> &Inner borrows(pair.left) {{ {body} }}
+            "#
+        );
+
+        if valid {
+            assert_borrows(&source, true);
+        } else {
+            assert_rejected(&source, DiagnosticKind::CheckingUndeclaredResultBorrow, Some("pos pair: &Pair"));
+        }
+    }
 }
 
 #[test]

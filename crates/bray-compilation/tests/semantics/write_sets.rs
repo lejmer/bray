@@ -325,7 +325,7 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
 }
 
 #[test]
-fn a_writes_clause_names_whole_inputs_of_a_declaration() {
+fn a_writes_clause_names_inputs_and_their_fields_in_a_declaration() {
     let unsupported = DiagnosticKind::CheckingAccessPathClauseUnsupported;
 
     for (body, kind) in [
@@ -337,7 +337,11 @@ fn a_writes_clause_names_whole_inputs_of_a_declaration() {
             "func check(pos cell: &mut Cell) writes(self) {}",
             DiagnosticKind::BindingUnresolvedName,
         ),
-        ("func check(pos cell: &mut Cell) writes(cell.value) {}", unsupported),
+        (
+            "func check(pos cell: &mut Cell) writes(cell.missing) {}",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
+        ("func check(pos cell: &mut Cell) writes(external.value) {}", unsupported),
         ("func check(pos action: func(pos cell: &mut Cell) writes(cell)) {}", unsupported),
         ("callable Action = func(pos cell: &mut Cell) writes();", unsupported),
     ] {
@@ -347,4 +351,68 @@ fn a_writes_clause_names_whole_inputs_of_a_declaration() {
             errors(body)
         );
     }
+}
+
+#[test]
+fn a_body_changes_only_the_fields_that_its_clause_names() {
+    assert_exceeded(
+        r#"
+            func direct(pos pair: &mut Pair) writes(pair.first) { pair.first.value = 1; pair.second.value = 1; }
+            func deeper(pos pair: &mut Pair) writes(pair.first.value) { pair.first.value = 1; pair.first = { value = 2 }; }
+
+            func borrowed(pos pair: &mut Pair) writes(pair.first)
+            {
+                let first = &mut pair.first;
+                let second = &mut pair.second;
+
+                first.value = 1;
+                second.value = 1;
+            }
+
+            func called(pos pair: &mut Pair) writes(pair.first)
+            {
+                sets(&mut pair.first);
+                first_of(pair).value = 1;
+                sets(&mut pair.second);
+            }
+
+            func unlimited(pos pair: &mut Pair) writes(pair.first) { anything_in(pair); }
+
+            func first_of(pos pair: &mut Pair) -> &mut Cell borrows(pair.first) writes() { return &mut pair.first; }
+            func anything_in(pos pair: &mut Pair) {}
+        "#,
+        &[
+            "pair.second.value = 1",
+            "pair.first = { value = 2 }",
+            "second.value = 1",
+            "sets(&mut pair.second)",
+            "anything_in(pair)",
+        ],
+    );
+}
+
+#[test]
+fn a_call_that_changes_a_field_leaves_the_rest_of_the_input_as_it_is() {
+    assert_eq!(
+        unproven_calls(
+            &format!(
+                r#"{DECLARATIONS}
+                func high(pos value: i64) requires(value > 5) {{}}
+                func first(pos pair: &mut Pair) writes(pair.first) {{ pair.first.value = 1; }}
+                func whole(pos pair: &mut Pair) writes(pair) {{}}
+
+                func caller(pos pair: &mut Pair) requires(pair.first.value > 5, pair.second.value > 5)
+                {{
+                    first(pair);
+                    high(pair.second.value);
+                    high(pair.first.value);
+                    whole(pair);
+                    high(pair.second.value);
+                }}
+            "#
+            ),
+            &[]
+        ),
+        ["high(pair.first.value)", "high(pair.second.value)"],
+    );
 }

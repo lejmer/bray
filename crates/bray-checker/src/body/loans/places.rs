@@ -11,6 +11,7 @@ use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::terms::value_id;
 use super::declared::{BorrowRules, InputBorrows};
+use super::parts::{CallPart, Parts};
 use super::state::is_behind_reference;
 
 /// One loan of a body.
@@ -111,6 +112,8 @@ pub struct Loans<'body> {
     /// The loans that the body can't name, because they were inside its inputs.
     pub(super) came_in: DenseSet<LoanId>,
     created: HashMap<MirValueId, LoanId>,
+    /// The parts of inputs that the declarations of the body and its calls name.
+    parts: Parts,
     /// What each input holds when the body starts, itself and inside.
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
@@ -152,6 +155,7 @@ impl<'body> Loans<'body> {
         let mut loans = Vec::new();
         let mut created = HashMap::new();
         let mut borrowed = HashMap::<_, Vec<_>>::new();
+        let mut borrows = HashMap::new();
 
         for (operation_id, operation) in unit.operations_with_ids() {
             let MirOperationKind::Borrow { kind, place } = operation.kind() else {
@@ -171,6 +175,8 @@ impl<'body> Loans<'body> {
             if reaches_target || pointers.contains(&result) {
                 continue;
             }
+
+            borrows.insert(result, (*kind, place));
 
             let (storage, projections) = facts.move_paths().named(place.storage(), place.projections());
 
@@ -255,6 +261,27 @@ impl<'body> Loans<'body> {
             });
         }
 
+        let parts = Parts::new(unit, facts, values, &rules, &borrows, |origin, place, kind| {
+            let ty = place.ty();
+            let storage = place.storage();
+
+            loans.push(Loan {
+                origin,
+                place,
+                kind,
+                carries_borrows: carries_borrows(ty),
+                takes_named: names_borrows(ty),
+            });
+
+            let loan = LoanId::from_index(loans.len() - 1);
+
+            if matches!(origin, LoanOrigin::Borrow(_)) {
+                borrowed.entry(storage).or_default().push(loan);
+            }
+
+            loan
+        });
+
         let mut holders = Vec::new();
         let mut inside_rows = Vec::new();
         let mut takes_named = Vec::new();
@@ -302,6 +329,7 @@ impl<'body> Loans<'body> {
             loans: loans.into_boxed_slice(),
             came_in,
             created,
+            parts,
             inputs: inputs.into_boxed_slice(),
             borrowed: borrowed
                 .into_iter()
@@ -335,6 +363,43 @@ impl<'body> Loans<'body> {
         self.created.get(&value).copied()
     }
 
+    /// Returns the parts of an input that a call's declaration names, when it names parts of it.
+    pub(super) fn call_parts(&self, operation: MirOperationId, position: u32) -> Option<&[CallPart]> {
+        self.parts.of_call(operation, position)
+    }
+
+    /// Replaces the loan of a whole input in a set with that of the narrowest part of the input that a place lies within,
+    /// when the body's declaration names parts of the input. What depends on the place depends only on that part.
+    pub(in crate::body) fn narrow_to_part(
+        &self,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+        loans: &mut DenseSet<LoanId>,
+    ) {
+        let Some((_, part)) = self.parts.of_input(storage, projections) else {
+            return;
+        };
+
+        let (_, whole, _) = self
+            .inputs
+            .iter()
+            .find(|(input, ..)| *input == storage)
+            .expect("a part belongs to an input");
+
+        if loans.contains(*whole) {
+            loans.remove(*whole);
+            loans.insert(part);
+        }
+    }
+
+    /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
+    /// the input.
+    pub(in crate::body) fn changes_part(&self, loan: LoanId) -> Option<bool> {
+        self.parts
+            .of_body_loan(loan, self.loan(loan).origin())
+            .map(|(_, written)| written)
+    }
+
     /// Returns the loans of a storage and its parts, including what is behind references in it.
     pub(in crate::body) fn borrowing(&self, storage: MirStorageId) -> &[LoanId] {
         self.borrowed.get(&storage).map_or(&[], |loans| loans)
@@ -365,7 +430,11 @@ impl<'body> Loans<'body> {
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
-                !matches!(declared.input(position), InputBorrows::Lent { kept: false, .. })
+                // When the declaration names parts of the input, the result keeps only those that it says.
+                match self.parts.of_body_loan(loan, LoanOrigin::Lent(position)) {
+                    Some((kept, _)) => kept,
+                    None => !matches!(declared.input(position), InputBorrows::Lent { kept: false, .. }),
+                }
             }
             LoanOrigin::Contents(_) => true,
         }
@@ -475,7 +544,7 @@ impl<'body> Loans<'body> {
     }
 }
 
-fn is_shared_reference(values: &SemanticValueStore, projection: &MirProjection) -> bool {
+pub(super) fn is_shared_reference(values: &SemanticValueStore, projection: &MirProjection) -> bool {
     matches!(projection.kind(), MirProjectionKind::Dereference)
         && matches!(
             values.type_data(projection.source_type()),
