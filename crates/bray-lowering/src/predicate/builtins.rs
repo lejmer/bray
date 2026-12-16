@@ -22,8 +22,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return Ok(None);
         };
 
-        // An integer arithmetic policy branches, so a predicate calls its compiler-provided body.
-        if hook.is_integer_arithmetic()
+        // A predicate calls the compiler-provided body of a policy that branches.
+        if hook.branches()
             || hook.is_numeric_policy()
                 && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
         {

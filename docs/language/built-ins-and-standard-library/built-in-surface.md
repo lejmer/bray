@@ -27,7 +27,7 @@ the built-in `Copyable` contract used by static constraints, - the built-in `Ran
 target-available integer scalar types, - the built-in operator traits defined by the type rules, including `Add<Rhs>`,
 `Equatable<Rhs>`, and `Comparable<Rhs>`, - the built-in `Ordering` result used by relational comparison, - the
 [built-in implementations](built-in-trait-implementations.md#built-in-implementations) of `Equatable` and `Comparable`
-for scalar types, `string`, and type forms, - the built-in
+for scalar types, `string`, and type forms, and of `CheckedConvertTo` between integer types, - the built-in
 literals and special values `true`, `false`, `unit`, and `none`.
 
 `Heap` is an ambient built-in struct declaration with the stable built-in declaration key `Heap`. Default-storage owned

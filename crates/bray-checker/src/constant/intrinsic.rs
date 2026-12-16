@@ -298,8 +298,8 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(integer)))?
         }
-        // An integer arithmetic policy isn't a `const` function.
-        (hook, _) if hook.is_integer_arithmetic() => return Ok(None),
+        // A policy that branches isn't a `const` function.
+        (hook, _) if hook.branches() => return Ok(None),
         (ImplementationHook::NumericTruncationSupported, []) => {
             let supported = bray_symbols::NumericTruncation::for_instance(
                 values,

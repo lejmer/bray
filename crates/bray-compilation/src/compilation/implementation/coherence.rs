@@ -16,12 +16,12 @@ use bray_symbols::{
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
 use super::super::Compilation;
+use super::ImplementationHeader;
 use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, ImplementationFamilySubject};
 use super::participation::participant_source_anchor;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
 use crate::compilation::limits::try_count_comparison;
-use super::ImplementationHeader;
 use crate::compilation::overlap::{HeaderOverlap, implementation_headers_overlap, implementation_subjects_overlap};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -906,6 +906,44 @@ mod tests {
         ));
 
         assert!(diagnostic_kinds(compilation.semantic_diagnostics()).is_empty());
+    }
+
+    #[test]
+    fn a_source_implementation_cannot_take_the_key_of_a_built_in_integer_conversion() {
+        let conversion = |subject: &str, target: &str| {
+            format!(
+                r#"
+                module app;
+
+                struct Port
+                {{
+                    value: u16;
+                }}
+
+                impl Conversion = {subject}(CheckedConvertTo<{target}>)
+                {{
+                    type Error = ConversionError;
+
+                    consume func convert_checked() -> Result<{target}, ConversionError>
+                    {{
+                        return Error(ConversionError.OutOfRange);
+                    }}
+                }}
+                "#
+            )
+        };
+
+        let duplicate = compilation(&conversion("i32", "u8"));
+
+        assert!(
+            diagnostic_kinds(coherence_diagnostics(&duplicate))
+                .contains(&DiagnosticKind::CheckingOverlappingImplementation)
+        );
+
+        // A source type isn't an integer type, so its conversion is disjoint from the built-in ones.
+        let distinct = compilation(&conversion("Port", "u8"));
+
+        assert!(diagnostic_kinds(coherence_diagnostics(&distinct)).is_empty());
     }
 
     #[test]

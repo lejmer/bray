@@ -112,6 +112,27 @@ scope Ambient at ambient {
         surface { consume func iterate() -> Range<T> {} }
     }
 
+    declaration IntegerCheckedConversionImplementation {
+        surface {
+            impl IntegerCheckedConversion = Source(CheckedConvertTo<Target>)
+                with(Source: RangeElement, Target: RangeElement)
+            {}
+        }
+    }
+
+    declaration IntegerCheckedConversionError {
+        owner IntegerCheckedConversionImplementation;
+
+        surface { type Error = ConversionError; }
+    }
+
+    declaration IntegerCheckedConversionCall {
+        owner IntegerCheckedConversionImplementation;
+        implementation IntegerCheckedConvert;
+
+        surface { consume func convert_checked() -> Result<Target, ConversionError> executes(pure, total) {} }
+    }
+
     declaration HeapStorageImplementation {
         surface { impl HeapStorage = Heap(Storage<T>) {} }
     }

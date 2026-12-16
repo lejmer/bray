@@ -48,13 +48,42 @@ pub fn lower_numeric_callable(
 
     let pointer_width = target.machine().pointer_width_bits().get();
 
+    if hook == ImplementationHook::IntegerCheckedConvert {
+        let [(value, ty)] = <[_; 1]>::try_from(inputs).expect("a checked conversion has one input");
+
+        let representation = |ty| {
+            symbols
+                .type_representation(values, ty)
+                .and_then(|representation| representation.integer_representation())
+                .expect("a checked integer conversion converts between integer types")
+        };
+
+        let ([target, _], _) = symbols
+            .result_payloads(values, result)
+            .expect("a checked conversion returns a Result");
+
+        crate::synthetic::integer::IntegerPolicy {
+            builder: &mut builder,
+            values,
+            symbols,
+            source,
+            ty,
+            result,
+            representation: representation(ty),
+            pointer_width,
+        }
+        .convert(entry, value, (target, representation(target)))?;
+
+        return Ok(builder.finish(entry));
+    }
+
     if hook.is_integer_arithmetic() {
         let [(left, ty), (right, _)] = <[_; 2]>::try_from(inputs).expect("integer arithmetic policy has two inputs");
 
         let representation = bray_symbols::integer_policy_representation(values, symbols, callable)
             .expect("integer arithmetic policy holds only for integer types");
 
-        crate::synthetic::arithmetic::IntegerArithmetic {
+        crate::synthetic::integer::IntegerPolicy {
             builder: &mut builder,
             values,
             symbols,

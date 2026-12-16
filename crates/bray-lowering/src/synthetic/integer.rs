@@ -1,13 +1,16 @@
 use std::num::NonZeroU16;
 
+use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
 use bray_compiler_known::{ImplementationHook, IntegerRepresentation, RepresentationRole};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue,
-    MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirConstruction, MirConstructionInput,
+    MirEdge, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor,
+    MirTerminatorKind, MirUnitBuilder,
 };
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign,
-    NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TypeData, TypeId,
+    NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TypeData, TypeId, UnionPayloadFieldSymbolId,
+    UnionVariantSymbolId,
 };
 
 use crate::SyntheticLoweringError;
@@ -42,22 +45,24 @@ fn operation(hook: ImplementationHook) -> (Policy, MirBinaryOperator) {
     }
 }
 
-/// Builds the body of an integer arithmetic policy for one integer type. The machine operators wrap, so the body tests
-/// the operator's requirement first and runs the operator only where it has a result, or where the policy wraps.
-pub(super) struct IntegerArithmetic<'build> {
+/// Builds the body of an integer policy for one integer type: an arithmetic policy or a checked conversion. The machine
+/// operators wrap, so the body tests the operator's requirement first and runs the operator only where it has a result,
+/// or where the policy wraps.
+pub(super) struct IntegerPolicy<'build> {
     pub(super) builder: &'build mut MirUnitBuilder,
     pub(super) values: &'build SemanticValueStore,
     pub(super) symbols: &'build AvailableCompilerKnownSymbols,
     pub(super) source: MirSourceAnchor,
-    /// The type of both operands.
+    /// The type of every operand.
     pub(super) ty: TypeId,
-    /// The type of the result: the operand type, or a nullable of it for a checked policy.
+    /// The type of the result: the operand type, a nullable of it for a checked policy, or the `Result` of a
+    /// conversion.
     pub(super) result: TypeId,
     pub(super) representation: IntegerRepresentation,
     pub(super) pointer_width: u16,
 }
 
-impl IntegerArithmetic<'_> {
+impl IntegerPolicy<'_> {
     pub(super) fn lower(
         mut self,
         hook: ImplementationHook,
@@ -160,6 +165,96 @@ impl IntegerArithmetic<'_> {
         Ok(())
     }
 
+    /// Converts the operand to an integer type, or gives `ConversionError.OutOfRange` when its value doesn't fit.
+    pub(super) fn convert(
+        mut self,
+        entry: MirBlockId,
+        value: MirOperand,
+        (target, target_representation): (TypeId, IntegerRepresentation),
+    ) -> Result<(), SyntheticLoweringError> {
+        let ([_, error], result) = self
+            .symbols
+            .result_payloads(self.values, self.result)
+            .expect("a checked conversion returns a Result");
+
+        let out_of_range = self
+            .symbols
+            .conversion_out_of_range()
+            .expect("a checked conversion has the ConversionError representation");
+
+        // Every value of both types fits one bit wider than the wider type, signed.
+        let wide_bits = self.width(self.representation).max(self.width(target_representation)) + 1;
+
+        let wide = self
+            .values
+            .intern_type(TypeData::ExactInteger {
+                bits: NonZeroU16::new(wide_bits).expect("a wide integer has bits"),
+                signed: true,
+            })
+            .map_err(SyntheticLoweringError::SemanticValue)?;
+
+        let exact = self.push(entry, truncate(value.clone()), wide)?;
+
+        let boolean = self.boolean()?;
+        let minimum = self.integer(wide, &self.minimum_of(target_representation))?;
+        let maximum = self.integer(wide, &self.maximum_of(target_representation))?;
+
+        let below = self.binary(entry, MirBinaryOperator::LessThan, exact.clone(), minimum, boolean)?;
+        let above = self.binary(entry, MirBinaryOperator::GreaterThan, exact, maximum, boolean)?;
+        let outside = self.binary(entry, MirBinaryOperator::BitwiseOr, below, above, boolean)?;
+
+        let failed = self.block()?;
+        let fits = self.block()?;
+
+        self.builder.set_terminator(
+            entry,
+            self.source.clone(),
+            MirTerminatorKind::Branch {
+                condition: outside,
+                then_edge: MirEdge::new(failed, []),
+                else_edge: MirEdge::new(fits, []),
+            },
+        );
+
+        let reason = self.push(
+            failed,
+            MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::UnionVariant(out_of_range), [])),
+            error,
+        )?;
+
+        let failure = self.variant(failed, (result.error_variant(), result.error_field()), reason)?;
+
+        self.ret(failed, failure);
+
+        let converted = self.push(fits, truncate(value), target)?;
+        let success = self.variant(fits, (result.success_variant(), result.success_field()), converted)?;
+
+        self.ret(fits, success);
+
+        Ok(())
+    }
+
+    /// Constructs a `Result` variant with its one payload.
+    fn variant(
+        &mut self,
+        block: MirBlockId,
+        (variant, field): (UnionVariantSymbolId, UnionPayloadFieldSymbolId),
+        payload: MirOperand,
+    ) -> Result<MirOperand, SyntheticLoweringError> {
+        self.push(
+            block,
+            MirOperationKind::Construct(MirConstruction::new(
+                ConstructionTarget::UnionVariant(variant),
+                [MirConstructionInput::new(
+                    ConstructionInputId::UnionPayloadField(field),
+                    0,
+                    payload,
+                )],
+            )),
+            self.result,
+        )
+    }
+
     /// Returns whether the exact result of an operator is below and above the range of the operand type. The exact
     /// result is calculated in an integer type wide enough for every result.
     fn exact_outside(
@@ -184,17 +279,7 @@ impl IntegerArithmetic<'_> {
             })
             .map_err(SyntheticLoweringError::SemanticValue)?;
 
-        let widen = |this: &mut Self, operand| {
-            this.push(
-                entry,
-                MirOperationKind::NumericConversion {
-                    kind: MirNumericConversionKind::Truncate,
-                    operand,
-                    contract: None,
-                },
-                wide,
-            )
-        };
+        let widen = |this: &mut Self, operand| this.push(entry, truncate(operand), wide);
 
         let left = widen(self, left)?;
         let right = widen(self, right)?;
@@ -265,29 +350,41 @@ impl IntegerArithmetic<'_> {
     }
 
     fn bits(&self) -> u16 {
-        match self.representation {
+        self.width(self.representation)
+    }
+
+    const fn signed(&self) -> bool {
+        signed(self.representation)
+    }
+
+    fn minimum(&self) -> IntegerConstant {
+        self.minimum_of(self.representation)
+    }
+
+    fn maximum(&self) -> IntegerConstant {
+        self.maximum_of(self.representation)
+    }
+
+    const fn width(&self, representation: IntegerRepresentation) -> u16 {
+        match representation {
             IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits) => bits,
             IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => self.pointer_width,
         }
     }
 
-    const fn signed(&self) -> bool {
-        matches!(
-            self.representation,
-            IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned
-        )
-    }
-
-    fn minimum(&self) -> IntegerConstant {
-        if self.signed() {
-            IntegerConstant::new(IntegerSign::Negative, (1_u128 << (self.bits() - 1)).to_be_bytes())
+    fn minimum_of(&self, representation: IntegerRepresentation) -> IntegerConstant {
+        if signed(representation) {
+            IntegerConstant::new(
+                IntegerSign::Negative,
+                (1_u128 << (self.width(representation) - 1)).to_be_bytes(),
+            )
         } else {
             IntegerConstant::from_u64(0)
         }
     }
 
-    fn maximum(&self) -> IntegerConstant {
-        let magnitude_bits = self.bits() - u16::from(self.signed());
+    fn maximum_of(&self, representation: IntegerRepresentation) -> IntegerConstant {
+        let magnitude_bits = self.width(representation) - u16::from(signed(representation));
 
         IntegerConstant::new(IntegerSign::NonNegative, (u128::MAX >> (128 - magnitude_bits)).to_be_bytes())
     }
@@ -348,5 +445,21 @@ impl IntegerArithmetic<'_> {
     fn ret(&mut self, block: MirBlockId, value: MirOperand) {
         self.builder
             .set_terminator(block, self.source.clone(), MirTerminatorKind::Return { value: Some(value) });
+    }
+}
+
+const fn signed(representation: IntegerRepresentation) -> bool {
+    matches!(
+        representation,
+        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned
+    )
+}
+
+/// Converts an integer to another integer type of any width, keeping its low bits.
+const fn truncate(operand: MirOperand) -> MirOperationKind {
+    MirOperationKind::NumericConversion {
+        kind: MirNumericConversionKind::Truncate,
+        operand,
+        contract: None,
     }
 }
