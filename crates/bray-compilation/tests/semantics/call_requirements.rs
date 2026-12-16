@@ -1,5 +1,6 @@
 use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
 
 const DECLARATIONS: &str = r#"
     module app;
@@ -499,5 +500,38 @@ fn an_operator_implementation_can_assert_what_its_trait_member_does_not_require(
         compilation.check_diagnostics().is_empty(),
         "{:#?}",
         compilation.check_diagnostics()
+    );
+}
+
+#[test]
+fn an_unproven_requirement_names_a_borrowed_argument_by_its_place() {
+    let source = format!(
+        "{DECLARATIONS}{}",
+        r#"
+            func check(pos pair: &Pair) requires(pair.first > 5) {}
+            func change(pos pair: &mut Pair) requires(pair.first > 5) {}
+            func whole(pos value: &u32) requires(value.* > 5) {}
+
+            func shared() { let pair = Pair { first = 1, second = 2 }; check(&pair); }
+            func mutable() { let mut pair = Pair { first = 1, second = 2 }; change(&mut pair); }
+            func target() { let value: u32 = 1; whole(&value); }
+            func passed(pair: &Pair) { check(pair); }
+        "#
+    );
+
+    let messages = compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        messages,
+        [
+            "cannot establish call requirement `(pair.first > 5)`",
+            "cannot establish call requirement `(pair.first > 5)`",
+            "cannot establish call requirement `(value > 5)`",
+            "cannot establish call requirement `(pair.first > 5)`",
+        ]
     );
 }
