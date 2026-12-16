@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::MirBlockId;
-use bray_symbols::SemanticValueStoreError;
+use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
 use super::find::{BodyPremises, Fact, KnownFacts};
-use super::paths::{MetEdge, MetValues, equal_names};
+use super::paths::{MetEdge, MetValues, equal_names, not};
 use crate::body::facts::block_index;
 use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Facts;
@@ -26,6 +27,9 @@ impl BodyPremises<'_> {
     /// A merge keeps a condition that every path to it establishes, whatever each path knows about it. For the start of
     /// a loop, those are the entry and, where the condition held at the start, every path back. The search assumes every
     /// candidate at first. It drops those that some path doesn't establish until the rest establish each other.
+    ///
+    /// What a merge needs of a path is a goal for the merges before it, so a value that comes out of nested branches
+    /// keeps what each of them establishes. The merges after the loop starts go from the last to the first.
     pub(in crate::body) fn find_with_merges(
         &self,
         known: KnownFacts,
@@ -45,17 +49,28 @@ impl BodyPremises<'_> {
             })
             .collect::<Vec<_>>();
 
+        // The results of expressions that paths meet with, which a value on a path to a later merge can be. A variable
+        // keeps its own name at each merge, and what a merge keeps for it comes from the goals already.
+        let met = merges
+            .iter()
+            .flat_map(|merge| merge.edges.iter().flat_map(|(_, values)| values.iter().map(|(name, _)| name)))
+            .filter(|name| matches!(name.kind(), ExecutionConditionKind::BodyValue(BodyValueName::Value(_), _)))
+            .cloned()
+            .collect::<HashSet<_>>();
+
         let mut kept = KeptFacts::new();
 
         // What holds where a loop starts is also what the merges inside the loop have to keep.
         let (loops, others) = merges.iter().partition::<Vec<_>, _>(|merge| merge.starts_loop);
 
-        for merge in loops.into_iter().chain(others) {
+        for merge in loops.into_iter().chain(others.into_iter().rev()) {
             let mut candidates = Candidates::default();
 
             for goal in &goals {
                 self.add_goal(merge, goal, &mut candidates);
             }
+
+            goals.extend(on_edges(merge, &candidates.facts, &met));
 
             if merge.starts_loop {
                 self.add_entry_facts(&known, merge, &mut candidates);
@@ -129,12 +144,25 @@ impl BodyPremises<'_> {
             && (self.decide(facts, &condition) == Some(*holds) || facts.contradict(&self.groups))
     }
 
-    /// Adds what the body has to prove, as it is and for the values that changed variables have at a merge.
+    /// Adds what the body has to prove, as it is and for the values that changed variables have at a merge. A goal about
+    /// the payload of a union value also holds where the value has another variant, as long as it holds where the value
+    /// has that variant.
     fn add_goal(&self, merge: &Merge, goal: &ExecutionCondition, candidates: &mut Candidates) {
-        self.add_candidate(merge, goal.clone(), true, candidates);
+        let goals = std::iter::once(goal.clone()).chain(merge.edges.iter().map(|(_, values)| at_merge(goal, values)));
 
-        for (_, values) in &merge.edges {
-            self.add_candidate(merge, at_merge(goal, values), true, candidates);
+        for goal in goals.collect::<Vec<_>>() {
+            for (variant, owner) in payload_owners(&goal) {
+                let other = not(owner.matches_variant(variant));
+
+                self.add_candidate(
+                    merge,
+                    ExecutionCondition::operation(BoundOperator::LogicalOr, vec![other, goal.clone()]),
+                    true,
+                    candidates,
+                );
+            }
+
+            self.add_candidate(merge, goal, true, candidates);
         }
     }
 
@@ -244,6 +272,47 @@ fn still_equal(failing: &[Fact]) -> Vec<Fact> {
                 let next = next?.as_ref().clone();
 
                 Some((ExecutionCondition::value_alias(next, value.as_ref().clone()), true))
+            })
+        })
+        .collect()
+}
+
+/// Returns the union values whose payload a condition reads, with the variant that it reads.
+fn payload_owners(condition: &ExecutionCondition) -> BTreeSet<(UnionVariantSymbolId, ExecutionCondition)> {
+    let mut owners = BTreeSet::new();
+    let mut pending = vec![condition];
+
+    while let Some(condition) = pending.pop() {
+        if let ExecutionConditionKind::Projection(StorageProjection::ActiveUnionPayloadField { variant, .. }, owner) =
+            condition.kind()
+        {
+            owners.insert((*variant, owner.as_ref().clone()));
+        }
+
+        pending.extend(condition.children());
+    }
+
+    owners
+}
+
+/// Returns what the conditions that a merge may keep say on the paths that bring a value that another merge met with.
+fn on_edges(merge: &Merge, facts: &[Fact], met: &HashSet<ExecutionCondition>) -> Vec<ExecutionCondition> {
+    let edges = merge
+        .edges
+        .iter()
+        .map(|(_, values)| values.iter().filter(|(_, value)| met.contains(value)).collect::<Vec<_>>())
+        .filter(|values| !values.is_empty())
+        .collect::<Vec<_>>();
+
+    facts
+        .iter()
+        .flat_map(|(condition, _)| {
+            edges.iter().filter_map(move |values| {
+                let on_edge = replace(condition, &|term| {
+                    values.iter().find(|(name, _)| name == term).map(|(_, value)| value.clone())
+                });
+
+                (on_edge != *condition && !on_edge.contains_unknown()).then_some(on_edge)
             })
         })
         .collect()

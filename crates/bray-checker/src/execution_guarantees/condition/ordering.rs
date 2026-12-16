@@ -60,6 +60,7 @@ impl ConditionNode {
             }
             (C::Discriminant(a), C::Discriminant(b))
             | (C::Present(a), C::Present(b))
+            | (C::Repeated(a), C::Repeated(b))
             | (C::ScalarValue(a), C::ScalarValue(b))
             | (C::Trusted(a), C::Trusted(b))
             | (C::Borrowed(a), C::Borrowed(b)) => child(a, b),
@@ -170,6 +171,7 @@ impl ConditionNode {
                 | C::Call(..)
                 | C::Projection(..)
                 | C::Element(..)
+                | C::Repeated(_)
                 | C::Entry { .. }
                 | C::StorageValue(..)
                 | C::CapturedValue { .. }

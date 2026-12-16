@@ -59,7 +59,8 @@ pub(super) fn element_of(sequence: &ExecutionCondition, index: ExecutionConditio
     part_of(sequence, ELEMENTS).element(index)
 }
 
-/// Returns a term with the part that `parts` leads to replaced.
+/// Returns a term with the part that `parts` leads to replaced. A write to one element of a term that names its
+/// elements by another slice changes that slice, so an element at any index can be the new one.
 pub(super) fn with_part(
     term: &ExecutionCondition,
     parts: &[StorageProjection],
@@ -68,6 +69,12 @@ pub(super) fn with_part(
     let Some((part, rest)) = parts.split_first() else {
         return replacement;
     };
+
+    if let StorageProjection::ElementFromStart(_) = part
+        && let Some((_, elements)) = overlay(term).1.iter().find(|(written, _)| *written == ELEMENTS)
+    {
+        return with_elements(term, with_part(elements, parts, replacement));
+    }
 
     let part_term = with_part(&part_of(term, *part), rest, replacement);
 

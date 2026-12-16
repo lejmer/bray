@@ -8,6 +8,7 @@ use bray_symbols::{SymbolOrdinal, TypeData};
 
 use super::analysis::{TermAnalysis, TermState};
 use super::names::BodyValueName;
+use crate::body::parts::with_elements;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Returns the parts of the value that an operation creates.
@@ -114,13 +115,26 @@ impl TermAnalysis<'_> {
         aggregate: &MirAggregate,
         result: MirValueId,
     ) -> Option<ExecutionCondition> {
-        if aggregate.kind() == MirAggregateKind::NullablePresent {
-            return Some(self.present(state, &aggregate.operands()[0], result));
+        match aggregate.kind() {
+            MirAggregateKind::NullablePresent => return Some(self.present(state, &aggregate.operands()[0], result)),
+            MirAggregateKind::RepeatedArray => return self.repeated(state, aggregate, result),
+            MirAggregateKind::Tuple | MirAggregateKind::Array | MirAggregateKind::Range => {}
         }
 
         let parts = (0..).map(aggregate_part(aggregate.kind())?);
 
         Some(self.with_parts(state, self.opaque_value(result), parts.zip(aggregate.operands())))
+    }
+
+    /// Returns the term of a new repeated array, whose elements are all what its one operand holds.
+    fn repeated(&self, state: &TermState, aggregate: &MirAggregate, result: MirValueId) -> Option<ExecutionCondition> {
+        let [element] = aggregate.operands() else {
+            panic!("a repeated array has one operand, found {}", aggregate.operands().len())
+        };
+
+        let element = self.contents(state, self.operand(state, element))?;
+
+        Some(with_elements(&self.opaque_value(result), ExecutionCondition::repeated(element)))
     }
 
     /// Returns the term of a new value with parts that hold what these operands do.

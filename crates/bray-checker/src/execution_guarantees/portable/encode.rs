@@ -409,6 +409,7 @@ impl<'a> ConditionEncoder<'a> {
             K::Unknown
             | K::ValueAlias(_, _)
             | K::Element(_, _)
+            | K::Repeated(_)
             | K::JoinPath(_)
             | K::StorageValue(_, _)
             | K::Tagged(_, _)

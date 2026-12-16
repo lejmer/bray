@@ -105,6 +105,7 @@ impl ExecutionCondition {
             K::Trusted(value) => self.map_wrapped_child(value, &mut map, K::Trusted),
             K::Borrowed(value) => map(value).borrowed(),
             K::Present(value) => self.map_wrapped_child(value, &mut map, K::Present),
+            K::Repeated(value) => self.map_wrapped_child(value, &mut map, K::Repeated),
             K::Tagged(variant, value) => self.map_wrapped_child(value, &mut map, |value| K::Tagged(*variant, value)),
             K::VariantTest(variant, value) => map(value).matches_variant(*variant),
             K::Entry { condition, captured } => {
@@ -247,6 +248,7 @@ impl super::ExecutionConditionKind {
             | K::Trusted(value)
             | K::Borrowed(value)
             | K::Present(value)
+            | K::Repeated(value)
             | K::Entry { condition: value, .. } => (Some(value.as_ref()), None, &[][..], &[][..]),
             K::Operation(_, operands)
             | K::StorageValue(_, operands)
