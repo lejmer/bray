@@ -2,6 +2,7 @@ mod candidate;
 mod context;
 mod evaluation;
 mod instantiation;
+mod predicate;
 mod query;
 
 #[cfg(test)]
