@@ -6,10 +6,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, PlacedPart, WriteSet};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticResult;
-use bray_ir::{
-    MirAsyncOperation, MirFieldReference, MirFrameInitializer, MirOperationId, MirOperationKind, MirProjection,
-    MirProjectionKind, MirStorageKind, MirUnit,
-};
+use bray_ir::{MirFieldReference, MirOperationId, MirProjection, MirProjectionKind, MirStorageKind, MirUnit};
 use bray_symbols::{
     AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
     CallableSignatureTemplate, CallableSymbolId, GenericArgument, ReceiverMode, SemanticValueStore,
@@ -17,7 +14,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_callee, declared_calls};
+use super::borrows::{TypeContents, declared_calls, declared_operation};
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::implementation::fulfilled_callable;
@@ -41,7 +38,12 @@ impl Compilation {
         let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
 
-        for callable in own.into_iter().chain(declared_calls(mir).map(|(_, callable)| callable)) {
+        let callees = mir
+            .operations()
+            .iter()
+            .filter_map(|operation| declared_operation(operation.kind()));
+
+        for callable in own.into_iter().chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callable) {
                 let borrows = self.callable_inputs(callable, &mut places, &mut completions, cancellation)?;
 
@@ -52,8 +54,8 @@ impl Compilation {
         Ok(declared)
     }
 
-    /// Returns the parts of inputs that the declarations of calls name, for each call in the order of the operations, and
-    /// those that the body's declaration names. Each part comes as the projections behind the input's borrow, with
+    /// Returns the parts of inputs that the declarations of the callables that operations run name, for each such
+    /// operation in order, and those that the body's declaration names. Each part comes as the projections behind the input's borrow, with
     /// their types in the body.
     pub(super) fn placed_parts(
         &self,
@@ -65,28 +67,18 @@ impl Compilation {
         let mut calls = Vec::new();
 
         for (id, operation) in mir.operations_with_ids() {
-            let (MirOperationKind::Call(call)
-            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            })) = operation.kind()
-            else {
-                continue;
-            };
-
-            let Some(parts) = declared_callee(call).map(|callee| &declared[&callee].parts) else {
+            let Some(parts) = declared_operation(operation.kind()).map(|callee| &declared[&callee].parts) else {
                 continue;
             };
 
             if !parts.is_empty() {
                 let input = |position| {
-                    let argument = call
-                        .arguments()
-                        .iter()
-                        .find(|argument| call.input_position(argument) == position)
-                        .expect("a call gives every input");
+                    let argument = operation
+                        .kind()
+                        .callable_input(position)
+                        .expect("an operation that runs a callable gives every input");
 
-                    mir.operand_type(argument.value()).expect("an argument belongs to its body")
+                    mir.operand_type(argument).expect("an argument belongs to its body")
                 };
 
                 calls.push((id, self.part_projections(parts, input, cancellation)?));

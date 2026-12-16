@@ -554,7 +554,7 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => false,
             _ if call.phase_behaviors().is_some_and(is_pure) => false,
             _ => {
-                let declared = (loans.rules.declared)(call).and_then(|declared| declared.writes.clone());
+                let declared = (loans.rules.declared)(operation).and_then(|declared| declared.writes.clone());
 
                 return match declared {
                     Some(writes) => writes,

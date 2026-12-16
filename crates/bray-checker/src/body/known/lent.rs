@@ -18,7 +18,7 @@ pub(super) fn lent_operands<'call>(
     };
 
     // A call that completes later holds on to its borrows until then.
-    let Some(declared) = (terms.loans().rules.declared)(call).filter(|declared| !declared.completes_later) else {
+    let Some(declared) = (terms.loans().rules.declared)(operation).filter(|declared| !declared.completes_later) else {
         return Vec::new();
     };
 
@@ -39,7 +39,7 @@ pub(super) fn lent_operands<'call>(
 impl BodyPremises<'_> {
     /// Whether a call promises something about raw memory that a pointer in what it was lent leads to.
     pub(super) fn promises_stored_pointer(&self, operation: &MirOperation) -> bool {
-        let (MirOperationKind::Call(call), Some(contract)) = (operation.kind(), ContractCall::of(operation)) else {
+        let (MirOperationKind::Call(_), Some(contract)) = (operation.kind(), ContractCall::of(operation)) else {
             return false;
         };
 
@@ -56,7 +56,7 @@ impl BodyPremises<'_> {
             return false;
         }
 
-        let Some(declared) = (self.terms.loans().rules.declared)(call) else {
+        let Some(declared) = (self.terms.loans().rules.declared)(operation.kind()) else {
             return true;
         };
 

@@ -30,7 +30,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::declared_callee;
+use super::borrows::declared_operation;
 use super::clauses::OwnClauses;
 use super::ended::{EndedTypes, may_need_cleanup};
 use crate::compilation::checker::CompilationCheckerContext;
@@ -144,7 +144,7 @@ impl Compilation {
             guards_borrows: &|ty| types.guarded.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             leads_to_pointers: &|ty| pointers.known(ty),
-            declared: &|call| declared_callee(call).map(|callee| Arc::clone(&declared[&callee])),
+            declared: &|operation| declared_operation(operation).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),

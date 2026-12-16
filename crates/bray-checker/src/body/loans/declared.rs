@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirCall, MirOperationId, MirProjection};
+use bray_ir::{MirOperationId, MirOperationKind, MirProjection};
 use bray_symbols::{AccessPathStep, TypeId};
 
 use crate::body::writes::WriteSet;
@@ -100,9 +100,9 @@ pub struct BorrowRules<'body> {
     pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
     pub leads_to_pointers: &'body dyn Fn(TypeId) -> bool,
-    /// What the callee of a call declares. Without a known declaration the callee may return and store whatever it
-    /// gets.
-    pub declared: &'body dyn Fn(&MirCall) -> Option<Arc<DeclaredInputs>>,
+    /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a
+    /// known declaration the callee may return and store whatever it gets.
+    pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
     /// The parts of a value of the first type that stay as they are when code that gets a value of the second type writes
     /// to it through a mutable borrow. They are immutable fields that only a write to the whole value changes.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
@@ -114,7 +114,8 @@ pub struct BorrowRules<'body> {
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredInputs>,
-    /// The parts of inputs that the declarations of call operations name, for each call whose declaration names any.
+    /// The parts of inputs that the declarations of the callables that operations run name, for each operation whose
+    /// declaration names any.
     pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
     /// The parts of its inputs that the body's declaration names.
     pub body_parts: &'body [PlacedPart],

@@ -1,6 +1,6 @@
 use bray_ir::{
-    MirAsyncOperation, MirFrameInitializer, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirProjectionKind, MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
+    MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 use hashbrown::HashMap;
@@ -65,28 +65,18 @@ impl Parts {
         for (operation_id, parts) in rules.call_parts {
             let operation_id = *operation_id;
 
-            let (MirOperationKind::Call(call)
-            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            })) = unit
+            let operation = unit
                 .operation(operation_id)
-                .expect("a call with parts belongs to its body")
-                .kind()
-            else {
-                panic!("only a call operation has parts of inputs");
-            };
+                .expect("an operation with parts belongs to its body")
+                .kind();
 
             for part in parts {
-                let argument = call
-                    .arguments()
-                    .iter()
-                    .find(|argument| call.input_position(argument) == part.position)
-                    .expect("a call gives every input");
+                let argument = operation
+                    .callable_input(part.position)
+                    .expect("only an operation that runs a callable has parts of inputs, and it gives every input");
 
                 // Without a place that names the part, the call gets the whole input.
-                let Some((kind, storage, mut projections, ty)) =
-                    lent_place(unit, values, borrows, &stored, argument.value())
+                let Some((kind, storage, mut projections, ty)) = lent_place(unit, values, borrows, &stored, argument)
                 else {
                     continue;
                 };

@@ -591,6 +591,22 @@ pub(super) fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, C
     })
 }
 
+/// Returns the declaration that an operation relies on, when it runs a callable that has one: a call, or an operation
+/// that replaces a call.
+pub(super) fn declared_operation(operation: &MirOperationKind) -> Option<CallableSymbolId> {
+    match operation {
+        MirOperationKind::Call(call)
+        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+            initializer: MirFrameInitializer::Callable(call),
+            ..
+        }) => declared_callee(call),
+        MirOperationKind::Memory(memory) => memory
+            .contract()
+            .map(|contract| contract.callable().definition().callable_symbol()),
+        _ => None,
+    }
+}
+
 /// Returns the declaration that a call relies on, when its target has one.
 pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
     match call.target() {

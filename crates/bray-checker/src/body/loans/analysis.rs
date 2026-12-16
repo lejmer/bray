@@ -249,8 +249,15 @@ impl<'body> LoanAnalysis<'body> {
     }
 
     /// Records what a call may store, and returns the loans that its result may hold.
-    fn call(&self, state: &mut LoanState, operation: MirOperationId, call: &MirCall, is_async: bool) -> Held {
-        let declared = (self.loans.rules.declared)(call);
+    fn call(
+        &self,
+        state: &mut LoanState,
+        operation: MirOperationId,
+        kind: &MirOperationKind,
+        call: &MirCall,
+        is_async: bool,
+    ) -> Held {
+        let declared = (self.loans.rules.declared)(kind);
 
         let inputs = call.arguments().iter().map(|argument| {
             let position = call.input_position(argument);
@@ -314,7 +321,26 @@ impl<'body> LoanAnalysis<'body> {
     }
 
     /// Records what a memory operation may store, and returns the loans that its result may hold.
-    fn memory(&self, state: &mut LoanState, memory: &MirMemoryOperation) -> Held {
+    fn memory(
+        &self,
+        state: &mut LoanState,
+        operation: MirOperationId,
+        kind: &MirOperationKind,
+        memory: &MirMemoryOperation,
+    ) -> Held {
+        // An operation that replaces a call keeps what the declaration of the callable says.
+        if let Some(declared) = (self.loans.rules.declared)(kind) {
+            let inputs = memory
+                .operands()
+                .iter()
+                .zip(0..)
+                .map(|(operand, position)| (operand, declared.input(position), position));
+
+            let given = self.hand_over(state, inputs, declared.writes.as_ref(), Some(operation));
+
+            return Held { own: given.result, inside: given.passed_on };
+        }
+
         let kind = memory.kind();
 
         let inputs = memory
@@ -495,12 +521,12 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
 
                 self.borrow(state, place, self.loans.created_by(result))
             }
-            MirOperationKind::Call(call) => self.call(state, id, call, false),
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+            kind @ MirOperationKind::Call(call) => self.call(state, id, kind, call, false),
+            kind @ MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                 initializer: MirFrameInitializer::Callable(call),
                 ..
-            }) => self.call(state, id, call, true),
-            MirOperationKind::Memory(memory) => self.memory(state, memory),
+            }) => self.call(state, id, kind, call, true),
+            kind @ MirOperationKind::Memory(memory) => self.memory(state, id, kind, memory),
             operation => self.operands(state, operation),
         };
 
