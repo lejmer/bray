@@ -188,7 +188,8 @@ impl TermsAt<'_> {
             .unwrap_or_else(|| panic!("read of {storage:?} happens where the body reaches"))
     }
 
-    /// Returns the places that a location writes to, without those that it only moves a value out of or ends.
+    /// Returns the places that a location writes to, without those that it only moves a value out of or ends, and
+    /// without those that a raw pointer addresses, which terms don't name.
     pub(in crate::body) fn written_places(&self, location: BodyLocation) -> Vec<WrittenPlace> {
         let analysis = self.analysis;
         let paths = analysis.facts.move_paths();
@@ -196,6 +197,10 @@ impl TermsAt<'_> {
 
         let mut add = |storage, projections: &[MirProjection], stored| {
             let (storage, projections) = paths.named(storage, projections);
+
+            if analysis.behind_raw_pointer(&projections) {
+                return;
+            }
 
             written.push(WrittenPlace { storage, projections: projections.into(), stored });
         };

@@ -124,6 +124,12 @@ impl TermAnalysis<'_> {
         stored: Option<&ExecutionCondition>,
         kept: Kept<'_>,
     ) -> bool {
+        // Terms say nothing about what a raw pointer addresses, so a write there changes none. The trusted code that
+        // made a borrow of it established that it doesn't overlap storage that terms name.
+        if self.behind_raw_pointer(projections) {
+            return true;
+        }
+
         let Some(referent) = self.referent(state, storage, projections) else {
             let paths = self.facts.move_paths();
             let root = paths.root(paths.named(storage, projections).0);
@@ -222,10 +228,7 @@ impl TermAnalysis<'_> {
         let path = paths.exact(storage, before)?;
 
         // A raw pointer says nothing about what it addresses.
-        if behind.iter().any(|projection| {
-            is_dereference(projection)
-                && !matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
-        }) {
+        if self.behind_raw_pointer(behind) {
             return None;
         }
 
@@ -266,6 +269,14 @@ impl TermAnalysis<'_> {
             followed: borrowed.is_some() && !is_behind_reference(&behind[1..]),
             exact,
             rest: behind.len() - reachable.len(),
+        })
+    }
+
+    /// Whether projections go through a raw pointer.
+    pub(super) fn behind_raw_pointer(&self, projections: &[MirProjection]) -> bool {
+        projections.iter().any(|projection| {
+            is_dereference(projection)
+                && !matches!(self.constants.type_data(projection.source_type()), TypeData::Borrow { .. })
         })
     }
 

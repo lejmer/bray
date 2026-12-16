@@ -548,6 +548,79 @@ fn a_result_that_borrows_through_a_borrow_field_leaves_the_rest_free() {
     }
 }
 
+#[test]
+fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the_rest_alone() {
+    for (clause, valid) in [
+        ("borrows(buffer.pointer.address[0..buffer.count])", true),
+        ("borrows(buffer.pointer.address.*)", true),
+        ("", false),
+    ] {
+        let source = format!(
+            r#"
+                {DECLARATIONS}
+                using core.memory;
+
+                struct Address<T>
+                    requires(trusted core.memory.sole_ownership<T>(pointer = self.address))
+                {{
+                    address: DataPointer<T>;
+                }}
+                struct Buffer<T> {{ pointer: Address<T>; mut count: usize; }}
+
+                extern trusted func lend<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
+                    ensures(result.length() == buffer.count && buffer.count > 0)
+                    {clause}
+                    uses(raw_memory);
+
+                func fill(pos buffer: &mut Buffer<u32>)
+                    ensures(buffer.count > 0)
+                {{
+                    let values = trusted lend<u32>(buffer);
+
+                    values[0] = 1;
+                }}
+
+                func first(pos buffer: &mut Buffer<u32>) -> &mut u32
+                    {clause}
+                {{
+                    let values = trusted lend<u32>(buffer);
+
+                    return &mut values[0];
+                }}
+
+                func find(pos buffer: &mut Buffer<u32>, pos key: u32) -> (&mut u32)?
+                    {clause}
+                {{
+                    let values = trusted lend<u32>(buffer);
+                    let count: usize = values.length();
+                    let mut index: usize = 0;
+
+                    while index < count
+                    {{
+                        if values[index] == key
+                        {{
+                            return &mut values[index];
+                        }}
+
+                        index += 1;
+                    }}
+
+                    return none;
+                }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{clause}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingPostconditionNotProven);
+        }
+    }
+}
+
 const PAIR: &str = r#"
     struct Inner { mut item: Item; }
     struct Pair { mut left: Inner; mut right: Inner; }

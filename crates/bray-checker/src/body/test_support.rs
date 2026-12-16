@@ -382,14 +382,14 @@ impl Body {
         (self.builder.finish(entry), self.values)
     }
 
-    /// Adds a local that holds a reference to a value of the body's type.
-    pub(super) fn reference(&mut self, kind: BorrowKind) -> MirPlace {
+    /// Adds storage that holds a reference to a value of the body's type.
+    pub(super) fn reference(&mut self, storage: MirStorageKind, kind: BorrowKind) -> MirPlace {
         let ty = self
             .values
             .intern_type(bray_symbols::TypeData::Borrow { kind, target: self.ty })
             .expect("a reference type interns");
 
-        self.storage_of(MirStorageKind::Local, ty)
+        self.storage_of(storage, ty)
     }
 
     pub(super) fn deref(&self, place: &MirPlace) -> MirPlace {
