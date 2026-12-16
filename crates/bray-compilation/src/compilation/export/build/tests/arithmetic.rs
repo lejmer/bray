@@ -265,6 +265,19 @@ fn check_fails(ty: &str, left: &str, operator: &str, right: &str) -> bool {
 }
 
 #[test]
+fn a_check_compares_the_exact_result_of_the_widest_types() {
+    // A check that wrapped like the operation would find that the maximum plus one is zero and fits.
+    let u128_maximum = "340282366920938463463374607431768211455";
+
+    assert!(check_fails("u128", u128_maximum, "+", "1"));
+    assert!(!check_fails("u128", "340282366920938463463374607431768211454", "+", "1"));
+
+    // 2^63 * 2^64 is one more than the maximum, and its negation is the minimum.
+    assert!(check_fails("i128", "9223372036854775808", "*", "18446744073709551616"));
+    assert!(!check_fails("i128", "-9223372036854775808", "*", "18446744073709551616"));
+}
+
+#[test]
 fn a_power_must_fit_its_type() {
     for (ty, over, at) in [
         ("u8", ("2", "8"), ("2", "7")),
