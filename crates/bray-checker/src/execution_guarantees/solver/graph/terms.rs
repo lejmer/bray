@@ -270,9 +270,45 @@ impl Graph {
 
         if integer {
             self.add_products(&left, &right, strict);
+            self.add_quotients(&left);
+            self.add_quotients(&right);
         }
 
         self.comparison(&left, &right, strict, integer)
+    }
+
+    /// A quotient of a value that isn't negative is at most that value, and less than it when the value is positive and
+    /// the divisor is at least 2. A shift to the right by `k` divides by 2 to the power `k`.
+    fn add_quotients(&mut self, term: &Term) {
+        let operations = self
+            .terms
+            .operations_in(term, &[BoundOperator::Divide, BoundOperator::ShiftRight]);
+
+        for (operator, operands) in operations {
+            let [value, divisor] = <[Term; 2]>::try_from(operands.clone())
+                .unwrap_or_else(|operands| panic!("a division or shift has two operands, found {}", operands.len()));
+
+            let quotient = self.terms.operation(operator, operands);
+
+            // The smallest divisor, and the smallest one that makes the quotient smaller.
+            let (some, smaller) = if operator == BoundOperator::Divide {
+                (1, 2)
+            } else {
+                (0, 1)
+            };
+
+            for (least, limit, strict) in [(0, some, false), (1, smaller, true)] {
+                let conditions = [
+                    self.comparison(&Terms::constant(least.into()), &value, false, true),
+                    self.comparison(&Terms::constant(limit.into()), &divisor, false, true),
+                ];
+
+                let smaller = self.comparison(&quotient, &value, strict, true);
+                let rule = self.any(conditions.map(|condition| !condition).into_iter().chain([smaller]));
+
+                self.establish(rule);
+            }
+        }
     }
 
     fn comparison(&mut self, left: &Term, right: &Term, strict: bool, integer: bool) -> Literal {
