@@ -111,7 +111,8 @@ fn shielded_exits(
                 | MirOperationKind::NumericConversion { .. }
                 | MirOperationKind::NullableQuery(_)
                 | MirOperationKind::PatternProjection { .. }
-                | MirOperationKind::SuppressReport { .. } => true,
+                | MirOperationKind::SuppressReport { .. }
+                | MirOperationKind::ReportPanic { .. } => true,
                 MirOperationKind::Quiesce { .. }
                 | MirOperationKind::ReleaseBuffer { .. }
                 | MirOperationKind::ReleaseOwnedStorage { .. }

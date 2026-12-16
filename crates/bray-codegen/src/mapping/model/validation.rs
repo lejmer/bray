@@ -233,7 +233,8 @@ fn operation_runtime_references(
     let references = match operation {
         MirOperationKind::AdmitOutgoing { runtime, .. }
         | MirOperationKind::DischargeOutgoing { runtime, .. }
-        | MirOperationKind::SuppressReport { runtime, .. } => [Some(*runtime), None, None],
+        | MirOperationKind::SuppressReport { runtime, .. }
+        | MirOperationKind::ReportPanic { runtime, .. } => [Some(*runtime), None, None],
         MirOperationKind::Async(
             MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
             | MirAsyncOperation::ResolveInactiveFrame { runtime, .. }

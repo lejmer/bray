@@ -434,6 +434,7 @@ impl<'body> PromiseScan<'body> {
             // The cleanup plan says which of the candidates end a value.
             MirOperationKind::Cleanup { .. }
             | MirOperationKind::SuppressReport { .. }
+            | MirOperationKind::ReportPanic { .. }
             | MirOperationKind::AnonymousCallable(_)
             | MirOperationKind::DeclaredCallable(_)
             | MirOperationKind::Store { .. }

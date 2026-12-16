@@ -65,6 +65,13 @@ pub enum MirOperationKind {
         /// Selected private report-suppression ABI role.
         runtime: MirRuntimeReference,
     },
+    /// Report an owned panic report that no code can receive and destroy it, which leaves its place empty.
+    ReportPanic {
+        /// Owned report, which becomes empty.
+        report: MirPlace,
+        /// Selected private report-consumer ABI role.
+        runtime: MirRuntimeReference,
+    },
     /// Create a capture-free anonymous callable value for an independently lowered unit.
     AnonymousCallable(MirAnonymousCallableReference),
     /// Materialize the address of one declared callable instance.

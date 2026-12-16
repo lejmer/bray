@@ -60,6 +60,7 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
             incident.remap_local_ids(mappings);
         }
         MirOperationKind::Borrow { place, .. }
+        | MirOperationKind::ReportPanic { report: place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }

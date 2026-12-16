@@ -115,7 +115,8 @@ impl MirOperationKind {
                 visit_place(incident, MirPlaceEffect::Update, &mut visit);
             }
             Self::Borrow { kind, place } => visit_place(place, MirPlaceEffect::Borrow(*kind), &mut visit),
-            Self::Quiesce { place, .. }
+            Self::ReportPanic { report: place, .. }
+            | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::Cleanup {
                 phase: MirCleanupPhase::TaskCancellation, place, ..

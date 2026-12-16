@@ -217,6 +217,57 @@ pub(crate) fn suppress_report_slot<'context>(
     Ok(())
 }
 
+/// Reports an owned report that no code can receive and destroys it, leaving the slot empty.
+pub(crate) fn report_slot<'context>(
+    module: &Module<'context>,
+    context: &'context Context,
+    builder: &Builder<'context>,
+    target: &CodegenTarget,
+    runtime_abi: RuntimeAbiVersion,
+    report: PointerValue<'context>,
+) -> Result<(), CodegenFailure> {
+    let function = builder
+        .get_insert_block()
+        .and_then(BasicBlock::get_parent)
+        .expect("LLVM report consumption requires an active function");
+
+    let consume = context.append_basic_block(function, "report.consume");
+    let finished = context.append_basic_block(function, "report.consumed");
+
+    // An empty report owns nothing, so there is nothing to report.
+    let owned = report_slot_has_ownership(context, builder, report)?;
+
+    builder
+        .build_conditional_branch(owned, consume, finished)
+        .map_err(CodegenFailure::backend_library)?;
+
+    builder.position_at_end(consume);
+
+    let role = RuntimeAbiRole::ReportConsumer;
+    let runtime = crate::native::declare_runtime_function(module, context, target, role)?;
+    let reporting = context.i32_type().const_int(1, false);
+
+    crate::native::invoke_function(
+        context,
+        builder,
+        target,
+        &CodegenSymbolKey::Runtime(bray_ir::MirRuntimeReference::new(role, runtime_abi)),
+        runtime,
+        &[report.into(), reporting.into()],
+        "report.consumption",
+    )?;
+
+    clear_report_slot(context, builder, report)?;
+
+    builder
+        .build_unconditional_branch(finished)
+        .map_err(CodegenFailure::backend_library)?;
+
+    builder.position_at_end(finished);
+
+    Ok(())
+}
+
 // Primary, provider, incident chain and unused reservation own independent resources. A
 // report whose ownership fields are zero is empty, whatever its other header fields hold.
 const REPORT_OWNERSHIP_FIELDS: [u32; 4] = [

@@ -32,6 +32,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 incident: self.place()?,
                 runtime: self.runtime_reference()?,
             }),
+            34 => Ok(MirOperationKind::ReportPanic {
+                report: self.place()?,
+                runtime: self.runtime_reference()?,
+            }),
             1 => Ok(MirOperationKind::Store {
                 kind: self.store_kind()?,
                 destination: self.place()?,

@@ -26,6 +26,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 None
             }
+            MirOperationKind::ReportPanic { report, runtime } => {
+                let report = self.place(report)?;
+
+                crate::translation::panic::report_slot(
+                    self.module,
+                    self.types.context(),
+                    &self.builder,
+                    self.request.target(),
+                    runtime.abi_version(),
+                    report,
+                )?;
+
+                None
+            }
             MirOperationKind::Store { destination, value, .. } => {
                 self.translate_store(destination, value)?;
 

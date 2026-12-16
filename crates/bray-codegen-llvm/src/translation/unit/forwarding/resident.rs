@@ -196,6 +196,7 @@ pub(in crate::translation::unit) fn local_outcome_aliases(
                     value: MirOperand::Move(source),
                 } if whole(source) && destination.storage() != source.storage() => Some(source.storage()),
                 MirOperationKind::SuppressReport { incident, .. } if whole(incident) => Some(incident.storage()),
+                MirOperationKind::ReportPanic { report, .. } if whole(report) => Some(report.storage()),
                 _ => None,
             };
 
@@ -287,6 +288,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
                     | MirOperationKind::Construct(_)
                     | MirOperationKind::NumericConversion { .. }
                     | MirOperationKind::SuppressReport { .. }
+                    | MirOperationKind::ReportPanic { .. }
             );
 
             if !pure {

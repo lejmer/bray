@@ -26,6 +26,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(incident)?;
                 self.runtime_reference(*runtime);
             }
+            MirOperationKind::ReportPanic { report, runtime } => {
+                self.wire.write_u32(34);
+                self.place(report)?;
+                self.runtime_reference(*runtime);
+            }
             MirOperationKind::AnonymousCallable(reference) => {
                 self.wire.write_u32(20);
 

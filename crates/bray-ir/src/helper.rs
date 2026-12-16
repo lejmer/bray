@@ -334,6 +334,7 @@ impl MirOperationKind {
                 });
             }
             Self::SuppressReport { .. }
+            | Self::ReportPanic { .. }
             | Self::Store { .. }
             | Self::Borrow { .. }
             | Self::Unary { .. }

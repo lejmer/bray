@@ -90,8 +90,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         );
 
-        // An unobserved child panic propagates from an ordinary exit and is
-        // suppressed beneath an exit that is already panicking or cancelling.
+        // An unobserved child panic propagates from an ordinary exit, is attached to the report of an exit that is
+        // already panicking, and is reported at once beneath a cancellation.
         let report = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let report = place.project(

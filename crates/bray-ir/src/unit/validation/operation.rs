@@ -86,6 +86,10 @@ pub(super) fn validate_operation(
 
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::PanicReportSuppression, site)?;
         }
+        MirOperationKind::ReportPanic { report, runtime } => {
+            validate_place(unit, report, block, Some(id))?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::ReportConsumer, site)?;
+        }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
@@ -216,6 +220,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         | MirOperationKind::DeclaredCallable(_)
         | MirOperationKind::Store { .. }
         | MirOperationKind::SuppressReport { .. }
+        | MirOperationKind::ReportPanic { .. }
         | MirOperationKind::Borrow { .. }
         | MirOperationKind::TraitView { .. }
         | MirOperationKind::TraitViewMethod { .. }
@@ -278,6 +283,7 @@ fn validate_operation_result(
             | MirOperationKind::DischargeOutgoing { .. }
             | MirOperationKind::Store { .. }
             | MirOperationKind::SuppressReport { .. }
+            | MirOperationKind::ReportPanic { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }
             | MirOperationKind::Quiesce { .. }

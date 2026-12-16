@@ -208,6 +208,12 @@ fn operation_parts(
 
             "suppress_report"
         }
+        MirOperationKind::ReportPanic { report, runtime } => {
+            parts.place("report", report, context)?;
+            runtime_reference("runtime", *runtime, parts);
+
+            "report_panic"
+        }
         MirOperationKind::Borrow { kind, place } => {
             parts.attribute("borrow_kind", borrow_kind(*kind));
             parts.place("place", place, context)?;
