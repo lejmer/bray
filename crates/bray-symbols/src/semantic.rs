@@ -91,8 +91,8 @@ pub use representation::{
     DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, DeclaredUnionTag,
 };
 pub use signature::{
-    AccessPathRoot, CallableInvocation, CallableParameterSignature, CallableSignature, CallableSignatureTemplate,
-    CallableSignatureTemplateError, ReceiverMode, ReceiverParameterSignature,
+    AccessPath, AccessPathRoot, CallableInvocation, CallableParameterSignature, CallableSignature,
+    CallableSignatureTemplate, CallableSignatureTemplateError, ReceiverMode, ReceiverParameterSignature,
 };
 pub use static_storage::{
     StaticInstanceKey, StaticInstanceTemplate, StaticInstanceTemplateId, StaticReferenceSelection,

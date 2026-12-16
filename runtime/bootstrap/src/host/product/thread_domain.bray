@@ -78,6 +78,7 @@ trusted internal func domain_in_host(
     pos identity: u64,
     pos key: usize
 ) -> (&mut ThreadDomain)?
+    borrows(host.storage)
 {
     if let ?storage = host.storage
     {

@@ -87,17 +87,24 @@ impl WriteSet {
         }
     }
 
-    /// Visits the operands of an operation that lead the code it runs to what that code may change.
-    pub(in crate::body) fn for_each_operand(&self, operation: &MirOperationKind, mut visit: impl FnMut(&MirOperand)) {
+    /// Visits the operands of an operation that lead the code it runs to what that code may change. An input of a call
+    /// with a listed write set comes with its position.
+    pub(in crate::body) fn for_each_operand(
+        &self,
+        operation: &MirOperationKind,
+        mut visit: impl FnMut(&MirOperand, Option<u32>),
+    ) {
         match operation {
             MirOperationKind::Call(call) if self.is_listed() => {
                 for argument in call.arguments() {
-                    if self.includes(call.input_position(argument)) {
-                        visit(argument.value());
+                    let position = call.input_position(argument);
+
+                    if self.includes(position) {
+                        visit(argument.value(), Some(position));
                     }
                 }
             }
-            operation => operation.for_each_operand(|operand| visit(operand)),
+            operation => operation.for_each_operand(|operand| visit(operand, None)),
         }
     }
 }

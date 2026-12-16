@@ -615,7 +615,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     fn changed_by_inputs(&self, writes: &WriteSet, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
         let mut changed = Origins::new();
 
-        writes.for_each_operand(call, |operand| {
+        writes.for_each_operand(call, |operand, _| {
             if writes.passes_shared_borrows() || self.borrow_kind(self.type_of(operand)) != Some(BorrowKind::Shared) {
                 changed.extend(self.changed_through(operand, terms));
             }
@@ -638,7 +638,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 let writes = self.premises.terms.other_code(id);
                 let mut changed = Origins::new();
 
-                writes.for_each_operand(kind, |operand| {
+                writes.for_each_operand(kind, |operand, _| {
                     if self.leads_to_memory(self.type_of(operand)) {
                         changed.extend(self.changed_through(operand, terms));
                     }

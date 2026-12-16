@@ -213,6 +213,9 @@ impl<'body> LoanAnalysis<'body> {
             held = state.storage(self.loans, storage);
         }
 
+        self.loans.narrow_to_part(storage, &projections, &mut held.own);
+        self.loans.narrow_to_part(storage, &projections, &mut held.inside);
+
         if let Some(loan) = created {
             held.own.insert(loan);
         }
@@ -220,8 +223,33 @@ impl<'body> LoanAnalysis<'body> {
         held
     }
 
+    /// Adds the loans through which a call operation changes what it gets through the input at a position, when its
+    /// declaration names parts of the input. They are borrows of the parts that it changes, made where the call is.
+    ///
+    /// Returns false when the declaration names no parts of the input.
+    pub(in crate::body) fn add_written_parts(
+        &self,
+        state: &LoanState,
+        operation: MirOperationId,
+        position: u32,
+        into: &mut DenseSet<LoanId>,
+    ) -> bool {
+        let Some(parts) = self.loans.call_parts(operation, position) else {
+            return false;
+        };
+
+        for part in parts.iter().filter(|part| part.written) {
+            let part = self.borrow(state, &part.place, part.loan);
+
+            into.union_with(&part.own);
+            into.union_with(&part.inside);
+        }
+
+        true
+    }
+
     /// Records what a call may store, and returns the loans that its result may hold.
-    fn call(&self, state: &mut LoanState, call: &MirCall, is_async: bool) -> Held {
+    fn call(&self, state: &mut LoanState, operation: MirOperationId, call: &MirCall, is_async: bool) -> Held {
         let declared = (self.loans.rules.declared)(call);
 
         let inputs = call.arguments().iter().map(|argument| {
@@ -241,7 +269,7 @@ impl<'body> LoanAnalysis<'body> {
         });
 
         let writes = declared.as_ref().and_then(|declared| declared.writes.as_ref());
-        let given = self.hand_over(state, inputs, writes);
+        let given = self.hand_over(state, inputs, writes, Some(operation));
 
         if is_async {
             // The frame keeps every argument until the child completes.
@@ -309,13 +337,13 @@ impl<'body> LoanAnalysis<'body> {
                 (operand, borrows, position)
             });
 
-        let given = self.hand_over(state, inputs, None);
+        let given = self.hand_over(state, inputs, None, None);
 
         Held { own: given.result, inside: given.passed_on }
     }
 
     /// Records what code that gets these inputs may store, and returns what it got. Each input comes with its position, and
-    /// `writes` limits what the code may change.
+    /// `writes` limits what the code may change. A call `operation` can keep only parts of an input in its result.
     ///
     /// The code can pass on whatever lies inside its inputs. A borrow that is only lent to it outlives it in other storage
     /// and in the result only when the declaration says so.
@@ -324,6 +352,7 @@ impl<'body> LoanAnalysis<'body> {
         state: &mut LoanState,
         inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32)>,
         writes: Option<&WriteSet>,
+        operation: Option<MirOperationId>,
     ) -> Given {
         let mut given = Given {
             arguments: DenseSet::empty(self.loans.len()),
@@ -347,8 +376,22 @@ impl<'body> LoanAnalysis<'body> {
                     passed_on.union_with(&held.own);
                 }
                 InputBorrows::Lent { kept, stored: is_stored } => {
-                    if kept {
-                        given.result.union_with(&held.own);
+                    let parts = operation.and_then(|operation| self.loans.call_parts(operation, position));
+
+                    match parts {
+                        // The result is a borrow of each part that it keeps, made where the call is.
+                        Some(parts) if kept => {
+                            for part in parts.iter().filter(|part| part.kept) {
+                                let part = self.borrow(state, &part.place, part.loan);
+
+                                given.result.union_with(&part.own);
+                                given.passed_on.union_with(&part.inside);
+                            }
+                        }
+                        _ if kept => {
+                            given.result.union_with(&held.own);
+                        }
+                        _ => {}
                     }
 
                     // The callee stores the borrow only in what it can change, so the result doesn't get it that way.
@@ -445,18 +488,18 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         LoanState::entry(self.loans)
     }
 
-    fn apply_operation(&self, state: &mut Self::State, _: MirOperationId, operation: &MirOperation) {
+    fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation) {
         let incoming = match operation.kind() {
             MirOperationKind::Borrow { place, .. } => {
                 let result = operation.result().expect("a borrow produces its borrow value");
 
                 self.borrow(state, place, self.loans.created_by(result))
             }
-            MirOperationKind::Call(call) => self.call(state, call, false),
+            MirOperationKind::Call(call) => self.call(state, id, call, false),
             MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                 initializer: MirFrameInitializer::Callable(call),
                 ..
-            }) => self.call(state, call, true),
+            }) => self.call(state, id, call, true),
             MirOperationKind::Memory(memory) => self.memory(state, memory),
             operation => self.operands(state, operation),
         };

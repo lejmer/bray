@@ -1,13 +1,17 @@
+use std::sync::Arc;
+
 use crate::compilation::binder::BindingQueryResult;
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::{BindingQueryContext, ClausePath, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
-    ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
-    ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    AccessPathRoot, AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
+    ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
+    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery,
+    ImplementationSubjectTemplate, ImplementationSymbolId, ImplementedTraitApplicationQuery,
+    InherentTypeMemberValueQuery, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, StaticDeclaredTypeQuery,
+    StructFieldSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    TypeData, TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -591,6 +595,26 @@ fn bind_callable_signature(
 
     diagnostics.add_range(clause_diagnostics);
 
+    let mut resolve = |entries: Option<Arc<[ClausePath]>>| -> BindingQueryResult<_> {
+        let Some(entries) = entries else {
+            return Ok(None);
+        };
+
+        let mut resolved = Vec::with_capacity(entries.len());
+
+        for entry in entries.iter() {
+            match entry.resolve(|before, name| clause_field(context, &signature, entry.root(), before, name))? {
+                Ok(path) => resolved.push(path),
+                Err(diagnostic) => diagnostics.add(diagnostic),
+            }
+        }
+
+        Ok(Some(resolved.into()))
+    };
+
+    let borrows = resolve(access_paths.borrows)?;
+    let writes = resolve(access_paths.writes)?;
+
     let invocation = if surface.has_body && !native_body {
         bray_symbols::CallableInvocation::Bray
     } else {
@@ -601,10 +625,77 @@ fn bind_callable_signature(
         signature
             .with_body(surface.has_body)
             .with_invocation(invocation)
-            .with_borrows(access_paths.borrows)
-            .with_writes(access_paths.writes),
+            .with_borrows(borrows)
+            .with_writes(writes),
         diagnostics,
     ))
+}
+
+/// Finds a field by name in the struct that a clause entry reaches: the struct of its root, or that of the field before
+/// the name. A borrow leads to the struct behind it.
+fn clause_field(
+    context: &CompilationBindingContext<'_>,
+    signature: &bray_symbols::CallableSignatureTemplate,
+    root: AccessPathRoot,
+    before: Option<StructFieldSymbolId>,
+    name: &str,
+) -> BindingQueryResult<Option<StructFieldSymbolId>> {
+    let owner = match (before, root) {
+        (Some(field), _) => {
+            let ty = context.resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(field))?;
+
+            named_struct(context, ty.value())?
+        }
+        (None, AccessPathRoot::Receiver) => match signature.receiver() {
+            Some(receiver) => named_struct(context, &TypeExpressionTemplate::Resolved(receiver.ty()))?,
+            None => None,
+        },
+        (None, AccessPathRoot::Parameter(position)) => {
+            let parameters = signature
+                .parameter_type_templates(context.semantic_values)
+                .unwrap_or_else(|error| panic!("a bound signature names its parameter types: {error:?}"));
+
+            match parameters.get(usize::try_from(position.raw()).expect("a position fits")) {
+                Some(ty) => named_struct(context, ty)?,
+                None => None,
+            }
+        }
+        (None, AccessPathRoot::External) => None,
+    };
+
+    let Some(owner) = owner else {
+        return Ok(None);
+    };
+
+    Ok(match context.lookup_member(AnySymbolId::Struct(owner), name)? {
+        MemberLookupResult::Found(AnySymbolId::StructField(field)) => Some(field),
+        _ => None,
+    })
+}
+
+/// Returns the struct that a value of a type is, or that a borrow of that type leads to. `Self` is the struct that
+/// declares the member, or that an implementation is for.
+fn named_struct(
+    context: &CompilationBindingContext<'_>,
+    ty: &TypeExpressionTemplate,
+) -> BindingQueryResult<Option<StructSymbolId>> {
+    Ok(match ty {
+        TypeExpressionTemplate::Named { definition: NamedTypeSymbolId::Struct(owner), .. } => Some(*owner),
+        TypeExpressionTemplate::Borrow { target, .. } => named_struct(context, target)?,
+        TypeExpressionTemplate::Resolved(ty) => match context.semantic_values.type_data(*ty) {
+            TypeData::Borrow { target, .. } => named_struct(context, &TypeExpressionTemplate::Resolved(*target))?,
+            TypeData::Named { definition: NamedTypeSymbolId::Struct(owner), .. }
+            | TypeData::ContextualSelf(SelfTypeContext::NamedType(NamedTypeSymbolId::Struct(owner))) => Some(*owner),
+            TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => {
+                let subject = context
+                    .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(*implementation))?;
+
+                named_struct(context, subject.value().ty())?
+            }
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 #[cfg(test)]

@@ -110,11 +110,20 @@ impl Compilation {
         check: impl FnOnce(&BodyAnalysis<'_>) -> Result<T, FactQueryError>,
     ) -> Result<(MirUnit, T), FactQueryError> {
         let constants = self.semantic_value_store()?;
-        let types = self.body_borrow_types(&mir, key, cancellation)?;
-        let kept = self.kept_fields(&mir, &types, cancellation)?;
-        let symbols = self.available_compiler_known_symbols();
         let own = self.body_callable(key)?;
         let declared = self.declared_callees(&mir, own, cancellation)?;
+
+        let (call_parts, body_parts) = self.placed_parts(&mir, own, &declared, cancellation)?;
+
+        let part_types = call_parts
+            .iter()
+            .flat_map(|(_, parts)| parts.iter())
+            .chain(body_parts.iter())
+            .flat_map(|part| part.path.iter().map(MirProjection::result_type));
+
+        let types = self.body_borrow_types(&mir, part_types, key, cancellation)?;
+        let kept = self.kept_fields(&mir, &types, cancellation)?;
+        let symbols = self.available_compiler_known_symbols();
 
         let pointers = self.written_pointers(&mir, &declared)?;
 
@@ -141,6 +150,8 @@ impl Compilation {
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
             end_changes: &|ty| ends[&ty],
             body: own.map(|own| &*declared[&own]),
+            call_parts: &call_parts,
+            body_parts: &body_parts,
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;

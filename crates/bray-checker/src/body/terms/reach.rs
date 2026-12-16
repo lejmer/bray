@@ -268,8 +268,15 @@ impl Reach {
                             } else if matches!(operation, MirOperationKind::Async(_)) {
                                 analysis.add_operation_loans(state, operation, given.with(None));
                             } else {
-                                writes.for_each_operand(operation, |operand| {
-                                    analysis.add_written_loans(state, operand, given.with(unit.operand_type(operand)));
+                                writes.for_each_operand(operation, |operand, position| {
+                                    let into = given.with(unit.operand_type(operand));
+
+                                    // A call whose declaration names parts of an input changes only those.
+                                    if !position
+                                        .is_some_and(|position| analysis.add_written_parts(state, id, position, into))
+                                    {
+                                        analysis.add_written_loans(state, operand, into);
+                                    }
                                 });
                             }
 
@@ -619,7 +626,7 @@ fn leads_to_pointers(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationI
     if writes.is_listed() {
         let operation = unit.operation(operation).expect("a changing operation belongs to its body");
 
-        writes.for_each_operand(operation.kind(), |operand| {
+        writes.for_each_operand(operation.kind(), |operand, _| {
             leads = leads || unit.operand_type(operand).is_none_or(|ty| (loans.rules.leads_to_pointers)(ty));
         });
     }

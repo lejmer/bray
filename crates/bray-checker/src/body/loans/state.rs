@@ -262,14 +262,23 @@ impl LoanState {
         let mut reached = DenseSet::empty(loans.len());
 
         while let Some(loan) = pending.pop() {
-            reached.clear();
-            self.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
+            self.referent_loans(loans, loan, &mut reached);
 
             for loan in reached.iter().filter(|loan| !held.contains(*loan)).collect::<Vec<_>>() {
                 held.insert(loan);
                 pending.push(loan);
             }
         }
+    }
+
+    /// Puts the loans that the storage of a loan's place holds in an empty set. A loan of a part of an input that the
+    /// body's declaration names depends on that part, not on the whole input.
+    pub(in crate::body) fn referent_loans(&self, loans: &Loans<'_>, loan: LoanId, into: &mut DenseSet<LoanId>) {
+        let place = loans.loan(loan).place();
+
+        into.clear();
+        self.add_storage_loans(loans, place.storage(), into);
+        loans.narrow_to_part(place.storage(), place.projections(), into);
     }
 
     /// Returns the mutable loans of the body that code can write through when it gets what holds the loans in `held`.
@@ -315,8 +324,7 @@ impl LoanState {
             }
 
             found.insert(loan);
-            reached.clear();
-            self.add_storage_loans(loans, loans.loan(loan).place().storage(), &mut reached);
+            self.referent_loans(loans, loan, &mut reached);
             pending.extend(reached.iter().filter(followed));
         }
 

@@ -284,7 +284,7 @@ mod tests {
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
+        AccessPath, AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape, DeclaredStructStorageMember,
         InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate, SymbolKind, SymbolOrdinal,
     };
     use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
@@ -684,12 +684,18 @@ mod tests {
 
         assert_eq!(
             signature.callable_signatures()[0].signature().borrows(),
-            Some([AccessPathRoot::Parameter(SymbolOrdinal::new(0))].as_slice())
+            Some(
+                [AccessPath::new(
+                    AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+                    []
+                )]
+                .as_slice()
+            )
         );
 
         assert_eq!(
             signature.callable_signatures()[0].signature().writes(),
-            Some([AccessPathRoot::External].as_slice())
+            Some([AccessPath::new(AccessPathRoot::External, [])].as_slice())
         );
 
         assert_eq!(signature.types().len(), 3);
@@ -1189,10 +1195,10 @@ mod tests {
 
         let foreign_borrow = InterfaceCallableSignature::new(
             signature.owner().clone(),
-            signature
-                .signature()
-                .clone()
-                .with_borrows(Some(Arc::from([AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX))]))),
+            signature.signature().clone().with_borrows(Some(Arc::from([AccessPath::new(
+                AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+                [],
+            )]))),
             signature.result_dependencies(),
         );
 

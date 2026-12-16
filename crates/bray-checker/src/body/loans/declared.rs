@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirCall, MirOperationId};
-use bray_symbols::TypeId;
+use bray_ir::{MirCall, MirOperationId, MirProjection};
+use bray_symbols::{StructFieldSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
 
@@ -32,8 +32,27 @@ pub struct DeclaredInputs {
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
     /// result says it, which tells nothing about raw pointers.
     pub lists_borrows: bool,
+    /// The parts of lent inputs that the clauses name, for the inputs that a clause names only parts of. Each part is
+    /// a path of fields behind the input's borrow.
+    pub parts: Box<[InputPart<Arc<[StructFieldSymbolId]>>]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
+}
+
+/// A part of a lent input that the clauses of a declaration name.
+///
+/// An input that a clause names only parts of has a part for each, and one with an empty path when the other clause
+/// names the whole input. The parts may overlap, and each says what holds for the storage within it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InputPart<Path> {
+    /// The position of the input.
+    pub position: u32,
+    /// The fields behind the input's borrow.
+    pub path: Path,
+    /// Whether the result can keep a borrow of the part.
+    pub kept: bool,
+    /// Whether a call can change the part.
+    pub written: bool,
 }
 
 impl DeclaredInputs {
@@ -95,4 +114,11 @@ pub struct BorrowRules<'body> {
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredInputs>,
+    /// The parts of inputs that the declarations of call operations name, for each call whose declaration names any.
+    pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
+    /// The parts of its inputs that the body's declaration names.
+    pub body_parts: &'body [PlacedPart],
 }
+
+/// A part of an input whose path is the projections into the input's target, with their types in the body.
+pub type PlacedPart = InputPart<Box<[MirProjection]>>;

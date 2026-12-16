@@ -4,7 +4,8 @@ use bray_base::shared_slice;
 
 use crate::{
     CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId, SemanticIds,
-    SemanticValue, SemanticValueStore, SymbolIds, SymbolOrdinal, TypeData, TypeExpressionTemplate, TypeId,
+    SemanticValue, SemanticValueStore, StructFieldSymbolId, SymbolIds, SymbolOrdinal, TypeData, TypeExpressionTemplate,
+    TypeId,
 };
 
 /// The ownership and mutation authority carried by an implicit receiver.
@@ -145,6 +146,35 @@ pub enum AccessPathRoot {
     External,
 }
 
+/// An entry of a `borrows(...)` clause: a root and the fields under it, reached through borrows.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct AccessPath<I: SemanticIds = SymbolIds> {
+    root: AccessPathRoot,
+    fields: Arc<[I::Symbol<StructFieldSymbolId>]>,
+}
+
+impl<I: SemanticIds> AccessPath<I> {
+    /// Creates a path from its root and the fields after it.
+    pub fn new(root: AccessPathRoot, fields: impl IntoIterator<Item = I::Symbol<StructFieldSymbolId>>) -> Self {
+        Self { root, fields: shared_slice(fields) }
+    }
+
+    /// Returns the storage that the path starts from.
+    pub const fn root(&self) -> AccessPathRoot {
+        self.root
+    }
+
+    /// Returns the fields that the path selects after its root, in order.
+    pub fn fields(&self) -> &[I::Symbol<StructFieldSymbolId>] {
+        &self.fields
+    }
+
+    /// Whether the storage that another path reaches lies within what this one reaches.
+    pub fn covers(&self, other: &Self) -> bool {
+        self.root == other.root && other.fields.starts_with(&self.fields)
+    }
+}
+
 /// The immutable declaration signature template of one callable symbol.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
@@ -154,8 +184,8 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     receiver: Option<ReceiverParameterSignature<I>>,
     parameters: Arc<[I::Symbol<CallableParameterSymbolId>]>,
     result: I::DeclaredType,
-    borrows: Option<Arc<[AccessPathRoot]>>,
-    writes: Option<Arc<[AccessPathRoot]>>,
+    borrows: Option<Arc<[AccessPath<I>]>>,
+    writes: Option<Arc<[AccessPath<I>]>>,
     has_body: bool,
 }
 
@@ -209,21 +239,21 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
         self
     }
 
-    /// Returns a signature with the inputs that its `borrows(...)` clause names, or none when it has no clause.
-    pub fn with_borrows(mut self, borrows: Option<Arc<[AccessPathRoot]>>) -> Self {
+    /// Returns a signature with the storage that its `borrows(...)` clause names, or none when it has no clause.
+    pub fn with_borrows(mut self, borrows: Option<Arc<[AccessPath<I>]>>) -> Self {
         self.borrows = borrows;
 
         self
     }
 
-    /// Returns the inputs that the `borrows(...)` clause names. Without a clause, the result type decides which borrows
+    /// Returns the storage that the `borrows(...)` clause names. Without a clause, the result type decides which borrows
     /// a result can keep.
-    pub fn borrows(&self) -> Option<&[AccessPathRoot]> {
+    pub fn borrows(&self) -> Option<&[AccessPath<I>]> {
         self.borrows.as_deref()
     }
 
     /// Returns a signature with the storage that its `writes(...)` clause names, or none when it has no clause.
-    pub fn with_writes(mut self, writes: Option<Arc<[AccessPathRoot]>>) -> Self {
+    pub fn with_writes(mut self, writes: Option<Arc<[AccessPath<I>]>>) -> Self {
         self.writes = writes;
 
         self
@@ -231,7 +261,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
 
     /// Returns the storage that the `writes(...)` clause names. Without a clause, a call can change anything, unless the
     /// declaration is `const`.
-    pub fn writes(&self) -> Option<&[AccessPathRoot]> {
+    pub fn writes(&self) -> Option<&[AccessPath<I>]> {
         self.writes.as_deref()
     }
 

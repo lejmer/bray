@@ -3,21 +3,29 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{DeclaredInputs, InputBorrows, WriteSet};
+use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, PlacedPart, WriteSet};
 use bray_diagnostics::DiagnosticResult;
-use bray_ir::MirUnit;
+use bray_ir::{
+    MirAsyncOperation, MirFieldReference, MirFrameInitializer, MirOperationId, MirOperationKind, MirProjection,
+    MirProjectionKind, MirStorageKind, MirUnit,
+};
 use bray_symbols::{
-    AccessPathRoot, AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
-    ReceiverMode, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    AccessPath, AccessPathRoot, AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSignatureTemplate,
+    CallableSymbolId, ReceiverMode, StructFieldSymbolId, StructFieldTypeQuery, SymbolOrdinal, SymbolQueryRequest,
+    TypeData, TypeId,
 };
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_calls};
+use super::borrows::{TypeContents, declared_callee, declared_calls};
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
+
+/// The parts of inputs that the declarations of a body's calls name, for each call whose declaration names any, and those
+/// that the body's own declaration names.
+type BodyParts = (Vec<(MirOperationId, Box<[PlacedPart]>)>, Box<[PlacedPart]>);
 
 impl Compilation {
     /// Returns what the declaration of a body, and of each callable that it calls, says about the borrows it gets.
@@ -42,6 +50,111 @@ impl Compilation {
         Ok(declared)
     }
 
+    /// Returns the parts of inputs that the declarations of calls name, for each call in the order of the operations, and
+    /// those that the body's declaration names. Each part comes as the fields behind the input's borrow, with their
+    /// types in the body.
+    pub(super) fn placed_parts(
+        &self,
+        mir: &MirUnit,
+        own: Option<CallableSymbolId>,
+        declared: &HashMap<CallableSymbolId, Arc<DeclaredInputs>>,
+        cancellation: &CancellationToken,
+    ) -> Result<BodyParts, FactQueryError> {
+        let mut calls = Vec::new();
+
+        for (id, operation) in mir.operations_with_ids() {
+            let (MirOperationKind::Call(call)
+            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            })) = operation.kind()
+            else {
+                continue;
+            };
+
+            let Some(parts) = declared_callee(call).map(|callee| &declared[&callee].parts) else {
+                continue;
+            };
+
+            if !parts.is_empty() {
+                let input = |position| {
+                    let argument = call
+                        .arguments()
+                        .iter()
+                        .find(|argument| call.input_position(argument) == position)
+                        .expect("a call gives every input");
+
+                    mir.operand_type(argument.value()).expect("an argument belongs to its body")
+                };
+
+                calls.push((id, self.part_fields(parts, input, cancellation)?));
+            }
+        }
+
+        let body = match own {
+            Some(own) => {
+                let input = |position| {
+                    mir.storages()
+                        .iter()
+                        .find(|storage| *storage.kind() == MirStorageKind::Parameter(position))
+                        .expect("a body has a storage for every input")
+                        .ty()
+                };
+
+                self.part_fields(&declared[&own].parts, input, cancellation)?
+            }
+            None => Box::default(),
+        };
+
+        Ok((calls, body))
+    }
+
+    /// Returns the fields of each part of an input with their types, where `input` gives the type of each input.
+    fn part_fields(
+        &self,
+        parts: &[InputPart<Arc<[StructFieldSymbolId]>>],
+        input: impl Fn(u32) -> TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Box<[PlacedPart]>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+        let mut projected = Vec::with_capacity(parts.len());
+
+        for part in parts {
+            let mut ty = match *values.type_data(input(part.position)) {
+                TypeData::Borrow { target, .. } => target,
+                _ => input(part.position),
+            };
+
+            let mut projections = Vec::with_capacity(part.path.len());
+
+            for field in part.path.iter() {
+                let TypeData::Named { substitution, .. } = *values.type_data(ty) else {
+                    panic!("a clause entry names fields of a struct, not of {ty:?}");
+                };
+
+                let template = context
+                    .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(*field))
+                    .map_err(binding_query_error)?;
+
+                let field_ty = self.resolve_codegen_type(template.value(), substitution, cancellation)?;
+                let kind = MirProjectionKind::Field(MirFieldReference::Struct(*field));
+
+                projections.push(MirProjection::new(kind, ty, field_ty));
+                ty = field_ty;
+            }
+
+            projected.push(InputPart {
+                position: part.position,
+                path: projections.into(),
+                kept: part.kept,
+                written: part.written,
+            });
+        }
+
+        Ok(projected.into())
+    }
+
     fn callable_inputs(
         &self,
         callable: CallableSymbolId,
@@ -59,10 +172,15 @@ impl Compilation {
             None => (true, true),
         };
 
-        // The clause of a fulfillment can only narrow what the trait says.
-        let kept = |entry| {
-            contract.value().borrows().map_or(has_place, |borrows| borrows.contains(&entry))
-                && signature.value().borrows().is_none_or(|borrows| borrows.contains(&entry))
+        let kept_paths = named_paths(contract.value().borrows(), signature.value().borrows());
+        let written_paths = named_paths(contract.value().writes(), signature.value().writes());
+
+        // The clause of a fulfillment can only narrow what the trait says, also when the trait's result type says it.
+        let kept = |root| match &kept_paths {
+            Some(paths) => {
+                paths.iter().any(|path| path.root() == root) && (contract.value().borrows().is_some() || has_place)
+            }
+            None => has_place,
         };
 
         let receiver = signature.value().receiver().map(|receiver| match receiver.mode() {
@@ -87,26 +205,63 @@ impl Compilation {
             .collect::<Result<Vec<_>, FactQueryError>>()?;
 
         let first = u32::from(receiver.is_some());
-        let writes = declared_writes(contract.value().writes(), signature.value().writes(), first);
+        let writes = declared_writes(written_paths.as_deref(), first);
 
         // Callers rely on the declaration that the contract states, so its types say where a borrow can be stored.
         let reach = self.input_reach(contract.value(), cancellation)?;
         let mut inputs = Vec::with_capacity(reach.len());
+        let mut parts = Vec::new();
 
         for (position, root) in (0..).zip(receiver.into_iter().chain(parameters)) {
-            inputs.push(match root {
-                Some(root) => InputBorrows::Lent {
-                    kept: kept(root),
-                    stored: self.stores_lent(&reach, position, writes.as_ref())?,
-                },
-                None => InputBorrows::Owned,
+            let Some(root) = root else {
+                inputs.push(InputBorrows::Owned);
+
+                continue;
+            };
+
+            let kept = kept(root);
+
+            inputs.push(InputBorrows::Lent {
+                kept,
+                stored: self.stores_lent(&reach, position, writes.as_ref())?,
             });
+
+            let kept_entries = if kept {
+                entries(kept_paths.as_deref(), root)
+            } else {
+                Vec::new()
+            };
+
+            let written_entries = entries(written_paths.as_deref(), root);
+
+            if kept_entries.iter().chain(&written_entries).all(|entry| entry.is_empty()) {
+                continue;
+            }
+
+            let covered = |entries: &[&[StructFieldSymbolId]], path: &[StructFieldSymbolId]| {
+                entries.iter().any(|entry| path.starts_with(entry))
+            };
+
+            for path in kept_entries.iter().chain(&written_entries) {
+                if !parts
+                    .iter()
+                    .any(|part: &InputPart<Arc<[_]>>| part.position == position && *part.path == **path)
+                {
+                    parts.push(InputPart {
+                        position,
+                        path: (*path).into(),
+                        kept: covered(&kept_entries, path),
+                        written: covered(&written_entries, path),
+                    });
+                }
+            }
         }
 
         Ok(DeclaredInputs {
             inputs: inputs.into(),
             completes_later,
             lists_borrows: contract.value().borrows().is_some() || signature.value().borrows().is_some(),
+            parts: parts.into(),
             writes,
         })
     }
@@ -208,8 +363,9 @@ impl Compilation {
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         let first = u32::from(signature.value().receiver().is_some());
+        let written_paths = named_paths(contract.value().writes(), signature.value().writes());
 
-        Ok(declared_writes(contract.value().writes(), signature.value().writes(), first))
+        Ok(declared_writes(written_paths.as_deref(), first))
     }
 
     /// Returns the types that calls with a declared write set get, with whether they lead to raw memory.
@@ -278,24 +434,41 @@ enum Changes {
     Behind(TypeId),
 }
 
-/// Returns the write set that the clauses of a callable state, where the position of its first parameter is `first`.
-///
-/// The clause of a fulfillment can only narrow what the trait says, so only what both name is left.
-fn declared_writes(
-    contract: Option<&[AccessPathRoot]>,
-    own: Option<&[AccessPathRoot]>,
-    first: u32,
-) -> Option<WriteSet> {
-    let named = own.or(contract)?;
-    let allowed = |root: &&AccessPathRoot| contract.is_none_or(|contract| contract.contains(root));
+/// Returns the paths of the fields of an input that a kind of clause names. A missing clause names the whole input.
+fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec<&[StructFieldSymbolId]> {
+    match paths {
+        Some(paths) => paths
+            .iter()
+            .filter(|path| path.root() == root)
+            .map(AccessPath::fields)
+            .collect(),
+        None => vec![&[]],
+    }
+}
 
-    let inputs = named.iter().filter(allowed).filter_map(|root| match root {
+/// Returns the storage that a kind of clause of a callable names.
+///
+/// The clause of a fulfillment can only narrow what the trait says, so only its entries within what the trait names
+/// are left.
+fn named_paths(contract: Option<&[AccessPath]>, own: Option<&[AccessPath]>) -> Option<Vec<AccessPath>> {
+    let named = own.or(contract)?;
+    let allowed = |path: &&AccessPath| contract.is_none_or(|contract| contract.iter().any(|entry| entry.covers(path)));
+
+    Some(named.iter().filter(allowed).cloned().collect())
+}
+
+/// Returns the write set that the `writes(...)` clauses of a callable name, where the position of its first parameter is
+/// `first`. An input counts when they name it or a part of it.
+fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Option<WriteSet> {
+    let named = named?;
+
+    let inputs = named.iter().filter_map(|path| match path.root() {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
         AccessPathRoot::External => None,
     });
 
-    let external = named.iter().filter(allowed).any(|root| *root == AccessPathRoot::External);
+    let external = named.iter().any(|path| path.root() == AccessPathRoot::External);
 
     Some(WriteSet::listed(inputs, external))
 }
