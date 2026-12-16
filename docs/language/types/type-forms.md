@@ -305,7 +305,9 @@ The mutable-borrow type form is:
 
 A borrow type is a non-owning access path type.
 
-A borrow value does not own the reached storage.
+A borrow value does not own the storage it reaches. For a path `r` of borrow type, `r` names the storage that holds the
+borrow and `r.*` names the borrowed storage, as [target paths](../expressions/path-expressions.md#target-paths)
+describe.
 
 Borrow compatibility, creation, movement, copying, lifetime validity, reborrowing, and invalidation are defined in
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md),
@@ -539,11 +541,9 @@ Moving a `box[S] T` moves ownership of the indirection value.
 
 Destroying a `box[S] T` destroys the stored value and releases storage according to the storage policy.
 
-Borrowing a `box[S] T` can project a borrow of the contained or viewed value when the storage policy and access path
-permit it.
-
-Mutable borrowing a `box[S] T` can project mutable access to the contained or viewed value when the box access path,
-storage policy, and contained type permit it.
+For a path `b` of type `box[S] T`, `b.*` names the contained or viewed value, as [target
+paths](../expressions/path-expressions.md#target-paths) describe. `&b` borrows the box and `&b.*` borrows the contained
+or viewed value. A mutable borrow `&mut b.*` needs mutation authority over the box access path.
 
 The outer representation of `box[S] T` has statically known finite size independent of `T`.
 
@@ -709,9 +709,9 @@ An array index must be a nonnegative integer index accepted by the array indexin
 
 For an array of length `N`, an element index is valid only when it is less than `N`.
 
-Indexing a fixed-size array access path reaches the selected element access path.
+Indexing a fixed-size array access path names the selected element access path.
 
-Slicing a fixed-size array access path reaches contiguous substorage with slice type `[T]`.
+Slicing a fixed-size array access path names contiguous substorage with slice type `[T]`.
 
 Array construction is handled by array expressions and array generator expressions.
 
@@ -797,7 +797,8 @@ value.
 Destroying `box[S] [T]` destroys initialized elements in reverse index order and then releases the underlying storage
 through `S`.
 
-Borrowing `box[S] [T]` can produce `&[T]` or `&mut [T]` according to the borrowing mode and access path authority.
+For `b: box[S] [T]`, `&b.*` produces `&[T]` and `&mut b.*` produces `&mut [T]`, according to the access path
+authority.
 
 Indexing `box[S] [T]` projects through the owned indirection to the selected element.
 
@@ -855,7 +856,7 @@ The projection number is a compile-time tuple element position.
 
 The selected position must be within the tuple arity.
 
-Tuple element projection reaches the selected element access path.
+Tuple element projection names the selected element access path.
 
 Tuples do not support bracket indexing or slicing.
 

@@ -3,7 +3,7 @@
 Syntax follows the [expression roots and precedence structure
 grammar](../syntax-grammar.md#expression-roots-and-precedence-structure).
 
-An **index access expression** reaches an indexed element, component, or contiguous sub-storage through an indexing
+An **index access expression** names an indexed element, component, or contiguous sub-storage through an indexing
 contract.
 
 ```bray
@@ -39,7 +39,8 @@ start..
 
 The indexed subject is evaluated as an expression and must have a type that supports indexed access.
 
-Indexing and slicing are access-path projection expressions, not unary or binary expressions.
+Indexing and slicing are access-path projection expressions, not unary or binary expressions. Both are access path
+steps, so they can appear in an assignment destination and in a `borrows(...)` or `writes(...)` entry.
 
 They are not enabled by operator traits.
 
@@ -73,7 +74,7 @@ The default end boundary is the subject length.
 
 Negative indexing, wraparound indexing, and stride syntax are not part of core `[]` access.
 
-For fixed-size arrays, element access reaches an array element.
+For fixed-size arrays, element access names an array element.
 
 ```bray
 values[index]
@@ -85,10 +86,10 @@ For nested arrays, repeated element access composes.
 matrix[row][column]
 ```
 
-The first index access reaches an element of the outer array. The second index access reaches an element of the inner
+The first index access names an element of the outer array. The second index access names an element of the inner
 array.
 
-Slicing a fixed-size array or slice reaches contiguous sub-storage with slice type `[T]`.
+Slicing a fixed-size array or slice names contiguous sub-storage with slice type `[T]`.
 
 ```bray
 let part: &[u8] = &bytes[2..6];
@@ -108,13 +109,17 @@ Mutable slice borrowing requires mutation authority over the whole projected ran
 let part: &mut [u8] = &mut bytes[2..6];
 ```
 
-An owned slice storage value can be indexed and sliced through its owned indirection.
+An owned slice storage value can be indexed and sliced through its owned indirection, by [implicit
+projection](path-expressions.md#implicit-projection) or through its [target path](path-expressions.md#target-paths).
 
 ```bray
 let owned: box[Heap] [u8] = box[Heap]([1, 2, 3, 4]);
 let first: &u8 = &owned[0];
-let part: &[u8] = &owned[1..4];
+let part: &[u8] = &owned.*[1..4];
+let all: &[u8] = &owned.*;
 ```
+
+For `p: DataPointer<T>`, `p[i]` and `p[a..b]` are [raw places](path-expressions.md#raw-places).
 
 Index access can produce an access path when the subject expression produces an access path with the authority
 required by the selected operation under [storage and access
@@ -135,7 +140,8 @@ Assignment through element access requires the index selector to identify an ass
 items[index] = value;
 ```
 
-Built-in slice projection is not an assignment destination for ordinary `=`.
+A slice projection names unsized storage, so it can't itself be assigned a whole value with `=`. It can be part of a
+destination, as in `items[1..][0] = value`.
 
 Modifying projected elements uses element access or operations on a mutable slice borrow.
 

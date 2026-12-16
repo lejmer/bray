@@ -334,7 +334,9 @@ grouped-access-expression =
 
 access-postfix-operation =
       member-access-operation
+    | ".*"
     | element-index-operation
+    | slice-index-operation
     | generic-argument-list ;
 
 member-access-operation =
@@ -385,7 +387,6 @@ access-primary-expression =
 postfix-operation =
       access-postfix-operation
     | call-operation
-    | slice-index-operation
     | nullable-propagation-operation
     | conversion-operation
     | trait-qualified-member-operation ;
@@ -1016,8 +1017,8 @@ Otherwise they are checked as payload field shorthand.
 `..` is parsed as `remaining-pattern`. Semantic checking enforces where it is allowed and that each pattern body
 contains at most one remaining pattern.
 
-`access-expression` is the syntactic subset that can form an access path. It intentionally excludes calls, slice
-projections, nullable propagation, conversion, and construction postfixes.
+`access-expression` is the syntactic subset that can form an access path. It includes the `.*` target selector and slice
+projections. It intentionally excludes calls, nullable propagation, conversion, and construction postfixes.
 
 Full struct construction that names a type is the construction-body case of `access-primary-expression` and is named
 `full-struct-construction-expression`.

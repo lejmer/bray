@@ -9,6 +9,7 @@ An **assignment expression** writes a new value into an assignable access path.
 x = value;
 point.x = 2.0;
 items[index] = value;
+slot.* = value;
 ```
 
 The left side of an assignment expression must produce an assignable access path.
@@ -40,7 +41,8 @@ The destination access path is evaluated exactly once. Compound assignment reads
 evaluating the right side and writes the operation result after the right side completes normally.
 
 The destination access path can be a local binding access path, field access path, indexed access path, active union
-payload field access path, or another expression form that produces an assignable access path.
+payload field access path, [target path](path-expressions.md#target-paths), or another expression form that produces an
+assignable access path. For `slot: &mut T`, `slot.* = value` replaces the `T` that `slot` borrows.
 
 A local binding can be assigned through when it has mutable local access authority and the storage and type contract
 permit reinitialization.

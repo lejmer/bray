@@ -247,6 +247,7 @@ operator-or-punctuation-token =
     | ">>"
     | "**"
     | ".."
+    | ".*"
     | "("
     | ")"
     | "{"

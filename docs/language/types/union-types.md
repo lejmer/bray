@@ -246,9 +246,9 @@ active-variant conditions when they affect the union value or its storage.
 
 ## Union access paths
 
-A union access path reaches the union value.
+A union access path names the union value.
 
-When the active variant is known, payload field access paths can reach initialized payload fields.
+When the active variant is known, payload field access paths can name initialized payload fields.
 
 ```bray
 shape.radius

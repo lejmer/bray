@@ -353,7 +353,7 @@ A product field access creates an access path to the field.
 point.x
 ```
 
-The field access path reaches the field storage inside the product value.
+The field access path names the field storage inside the product value.
 
 Field access uses `.`.
 
@@ -376,7 +376,7 @@ Mutation of a field requires:
 - no conflicting active borrows,
 - any additional constraints imposed by the field type or surrounding context.
 
-Borrowing a field creates a borrow of the reached field storage.
+Borrowing a field creates a borrow of the named field storage.
 
 Moving a field out of a product is a partial move of the product.
 
@@ -384,7 +384,7 @@ Copying a field requires the field type to satisfy the copy contract.
 
 ## Disjoint field access
 
-Two field access paths into the same product value are disjoint when it is provable that they reach distinct fields and
+Two field access paths into the same product value are disjoint when it is provable that they name distinct fields and
 no type-form or representation rule makes them overlap.
 
 Disjoint field access can permit simultaneous operations on distinct fields under

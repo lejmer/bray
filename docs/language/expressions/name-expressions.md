@@ -41,7 +41,7 @@ let x: i32 = 1;
 let y: i32 = x;
 ```
 
-The expression `x` reaches the local binding `x`.
+The expression `x` names the local binding `x`.
 
 Using the access path can observe, borrow, mutably borrow, move, copy, consume, or participate in assignment according
 to the binding's type, ownership state, initialization state, and capability state.
@@ -113,7 +113,7 @@ immutable after initialization.
 
 ## Parameter name expressions
 
-A name expression that resolves to a parameter reaches the parameter binding inside the callable body.
+A name expression that resolves to a parameter names the parameter binding inside the callable body.
 
 ```bray
 func add(left: i32, right: i32) -> i32
@@ -148,6 +148,9 @@ func fill(pos buffer: &mut Buffer)
     ...
 }
 ```
+
+For a borrow parameter, `buffer` names the binding that holds the borrow, and `buffer.*` names the borrowed `Buffer`, as
+[target paths](path-expressions.md#target-paths) describe.
 
 A parameter name expression is checked according to the parameter's type, ownership mode, borrow mode, mutation
 authority, lifetime, and capability contract.

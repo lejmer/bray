@@ -208,9 +208,10 @@ func borrow_box_mut<T, S>(pos owner: &mut box[S] T) -> &mut T
 ```
 
 Each performs the same projection as a borrowing `box(inner)` pattern, through the policy's `Storage<T>.borrow` or
-`Storage<T>.borrow_mut`. Neither allocates, copies or moves the stored value. The result reaches the stored value itself
-and keeps its ownership and capability dependencies. It retains the box borrow, so it cannot outlive the box. A mutable
-result keeps exclusive access to the box for as long as it is used.
+`Storage<T>.borrow_mut`. For a box `b`, each borrows the same value as `&b.*` or `&mut b.*`, which borrow its [target
+path](../expressions/path-expressions.md#target-paths). Neither allocates, copies or moves the stored value. The result
+reaches the stored value itself and keeps its ownership and capability dependencies. It retains the box borrow, so it
+cannot outlive the box. A mutable result keeps exclusive access to the box for as long as it is used.
 
 ```bray
 let mut counter: box Counter = box(Counter { value = 1 });

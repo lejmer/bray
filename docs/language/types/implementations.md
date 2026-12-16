@@ -159,7 +159,7 @@ An implementation for `&T` does not make `T` satisfy the same trait application.
 An implementation for `&mut T` does not make `&T` satisfy the same trait application.
 
 A value of type `&mut T` can reach an implementation for `&T` only when ordinary expression rules create an explicit
-shared reborrow and method resolution is then performed on the shared-borrow type.
+shared reborrow, such as `&c.*` for `c: &mut T`, and method resolution is then performed on the shared-borrow type.
 
 For a trait implementation with a type-form subject, `Self` is the whole type form.
 
