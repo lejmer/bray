@@ -999,3 +999,47 @@ fn checked_type_equalities_apply_to_exported_bodies_and_imported_calls() {
         }
     }
 }
+
+#[test]
+fn an_imported_constraint_is_decided_while_a_generic_argument_it_does_not_read_is_open() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        trait Size { const SIZE: u32; }
+
+        func counted<T, const N: u32>() with(N > 3) {}
+        func sized<T, const N: u32>() with(T: Size, T.SIZE > N) {}
+    "#,
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    for (call, valid) in [
+        ("example.package.api.counted<T, 4>()", true),
+        ("example.package.api.counted<T, 2>()", false),
+        ("example.package.api.sized<T, 4>()", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using example.package.api;
+
+            func check<T>() with(T: example.package.api.Size) {{ {call}; }}
+        "#
+        );
+
+        let consumer = execution_consumer(&provider, &source);
+        let diagnostics = consumer.check_diagnostics();
+
+        if valid {
+            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
+            );
+        }
+    }
+}

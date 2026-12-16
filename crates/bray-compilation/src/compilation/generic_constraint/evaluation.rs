@@ -1,16 +1,14 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
-use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CheckedConstantTerms, ConstantChecker, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantChecker,
-    DefaultConstantEvaluator, closed_type_is_copyable, evaluate_generic_constraint_template,
-    resolve_trait_application_template, resolve_type_expression_template, type_is_copyable_in_context,
+    CheckedConstantTerms, closed_type_is_copyable, resolve_trait_application_template,
+    resolve_type_expression_template, type_is_copyable_in_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ConstantExpressionOccurrence, ConstantValueKind, GenericConstraintObligationKey, GenericConstraintTemplate,
+    ConstantExpressionOccurrence, GenericConstraintObligationKey, GenericConstraintTemplate,
     GenericDeclarationTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection,
     ProofOutcome, TraitApplicationId, TraitApplicationTemplate, TraitSymbolId, TypeExpressionTemplate, TypeId,
 };
@@ -114,9 +112,14 @@ impl Compilation {
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
         match constraint {
             GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
-                bray_symbols::CheckedConstraintKind::Predicate(_) => {
-                    self.evaluate_imported_predicate_constraint(owner, constraint.ordinal(), substitution, cancellation)
-                }
+                bray_symbols::CheckedConstraintKind::Predicate(predicate) => self
+                    .evaluate_imported_predicate_constraint(
+                        owner,
+                        constraint.ordinal(),
+                        predicate.condition(),
+                        substitution,
+                        cancellation,
+                    ),
                 bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => {
                     let values = self.semantic_value_store()?;
 
@@ -272,205 +275,6 @@ impl Compilation {
         let ty = bray_checker::normalize_type_valued_members(&context, ty, &mut diagnostics)?;
 
         Ok(DiagnosticResult::new(ty, diagnostics))
-    }
-
-    fn evaluate_source_predicate_constraint(
-        &self,
-        unit: bray_declarations::SyntaxAnchor,
-        expression: bray_symbols::DeclarationExpressionTemplate,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
-        let key = self.constraint_unit_key(expression.owner(), unit)?;
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-        let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
-
-        let diagnostics = DiagnosticBag::merged_all([
-            bound.result().diagnostics(),
-            semantics.result().diagnostics(),
-            patterns.result().diagnostics(),
-        ]);
-
-        if diagnostics.has_errors() {
-            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
-        }
-
-        let root = bound
-            .result()
-            .value()
-            .declaration_expression(expression.syntax())
-            .ok_or_else(|| {
-                let syntax = expression.syntax();
-
-                SemanticQueryFailure::located_contract(
-                    SemanticQueryContext::Unit(key.clone()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                    SourceSpan::new(syntax.source_id(), syntax.range()),
-                )
-            })?;
-
-        let references = self.concrete_call_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            substitution,
-            None,
-            &BTreeMap::new(),
-            bray_checker::ConstantEvaluationLimits::default(),
-            cancellation,
-        )?;
-
-        let (references, reference_diagnostics) = references;
-
-        let context =
-            CompilationCheckerContext::new(self.binding_context_for(bound.result().value().key(), cancellation)?);
-
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
-
-        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
-
-        let resolver = super::super::constant::CompilationConstantCallResolver::new(self, cancellation)
-            .with_substitution(substitution);
-
-        let input = ConstantEvaluationInput::for_expression(semantics.result().value(), root, references, &resolver)
-            .with_patterns(patterns.result().value());
-
-        let values = self.semantic_value_store()?;
-
-        let evaluated = if values.substitution_is_concrete(substitution) {
-            checker_result(DefaultConstantEvaluator.evaluate_constant(request, &input))?.map(Some)
-        } else {
-            checker_result(DefaultConstantChecker.check_constant_term(request, &input))?.map(|term| {
-                match values.constant_term_data(term) {
-                    bray_symbols::ConstantTermData::Value(value) => Some(*value),
-                    _ => None,
-                }
-            })
-        };
-
-        let diagnostics = DiagnosticBag::merged_all([
-            &diagnostics,
-            &reference_diagnostics,
-            evaluated.diagnostics(),
-        ]);
-
-        if diagnostics.has_errors() {
-            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
-        }
-
-        let outcome = match *evaluated.value() {
-            Some(value) => constant_predicate_outcome(
-                values,
-                value,
-                SemanticQueryContext::Expression { unit: key, expression: root },
-            )?,
-            None => ProofOutcome::Unknown,
-        };
-
-        Ok(DiagnosticResult::new(outcome, diagnostics))
-    }
-
-    fn evaluate_imported_predicate_constraint(
-        &self,
-        owner: bray_symbols::GenericOwnerId,
-        ordinal: bray_symbols::SymbolOrdinal,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        if !values.substitution_is_concrete(substitution) {
-            return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown));
-        }
-
-        let binding_context = self.binding_context(cancellation)?;
-
-        let Some(address) = binding_context
-            .imported_semantic_address(owner.symbol())
-            .map_err(super::super::binder::binding_query_error)?
-        else {
-            return Err(SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(owner.symbol()),
-                SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-            )
-            .into());
-        };
-
-        let template_result = super::super::binder::imported_declaration_template_at(
-            &binding_context,
-            address,
-            bray_bound_tree::CheckedTemplateKind::GenericConstraint,
-            ordinal,
-        )
-        .map_err(super::super::binder::binding_query_error)?;
-
-        let Some(template) = template_result.value() else {
-            if template_result.diagnostics().has_errors() {
-                return Ok(DiagnosticResult::new(
-                    ProofOutcome::Recovered,
-                    template_result.diagnostics().clone(),
-                ));
-            }
-
-            return Err(SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(owner.symbol()),
-                SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-            )
-            .into());
-        };
-
-        let context = CompilationCheckerContext::new(binding_context);
-
-        let resolver = super::super::constant::CompilationConstantTemplateResolver::new(self, cancellation);
-
-        let result_index = usize::try_from(template.template().result().raw()).map_err(|_| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(owner.symbol()),
-                SemanticQueryViolation::CountOverflow {
-                    data: SemanticDataKind::BoundExpression,
-                    value: u64::from(template.template().result().raw()),
-                },
-            )
-        })?;
-
-        let result_type = template
-            .template()
-            .nodes()
-            .get(result_index)
-            .ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Symbol(owner.symbol()),
-                    SemanticQueryViolation::CountMismatch {
-                        data: SemanticDataKind::BoundExpression,
-                        expected: result_index.saturating_add(1),
-                        actual: template.template().nodes().len(),
-                    },
-                )
-            })?
-            .ty();
-
-        let diagnostic_span = self
-            .dependency_interface_input(address.interface())
-            .and_then(crate::request::DependencyInterfaceInput::dependency_span);
-
-        let evaluated = checker_result(evaluate_generic_constraint_template(
-            &context,
-            template.template(),
-            substitution,
-            result_type,
-            &resolver,
-            diagnostic_span,
-        ))?;
-
-        let diagnostics = DiagnosticBag::merged_all([template_result.diagnostics(), evaluated.diagnostics()]);
-
-        let Some(value) = evaluated.value() else {
-            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
-        };
-
-        let outcome = constant_predicate_outcome(values, *value, SemanticQueryContext::Symbol(owner.symbol()))?;
-
-        Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
     fn evaluate_trait_satisfaction_constraint(
@@ -730,23 +534,4 @@ fn resolve_constraint_trait_application(
     values
         .substitute_trait_application(resolved, substitution)
         .map_err(FactQueryError::SemanticValueStore)
-}
-
-fn constant_predicate_outcome(
-    values: &bray_symbols::SemanticValueStore,
-    value: bray_symbols::ConstantValueId,
-    context: SemanticQueryContext,
-) -> Result<ProofOutcome, FactQueryError> {
-    let value = values.constant_value_data(value);
-
-    match value.kind() {
-        ConstantValueKind::Boolean(true) => Ok(ProofOutcome::Proven),
-        ConstantValueKind::Boolean(false) => Ok(ProofOutcome::Disproven),
-        ConstantValueKind::Error => Ok(ProofOutcome::Recovered),
-        kind => Err(SemanticQueryFailure::contract(
-            context,
-            SemanticQueryViolation::UnexpectedConstantValueKind(kind.clone()),
-        )
-        .into()),
-    }
 }
