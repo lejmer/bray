@@ -74,7 +74,7 @@ trusted internal func fill_temporal_value(
     )
     uses(foreign_call, raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
     let capacity: usize = buffer.capacity - initialized;
     let mut written: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
@@ -82,7 +82,7 @@ trusted internal func fill_temporal_value(
     let status: std.platform.PlatformStatus = trusted platform_time_format(
         kind,
         value,
-        destination = trusted std.memory.spare_pointer<u8>(&buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer.*),
         capacity = capacity as u64,
         written_or_required = std.memory.address_of_mut<u64>(&mut written),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),

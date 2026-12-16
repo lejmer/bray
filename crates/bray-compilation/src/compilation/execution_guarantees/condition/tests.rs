@@ -148,8 +148,8 @@ fn completion_observation_publishes_its_checked_result_meaning() {
                 }}
 
                 func close(pos value: &mut Resource)
-                    ensures(Resource.complete(value = &value))
-                    when(Resource.complete(value = &value))
+                    ensures(Resource.complete(value = &value.*))
+                    when(Resource.complete(value = &value.*))
                     {{
                         executes(pure, total)
                     }}
@@ -166,8 +166,8 @@ fn completion_observation_publishes_its_checked_result_meaning() {
 #[test]
 fn completion_after_opaque_execution_requires_a_terminal_state() {
     for (call, completion, valid) in [
-        ("opaque(&mut value);", "value.open = false;", false),
-        ("opaque(&mut value);", "value = { open = false, pending = false };", true),
+        ("opaque(&mut value.*);", "value.open = false;", false),
+        ("opaque(&mut value.*);", "value = { open = false, pending = false };", true),
         ("opaque_unrelated();", "value.open = false;", true),
     ] {
         let source = format!(
@@ -236,7 +236,7 @@ fn ordinary_predicate_meaning_tracks_completion_and_mutation() {
 
                 func root(pos value: &mut Resource)
                     executes(total)
-                    ensures(finished(value = &value))
+                    ensures(finished(value = &value.*))
                 {{
                     {body}
                 }}
@@ -263,8 +263,8 @@ fn ordinary_predicate_meaning_proves_guarded_completion() {
             }
 
             func close(pos value: &mut Resource)
-                ensures(Resource.complete(value = &value))
-                when(Resource.complete(value = &value)) {
+                ensures(Resource.complete(value = &value.*))
+                when(Resource.complete(value = &value.*)) {
                     executes(pure, total)
                 }
             {
@@ -328,8 +328,8 @@ fn ordinary_predicate_meaning_proves_result_completion() {
                 }}
 
                 func close(pos value: &mut Resource, pos fail: bool) -> Result<unit, bool>
-                    ensures(result matches Error(_) || Resource.complete(value = &value))
-                    when(Resource.complete(value = &value)) {{
+                    ensures(result matches Error(_) || Resource.complete(value = &value.*))
+                    when(Resource.complete(value = &value.*)) {{
                         executes(pure, total)
                         ensures(result matches Ok(_))
                     }}
@@ -339,13 +339,13 @@ fn ordinary_predicate_meaning_proves_result_completion() {
                 }}
 
                 func wrapper(pos value: &mut Resource, pos fail: bool) -> Result<unit, bool>
-                    ensures(result matches Error(_) || Resource.complete(value = &value))
-                    when(Resource.complete(value = &value)) {{
+                    ensures(result matches Error(_) || Resource.complete(value = &value.*))
+                    when(Resource.complete(value = &value.*)) {{
                         executes(pure, total)
                         ensures(result matches Ok(_))
                     }}
                 {{
-                    return close(&mut value, fail);
+                    return close(&mut value.*, fail);
                 }}
             "#
         );
@@ -388,7 +388,7 @@ fn successful_propagation_retains_the_borrowed_completion_condition() {
                     executes(total)
                     ensures(result matches Error(_) || !value.open)
                 {{
-                    try close(&mut value, fail);
+                    try close(&mut value.*, fail);
                     {mutation}
                     return Ok(unit);
                 }}
@@ -789,12 +789,12 @@ fn returned_owned_fields_use_the_latest_mutation() {
 #[test]
 fn projection_preserves_completion_until_mutation() {
     for (body, valid) in [
-        ("let projected: &mut Flags = &mut value; _ = projected.ready;", true),
-        ("observe(&mut value);", true),
-        ("mutate(&mut value);", false),
-        ("let projected = project(&mut value); _ = projected.ready;", true),
-        ("let projected = project(&mut value); projected.ready = false;", false),
-        ("let projected: &mut Flags = &mut value; projected.ready = false;", false),
+        ("let projected: &mut Flags = &mut value.*; _ = projected.ready;", true),
+        ("observe(&mut value.*);", true),
+        ("mutate(&mut value.*);", false),
+        ("let projected = project(&mut value.*); _ = projected.ready;", true),
+        ("let projected = project(&mut value.*); projected.ready = false;", false),
+        ("let projected: &mut Flags = &mut value.*; projected.ready = false;", false),
     ] {
         let source = format!(
             r#"
@@ -808,7 +808,7 @@ fn projection_preserves_completion_until_mutation() {
 
                 func project(pos value: &mut Flags) -> &mut Flags executes(pure, total)
                 {{
-                    return &mut value;
+                    return &mut value.*;
                 }}
 
                 func root(pos value: &mut Flags)

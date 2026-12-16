@@ -14,18 +14,18 @@ trusted internal func continue_observation(pos owner: &mut Invocation) -> bray.r
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
 {
-    if (trusted read_state(&owner)).helper != 0
+    if (trusted read_state(&owner.*)).helper != 0
     {
         return trusted finish_helper(owner);
     }
 
-    if (trusted read_state(&owner)).phase == QUIESCENT || (trusted read_state(&owner)).phase == DISPOSED ||
-        (trusted read_state(&owner)).phase == MOVED
+    if (trusted read_state(&owner.*)).phase == QUIESCENT || (trusted read_state(&owner.*)).phase == DISPOSED ||
+        (trusted read_state(&owner.*)).phase == MOVED
     {
         return trusted cleanup_result(owner);
     }
 
-    let disposition = (trusted read_state(&owner)).disposition;
+    let disposition = (trusted read_state(&owner.*)).disposition;
     let polled = trusted poll(owner);
 
     if polled.kind == 0 || disposition == 0
@@ -44,21 +44,21 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
 {
-    if (trusted read_state(&owner)).phase == FAILED_RETIRED
+    if (trusted read_state(&owner.*)).phase == FAILED_RETIRED
     {
         trusted set_phase(owner, DISPOSED);
 
         return progress(1);
     }
 
-    if (trusted read_state(&owner)).phase == DISPOSED || (trusted read_state(&owner)).phase == MOVED ||
-        (trusted read_state(&owner)).phase == QUIESCENT && (trusted read_state(&owner)).disposition == 4
+    if (trusted read_state(&owner.*)).phase == DISPOSED || (trusted read_state(&owner.*)).phase == MOVED ||
+        (trusted read_state(&owner.*)).phase == QUIESCENT && (trusted read_state(&owner.*)).disposition == 4
     {
         return progress(1);
     }
 
-    if (trusted read_state(&owner)).phase == QUIESCENT || (trusted read_state(&owner)).disposition == 5 ||
-        (trusted read_state(&owner)).disposition == 6
+    if (trusted read_state(&owner.*)).phase == QUIESCENT || (trusted read_state(&owner.*)).disposition == 5 ||
+        (trusted read_state(&owner.*)).disposition == 6
     {
         trusted set_phase(owner, DISPOSED);
 
@@ -74,7 +74,7 @@ trusted internal func resume(pos output: DataPointer<bray.runtime.bootstrap.acti
 {
     let mut invocation = trusted acquire_invocation(context, 0);
     let owner = &mut invocation;
-    let cancelling = (trusted read_state(&owner)).cancelling;
+    let cancelling = (trusted read_state(&owner.*)).cancelling;
     let completed = trusted continue_observation(owner);
     let result = trusted body_progress(cancelling, completed);
 
@@ -114,8 +114,8 @@ trusted internal func broadcast(pos output: DataPointer<bray.runtime.bootstrap.a
 
     // An active typed helper broadcasts its own retained graph. The parent must
     // not project that value while the helper owns its mutable borrow.
-    let result = if (trusted read_state(&owner)).helper == 0 && ((trusted read_state(&owner)).phase == RETIRED ||
-        (trusted read_state(&owner)).phase == QUIESCENT)
+    let result = if (trusted read_state(&owner.*)).helper == 0 && ((trusted read_state(&owner.*)).phase == RETIRED ||
+        (trusted read_state(&owner.*)).phase == QUIESCENT)
     {
         yield trusted synchronous_cleanup(owner, false);
     }
@@ -153,7 +153,7 @@ trusted internal func resolve(
 
     trusted set_disposition(owner, disposition);
 
-    if (trusted read_state(&owner)).phase == PENDING
+    if (trusted read_state(&owner.*)).phase == PENDING
     {
         trusted set_request_cancellation(owner, true);
     }
@@ -182,17 +182,16 @@ trusted internal func move_completion(pos context: usize, pos destination: usize
     let mut invocation = trusted acquire_invocation(context, 4);
     let owner = &mut invocation;
 
-    if (trusted read_state(&owner)).phase != RETIRED || (trusted read_state(&owner)).helper != 0 || (trusted read_state(
-        &owner
-    )).disposition != 0
+    if (trusted read_state(&owner.*)).phase != RETIRED || (trusted read_state(&owner.*)).helper != 0 ||
+        (trusted read_state(&owner.*)).disposition != 0
     {
         trusted core.target.abort();
     }
 
     trusted set_phase(owner, MOVED);
 
-    let address = (trusted read_state(&owner)).result;
-    let bytes = trusted result_size(&owner);
+    let address = (trusted read_state(&owner.*)).result;
+    let bytes = trusted result_size(&owner.*);
 
     if address == destination
     {
@@ -227,7 +226,7 @@ trusted internal func move_completion(pos context: usize, pos destination: usize
         )
         executes(pure, total) {};
 
-    trusted permit(&owner, context, destination, source, target_slot, bytes);
+    trusted permit(&owner.*, context, destination, source, target_slot, bytes);
     trusted std.memory.copy<Uninit<u8>>(source, target_slot, count = bytes);
 }
 

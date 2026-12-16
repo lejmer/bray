@@ -248,7 +248,7 @@ trusted internal func copy_native_argument(
 
     let count: usize = observed.1.length as usize + 2;
 
-    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
+    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
     {
         return false;
     }
@@ -285,7 +285,7 @@ trusted internal func copy_native_environment_entry(
     {
         let count: usize = observed.1.length as usize + 2;
 
-        if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
+        if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
         {
             return false;
         }
@@ -554,7 +554,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
 {
     let advance: isize =
     {
-        let pointer: DataPointer<u16> = trusted internal native_environment_pointer(&owner);
+        let pointer: DataPointer<u16> = trusted internal native_environment_pointer(&owner.*);
 
         if std.memory.is_null<u16>(pointer)
         {
@@ -589,7 +589,7 @@ trusted internal func advance_native_environment(pos owner: &mut EnvironmentBloc
 
     trusted std.memory.write<DataPointer<u16>>(
         destination,
-        std.memory.offset<u16>(trusted internal native_environment_pointer(&owner), elements = advance)
+        std.memory.offset<u16>(trusted internal native_environment_pointer(&owner.*), elements = advance)
     );
 
     return true;

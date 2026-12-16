@@ -583,7 +583,7 @@ fn predicate_contracts_export_reborrowed_inputs() {
         trusted module api;
         trusted predicate observed(value: &u32);
         func inspect(pos value: &mut u32)
-            requires(trusted observed(&value))
+            requires(trusted observed(&value.*))
         {
         }
     "#,

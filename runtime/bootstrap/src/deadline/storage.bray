@@ -291,7 +291,7 @@ trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLoc
         trusted domain_owned(owner = owner),
         trusted std.sync.spin_lock.acquired(&guard.acquisition),
         trusted acquisition_for(owner = owner, marker = &guard.acquisition),
-        trusted heap_owned(owner = &result)
+        trusted heap_owned(owner = &result.*)
     )
     borrows(guard.lock.prepared.value)
 {
@@ -392,7 +392,7 @@ trusted internal func destroy_storage(pos owner: Reference)
         let mut guard = trusted owned_state.lock();
         let current = trusted guard.get();
 
-        if trusted count(&current) != 0
+        if trusted count(&current.*) != 0
         {
             trusted core.target.abort();
         }

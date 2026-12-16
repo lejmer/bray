@@ -30,8 +30,8 @@ trusted internal func active(
     pos operation: u32,
     pos argument: usize
 ) -> Execution?
-    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
-    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     uses(intrinsic, layout_reinterpret)
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.read(cursor);
@@ -51,8 +51,8 @@ trusted internal func active(
         pos operation: u32,
         pos argument: usize,
     ) -> State
-        requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+        requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
         uses(layout_reinterpret)
     {
         let authorize = trusted lambda(

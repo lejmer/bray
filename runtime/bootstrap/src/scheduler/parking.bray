@@ -16,7 +16,7 @@ trusted internal func parking_registration(pos pointer: DataPointer<Reference>) 
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    return trusted register_parking(&owner);
+    return trusted register_parking(owner);
 }
 
 @abi(c)
@@ -25,7 +25,7 @@ trusted internal func parking_withdrawal(pos pointer: DataPointer<Reference>, po
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    trusted withdraw_parking(&owner, group);
+    trusted withdraw_parking(owner, group);
 }
 
 trusted internal func prepare_signal(pos value: &Domain, pos state: &State) -> u32
@@ -68,7 +68,7 @@ trusted internal func notification(pos pointer: DataPointer<Reference>)
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    trusted notify_ready(&owner);
+    trusted notify_ready(owner);
 }
 
 @abi(c)
@@ -78,7 +78,7 @@ trusted internal func parking(pos pointer: DataPointer<Reference>, pos group: u3
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    trusted park_reference(&owner, group, milliseconds);
+    trusted park_reference(owner, group, milliseconds);
 }
 
 trusted internal func register_parking(pos owner: &Reference) -> u32
@@ -154,7 +154,7 @@ trusted internal func notify_ready(pos owner: &Reference)
 
         let state = trusted guard.get();
 
-        yield trusted prepare_signal(value, &state);
+        yield trusted prepare_signal(value, &state.*);
     };
 
     trusted notify(value, notifications);

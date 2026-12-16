@@ -84,18 +84,18 @@ trusted predicate selected(cursor: &Cursor);
 func fresh() -> bool { return true; }
 
 trusted func step(pos cursor: &mut Cursor, root: bool = false)
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
 {
 }
 
 trusted func step_with_code(pos cursor: &mut Cursor, root: bool = fresh())
-    requires(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
 {
 }
 
 trusted func steps(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
 {
     trusted step(cursor);
     trusted step(cursor);
@@ -119,29 +119,29 @@ const func restart(pos cursor: &mut Cursor) { cursor.count = 0; }
 func total_count(pos cursor: &Cursor) -> usize { return cursor.count; }
 trusted func use_cursor(pos cursor: &Cursor) requires(trusted selected(cursor = cursor)) {}
 
-trusted func looked_at(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor))
+trusted func looked_at(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor.*))
 {
-    let found = count(&cursor);
+    let found = count(&cursor.*);
 
-    trusted use_cursor(&cursor);
+    trusted use_cursor(&cursor.*);
 }
 
-trusted func changed(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor))
+trusted func changed(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor.*))
 {
     restart(cursor);
-    trusted use_cursor(&cursor);
+    trusted use_cursor(&cursor.*);
 }
 
-trusted func given_to_runtime_code(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor))
+trusted func given_to_runtime_code(pos cursor: &mut Cursor) requires(trusted selected(cursor = &cursor.*))
 {
-    let found = total_count(&cursor);
+    let found = total_count(&cursor.*);
 
-    trusted use_cursor(&(cursor));
+    trusted use_cursor(&(cursor.*));
 }
 "#,
         &[
-            ("use_cursor(&cursor)", &["restart(cursor)"]),
-            ("use_cursor(&(cursor))", &["total_count(&cursor)"]),
+            ("use_cursor(&cursor.*)", &["restart(cursor)"]),
+            ("use_cursor(&(cursor.*))", &["total_count(&cursor.*)"]),
         ],
     );
 }

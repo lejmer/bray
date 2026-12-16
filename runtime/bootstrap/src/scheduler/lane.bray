@@ -106,7 +106,7 @@ trusted internal func selection(
     let requirements = trusted read_requirements(requirements_pointer);
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    let (lane, status) = trusted select(&owner, registration, requirements);
+    let (lane, status) = trusted select(owner, registration, requirements);
 
     if status == 0
     {

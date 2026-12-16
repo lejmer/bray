@@ -11,7 +11,7 @@ trusted internal func slot_release(pos pointer: DataPointer<Reference>, pos regi
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    return trusted release_slot(&owner, registration);
+    return trusted release_slot(owner, registration);
 }
 
 @abi(c)
@@ -20,7 +20,7 @@ trusted internal func slot_acquisition(pos pointer: DataPointer<Reference>, pos 
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    return trusted acquire_slot(&owner, registration);
+    return trusted acquire_slot(owner, registration);
 }
 
 trusted internal func release_slot(pos owner: &Reference, pos registration: u64) -> u32
@@ -56,7 +56,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
         row.slot = false;
         state.running -= 1;
 
-        yield trusted prepare_signal(value, &state);
+        yield trusted prepare_signal(value, &state.*);
     };
 
     trusted notify(value, notifications);

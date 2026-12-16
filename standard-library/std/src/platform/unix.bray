@@ -149,10 +149,10 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
 }
 
 trusted internal func advance_native_text_cursor(pos cursor: &mut NativeTextCursor)
-    requires(trusted native_text_cursor_valid(cursor = &cursor))
-    ensures(trusted native_text_cursor_valid(cursor = &cursor))
+    requires(trusted native_text_cursor_valid(cursor = &cursor.*))
+    ensures(trusted native_text_cursor_valid(cursor = &cursor.*))
 {
-    let entry: DataPointer<u8> = trusted internal native_text_cursor_value(&cursor);
+    let entry: DataPointer<u8> = trusted internal native_text_cursor_value(&cursor.*);
 
     if core.memory.is_null<u8>(entry)
     {
@@ -173,8 +173,8 @@ trusted internal func prepare_native_text_copy(
     pos cursor: &mut NativeTextCursor,
     capacity: usize
 ) -> std.memory.RawBuffer<u8>
-    requires(trusted native_text_cursor_valid(cursor = &cursor))
-    ensures(trusted native_text_cursor_valid(cursor = &cursor))
+    requires(trusted native_text_cursor_valid(cursor = &cursor.*))
+    ensures(trusted native_text_cursor_valid(cursor = &cursor.*))
 {
     let buffer: std.memory.RawBuffer<u8> = trusted internal context_buffer(capacity);
 
@@ -198,7 +198,7 @@ trusted internal func copy_native_text_entry(pos cursor: &NativeTextCursor, pos 
 
     let count: usize = observed.1 + 1;
 
-    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer)
+    if count > buffer.capacity - std.memory.initialized_count<u8>(&buffer.*)
     {
         panic("the platform process context changed while being copied");
     }
@@ -373,12 +373,12 @@ trusted internal func read_context_buffer(
     )
     uses(raw_memory)
 {
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer);
+    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
     let available: usize = buffer.capacity - initialized;
 
     let result: isize = trusted std.os.unix.read(
         descriptor,
-        destination = trusted std.memory.spare_pointer<u8>(&buffer),
+        destination = trusted std.memory.spare_pointer<u8>(&buffer.*),
         length = available,
     );
 

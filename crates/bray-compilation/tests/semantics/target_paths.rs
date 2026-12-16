@@ -217,3 +217,47 @@ fn field_access_method_calls_and_indexing_select_on_the_target_of_a_box() {
         assert_lowers(BOXED, function);
     }
 }
+
+#[test]
+fn a_borrow_borrows_the_storage_that_its_operand_names() {
+    assert_eq!(
+        errors(
+            r#"
+            func boxed(pos counter: &box Counter) -> i64
+            {
+                let reached: &Counter = &counter;
+
+                return reached.value;
+            }
+            "#
+        ),
+        [DiagnosticKind::CheckingIncompatibleExpressionType],
+    );
+
+    assert_eq!(
+        errors(
+            r#"
+            func borrowed(pos counter: &mut Counter) -> i64
+            {
+                let reached: &Counter = &counter;
+
+                return reached.value;
+            }
+            "#
+        ),
+        [DiagnosticKind::CheckingIncompatibleExpressionType],
+    );
+
+    assert_lowers(
+        r#"
+        func reborrowed(pos counter: &mut Counter) -> i64
+        {
+            let reached: &Counter = &counter.*;
+            let nested: &&mut Counter = &counter;
+
+            return reached.value + nested.value;
+        }
+        "#,
+        "reborrowed",
+    );
+}

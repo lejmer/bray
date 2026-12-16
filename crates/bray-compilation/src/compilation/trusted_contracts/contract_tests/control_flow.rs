@@ -85,8 +85,8 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
                 requires(trusted valid(owner = owner))
                 ensures(trusted valid(owner = owner));
             extern trusted func advance(pos owner: &mut Owner)
-                requires(trusted valid(owner = &owner))
-                ensures(trusted valid(owner = &owner));
+                requires(trusted valid(owner = &owner.*))
+                ensures(trusted valid(owner = &owner.*));
             trusted func caller(pos mut owner: Owner, pos choose: bool)
                 requires(trusted valid(owner = &owner))
             {{
@@ -128,8 +128,8 @@ fn cursor_witness_survives_observation_and_independent_loop_counters() {
             return (cursor.current, cursor.remaining);
         }
         trusted func advance(pos cursor: &mut Cursor)
-            requires(trusted valid(cursor = &cursor))
-            ensures(trusted valid(cursor = &cursor))
+            requires(trusted valid(cursor = &cursor.*))
+            ensures(trusted valid(cursor = &cursor.*))
         {
             cursor.remaining -= 1;
         }

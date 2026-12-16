@@ -47,9 +47,9 @@ trusted internal func open_dynamic_library_system(
 }
 
 trusted internal func release_dynamic_library(pos library: &mut DynamicLibrary) -> Result<unit, std.ffi.ForeignError>
-    requires(DynamicLibrary.complete(value = &library) || blocking_execution())
-    ensures(result matches Error(_) || DynamicLibrary.complete(value = &library))
-    when(DynamicLibrary.complete(value = &library))
+    requires(DynamicLibrary.complete(value = &library.*) || blocking_execution())
+    ensures(result matches Error(_) || DynamicLibrary.complete(value = &library.*))
+    when(DynamicLibrary.complete(value = &library.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))

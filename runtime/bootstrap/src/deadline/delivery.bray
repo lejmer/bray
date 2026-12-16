@@ -47,9 +47,9 @@ trusted internal func commit(pos owner: &Reference, pos now: u64, pos identity: 
     let mut guard = trusted lock(value);
     let current = trusted state(value, &mut guard);
 
-    let found = trusted find(&current, now, identity, scope);
+    let found = trusted find(&current.*, now, identity, scope);
 
-    if found < count(&current)
+    if found < count(&current.*)
     {
         return trusted remove_at(current, found);
     }
@@ -106,16 +106,16 @@ trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos identi
 
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    let pending = trusted commit(&owner, 0, identity, 0);
+    let pending = trusted commit(owner, 0, identity, 0);
 
     if pending matches none
     {
         return 0;
     }
 
-    _ = trusted release(&owner, trusted take_entry(pending), false);
+    _ = trusted release(owner, trusted take_entry(pending), false);
 
-    trusted notify(&owner);
+    trusted notify(owner);
 
     return 1;
 }
@@ -133,16 +133,16 @@ trusted internal func scope_withdrawal(pos pointer: DataPointer<Reference>, pos 
 
     while true
     {
-        let pending = trusted commit(&owner, 0, 0, scope);
+        let pending = trusted commit(owner, 0, 0, scope);
 
         if pending matches none
         {
-            trusted notify(&owner);
+            trusted notify(owner);
 
             return;
         }
 
-        _ = trusted release(&owner, trusted take_entry(pending), false);
+        _ = trusted release(owner, trusted take_entry(pending), false);
     }
 }
 
@@ -187,12 +187,12 @@ trusted internal func membership_count(pos pointer: DataPointer<Reference>) -> u
     requires(trusted reference_slot(pointer = pointer))
 {
     let owner = trusted borrow_reference(&pointer, pointer);
-    let value = trusted domain(&owner);
+    let value = trusted domain(owner);
     let mut guard = trusted lock(value);
 
     let current = trusted state(value, &mut guard);
 
-    return count(&current);
+    return count(&current.*);
 }
 
 trusted internal func take_entry(pos owner: Entry?) -> Entry

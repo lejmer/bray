@@ -1649,10 +1649,10 @@ mod tests {
     fn const_reference_results_keep_computed_data_without_equating_other_or_mutated_inputs() {
         for asynchronous in ["", "async "] {
             for (body, valid) in [
-                ("assert(selected(container, &fallback).active);", true),
+                ("assert(selected(container, &fallback.*).active);", true),
                 ("assert(selected(container, other).active);", false),
                 (
-                    "fallback.active = false;\n                        assert(selected(container, &fallback).active);",
+                    "fallback.active = false;\n                        assert(selected(container, &fallback.*).active);",
                     false,
                 ),
             ] {
@@ -1682,7 +1682,7 @@ mod tests {
                     }}
 
                     {asynchronous}func caller(pos container: &Container, pos fallback: &mut Owner, pos other: &Owner)
-                        requires(selected(container, &fallback).active)
+                        requires(selected(container, &fallback.*).active)
                         executes(total)
                     {{
                         {body}

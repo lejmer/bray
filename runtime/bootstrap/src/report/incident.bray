@@ -325,11 +325,11 @@ trusted internal func take_value_provider(
     pos value: &mut bray.runtime.bootstrap.ReportValue
 ) -> bray.runtime.bootstrap.provider.Reference
     requires(
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value),
+        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value),
+        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
@@ -360,7 +360,7 @@ trusted internal func dispose_value_body(
 ) -> (u32, bray.runtime.bootstrap.ReportRecords)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value),
+        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = provider)
     )
     ensures(

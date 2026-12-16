@@ -250,7 +250,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         uses(intrinsic)
     {
         let take = trusted lambda(pos owner: &mut Composition) -> bray.runtime.bootstrap.activation.Producer
-            requires(trusted composition_pending(owner = &owner))
+            requires(trusted composition_pending(owner = &owner.*))
             ensures(
                 owner.request.producer matches none,
                 trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition)
@@ -377,12 +377,12 @@ trusted internal func inspect_child(
     pos origin: u64
 ) -> bray.runtime.bootstrap.activation.requirements.Execution?
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition)
     )
 {

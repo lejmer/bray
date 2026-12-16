@@ -192,9 +192,9 @@ trusted internal func file_metadata(handle: u64) -> Result<FileMetadata, std.io.
 }
 
 trusted internal func close_file(pos file: &mut File) -> Result<unit, std.io.IoError>
-    requires(File.complete(value = &file) || blocking_execution())
-    ensures(result matches Error(_) || File.complete(value = &file))
-    when(File.complete(value = &file))
+    requires(File.complete(value = &file.*) || blocking_execution())
+    ensures(result matches Error(_) || File.complete(value = &file.*))
+    when(File.complete(value = &file.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))

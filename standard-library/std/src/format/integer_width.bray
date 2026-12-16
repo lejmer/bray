@@ -130,10 +130,10 @@ internal func write_unsigned_native_integer<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, negative = false, options = options);
-    try write_leading_zeroes<Destination, Failure>(&mut destination, digits - natural_digits);
-    try write_unsigned_native_digits<Destination, Failure>(&mut destination, value, radix, uppercase_digits(options));
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, negative = false, options = options);
+    try write_leading_zeroes<Destination, Failure>(&mut destination.*, digits - natural_digits);
+    try write_unsigned_native_digits<Destination, Failure>(&mut destination.*, value, radix, uppercase_digits(options));
 
     return write_padding<Destination, Failure>(destination, padding - left);
 }
@@ -156,12 +156,12 @@ internal func write_signed_native_integer<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, negative = negative, options = options);
-    try write_leading_zeroes<Destination, Failure>(&mut destination, digits - natural_digits);
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, negative = negative, options = options);
+    try write_leading_zeroes<Destination, Failure>(&mut destination.*, digits - natural_digits);
 
     try write_signed_native_digits<Destination, Failure>(
-        &mut destination,
+        &mut destination.*,
         normalized,
         radix,
         uppercase_digits(options),

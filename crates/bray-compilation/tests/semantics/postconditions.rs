@@ -628,7 +628,7 @@ fn evidence_about_a_length_outlives_the_slice() {
                 if values.length() != length { return false; }
                 if length > 0 { values[0] = 1; }
 
-                fill(&values);
+                fill(&values.*);
 
                 return true;
             }

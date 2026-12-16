@@ -213,7 +213,7 @@ trusted internal func grow<T>(
             )
             executes(pure, total) {};
 
-        trusted permit(&buffer, &replacement);
+        trusted permit(&buffer.*, &replacement);
         trusted internal std.memory.raw_buffer_relocate<T>(buffer, &mut replacement);
         trusted internal std.memory.swap_values<std.memory.RawBuffer<T>>(buffer, &mut replacement);
 

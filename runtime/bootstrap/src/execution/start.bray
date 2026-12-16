@@ -14,12 +14,12 @@ using internal bray.runtime.bootstrap.scheduler;
 trusted internal predicate frame_input(owner: &usize);
 
 trusted internal func root_frame(pos frame: &mut usize) -> bray.runtime.bootstrap.activation.Producer
-    requires(trusted frame_input(owner = &frame))
+    requires(trusted frame_input(owner = &frame.*))
     ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))
     writes(frame, external)
     uses(raw_memory, intrinsic)
 {
-    let address = trusted std.memory.read<usize>(std.memory.address_of<usize>(&frame));
+    let address = trusted std.memory.read<usize>(std.memory.address_of<usize>(&frame.*));
 
     let pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Inactive>(
         address = address
@@ -37,7 +37,7 @@ trusted internal func root_frame(pos frame: &mut usize) -> bray.runtime.bootstra
         )
         executes(pure, total) {};
 
-    trusted readable(&frame, pointer);
+    trusted readable(&frame.*, pointer);
 
     let token = trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(pointer);
 
@@ -277,7 +277,7 @@ impl bray.runtime.bootstrap.activation.Producer
                         requires(
                             token matches ?_,
                             trusted bray.runtime.bootstrap.activation.producer_owned(
-                                owner = &bray.runtime.bootstrap.activation.producer_reference(&token).acquisition
+                                owner = &bray.runtime.bootstrap.activation.producer_reference(&token.*).acquisition
                             )
                         )
                         ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))

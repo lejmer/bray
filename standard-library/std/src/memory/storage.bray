@@ -14,18 +14,18 @@ extern func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 
 extern func uninit_write<T>(pos storage: &mut Uninit<T>, pos value: T) -> &mut T
-    ensures(trusted core.memory.uninit_initialized<T>(storage = &storage));
+    ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
 
 extern trusted func assume_initialized<T>(pos mut storage: Uninit<T>) -> T
     requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
     uses(unchecked_init);
 
 extern trusted func move_initialized<T>(pos storage: &mut Uninit<T>) -> T
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
+    requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     uses(unchecked_init);
 
 trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
-    requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
+    requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     with(disposable<T>())
     uses(unchecked_init)
 {

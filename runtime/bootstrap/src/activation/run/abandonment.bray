@@ -9,8 +9,8 @@ using std.memory;
 // there before the cancellation checkpoint. Resolve that parent continuation with
 // cancellation rather than silently discarding the transferred initialization.
 trusted internal func abandon(pos cursor: &mut Cursor) -> usize
-    requires(trusted selected(cursor = &cursor))
-    ensures(trusted selected(cursor = &cursor))
+    requires(trusted selected(cursor = &cursor.*))
+    ensures(trusted selected(cursor = &cursor.*))
 {
     let header = trusted bray.runtime.bootstrap.activation.execution.access(cursor);
 
@@ -36,12 +36,12 @@ trusted internal func broadcast(
     pos ready: bray.runtime.bootstrap.activation.callback.Ready,
 ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
     requires(
-        trusted selected(cursor = &cursor),
+        trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
     ensures(
-        trusted selected(cursor = &cursor),
+        trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report)
     )
 {

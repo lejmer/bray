@@ -265,7 +265,7 @@ trusted internal func append_inherited_environment(
 
         match consume next_entry
         {
-            case ?value { try trusted push_value<EnvironmentEntry>(&mut values, value, kind = Creation); }
+            case ?value { try trusted push_value<EnvironmentEntry>(&mut values.*, value, kind = Creation); }
             case none { return Error(internal std.process.allocation_child_error(kind = Creation)); }
         }
 
@@ -292,7 +292,7 @@ trusted internal func push_value<T>(
     kind: ChildErrorKind,
 ) -> Result<unit, ChildError>
 {
-    let pushed: Result<unit, std.memory.MemoryLayoutError> = trusted std.collection.push<T>(&mut values, value);
+    let pushed: Result<unit, std.memory.MemoryLayoutError> = trusted std.collection.push<T>(&mut values.*, value);
 
     match consume pushed
     {
@@ -306,11 +306,11 @@ trusted internal func remove_environment_entry(
     pos key: &std.path.NativeText,
 ) -> unit
 {
-    match environment_entry_index(&values, key)
+    match environment_entry_index(&values.*, key)
     {
         case ?index
         {
-            _ = trusted std.collection.remove<EnvironmentEntry>(&mut values, index = index);
+            _ = trusted std.collection.remove<EnvironmentEntry>(&mut values.*, index = index);
         }
         case none {}
     }
@@ -468,7 +468,7 @@ trusted internal func environment_spans(
     let entries: &[EnvironmentEntry] = values.as_slice();
     let mut index: usize = 0;
 
-    while index < std.collection.length<EnvironmentEntry>(&values)
+    while index < std.collection.length<EnvironmentEntry>(values)
     {
         try trusted push_value<PlatformEnvironmentEntry>(
             &mut spans,
@@ -487,7 +487,7 @@ trusted internal func environment_spans(
 
 trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
     requires(blocking_execution())
-    ensures(result matches Error(_) || ChildProcess.complete(value = &child))
+    ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
 {
     try trusted close_retained_pipes(&mut child.state);
 
@@ -549,7 +549,7 @@ trusted internal func request_child_termination(pos child: &mut ChildProcess) ->
 
 trusted internal func force_child_termination(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
     requires(blocking_execution())
-    ensures(result matches Error(_) || ChildProcess.complete(value = &child))
+    ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
 {
     if !child.state.is_open
     {
@@ -563,7 +563,7 @@ trusted internal func force_child_termination(pos child: &mut ChildProcess) -> R
 
     try internal std.process.child_status(terminated, kind = Termination);
 
-    return trusted wait_for_child(&mut child);
+    return trusted wait_for_child(&mut child.*);
 }
 
 trusted internal func close_retained_pipes(pos state: &mut ChildProcessState) -> Result<unit, ChildError>

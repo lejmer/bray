@@ -182,7 +182,7 @@ trusted internal func complete_dispatch(
             kind = 3,
             state = progress.state,
             payload = 0,
-            report = trusted bray.runtime.bootstrap.worker.failure_report(&failure, reservation = reserved.head)
+            report = trusted bray.runtime.bootstrap.worker.failure_report(&failure.*, reservation = reserved.head)
         };
 
         let merged = trusted bray.runtime.bootstrap.activation.execution.merge_panic(&mut progress, incoming);
@@ -343,7 +343,7 @@ trusted internal func snapshot_dispatch(pos owner: &Dispatch) -> Snapshot
     let mut guard = trusted lock_cell(reference);
     let control = trusted guard.get();
 
-    return snapshot_value(&control);
+    return snapshot_value(&control.*);
 }
 
 trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool

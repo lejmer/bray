@@ -32,7 +32,7 @@ trusted internal func request_cancel(pos owner: &mut Invocation)
 {
     trusted set_request_cancellation(owner, false);
 
-    let reference = trusted task_reference(&owner);
+    let reference = trusted task_reference(&owner.*);
     let requested = trusted bray.runtime.bootstrap.task.cancellation_change(reference, 1);
 
     if requested & 2 != 0
@@ -145,7 +145,7 @@ trusted internal func observe(pos owner: &mut Invocation) -> bool
 {
     let mut outcome = bray.runtime.bootstrap.task.empty_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
-    let status = trusted observe_into(&owner, output);
+    let status = trusted observe_into(&owner.*, output);
 
     if status == 6
     {
@@ -158,7 +158,7 @@ trusted internal func observe(pos owner: &mut Invocation) -> bool
     }
 
     // Move into the observation's stable result before child frame retirement.
-    let transfer = trusted stage(&owner, output);
+    let transfer = trusted stage(&owner.*, output);
 
     if transfer != 0 && transfer != 4
     {
@@ -181,16 +181,16 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
     )
     uses(intrinsic)
 {
-    if (trusted read_state(&owner)).phase == PENDING
+    if (trusted read_state(&owner.*)).phase == PENDING
     {
-        if (trusted read_state(&owner)).request_cancellation
+        if (trusted read_state(&owner.*)).request_cancellation
         {
             trusted request_cancel(owner);
         }
 
         while !trusted observe(owner)
         {
-            let status = trusted wait_task(&owner, 0);
+            let status = trusted wait_task(&owner.*, 0);
 
             if status == 6
             {
@@ -204,20 +204,20 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
         }
     }
 
-    if (trusted read_state(&owner)).phase == READY || (trusted read_state(&owner)).phase == FAILED
+    if (trusted read_state(&owner.*)).phase == READY || (trusted read_state(&owner.*)).phase == FAILED
     {
-        let status = bray.runtime.bootstrap.task.retire_reference(trusted task_reference(&owner));
+        let status = bray.runtime.bootstrap.task.retire_reference(trusted task_reference(&owner.*));
 
         if status == 6
         {
             // The retiring task releases its frames only when dispatched, and
             // its retirement notification resumes this observation.
             _ = trusted bray.runtime.bootstrap.execution.wake_reference(
-                trusted task_reference(&owner),
+                trusted task_reference(&owner.*),
                 bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
             );
 
-            let waited = trusted wait_task(&owner, 1);
+            let waited = trusted wait_task(&owner.*, 1);
 
             if waited == 6
             {
@@ -234,7 +234,7 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
             trusted core.target.abort();
         }
 
-        let phase: u32 = if (trusted read_state(&owner)).phase == FAILED
+        let phase: u32 = if (trusted read_state(&owner.*)).phase == FAILED
         {
             yield FAILED_RETIRED;
         }
@@ -246,10 +246,10 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
         trusted set_phase(owner, phase);
     }
 
-    if (trusted read_state(&owner)).phase == FAILED_RETIRED
+    if (trusted read_state(&owner.*)).phase == FAILED_RETIRED
     {
-        return progress(4, payload = (trusted read_state(&owner)).failure);
+        return progress(4, payload = (trusted read_state(&owner.*)).failure);
     }
 
-    return progress(1, payload = (trusted read_state(&owner)).result);
+    return progress(1, payload = (trusted read_state(&owner.*)).result);
 }

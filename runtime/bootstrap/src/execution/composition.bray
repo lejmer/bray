@@ -143,7 +143,7 @@ trusted internal func composition_readiness(
     let mut address = pointer;
     let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
 
-    owner.admission = trusted composition_status(&owner);
+    owner.admission = trusted composition_status(&owner.*);
 }
 
 trusted internal func composition_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> u32

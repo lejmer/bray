@@ -45,7 +45,7 @@ trusted internal func invoke(
         bray.runtime.bootstrap.activation.Progress
     )
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         operation < 6,
@@ -59,14 +59,14 @@ trusted internal func invoke(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.3.report),
     )
-    ensures(result.2 == 0 || trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+    ensures(result.2 == 0 || trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     when(operation < 4)
     {
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     }
     when(operation == 4)
     {
-        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor))
+        ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     }
     uses(intrinsic)
 {
@@ -161,14 +161,14 @@ trusted internal func invoke(
             pos resolving: bool,
         ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
             requires(
-                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
                 trusted bray.runtime.bootstrap.entry.native_entry(),
                 trusted bray.runtime.bootstrap.pool.protocol_access(),
                 trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
                 trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
             )
             ensures(
-                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+                trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
                 trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
             )
         {
@@ -225,14 +225,14 @@ trusted internal func invoke_retaining(
     pos argument: usize,
 ) -> (bray.runtime.bootstrap.activation.Progress, u32)
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         operation < 4 || operation == 4 && trusted completion_destination(pointer = cursor.pointer, address = argument),
         operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
@@ -389,14 +389,14 @@ trusted internal func admit_and_enter_cleanup(
     pos operation: u32,
 )
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
     )
@@ -416,12 +416,12 @@ trusted internal func prepare_outputs(
     pos invocation: &bray.runtime.bootstrap.activation.callback.Invocation
 ) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
         trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)

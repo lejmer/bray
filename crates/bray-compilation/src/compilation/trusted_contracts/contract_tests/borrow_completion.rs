@@ -605,7 +605,7 @@ fn const_borrowed_getters_preserve_the_existing_carrier_identity() {
 
 #[test]
 fn mutable_union_completion_observes_the_updated_owner() {
-    for (preserved, valid) in [("trusted held(value = &value),", true), ("", false)] {
+    for (preserved, valid) in [("trusted held(value = &value.*),", true), ("", false)] {
         let source = r#"trusted module app;
 using core.memory;
 trusted func replace<T>(pos storage: &mut T, pos value: T) -> T
@@ -644,7 +644,7 @@ trusted func fresh() -> Reference
     };
 }
 trusted func take(pos value: &mut Value) -> Reference
-    requires(trusted held(value = &value))
+    requires(trusted held(value = &value.*))
     ensures( $PRESERVED trusted reference_held(value = &result.marker))
 {
     return match value
@@ -660,7 +660,7 @@ trusted func take(pos value: &mut Value) -> Reference
     };
 }
 func observe(pos value: &mut Value, pos provider: &Reference)
-    requires(trusted held(value = &value), trusted reference_held(value = &provider.marker)) executes(pure,total) {}
+    requires(trusted held(value = &value.*), trusted reference_held(value = &provider.marker)) executes(pure,total) {}
 func caller(pos mut value: Value)
     requires(trusted held(value = &value))
 {

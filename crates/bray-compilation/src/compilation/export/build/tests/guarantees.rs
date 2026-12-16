@@ -908,7 +908,7 @@ fn imported_ordinary_predicate_meaning_tracks_completion_and_mutation() {
 
             func root(pos value: &mut example.package.api.Resource)
                 executes(total)
-                ensures(example.package.api.finished(value = &value))
+                ensures(example.package.api.finished(value = &value.*))
             {{
                 {body}
             }}
@@ -2107,7 +2107,7 @@ fn imported_cleanup_postconditions_follow_the_updated_borrowed_storage() {
         trusted predicate live(value: &Owner);
         struct Writer {
             slot: &mut Owner;
-            trusted destruct() ensures(trusted live(&self.slot)) { self.slot.epoch = 1; }
+            trusted destruct() ensures(trusted live(&self.slot.*)) { self.slot.epoch = 1; }
         }
         func observe(pos owner: &Owner) requires(trusted live(owner)) {}
     "#,

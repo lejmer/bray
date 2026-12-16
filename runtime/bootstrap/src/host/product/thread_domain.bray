@@ -610,8 +610,8 @@ trusted internal func acquire_domain_entry(pos key: usize) -> DomainEntry
     };
 
     let commit = trusted lambda(pos owner: &mut DomainEntry)
-        requires(trusted domain_entry_owned(owner = &owner))
-        ensures(trusted domain_entry_owned(owner = &owner))
+        requires(trusted domain_entry_owned(owner = &owner.*))
+        ensures(trusted domain_entry_owned(owner = &owner.*))
         executes(total)
     {
         owner.pending = true;

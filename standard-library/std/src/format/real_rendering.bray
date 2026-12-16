@@ -301,7 +301,7 @@ internal func write_real_coefficient<Destination, Failure>(
                         taken = count;
                     }
 
-                    try write_real_digit_range<Destination, Failure>(&mut destination, part, width, offset, taken);
+                    try write_real_digit_range<Destination, Failure>(&mut destination.*, part, width, offset, taken);
 
                     offset = 0;
                     count -= taken;
@@ -327,14 +327,14 @@ internal func write_real_decimal<Destination, Failure>(
 
     if scientific
     {
-        try write_real_digit_range<Destination, Failure>(&mut destination, value.coefficient, digits, 0, 1);
+        try write_real_digit_range<Destination, Failure>(&mut destination.*, value.coefficient, digits, 0, 1);
 
         if digits > 1
         {
             try destination.write(&b"."[..]);
 
             try write_real_digit_range<Destination, Failure>(
-                &mut destination,
+                &mut destination.*,
                 value.coefficient,
                 digits,
                 1,
@@ -351,7 +351,7 @@ internal func write_real_decimal<Destination, Failure>(
 
     if value.exponent >= 0
     {
-        try write_real_digit_range<Destination, Failure>(&mut destination, value.coefficient, digits, 0, digits);
+        try write_real_digit_range<Destination, Failure>(&mut destination.*, value.coefficient, digits, 0, digits);
 
         return write_leading_zeroes<Destination, Failure>(destination, std.numeric.truncate_to<usize>(value.exponent));
     }
@@ -361,12 +361,19 @@ internal func write_real_decimal<Destination, Failure>(
     if fraction >= digits
     {
         try destination.write(&b"0."[..]);
-        try write_leading_zeroes<Destination, Failure>(&mut destination, fraction - digits);
+        try write_leading_zeroes<Destination, Failure>(&mut destination.*, fraction - digits);
 
         return write_real_digit_range<Destination, Failure>(destination, value.coefficient, digits, 0, digits);
     }
 
-    try write_real_digit_range<Destination, Failure>(&mut destination, value.coefficient, digits, 0, digits - fraction);
+    try write_real_digit_range<Destination, Failure>(
+        &mut destination.*,
+        value.coefficient,
+        digits,
+        0,
+        digits - fraction
+    );
+
     try destination.write(&b"."[..]);
 
     return write_real_digit_range<Destination, Failure>(
@@ -389,7 +396,12 @@ internal func write_real_fixed<Destination, Failure>(
 
     if digits > value.scale
     {
-        try write_real_coefficient<Destination, Failure>(&mut destination, &value.coefficient, 0, digits - value.scale);
+        try write_real_coefficient<Destination, Failure>(
+            &mut destination.*,
+            &value.coefficient,
+            0,
+            digits - value.scale
+        );
     }
     else
     {
@@ -402,20 +414,20 @@ internal func write_real_fixed<Destination, Failure>(
 
         if value.scale >= digits
         {
-            try write_leading_zeroes<Destination, Failure>(&mut destination, value.scale - digits);
-            try write_real_coefficient<Destination, Failure>(&mut destination, &value.coefficient, 0, digits);
+            try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.scale - digits);
+            try write_real_coefficient<Destination, Failure>(&mut destination.*, &value.coefficient, 0, digits);
         }
         else
         {
             try write_real_coefficient<Destination, Failure>(
-                &mut destination,
+                &mut destination.*,
                 &value.coefficient,
                 digits - value.scale,
                 value.scale
             );
         }
 
-        try write_leading_zeroes<Destination, Failure>(&mut destination, value.precision - value.scale);
+        try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.precision - value.scale);
     }
 
     return Ok(unit);
@@ -472,9 +484,9 @@ internal func write_real_rendering<Destination, Failure>(
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = maximum(length, options.width));
-    try write_padding<Destination, Failure>(&mut destination, left);
-    try write_requested_sign<Destination, Failure>(&mut destination, value.negative, options);
-    try write_real_body<Destination, Failure>(&mut destination, &value.body, options);
+    try write_padding<Destination, Failure>(&mut destination.*, left);
+    try write_requested_sign<Destination, Failure>(&mut destination.*, value.negative, options);
+    try write_real_body<Destination, Failure>(&mut destination.*, &value.body, options);
 
     return write_padding<Destination, Failure>(destination, padding - left);
 }

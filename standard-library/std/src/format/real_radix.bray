@@ -154,7 +154,7 @@ internal func write_real_radix<Destination, Failure>(
     digits[start] = b"0"[0];
 
     try destination.write(&digits[start..116]);
-    try write_leading_zeroes<Destination, Failure>(&mut destination, value.precision - value.scale);
+    try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.precision - value.scale);
 
     let marker: u8 = if uppercase
     {

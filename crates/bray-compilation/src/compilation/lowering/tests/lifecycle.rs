@@ -1367,8 +1367,8 @@ fn caught_construction_lowers_only_its_checked_failure_routes() {
             }
         }
         func release(pos resource: &mut Resource) -> Result<unit, Failure>
-            ensures(result matches Error(_) || Resource.complete(value = &resource))
-            when(Resource.complete(value = &resource)) { executes(pure, total) ensures(result matches Ok(_)) }
+            ensures(result matches Error(_) || Resource.complete(value = &resource.*))
+            when(Resource.complete(value = &resource.*)) { executes(pure, total) ensures(result matches Ok(_)) }
         {
             if !resource.owned { return Ok(unit); }
 

@@ -477,7 +477,7 @@ fn borrowed_trait_view_preserves_stored_borrows() {
         {
             return
             {
-                selected = &source,
+                selected = &source.*,
             };
         }
 

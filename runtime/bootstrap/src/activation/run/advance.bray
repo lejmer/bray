@@ -15,14 +15,14 @@ trusted internal func advance(
     pos argument: usize,
 ) -> (u32, u32, usize, u32)
     requires(
-        trusted selected(cursor = &cursor),
+        trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         operation < 4,
         operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT,
     )
     ensures(
-        trusted selected(cursor = &cursor),
+        trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )

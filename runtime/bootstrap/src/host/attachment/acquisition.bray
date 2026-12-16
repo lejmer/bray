@@ -35,9 +35,9 @@ internal struct Owner
 
 // Consume the acquisition before arbitrary cleanup can reenter the host.
 trusted internal func retire(pos owner: &mut Owner) -> bray.runtime.bootstrap.thread.destruction.ExitScope
-    requires(trusted acquired(owner = &owner), owner.status == bray.runtime.bootstrap.STATUS_SUCCESS)
+    requires(trusted acquired(owner = &owner.*), owner.status == bray.runtime.bootstrap.STATUS_SUCCESS)
     ensures(
-        trusted acquired(owner = &owner),
+        trusted acquired(owner = &owner.*),
         owner.status == bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE,
         trusted bray.runtime.bootstrap.thread.destruction.exit_scope_live(owner = &result)
     )
@@ -82,8 +82,8 @@ trusted internal func acquire() -> Owner
     };
 
     let commit = trusted lambda(pos owner: &mut Owner, pos status: u32, pos identity: u64)
-        requires(trusted acquired(owner = &owner))
-        ensures(trusted acquired(owner = &owner))
+        requires(trusted acquired(owner = &owner.*))
+        ensures(trusted acquired(owner = &owner.*))
         executes(total)
     {
         owner.status = status;

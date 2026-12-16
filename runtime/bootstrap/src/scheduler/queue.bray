@@ -197,7 +197,7 @@ trusted internal func wake(
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    return trusted wake_registration(&owner, registration, cause, now);
+    return trusted wake_registration(owner, registration, cause, now);
 }
 
 @abi(c)
@@ -206,7 +206,7 @@ trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos regist
 {
     let owner = trusted borrow_reference(&pointer, pointer);
 
-    trusted withdraw_registration(&owner, registration);
+    trusted withdraw_registration(owner, registration);
 }
 
 trusted internal func wake_registration(
@@ -257,7 +257,7 @@ trusted internal func wake_registration(
 
         trusted enqueue(state, index, cause, now);
 
-        yield trusted prepare_signal(value, &state);
+        yield trusted prepare_signal(value, &state.*);
     };
 
     trusted notify(value, notifications);
@@ -304,7 +304,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 
         state.free = index;
 
-        yield trusted prepare_signal(value, &state);
+        yield trusted prepare_signal(value, &state.*);
     };
 
     trusted notify(value, notifications);

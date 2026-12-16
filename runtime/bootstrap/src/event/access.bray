@@ -93,13 +93,13 @@ trusted internal func event_state(
     pos anchor: &mut Anchor
 ) -> &mut State
     requires(
-        trusted anchored(owner = &anchor),
-        trusted anchor_matches(anchor = &anchor, lease = lease),
+        trusted anchored(owner = &anchor.*),
+        trusted anchor_matches(anchor = &anchor.*, lease = lease),
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     ensures(
-        trusted collection_owned(owner = &result),
+        trusted collection_owned(owner = &result.*),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
     uses(raw_memory, unchecked_alias)
@@ -112,7 +112,7 @@ trusted internal func event_state(
         return anchor.owner;
     };
 
-    let owner = trusted borrow_owner(&anchor);
+    let owner = trusted borrow_owner(&anchor.*);
     let value = trusted domain(owner);
     let pointer = std.memory.uninit_pointer<State>(&value.state);
 
@@ -130,7 +130,7 @@ trusted internal func event_state(
         )
         executes(pure, total) {};
 
-    trusted permit(&anchor, pointer);
+    trusted permit(&anchor.*, pointer);
 
     return trusted std.memory.borrow_mut_from<State, Anchor>(anchor, pointer);
 }
