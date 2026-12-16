@@ -361,3 +361,102 @@ fn a_write_to_one_element_changes_what_an_element_at_an_index_may_be() {
         &["need(values[index])"],
     );
 }
+
+#[test]
+fn a_value_out_of_nested_branches_keeps_what_is_known_about_its_payload() {
+    assert_unproven(
+        r#"
+            func plain(pos x: usize, pos a: bool)
+            {
+                if x > 0
+                {
+                    let entry = if a { yield Entry.Product(x); } else { yield Entry.Product(x); };
+
+                    if let Product(owner) = entry { need(owner); }
+                }
+            }
+
+            func nested(pos x: usize, pos a: bool, pos b: bool)
+            {
+                if x > 0
+                {
+                    let entry = if a
+                    {
+                        yield if b { yield Entry.Product(x); } else { yield Entry.Product(x); };
+                    }
+                    else
+                    {
+                        yield Entry.Product(x);
+                    };
+
+                    if let Product(owner) = entry { need(owner); }
+                }
+            }
+
+            func matched(pos x: usize, pos n: u8)
+            {
+                if x > 0
+                {
+                    let entry = match n
+                    {
+                        case 0 { yield Entry.Product(x); }
+                        case 1 { yield if x > 3 { yield Entry.Product(x); } else { yield Entry.Product(x); }; }
+                        case _ { yield Entry.Empty; }
+                    };
+
+                    if let Product(owner) = entry { need(owner); }
+                }
+            }
+
+            func mixed(pos x: usize, pos a: bool, pos b: bool)
+            {
+                if x > 0
+                {
+                    let entry = if a
+                    {
+                        yield if b { yield Entry.Product(x); } else { yield Entry.Empty; };
+                    }
+                    else
+                    {
+                        yield Entry.Product(x);
+                    };
+
+                    if let Product(owner) = entry { need(owner); }
+                }
+            }
+
+            func zero_inside(pos x: usize, pos a: bool, pos b: bool)
+            {
+                if x > 0
+                {
+                    let entry = if a
+                    {
+                        yield if b { yield Entry.Product(0); } else { yield Entry.Empty; };
+                    }
+                    else
+                    {
+                        yield Entry.Product(x);
+                    };
+
+                    if let Product(owner) = entry { need(owner); }
+                }
+            }
+
+            func unchecked(pos x: usize, pos a: bool, pos b: bool)
+            {
+                let entry = if a
+                {
+                    yield if b { yield Entry.Product(x); } else { yield Entry.Empty; };
+                }
+                else
+                {
+                    yield Entry.Product(x);
+                };
+
+                if let Product(owner) = entry { need(owner); }
+            }
+        "#,
+        // One path makes a payload of 0, and nothing says that the other value isn't 0.
+        &["need(owner)", "need(owner)"],
+    );
+}
