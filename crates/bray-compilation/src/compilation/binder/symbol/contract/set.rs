@@ -684,10 +684,10 @@ mod tests {
             module app;
 
             func synchronous()
-                requires(blocking_execution()) {}
+                requires(same_thread_execution()) {}
 
             async func asynchronous()
-                requires(blocking_execution()) {}
+                requires(same_thread_execution()) {}
         "#,
         );
 
@@ -697,7 +697,7 @@ mod tests {
         assert_execution_requirement(
             &compilation,
             synchronous.value().invocation_behavior(),
-            ImplementationHook::BlockingExecution,
+            ImplementationHook::SameThreadExecution,
         );
 
         assert!(synchronous.value().deferred_execution_behavior().is_none());
@@ -709,7 +709,7 @@ mod tests {
             .deferred_execution_behavior()
             .unwrap_or_else(|| panic!("async callable must publish deferred behavior"));
 
-        assert_execution_requirement(&compilation, deferred, ImplementationHook::BlockingExecution);
+        assert_execution_requirement(&compilation, deferred, ImplementationHook::SameThreadExecution);
     }
 
     fn assert_execution_requirement(

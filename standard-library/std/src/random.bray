@@ -43,7 +43,6 @@ struct Generator
     }
 
     static func from_entropy() -> Result<Self, EntropyError>
-        requires(blocking_execution())
     {
         let mut seed: bytes<32> = [0; 32];
         let seed_bytes: &mut [u8] = &mut seed[0..SEED_BYTES];
@@ -54,7 +53,6 @@ struct Generator
     }
 
     static async func from_entropy_async() -> Result<Self, EntropyError>
-        requires(blocking_execution())
     {
         let mut seed: bytes<32> = [0; 32];
         let seed_bytes: &mut [u8] = &mut seed[0..SEED_BYTES];
@@ -106,7 +104,6 @@ struct Generator
 }
 
 func fill_entropy(pos destination: &mut [u8]) -> Result<unit, EntropyError>
-    requires(blocking_execution())
 {
     let count: usize = destination.length();
     let pointer: DataPointer<u8> = std.memory.slice_pointer_mut(destination, count = count);
@@ -118,7 +115,7 @@ trusted internal func fill_entropy_from_platform(
     destination: DataPointer<u8>,
     count: usize
 ) -> Result<unit, EntropyError>
-    requires(blocking_execution(), trusted core.memory.valid_write<u8>(pointer = destination, count = count))
+    requires(trusted core.memory.valid_write<u8>(pointer = destination, count = count))
 {
     let mut transferred: u64 = 0;
 
@@ -147,7 +144,6 @@ trusted internal func fill_entropy_from_platform(
 }
 
 async func fill_entropy_async(pos destination: &mut [u8]) -> Result<unit, EntropyError>
-    requires(blocking_execution())
 {
     return fill_entropy(destination);
 }

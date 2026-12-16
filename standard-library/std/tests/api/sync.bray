@@ -8,7 +8,7 @@ using std.task;
 using std.testing;
 
 internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos order: &std.atomic.Atomic<u32>)
-    requires(blocking_execution(), trusted std.sync.rw_lock.valid(&lock.instance))
+    requires(trusted std.sync.rw_lock.valid(&lock.instance))
     ensures(trusted std.sync.rw_lock.valid(&lock.instance))
 {
     let mut guard: std.sync.RwLockWriteGuard<u32> = lock.write();
@@ -20,7 +20,7 @@ internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos ord
 }
 
 internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos order: &std.atomic.Atomic<u32>)
-    requires(blocking_execution(), trusted std.sync.rw_lock.valid(&lock.instance))
+    requires(trusted std.sync.rw_lock.valid(&lock.instance))
     ensures(trusted std.sync.rw_lock.valid(&lock.instance))
 {
     let guard: std.sync.RwLockReadGuard<u32> = lock.read();

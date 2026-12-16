@@ -101,7 +101,6 @@ fn production_rw_lock_requires_distinct_acquisition_authority() {
             let source = format!(
                 r#"module app; using internal std.sync;
                 func production_probe()
-                    requires(blocking_execution())
                 {{
                     let lock = std.sync.RwLock<u32>(7);
                     let candidate: std.sync.RwLock{kind}Guard<u32>{suffix} = {guard};
@@ -285,7 +284,6 @@ fn production_condition_variable_releases_and_reacquires_authority() {
         module app;
         using std.sync;
         func production_probe()
-            requires(blocking_execution())
         {
             let mutex = std.sync.Mutex<u32>(7);
             let condition = std.sync.ConditionVariable();
@@ -425,7 +423,7 @@ fn production_guard_reacquisition_retains_original_lock_dependency() {
         trusted module app;
         using internal std.sync;
         func production_probe<T>(pos guard: std.sync.MutexGuard<T>) -> std.sync.MutexGuard<T>
-            requires(blocking_execution(), trusted std.sync.mutex.acquired(&guard.acquisition))
+            requires(trusted std.sync.mutex.acquired(&guard.acquisition))
             ensures(trusted std.sync.mutex.acquired(&result.acquisition))
         {
             let mutex = guard.owner();

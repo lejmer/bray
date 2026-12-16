@@ -15,7 +15,6 @@ trusted internal func native_timeout_prepare(
     pos failure: DataPointer<bray.runtime.bootstrap.worker.Failure>
 ) -> u32
     requires(
-        blocking_execution(),
         trusted native_owner_slot(owner = &input),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -46,7 +45,6 @@ trusted internal func native_timeout_prepare(
         &owner.execution,
         {
             placement = 0,
-            workload = 0,
             thread = 0
         }
     );

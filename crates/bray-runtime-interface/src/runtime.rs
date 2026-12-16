@@ -168,8 +168,6 @@ impl RuntimeContract {
 /// Returns the runtime capability that provides one execution lane.
 pub const fn lane_capability(lane: ExecutionLaneRequirement) -> RuntimeCapability {
     match lane {
-        ExecutionLaneRequirement::Blocking => RuntimeCapability::BlockingLanes,
-        ExecutionLaneRequirement::Compute => RuntimeCapability::ComputeLanes,
         ExecutionLaneRequirement::MainThread => RuntimeCapability::MainThreadLane,
         ExecutionLaneRequirement::SameThread => RuntimeCapability::LocalLanes,
     }
@@ -346,12 +344,12 @@ mod tests {
             panic_abi("bray.panic.test"),
             [],
             [],
-            [ExecutionLaneRequirement::Compute],
+            [ExecutionLaneRequirement::MainThread],
         );
 
         assert_eq!(
             runtime.validate(&missing_lane),
-            Err(RuntimeCompatibilityError::MissingCapability(RuntimeCapability::ComputeLanes))
+            Err(RuntimeCompatibilityError::MissingCapability(RuntimeCapability::MainThreadLane))
         );
     }
 

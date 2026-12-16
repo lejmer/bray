@@ -432,95 +432,6 @@ mod tests {
     }
 
     #[test]
-    fn selected_test_host_records_a_rejected_async_root_start() {
-        use std::sync::atomic::{AtomicBool, Ordering};
-
-        use bray_runtime_abi::{
-            NativeFrameAffinity, NativeFrameProgress, NativeFrameProgressKind, NativeFrameState,
-            NativeInactiveFrameTransfer, NativeLaneRequirements,
-        };
-
-        use super::super::super::export;
-
-        static BLOCKING: AtomicBool = AtomicBool::new(true);
-
-        // The cooperative Main lane cannot supply a blocking initial requirement.
-        extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-            if BLOCKING.load(Ordering::Relaxed) {
-                NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING)
-            } else {
-                NativeFrameState::new(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD)
-            }
-        }
-
-        extern "C-unwind" fn complete(destination: &mut NativeFrameProgress, _: usize) {
-            *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
-        }
-
-        fn record_state(outcome: &NativeRunOutcome) {
-            OBSERVED.with_borrow_mut(|observed| {
-                observed.states.push(outcome.state());
-                observed.payload = outcome.payload();
-            });
-        }
-
-        let _isolation = super::super::super::state::test_runtime_isolation();
-
-        OBSERVED.set(Observations::default());
-        BLOCKING.store(true, Ordering::Relaxed);
-        start_test_execution();
-
-        let callbacks = super::NativeHostCallbacks::new(
-            active,
-            output,
-            count_timeout,
-            record_state,
-            record_report,
-            record_returned_error,
-            record_cleanup_failure,
-            finish,
-        );
-
-        assert!(super::register_host_callbacks(callbacks).is_success());
-
-        let frame = frame(state, complete);
-        let mut rejected = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
-
-        let start =
-            export::bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected);
-
-        assert!(start.root().is_none());
-        assert_eq!(rejected.state(), NativeRunState::RUNTIME_FAILURE);
-
-        OBSERVED.with_borrow(|observed| {
-            assert_eq!(observed.states, [NativeRunState::RUNTIME_FAILURE]);
-            assert_eq!(observed.payload, start.status().code() as usize);
-        });
-
-        // The rejected start leaves the inactive frame with its host.
-        BLOCKING.store(false, Ordering::Relaxed);
-
-        let root =
-            export::bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected)
-                .root()
-                .expect("the retained inactive frame starts once the Main lane can run it");
-
-        assert_eq!(
-            export::bray_runtime_root_terminal_observation(root).state(),
-            NativeRunState::COMPLETED
-        );
-
-        assert!(export::bray_runtime_root_completion_resolution(root).is_success());
-        assert!(export::bray_runtime_execution_shutdown().is_success());
-
-        OBSERVED.with_borrow(|observed| {
-            assert_eq!(observed.states, [NativeRunState::RUNTIME_FAILURE, NativeRunState::COMPLETED]);
-
-            assert!(observed.finished);
-        });
-    }
-
-    #[test]
     fn selected_test_host_carries_root_output_and_timeout_into_started_tasks() {
         use std::sync::Mutex;
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -555,8 +466,8 @@ mod tests {
             NativeFrameState::new(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD)
         }
 
-        extern "C" fn blocking(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-            NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING)
+        extern "C" fn movable(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
+            NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE)
         }
 
         // The started task writes from a worker lane, then lets the host time the root out.
@@ -585,7 +496,7 @@ mod tests {
                     .task()
                     .expect("the child task is admitted");
 
-                let child = frame(blocking, print);
+                let child = frame(movable, print);
                 let mut outcome = NativeRunOutcome::new(NativeRunState::PENDING, 0);
 
                 assert!(

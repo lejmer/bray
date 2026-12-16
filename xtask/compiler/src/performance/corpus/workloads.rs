@@ -1,5 +1,3 @@
-// rust-style: allow(module-too-large, reason = "the performance corpus is a flat catalog of workload definitions with inline Bray sources")
-
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{
@@ -128,7 +126,6 @@ func parsed_literal() -> bool
 }
 
 func main()
-    requires(blocking_execution())
 {
     let literal: string = "borrowed text";
     let duplicate: string = "borrowed text";
@@ -219,7 +216,6 @@ using std.format.U32Format;
 using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
-    requires(blocking_execution())
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 2986);
     let mut value: u32 = 0;
@@ -264,7 +260,6 @@ using std.format.U32Format;
 using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
-    requires(blocking_execution())
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 133120);
     let value: u32 = 42;
@@ -355,7 +350,6 @@ struct ValidatingWriter
 impl ValidatingWriterIo = ValidatingWriter(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let count: usize = source.length();
         let mut index: usize = 0;
@@ -385,14 +379,12 @@ impl ValidatingWriterIo = ValidatingWriter(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return Ok(unit);
     }
 }
 
 func main()
-    requires(blocking_execution())
 {
     let mut writer: ValidatingWriter = ValidatingWriter();
 
@@ -608,7 +600,6 @@ func path(pos text: string) -> std.path.Path
 }
 
 func main() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let source: std.path.Path = path("bray-performance-path-a");
     let destination: std.path.Path = path("bray-performance-path-b");

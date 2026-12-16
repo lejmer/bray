@@ -518,10 +518,10 @@ fn execution_requirements_remain_compile_time_obligations() {
         module app;
 
         func selected()
-            requires(blocking_execution()) {}
+            requires(same_thread_execution()) {}
 
         func caller()
-            requires(blocking_execution())
+            requires(same_thread_execution())
         {
             selected();
         }

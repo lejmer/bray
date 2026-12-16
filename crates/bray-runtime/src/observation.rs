@@ -230,7 +230,7 @@ impl ScheduledTaskSnapshot {
         self.execution.descriptor().affinity()
     }
 
-    /// Returns the checked workload and placement requirements.
+    /// Returns the checked placement requirements.
     pub fn lane_requirements(&self) -> &[bray_runtime_model::ExecutionLaneRequirement] {
         self.execution.descriptor().lane_requirements()
     }

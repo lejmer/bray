@@ -61,11 +61,7 @@ struct ConditionVariable
     }
 
     trusted func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
-        requires(
-            blocking_execution(),
-            trusted std.sync.condition.valid(&self.instance),
-            trusted std.sync.mutex.acquired(&guard.acquisition),
-        )
+        requires(trusted std.sync.condition.valid(&self.instance), trusted std.sync.mutex.acquired(&guard.acquisition))
         ensures(trusted std.sync.condition.valid(&self.instance), trusted std.sync.mutex.acquired(&result.acquisition))
         uses(raw_memory, unchecked_alias)
     {

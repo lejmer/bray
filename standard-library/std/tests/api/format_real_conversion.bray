@@ -89,7 +89,6 @@ trusted func assert_binary_real_format(
     pos expected: string,
     options: std.format.Options = std.format.Options(),
 )
-    requires(blocking_execution())
 {
     let value = internal std.format.make_real_rendering(bits, fraction_bits, exponent_bits, &options);
     let mut storage: bytes<1024> = [0; 1024];

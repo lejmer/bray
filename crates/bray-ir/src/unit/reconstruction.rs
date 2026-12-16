@@ -1035,9 +1035,12 @@ mod tests {
                     crate::MirFrameRetention::new(broadcast, [])
                         .with_completion_cleanup(true)
                         .with_operation_requirements([
-                            vec![bray_runtime_interface::ExecutionLaneRequirement::Compute],
-                            vec![bray_runtime_interface::ExecutionLaneRequirement::Blocking],
+                            vec![bray_runtime_interface::ExecutionLaneRequirement::SameThread],
                             vec![bray_runtime_interface::ExecutionLaneRequirement::MainThread],
+                            vec![
+                                bray_runtime_interface::ExecutionLaneRequirement::MainThread,
+                                bray_runtime_interface::ExecutionLaneRequirement::SameThread,
+                            ],
                         ]),
                 ),
             ],

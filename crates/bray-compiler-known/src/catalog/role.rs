@@ -545,8 +545,6 @@ mod tests {
             (ImplementationHook::FutureStart, "FutureStart"),
             (ImplementationHook::TaskJoin, "TaskJoin"),
             (ImplementationHook::TaskCancel, "TaskCancel"),
-            (ImplementationHook::BlockingExecution, "BlockingExecution"),
-            (ImplementationHook::ComputeExecution, "ComputeExecution"),
             (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
             (ImplementationHook::SameThreadExecution, "SameThreadExecution"),
         ] {

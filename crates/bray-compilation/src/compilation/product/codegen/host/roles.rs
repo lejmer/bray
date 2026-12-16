@@ -174,7 +174,7 @@ mod tests {
 
         let main_thread = entry(2, CallableExecution::Asynchronous, &[ExecutionLaneRequirement::MainThread]);
 
-        let compute = entry(3, CallableExecution::Asynchronous, &[ExecutionLaneRequirement::Compute]);
+        let same_thread = entry(3, CallableExecution::Asynchronous, &[ExecutionLaneRequirement::SameThread]);
 
         assert!(super::cleanup_capabilities(&[], std::slice::from_ref(&synchronous)).is_empty());
 
@@ -187,10 +187,10 @@ mod tests {
         );
 
         assert_eq!(
-            super::cleanup_capabilities(&[], &[compute]),
+            super::cleanup_capabilities(&[], &[same_thread]),
             std::collections::BTreeSet::from([
                 RuntimeCapability::CooperativeExecution,
-                RuntimeCapability::ComputeLanes,
+                RuntimeCapability::LocalLanes,
             ])
         );
     }

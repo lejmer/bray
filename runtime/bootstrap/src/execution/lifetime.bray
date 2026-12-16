@@ -19,8 +19,7 @@ internal callable CloseRoot =
         requires(
             trusted retained(owner = &owner.execution),
             trusted pinned(owner = &owner.execution),
-            trusted service_owner(owner = &owner),
-            blocking_execution()
+            trusted service_owner(owner = &owner)
         )
         ensures(trusted retained(owner = &result), trusted pinned(owner = &result));
 
@@ -118,7 +117,6 @@ trusted internal func binding_driver(pos context: DataPointer<Context>) -> Curre
 @abi(c)
 trusted internal func close_owner_binding(pos owner: Owner) -> Reference
     requires(
-        blocking_execution(),
         trusted retained(owner = &owner.execution),
         trusted pinned(owner = &owner.execution),
         trusted service_owner(owner = &owner)
@@ -138,7 +136,6 @@ trusted internal func close_owner_binding(pos owner: Owner) -> Reference
 
 trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> Reference
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.execution.retained(owner = &owner.execution),
         trusted service_owned(owner = &owner.acquisition),

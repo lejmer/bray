@@ -38,7 +38,7 @@ pub use frame::{
     FrameSuspension, FrameSuspensionKind, ProtectedFrame, RuntimePanic, SendableProtectedFrame, erase_protected_frame,
     erase_sendable_protected_frame, resume_direct,
 };
-pub use lane::{ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload};
+pub use lane::{ExecutionLane, ExecutionLaneSelectionError};
 pub use observation::{
     CancellationObservation, ScheduledTaskSnapshot, ScheduledTaskState, SchedulerSnapshot, TaskSnapshot, TaskStartSite,
     TaskWakeCause,

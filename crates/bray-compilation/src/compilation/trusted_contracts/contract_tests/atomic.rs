@@ -15,7 +15,6 @@ fn native_atomic_word_bridge_retains_wait_and_notification_roles() {
 
         using core.atomic;
         func production_probe(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
-            requires(blocking_execution())
         {
             core.atomic.wait<u32, 1>(word, expected);
             core.atomic.notify_one<u32>(word);

@@ -24,7 +24,6 @@ struct ManualResetEvent
     }
 
     func wait()
-        requires(blocking_execution())
     {
         while core.atomic.load<u32, 1>(&self.state) == 0
         {
@@ -72,7 +71,6 @@ struct AutoResetEvent
     }
 
     func wait()
-        requires(blocking_execution())
     {
         while true
         {

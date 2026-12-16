@@ -162,7 +162,6 @@ func checkpoint()
 }
 
 func park()
-    requires(blocking_execution())
 {
     let address: usize = core.atomic.load<usize, 1>(&CURRENT_THREAD_CONTROL);
 
@@ -181,7 +180,6 @@ func park()
 
 async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<T, ThreadError>
     with(transferable<State>(), transferable<T>())
-    requires(blocking_execution())
 {
     let event: std.task.TaskEvent = trusted internal std.task.event();
 
@@ -234,7 +232,6 @@ func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>
 }
 
 trusted internal func execute_thread_entry<State, T>(pos context: usize)
-    requires(blocking_execution(), compute_execution())
     uses(intrinsic, raw_memory)
 {
     let pointer: DataPointer<NativeThreadStart<State, T>> = trusted core.target.from_exposed_address<
@@ -316,7 +313,6 @@ trusted internal func publish_native_thread_outcome(pos control_pointer: DataPoi
 }
 
 trusted internal func run_native_thread_start(pos context: DataPointer<u8>)
-    requires(blocking_execution(), compute_execution())
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
     let pointer: DataPointer<NativeThreadDispatch> = trusted std.memory.reinterpret<NativeThreadDispatch, u8>(context);
@@ -329,7 +325,6 @@ trusted internal func run_native_thread_start(pos context: DataPointer<u8>)
 }
 
 trusted internal func run_owned_native_thread_start<State, T>(pos context: usize)
-    requires(blocking_execution(), compute_execution())
     uses(intrinsic, raw_memory, unchecked_init)
 {
     let pointer: DataPointer<TransferredThreadValue<NativeThreadStart<State, T>>> =
@@ -366,7 +361,6 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
 }
 
 trusted internal func execute_owned_native_thread<State, T>(pos mut native_start: NativeThreadStart<State, T>) -> u32
-    requires(blocking_execution(), compute_execution())
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
     let operation: ThreadOperation = execute_thread_entry<State, T>;
@@ -418,7 +412,6 @@ trusted internal func observe_thread<T>(
     pos request_cancellation: bool,
     pos propagate_caller_cancellation: bool,
 ) -> RunResult<T>
-    requires(blocking_execution())
     ensures(trusted core.memory.finished<Thread<T>>(value = &thread.*))
     uses(unchecked_init)
 {
@@ -503,7 +496,6 @@ trusted internal func observe_thread<T>(
 }
 
 trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u32, ThreadStorage<T>)
-    requires(blocking_execution())
     ensures(
         result.0 != THREAD_PANICKED || trusted core.memory.uninit_initialized<PanicReport>(storage = &result.1.report),
     )
@@ -545,7 +537,6 @@ trusted internal func take_completed_result<T>(pos storage: &ThreadStorage<T>) -
 }
 
 trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32
-    requires(blocking_execution())
 {
     control.state.wait_for(THREAD_RUNNING, timeout_milliseconds = THREAD_CANCELLATION_POLL_MILLISECONDS);
 
@@ -555,7 +546,6 @@ trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32
 trusted internal func wait_for_thread_storage_state<T>(
     pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
 ) -> u32
-    requires(blocking_execution())
 {
     let control: &ThreadControl = trusted internal thread_control<T>(storage);
 

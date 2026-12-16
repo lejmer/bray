@@ -20,7 +20,6 @@ trusted internal func task_resolution(
     pos layout: DataPointer<bray.runtime.bootstrap.task.result.Layout>
 ) -> u32
     requires(
-        blocking_execution(),
         trusted resolution_input(owner = &handle),
         trusted task_result_destination(task = &handle, destination = &destination, layout = layout),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -69,7 +68,6 @@ trusted internal func task_resolution_action(
     pos output: bray.runtime.bootstrap.task.result.Resolution
 ) -> u32
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         trusted resolution_input(owner = output.task),
         trusted bray.runtime.bootstrap.task.result.resolution_owned(owner = &output),
@@ -97,7 +95,6 @@ trusted internal func transfer_task_result(
     pos output: bray.runtime.bootstrap.task.result.Resolution
 ) -> u32
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),

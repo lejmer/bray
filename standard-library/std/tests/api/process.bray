@@ -140,7 +140,6 @@ func read_all(pos output: &mut std.process.ChildOutput) -> usize
 }
 
 func required_close(pos mut output: std.process.ChildOutput)
-    requires(blocking_execution())
 {
     std.testing.assert_ok<unit, std.io.IoError>(output.close());
 }

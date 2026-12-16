@@ -24,7 +24,6 @@ async func main() -> Result<unit, std.io.IoError>
 }
 
 async func write_output() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let mut index: usize = 0;
 
@@ -43,7 +42,6 @@ pub(super) const CONTENDED_OUTPUT: &str = r#"module contended_output;
 using std.io;
 
 async func write_output() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let mut index: usize = 0;
 
@@ -87,7 +85,6 @@ using std.path;
 using std.testing;
 
 func main() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let path: std.path.Path = output_path();
 
@@ -147,7 +144,6 @@ struct CapturedOutput
 impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         match std.bytes.append(buffer = &mut self.bytes, bytes = source)
         {
@@ -157,14 +153,12 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return Ok(unit);
     }
 }
 
 func main() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let storage: std.bytes.Buffer = match std.bytes.Buffer(capacity = 4096)
     {
@@ -262,7 +256,6 @@ using internal std.process.ChildInputWriter;
 using std.testing;
 
 func main() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let arguments: std.process.Arguments = std.process.arguments();
 
@@ -275,7 +268,6 @@ func main() -> Result<unit, std.io.IoError>
 }
 
 func run_pipe_child() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let mut input: std.io.StandardInput = std.io.standard_input();
     let mut bytes: [u8; 4096] = [0; 4096];
@@ -286,7 +278,6 @@ func run_pipe_child() -> Result<unit, std.io.IoError>
 }
 
 func run_pipe_parent() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let executable_key: std.path.NativeText = match consume std.path.NativeText.from_string(
         &"BRAY_PERFORMANCE_EXECUTABLE"
@@ -394,7 +385,6 @@ func path(pos text: string) -> std.path.Path
 }
 
 func create_file(pos name: &std.path.Path) -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let options: std.fs.OpenOptions = std.fs.OpenOptions(
         access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateNew,
@@ -406,7 +396,6 @@ func create_file(pos name: &std.path.Path) -> Result<unit, std.io.IoError>
 }
 
 func main() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let directory: std.path.Path = path("bray-performance-listing");
     let a: std.path.Path = path("bray-performance-listing/a");

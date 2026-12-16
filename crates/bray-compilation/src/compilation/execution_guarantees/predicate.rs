@@ -604,8 +604,8 @@ mod tests {
     #[test]
     fn compound_execution_requirements_use_ordinary_caller_evidence() {
         for requirement in [
-            "ready || blocking_execution()",
-            "if ready { yield true; } else { yield blocking_execution(); }",
+            "ready || same_thread_execution()",
+            "if ready { yield true; } else { yield same_thread_execution(); }",
         ] {
             for (body, valid) in [
                 ("if ready { selected(ready); }", true),

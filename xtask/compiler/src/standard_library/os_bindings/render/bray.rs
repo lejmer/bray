@@ -435,8 +435,6 @@ fn render_dynamic_symbol(source: &mut String, symbol: &DynamicSymbolDescription)
     )
     .expect("writing to a string must succeed");
 
-    writeln!(source, "    requires(blocking_execution())").expect("writing to a string must succeed");
-
     writeln!(source, "{{").expect("writing to a string must succeed");
 
     writeln!(source, "    let name: bytes = b{:?};", symbol.symbol).expect("writing to a string must succeed");

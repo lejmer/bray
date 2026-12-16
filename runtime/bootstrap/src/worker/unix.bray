@@ -11,7 +11,7 @@ using internal std.platform;
 internal callable NativeEntry =
     @abi(c)
     trusted func(pos context: DataPointer<u8>) -> DataPointer<u8>
-        requires(trusted native_entry(), blocking_execution(), compute_execution());
+        requires(trusted native_entry());
 
 trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.PlatformStatus, u64, i64)
     requires(
@@ -52,7 +52,7 @@ trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.
 
 @abi(c)
 trusted internal func word_entry(pos context: DataPointer<u8>) -> u32
-    requires(trusted native_entry(), blocking_execution(), compute_execution())
+    requires(trusted native_entry())
 {
     trusted run_entry(context);
 

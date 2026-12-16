@@ -139,7 +139,6 @@ struct ChildCommand
     }
 
     consume func spawn() -> Result<ChildProcess, ChildError>
-        requires(blocking_execution())
     {
         return trusted spawn_child(self.state);
     }
@@ -171,7 +170,6 @@ struct ChildProcess
     }
 
     trusted finalize() -> Result<unit, ChildError>
-        requires(ChildProcess.complete(value = &self) || blocking_execution())
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
         when(ChildProcess.complete(value = &self))
         {
@@ -223,20 +221,17 @@ struct ChildProcess
     }
 
     mut func request_termination() -> Result<unit, ChildError>
-        requires(blocking_execution())
     {
         return trusted request_child_termination(&mut self);
     }
 
     mut func wait() -> Result<ExitStatus, ChildError>
-        requires(blocking_execution())
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {
         return trusted wait_for_child(&mut self);
     }
 
     mut func force_termination() -> Result<ExitStatus, ChildError>
-        requires(blocking_execution())
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {
         return trusted force_child_termination(&mut self);
@@ -348,7 +343,6 @@ internal func environment_entry_index(
 }
 
 trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildProcess, ChildError>
-    requires(blocking_execution())
 {
     let argument_views: std.collection.List<&[u8]> = try argument_spans(&state.argument_values);
 
@@ -397,7 +391,6 @@ trusted internal func spawn_child_request(
     standard_output: ChildStreamPolicy,
     standard_error: ChildStreamPolicy,
 ) -> Result<ChildProcess, ChildError>
-    requires(blocking_execution())
 {
     let mut child: u64 = 0;
     let mut input: u64 = 0;
@@ -486,7 +479,6 @@ trusted internal func environment_spans(
 }
 
 trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
-    requires(blocking_execution())
     ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
 {
     try trusted close_retained_pipes(&mut child.state);
@@ -532,7 +524,6 @@ trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<Exi
 }
 
 trusted internal func request_child_termination(pos child: &mut ChildProcess) -> Result<unit, ChildError>
-    requires(blocking_execution())
 {
     if !child.state.is_open
     {
@@ -548,7 +539,6 @@ trusted internal func request_child_termination(pos child: &mut ChildProcess) ->
 }
 
 trusted internal func force_child_termination(pos child: &mut ChildProcess) -> Result<ExitStatus, ChildError>
-    requires(blocking_execution())
     ensures(result matches Error(_) || ChildProcess.complete(value = &child.*))
 {
     if !child.state.is_open

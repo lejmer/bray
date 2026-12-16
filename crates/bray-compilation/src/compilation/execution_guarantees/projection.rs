@@ -218,7 +218,7 @@ using core.atomic;
 using core.atomic;
 
  func operation(pos storage: &core.atomic.Atomic<u32>)
-                 requires(blocking_execution()) executes({property}) {{ _ = {operation}; }}"#
+                 executes({property}) {{ _ = {operation}; }}"#
             ));
 
             assert!(

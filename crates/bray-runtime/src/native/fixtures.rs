@@ -42,15 +42,6 @@ pub(super) fn snapshot(owner: &crate::event::Resources) -> bray_runtime_abi::Nat
     snapshot
 }
 
-pub(super) fn wait_ready(owner: &crate::event::Resources) -> bool {
-    #[expect(unsafe_code, reason = "the actual retained Source task owns its event wait slot")]
-    unsafe extern "C" {
-        safe fn bray_runtime_event_readiness(owner: &bray_runtime_abi::NativeTaskReference) -> u32;
-    }
-
-    bray_runtime_event_readiness(owner.reference()) != 0
-}
-
 pub(super) fn observe(task: bray_runtime_abi::NativeTaskHandle) -> bray_runtime_abi::NativeRunOutcome {
     let root =
         bray_runtime_abi::NativeRootHandle::new(task.raw()).expect("an admitted task has a nonzero source claim");

@@ -6,52 +6,38 @@ using std.memory;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.worker;
 
-// Capability bits: cooperative, local, migratable, blocking, compute, main.
-// Workload bits retain every checked requirement; blocking and compute compose.
+// Capability bits: cooperative, local, migratable, main. The only lane
+// requirement bit is the main thread.
 internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements: Requirements) -> (Lane, u32)
 {
-    let workloads = requirements.workloads & 3;
-
     let empty: Lane =
     {
         placement = 0,
-        workload = workloads,
         thread = 0
     };
 
-    if workloads == 0 && capabilities & 1 == 0
+    if capabilities & 1 == 0
     {
         return (empty, 1);
     }
 
-    if workloads & 1 != 0 && capabilities & 8 == 0
-    {
-        return (empty, 3);
-    }
-
-    if workloads & 2 != 0 && capabilities & 16 == 0
-    {
-        return (empty, 4);
-    }
-
-    let main_required = requirements.affinity == 2 || requirements.workloads & 4 != 0;
+    let main_required = requirements.affinity == 2 || requirements.lanes & 1 != 0;
 
     if main_required
     {
         if requirements.affinity == 1 && requirements.origin != main
         {
-            return (empty, 6);
+            return (empty, 4);
         }
 
-        if capabilities & 32 == 0 || main == 0
+        if capabilities & 8 == 0 || main == 0
         {
-            return (empty, 5);
+            return (empty, 3);
         }
 
         return (
             {
                 placement = 3,
-                workload = workloads,
                 thread = main
             },
             0
@@ -68,7 +54,6 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
         return (
             {
                 placement = 2,
-                workload = workloads,
                 thread = requirements.origin
             },
             0
@@ -83,7 +68,6 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
     return (
         {
             placement = 1,
-            workload = workloads,
             thread = requirements.origin
         },
         0
@@ -135,20 +119,14 @@ trusted internal func select(
 
         if index == 0
         {
-            return (lane, 7);
+            return (lane, 5);
         }
 
         if let ?driver = trusted entry(state, index).driver
         {
-            if driver.workload & lane.workload == lane.workload && (lane.placement == 0 || lane.thread ==
-                driver.thread) && (lane.placement != 3 || driver.placement == 3)
+            if (lane.placement == 0 || lane.thread == driver.thread) && (lane.placement != 3 || driver.placement == 3)
             {
-                lane =
-                {
-                    placement = driver.placement,
-                    workload = lane.workload,
-                    thread = driver.thread
-                };
+                lane = driver;
             }
             else
             {
@@ -218,21 +196,11 @@ trusted internal func retain_registration_driver(
         }
     }
 
-    let workload = if cleanup
-    {
-        yield 3;
-    }
-    else
-    {
-        yield row.lane.workload;
-    };
-
     if let ?worker_thread = selected
     {
         row.driver =
         {
             placement = 2,
-            workload = workload,
             thread = worker_thread
         };
     }
@@ -248,7 +216,6 @@ trusted internal func retain_registration_driver(
         row.driver =
         {
             placement = row.lane.placement,
-            workload = workload,
             thread = row.lane.thread
         };
     }
@@ -256,11 +223,11 @@ trusted internal func retain_registration_driver(
 
 internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 {
-    return first.placement == second.placement && first.workload == second.workload && first.thread == second.thread;
+    return first.placement == second.placement && first.thread == second.thread;
 }
 
 // The caller lends its active dispatch lane. Observing a thread identity alone
-// never creates workload or main-lane authority.
+// never creates main-lane authority.
 @abi(c)
 trusted internal func compatibility(
     pos current_pointer: DataPointer<Lane>,
@@ -271,19 +238,13 @@ trusted internal func compatibility(
 {
     let required = trusted read_requirements(required_pointer);
     let current = trusted read_lane(current_pointer);
-    let workloads = required.workloads & 3;
-
-    if current.workload & workloads != workloads
-    {
-        return 0;
-    }
 
     if required.affinity == 1 && (thread == 0 || required.origin != thread)
     {
         return 0;
     }
 
-    if required.affinity == 2 || required.workloads & 4 != 0
+    if required.affinity == 2 || required.lanes & 1 != 0
     {
         if current.placement != 3 || current.thread != thread
         {

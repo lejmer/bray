@@ -686,7 +686,7 @@ mod tests {
             Some(bray_symbols::CallableExecution::Asynchronous),
             [
                 bray_runtime_model::ExecutionLaneRequirement::MainThread,
-                bray_runtime_model::ExecutionLaneRequirement::Blocking,
+                bray_runtime_model::ExecutionLaneRequirement::SameThread,
             ],
         );
 

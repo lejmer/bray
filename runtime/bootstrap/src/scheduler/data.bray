@@ -30,7 +30,6 @@ internal struct Reference
 internal struct Lane
 {
     placement: u32;
-    workload: u32;
     thread: u64;
 }
 
@@ -39,7 +38,7 @@ internal struct Lane
 internal struct Requirements
 {
     affinity: u32;
-    workloads: u32;
+    lanes: u32;
     origin: u64;
 }
 
@@ -121,7 +120,6 @@ internal func empty_entry(pos next: usize) -> Entry
         lane =
         {
             placement = 0,
-            workload = 0,
             thread = 0
         },
         queue = 0,
@@ -164,7 +162,6 @@ internal func empty_queue(pos next: usize) -> Queue
         lane =
         {
             placement = 0,
-            workload = 0,
             thread = 0
         },
         head = 0,
@@ -183,7 +180,6 @@ internal func empty_observation() -> Observation
         lane =
         {
             placement = 0,
-            workload = 0,
             thread = 0
         },
         phase = 0,

@@ -272,8 +272,6 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 fn async_callable_frames_retain_declared_execution_requirements() {
     for (clause, expected) in [
         ("", &[][..]),
-        ("requires(blocking_execution())", &[ExecutionLaneRequirement::Blocking]),
-        ("requires(compute_execution())", &[ExecutionLaneRequirement::Compute]),
         ("requires(main_thread_execution())", &[ExecutionLaneRequirement::MainThread]),
         ("requires(same_thread_execution())", &[ExecutionLaneRequirement::SameThread]),
     ] {
@@ -694,7 +692,7 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         struct Guard
         {
             destruct()
-                requires(blocking_execution())
+                requires(same_thread_execution())
             {
             }
         }

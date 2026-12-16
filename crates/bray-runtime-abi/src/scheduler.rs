@@ -13,14 +13,12 @@ pub struct NativeDeadlineReference {
     address: usize,
 }
 
-/// Checked placement and workload selected by the Bray scheduler.
+/// Checked placement selected by the Bray scheduler.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NativeSchedulerLane {
     /// Migratable, pinned, origin, or main (zero through three).
     pub placement: u32,
-    /// Blocking and compute requirements as independent bits.
-    pub workload: u32,
     /// Required attachment identity, or zero for migratable work.
     pub thread: u64,
 }
@@ -31,8 +29,8 @@ pub struct NativeSchedulerLane {
 pub struct NativeSchedulerRequirements {
     /// Movable, origin, or main (zero through two).
     pub affinity: u32,
-    /// Blocking, compute, and main requirements as independent bits.
-    pub workloads: u32,
+    /// Lane requirement bits, which only define the main-thread bit.
+    pub lanes: u32,
     /// Origin of the checked continuation.
     pub origin: u64,
 }
@@ -68,8 +66,8 @@ mod tests {
     fn scheduler_carriers_match_bray_layouts() {
         assert_abi_layout!(NativeDeadlineReference, size: 8, align: 8, fields: { address: 0 });
         assert_abi_layout!(NativeSchedulerReference, size: 8, align: 8, fields: { address: 0 });
-        assert_abi_layout!(NativeSchedulerLane, size: 16, align: 8, fields: { placement: 0, workload: 4, thread: 8 });
-        assert_abi_layout!(NativeSchedulerRequirements, size: 16, align: 8, fields: { affinity: 0, workloads: 4, origin: 8 });
+        assert_abi_layout!(NativeSchedulerLane, size: 16, align: 8, fields: { placement: 0, thread: 8 });
+        assert_abi_layout!(NativeSchedulerRequirements, size: 16, align: 8, fields: { affinity: 0, lanes: 4, origin: 8 });
 
         assert_abi_layout!(NativeSchedulerObservation, size: 56, align: 8, fields: {
             task: 0, registration: 8, lane: 16, phase: 32, cause: 36, wakes: 40, queued_at: 48

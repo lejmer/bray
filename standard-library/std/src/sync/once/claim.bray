@@ -9,7 +9,7 @@ using internal std.sync.once;
 impl Once<T>
 {
     internal trusted func claim() -> std.sync.once.Attempt<T>?
-        requires(blocking_execution(), trusted std.sync.once.valid(&self.prepared.instance))
+        requires(trusted std.sync.once.valid(&self.prepared.instance))
         ensures(
             trusted std.sync.once.valid(&self.prepared.instance),
             result matches none || trusted std.sync.once.acquired(std.sync.once.marker<T>(&result)),

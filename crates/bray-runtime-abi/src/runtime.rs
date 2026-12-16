@@ -70,7 +70,7 @@ impl NativeRuntimeConfiguration {
         Self {
             task_capacity,
             timer_capacity,
-            capabilities: 63,
+            capabilities: 15,
             invoke: None,
             admit_context: None,
             release_context: None,
@@ -351,12 +351,8 @@ pub struct NativeLaneRequirements(u32);
 impl NativeLaneRequirements {
     /// No additional lane requirement.
     pub const NONE: Self = Self(0);
-    /// Blocking execution is required.
-    pub const BLOCKING: Self = Self(1 << 0);
-    /// Sustained compute execution is required.
-    pub const COMPUTE: Self = Self(1 << 1);
     /// The distinguished main-thread lane is required.
-    pub const MAIN_THREAD: Self = Self(1 << 2);
+    pub const MAIN_THREAD: Self = Self(1 << 0);
 
     /// Creates a requirement bitset from stable ABI bits.
     pub const fn from_bits(bits: u32) -> Self {

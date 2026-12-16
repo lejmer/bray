@@ -541,8 +541,6 @@ const fn format_english_runtime_capability(capability: bray_diagnostics::Diagnos
         Capability::CooperativeExecution => "cooperative task execution",
         Capability::LocalLanes => "thread-local task lanes",
         Capability::MigratableLanes => "migratable task lanes",
-        Capability::BlockingLanes => "blocking lanes",
-        Capability::ComputeLanes => "compute lanes",
         Capability::MainThreadLane => "main-thread lane",
         Capability::Reactor => "external event reactor",
     }

@@ -1738,7 +1738,7 @@ static ActivationState activation_state(uintptr_t context, uint32_t state, uint3
         return (ActivationState){ .affinity = 1, .lanes = 1 };
 
     if (state == 2)
-        return (ActivationState){ .affinity = 2, .lanes = 2 };
+        return (ActivationState){ .affinity = 2 };
 
     if (state == 3)
         return (ActivationState){ .lanes = operation == 3 && argument == 3 ? 1 : 0 };
@@ -1873,14 +1873,15 @@ static int check_activation_snapshot(ActivationHeader* header)
 
     header->state = 1;
     header->retained_affinity = 2;
-    header->retained_lanes = 2;
+    header->retained_lanes = 0;
     header->retained_origin = origin;
 
+    // Main affinity on either side adds the main-lane bit.
     if (
         bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
         execution.state != 1 ||
         execution.requirements.affinity != 1 ||
-        execution.requirements.lanes != 7 ||
+        execution.requirements.lanes != 1 ||
         execution.origin != origin
     )
         return 104;
@@ -1893,7 +1894,7 @@ static int check_activation_snapshot(ActivationHeader* header)
         bray_runtime_activation_snapshot(header, header->state, 0, 0, &execution) != 0 ||
         execution.state != 2 ||
         execution.requirements.affinity != 1 ||
-        execution.requirements.lanes != 7 ||
+        execution.requirements.lanes != 1 ||
         execution.origin != origin
     )
         return 105;
@@ -1958,8 +1959,8 @@ static int check_activation_composition(ActivationHeader* parent, InactiveActiva
 
     uint64_t origin = bray_runtime_current_native_thread_identity();
 
-    // This native fixture retains both slots and permits blocking execution on
-    // its current thread. Only the requested continuation requires that lane.
+    // This native fixture retains both slots. Only the requested continuation
+    // requires the main lane.
     if (
         bray_runtime_activation_snapshot(parent, 1, 0, 0, &continuation) != 0 ||
         bray_runtime_activation_inspection(token, 0, 0, 0, &child) != 0 ||

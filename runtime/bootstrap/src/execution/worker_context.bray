@@ -25,16 +25,8 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
     let value = scope;
     let installed: Binding? = binding;
 
-    let workload = (trusted bray.runtime.bootstrap.worker.worker(scope)).workload;
-
-    let lanes: u32 = 0xff0 | 1 | 1 << workload | if workload == 1
-    {
-        yield 8;
-    }
-    else
-    {
-        yield 0;
-    };
+    // A worker runs movable work and work pinned to its own thread.
+    let lanes: u32 = 7;
 
     return
     {
@@ -49,7 +41,6 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         driver =
         {
             placement = 1,
-            workload = 3,
             thread = value.attachment
         },
         lanes = lanes,

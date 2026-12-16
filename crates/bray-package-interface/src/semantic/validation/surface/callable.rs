@@ -501,7 +501,7 @@ mod tests {
         use bray_symbols::{PredicateDomain, PredicateSemanticSummary, SymbolOrdinal};
 
         let key = bray_symbols::SymbolKey::compiler_known_declaration(
-            bray_compiler_known::CompilerKnownDeclarationKey::try_new("BlockingExecution")
+            bray_compiler_known::CompilerKnownDeclarationKey::try_new("MainThreadExecution")
                 .expect("fixture compiler known declaration key must be valid"),
             bray_symbols::SymbolKind::Predicate,
         )

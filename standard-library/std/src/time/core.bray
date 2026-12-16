@@ -338,13 +338,11 @@ trusted internal func wall_now_from_platform() -> Result<Timestamp, ClockError>
 }
 
 func sleep(pos duration: Duration) -> Result<unit, ClockError>
-    requires(blocking_execution())
 {
     return trusted sleep_on_platform(duration);
 }
 
 trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, ClockError>
-    requires(blocking_execution())
 {
     if duration.seconds() < 0
     {
@@ -360,7 +358,6 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
 }
 
 trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
-    requires(blocking_execution())
 {
     return trusted sleep(duration);
 }

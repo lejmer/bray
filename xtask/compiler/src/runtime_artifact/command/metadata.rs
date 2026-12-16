@@ -10,21 +10,17 @@ use super::package::RuntimeArchiveKind;
 
 const RUNTIME_IDENTITY: &str = "bray.runtime.reference";
 const PANIC_ABI: &str = "bray.panic.unwind";
-const SCHEDULER_CAPABILITIES: [RuntimeCapability; 6] = [
+const SCHEDULER_CAPABILITIES: [RuntimeCapability; 4] = [
     RuntimeCapability::CooperativeExecution,
     RuntimeCapability::LocalLanes,
     RuntimeCapability::MigratableLanes,
-    RuntimeCapability::BlockingLanes,
-    RuntimeCapability::ComputeLanes,
     RuntimeCapability::MainThreadLane,
 ];
-const SUPPORTED_CAPABILITIES: [RuntimeCapability; 8] = [
+const SUPPORTED_CAPABILITIES: [RuntimeCapability; 6] = [
     RuntimeCapability::PerformanceObservation,
     RuntimeCapability::CooperativeExecution,
     RuntimeCapability::LocalLanes,
     RuntimeCapability::MigratableLanes,
-    RuntimeCapability::BlockingLanes,
-    RuntimeCapability::ComputeLanes,
     RuntimeCapability::MainThreadLane,
     RuntimeCapability::Reactor,
 ];

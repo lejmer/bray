@@ -29,7 +29,6 @@ using std.format.FixedSinkFormatting;
 using std.format.R64Format;
 
 func write_numbers(pos destination: &mut [u8]) -> Result<usize, std.format.FixedSinkError>
-    requires(blocking_execution())
 {
     let real: r64 = 1.25;
     let complex_part_real: r64 = 1.0;
@@ -52,7 +51,7 @@ func write_numbers(pos destination: &mut [u8]) -> Result<usize, std.format.Fixed
 }
 ```
 
-For text output, pass `string` directly to `print` or `print_line`. Both return `unit` and panic on output failure. Use a standard-output writer to handle synchronous failures as `IoError`. `print_async` and `print_line_async` return `Result<unit, IoError>`. Call `writer.write_all`, `reader.read_exact`, or their async methods to complete an entire borrowed byte range with exact failure progress. These are default trait methods over the individual partial-transfer operations. Buffered streams coalesce small writes, bypass empty buffers for transfers at least as large as their capacity, and flush only when requested. I/O that can block requires blocking_execution(). See [I/O and platform services][io-platform] for detailed transfer, synchronization, and cleanup rules.
+For text output, pass `string` directly to `print` or `print_line`. Both return `unit` and panic on output failure. Use a standard-output writer to handle synchronous failures as `IoError`. `print_async` and `print_line_async` return `Result<unit, IoError>`. Call `writer.write_all`, `reader.read_exact`, or their async methods to complete an entire borrowed byte range with exact failure progress. These are default trait methods over the individual partial-transfer operations. Buffered streams coalesce small writes, bypass empty buffers for transfers at least as large as their capacity, and flush only when requested. Blocking I/O announces that it blocks, so other tasks continue on another thread. See [I/O and platform services][io-platform] for detailed transfer, synchronization, and cleanup rules.
 
 Use `string` methods for text: `length`, `is_empty`, `get`, `slice`, `characters`, and `as_bytes`. Construct validated text with `string.from_utf8`. Characters provide `code_point`, `char.from_code_point`, `encode_utf8`, and Unicode classification methods. `encode_utf8` returns `std.character.Utf8Encoding`. Borrow its initialized bytes with `as_slice`.
 
@@ -60,7 +59,7 @@ Use `char.is_alphabetic`, `is_numeric`, and `is_whitespace` for allocation-free 
 
 Import `std.iteration.IteratorDefaultOperations` to use `first`, `nth`, `take`, `skip`, and `enumerate` as methods on any iterator. `OrderedSequence` supplies its search and sort algorithms as default members. `std.numeric` supplies wrapping, saturating, and checked integer arithmetic as functions such as `std.numeric.checked_add`.
 
-For shared mutable state, use `std.sync` guards or `std.atomic` operations. Synchronous waits require `blocking_execution()` and defer pending cancellation to the next checkpoint. Use `std.channel.bounded<T>` for cancellation-safe async transfer with explicit backpressure, including capacity-zero rendezvous.
+For shared mutable state, use `std.sync` guards or `std.atomic` operations. Synchronous waits announce that they block and defer pending cancellation to the next checkpoint. Use `std.channel.bounded<T>` for cancellation-safe async transfer with explicit backpressure, including capacity-zero rendezvous.
 
 Use `std.collection.Deque<T>` for owning double-ended storage with constant-time logical indexing and amortized constant-time pushes and pops at either end. Shared, mutable, and consuming iteration follows logical front-to-back order even when storage wraps. `std.collection.Stack<T>` and `std.collection.Queue<T>` are one-field adapters over `Deque<T>`. Activate `StackDequeAdapter` or `QueueDequeAdapter` for their shared capacity and storage operations, project the deque explicitly with `as_deque` or `as_deque_mut`, and convert explicitly with `from_deque` and `into_deque`. See the [double-ended sequence surface](https://github.com/lejmer/bray/blob/develop/docs/language/core-data-standard-library.md#bytes-and-sequences) and [collection adapters](https://github.com/lejmer/bray/blob/develop/docs/language/core-data-standard-library.md#bytes-and-sequences).
 

@@ -124,12 +124,6 @@ pub(crate) fn frame_placement(
 
     let lanes = requirements.iter().fold(0, |bits, lane| {
         bits | match lane {
-            bray_runtime_interface::ExecutionLaneRequirement::Blocking => {
-                bray_runtime_abi::NativeLaneRequirements::BLOCKING.bits()
-            }
-            bray_runtime_interface::ExecutionLaneRequirement::Compute => {
-                bray_runtime_abi::NativeLaneRequirements::COMPUTE.bits()
-            }
             bray_runtime_interface::ExecutionLaneRequirement::MainThread => {
                 bray_runtime_abi::NativeLaneRequirements::MAIN_THREAD.bits()
             }
@@ -144,25 +138,18 @@ pub(crate) fn frame_placement(
 #[cfg(test)]
 mod tests {
     use bray_runtime_abi::NativeLaneRequirements;
-    use bray_runtime_interface::ExecutionLaneRequirement::{Blocking, Compute, MainThread, SameThread};
+    use bray_runtime_interface::ExecutionLaneRequirement::{MainThread, SameThread};
     use bray_runtime_interface::ProtectedFrameAffinity;
 
     use super::frame_placement;
 
     #[test]
     fn a_frame_moves_between_threads_unless_its_requirements_name_one() {
-        let blocking = NativeLaneRequirements::BLOCKING.bits();
         let main = NativeLaneRequirements::MAIN_THREAD.bits();
 
         for (requirements, affinity, lanes) in [
             (&[][..], ProtectedFrameAffinity::Movable, 0),
-            (
-                &[Compute],
-                ProtectedFrameAffinity::Movable,
-                NativeLaneRequirements::COMPUTE.bits(),
-            ),
             (&[SameThread], ProtectedFrameAffinity::OriginThread, 0),
-            (&[Blocking, SameThread], ProtectedFrameAffinity::OriginThread, blocking),
             (&[MainThread], ProtectedFrameAffinity::MainThread, main),
             (&[MainThread, SameThread], ProtectedFrameAffinity::MainThread, main),
         ] {

@@ -20,13 +20,11 @@ impl WriterFormattingSink = FormattingSink<Destination>(std.format.Sink<std.io.I
     with(Destination: std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return self.destination.write_all(source);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         let chunk: bytes<64> = [value; 64];
         let mut written: usize = 0;

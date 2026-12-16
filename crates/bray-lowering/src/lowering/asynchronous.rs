@@ -352,8 +352,6 @@ pub fn lower_execution_requirements(
     requirements
         .into_iter()
         .map(|requirement| match known.symbol_implementation(requirement.declaration()) {
-            Some(ImplementationHook::BlockingExecution) => ExecutionLaneRequirement::Blocking,
-            Some(ImplementationHook::ComputeExecution) => ExecutionLaneRequirement::Compute,
             Some(ImplementationHook::MainThreadExecution) => ExecutionLaneRequirement::MainThread,
             Some(ImplementationHook::SameThreadExecution) => ExecutionLaneRequirement::SameThread,
             hook => panic!("checked execution requirement has no lane: {hook:?}"),

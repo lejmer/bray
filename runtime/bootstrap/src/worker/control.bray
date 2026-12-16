@@ -37,7 +37,6 @@ trusted internal func acquisition(
 trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.runtime.bootstrap.scheduler.Observation?
     requires(trusted scope_live(owner = &owner.marker))
     ensures(trusted scope_live(owner = &owner.marker))
-    uses(intrinsic)
 {
     let row = trusted worker(owner);
     let mut guard = trusted lock(&row.pool);
@@ -49,19 +48,8 @@ trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.r
     }
 
     let scheduler = trusted scheduler_reference(&row.pool);
-    let selected = bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
 
-    if selected matches ?_ && row.workload == 1
-    {
-        if state.idle_blocking == 0
-        {
-            trusted core.target.abort();
-        }
-
-        state.idle_blocking -= 1;
-    }
-
-    return selected;
+    return bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
 }
 
 @abi(c)
@@ -107,7 +95,7 @@ trusted internal func notify_scheduler(pos reference: &Reference)
 
 @abi(c)
 trusted internal func stop(pos pointer: DataPointer<Reference>)
-    requires(trusted stop_entry(), blocking_execution())
+    requires(trusted stop_entry())
 {
     let authorize = trusted lambda(pos pointer: DataPointer<Reference>)
         requires(trusted stop_entry())
@@ -120,7 +108,7 @@ trusted internal func stop(pos pointer: DataPointer<Reference>)
 }
 
 trusted internal func stop_reference(pos reference: &Reference, pos defer: bool = false)
-    requires(trusted retained(owner = &reference.marker), blocking_execution())
+    requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
     uses(intrinsic, raw_memory)
 {

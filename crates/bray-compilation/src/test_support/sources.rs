@@ -11,12 +11,12 @@ trusted func inner()
     uses(foreign_call) {}
 "#;
 
-/// An async callable that requires blocking execution.
-pub(crate) const BLOCKING_ASYNC_REQUIREMENT_SOURCE: &str = r#"
+/// An async callable that requires same-thread execution.
+pub(crate) const SAME_THREAD_ASYNC_REQUIREMENT_SOURCE: &str = r#"
 module app;
 
 async func wait()
-    requires(blocking_execution()) {}
+    requires(same_thread_execution()) {}
 "#;
 
 /// Two callables with indistinguishable arms in one overload family.

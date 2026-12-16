@@ -543,21 +543,18 @@ fn native_atomic_word_calls_survive_generic_specialization() {
 
         using core.atomic;
         func generic<T>(pos word: &core.atomic.Atomic<T>, pos expected: T)
-            requires(blocking_execution())
         {
             core.atomic.wait<T, 1>(word, expected);
             core.atomic.notify_one<T>(word);
             core.atomic.notify_all<T>(word);
         }
         public func direct(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
-            requires(blocking_execution())
         {
             core.atomic.wait<u32, 1>(word, expected);
             core.atomic.notify_one<u32>(word);
             core.atomic.notify_all<u32>(word);
         }
         public func specialized(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
-            requires(blocking_execution())
         {
             generic<u32>(word, expected);
         }

@@ -34,7 +34,6 @@ struct CountingWriter
 impl CountingWriterIo = CountingWriter(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = source.length();
         let accepted: usize = internal std.io.smaller(requested, self.limit);
@@ -47,7 +46,6 @@ impl CountingWriterIo = CountingWriter(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         self.flushes += 1;
 
@@ -65,7 +63,6 @@ struct FailingTransfer
 impl FailingTransferIo = FailingTransfer(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         self.calls += 1;
 
@@ -97,7 +94,6 @@ impl FailingTransferIo = FailingTransfer(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return Ok(unit);
     }
@@ -106,7 +102,6 @@ impl FailingTransferIo = FailingTransfer(std.io.Writer)
 impl FailingReaderIo = FailingTransfer(std.io.Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         self.calls += 1;
 
@@ -168,7 +163,6 @@ struct RecoveringWriter
 impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = source.length();
         let mut accepted: usize = requested;
@@ -206,7 +200,6 @@ impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         if self.fail_flush
         {
@@ -229,7 +222,6 @@ impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
 impl CountingReaderIo = CountingReader(std.io.Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = destination.length();
         let available: usize = internal std.io.smaller(self.remaining, self.limit);

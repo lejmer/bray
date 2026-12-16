@@ -28,7 +28,6 @@ impl R64Format = r64(Format<Destination, Failure>)
     with(Destination: Sink<Failure>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
-        requires(blocking_execution())
     {
         let value: RealRendering = make_real_rendering(real64_bits(&self), 52, 11, options);
 

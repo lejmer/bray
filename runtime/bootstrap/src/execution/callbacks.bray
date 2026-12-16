@@ -179,7 +179,6 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
         yield bray.runtime.bootstrap.scheduler.Lane
         {
             placement = 0,
-            workload = 0,
             thread = 0
         };
     };
@@ -196,7 +195,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     let required: bray.runtime.bootstrap.scheduler.Requirements =
     {
         affinity = snapshot.requirements.affinity,
-        workloads = snapshot.requirements.lanes,
+        lanes = snapshot.requirements.lanes,
         origin = snapshot.origin
     };
 

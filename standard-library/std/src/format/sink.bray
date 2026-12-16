@@ -5,24 +5,19 @@ using std.memory;
 using std.string;
 
 /// Receives formatted bytes through bulk operations with a typed failure.
-///
-/// Calls require blocking execution so the same static contract can adapt standard I/O writers.
 trait Sink<Failure>
 {
     /// Makes room for at least the requested additional output when storage is owned or bounded.
     mut func prepare(additional: usize) -> Result<unit, Failure>
-        requires(blocking_execution())
     {
         return Ok(unit);
     }
 
     /// Writes one contiguous byte slice.
-    mut func write(pos source: &[u8]) -> Result<unit, Failure>
-        requires(blocking_execution());
+    mut func write(pos source: &[u8]) -> Result<unit, Failure>;
 
     /// Writes one byte repeatedly without requiring a caller-owned temporary buffer.
     mut func write_repeated(value: u8, count: usize) -> Result<unit, Failure>
-        requires(blocking_execution())
     {
         let chunk: bytes<64> = [value; 64];
         let mut written: usize = 0;
@@ -69,19 +64,16 @@ struct ByteSink
 impl ByteSinkFormatting = ByteSink(Sink<std.memory.MemoryLayoutError>)
 {
     mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return trusted std.bytes.reserve(&mut self.buffer, additional = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return std.bytes.append(&mut self.buffer, bytes = source);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return std.bytes.append(&mut self.buffer, value, count);
     }
@@ -121,7 +113,6 @@ struct CountingSink
 impl CountingSinkFormatting = CountingSink(Sink<CountingSinkError>)
 {
     mut func prepare(additional: usize) -> Result<unit, CountingSinkError>
-        requires(blocking_execution())
     {
         _ = try checked_count(length = self.length, additional = additional);
 
@@ -129,7 +120,6 @@ impl CountingSinkFormatting = CountingSink(Sink<CountingSinkError>)
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, CountingSinkError>
-        requires(blocking_execution())
     {
         let count: usize = source.length();
 
@@ -139,7 +129,6 @@ impl CountingSinkFormatting = CountingSink(Sink<CountingSinkError>)
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, CountingSinkError>
-        requires(blocking_execution())
     {
         self.length = try checked_count(length = self.length, additional = count);
 
@@ -195,13 +184,11 @@ struct FixedSink
 impl FixedSinkFormatting = FixedSink(Sink<FixedSinkError>)
 {
     mut func prepare(additional: usize) -> Result<unit, FixedSinkError>
-        requires(blocking_execution())
     {
         return ensure_fixed_capacity(length = self.length, capacity = self.capacity, count = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, FixedSinkError>
-        requires(blocking_execution())
     {
         let count: usize = source.length();
 
@@ -218,7 +205,6 @@ impl FixedSinkFormatting = FixedSink(Sink<FixedSinkError>)
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, FixedSinkError>
-        requires(blocking_execution())
     {
         try ensure_fixed_capacity(length = self.length, capacity = self.capacity, count = count);
 
@@ -278,19 +264,16 @@ struct TextSink
 impl TextSinkFormatting = TextSink(Sink<std.memory.MemoryLayoutError>)
 {
     mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return (&mut self.bytes)(Sink<std.memory.MemoryLayoutError>).prepare(additional = additional);
     }
 
     mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return (&mut self.bytes)(Sink<std.memory.MemoryLayoutError>).write(source);
     }
 
     mut func write_repeated(value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
-        requires(blocking_execution())
     {
         return (&mut self.bytes)(Sink<std.memory.MemoryLayoutError>).write_repeated(value = value, count = count);
     }

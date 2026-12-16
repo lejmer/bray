@@ -24,7 +24,6 @@ async func main() -> i32
 }
 
 async func exercise() -> i32
-    requires(blocking_execution())
 {
     let retry_path: std.path.Path = path("retry");
 
@@ -290,7 +289,6 @@ func check_output_error(pos error: std.io.IoError, transferred: usize)
 }
 
 trusted func check_output_success()
-    requires(blocking_execution())
     uses(foreign_call)
 {
     output_reset(0, 0);
@@ -313,7 +311,6 @@ trusted func check_output_success()
 }
 
 trusted async func check_standard_output()
-    requires(blocking_execution())
     uses(foreign_call)
 {
     check_output_success();

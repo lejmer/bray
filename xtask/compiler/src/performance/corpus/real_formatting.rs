@@ -17,7 +17,6 @@ using std.format.R64Format;
 using std.format.FixedSinkFormatting;
 
 func main()
-    requires(blocking_execution())
 {
     let mut total: usize = 0;
     let mut index: u32 = 0;
@@ -66,7 +65,6 @@ using std.format.R64Format;
 using std.format.FixedSinkFormatting;
 
 func main()
-    requires(blocking_execution())
 {
     let mut total: usize = 0;
     let mut index: u32 = 0;
@@ -117,7 +115,6 @@ using std.format.R64Format;
 using std.format.CountingSinkFormatting;
 
 func main()
-    requires(blocking_execution())
 {
     let mut sink: std.format.CountingSink = std.format.CountingSink();
     let value: r64 = 1.5;
@@ -163,7 +160,6 @@ using std.format.ByteSinkFormatting;
 using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
-    requires(blocking_execution())
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 7082);
     let mut index: u32 = 0;
@@ -214,7 +210,6 @@ struct ValidatingWriter
 impl ValidatingWriterIo = ValidatingWriter(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let pattern: &[u8] = "1.25-2.50i".as_bytes();
         let count: usize = source.length();
@@ -236,14 +231,12 @@ impl ValidatingWriterIo = ValidatingWriter(std.io.Writer)
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return Ok(unit);
     }
 }
 
 func main()
-    requires(blocking_execution())
 {
     let mut writer: ValidatingWriter = { length = 0, valid = true };
 

@@ -262,7 +262,6 @@ internal func checked_status(pos status: std.platform.PlatformStatus) -> Result<
 }
 
 trusted internal func acquire_standard_output() -> Result<StandardOutputLock, IoError>
-    requires(blocking_execution())
 {
     let status: std.platform.PlatformStatus = trusted platform_standard_output_lock();
 
@@ -282,7 +281,6 @@ trusted internal func acquire_standard_output() -> Result<StandardOutputLock, Io
 }
 
 trusted internal func acquire_standard_input() -> Result<StandardInputLock, IoError>
-    requires(blocking_execution())
 {
     let status: std.platform.PlatformStatus = trusted platform_standard_input_lock();
 
@@ -302,7 +300,6 @@ trusted internal func acquire_standard_input() -> Result<StandardInputLock, IoEr
 }
 
 trusted internal func acquire_standard_error() -> Result<StandardErrorLock, IoError>
-    requires(blocking_execution())
 {
     let status: std.platform.PlatformStatus = trusted platform_standard_error_lock();
 
@@ -322,7 +319,6 @@ trusted internal func acquire_standard_error() -> Result<StandardErrorLock, IoEr
 }
 
 trusted internal func write_standard_output_unlocked(pos source: &[u8]) -> Result<usize, IoError>
-    requires(blocking_execution())
 {
     let requested: usize = source.length();
     let source_pointer: DataPointer<u8> = internal std.memory.slice_pointer(source, count = requested);
@@ -340,7 +336,6 @@ trusted internal func write_standard_output_unlocked(pos source: &[u8]) -> Resul
 
 /// Writes one transfer to standard error without acquiring its stream lock.
 trusted func write_standard_error_unlocked(pos source: &[u8]) -> Result<usize, IoError>
-    requires(blocking_execution())
 {
     let requested: usize = source.length();
     let mut transferred: u64 = 0;
@@ -355,7 +350,6 @@ trusted func write_standard_error_unlocked(pos source: &[u8]) -> Result<usize, I
 }
 
 internal func write_standard_output(pos source: &[u8]) -> Result<usize, IoError>
-    requires(blocking_execution())
 {
     let lock: StandardOutputLock = try trusted acquire_standard_output();
     let result: Result<usize, IoError> = trusted write_standard_output_unlocked(source);
@@ -364,7 +358,6 @@ internal func write_standard_output(pos source: &[u8]) -> Result<usize, IoError>
 }
 
 internal func write_standard_error(pos source: &[u8]) -> Result<usize, IoError>
-    requires(blocking_execution())
 {
     let lock: StandardErrorLock = try trusted acquire_standard_error();
 
@@ -372,7 +365,6 @@ internal func write_standard_error(pos source: &[u8]) -> Result<usize, IoError>
 }
 
 trusted internal func flush_standard_output_unlocked() -> Result<unit, IoError>
-    requires(blocking_execution())
 {
     let status: std.platform.PlatformStatus = trusted platform_standard_output_flush();
 
@@ -380,13 +372,11 @@ trusted internal func flush_standard_output_unlocked() -> Result<unit, IoError>
 }
 
 trusted internal func flush_standard_error_unlocked() -> Result<unit, IoError>
-    requires(blocking_execution())
 {
     return checked_status(trusted platform_standard_error_flush());
 }
 
 internal func flush_standard_output() -> Result<unit, IoError>
-    requires(blocking_execution())
 {
     let lock: StandardOutputLock = try trusted acquire_standard_output();
     let result: Result<unit, IoError> = trusted flush_standard_output_unlocked();
@@ -395,7 +385,6 @@ internal func flush_standard_output() -> Result<unit, IoError>
 }
 
 internal func flush_standard_error() -> Result<unit, IoError>
-    requires(blocking_execution())
 {
     let lock: StandardErrorLock = try trusted acquire_standard_error();
 
@@ -403,7 +392,6 @@ internal func flush_standard_error() -> Result<unit, IoError>
 }
 
 trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<usize, IoError>
-    requires(blocking_execution())
 {
     let lock: StandardInputLock = try trusted acquire_standard_input();
     let capacity: usize = destination.length();
@@ -423,7 +411,6 @@ trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<
 impl StandardInputReader = StandardInput(Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return trusted read_standard_input(destination);
     }
@@ -432,13 +419,11 @@ impl StandardInputReader = StandardInput(Reader)
 impl StandardOutputWriter = StandardOutput(Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return write_standard_output(source);
     }
 
     mut func flush() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         return flush_standard_output();
     }
@@ -447,13 +432,11 @@ impl StandardOutputWriter = StandardOutput(Writer)
 impl StandardErrorWriter = StandardError(Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return write_standard_error(source);
     }
 
     mut func flush() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         return flush_standard_error();
     }
@@ -462,7 +445,6 @@ impl StandardErrorWriter = StandardError(Writer)
 impl StandardInputAsyncReader = StandardInput(AsyncReader)
 {
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return trusted read_standard_input(destination);
     }
@@ -471,13 +453,11 @@ impl StandardInputAsyncReader = StandardInput(AsyncReader)
 impl StandardOutputAsyncWriter = StandardOutput(AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return write_standard_output(source);
     }
 
     mut async func flush_async() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         return flush_standard_output();
     }
@@ -486,13 +466,11 @@ impl StandardOutputAsyncWriter = StandardOutput(AsyncWriter)
 impl StandardErrorAsyncWriter = StandardError(AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return write_standard_error(source);
     }
 
     mut async func flush_async() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         return flush_standard_error();
     }
@@ -501,13 +479,11 @@ impl StandardErrorAsyncWriter = StandardError(AsyncWriter)
 impl UnlockedStandardOutputWriter = UnlockedStandardOutput(Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         return trusted write_standard_output_unlocked(source);
     }
 
     mut func flush() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         return trusted flush_standard_output_unlocked();
     }

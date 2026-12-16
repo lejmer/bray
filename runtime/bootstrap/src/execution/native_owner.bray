@@ -154,7 +154,6 @@ trusted internal func native_owner_detach(pos input: DataPointer<Owner>)
 @abi(c)
 trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos scope: DataPointer<u8>)
     requires(
-        blocking_execution(),
         trusted native_owner_slot(owner = &input),
         trusted native_scope_initialized(owner = &scope),
         trusted bray.runtime.bootstrap.entry.native_entry(),

@@ -153,8 +153,6 @@ where
         ImplementationHook::FutureStart
         | ImplementationHook::TaskJoin
         | ImplementationHook::TaskCancel
-        | ImplementationHook::BlockingExecution
-        | ImplementationHook::ComputeExecution
         | ImplementationHook::MainThreadExecution
         | ImplementationHook::SameThreadExecution
         | ImplementationHook::CurrentRunCancellationObservation

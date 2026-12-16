@@ -13,7 +13,6 @@ trusted internal func wait(pos address: DataPointer<u32>, pos expected: u32)
         trusted core.memory.movement_stable<u32>(pointer = address),
         trusted core.memory.finalization_pending<u32>(pointer = address),
     )
-    requires(blocking_execution())
     uses(foreign_call, layout_reinterpret)
 {
     let bytes = trusted core.memory.reinterpret<u8, u32>(address);

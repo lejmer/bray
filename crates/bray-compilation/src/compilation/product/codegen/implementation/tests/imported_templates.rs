@@ -366,13 +366,13 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         struct Guard
         {
             destruct()
-                requires(blocking_execution())
+                requires(main_thread_execution())
             {
             }
         }
 
         async func run()
-            requires(blocking_execution())
+            requires(main_thread_execution())
         {
             let value = await example.dependency.templates.identity<(Guard, i32)>((Guard {}, 7));
         }
@@ -440,7 +440,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
 
         assert_eq!(
             state.retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
         );
 
         checked += 1;

@@ -132,9 +132,6 @@ impl BodyBehaviorBuilder {
     }
 }
 
-pub(in crate::compilation) type CurrentLaneCallRequirements =
-    Vec<(Option<BoundSourceAnchor>, BTreeSet<CallableExecutionRequirement>)>;
-
 type DirectTrustedCapabilityUses = (
     BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
     DiagnosticBag,
@@ -418,44 +415,6 @@ impl Compilation {
             }
             _ => Ok(DiagnosticResult::without_diagnostics(BTreeSet::new())),
         }
-    }
-
-    /// Returns the execution requirements that each direct call or driven computation
-    /// of one body reaches on that body's lane.
-    pub(in crate::compilation) fn current_lane_call_requirements(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<CurrentLaneCallRequirements, FactQueryError> {
-        let binding_context = self.binding_context_for(key, cancellation)?;
-        let contributions = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        // The body behavior query already publishes these traversal diagnostics.
-        let mut diagnostics = DiagnosticBag::new();
-        let mut sources = Vec::new();
-
-        for call in contributions.result().value().behavior().calls() {
-            let mut pending = Vec::new();
-            let mut builder = BodyBehaviorBuilder::default();
-
-            self.merge_call_behavior(&binding_context, call, true, &mut pending, &mut builder, &mut diagnostics)?;
-
-            for (body, current_lane) in pending {
-                if current_lane {
-                    let behavior = self.body_behavior_with_cancellation(body, cancellation)?;
-
-                    builder
-                        .execution_requirements
-                        .extend(behavior.result().value().execution_requirements().iter().copied());
-                }
-            }
-
-            if !builder.execution_requirements.is_empty() {
-                sources.push((call.source(), builder.execution_requirements));
-            }
-        }
-
-        Ok(sources)
     }
 
     fn merge_call_behavior(
@@ -777,8 +736,8 @@ mod tests {
 
     use super::Compilation;
     use crate::test_support::{
-        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, BLOCKING_ASYNC_REQUIREMENT_SOURCE, TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE,
-        compilation, source_callable_body_key,
+        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE,
+        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, source_callable_body_key,
     };
 
     #[test]
@@ -841,9 +800,9 @@ mod tests {
 
     #[test]
     fn body_behavior_retains_declared_execution_requirements() {
-        let compilation = compilation(BLOCKING_ASYNC_REQUIREMENT_SOURCE);
+        let compilation = compilation(SAME_THREAD_ASYNC_REQUIREMENT_SOURCE);
 
-        assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
+        assert_body_execution_requirement(&compilation, ImplementationHook::SameThreadExecution);
     }
 
     #[test]
@@ -858,11 +817,11 @@ mod tests {
             }
 
             func wait()
-                requires(blocking_execution()) {}
+                requires(same_thread_execution()) {}
         "#,
         );
 
-        assert_body_execution_requirement(&compilation, ImplementationHook::BlockingExecution);
+        assert_body_execution_requirement(&compilation, ImplementationHook::SameThreadExecution);
     }
 
     /// Asserts that the only source callable summarizes its behavior without diagnostics or recovery.
@@ -1163,8 +1122,8 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
     #[test]
     fn started_tasks_keep_their_execution_requirements_off_the_starting_lane() {
         for (body, requirements) in [
-            ("    await blocking();\n", 1),
-            ("    _ = await blocking().start().join();\n", 0),
+            ("    await pinned();\n", 1),
+            ("    _ = await pinned().start().join();\n", 0),
             ("    _ = await waiting().start().join();\n", 0),
         ] {
             let compilation = compilation(&format!(
@@ -1173,13 +1132,13 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
                     async func caller()
                     {{
                     {body}}}
-                    async func blocking()
-                        requires(blocking_execution())
+                    async func pinned()
+                        requires(same_thread_execution())
                     {{
                     }}
                     async func waiting()
                     {{
-                        await blocking();
+                        await pinned();
                     }}
                 "#,
                 body = body,

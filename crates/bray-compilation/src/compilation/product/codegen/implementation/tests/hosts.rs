@@ -730,7 +730,7 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
         struct Guard
         {
             destruct()
-                requires(blocking_execution())
+                requires(main_thread_execution())
             {
             }
         }
@@ -741,7 +741,7 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
         }
 
         async func run() -> i32
-            requires(blocking_execution())
+            requires(main_thread_execution())
         {
             let value = await identity<RESULT>(VALUE);
 
@@ -777,12 +777,12 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
 
         assert_eq!(
             completions[0].retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
         );
 
         assert_eq!(
             completions[0].retention().operation_requirements()[1],
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
         );
 
         assert!(completions[0].retention().operation_requirements()[2].is_empty());
@@ -797,7 +797,7 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
 
         assert_eq!(
             frame.states()[0].retention().operation_requirements()[1],
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking],
+            [bray_runtime_interface::ExecutionLaneRequirement::MainThread],
             "abandoning the generic capture runs its concrete destructor before body entry"
         );
     }
@@ -811,13 +811,13 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
         module app;
 
         async func child() -> i32
-            requires(blocking_execution())
+            requires(main_thread_execution())
         {
             return 7;
         }
 
         async func parent() -> i32
-            requires(blocking_execution())
+            requires(main_thread_execution())
         {
             return await child();
         }
@@ -837,15 +837,15 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
         .map(|frame| &frame.states()[0])
         .collect::<Vec<_>>();
 
-    // The root starts the blocking work and therefore runs on its own main-thread lane.
-    let blocking = states
+    // The root starts the main-thread work and declares no lane of its own.
+    let main_thread = states
         .iter()
         .filter(|state| {
-            state.retention().lane_requirements() == [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+            state.retention().lane_requirements() == [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
         })
         .count();
 
-    assert_eq!(blocking, 2, "the child and its awaiting parent run on a blocking lane");
+    assert_eq!(main_thread, 2, "the child and its awaiting parent run on the main-thread lane");
 
     for state in states {
         assert!(state.retention().operation_requirements()[1].is_empty());
@@ -972,14 +972,14 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
         r#"
         module app;
 
-        async func blocking()
-            requires(blocking_execution())
+        async func on_main()
+            requires(main_thread_execution())
         {
         }
 
         async func main()
         {
-            _ = await blocking().start().join();
+            _ = await on_main().start().join();
         }
         "#,
     );
@@ -990,7 +990,7 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
 
     assert_eq!(
         host.lane_requirements(),
-        [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+        [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
     );
 
     let RootExecution::Asynchronous { frame } = host.entries()[0].root() else {
@@ -1010,7 +1010,7 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
             .iter()
             .flat_map(|state| state.retention().operation_requirements())
             .all(|lanes| lanes.is_empty()),
-        "starting a blocking task must not require a blocking root lane"
+        "starting a main-thread task must not require a main-thread root lane"
     );
 }
 
@@ -1024,7 +1024,7 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         struct Guard
         {
             destruct()
-                requires(blocking_execution())
+                requires(main_thread_execution())
             {
             }
         }
@@ -1035,7 +1035,7 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         }
 
         async func observe() -> i32
-            requires(blocking_execution())
+            requires(main_thread_execution())
         {
             let task = identity<Guard>(Guard {}).start();
             let result = await task.join();
@@ -1063,19 +1063,19 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         })
         .collect::<Vec<_>>();
 
-    // Only observing the task that owns a Guard result retains its blocking cleanup lane.
-    let blocking = observations
+    // Only observing the task that owns a Guard result retains its main-thread cleanup lane.
+    let main_thread = observations
         .iter()
         .filter(|observation| {
             observation.helpers().iter().any(|helper| {
                 helper
                     .execution_requirements()
-                    .is_some_and(|lanes| lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::Blocking))
+                    .is_some_and(|lanes| lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread))
             })
         })
         .count();
 
-    assert_eq!((observations.len(), blocking), (2, 1));
+    assert_eq!((observations.len(), main_thread), (2, 1));
 
     assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
 }

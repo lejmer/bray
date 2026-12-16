@@ -502,11 +502,7 @@
           ],
           "result": "DataPointer<u8>",
           "native_result": "void *",
-          "trusted": true,
-          "requires": [
-            "blocking_execution()",
-            "compute_execution()"
-          ]
+          "trusted": true
         },
         {
           "name": "ThreadStorageDestructor",
@@ -631,7 +627,6 @@
           "ownership": "success returns one caller-owned module reference",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -911,7 +906,6 @@
           "type": "ClockGetTime",
           "ownership": "the returned owner retains the loaded C runtime",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "layout_reinterpret"
           ]
@@ -924,7 +918,6 @@
           "type": "DataPointer<DataPointer<u8>>",
           "ownership": "the returned owner retains the loaded C runtime",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "layout_reinterpret",
             "raw_memory"

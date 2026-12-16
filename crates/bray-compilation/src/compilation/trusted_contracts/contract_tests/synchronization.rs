@@ -21,7 +21,6 @@ fn production_mutex_requires_acquisition_authority() {
             module app;
             using internal std.sync;
             func production_probe()
-                requires(blocking_execution())
             {{
                 let lock = std.sync.Mutex<u32>(7);
                 {body}
@@ -111,7 +110,6 @@ fn barrier_preserves_its_nested_mutex_authority() {
 
         using std.sync;
         func caller()
-            requires(blocking_execution())
         {
             match consume std.sync.Barrier(participants = 1)
             {
@@ -194,7 +192,6 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             return 37;
         }
         func static_once_case()
-            requires(blocking_execution())
         {
             _ = catch { _ = ONCE.get_or_init(initialized_value); };
             _ = ONCE.get_or_init(initialized_value);
@@ -208,14 +205,12 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             receiver.close();
         }
         func barrier_case()
-            requires(blocking_execution())
         {
             let barrier = std.testing.assert_ok<std.sync.Barrier, std.sync.BarrierError>(
                 std.sync.Barrier(participants = 1));
             _ = barrier.wait();
         }
         func once_case(pos callback: func() -> u32)
-            requires(blocking_execution())
         {
             let once = std.sync.Once<u32>.empty();
             _ = once.get_or_init(callback);
@@ -228,7 +223,6 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             _ = catch { _ = await sender.send(1); };
         }
         func completed_file_case(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
-            requires(blocking_execution())
         {
             let options = std.fs.OpenOptions(access = std.fs.FileAccess.ReadWrite,
                 creation = std.fs.FileCreation.CreateNew);
@@ -242,7 +236,6 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             return Ok(unit);
         }
         func completed_directory_case(pos path: &std.path.Path) -> Result<unit, std.io.IoError>
-            requires(blocking_execution())
         {
             let mut directory = std.testing.assert_ok<std.fs.Directory, std.io.IoError>(
                 std.fs.Directory.open(path));
@@ -252,13 +245,12 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
             return Ok(unit);
         }
         async func worker(pos lock: &std.sync.Mutex<u32>)
-            requires(blocking_execution(), trusted std.sync.mutex.valid(&lock.instance))
+            requires(trusted std.sync.mutex.valid(&lock.instance))
             ensures(trusted std.sync.mutex.valid(&lock.instance))
         {
             let guard = lock.lock();
         }
         async func task_case()
-            requires(blocking_execution())
         {
             let lock = std.sync.Mutex<u32>(0);
             let task = worker(&lock).start();
@@ -309,14 +301,7 @@ fn production_synchronization_api_cleanup_checks() {
         "concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
     ];
 
-    let mut source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray").replace("@test", "");
-
-    for name in names {
-        source = source.replace(
-            &format!("func {name}()"),
-            &format!("func {name}() requires(blocking_execution())"),
-        );
-    }
+    let source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray").replace("@test", "");
 
     let application = crate::test_support::production_standard_library_compilation(
         crate::SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc),

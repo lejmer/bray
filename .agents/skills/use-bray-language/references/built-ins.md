@@ -50,10 +50,10 @@ async func finish_task<T>(pos task: Task<T>) -> RunResult<T>
     return await task.join();
 }
 
-func blocking_operation()
-    requires(blocking_execution())
+func redraw_window()
+    requires(main_thread_execution())
 {
-    perform_blocking_work();
+    perform_redraw();
 }
 ```
 

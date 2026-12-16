@@ -10,7 +10,6 @@ trusted internal func platform_wait_word_for(
     pos expected: u32,
     pos timeout_milliseconds: u32,
 )
-    requires(blocking_execution())
     uses(foreign_call)
 {
     let address: DataPointer<u32> = trusted internal word_pointer(storage);

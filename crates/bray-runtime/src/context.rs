@@ -401,10 +401,7 @@ mod tests {
         current_task_execution_context, with_task_execution_context,
     };
     use crate::test_support::TestFrame;
-    use crate::{
-        CancellationContext, ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, Scheduler, SchedulerLimits,
-        TaskControlBlock,
-    };
+    use crate::{CancellationContext, ExecutionLane, Scheduler, SchedulerLimits, TaskControlBlock};
 
     #[test]
     fn task_contexts_are_scoped_and_restore_the_previous_context() {
@@ -415,10 +412,7 @@ mod tests {
 
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
-        let lane = ExecutionLane::new(
-            ExecutionLanePlacement::PinnedWorker(runtime.runtime().id()),
-            ExecutionWorkload::Cooperative,
-        );
+        let lane = ExecutionLane::PinnedWorker(runtime.runtime().id());
 
         let scheduler = Scheduler::new(
             [
@@ -497,10 +491,7 @@ mod tests {
             ProtectedFrameStateId::new(0),
             cancellation,
             task.output_context(),
-            ExecutionLane::new(
-                ExecutionLanePlacement::PinnedWorker(runtime.runtime().id()),
-                ExecutionWorkload::Cooperative,
-            ),
+            ExecutionLane::PinnedWorker(runtime.runtime().id()),
             registration.wake_handle(),
         );
 

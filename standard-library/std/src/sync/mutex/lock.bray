@@ -24,7 +24,6 @@ struct Mutex<T>
     }
 
     trusted func lock() -> MutexGuard<T>
-        requires(blocking_execution())
         requires(trusted std.sync.mutex.valid(&self.instance))
         ensures(trusted std.sync.mutex.valid(&self.instance), trusted std.sync.mutex.acquired(&result.acquisition))
     {

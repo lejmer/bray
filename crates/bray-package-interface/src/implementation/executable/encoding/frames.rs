@@ -70,10 +70,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
     fn execution_lane(&mut self, lane: bray_runtime_interface::ExecutionLaneRequirement) {
         self.wire.write_u32(match lane {
-            bray_runtime_interface::ExecutionLaneRequirement::Blocking => 0,
-            bray_runtime_interface::ExecutionLaneRequirement::Compute => 1,
-            bray_runtime_interface::ExecutionLaneRequirement::MainThread => 2,
-            bray_runtime_interface::ExecutionLaneRequirement::SameThread => 3,
+            bray_runtime_interface::ExecutionLaneRequirement::MainThread => 0,
+            bray_runtime_interface::ExecutionLaneRequirement::SameThread => 1,
         });
     }
 

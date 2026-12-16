@@ -10,10 +10,9 @@ use bray_runtime_model::{ExecutionLaneRequirement, ProtectedFrameStateId, Runtim
 use crate::context::with_task_execution_context;
 use crate::test_support::{TestFrame, register_task};
 use crate::{
-    CancellationContext, CancellationObservation, ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError,
-    ExecutionWorkload, FrameContext, FrameProgress, RunOutcome, RunOutcomeKind, Scheduler, SchedulerError,
-    SchedulerLimits, TaskControlBlock, TaskExecutionContext, TaskStartSite, TaskWakeCause, erase_protected_frame,
-    resume_direct,
+    CancellationContext, CancellationObservation, ExecutionLane, ExecutionLaneSelectionError, FrameContext,
+    FrameProgress, RunOutcome, RunOutcomeKind, Scheduler, SchedulerError, SchedulerLimits, TaskControlBlock,
+    TaskExecutionContext, TaskStartSite, TaskWakeCause, erase_protected_frame, resume_direct,
 };
 
 trait RuntimeConformance {
@@ -139,7 +138,10 @@ fn assert_runtime_conformance(runtime: &impl RuntimeConformance) {
 
     assert!(runtime.observe_nested_task().is_some());
 
-    assert_eq!(runtime.reject_missing_lane_capability(), Some(RuntimeCapability::BlockingLanes));
+    assert_eq!(
+        runtime.reject_missing_lane_capability(),
+        Some(RuntimeCapability::MainThreadLane)
+    );
 
     assert!(runtime.enforce_task_limit());
 }
@@ -405,7 +407,7 @@ impl RuntimeConformance for BrayRuntime {
 
         let task = TaskControlBlock::start(
             crate::test_support::admit_task(),
-            TestFrame::requiring([ExecutionLaneRequirement::Blocking], 1),
+            TestFrame::requiring([ExecutionLaneRequirement::MainThread], 1),
         );
 
         let error = scheduler
@@ -487,7 +489,7 @@ fn scheduler(main_thread: bray_platform::RuntimeThreadId, task_limit: usize) -> 
 }
 
 fn cooperative_lane() -> ExecutionLane {
-    ExecutionLane::new(ExecutionLanePlacement::Migratable, ExecutionWorkload::Cooperative)
+    ExecutionLane::Migratable
 }
 
 fn nonzero(value: usize) -> NonZeroUsize {

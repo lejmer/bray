@@ -188,7 +188,6 @@ internal func write_real_exponent<Destination, Failure>(
     pos marker: u8,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let mut digits: bytes<8> = [0; 8];
     let mut start: usize = 8;
@@ -231,7 +230,6 @@ internal func write_real_digit_range<Destination, Failure>(
     pos count: usize,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     if count == 0
     {
@@ -258,7 +256,6 @@ internal func write_real_coefficient<Destination, Failure>(
     pos mut count: usize,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     match coefficient
     {
@@ -321,7 +318,6 @@ internal func write_real_decimal<Destination, Failure>(
     pos scientific: bool,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let digits: usize = unsigned_digit_count(value.coefficient, 10);
 
@@ -390,7 +386,6 @@ internal func write_real_fixed<Destination, Failure>(
     pos value: &RealFixed,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let digits: usize = real_coefficient_digits(&value.coefficient);
 
@@ -439,7 +434,6 @@ internal func write_real_body<Destination, Failure>(
     pos options: &Options,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     match body
     {
@@ -477,7 +471,6 @@ internal func write_real_rendering<Destination, Failure>(
     pos options: &Options,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let length: usize = integer_content_length(sign_length(value.negative, options), real_body_length(&value.body));
     let padding: usize = padding_count(options.width, length);
