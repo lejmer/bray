@@ -456,7 +456,6 @@ trusted func audit_callbacks()
 }
 
 trusted func audit_dynamic_library()
-    requires(blocking_execution())
 {
     let path: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
         std.path.Path.from_string(&"__SHARED_LIBRARY_PATH__"),

@@ -264,7 +264,6 @@
           "ownership": "the caller retains destination ownership",
           "initialization": "success initializes the returned destination prefix",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -314,7 +313,6 @@
           "ownership": "success consumes the caller's join authority",
           "initialization": "success initializes the thread result when storage is provided",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "native_thread",
             "raw_memory"

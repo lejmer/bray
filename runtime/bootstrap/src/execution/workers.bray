@@ -10,7 +10,6 @@ using internal bray.runtime.bootstrap.scheduler;
 
 trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.execution.Reference) -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -59,7 +58,6 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
 @abi(c)
 trusted internal func workers_startup() -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()

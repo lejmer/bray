@@ -237,8 +237,7 @@ trusted internal func initialize(
                 {
                     stopping = false,
                     entries = none,
-                    count = [0; 3],
-                    idle_blocking = 0,
+                    count = 0,
                     live = 0,
                     completed = false
                 }

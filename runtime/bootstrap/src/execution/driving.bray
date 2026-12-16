@@ -13,7 +13,6 @@ using internal bray.runtime.bootstrap.task;
 @abi(c)
 trusted internal func main_drive() -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -122,7 +121,6 @@ trusted internal func take_ready(pos value: &Context) -> bray.runtime.bootstrap.
 
 trusted internal func dispatch_ready(pos selected: &Current, pos owner: &Reference)
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted retained(owner = owner),
@@ -280,7 +278,6 @@ trusted internal func release_ready(
 
 trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference)
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted retained(owner = owner),

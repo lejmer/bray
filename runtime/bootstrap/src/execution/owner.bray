@@ -32,10 +32,9 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
         driver =
         {
             placement = 2,
-            workload = 3,
             thread = thread
         },
-        lanes = 0xff0,
+        lanes = 6,
         worker_attached = false,
         task = core.atomic.initialize<usize>(0),
         registration = core.atomic.initialize<u64>(0),
@@ -60,11 +59,10 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
     value.driver =
     {
         placement = 3,
-        workload = 3,
         thread = value.thread
     };
 
-    value.lanes = 0xfff0;
+    value.lanes = 14;
 
     return value;
 }

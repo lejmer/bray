@@ -599,8 +599,8 @@ mod tests {
     use crate::context::with_task_execution_context;
     use crate::test_support::{TestFrame, register_task};
     use crate::{
-        ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, FrameContext, FrameExit, FrameProgress,
-        ProtectedFrame, RunOutcome, Scheduler, SchedulerLimits, TaskExecutionContext, erase_sendable_protected_frame,
+        ExecutionLane, FrameContext, FrameExit, FrameProgress, ProtectedFrame, RunOutcome, Scheduler, SchedulerLimits,
+        TaskExecutionContext, erase_sendable_protected_frame,
     };
 
     #[test]
@@ -626,10 +626,7 @@ mod tests {
             ProtectedFrameStateId::new(0),
             parent.cancellation_context().clone(),
             parent.output_context(),
-            ExecutionLane::new(
-                ExecutionLanePlacement::PinnedWorker(runtime.runtime().id()),
-                ExecutionWorkload::Cooperative,
-            ),
+            ExecutionLane::PinnedWorker(runtime.runtime().id()),
             registration.wake_handle(),
         );
 

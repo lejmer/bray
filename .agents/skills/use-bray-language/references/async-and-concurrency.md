@@ -162,17 +162,17 @@ separates valid frame construction from an incompatible direct await. The
 [deferred cancellation contrast](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/task-handles-and-obligations.md#deferred-cancellation-example)
 distinguishes constructing a cancellation future from driving it.
 
-Execution requirements are ordinary callable predicates. Synchronous calls must satisfy them immediately. Async calls defer the check until `await`, while `.start()` may route the new task to a compatible execution lane.
+Execution requirements are ordinary callable predicates. Synchronous calls must satisfy them immediately. Async calls defer the check until `await`, while `.start()` selects a thread that satisfies them.
+
+Code can block its thread or calculate for a long time without declaring it. The blocking operations of the standard library announce themselves, so other tasks continue on another thread. Announce other blocking work, such as a foreign call, with `with _ = std.run.blocking() { ... }`.
 
 ```bray
 async func read_file(pos path: Path) -> Data
-    requires(blocking_execution())
 {
     return blocking_read(path);
 }
 
 async func analyze(pos data: Data) -> Report
-    requires(compute_execution())
 {
     return calculate_report(data);
 }
@@ -198,7 +198,7 @@ async func main() -> Result<unit, ApplicationError>
 }
 ```
 
-An async entrypoint begins on a main-thread lane. That lane satisfies `main_thread_execution()`, but it does not automatically satisfy blocking or compute execution.
+An async entrypoint runs on the main thread for its lifetime, so it satisfies `main_thread_execution()` and `same_thread_execution()`. Move long blocking or compute work to a child task with `start()`.
 
 The entrypoint run is a product execution root. Generated root cleanup resolves lexical owners before terminal
 publication. Product shutdown follows terminal observation and preserves pending ownership when dependencies block
@@ -397,7 +397,6 @@ static CONFIGURATION: std.sync.Once<Configuration> =
 };
 
 func configuration() -> &Configuration
-    requires(blocking_execution())
 {
     return CONFIGURATION.get_or_init(load_configuration);
 }
@@ -433,7 +432,6 @@ async func collect(pos left: Request, pos right: Request) -> [RunResult<Response
 }
 
 func hash_on_thread(pos data: Data) -> Result<Hash, ThreadError>
-    requires(blocking_execution())
 {
     let thread = try std.thread.start<Data, Hash>(hash_entry, data);
 
@@ -465,7 +463,7 @@ async func budgeted(pos budget: &Budget<TaskDomain>) -> RunResult<Report>
 }
 ```
 
-`Mutex<T>` uses ticket ordering and `SpinLock<T>` has no specified order, while `RwLock<T>` gives waiting writers priority over new readers. Guards carry access authority and release it through `unlock()` or lifecycle resolution. Condition waits return with their mutex reacquired and may wake spuriously. Events, semaphores, and barriers follow target waiter scheduling. Their blocking operations, plus `Once<T>` accessors, require `blocking_execution()` and defer pending cancellation to the next checkpoint.
+`Mutex<T>` uses ticket ordering and `SpinLock<T>` has no specified order, while `RwLock<T>` gives waiting writers priority over new readers. Guards carry access authority and release it through `unlock()` or lifecycle resolution. Condition waits return with their mutex reacquired and may wake spuriously. Events, semaphores, and barriers follow target waiter scheduling. Their blocking operations and `Once<T>` accessors announce that they block and defer pending cancellation to the next checkpoint.
 
 `Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
 

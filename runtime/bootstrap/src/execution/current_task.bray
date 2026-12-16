@@ -72,13 +72,11 @@ trusted internal func selected_lane(pos selected: &Current) -> bray.runtime.boot
         return value.driver;
     }
 
-    let lane = core.atomic.load<u32, 0>(&value.lane);
-    let placement = lane >> 4;
+    let placement = core.atomic.load<u32, 0>(&value.lane);
 
     return
     {
         placement = placement,
-        workload = lane & 0xf,
         thread = if placement == 0
         {
             yield 0;
@@ -138,7 +136,7 @@ trusted internal func dispatch_task(
 
     let previous_task = core.atomic.exchange<usize, 0>(&value.task, address);
     let previous_registration = core.atomic.exchange<u64, 0>(&value.registration, registration);
-    let previous_lane = core.atomic.exchange<u32, 0>(&value.lane, lane.placement << 4 | lane.workload);
+    let previous_lane = core.atomic.exchange<u32, 0>(&value.lane, lane.placement);
 
     let returned = if claim.active
     {

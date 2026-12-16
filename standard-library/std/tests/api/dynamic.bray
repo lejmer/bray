@@ -12,7 +12,6 @@ callable CStringLength =
 
 @test
 trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Result<unit, std.ffi.ForeignError>
-    requires(blocking_execution())
 {
     let relative_result: Result<std.path.Path, std.path.PathError> = std.path.Path.from_string(&"ambient-loader-name");
     let relative: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(relative_result);

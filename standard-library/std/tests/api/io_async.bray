@@ -31,7 +31,6 @@ struct AsyncCountingWriter
 impl AsyncCountingWriterIo = AsyncCountingWriter(std.io.AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = source.length();
         let accepted: usize = internal std.io.smaller(requested, self.limit);
@@ -44,7 +43,6 @@ impl AsyncCountingWriterIo = AsyncCountingWriter(std.io.AsyncWriter)
     }
 
     mut async func flush_async() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         self.flushes += 1;
 
@@ -74,7 +72,6 @@ struct AsyncCountingReader
 impl AsyncCountingReaderIo = AsyncCountingReader(std.io.AsyncReader)
 {
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = destination.length();
         let available: usize = internal std.io.smaller(self.remaining, self.limit);
@@ -107,7 +104,6 @@ struct AsyncRecoveringWriter
 impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         let requested: usize = source.length();
         let mut accepted: usize = requested;
@@ -145,7 +141,6 @@ impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
     }
 
     mut async func flush_async() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         if self.fail_flush
         {
@@ -178,7 +173,6 @@ async func asynchronous_bulk_transfers_and_buffering_share_the_cost_model() -> R
 }
 
 async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let bytes: bytes<5> = [1, 2, 3, 4, 5];
     let mut writer: AsyncCountingWriter = AsyncCountingWriter(limit = 2);

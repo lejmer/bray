@@ -71,7 +71,6 @@ internal callable OutcomeContinuation =
         pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> u32
         requires(
-            blocking_execution(),
             trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.host.product.native_host(),
             trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -80,7 +79,6 @@ internal callable OutcomeContinuation =
 @abi(c)
 trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstrap.ReportOutcome
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted resolution_input(owner = &handle),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -200,7 +198,6 @@ trusted internal func recorded_outcome(
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -219,7 +216,6 @@ trusted internal func root_observation_action(
     pos handle: &u64
 ) -> bray.runtime.bootstrap.ReportOutcome
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted resolution_input(owner = handle),
@@ -245,7 +241,6 @@ trusted internal func observe_reference(
     pos reference: &bray.runtime.bootstrap.task.Reference
 ) -> bray.runtime.bootstrap.ReportOutcome
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
@@ -288,7 +283,6 @@ trusted internal func observe_reference(
 @abi(c)
 trusted internal func root_completion(pos handle: u64) -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted resolution_input(owner = &handle),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -332,7 +326,6 @@ trusted internal func root_completion(pos handle: u64) -> u32
 
 trusted internal func root_completion_action(pos selected: &Current, pos handle: &u64) -> u32
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted resolution_input(owner = handle),
@@ -367,7 +360,6 @@ trusted internal func retire_reference(
     pos reference: &bray.runtime.bootstrap.task.Reference
 ) -> u32
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
@@ -407,7 +399,6 @@ trusted internal func retire_reference(
 // Dispatch can advance the task without consuming this caller's resolution right.
 trusted internal func wait_for_task(pos selected: &Current, pos reference: &bray.runtime.bootstrap.task.Reference)
     requires(
-        blocking_execution(),
         selected.status == 0,
         trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),

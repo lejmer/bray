@@ -2355,7 +2355,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::LifecycleRequirementFromType
-        | DiagnosticNoteKind::StartOnCompatibleLane
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
         | DiagnosticNoteKind::StoredTypeRequiresIndirection
@@ -3237,9 +3236,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
-        )]),
-        DiagnosticNoteKind::StartOnCompatibleLane => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "an async execution root runs on its cooperative main-thread lane, which establishes only `main_thread_execution()`. Start the computation with `start()` so the runtime selects a compatible lane",
         )]),
         DiagnosticNoteKind::TrustedObligationEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",

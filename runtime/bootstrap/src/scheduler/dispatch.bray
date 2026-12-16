@@ -152,7 +152,7 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
             }
 
             let lane = trusted queue(state, queue_index).lane;
-            let bit = 1 << lane.placement * 4 + lane.workload;
+            let bit = 1 << lane.placement;
 
             if lanes & bit != 0 && (lane.placement == 0 || lane.thread == thread)
             {

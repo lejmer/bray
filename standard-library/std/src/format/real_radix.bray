@@ -105,7 +105,6 @@ internal func write_real_radix<Destination, Failure>(
     pos options: &Options,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let radix: u128 = radix_value(options) as u128;
     let uppercase: bool = uppercase_digits(options);

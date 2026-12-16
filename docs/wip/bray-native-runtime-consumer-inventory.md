@@ -51,7 +51,7 @@ Required behavior follows Bray's language contracts and the WIP design. Rust dat
 | Dispose callbacks, results and reports exactly once | Rust guards, `Any`, descriptor clones and terminal `Arc` | Destructor-generated panic, disposal on another permitted thread and last callback return before unload |
 | Keep frames stable and separate broadcast from resolution | `Box`, `Pin`, activation trees and duplicate descriptors | Direct await without a child task, plus recursive and erased cleanup with allocation denied |
 | Preserve cancellation, wake and completion under races | Weak registrations and closure objects | Registration, signal and cancellation races, wake during resume, single observation and visibility |
-| Make progress on compatible lanes and bound execution | Eager worker pool and registered-task quota | Async main, exact-thread affinity, excess ready tasks queuing and blocking versus compute isolation |
+| Make progress on compatible lanes and bound execution | Eager worker pool and registered-task quota | Async main, exact-thread affinity, excess ready tasks queuing and progress while announced blocking code runs |
 | Link zero project-owned Rust | Partitioned adapter, common-support and platform archives | Member and map audits for executable, shared-library, archive, MIR, async and test products |
 
 ## Migration verification requirements

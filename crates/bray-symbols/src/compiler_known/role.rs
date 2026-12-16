@@ -687,8 +687,6 @@ mod tests {
         }
 
         for (hook, key) in [
-            (ImplementationHook::BlockingExecution, "BlockingExecution"),
-            (ImplementationHook::ComputeExecution, "ComputeExecution"),
             (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
             (ImplementationHook::SameThreadExecution, "SameThreadExecution"),
         ] {

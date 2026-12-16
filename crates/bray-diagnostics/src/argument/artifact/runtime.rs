@@ -172,10 +172,6 @@ pub enum DiagnosticRuntimeCapability {
     LocalLanes,
     /// Task lanes that may migrate between compatible worker threads.
     MigratableLanes,
-    /// Blocking execution lanes.
-    BlockingLanes,
-    /// CPU-bound compute execution lanes.
-    ComputeLanes,
     /// Distinguished main-thread execution lane.
     MainThreadLane,
     /// Reactor-backed external event integration.
@@ -190,8 +186,6 @@ impl DiagnosticRuntimeCapability {
             Self::CooperativeExecution => "cooperative_execution",
             Self::LocalLanes => "local_lanes",
             Self::MigratableLanes => "migratable_lanes",
-            Self::BlockingLanes => "blocking_lanes",
-            Self::ComputeLanes => "compute_lanes",
             Self::MainThreadLane => "main_thread_lane",
             Self::Reactor => "reactor",
         }
@@ -207,8 +201,6 @@ impl From<bray_runtime_model::RuntimeCapability> for DiagnosticRuntimeCapability
             Capability::CooperativeExecution => Self::CooperativeExecution,
             Capability::LocalLanes => Self::LocalLanes,
             Capability::MigratableLanes => Self::MigratableLanes,
-            Capability::BlockingLanes => Self::BlockingLanes,
-            Capability::ComputeLanes => Self::ComputeLanes,
             Capability::MainThreadLane => Self::MainThreadLane,
             Capability::Reactor => Self::Reactor,
         }

@@ -66,7 +66,7 @@ struct Barrier
     }
 
     func wait() -> BarrierWait
-        requires(blocking_execution(), trusted std.sync.mutex.valid(self.marker()))
+        requires(trusted std.sync.mutex.valid(self.marker()))
         ensures(trusted std.sync.mutex.valid(self.marker()))
     {
         let mut guard: MutexGuard<BarrierState> = self.state.lock();

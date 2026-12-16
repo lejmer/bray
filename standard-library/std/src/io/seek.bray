@@ -9,12 +9,10 @@ union SeekOrigin
 
 trait Seeker
 {
-    mut func seek(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>
-        requires(blocking_execution());
+    mut func seek(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>;
 }
 
 trait AsyncSeeker
 {
-    mut async func seek_async(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>
-        requires(blocking_execution());
+    mut async func seek_async(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>;
 }

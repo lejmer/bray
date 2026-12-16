@@ -26,7 +26,6 @@ trusted internal func prepare_dynamic_library_open_path(
         trusted core.memory.synchronized_access<u64>(pointer = opened),
         trusted core.memory.movement_stable<u64>(pointer = opened),
         trusted core.memory.finalization_pending<u64>(pointer = opened),
-        blocking_execution(),
     )
     ensures(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
@@ -68,7 +67,6 @@ trusted internal func open_unix_library(
     pos name: DataPointer<u8>,
     policy: u32,
 ) -> Result<u64, std.platform.PlatformStatus>
-    requires(blocking_execution())
 {
     let flags: i32 = match policy
     {
@@ -109,7 +107,6 @@ trusted internal func prepare_dynamic_library_symbol(
         trusted core.memory.synchronized_access<DataPointer<u8>>(pointer = address),
         trusted core.memory.movement_stable<DataPointer<u8>>(pointer = address),
         trusted core.memory.finalization_pending<DataPointer<u8>>(pointer = address),
-        blocking_execution(),
     )
     ensures(
         trusted core.memory.valid_write<DataPointer<u8>>(pointer = address, count = 1),
@@ -151,7 +148,6 @@ trusted internal func prepare_dynamic_library_symbol(
 
 @abi(c)
 trusted internal func platform_dynamic_library_close(pos handle: u64) -> std.platform.PlatformStatus
-    requires(blocking_execution())
 {
     let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
     _ = trusted std.os.unix.dlerror();
@@ -179,7 +175,6 @@ trusted internal func prepare_dynamic_library_open_system(
         trusted core.memory.synchronized_access<u64>(pointer = opened),
         trusted core.memory.movement_stable<u64>(pointer = opened),
         trusted core.memory.finalization_pending<u64>(pointer = opened),
-        blocking_execution(),
     )
     ensures(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),

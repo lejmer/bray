@@ -196,38 +196,24 @@ pub(super) fn runtime_source_contract_matches(
         return Ok(false);
     }
 
-    let expected_execution = match role {
-        RuntimeAbiRole::WorkerPointerEntry | RuntimeAbiRole::WorkerWordEntry => Some(3_u8),
-        RuntimeAbiRole::WorkerDemand | RuntimeAbiRole::WorkerStop => Some(1),
-        _ => None,
-    };
-
-    if let Some(expected) = expected_execution {
+    // A worker thread establishes no execution predicate for the entries it runs.
+    if matches!(
+        role,
+        RuntimeAbiRole::WorkerPointerEntry
+            | RuntimeAbiRole::WorkerWordEntry
+            | RuntimeAbiRole::WorkerDemand
+            | RuntimeAbiRole::WorkerStop
+    ) {
         let behavior = compilation.body_behavior_with_cancellation(body.clone(), cancellation)?;
-        let mut execution = 0;
 
-        for requirement in behavior.result().value().execution_requirements() {
-            let bit = match compilation
-                .available_compiler_known_symbols()
-                .symbol_implementation(requirement.declaration())
-            {
-                Some(bray_compiler_known::ImplementationHook::BlockingExecution) => 1,
-                Some(bray_compiler_known::ImplementationHook::ComputeExecution) => 2,
-                _ => return Ok(false),
-            };
-
-            execution |= bit;
-        }
-
-        if behavior.result().diagnostics().has_errors() || execution != expected {
+        if behavior.result().diagnostics().has_errors()
+            || !behavior.result().value().execution_requirements().is_empty()
+        {
             return Ok(false);
         }
     }
 
-    let mut authority = conditions
-        .value()
-        .iter()
-        .filter(|(_, domain, _)| expected_execution.is_none() || *domain != bray_symbols::PredicateDomain::Execution);
+    let mut authority = conditions.value().iter();
 
     let Some((condition, bray_symbols::PredicateDomain::Trusted, _)) = authority.next() else {
         return Ok(false);

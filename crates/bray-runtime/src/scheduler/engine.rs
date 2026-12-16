@@ -417,8 +417,7 @@ mod tests {
     use super::Scheduler;
     use crate::test_support::{TestFrame, register_task};
     use crate::{
-        ExecutionLane, ExecutionLanePlacement, ExecutionWorkload, FrameSuspensionKind, ScheduledTaskState,
-        TaskControlBlock, TaskResumeStatus, TaskWakeCause,
+        ExecutionLane, FrameSuspensionKind, ScheduledTaskState, TaskControlBlock, TaskResumeStatus, TaskWakeCause,
     };
 
     #[test]
@@ -1098,7 +1097,7 @@ mod tests {
     }
 
     fn cooperative_lane() -> ExecutionLane {
-        ExecutionLane::new(ExecutionLanePlacement::Migratable, ExecutionWorkload::Cooperative)
+        ExecutionLane::Migratable
     }
 
     fn nonzero(value: usize) -> NonZeroUsize {
@@ -1109,7 +1108,7 @@ mod tests {
     use bray_runtime_model::{ExecutionLaneRequirement, ProtectedFrameAffinity, ProtectedFrameStateDescriptor};
 
     #[test]
-    fn lane_selection_preserves_workload_and_affinity_requirements() {
+    fn lane_selection_preserves_affinity_requirements() {
         let _isolation = crate::native::test_runtime_isolation();
 
         let main = RuntimeThreadScope::enter()
@@ -1121,35 +1120,27 @@ mod tests {
             RuntimeCapability::CooperativeExecution,
             RuntimeCapability::LocalLanes,
             RuntimeCapability::MigratableLanes,
-            RuntimeCapability::BlockingLanes,
-            RuntimeCapability::ComputeLanes,
             RuntimeCapability::MainThreadLane,
         ];
 
-        let blocking = select_execution_lane(
-            &[ExecutionLaneRequirement::Blocking],
-            ProtectedFrameAffinity::OriginThread,
-            &capabilities,
-            thread,
-            thread,
-        )
-        .unwrap_or_else(|error| panic!("blocking lane must be available: {error:?}"));
+        for (requirements, affinity, expected) in [
+            (
+                &[][..],
+                ProtectedFrameAffinity::OriginThread,
+                ExecutionLane::OriginThread(thread),
+            ),
+            (&[][..], ProtectedFrameAffinity::Movable, ExecutionLane::Migratable),
+            (
+                &[ExecutionLaneRequirement::MainThread][..],
+                ProtectedFrameAffinity::MainThread,
+                ExecutionLane::MainThread(thread),
+            ),
+        ] {
+            let lane = select_execution_lane(requirements, affinity, &capabilities, thread, thread)
+                .unwrap_or_else(|error| panic!("{affinity:?} lane must be available: {error:?}"));
 
-        assert_eq!(blocking.workload(), ExecutionWorkload::Blocking);
-
-        assert_eq!(blocking.placement(), ExecutionLanePlacement::OriginThread(thread));
-
-        let compute = select_execution_lane(
-            &[ExecutionLaneRequirement::Compute],
-            ProtectedFrameAffinity::Movable,
-            &capabilities,
-            thread,
-            thread,
-        )
-        .unwrap_or_else(|error| panic!("compute lane must be available: {error:?}"));
-
-        assert_eq!(compute.workload(), ExecutionWorkload::Compute);
-        assert_eq!(compute.placement(), ExecutionLanePlacement::Migratable);
+            assert_eq!(lane, expected);
+        }
     }
 
     #[test]
@@ -1163,27 +1154,26 @@ mod tests {
 
         assert_eq!(
             select_execution_lane(
-                &[
-                    ExecutionLaneRequirement::Blocking,
-                    ExecutionLaneRequirement::Compute
-                ],
-                ProtectedFrameAffinity::Movable,
+                &[ExecutionLaneRequirement::MainThread],
+                ProtectedFrameAffinity::MainThread,
                 &[RuntimeCapability::CooperativeExecution],
                 thread,
                 thread,
             ),
-            Err(ExecutionLaneSelectionError::MissingCapability(RuntimeCapability::BlockingLanes))
+            Err(ExecutionLaneSelectionError::MissingCapability(
+                RuntimeCapability::MainThreadLane
+            ))
         );
 
         assert_eq!(
             select_execution_lane(
-                &[ExecutionLaneRequirement::Blocking],
-                ProtectedFrameAffinity::Movable,
+                &[],
+                ProtectedFrameAffinity::OriginThread,
                 &[RuntimeCapability::CooperativeExecution],
                 thread,
                 thread,
             ),
-            Err(ExecutionLaneSelectionError::MissingCapability(RuntimeCapability::BlockingLanes))
+            Err(ExecutionLaneSelectionError::MissingCapability(RuntimeCapability::LocalLanes))
         );
     }
 
@@ -1239,10 +1229,7 @@ mod tests {
 
         main.wake_handle().wake().expect("main work accepts a wake");
 
-        let lanes = [
-            cooperative_lane(),
-            ExecutionLane::new(ExecutionLanePlacement::MainThread(thread), ExecutionWorkload::Cooperative),
-        ];
+        let lanes = [cooperative_lane(), ExecutionLane::MainThread(thread)];
 
         let first = scheduler
             .wait_ready(runtime.runtime(), lanes, None)
@@ -1334,76 +1321,6 @@ mod tests {
             drop(ready);
             drop(registration);
         }
-    }
-
-    #[test]
-    fn combined_workloads_keep_both_requirements_through_dispatch() {
-        let _isolation = crate::native::test_runtime_isolation();
-        let runtime = RuntimeThreadScope::enter().expect("fixture attachment is available");
-        let thread = runtime.runtime().id();
-
-        let scheduler = Scheduler::new(RuntimeCapability::ALL, thread, SchedulerLimits::new(nonzero(1), nonzero(1)))
-            .expect("fixture backing is available");
-
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::requiring(
-                [
-                    ExecutionLaneRequirement::Blocking,
-                    ExecutionLaneRequirement::Compute,
-                ],
-                1,
-            ),
-        );
-
-        let registration = register_task(&scheduler, &task, thread);
-
-        assert_eq!(
-            registration.lane().expect("both capabilities are provided").workload(),
-            ExecutionWorkload::BlockingCompute
-        );
-
-        registration.wake_handle().wake().expect("the admitted run accepts a wake");
-
-        for workload in [
-            ExecutionWorkload::Cooperative,
-            ExecutionWorkload::Blocking,
-            ExecutionWorkload::Compute,
-        ] {
-            assert!(
-                scheduler
-                    .take_ready(
-                        runtime.runtime(),
-                        [ExecutionLane::new(
-                            ExecutionLanePlacement::Migratable,
-                            workload
-                        )]
-                    )
-                    .expect("individual lanes remain available")
-                    .is_none()
-            );
-        }
-
-        let ready = scheduler
-            .take_ready(
-                runtime.runtime(),
-                [ExecutionLane::new(
-                    ExecutionLanePlacement::Migratable,
-                    ExecutionWorkload::BlockingCompute,
-                )],
-            )
-            .expect("the combined lane is available")
-            .expect("the run is ready");
-
-        assert_eq!(ready.task(), task.id());
-
-        assert_eq!(
-            ready.execution().descriptor().lane_requirements(),
-            &[
-                ExecutionLaneRequirement::Blocking,
-                ExecutionLaneRequirement::Compute
-            ]
-        );
     }
 
     #[test]

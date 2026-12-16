@@ -22,7 +22,6 @@ using std.testing;
 
 @test(serial)
 func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let path: std.path.Path = test_path("bray-file-transfer-conformance");
 
@@ -76,7 +75,6 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
 
 @test(serial)
 func files_and_directories_follow_the_portable_contract() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let directory: std.path.Path = test_path("bray-filesystem-conformance");
     let alpha: std.path.Path = test_path("bray-filesystem-conformance/alpha");
@@ -122,7 +120,6 @@ func files_and_directories_follow_the_portable_contract() -> Result<unit, std.io
 
 @test(serial)
 func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let path: std.path.Path = test_path("bray-buffered-file-conformance");
 
@@ -201,7 +198,6 @@ async func asynchronous_file_operations_preserve_data_and_metadata() -> Result<u
 }
 
 async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let source: std.path.Path = test_path("bray-async-file-conformance");
     let destination: std.path.Path = test_path("bray-async-file-conformance-renamed");
@@ -282,7 +278,6 @@ func missing_files_report_the_portable_error_kind()
 
 @test(serial)
 func create_or_truncate_replaces_existing_contents() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let path: std.path.Path = test_path("bray-create-or-truncate-conformance");
 
@@ -314,7 +309,6 @@ func test_path(pos value: string) -> std.path.Path
 }
 
 func write_file(pos path: &std.path.Path, value: u8) -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let options: std.fs.OpenOptions = std.fs.OpenOptions(
         access = std.fs.FileAccess.ReadWrite,
@@ -426,7 +420,6 @@ trusted func owned_platform_paths_expose_terminated_storage()
 
 @test(serial)
 trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let source: std.path.Path = test_path("bray-rename-mixed-source");
     let destination: std.path.Path = test_path("bray-rename-mixed-destination");
@@ -480,7 +473,6 @@ func assert_renamed_byte(
     pos current: &std.path.Path,
     value: u8
 ) -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     let absent = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(original));
 
@@ -600,7 +592,6 @@ trusted module bray.standard_library_tests.filesystem
 
     @test(serial)
     trusted func failed_file_close_returns_the_error_and_consumes_the_file()
-        requires(blocking_execution())
         uses(foreign_call)
     {
         let path: std.path.Path = test_path("bray-close-retry-conformance");

@@ -43,12 +43,8 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
 // The selected native admission boundary runs below the public worker service.
 // Its low-level formation wait cannot depend on that service or a timer.
 @abi(c)
-trusted internal func demand(
-    pos pointer: DataPointer<Reference>,
-    pos workload: u32,
-    pos failure: DataPointer<Failure>
-) -> u32
-    requires(trusted formation_entry(), blocking_execution())
+trusted internal func demand(pos pointer: DataPointer<Reference>, pos failure: DataPointer<Failure>) -> u32
+    requires(trusted formation_entry())
 {
     let authorize = trusted lambda(pos pointer: DataPointer<Reference>)
         requires(trusted formation_entry())
@@ -62,7 +58,7 @@ trusted internal func demand(
     trusted authorize(pointer);
 
     let reference = trusted borrow_reference(&pointer, pointer);
-    let result = trusted ensure(reference, workload);
+    let result = trusted ensure(reference);
     let failed = result.stage != 0;
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Failure>(failure, result);
@@ -77,8 +73,8 @@ trusted internal func demand(
     };
 }
 
-// Await the newest reservation of a workload, rather than an older busy worker's startup.
-trusted internal func select_worker(pos owner: &Reference, pos state: &State, pos workload: u32) -> WorkerReference
+// Await the newest reservation, rather than an older worker's startup.
+trusted internal func select_worker(pos owner: &Reference, pos state: &State) -> WorkerReference
     requires(trusted retained(owner = &owner.marker))
     ensures(trusted retained(owner = &owner.marker), trusted retained_worker(owner = &result.marker))
     borrows()
@@ -87,43 +83,30 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State, po
     if let ?entries = state.entries
     {
         let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
-        let mut index = rows.length();
+        let count = rows.length();
 
-        while index != 0
+        if count != 0
         {
-            index -= 1;
-
-            let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
-
-            if workers[0].workload == workload
+            return
             {
-                return
-                {
-                    marker = WorkerMarker {},
-                    pointer = std.memory.pointer<Worker>(&rows[index])
-                };
-            }
+                marker = WorkerMarker {},
+                pointer = std.memory.pointer<Worker>(&rows[count - 1])
+            };
         }
     }
 
     return trusted core.target.abort();
 }
 
-trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Failure
+trusted internal func ensure(pos reference: &Reference) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        blocking_execution()
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted retained(owner = &reference.marker))
     uses(intrinsic)
 {
-    if workload > 2
-    {
-        trusted core.target.abort();
-    }
-
     let mut prepared: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>? = none;
     let mut node: std.memory.RawBuffer<Worker>? = none;
 
@@ -147,16 +130,8 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                 };
             }
 
-            // Cooperative and compute have one independently acquired consumer.
-            // Blocking work retains one idle consumer for nested blocking demand.
-            let available = if workload == 1
-            {
-                yield state.idle_blocking;
-            }
-            else
-            {
-                yield state.count[workload as usize];
-            };
+            // One worker consumes every movable and pinned task.
+            let available = state.count;
 
             let reserved: Result<bool, usize> = if available != 0
             {
@@ -193,7 +168,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
                     {
                         yield if available != 0
                         {
-                            yield FormationChoice.Existing(trusted select_worker(reference, &state.*, workload));
+                            yield FormationChoice.Existing(trusted select_worker(reference, &state.*));
                         }
                         else
                         {
@@ -244,13 +219,8 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
 
                             let row = trusted publish(reference, state, storage);
 
-                            state.count[workload as usize] += 1;
+                            state.count += 1;
                             state.live += 1;
-
-                            if workload == 1
-                            {
-                                state.idle_blocking += 1;
-                            }
 
                             yield FormationChoice.Created(row);
                         };
@@ -277,7 +247,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
             }
             case FormationChoice.Backing
             {
-                node = trusted prepare_worker(reference, workload);
+                node = trusted prepare_worker(reference);
 
                 if node matches none
                 {
@@ -314,7 +284,7 @@ trusted internal func ensure(pos reference: &Reference, pos workload: u32) -> Fa
     return outcome;
 }
 
-trusted internal func prepare_worker(pos reference: &Reference, pos workload: u32) -> std.memory.RawBuffer<Worker>?
+trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.RawBuffer<Worker>?
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
@@ -330,7 +300,6 @@ trusted internal func prepare_worker(pos reference: &Reference, pos workload: u3
                     marker = Marker {},
                     pointer = reference.pointer
                 },
-                workload = workload,
                 handle = core.atomic.initialize<u64>(0),
                 identity = core.atomic.initialize<u64>(0),
                 startup = core.atomic.initialize<u32>(0),
@@ -352,8 +321,7 @@ trusted internal func create_worker(pos formation: Descriptor) -> Failure
         trusted forming(owner = &formation.marker),
         trusted retained_worker(owner = &formation.reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        blocking_execution()
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
     let (descriptor, reference) = trusted retain_descriptor(formation);
@@ -386,7 +354,7 @@ trusted internal func create_worker(pos formation: Descriptor) -> Failure
 }
 
 trusted internal func await_worker(pos reference: &WorkerReference) -> Failure
-    requires(trusted retained_worker(owner = &reference.marker), blocking_execution())
+    requires(trusted retained_worker(owner = &reference.marker))
     uses(intrinsic)
 {
     let row = trusted retained_worker_value(reference);
@@ -424,15 +392,6 @@ trusted internal func await_worker(pos reference: &WorkerReference) -> Failure
     }
 
     return no_failure();
-}
-
-trusted internal func install_failure(pos scope: &Scope, pos failure: &Failure)
-    requires(trusted scope_live(owner = &scope.marker))
-    ensures(trusted scope_live(owner = &scope.marker))
-{
-    let mut outcome = trusted failure_outcome(failure);
-    let mut argument: u64 = 0;
-    _ = trusted invoke_owned(scope, 7, argument, &mut outcome);
 }
 
 trusted internal func prepare_collection(

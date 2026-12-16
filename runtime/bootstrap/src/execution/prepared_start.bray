@@ -32,7 +32,6 @@ internal struct PreparedStart
     // and service obligations before its represented parts are destroyed.
     trusted exit(pos mut owner: Self)
         requires(
-            blocking_execution(),
             trusted prepared_start(owner = &owner),
             trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -81,7 +80,6 @@ trusted internal func prepare_start(
     pos token: bray.runtime.bootstrap.activation.Producer,
 ) -> Result<PreparedStart, u32>
     requires(
-        blocking_execution(),
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
@@ -166,7 +164,6 @@ trusted internal func commit_start(
     pos initial: bray.runtime.bootstrap.activation.requirements.Execution
 ) -> u32
     requires(
-        blocking_execution(),
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
         registration != 0,

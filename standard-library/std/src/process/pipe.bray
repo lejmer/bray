@@ -25,7 +25,6 @@ struct ChildInput
     }
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        requires(ChildInput.complete(value = &self) || blocking_execution())
         ensures(result matches Error(_) || ChildInput.complete(value = &self))
         when(ChildInput.complete(value = &self))
         {
@@ -45,7 +44,6 @@ struct ChildInput
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
-        requires(ChildInput.complete(value = &self) || blocking_execution())
     {
         try trusted close_child_input(&mut self);
 
@@ -74,7 +72,6 @@ struct ChildOutput
     }
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        requires(ChildOutput.complete(value = &self) || blocking_execution())
         ensures(result matches Error(_) || ChildOutput.complete(value = &self))
         when(ChildOutput.complete(value = &self))
         {
@@ -94,7 +91,6 @@ struct ChildOutput
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
-        requires(ChildOutput.complete(value = &self) || blocking_execution())
     {
         try trusted close_child_output(&mut self);
 
@@ -105,13 +101,11 @@ struct ChildOutput
 impl ChildInputWriter = ChildInput(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         return trusted child_input_write(&mut self, source);
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
-        requires(blocking_execution())
     {
         return trusted child_input_flush(&mut self);
     }
@@ -120,7 +114,6 @@ impl ChildInputWriter = ChildInput(std.io.Writer)
 impl ChildOutputReader = ChildOutput(std.io.Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
-        requires(blocking_execution())
     {
         return trusted child_output_read(&mut self, destination);
     }
@@ -181,7 +174,6 @@ trusted internal func child_output(handle: &mut u64) -> ChildOutput?
 }
 
 trusted internal func child_input_write(pos input: &mut ChildInput, pos source: &[u8]) -> Result<usize, std.io.IoError>
-    requires(blocking_execution())
 {
     if !input.state.is_open
     {
@@ -206,7 +198,6 @@ trusted internal func child_input_write(pos input: &mut ChildInput, pos source: 
 }
 
 trusted internal func child_input_flush(pos input: &mut ChildInput) -> Result<unit, std.io.IoError>
-    requires(blocking_execution())
 {
     if !input.state.is_open
     {
@@ -220,7 +211,6 @@ trusted internal func child_output_read(
     pos output: &mut ChildOutput,
     pos destination: &mut [u8],
 ) -> Result<usize, std.io.IoError>
-    requires(blocking_execution())
 {
     if !output.state.is_open
     {
@@ -246,7 +236,6 @@ trusted internal func child_output_read(
 }
 
 trusted internal func close_child_input(pos input: &mut ChildInput) -> Result<unit, std.io.IoError>
-    requires(ChildInput.complete(value = &input.*) || blocking_execution())
     ensures(result matches Error(_) || ChildInput.complete(value = &input.*))
     when(ChildInput.complete(value = &input.*))
     {
@@ -273,7 +262,6 @@ trusted internal func close_child_input(pos input: &mut ChildInput) -> Result<un
 }
 
 trusted internal func close_child_output(pos output: &mut ChildOutput) -> Result<unit, std.io.IoError>
-    requires(ChildOutput.complete(value = &output.*) || blocking_execution())
     ensures(result matches Error(_) || ChildOutput.complete(value = &output.*))
     when(ChildOutput.complete(value = &output.*))
     {

@@ -2928,14 +2928,11 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
             trait Writer
             {
-                mut func write(pos source: &[u8]) -> Result<usize, IoError>
-                    requires(blocking_execution());
+                mut func write(pos source: &[u8]) -> Result<usize, IoError>;
 
-                mut func flush() -> Result<unit, IoError>
-                    requires(blocking_execution());
+                mut func flush() -> Result<unit, IoError>;
 
                 mut func write_all(pos source: &[u8]) -> Result<unit, IoError>
-                    requires(blocking_execution())
                 {
                     let length: usize = source.length();
                     let mut written: usize = 0;
@@ -3123,7 +3120,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             impl RecordingWriterIo = RecordingWriter(std.io.Writer)
             {
                 mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
-                    requires(blocking_execution())
                 {
                     let length: usize = source.length();
 
@@ -3132,14 +3128,12 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
 
                 mut func flush() -> Result<unit, std.io.IoError>
-                    requires(blocking_execution())
                 {
                     return Ok(unit);
                 }
             }
 
             func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, std.memory.MemoryLayoutError>
-                requires(blocking_execution())
             {
                 return std.format.write(destination, std.format.Argument<string>(&value));
             }
@@ -3148,7 +3142,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 pos destination: &mut std.format.ByteSink,
                 pos value: i32
             ) -> Result<unit, std.memory.MemoryLayoutError>
-                requires(blocking_execution())
             {
                 return std.format.write(destination, std.format.Argument<i32>(&value));
             }
@@ -3159,7 +3152,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             }
 
             trusted func stream_integer(pos writer: &mut RecordingWriter, pos value: u32) -> Result<unit, std.io.IoError>
-                requires(blocking_execution())
             {
                 let mut destination: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(writer);
 

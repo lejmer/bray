@@ -99,7 +99,6 @@ trusted internal func compatibility(
     let lane: bray.runtime.bootstrap.scheduler.Lane =
     {
         placement = 1,
-        workload = 3,
         thread = value.attachment
     };
 

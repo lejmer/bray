@@ -67,7 +67,6 @@ trusted internal func task_start(
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
-        blocking_execution(),
         trusted resolution_input(owner = &handle),
         trusted frame_input(owner = &frame),
         trusted bray.runtime.bootstrap.entry.native_entry(),

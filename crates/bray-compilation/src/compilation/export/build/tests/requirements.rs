@@ -688,7 +688,7 @@ fn imported_generic_requirements_preserve_all_checking_domains() {
         trusted predicate live();
 
         func selected<T>(pos value: i32, marker: &T)
-            requires(assert(value > 0), trusted live(), blocking_execution())
+            requires(assert(value > 0), trusted live(), same_thread_execution())
         {
             marker;
         }
@@ -702,7 +702,7 @@ fn imported_generic_requirements_preserve_all_checking_domains() {
         using example.package.api;
 
         func caller(pos value: i32)
-            requires(trusted example.package.api.live(), blocking_execution())
+            requires(trusted example.package.api.live(), same_thread_execution())
         {
             let marker: bool = true;
 
@@ -1440,7 +1440,7 @@ fn compound_execution_requirements_do_not_emit_runtime_authority_queries() {
             module api;
 
             func selected(pos ready: bool)
-                requires(ready || blocking_execution())
+                requires(ready || same_thread_execution())
             {
             }
         "#,

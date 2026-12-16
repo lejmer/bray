@@ -4,15 +4,12 @@ using std.memory;
 
 trait Writer
 {
-    mut func write(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution());
+    mut func write(pos source: &[u8]) -> Result<usize, IoError>;
 
-    mut func flush() -> Result<unit, IoError>
-        requires(blocking_execution());
+    mut func flush() -> Result<unit, IoError>;
 
     /// Writes the complete borrowed byte range or reports the exact accepted prefix.
     mut func write_all(pos source: &[u8]) -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         let length: usize = source.length();
         let mut written: usize = 0;
@@ -52,15 +49,12 @@ trait Writer
 
 trait AsyncWriter
 {
-    mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution());
+    mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>;
 
-    mut async func flush_async() -> Result<unit, IoError>
-        requires(blocking_execution());
+    mut async func flush_async() -> Result<unit, IoError>;
 
     /// Asynchronously writes the complete borrowed byte range or reports the exact accepted prefix.
     mut async func write_all_async(pos source: &[u8]) -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         let length: usize = source.length();
         let mut written: usize = 0;
@@ -129,7 +123,6 @@ impl BufferedWriter<Sink>
 {
     mut func drain_buffered() -> Result<usize, IoError>
         with(Sink: Writer)
-        requires(blocking_execution())
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let mut committed: usize = 0;
@@ -175,7 +168,6 @@ impl BufferedWriter<Sink>
 
     mut func flush_buffered() -> Result<unit, IoError>
         with(Sink: Writer)
-        requires(blocking_execution())
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let committed: usize = try self.drain_buffered();
@@ -190,7 +182,6 @@ impl BufferedWriter<Sink>
 
     mut func write_buffered(pos source: &[u8]) -> Result<usize, IoError>
         with(Sink: Writer)
-        requires(blocking_execution())
     {
         let source_length: usize = source.length();
 
@@ -227,7 +218,6 @@ impl BufferedWriter<Sink>
 
     mut async func drain_buffered_async() -> Result<usize, IoError>
         with(Sink: AsyncWriter)
-        requires(blocking_execution())
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let mut committed: usize = 0;
@@ -273,7 +263,6 @@ impl BufferedWriter<Sink>
 
     mut async func flush_buffered_async() -> Result<unit, IoError>
         with(Sink: AsyncWriter)
-        requires(blocking_execution())
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
         let committed: usize = try await self.drain_buffered_async();
@@ -288,7 +277,6 @@ impl BufferedWriter<Sink>
 
     mut async func write_buffered_async(pos source: &[u8]) -> Result<usize, IoError>
         with(Sink: AsyncWriter)
-        requires(blocking_execution())
     {
         let source_length: usize = source.length();
 
@@ -325,7 +313,6 @@ impl BufferedWriter<Sink>
 
     consume mut async func into_sink_async() -> Result<Sink, IoError>
         with(Sink: AsyncWriter)
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = await self.flush_buffered_async();
 
@@ -340,7 +327,6 @@ impl BufferedWriter<Sink>
     /// couldn't drain end without another error.
     consume mut func finish() -> Result<unit, IoError>
         with(Sink: Writer, disposable<Sink>())
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = self.flush_buffered();
 
@@ -352,7 +338,6 @@ impl BufferedWriter<Sink>
 
     consume mut async func finish_async() -> Result<unit, IoError>
         with(Sink: AsyncWriter, disposable<Sink>())
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = await self.flush_buffered_async();
 
@@ -364,7 +349,6 @@ impl BufferedWriter<Sink>
 
     consume mut func into_sink() -> Result<Sink, IoError>
         with(Sink: Writer)
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = self.flush_buffered();
 
@@ -380,7 +364,6 @@ impl BufferedWriterSinkWriter = BufferedWriter<Sink>(Writer)
     with(Sink: Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         let result: Result<usize, IoError> = self.write_buffered(source);
 
@@ -388,7 +371,6 @@ impl BufferedWriterSinkWriter = BufferedWriter<Sink>(Writer)
     }
 
     mut func flush() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = self.flush_buffered();
 
@@ -400,7 +382,6 @@ impl BufferedWriterSinkAsyncWriter = BufferedWriter<Sink>(AsyncWriter)
     with(Sink: AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, IoError>
-        requires(blocking_execution())
     {
         let result: Result<usize, IoError> = await self.write_buffered_async(source);
 
@@ -408,7 +389,6 @@ impl BufferedWriterSinkAsyncWriter = BufferedWriter<Sink>(AsyncWriter)
     }
 
     mut async func flush_async() -> Result<unit, IoError>
-        requires(blocking_execution())
     {
         let result: Result<unit, IoError> = await self.flush_buffered_async();
 

@@ -422,7 +422,7 @@ mod tests {
     fn placement_changes_retain_local_metadata_without_allocating_lane_sets() {
         let state = ProtectedFrameStateDescriptor::new(
             ProtectedFrameStateId::new(3),
-            [ExecutionLaneRequirement::Compute],
+            [ExecutionLaneRequirement::MainThread],
             [super::ProtectedFrameStorageId::new(7)],
             [super::ProtectedFrameDependencyId::new(9)],
             ProtectedFrameAffinity::Movable,
@@ -433,8 +433,8 @@ mod tests {
 
         let updated = state.with_execution_requirements(
             [
-                ExecutionLaneRequirement::Blocking,
-                ExecutionLaneRequirement::Compute,
+                ExecutionLaneRequirement::MainThread,
+                ExecutionLaneRequirement::SameThread,
             ],
             ProtectedFrameAffinity::OriginThread,
         );
@@ -444,13 +444,7 @@ mod tests {
         assert_eq!(updated.dependencies().as_ptr(), dependencies);
         assert_eq!(updated.affinity(), ProtectedFrameAffinity::OriginThread);
 
-        assert_eq!(
-            updated.lane_requirements(),
-            [
-                ExecutionLaneRequirement::Blocking,
-                ExecutionLaneRequirement::Compute
-            ]
-        );
+        assert_eq!(updated.lane_requirements(), ExecutionLaneRequirement::ALL);
 
         let empty = ProtectedFrameStateDescriptor::new(
             ProtectedFrameStateId::new(0),
@@ -506,7 +500,7 @@ mod tests {
 
         let state = ProtectedFrameStateDescriptor::new(
             ProtectedFrameStateId::new(0),
-            [ExecutionLaneRequirement::Compute],
+            [ExecutionLaneRequirement::MainThread],
             [],
             [],
             ProtectedFrameAffinity::Movable,

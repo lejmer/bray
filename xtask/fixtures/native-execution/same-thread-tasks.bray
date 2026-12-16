@@ -27,8 +27,8 @@ async func pinned() -> usize
     return core.atomic.fetch_add<usize, 0>(&LOCAL.value, value = 1) + core.atomic.load<usize, 1>(&state.value);
 }
 
-async func blocking_pinned() -> usize
-    requires(blocking_execution(), same_thread_execution())
+async func nested_pinned() -> usize
+    requires(same_thread_execution())
 {
     return await pinned();
 }
@@ -44,7 +44,7 @@ async func main()
 
     assert(started == 7 || started == 3, "a started computation changed its thread");
 
-    let blocking: usize = try await blocking_pinned().start().join();
+    let nested: usize = try await nested_pinned().start().join();
 
-    assert(blocking >= 3, "a blocking computation changed its thread");
+    assert(nested >= 3, "a nested computation changed its thread");
 }

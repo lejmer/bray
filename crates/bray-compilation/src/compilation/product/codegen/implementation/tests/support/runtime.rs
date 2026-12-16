@@ -172,8 +172,6 @@ fn runtime_artifact_with_roles_and_platform_services(
         RuntimeCapability::CooperativeExecution,
         RuntimeCapability::LocalLanes,
         RuntimeCapability::MigratableLanes,
-        RuntimeCapability::BlockingLanes,
-        RuntimeCapability::ComputeLanes,
         RuntimeCapability::MainThreadLane,
         RuntimeCapability::PerformanceObservation,
     ];

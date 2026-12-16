@@ -426,10 +426,7 @@ fn dispatch(
 
     let thread = crate::bootstrap::current_runtime_thread().expect("fixture retains its Main attachment");
 
-    let lane = crate::ExecutionLane::new(
-        crate::ExecutionLanePlacement::MainThread(thread.id()),
-        crate::ExecutionWorkload::Cooperative,
-    );
+    let lane = crate::ExecutionLane::MainThread(thread.id());
 
     let context = TaskExecutionContext::source(
         Arc::clone(task),

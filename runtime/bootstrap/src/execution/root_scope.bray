@@ -112,7 +112,6 @@ trusted internal func nested_context(
     uses(intrinsic)
 {
     let active = trusted context(parent);
-    let lane = trusted selected_lane(parent);
     let mut value = trusted origin_context(attachment);
 
     if value.thread != active.thread
@@ -123,7 +122,6 @@ trusted internal func nested_context(
     value.driver =
     {
         placement = active.driver.placement,
-        workload = lane.workload,
         thread = value.thread
     };
 
@@ -235,7 +233,7 @@ trusted internal func suspend_binding(pos pointer: DataPointer<Context>) -> u32
 internal callable ResumeRoot =
     @abi(c)
     trusted func(pos pointer: DataPointer<Context>)
-        requires(trusted driver_binding_entry(context = pointer), blocking_execution());
+        requires(trusted driver_binding_entry(context = pointer));
 
 trusted internal func resume_operation() -> BindingResume
     uses(layout_reinterpret)
@@ -257,7 +255,7 @@ trusted internal func resume_operation() -> BindingResume
 
 @abi(c)
 trusted internal func resume_binding(pos pointer: DataPointer<Context>)
-    requires(trusted driver_binding_entry(context = pointer), blocking_execution())
+    requires(trusted driver_binding_entry(context = pointer))
     uses(intrinsic)
 {
     let selected = trusted binding_driver(pointer);

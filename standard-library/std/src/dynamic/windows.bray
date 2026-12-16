@@ -21,7 +21,6 @@ trusted internal func prepare_dynamic_library_open_path(
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
-        blocking_execution(),
     )
     ensures(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
@@ -63,7 +62,6 @@ trusted internal func prepare_dynamic_library_open_system(
     requires(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
-        blocking_execution(),
     )
     ensures(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
@@ -92,7 +90,6 @@ trusted internal func load_windows_library(
     pos name: DataPointer<u16>,
     flags: u32,
 ) -> Result<u64, std.platform.PlatformStatus>
-    requires(blocking_execution())
     uses(foreign_call)
 {
     let library: DataPointer<u8> = trusted std.os.windows.load_library_ex_w(
@@ -120,7 +117,6 @@ trusted internal func prepare_dynamic_library_symbol(
         trusted core.memory.initialized_range_as<u8>(pointer = name, count = length as usize),
         trusted core.memory.valid_write<DataPointer<u8>>(pointer = address, count = 1),
         trusted core.memory.aligned_for<DataPointer<u8>>(pointer = address),
-        blocking_execution(),
     )
     uses(foreign_call)
     ensures(
@@ -155,7 +151,6 @@ trusted internal func prepare_dynamic_library_symbol(
 
 @abi(c)
 trusted internal func platform_dynamic_library_close(pos handle: u64) -> std.platform.PlatformStatus
-    requires(blocking_execution())
     uses(foreign_call)
 {
     let library: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);

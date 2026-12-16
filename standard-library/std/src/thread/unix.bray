@@ -36,7 +36,6 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
 
 @abi(c)
 trusted internal func unix_thread_entry(pos context: DataPointer<u8>) -> DataPointer<u8>
-    requires(blocking_execution(), compute_execution())
 {
     trusted internal run_native_thread_start(context);
 
@@ -149,7 +148,6 @@ trusted internal func prepare_thread_create(
 
 @abi(c)
 trusted internal func platform_thread_join(pos owner: u64) -> std.platform.PlatformStatus
-    requires(blocking_execution())
 {
     let status: i32 = trusted std.os.unix.pthread_join(owner, std.memory.null<DataPointer<u8>>());
 

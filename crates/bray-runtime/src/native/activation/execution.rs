@@ -13,18 +13,12 @@ pub(in crate::native) fn frame_state(
     let affinity = ProtectedFrameAffinity::from_code(native.affinity().code())?;
     let requirements = native.lane_requirements().bits();
 
-    let known = NativeLaneRequirements::BLOCKING.bits()
-        | NativeLaneRequirements::COMPUTE.bits()
-        | NativeLaneRequirements::MAIN_THREAD.bits();
-
-    if requirements & !known != 0 {
+    if requirements & !NativeLaneRequirements::MAIN_THREAD.bits() != 0 {
         return None;
     }
 
     let lanes = ExecutionLaneRequirement::ALL.into_iter().filter(|requirement| {
         let flag = match requirement {
-            ExecutionLaneRequirement::Blocking => NativeLaneRequirements::BLOCKING,
-            ExecutionLaneRequirement::Compute => NativeLaneRequirements::COMPUTE,
             ExecutionLaneRequirement::MainThread => NativeLaneRequirements::MAIN_THREAD,
             // The affinity states that the frame stays on its origin thread.
             ExecutionLaneRequirement::SameThread => return false,

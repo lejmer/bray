@@ -21,11 +21,9 @@ internal const THREAD_CANCELLATION_POLL_MILLISECONDS: u32 = 10;
 @thread_local
 internal static CURRENT_THREAD_CONTROL: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
-callable Entry<State, T> = func(pos state: State) -> T
-    requires(blocking_execution(), compute_execution());
+callable Entry<State, T> = func(pos state: State) -> T;
 
-internal callable ThreadOperation = trusted func(pos context: usize)
-    requires(blocking_execution(), compute_execution());
+internal callable ThreadOperation = trusted func(pos context: usize);
 
 internal callable ThreadCancellationObservation =
     @abi(c)
@@ -186,7 +184,6 @@ struct Thread<T>
     }
 
     consume mut func join() -> RunResult<T>
-        requires(blocking_execution())
     {
         return trusted internal observe_thread<T>(
             &mut self,
@@ -196,7 +193,6 @@ struct Thread<T>
     }
 
     consume mut func cancel() -> RunResult<T>
-        requires(blocking_execution())
     {
         return trusted internal observe_thread<T>(
             &mut self,
@@ -206,7 +202,6 @@ struct Thread<T>
     }
 
     finalize()
-        requires(blocking_execution())
     {
         if self.active
         {

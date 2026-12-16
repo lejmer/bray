@@ -268,15 +268,15 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         symbol.clone(),
     )
     .with_lane_requirements([
+        ExecutionLaneRequirement::SameThread,
         ExecutionLaneRequirement::MainThread,
-        ExecutionLaneRequirement::Compute,
     ]);
 
     assert_eq!(
         binding.lane_requirements(),
         [
-            ExecutionLaneRequirement::Compute,
             ExecutionLaneRequirement::MainThread,
+            ExecutionLaneRequirement::SameThread,
         ]
     );
 

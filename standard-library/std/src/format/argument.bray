@@ -21,8 +21,7 @@ struct Argument<Value>
 /// Formats a value into a selected destination and preserves its failure type.
 trait Format<Destination, Failure>
 {
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
-        requires(blocking_execution());
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>;
 }
 
 /// Formats an argument into a destination without constructing an intermediate buffer.
@@ -31,7 +30,6 @@ func write_to<Value, Destination, Failure>(
     pos value: Argument<Value>,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>, Value: Format<Destination, Failure>)
-    requires(blocking_execution())
 {
     let formatted: &Value = value.value;
     let formatting_options: Options = value.options;
@@ -45,7 +43,6 @@ func write<Value>(
     pos value: Argument<Value>,
 ) -> Result<unit, std.memory.MemoryLayoutError>
     with(Value: Format<ByteSink, std.memory.MemoryLayoutError>)
-    requires(blocking_execution())
 {
     let formatted: &Value = value.value;
     let formatting_options: Options = value.options;

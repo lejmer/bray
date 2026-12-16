@@ -62,7 +62,6 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
 
 @abi(system)
 trusted internal func windows_thread_entry(pos context: DataPointer<u8>) -> u32
-    requires(blocking_execution(), compute_execution())
 {
     trusted internal run_native_thread_start(context);
 
@@ -180,7 +179,6 @@ trusted internal func prepare_thread_create(
 
 @abi(c)
 trusted internal func platform_thread_join(pos owner: u64) -> std.platform.PlatformStatus
-    requires(blocking_execution())
     uses(foreign_call)
 {
     let handle: DataPointer<u8> = trusted internal std.platform.handle_pointer(owner);

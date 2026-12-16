@@ -20,7 +20,6 @@ trusted internal func worker_callback(
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
-        operation != 4 || blocking_execution(),
         trusted bray.runtime.bootstrap.worker.callback_authorized(
             context = context,
             operation = operation,
@@ -37,7 +36,7 @@ trusted internal func worker_callback(
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
         trusted bray.runtime.bootstrap.worker.callback_returned(outcome = outcome)
     )
-    uses(raw_memory, intrinsic)
+    uses(intrinsic)
 {
     let reference = trusted bray.runtime.bootstrap.worker.callback_pool(
         context,
@@ -132,34 +131,6 @@ trusted internal func worker_callback(
             yield 0;
         }
         case 6 { yield trusted deadline_wait(owner, 1000); }
-        case 7
-        {
-            let actual = trusted bray.runtime.bootstrap.worker.read_scope(&scope, scope);
-            let incoming = trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(outcome);
-
-            let failure: bray.runtime.bootstrap.worker.Failure =
-            {
-                stage = incoming.report.worker_stage,
-                category = incoming.report.worker_category,
-                native_code = incoming.report.worker_native_code
-            };
-
-            if incoming.report.cause != 8 || incoming.report.reserved != 0 || incoming.report.outgoing_count != 0
-            {
-                trusted core.target.abort();
-            }
-
-            let selected = trusted worker_current(actual);
-
-            if selected.status != 0
-            {
-                trusted core.target.abort();
-            }
-
-            trusted record_worker_failure(&selected, owner, failure);
-
-            yield 0;
-        }
         case 8
         {
             if core.atomic.load<u32, 1>(&(trusted domain(owner)).completion) == 2
@@ -216,43 +187,4 @@ trusted internal func acquire_worker_ready(
     }
 
     return true;
-}
-
-trusted internal func record_worker_failure(
-    pos selected: &Current,
-    pos owner: &Reference,
-    pos failure: bray.runtime.bootstrap.worker.Failure
-)
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted retained(owner = owner),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(trusted view_owned(owner = &selected.acquisition))
-    uses(intrinsic)
-{
-    let arena = &(trusted domain(owner)).arena;
-
-    let ready = match trusted pending_observation(selected)
-    {
-        case ?value { yield value; }
-        case none { yield trusted core.target.abort(); }
-    };
-
-    let (reference, status) = trusted bray.runtime.bootstrap.task.retain_in_arena(arena, ready.task);
-
-    // Its source owner can resolve the task and withdraw the acquired registration
-    // before this worker dispatches it. Nothing remains to fail, and the next
-    // dispatch turn releases the withdrawn registration.
-    if reference matches none
-    {
-        return;
-    }
-
-    let task = trusted bray.runtime.bootstrap.task.take_retained(reference);
-
-    trusted record_task_failure(&task, failure);
-
-    trusted bray.runtime.bootstrap.task.dispose_reference(task);
 }

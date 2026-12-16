@@ -172,10 +172,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let field = ExecutableTemplateField::ExecutionLane;
 
         match read_u32(&mut self.reader, field)? {
-            0 => Ok(ExecutionLaneRequirement::Blocking),
-            1 => Ok(ExecutionLaneRequirement::Compute),
-            2 => Ok(ExecutionLaneRequirement::MainThread),
-            3 => Ok(ExecutionLaneRequirement::SameThread),
+            0 => Ok(ExecutionLaneRequirement::MainThread),
+            1 => Ok(ExecutionLaneRequirement::SameThread),
             other => Err(unknown_tag(field, other)),
         }
     }

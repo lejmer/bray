@@ -45,8 +45,8 @@ declarations. This keeps third-party names and physical database locations out o
 Timezone loading is demand-driven and thread-safe. Immutable provider state may be interned by stable zone name and
 pinned database version, including failed lookups. Caching changes cost without changing interpretation.
 
-Blocking time operations follow the execution-lane model shared with other platform services. An asynchronous wrapper
-carries its deferred requirements so starting it chooses a compatible lane and direct awaiting checks the current one.
+Blocking time operations announce that they block, like other platform services. An asynchronous wrapper
+carries its deferred requirements, so starting it or awaiting it checks them where it runs.
 
 ## Related documents
 

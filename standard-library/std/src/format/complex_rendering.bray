@@ -9,7 +9,6 @@ internal func write_complex_bits<Destination, Failure>(
     pos options: &Options,
 ) -> Result<unit, Failure>
     with(Destination: Sink<Failure>)
-    requires(blocking_execution())
 {
     let real_part: RealRendering = make_real_rendering(real, fraction_bits, exponent_bits, options);
     let imaginary_part: RealRendering = make_real_rendering(imaginary, fraction_bits, exponent_bits, options);

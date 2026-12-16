@@ -548,12 +548,12 @@ mod tests {
     #[test]
     fn inherited_execution_context_proves_only_the_matching_requirement() {
         for (requirement, expected) in [
-            ("requires(blocking_execution())", false),
+            ("requires(same_thread_execution())", false),
             ("", true),
-            ("requires(compute_execution())", true),
+            ("requires(main_thread_execution())", true),
         ] {
             let source = format!(
-                "module example; func wait() requires(blocking_execution()) {{ while true {{}} }} func root() {requirement} {{ wait(); }}"
+                "module example; func wait() requires(same_thread_execution()) {{ while true {{}} }} func root() {requirement} {{ wait(); }}"
             );
 
             let compilation = compilation(&source);
@@ -573,13 +573,8 @@ mod tests {
     }
 
     #[test]
-    fn atomic_wait_does_not_unwind_after_its_execution_requirement_is_proven() {
-        for (requirement, argument, expected) in [
-            ("requires(blocking_execution())", "0", false),
-            ("", "0", true),
-            ("requires(compute_execution())", "0", true),
-            ("requires(blocking_execution())", "fail()", true),
-        ] {
+    fn atomic_wait_unwinds_only_through_its_arguments() {
+        for (argument, expected) in [("0", false), ("fail()", true)] {
             let source = format!(
                 r#"
                 module app;
@@ -591,7 +586,7 @@ mod tests {
                     panic("argument failed");
                 }}
 
-                func root(pos storage: &core.atomic.Atomic<u32>) {requirement}
+                func root(pos storage: &core.atomic.Atomic<u32>)
                 {{
                     core.atomic.wait<u32, 1>(storage, {argument});
                 }}

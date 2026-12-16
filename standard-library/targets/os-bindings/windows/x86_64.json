@@ -355,11 +355,7 @@
           ],
           "result": "u32",
           "native_result": "unsigned",
-          "trusted": true,
-          "requires": [
-            "blocking_execution()",
-            "compute_execution()"
-          ]
+          "trusted": true
         },
         {
           "name": "ThreadStartRoutine",
@@ -374,11 +370,7 @@
           ],
           "result": "u32",
           "native_result": "DWORD",
-          "trusted": true,
-          "requires": [
-            "blocking_execution()",
-            "compute_execution()"
-          ]
+          "trusted": true
         },
         {
           "name": "ThreadStorageDestructor",
@@ -762,7 +754,6 @@
           "ownership": "success returns one caller-owned module reference",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -843,7 +834,6 @@
           "native_result": "VOID",
           "link": "Kernel32",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -1038,10 +1028,7 @@
           "symbol": "GetTickCount64",
           "target": "code",
           "type": "TickCountRoutine",
-          "ownership": "the returned owner retains Kernel32",
-          "dependencies": [
-            "blocking_execution"
-          ]
+          "ownership": "the returned owner retains Kernel32"
         }
       ],
       "statics": []

@@ -13,13 +13,11 @@ const THREAD_STATE: &str = r#"
     }
 
     func observe(pos state: Context)
-        requires(blocking_execution(), compute_execution())
     {
         _ = state;
     }
 
     func conflict()
-        requires(blocking_execution())
     {
         let mut value: i32 = 1;
         let state: Context = { value = &mut value };
@@ -36,7 +34,6 @@ const THREAD_STATE: &str = r#"
     }
 
     func joined()
-        requires(blocking_execution())
     {
         let mut value: i32 = 1;
         let state: Context = { value = &mut value };
@@ -67,7 +64,6 @@ const THREAD_STATE: &str = r#"
     }
 
     func caller()
-        requires(blocking_execution())
     {
         let mut thread: std.thread.Thread<unit> = escape();
 

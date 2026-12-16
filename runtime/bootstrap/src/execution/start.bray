@@ -56,7 +56,6 @@ trusted internal func root_execution(
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> Admission
     requires(
-        blocking_execution(),
         trusted frame_input(owner = &frame),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -124,12 +123,10 @@ trusted internal func root_execution(
                     };
                 }
 
-                // Host cleanup can block and compute on its physical driver. The async
-                // root has only the cooperative Main lane for its entire continuation.
+                // The async root runs on the Main lane for its entire continuation.
                 let lane: bray.runtime.bootstrap.scheduler.Lane =
                 {
                     placement = 3,
-                    workload = 0,
                     thread = active.thread
                 };
 
@@ -201,7 +198,6 @@ impl bray.runtime.bootstrap.activation.Producer
         pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> u32
         requires(
-            blocking_execution(),
             trusted view_owned(owner = &selected.acquisition),
             selected.status == 0,
             trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),

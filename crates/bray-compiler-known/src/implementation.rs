@@ -194,10 +194,6 @@ define_catalog_enum! {
         TaskJoin => "TaskJoin",
         /// Requests task cancellation and observes its terminal result.
         TaskCancel => "TaskCancel",
-        /// Tests whether the current execution lane permits blocking work.
-        BlockingExecution => "BlockingExecution",
-        /// Tests whether the current execution lane permits sustained compute work.
-        ComputeExecution => "ComputeExecution",
         /// Tests whether execution is on the distinguished initial thread.
         MainThreadExecution => "MainThreadExecution",
         /// Tests whether the computation stays on one thread until it completes.
@@ -459,10 +455,7 @@ impl ImplementationHook {
 
     /// Whether this predicate describes where the current computation runs.
     pub const fn is_execution_requirement(self) -> bool {
-        matches!(
-            self,
-            Self::BlockingExecution | Self::ComputeExecution | Self::MainThreadExecution | Self::SameThreadExecution
-        )
+        matches!(self, Self::MainThreadExecution | Self::SameThreadExecution)
     }
 
     /// Compiler-provided raw-memory and layout operations.
@@ -577,8 +570,6 @@ mod tests {
             ImplementationHook::FutureStart,
             ImplementationHook::TaskJoin,
             ImplementationHook::TaskCancel,
-            ImplementationHook::BlockingExecution,
-            ImplementationHook::ComputeExecution,
             ImplementationHook::MainThreadExecution,
             ImplementationHook::SameThreadExecution,
             ImplementationHook::TransferableCondition,

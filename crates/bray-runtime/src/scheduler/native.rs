@@ -7,7 +7,7 @@ use bray_runtime_model::{
 };
 
 use super::contract::SchedulerError;
-use crate::{ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload, TaskWakeCause};
+use crate::{ExecutionLane, ExecutionLaneSelectionError, TaskWakeCause};
 
 // Every reference names a Bray-created domain retained by SchedulerData. Native
 // callers lend real initialized slots/slices and never copy the opaque owner.
@@ -227,9 +227,7 @@ impl BrayScheduler {
                 RuntimeCapability::CooperativeExecution => 1,
                 RuntimeCapability::LocalLanes => 2,
                 RuntimeCapability::MigratableLanes => 4,
-                RuntimeCapability::BlockingLanes => 8,
-                RuntimeCapability::ComputeLanes => 16,
-                RuntimeCapability::MainThreadLane => 32,
+                RuntimeCapability::MainThreadLane => 8,
                 RuntimeCapability::PerformanceObservation | RuntimeCapability::Reactor => 0,
             }
         });
@@ -257,11 +255,9 @@ impl BrayScheduler {
                 ProtectedFrameAffinity::OriginThread => 1,
                 ProtectedFrameAffinity::MainThread => 2,
             },
-            workloads: descriptor.lane_requirements().iter().fold(0, |bits, requirement| {
+            lanes: descriptor.lane_requirements().iter().fold(0, |bits, requirement| {
                 bits | match requirement {
-                    ExecutionLaneRequirement::Blocking => 1,
-                    ExecutionLaneRequirement::Compute => 2,
-                    ExecutionLaneRequirement::MainThread => 4,
+                    ExecutionLaneRequirement::MainThread => 1,
                     // The affinity states that the frame stays on its origin thread.
                     ExecutionLaneRequirement::SameThread => 0,
                 }
@@ -282,11 +278,9 @@ impl BrayScheduler {
             0 => return Ok(from_native(lane)),
             1 => RuntimeCapability::CooperativeExecution,
             2 => RuntimeCapability::LocalLanes,
-            3 => RuntimeCapability::BlockingLanes,
-            4 => RuntimeCapability::ComputeLanes,
-            5 => RuntimeCapability::MainThreadLane,
-            6 => return Err(ExecutionLaneSelectionError::ConflictingAffinity.into()),
-            7 => {
+            3 => RuntimeCapability::MainThreadLane,
+            4 => return Err(ExecutionLaneSelectionError::ConflictingAffinity.into()),
+            5 => {
                 return Err(SchedulerError::UnknownTask(
                     registration.expect("only a registered lane query can observe retirement").0,
                 ));
@@ -305,23 +299,14 @@ impl Drop for BrayScheduler {
 }
 
 pub(crate) fn to_native(lane: ExecutionLane) -> NativeSchedulerLane {
-    let (placement, thread) = match lane.placement() {
-        ExecutionLanePlacement::Migratable => (0, 0),
-        ExecutionLanePlacement::PinnedWorker(thread) => (1, thread.raw()),
-        ExecutionLanePlacement::OriginThread(thread) => (2, thread.raw()),
-        ExecutionLanePlacement::MainThread(thread) => (3, thread.raw()),
+    let (placement, thread) = match lane {
+        ExecutionLane::Migratable => (0, 0),
+        ExecutionLane::PinnedWorker(thread) => (1, thread.raw()),
+        ExecutionLane::OriginThread(thread) => (2, thread.raw()),
+        ExecutionLane::MainThread(thread) => (3, thread.raw()),
     };
 
-    NativeSchedulerLane {
-        placement,
-        thread,
-        workload: match lane.workload() {
-            ExecutionWorkload::Cooperative => 0,
-            ExecutionWorkload::Blocking => 1,
-            ExecutionWorkload::Compute => 2,
-            ExecutionWorkload::BlockingCompute => 3,
-        },
-    }
+    NativeSchedulerLane { placement, thread }
 }
 
 pub(crate) fn from_native(lane: NativeSchedulerLane) -> ExecutionLane {
@@ -331,23 +316,13 @@ pub(crate) fn from_native(lane: NativeSchedulerLane) -> ExecutionLane {
             .id()
     };
 
-    let placement = match lane.placement {
-        0 => ExecutionLanePlacement::Migratable,
-        1 => ExecutionLanePlacement::PinnedWorker(thread()),
-        2 => ExecutionLanePlacement::OriginThread(thread()),
-        3 => ExecutionLanePlacement::MainThread(thread()),
+    match lane.placement {
+        0 => ExecutionLane::Migratable,
+        1 => ExecutionLane::PinnedWorker(thread()),
+        2 => ExecutionLane::OriginThread(thread()),
+        3 => ExecutionLane::MainThread(thread()),
         placement => panic!("Bray selected unknown lane placement {placement}"),
-    };
-
-    let workload = match lane.workload {
-        0 => ExecutionWorkload::Cooperative,
-        1 => ExecutionWorkload::Blocking,
-        2 => ExecutionWorkload::Compute,
-        3 => ExecutionWorkload::BlockingCompute,
-        workload => panic!("Bray selected unknown workload {workload}"),
-    };
-
-    ExecutionLane::new(placement, workload)
+    }
 }
 
 pub(crate) const fn cause(cause: TaskWakeCause) -> u32 {
@@ -375,5 +350,5 @@ pub(super) fn lane_bit(lane: ExecutionLane, thread: RuntimeThreadId) -> u32 {
         return 0;
     }
 
-    1 << (lane.placement * 4 + lane.workload)
+    1 << lane.placement
 }

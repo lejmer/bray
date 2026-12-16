@@ -231,10 +231,6 @@ pub const CAPABILITY_COOPERATIVE: &str = "Cooperative task scheduling";
 pub const CAPABILITY_LOCAL_LANES: &str = "Thread-affine execution lanes";
 /// Describes migratable execution lanes.
 pub const CAPABILITY_MIGRATABLE_LANES: &str = "Execution lanes that may migrate between workers";
-/// Describes blocking execution lanes.
-pub const CAPABILITY_BLOCKING_LANES: &str = "Execution lanes for blocking operations";
-/// Describes compute execution lanes.
-pub const CAPABILITY_COMPUTE_LANES: &str = "Execution lanes for compute-bound work";
 /// Describes main-thread execution.
 pub const CAPABILITY_MAIN_THREAD: &str = "Execution constrained to the process main thread";
 /// Describes reactor support.

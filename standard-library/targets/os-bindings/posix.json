@@ -107,7 +107,6 @@
           "ownership": "success releases one directory stream",
           "initialization": "released directory storage becomes unavailable",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -129,7 +128,6 @@
           "ownership": "the caller retains directory stream ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -183,7 +181,6 @@
           "ownership": "the caller retains descriptor and status storage ownership",
           "initialization": "success initializes one native file status record",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -221,7 +218,6 @@
           "ownership": "the caller retains directory and status storage ownership",
           "initialization": "success initializes one native file status record",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -244,7 +240,6 @@
           "ownership": "the caller retains descriptor ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -271,7 +266,6 @@
           "ownership": "the caller owns destination storage",
           "initialization": "success initializes one terminated path",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ],
@@ -352,7 +346,6 @@
           "ownership": "the caller retains descriptor ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -379,7 +372,6 @@
           "ownership": "success creates one filesystem directory entry",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -439,7 +431,6 @@
           "ownership": "the caller retains duration and remaining storage ownership",
           "initialization": "an interrupted wait initializes remaining duration storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -462,7 +453,6 @@
           "ownership": "success transfers one directory stream to the caller",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -510,7 +500,6 @@
           "ownership": "success transfers one child process identity to the caller",
           "initialization": "success initializes the child process identity",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -543,7 +532,6 @@
           "ownership": "the caller retains descriptor and destination ownership",
           "initialization": "success initializes the returned destination prefix",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ],
@@ -574,7 +562,6 @@
           "ownership": "the directory stream retains returned storage ownership until the next read",
           "initialization": "success returns one initialized native directory entry",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -602,7 +589,6 @@
           "ownership": "success transfers the filesystem name",
           "initialization": "both paths point to terminated native strings",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -625,7 +611,6 @@
           "ownership": "success removes one empty directory entry",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -648,7 +633,6 @@
           "ownership": "success removes one filesystem name",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -676,7 +660,6 @@
           "ownership": "the caller retains status storage ownership",
           "initialization": "success initializes one native file status record",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -855,7 +838,6 @@
             "result != 0 || trusted core.memory.initialized_range_as<i32>(pointer = descriptors, count = 2)"
           ],
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -888,7 +870,6 @@
           "ownership": "success reaps a terminal child process",
           "initialization": "success initializes one native wait status",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -921,7 +902,6 @@
           "ownership": "the caller retains descriptor and source ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ],

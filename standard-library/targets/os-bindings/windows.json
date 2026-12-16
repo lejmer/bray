@@ -600,7 +600,6 @@
           "ownership": "success creates one filesystem directory entry",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -653,7 +652,6 @@
           "ownership": "success returns one caller-owned file handle",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -691,7 +689,6 @@
           "ownership": "success returns two caller-owned pipe handles",
           "initialization": "success initializes both handle outputs",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -759,7 +756,6 @@
           "ownership": "success initializes two caller-owned process handles",
           "initialization": "command line is mutable terminated text and success initializes process information",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -782,7 +778,6 @@
           "ownership": "success removes one filesystem name",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -826,7 +821,6 @@
           "ownership": "the caller retains handle ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -958,7 +952,6 @@
           "ownership": "success returns one caller-owned search handle",
           "initialization": "success initializes one WIN32_FIND_DATAW value",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1069,7 +1062,6 @@
           "ownership": "the caller retains search handle ownership",
           "initialization": "success initializes one WIN32_FIND_DATAW value",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1218,7 +1210,6 @@
           "ownership": "the caller owns output storage",
           "initialization": "success initializes one WIN32_FILE_ATTRIBUTE_DATA value",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1246,7 +1237,6 @@
           "ownership": "the caller owns output storage",
           "initialization": "success initializes one BY_HANDLE_FILE_INFORMATION value",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1279,7 +1269,6 @@
           "ownership": "success transfers the filesystem name",
           "initialization": "both paths point to terminated native strings",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1326,7 +1315,6 @@
           "ownership": "success removes one empty directory entry",
           "initialization": "path points to a terminated native string",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1364,7 +1352,6 @@
           "ownership": "the caller retains handle ownership",
           "initialization": "success initializes position when supplied",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "raw_memory"
           ]
@@ -1392,7 +1379,6 @@
           "ownership": "the caller retains process handle ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call"
           ]
         },
@@ -1508,7 +1494,6 @@
           "ownership": "the caller retains handle ownership",
           "initialization": "no output storage",
           "dependencies": [
-            "blocking_execution",
             "foreign_call",
             "native_thread"
           ]

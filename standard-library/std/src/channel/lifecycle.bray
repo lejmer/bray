@@ -208,7 +208,6 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket
 }
 
 trusted internal async func wait_for_channel_change(pos word: &core.atomic.Atomic<u32>, pos generation: u32)
-    requires(blocking_execution())
 {
     if core.atomic.load<u32, 0>(word) == generation
     {

@@ -17,7 +17,6 @@ struct Directory
     internal mut is_open: bool;
 
     trusted construct open(pos path: &std.path.Path) -> Result<Self, std.io.IoError>
-        requires(blocking_execution())
     {
         let mut handle: u64 = 0;
 
@@ -48,7 +47,6 @@ struct Directory
     }
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        requires(Directory.complete(value = &self) || blocking_execution())
         ensures(result matches Error(_) || Directory.complete(value = &self))
         when(Directory.complete(value = &self))
         {
@@ -74,7 +72,6 @@ struct Directory
     }
 
     trusted mut func next() -> Result<DirectoryEntry?, std.io.IoError>
-        requires(blocking_execution())
     {
         if !self.is_open
         {
@@ -85,13 +82,11 @@ struct Directory
     }
 
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
-        requires(blocking_execution())
     {
         return self.next();
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
-        requires(Directory.complete(value = &self) || blocking_execution())
     {
         try trusted close_directory(&mut self);
 
@@ -99,14 +94,12 @@ struct Directory
     }
 
     consume mut async func close_async() -> Result<unit, std.io.IoError>
-        requires(Directory.complete(value = &self) || blocking_execution())
     {
         return self.close();
     }
 }
 
 trusted internal func close_directory(pos directory: &mut Directory) -> Result<unit, std.io.IoError>
-    requires(Directory.complete(value = &directory.*) || blocking_execution())
     ensures(result matches Error(_) || Directory.complete(value = &directory.*))
     when(Directory.complete(value = &directory.*))
     {

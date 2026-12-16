@@ -220,8 +220,6 @@ impl ExecutionWire {
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum LaneWire {
-    Blocking,
-    Compute,
     MainThread,
     SameThread,
 }
@@ -229,8 +227,6 @@ enum LaneWire {
 impl LaneWire {
     const fn from_lane(lane: ExecutionLaneRequirement) -> Self {
         match lane {
-            ExecutionLaneRequirement::Blocking => Self::Blocking,
-            ExecutionLaneRequirement::Compute => Self::Compute,
             ExecutionLaneRequirement::MainThread => Self::MainThread,
             ExecutionLaneRequirement::SameThread => Self::SameThread,
         }
@@ -238,8 +234,6 @@ impl LaneWire {
 
     const fn into_lane(self) -> ExecutionLaneRequirement {
         match self {
-            Self::Blocking => ExecutionLaneRequirement::Blocking,
-            Self::Compute => ExecutionLaneRequirement::Compute,
             Self::MainThread => ExecutionLaneRequirement::MainThread,
             Self::SameThread => ExecutionLaneRequirement::SameThread,
         }

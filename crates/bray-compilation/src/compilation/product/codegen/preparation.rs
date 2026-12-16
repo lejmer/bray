@@ -584,18 +584,18 @@ mod tests {
             r#"
             module app;
 
-            public struct Blocking
+            public struct OnMain
             {
                 destruct()
-                    requires(blocking_execution())
+                    requires(main_thread_execution())
                 {
                 }
             }
 
-            public struct Computing
+            public struct Pinned
             {
                 destruct()
-                    requires(compute_execution())
+                    requires(same_thread_execution())
                 {
                 }
             }
@@ -605,16 +605,16 @@ mod tests {
                 return value;
             }
 
-            public async func blocking(pos value: Blocking) -> Blocking
-                requires(blocking_execution())
+            public async func on_main(pos value: OnMain) -> OnMain
+                requires(main_thread_execution())
             {
-                return await identity<Blocking>(value);
+                return await identity<OnMain>(value);
             }
 
-            public async func computing(pos value: Computing) -> Computing
-                requires(compute_execution())
+            public async func pinned(pos value: Pinned) -> Pinned
+                requires(same_thread_execution())
             {
-                return await identity<Computing>(value);
+                return await identity<Pinned>(value);
             }
         "#,
         );

@@ -924,10 +924,10 @@ macro_rules! runtime_role_catalog {
             }
             WorkerDemand {
                 "Own demanded worker lifetime and exact-thread execution.", "worker_demand",
-                native: (WORKER_DEMAND_SYMBOL = "bray_runtime_worker_demand", [Pointer, U32, Pointer] -> U32),
+                native: (WORKER_DEMAND_SYMBOL = "bray_runtime_worker_demand", [Pointer, Pointer] -> U32),
                 service: Execution,
                 call_hook: (),
-                compiler: C [Pointer, U32, Pointer] -> U32,
+                compiler: C [Pointer, Pointer] -> U32,
                 owner: Host, availability: All, bootstrap: ("worker.demand"), host_control: false,
                 capabilities: [],
                 effects: []

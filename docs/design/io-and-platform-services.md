@@ -61,7 +61,7 @@ Platform mechanisms expose completion sources. Runtime roles own scheduling, wai
 resolution. Private trusted owners connect the two and retain buffers and resources until terminal completion.
 Cancellation requests alone do not end those dependencies.
 
-Async adapters use event integration or a compatible blocking lane. Synchronous services can operate without selecting
+Async adapters use event integration or an announced blocking operation. Synchronous services can operate without selecting
 an async scheduler. Callback entry requires an explicit root, panic, synchronization, and ownership contract rather than
 calling arbitrary Bray code from a platform operation.
 

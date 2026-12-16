@@ -398,9 +398,9 @@ mod tests {
     fn tag_sets_follow_the_order_of_their_meaning() {
         let field = InterfaceValidationField::RuntimeCapability;
 
-        // Performance observation has wire tag 8 but sorts before cooperative execution, tag 1.
+        // Performance observation has wire tag 6 but sorts before cooperative execution, tag 1.
         assert_eq!(
-            read(&[8, 1]),
+            read(&[6, 1]),
             Ok(vec![
                 RuntimeCapability::PerformanceObservation,
                 RuntimeCapability::CooperativeExecution
@@ -408,7 +408,7 @@ mod tests {
         );
 
         assert_eq!(
-            read(&[1, 8]),
+            read(&[1, 6]),
             Err(crate::semantic::codec::malformed(
                 InterfaceMalformedCause::OrderingViolationAt { field, index: 1 }
             ))

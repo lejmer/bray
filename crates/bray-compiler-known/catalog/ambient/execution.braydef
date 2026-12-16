@@ -1,18 +1,6 @@
 catalog compiler_known revision 1;
 
 scope Ambient at ambient {
-    declaration BlockingExecution {
-        implementation BlockingExecution;
-
-        surface { trusted predicate blocking_execution(); }
-    }
-
-    declaration ComputeExecution {
-        implementation ComputeExecution;
-
-        surface { trusted predicate compute_execution(); }
-    }
-
     declaration ForeignCall {
         kind trusted_capability;
         surface { trusted predicate foreign_call(); }

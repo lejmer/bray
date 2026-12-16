@@ -12,7 +12,6 @@ trusted internal func open_dynamic_library_path(
     pos path: &std.path.Path,
     policy: LoadPolicy,
 ) -> Result<u64, std.ffi.ForeignError>
-    requires(blocking_execution())
 {
     let mut handle: u64 = 0;
 
@@ -31,7 +30,6 @@ trusted internal func open_dynamic_library_system(
     pos identity: SystemLibrary,
     policy: LoadPolicy,
 ) -> Result<u64, std.ffi.ForeignError>
-    requires(blocking_execution())
 {
     let mut handle: u64 = 0;
 
@@ -47,7 +45,6 @@ trusted internal func open_dynamic_library_system(
 }
 
 trusted internal func release_dynamic_library(pos library: &mut DynamicLibrary) -> Result<unit, std.ffi.ForeignError>
-    requires(DynamicLibrary.complete(value = &library.*) || blocking_execution())
     ensures(result matches Error(_) || DynamicLibrary.complete(value = &library.*))
     when(DynamicLibrary.complete(value = &library.*))
     {
@@ -106,7 +103,6 @@ trusted internal func platform_dynamic_library_open_path(
         trusted core.memory.synchronized_access<u64>(pointer = opened),
         trusted core.memory.movement_stable<u64>(pointer = opened),
         trusted core.memory.finalization_pending<u64>(pointer = opened),
-        blocking_execution(),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -145,7 +141,6 @@ trusted internal func platform_dynamic_library_symbol(
         trusted core.memory.synchronized_access<DataPointer<u8>>(pointer = address),
         trusted core.memory.movement_stable<DataPointer<u8>>(pointer = address),
         trusted core.memory.finalization_pending<DataPointer<u8>>(pointer = address),
-        blocking_execution(),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -178,7 +173,6 @@ trusted internal func platform_dynamic_library_open_system(
         trusted core.memory.synchronized_access<u64>(pointer = opened),
         trusted core.memory.movement_stable<u64>(pointer = opened),
         trusted core.memory.finalization_pending<u64>(pointer = opened),
-        blocking_execution(),
     )
     uses(raw_memory, unchecked_init)
 {

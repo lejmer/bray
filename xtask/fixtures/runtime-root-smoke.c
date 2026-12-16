@@ -70,7 +70,6 @@ enum RootMode
     ROOT_PANICKED,
     ROOT_CANCELLED,
     ROOT_CHILD,
-    ROOT_REJECTED_BLOCKING,
 };
 
 typedef struct
@@ -109,7 +108,7 @@ static ActivationState root_state(
     uintptr_t argument
 )
 {
-    RootFrame* frame = (RootFrame*)context;
+    (void)context;
     (void)state;
     (void)operation;
     (void)argument;
@@ -117,35 +116,30 @@ static ActivationState root_state(
 
     return (ActivationState){
         .affinity = 2,
-        .lanes = frame->mode == ROOT_REJECTED_BLOCKING ? 5 : 4,
+        .lanes = 1,
     };
 }
 
-static void check_root_callback_readiness(RootFrame* frame, uint32_t expected)
+static void check_root_callback_readiness(RootFrame* frame)
 {
-    for (uint32_t lanes = 1; lanes <= 2; ++lanes)
+    for (uint32_t operation = 3; operation <= 5; operation += 2)
     {
-        for (uint32_t operation = 3; operation <= 5; operation += 2)
-        {
-            ActivationExecution execution = { 0 };
+        ActivationExecution execution = { 0 };
 
-            if (bray_runtime_activation_snapshot(&frame->header, 0, operation, 6, &execution) != 0)
-                abort();
+        if (bray_runtime_activation_snapshot(&frame->header, 0, operation, 6, &execution) != 0)
+            abort();
 
-            execution.requirements.lanes = 4 | lanes;
+        ActivationInvocation invocation = {
+            .execution = &execution,
+            .descriptor = frame->header.descriptor,
+            .context = (uintptr_t)frame,
+            .operation = { .tag = operation, .value.cleanup_exit = 6 },
+        };
 
-            ActivationInvocation invocation = {
-                .execution = &execution,
-                .descriptor = frame->header.descriptor,
-                .context = (uintptr_t)frame,
-                .operation = { .tag = operation, .value.cleanup_exit = 6 },
-            };
+        bray_runtime_activation_action_readiness(&invocation);
 
-            bray_runtime_activation_action_readiness(&invocation);
-
-            if (invocation.admission != expected)
-                abort();
-        }
+        if (invocation.admission != 0)
+            abort();
     }
 }
 
@@ -154,7 +148,7 @@ static void root_resume(ActivationProgress* progress, uintptr_t context)
     RootFrame* frame = (RootFrame*)context;
 
     require_root_thread();
-    check_root_callback_readiness(frame, 6);
+    check_root_callback_readiness(frame);
 
     ++frame->resumes;
 
@@ -301,7 +295,7 @@ static int check_execution_roots(void)
     const RootConfiguration configuration = {
         .tasks = 1,
         .timers = 1,
-        .capabilities = 63,
+        .capabilities = 15,
     };
 
     const ActivationDescriptor descriptor = {
@@ -349,68 +343,6 @@ static int check_execution_roots(void)
     bray_runtime_execution_owner_release(&duplicate, scope.storage);
 
     if (bray_runtime_execution_scope_finish(scope.storage) != 0)
-        return 249;
-
-    CleanupLease rejected_lease = { 0 };
-    ActivationRecords rejected_records = { 0 };
-    RunOutcome rejected_outcome = { 0 };
-
-    if (bray_runtime_cleanup_storage_admission(&descriptor.storage, &rejected_lease) != 0)
-        return 249;
-
-    RootFrame* rejected_frame = (RootFrame*)bray_runtime_cleanup_storage_activation(
-        &rejected_lease,
-        &descriptor.storage
-    );
-    InactiveActivation rejected_token = { rejected_lease, &descriptor };
-
-    if (rejected_frame == NULL)
-        return 249;
-
-    bray_runtime_activation_initialization(
-        &rejected_token,
-        (uintptr_t)rejected_frame,
-        &rejected_records
-    );
-
-    rejected_frame->mode = ROOT_REJECTED_BLOCKING;
-    rejected_frame->resumes = 0;
-
-    if (bray_runtime_activation_publication(&rejected_token) != 0)
-        return 249;
-
-    RootAdmission rejected = bray_runtime_root_execution(
-        (uintptr_t)&rejected_token,
-        &rejected_outcome
-    );
-
-    unsigned before_rejection_disposal = root_destructions;
-
-    if (
-        rejected.status == 0 ||
-        rejected.task != 0 ||
-        rejected_frame->resumes != 0
-    )
-        return 249;
-
-    bray_runtime_inactive_frame_broadcast(
-        &rejected_token,
-        bray_runtime_activation_callback,
-        bray_runtime_activation_action_readiness,
-        &rejected_outcome
-    );
-
-    bray_runtime_inactive_frame_resolution(
-        &rejected_token,
-        bray_runtime_activation_callback,
-        bray_runtime_activation_action_readiness,
-        &rejected_outcome
-    );
-
-    if (
-        rejected_outcome.state != 0 ||
-        root_destructions != before_rejection_disposal + 1
-    )
         return 249;
 
     for (enum RootMode mode = ROOT_SUCCESS; mode <= ROOT_CANCELLED; ++mode)
@@ -462,7 +394,7 @@ static int check_execution_roots(void)
 
         outcome = bray_runtime_root_terminal_observation(admitted.task);
 
-        check_root_callback_readiness(frame, 0);
+        check_root_callback_readiness(frame);
 
         if (
             frame->lexical_cleanup != 1 ||

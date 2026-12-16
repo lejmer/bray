@@ -137,7 +137,6 @@ internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos f
 }
 
 internal async func mutex_holders_exclude_each_other()
-    requires(blocking_execution())
 {
     let counter: std.sync.Mutex<u32> = std.sync.Mutex<u32>(0);
     let first: Task<unit> = increment_mutex(&counter).start();
@@ -158,7 +157,7 @@ internal async func mutex_holders_exclude_each_other()
 }
 
 internal async func panic_while_holding(pos counter: &std.sync.Mutex<u32>)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(&counter.instance))
+    requires(trusted std.sync.mutex.valid(&counter.instance))
     ensures(trusted std.sync.mutex.valid(&counter.instance))
 {
     let guard: std.sync.MutexGuard<u32> = counter.lock();
@@ -167,7 +166,7 @@ internal async func panic_while_holding(pos counter: &std.sync.Mutex<u32>)
 }
 
 internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(&counter.instance))
+    requires(trusted std.sync.mutex.valid(&counter.instance))
     ensures(trusted std.sync.mutex.valid(&counter.instance))
 {
     let mut remaining: u32 = 8;
@@ -187,7 +186,6 @@ internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
 }
 
 internal async func barrier_releases_every_round()
-    requires(blocking_execution())
 {
     match consume std.sync.Barrier(participants = 2)
     {
@@ -197,7 +195,7 @@ internal async func barrier_releases_every_round()
 }
 
 internal async func cross_barrier_together(pos barrier: &std.sync.Barrier)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(barrier.marker()))
+    requires(trusted std.sync.mutex.valid(barrier.marker()))
     ensures(trusted std.sync.mutex.valid(barrier.marker()))
 {
     let leaders: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
@@ -211,7 +209,7 @@ internal async func cross_barrier_together(pos barrier: &std.sync.Barrier)
 }
 
 internal async func cross_barrier(pos barrier: &std.sync.Barrier, pos leaders: &std.atomic.Atomic<u32>)
-    requires(blocking_execution(), trusted std.sync.mutex.valid(barrier.marker()))
+    requires(trusted std.sync.mutex.valid(barrier.marker()))
     ensures(trusted std.sync.mutex.valid(barrier.marker()))
 {
     let mut remaining: u32 = 4;

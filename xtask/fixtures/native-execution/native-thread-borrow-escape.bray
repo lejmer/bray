@@ -8,7 +8,6 @@ struct Context
 }
 
 func observe(pos state: Context)
-    requires(blocking_execution(), compute_execution())
 {
     state;
 }

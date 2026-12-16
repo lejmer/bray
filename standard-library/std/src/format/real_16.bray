@@ -29,7 +29,6 @@ impl R16Format = r16(Format<Destination, Failure>)
     with(Destination: Sink<Failure>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
-        requires(blocking_execution())
     {
         let value: RealRendering = make_real_rendering(real16_bits(&self), 10, 5, options);
 

@@ -27,7 +27,6 @@ struct DynamicLibrary
     internal mut is_owned_value: bool;
 
     internal construct open_path(pos path: &std.path.Path, pos policy: LoadPolicy) -> Result<Self, std.ffi.ForeignError>
-        requires(blocking_execution())
     {
         let handle: u64 = try trusted open_dynamic_library_path(path, policy = policy);
 
@@ -43,7 +42,6 @@ struct DynamicLibrary
         pos identity: SystemLibrary,
         pos policy: LoadPolicy
     ) -> Result<Self, std.ffi.ForeignError>
-        requires(blocking_execution())
     {
         let handle: u64 = try trusted open_dynamic_library_system(identity, policy = policy);
 
@@ -74,7 +72,6 @@ struct DynamicLibrary
     }
 
     trusted finalize() -> Result<unit, std.ffi.ForeignError>
-        requires(DynamicLibrary.complete(value = &self) || blocking_execution())
         ensures(result matches Error(_) || DynamicLibrary.complete(value = &self))
         when(DynamicLibrary.complete(value = &self))
         {
@@ -94,7 +91,6 @@ struct DynamicLibrary
     }
 
     consume mut func close() -> Result<unit, std.ffi.ForeignError>
-        requires(DynamicLibrary.complete(value = &self) || blocking_execution())
     {
         try trusted release_dynamic_library(&mut self);
 
@@ -110,7 +106,6 @@ struct DynamicLibrary
     /// loader cannot find the name. Returns `ForeignErrorKind.IncompatibleAbi` when the loader returns a null address.
     trusted func symbol<T>(pos name: &[u8]) -> Result<DynamicSymbol<T>, std.ffi.ForeignError>
         borrows(self)
-        requires(blocking_execution())
     {
         return trusted resolve_dynamic_symbol<T>(&self, name);
     }

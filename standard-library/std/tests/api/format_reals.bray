@@ -20,7 +20,6 @@ trusted func assert_real_format<Value>(
     options: std.format.Options = std.format.Options(),
 )
     with(Value: std.format.Format<std.format.FixedSink, std.format.FixedSinkError>)
-    requires(blocking_execution())
 {
     let parts: [string; 1] = [expected];
 
@@ -33,7 +32,6 @@ trusted func assert_real_format_parts<Value>(
     options: std.format.Options = std.format.Options(),
 )
     with(Value: std.format.Format<std.format.FixedSink, std.format.FixedSinkError>)
-    requires(blocking_execution())
 {
     let mut storage: bytes<1024> = [0; 1024];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
@@ -336,7 +334,6 @@ struct PartialRealSink
 impl PartialRealSinkFormatting = PartialRealSink(std.format.Sink<RealFormatFailure>)
 {
     mut func write(pos source: &[u8]) -> Result<unit, RealFormatFailure>
-        requires(blocking_execution())
     {
         let mut index: usize = 0;
 

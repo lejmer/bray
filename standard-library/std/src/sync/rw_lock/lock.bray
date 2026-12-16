@@ -23,7 +23,6 @@ struct RwLock<T>
     }
 
     trusted func read() -> RwLockReadGuard<T>
-        requires(blocking_execution())
         requires(trusted std.sync.rw_lock.valid(&self.instance))
         ensures(
             trusted std.sync.rw_lock.valid(&self.instance),
@@ -64,7 +63,6 @@ struct RwLock<T>
     }
 
     trusted func write() -> RwLockWriteGuard<T>
-        requires(blocking_execution())
         requires(trusted std.sync.rw_lock.valid(&self.instance))
         ensures(
             trusted std.sync.rw_lock.valid(&self.instance),

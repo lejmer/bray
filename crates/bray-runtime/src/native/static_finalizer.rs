@@ -337,32 +337,23 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_runtime_services_every_owned_cleanup_lane() {
+    fn cleanup_runtime_services_a_movable_cleanup_frame() {
         let _isolation = super::super::state::test_runtime_isolation();
 
-        let cases = [
-            (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE),
-            (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING),
-            (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::COMPUTE),
-        ];
+        RESOLUTIONS.set(0);
 
-        let ((), runtime_incidents) = with_static_cleanup_runtime(|| {
-            for (affinity, requirements) in cases {
-                RESOLUTIONS.set(0);
-
-                let incidents = run_static_finalizer(
-                    super::super::export::bray_runtime_task_allocation()
-                        .task()
-                        .expect("the finalizer reserves its Source claim"),
-                    inactive_frame(affinity, requirements),
-                    resolve,
-                );
-
-                assert!(incidents.iter().all(Option::is_none), "{requirements:?}");
-                assert_eq!(RESOLUTIONS.get(), 1, "{requirements:?}");
-            }
+        let (incidents, runtime_incidents) = with_static_cleanup_runtime(|| {
+            run_static_finalizer(
+                super::super::export::bray_runtime_task_allocation()
+                    .task()
+                    .expect("the finalizer reserves its Source claim"),
+                inactive_frame(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE),
+                resolve,
+            )
         });
 
+        assert!(incidents.iter().all(Option::is_none));
+        assert_eq!(RESOLUTIONS.get(), 1);
         assert!(runtime_incidents.is_none());
     }
 
@@ -459,24 +450,13 @@ mod tests {
     }
 
     extern "C-unwind" fn resume(destination: &mut NativeFrameProgress, context: usize) {
-        use crate::lane::{ExecutionLanePlacement, ExecutionWorkload};
-
         let required = state(context, 0, 0, 0);
         let lane = crate::context::current_task_execution_lane().expect("the finalizer has a lane");
-
-        let workload = match required.lane_requirements() {
-            NativeLaneRequirements::BLOCKING => ExecutionWorkload::Blocking,
-            NativeLaneRequirements::COMPUTE => ExecutionWorkload::Compute,
-            NativeLaneRequirements::NONE | NativeLaneRequirements::MAIN_THREAD => ExecutionWorkload::Cooperative,
-            requirements => panic!("unexpected test frame lane requirements {requirements:?}"),
-        };
-
-        assert_eq!(lane.workload(), workload);
 
         if required.affinity() == NativeFrameAffinity::ORIGIN_THREAD {
             let attachment = crate::bootstrap::current_runtime_thread().expect("the origin thread is attached");
 
-            assert_eq!(lane.placement(), ExecutionLanePlacement::OriginThread(attachment.id()));
+            assert_eq!(lane, crate::ExecutionLane::OriginThread(attachment.id()));
         }
 
         *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);

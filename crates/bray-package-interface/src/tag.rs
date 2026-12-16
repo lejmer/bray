@@ -152,18 +152,14 @@ wire_tags!(RuntimeCapability {
     1 => RuntimeCapability::CooperativeExecution,
     2 => RuntimeCapability::LocalLanes,
     3 => RuntimeCapability::MigratableLanes,
-    4 => RuntimeCapability::BlockingLanes,
-    5 => RuntimeCapability::ComputeLanes,
-    6 => RuntimeCapability::MainThreadLane,
-    7 => RuntimeCapability::Reactor,
-    8 => RuntimeCapability::PerformanceObservation,
+    4 => RuntimeCapability::MainThreadLane,
+    5 => RuntimeCapability::Reactor,
+    6 => RuntimeCapability::PerformanceObservation,
 });
 
 wire_tags!(ExecutionLaneRequirement {
-    1 => ExecutionLaneRequirement::Blocking,
-    2 => ExecutionLaneRequirement::Compute,
-    3 => ExecutionLaneRequirement::MainThread,
-    4 => ExecutionLaneRequirement::SameThread,
+    1 => ExecutionLaneRequirement::MainThread,
+    2 => ExecutionLaneRequirement::SameThread,
 });
 
 #[cfg(test)]

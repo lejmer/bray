@@ -139,7 +139,6 @@ mod tests {
     static FAILURE_BROADCASTS: AtomicUsize = AtomicUsize::new(0);
     static FAILURE_RESOLUTIONS: AtomicUsize = AtomicUsize::new(0);
     static FAILURE_DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
-    static AWAITED_BLOCKING_COMPLETIONS: AtomicUsize = AtomicUsize::new(0);
     static EVENT_CHILD_RESUMES: AtomicUsize = AtomicUsize::new(0);
     static EVENT_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
     static PENDING_CHILD_INCIDENT_RELEASES: AtomicUsize = AtomicUsize::new(0);
@@ -147,18 +146,15 @@ mod tests {
     static PENDING_CHILD_BROADCASTS: AtomicUsize = AtomicUsize::new(0);
     static PENDING_CHILD_DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
     static PENDING_CHILD_CLEANUP_THREAD: AtomicUsize = AtomicUsize::new(0);
-    static COMBINED_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
-    static COMBINED_CHILD_DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
     static REJECTED_CHILD_MOVES: AtomicUsize = AtomicUsize::new(0);
     static REJECTED_CHILD_DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
-    static EXACT_BLOCKING_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
+    static EXACT_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
     const DEEP_AWAIT_DEPTH: usize = 256;
     static DEEP_AWAIT_STATES: [AtomicUsize; DEEP_AWAIT_DEPTH] = [const { AtomicUsize::new(0) }; DEEP_AWAIT_DEPTH];
     static DEEP_AWAIT_CALLBACK_DEPTH: AtomicUsize = AtomicUsize::new(0);
     static DEEP_AWAIT_MAX_CALLBACK_DEPTH: AtomicUsize = AtomicUsize::new(0);
     static DEEP_AWAIT_COMPLETIONS: AtomicUsize = AtomicUsize::new(0);
     static DEEP_AWAIT_COMPETITOR_AT: AtomicUsize = AtomicUsize::new(usize::MAX);
-    const AWAITED_BLOCKING_CHILD_COUNT: usize = 8;
 
     #[test]
     fn root_completion_accepts_large_and_overaligned_backing() {
@@ -246,9 +242,7 @@ mod tests {
         extern "C-unwind" fn check_admission(destination: &mut NativeFrameProgress, context: usize) {
             let lane = crate::context::current_task_execution_lane().expect("the root retains its selected lane");
 
-            assert!(matches!(lane.placement(), crate::ExecutionLanePlacement::MainThread(_)));
-
-            assert_eq!(lane.workload(), crate::ExecutionWorkload::Cooperative);
+            assert!(matches!(lane, crate::ExecutionLane::MainThread(_)));
             resume_frame(destination, context);
         }
 
@@ -272,67 +266,10 @@ mod tests {
     }
 
     #[test]
-    fn awaited_blocking_children_wake_the_cooperative_parent() {
+    fn main_thread_parent_drives_an_awaited_child_on_its_exact_lane() {
         let _isolation = super::super::state::test_runtime_isolation();
 
-        AWAITED_BLOCKING_COMPLETIONS.store(0, Ordering::Relaxed);
-
-        // The async root stays on the cooperative Main lane and cannot directly
-        // await blocking work. A started movable parent can combine that workload.
-        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
-
-        let task = bray_runtime_task_allocation().task().expect("the awaiting parent allocates");
-
-        assert!(
-            start_test_task(
-                task,
-                protected_frame_with_state(
-                    8,
-                    movable_frame_state,
-                    await_blocking_children,
-                    ignore_completion_move,
-                    ignore_action,
-                ),
-            )
-            .is_success()
-        );
-
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-
-        loop {
-            let outcome = super::super::fixtures::poll(&super::super::fixtures::task(task));
-
-            if outcome.state() != NativeRunState::PENDING {
-                assert_eq!(outcome.state(), NativeRunState::COMPLETED);
-                break;
-            }
-
-            assert!(
-                std::time::Instant::now() < deadline,
-                "awaited blocking children must make progress after {} completions",
-                AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed)
-            );
-
-            std::thread::yield_now();
-        }
-
-        assert_eq!(
-            AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed),
-            AWAITED_BLOCKING_CHILD_COUNT
-        );
-
-        assert_eq!(crate::event::NativeCallback::task_count(), 1);
-
-        assert!(super::super::fixtures::complete(task).is_success());
-
-        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
-    }
-
-    #[test]
-    fn main_thread_parent_drives_a_blocking_child_on_its_exact_lane() {
-        let _isolation = super::super::state::test_runtime_isolation();
-
-        EXACT_BLOCKING_PARENT_RESUMES.store(0, Ordering::Relaxed);
+        EXACT_PARENT_RESUMES.store(0, Ordering::Relaxed);
 
         assert_eq!(
             bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)),
@@ -346,7 +283,7 @@ mod tests {
         assert_eq!(
             start_test_task(
                 task,
-                protected_frame(8, await_exact_blocking_child, ignore_completion_move, ignore_action)
+                protected_frame(8, await_exact_child, ignore_completion_move, ignore_action)
             ),
             NativeRuntimeStatus::SUCCESS
         );
@@ -364,7 +301,7 @@ mod tests {
         }
 
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
-        assert_eq!(EXACT_BLOCKING_PARENT_RESUMES.load(Ordering::Relaxed), 2);
+        assert_eq!(EXACT_PARENT_RESUMES.load(Ordering::Relaxed), 2);
 
         assert_eq!(crate::event::NativeCallback::task_count(), 1);
 
@@ -1062,57 +999,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_root_admission_preserves_the_exact_inactive_owner_for_retry() {
-        static DESTROYED: AtomicUsize = AtomicUsize::new(0);
-        static BLOCKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-        extern "C-unwind" fn destroy(_: usize) {
-            DESTROYED.fetch_add(1, Ordering::Relaxed);
-        }
-
-        // The execution limit queues excess ready work, so admission fails only when
-        // the root's cooperative Main lane cannot supply the initial requirements.
-        extern "C" fn state(context: usize, state: u32, operation: u32, argument: usize) -> NativeFrameState {
-            if BLOCKING.load(Ordering::Relaxed) {
-                movable_blocking_frame_state(context, state, operation, argument)
-            } else {
-                frame_state(context, state, operation, argument)
-            }
-        }
-
-        let _isolation = super::super::state::test_runtime_isolation();
-
-        DESTROYED.store(0, Ordering::Relaxed);
-        BLOCKING.store(true, Ordering::Relaxed);
-
-        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
-
-        let frame = protected_frame_with_state(8, state, resume_frame, ignore_completion_move, destroy);
-
-        let mut rejected = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
-
-        let start = bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected);
-
-        assert_eq!(start.status(), NativeRuntimeStatus::RUNTIME_FAILURE);
-        assert!(start.root().is_none());
-        assert_eq!(DESTROYED.load(Ordering::Relaxed), 0);
-        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
-
-        BLOCKING.store(false, Ordering::Relaxed);
-
-        let root = bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected)
-            .root()
-            .expect("the same inactive owner transfers once the Main lane can run it");
-
-        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
-
-        assert_eq!(DESTROYED.load(Ordering::Relaxed), 0);
-        assert!(bray_runtime_root_completion_resolution(root).is_success());
-        assert_eq!(DESTROYED.load(Ordering::Relaxed), 1);
-        assert!(bray_runtime_execution_shutdown().is_success());
-    }
-
-    #[test]
     fn task_registration_does_not_readmit_unused_incident_storage() {
         let _isolation = super::super::state::test_runtime_isolation();
 
@@ -1387,14 +1273,11 @@ mod tests {
         static DESTRUCTIONS: AtomicUsize = AtomicUsize::new(0);
 
         extern "C" fn child_state(_: usize, _: u32, operation: u32, _: usize) -> NativeFrameState {
-            NativeFrameState::new(
-                NativeFrameAffinity::MOVABLE,
-                if operation == 0 {
-                    NativeLaneRequirements::COMPUTE
-                } else {
-                    NativeLaneRequirements::NONE
-                },
-            )
+            if operation == 0 {
+                NativeFrameState::new(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD)
+            } else {
+                NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE)
+            }
         }
 
         extern "C-unwind" fn forbidden_body(_: &mut NativeFrameProgress, _: usize) {
@@ -1481,7 +1364,7 @@ mod tests {
                 NativeRuntimeConfiguration::new(2, 1),
             )
             .root()
-            .expect("parent admits capture cleanup without the child's incompatible body requirements");
+            .expect("parent admits capture cleanup without the child's body requirements");
 
             assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
 
@@ -1494,45 +1377,6 @@ mod tests {
 
             assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
         }
-    }
-
-    #[test]
-    fn direct_await_combines_workloads_without_an_extra_task_or_quota_slot() {
-        let _isolation = super::super::state::test_runtime_isolation();
-
-        COMBINED_PARENT_RESUMES.store(0, Ordering::Relaxed);
-        COMBINED_CHILD_DESTRUCTIONS.store(0, Ordering::Relaxed);
-
-        // The async root stays on the cooperative Main lane, so a blocking parent
-        // is a started task on a compatible worker lane.
-        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
-
-        let task = bray_runtime_task_allocation().task().expect("the blocking parent allocates");
-
-        assert!(
-            start_test_task(
-                task,
-                protected_frame_with_state(
-                    8,
-                    movable_blocking_frame_state,
-                    await_combined_child,
-                    ignore_completion_move,
-                    ignore_action,
-                ),
-            )
-            .is_success(),
-            "one parent slot admits the combined direct await"
-        );
-
-        assert_eq!(super::super::fixtures::observe(task).state(), NativeRunState::COMPLETED);
-
-        assert_eq!(COMBINED_PARENT_RESUMES.load(Ordering::Relaxed), 2);
-        assert_eq!(COMBINED_CHILD_DESTRUCTIONS.load(Ordering::Relaxed), 1);
-
-        assert_eq!(crate::event::NativeCallback::task_count(), 1);
-
-        assert!(super::super::fixtures::complete(task).is_success());
-        assert!(bray_runtime_execution_shutdown().is_success());
     }
 
     #[test]
@@ -1775,31 +1619,9 @@ mod tests {
         NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE)
     }
 
-    extern "C" fn movable_blocking_frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-        NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING)
-    }
-
-    extern "C" fn movable_compute_frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-        NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::COMPUTE)
-    }
-
     extern "C-unwind" fn compose_child_then_panic(_: &mut NativeFrameProgress, _: usize) {
         super::super::fixtures::compose(move_pending_child(0), 1);
         panic!("parent failed before publishing its awaited suspension");
-    }
-
-    extern "C-unwind" fn await_combined_child(destination: &mut NativeFrameProgress, _: usize) {
-        let resumes = COMBINED_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
-
-        *destination = if resumes == 0 {
-            super::super::fixtures::compose(move_combined_child(0), 1);
-
-            bray_runtime_suspension_registration(1)
-        } else {
-            assert_awaited_completion();
-
-            NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 1, 17)
-        };
     }
 
     fn assert_awaited_completion() {
@@ -1810,11 +1632,11 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
     }
 
-    extern "C-unwind" fn await_exact_blocking_child(destination: &mut NativeFrameProgress, _: usize) {
-        let resumes = EXACT_BLOCKING_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
+    extern "C-unwind" fn await_exact_child(destination: &mut NativeFrameProgress, _: usize) {
+        let resumes = EXACT_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
 
         *destination = if resumes == 0 {
-            super::super::fixtures::compose(move_blocking_child(0), 1);
+            super::super::fixtures::compose(move_movable_child(0), 1);
 
             bray_runtime_suspension_registration(1)
         } else {
@@ -2023,26 +1845,6 @@ mod tests {
         *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
     }
 
-    extern "C-unwind" fn await_blocking_children(destination: &mut NativeFrameProgress, _: usize) {
-        *destination = (|| {
-            let completed = AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed);
-
-            if completed != 0 {
-                assert_awaited_completion();
-            }
-
-            if completed == AWAITED_BLOCKING_CHILD_COUNT {
-                return NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
-            }
-
-            AWAITED_BLOCKING_COMPLETIONS.store(completed + 1, Ordering::Relaxed);
-
-            super::super::fixtures::compose(move_blocking_child(0), 1);
-
-            bray_runtime_suspension_registration(1)
-        })();
-    }
-
     extern "C-unwind" fn await_event_child(destination: &mut NativeFrameProgress, event: usize) {
         let resumes = EVENT_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
 
@@ -2071,40 +1873,8 @@ mod tests {
         };
     }
 
-    extern "C" fn move_blocking_child(_: usize) -> NativeInactiveFrame {
-        protected_frame_with_state(
-            8,
-            movable_blocking_frame_state,
-            resume_frame,
-            ignore_completion_move,
-            ignore_action,
-        )
-    }
-
-    extern "C" fn move_combined_child(_: usize) -> NativeInactiveFrame {
-        protected_frame_with_state(
-            8,
-            movable_compute_frame_state,
-            resume_combined_child,
-            ignore_completion_move,
-            destroy_combined_child,
-        )
-    }
-
-    extern "C-unwind" fn resume_combined_child(destination: &mut NativeFrameProgress, _: usize) {
-        assert_eq!(
-            crate::context::current_task_execution_lane().map(crate::ExecutionLane::workload),
-            Some(crate::ExecutionWorkload::BlockingCompute)
-        );
-
-        *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
-    }
-
-    // Only resumable callbacks enter a task lane. Destruction runs with disposal resources.
-    extern "C-unwind" fn destroy_combined_child(_: usize) {
-        assert!(crate::context::current_task_execution_lane().is_none());
-
-        COMBINED_CHILD_DESTRUCTIONS.fetch_add(1, Ordering::Relaxed);
+    extern "C" fn move_movable_child(_: usize) -> NativeInactiveFrame {
+        protected_frame_with_state(8, movable_frame_state, resume_frame, ignore_completion_move, ignore_action)
     }
 
     extern "C-unwind" fn resume_runtime_failure(destination: &mut NativeFrameProgress, _: usize) {

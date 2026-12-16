@@ -10,7 +10,6 @@ trusted internal func resolve_dynamic_symbol<T>(
     pos name: &[u8],
 ) -> Result<DynamicSymbol<T>, std.ffi.ForeignError>
     borrows(library)
-    requires(blocking_execution())
     uses(layout_reinterpret)
 {
     if !valid_symbol_name(name)

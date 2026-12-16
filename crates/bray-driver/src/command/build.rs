@@ -400,10 +400,6 @@ enum CliRuntimeCapability {
     LocalLanes,
     #[value(help = help::CAPABILITY_MIGRATABLE_LANES)]
     MigratableLanes,
-    #[value(help = help::CAPABILITY_BLOCKING_LANES)]
-    BlockingLanes,
-    #[value(help = help::CAPABILITY_COMPUTE_LANES)]
-    ComputeLanes,
     #[value(help = help::CAPABILITY_MAIN_THREAD)]
     MainThreadLane,
     #[value(help = help::CAPABILITY_REACTOR)]
@@ -417,8 +413,6 @@ impl From<CliRuntimeCapability> for RuntimeCapability {
             CliRuntimeCapability::CooperativeExecution => Self::CooperativeExecution,
             CliRuntimeCapability::LocalLanes => Self::LocalLanes,
             CliRuntimeCapability::MigratableLanes => Self::MigratableLanes,
-            CliRuntimeCapability::BlockingLanes => Self::BlockingLanes,
-            CliRuntimeCapability::ComputeLanes => Self::ComputeLanes,
             CliRuntimeCapability::MainThreadLane => Self::MainThreadLane,
             CliRuntimeCapability::Reactor => Self::Reactor,
         }

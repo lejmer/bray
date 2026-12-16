@@ -49,7 +49,7 @@ internal func combine(pos own: State, pos origin: u64, pos retained: State, pos 
 
     let main_lane: u32 = if own.affinity == 2 || retained.affinity == 2
     {
-        yield 4;
+        yield 1;
     }
     else
     {
@@ -72,7 +72,7 @@ internal func combine(pos own: State, pos origin: u64, pos retained: State, pos 
 internal func valid(pos requirements: State) -> bool
     executes(pure, total)
 {
-    let known_lanes: u32 = 7;
+    let known_lanes: u32 = 1;
 
     return requirements.affinity <= 2 && requirements.lanes & ~known_lanes == 0;
 }

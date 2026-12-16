@@ -30,7 +30,6 @@ internal callable Operation =
         pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> u32
         requires(
-            operation != 4 || blocking_execution(),
             trusted callback_authorized(
                 context = context,
                 operation = operation,
@@ -94,8 +93,7 @@ internal struct State
 {
     mut stopping: bool;
     mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
-    mut count: [usize; 3];
-    mut idle_blocking: usize;
+    mut count: usize;
     mut live: usize;
     mut completed: bool;
 }
@@ -105,7 +103,6 @@ internal struct State
 internal struct Worker
 {
     pool: Reference;
-    workload: u32;
     handle: core.atomic.Atomic<u64>;
     identity: core.atomic.Atomic<u64>;
     startup: core.atomic.Atomic<u32>;

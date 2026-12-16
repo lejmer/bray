@@ -43,7 +43,6 @@ impl C256Format = c256(Format<Destination, Failure>)
     with(Destination: Sink<Failure>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>
-        requires(blocking_execution())
     {
         let (real, imaginary): (u128, u128) = complex256_bits(&self);
 
