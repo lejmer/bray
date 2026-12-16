@@ -469,6 +469,33 @@ fn a_merged_variable_equals_its_value_on_each_alternative() {
     }
 }
 
+#[test]
+fn a_converted_constant_keeps_its_value_in_a_condition() {
+    // The conversion is the first operation of the condition, and nothing else in it has the constant's type.
+    let compilation = compilation(
+        r#"
+        module app;
+
+        const LIMIT: u32 = 4294967295;
+
+        predicate counted(count: usize) = count > 0;
+
+        func measure(pos length: u64) -> bool
+            ensures(!result || length <= LIMIT as u64 - 1 && counted(count = length as usize + 2))
+            executes(total)
+        {
+            return length < 100;
+        }
+    "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}
+
 /// Checks that the requirement of the call in `source` is proven without a runtime check, or reported as unproven.
 fn expect_proof(source: &str, accepted: bool) {
     let compilation = compilation(source);
