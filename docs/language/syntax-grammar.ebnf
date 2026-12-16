@@ -1240,10 +1240,7 @@ inherent-implementation-subject =
     implementation-named-subject ;
 
 implementation-subject =
-    [ implementation-borrow-prefix ] implementation-named-subject ;
-
-implementation-borrow-prefix =
-    "&" [ "mut" ] ;
+    type-expression ;
 
 implementation-named-subject =
     path [ generic-argument-list ] ;
@@ -1279,13 +1276,10 @@ overload-modifiers =
 
 implementation-overload-subject =
       implementation-overload-named-subject
-    | grouped-implementation-overload-borrow-subject ;
+    | grouped-type-expression ;
 
 implementation-overload-named-subject =
     path ;
-
-grouped-implementation-overload-borrow-subject =
-    "(" implementation-borrow-prefix implementation-overload-named-subject ")" ;
 
 overload-arm-list =
     "{" overload-arm-sequence [ "," ] "}" ;

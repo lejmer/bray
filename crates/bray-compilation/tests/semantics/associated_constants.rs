@@ -321,6 +321,99 @@ fn associated_constants_preserve_borrowed_trait_subjects() {
 }
 
 #[test]
+fn associated_constants_select_type_form_implementation_subjects() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        trait Capacity
+        {
+            const VALUE: usize;
+        }
+
+        struct Item
+        {
+        }
+
+        impl Item(Capacity)
+        {
+            const VALUE: usize = 2;
+        }
+
+        impl T?(Capacity)
+            with(T: Capacity)
+        {
+            const VALUE: usize = T(Capacity).VALUE + 1;
+        }
+
+        impl (A, B)(Capacity)
+            with(A: Capacity, B: Capacity)
+        {
+            const VALUE: usize = A(Capacity).VALUE + B(Capacity).VALUE;
+        }
+
+        impl [T; N](Capacity)
+            with(T: Capacity)
+        {
+            const VALUE: usize = T(Capacity).VALUE * N;
+        }
+
+        impl &mut T(Capacity)
+            with(T: Capacity)
+        {
+            const VALUE: usize = T(Capacity).VALUE + 10;
+        }
+
+        trait Project
+        {
+            type Target;
+        }
+
+        impl T?(Project)
+        {
+            type Target = T;
+        }
+
+        impl (A, B)(Project)
+        {
+            type Target = B;
+        }
+
+        impl &mut T(Project)
+        {
+            type Target = T?;
+        }
+
+        const func capacity<T>() -> usize with(T: Capacity)
+        {
+            return T(Capacity).VALUE;
+        }
+
+        const NULLABLE: usize = capacity<Item?>();
+        const PAIR: usize = capacity<(Item, Item?)>();
+        const ARRAY: usize = capacity<[Item; 4]>();
+        const BORROW: usize = capacity<&mut Item?>();
+        const NULLABLE_TARGET: usize = capacity<(Item?)(Project).Target>();
+        const PAIR_TARGET: usize = capacity<((Item, Item?))(Project).Target>();
+        const BORROW_TARGET: usize = capacity<(&mut Item)(Project).Target>();
+    "#,
+    );
+
+    assert_integer_constants(
+        &compilation,
+        &[
+            ("NULLABLE", 3),
+            ("PAIR", 5),
+            ("ARRAY", 8),
+            ("BORROW", 13),
+            ("NULLABLE_TARGET", 2),
+            ("PAIR_TARGET", 3),
+            ("BORROW_TARGET", 3),
+        ],
+    );
+}
+
+#[test]
 fn associated_constants_preserve_generic_trait_arguments() {
     let compilation = compilation(
         r#"

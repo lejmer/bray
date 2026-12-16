@@ -1,17 +1,32 @@
 use crate::{DiagnosticBorrowKind, DiagnosticInterfaceSymbolIdentity, DiagnosticType};
 
-/// Exact named subject selected by an implementation overload family.
+/// Subject selected by an implementation overload family: a named type, or a type form around named types. Named
+/// types are identified by their declaration, without generic arguments.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticImplementationFamilySubject {
     /// A directly named structural type.
     Named(DiagnosticInterfaceSymbolIdentity),
-    /// A borrowed named structural type.
+    /// A borrow of a family subject.
     Borrowed {
         /// Borrow capability applied to the subject.
         kind: DiagnosticBorrowKind,
-        /// Named structural type beneath the borrow.
-        subject: DiagnosticInterfaceSymbolIdentity,
+        /// Subject beneath the borrow.
+        subject: Box<DiagnosticImplementationFamilySubject>,
     },
+    /// A nullable family subject.
+    Nullable(Box<DiagnosticImplementationFamilySubject>),
+    /// A tuple of family subjects.
+    Tuple(Vec<DiagnosticImplementationFamilySubject>),
+    /// An array of a family subject, of any length.
+    Array(Box<DiagnosticImplementationFamilySubject>),
+    /// A slice of a family subject.
+    Slice(Box<DiagnosticImplementationFamilySubject>),
+    /// An owned indirection to a family subject, under any storage policy.
+    OwnedIndirection(Box<DiagnosticImplementationFamilySubject>),
+    /// A generator of a family subject.
+    Generator(Box<DiagnosticImplementationFamilySubject>),
+    /// A trait view of a trait.
+    TraitView(DiagnosticInterfaceSymbolIdentity),
 }
 
 /// Complete subject and trait identity of one implementation overload family.
@@ -51,6 +66,8 @@ pub enum DiagnosticImplementationOverloadProblem {
         /// Resolved declaration category.
         actual: crate::DiagnosticInterfaceSymbolKind,
     },
+    /// Header subject uses a type form that cannot name a family subject, or gives a named type generic arguments.
+    HeaderSubjectForm,
     /// Header trait path resolves to a declaration that is not a trait.
     HeaderTraitKind {
         /// Exact resolved declaration identity.

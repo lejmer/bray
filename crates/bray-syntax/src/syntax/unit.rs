@@ -1185,7 +1185,7 @@ mod tests {
             "impl Point {} impl Point(Equatable) {} impl PointEq = Point(Equatable) {}"
         );
 
-        assert_eq!(inherent.implementation_subject().path().full_text(), "Point ");
+        assert_eq!(inherent.implementation_subject().full_text(), "Point ");
 
         assert_eq!(unnamed.trait_application().path().full_text(), "Equatable");
         assert_eq!(named.identifier_token().kind(), SyntaxKind::IdentifierToken);

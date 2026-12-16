@@ -1,6 +1,6 @@
 use super::path::PathSyntax;
 use crate::node::define_source_syntax_node;
-use crate::{SyntaxKind, SyntaxToken};
+use crate::{SyntaxKind, SyntaxToken, TypeExpressionSyntax};
 
 define_source_syntax_node! {
     /// Optional overload declaration modifiers in source order.
@@ -120,7 +120,7 @@ define_source_syntax_node! {
 impl crate::node::GreenSeparatedSyntaxNode for OverloadArmListSyntax {}
 
 define_source_syntax_node! {
-    /// Subject named by an implementation overload declaration.
+    /// Subject named by an implementation overload declaration: a path or a grouped type expression.
     pub struct ImplementationOverloadSubjectSyntax {
         builder: ImplementationOverloadSubjectSyntaxBuilder,
         kind: SyntaxKind::ImplementationOverloadSubject,
@@ -131,50 +131,18 @@ define_source_syntax_node! {
         builder_debug_name: "ImplementationOverloadSubjectSyntaxBuilder",
         skipped_syntax: true,
         required_tokens: [],
-        optional_tokens: [
-            {
-                /// Returns the optional grouped-subject opening parenthesis token.
-                open_paren_token;
-                /// Appends a grouped-subject opening parenthesis token.
-                push_open_paren_token;
-                kind: SyntaxKind::OpenParenToken;
-                slot: "implementation_overload_subject.open_paren_token";
-            },
-            {
-                /// Returns the optional borrowed-subject ampersand token.
-                ampersand_token;
-                /// Appends a borrowed-subject ampersand token.
-                push_ampersand_token;
-                kind: SyntaxKind::AmpersandToken;
-                slot: "implementation_overload_subject.ampersand_token";
-            },
-            {
-                /// Returns the optional borrowed-subject `mut` token.
-                mut_token;
-                /// Appends a borrowed-subject `mut` token.
-                push_mut_token;
-                kind: SyntaxKind::MutKeyword;
-                slot: "implementation_overload_subject.mut_token";
-            },
-            {
-                /// Returns the optional grouped-subject closing parenthesis token.
-                close_paren_token;
-                /// Appends a grouped-subject closing parenthesis token.
-                push_close_paren_token;
-                kind: SyntaxKind::CloseParenToken;
-                slot: "implementation_overload_subject.close_paren_token";
-            }
-        ],
+        optional_tokens: [],
         required_children: [
             {
-                /// Returns the subject path child.
-                path;
-                /// Appends the subject path child.
-                push_path;
-                ty: PathSyntax;
-                kind: SyntaxKind::Path;
+                /// Returns the subject type expression child.
+                type_expression;
+                /// Appends the subject type expression child.
+                push_type_expression;
+                ty: TypeExpressionSyntax;
+                kind: SyntaxKind::TypeExpression;
             }
         ],
+        repeated_children: [],
     }
 }
 
@@ -329,7 +297,7 @@ mod tests {
     use crate::{
         CallableOverloadDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
         ImplementationOverloadSubjectSyntax, OverloadArmListSyntax, OverloadArmSyntax, OverloadModifiersSyntax,
-        SyntaxKind, SyntaxText, SyntaxTrivia,
+        SyntaxKind, SyntaxText, SyntaxTrivia, TypeExpressionSyntax,
     };
 
     #[test]
@@ -379,9 +347,12 @@ mod tests {
 
         assert_eq!(declaration.full_text(), "overload (&mut Point)(Shape) = {point_shape}");
 
-        assert!(subject.open_paren_token().is_some());
-        assert!(subject.ampersand_token().is_some());
-        assert!(subject.mut_token().is_some());
+        let grouped = subject.type_expression();
+        let borrow = grouped.type_expressions().next().expect("grouped subject keeps its borrow");
+
+        assert!(grouped.open_paren_token().is_some());
+        assert!(borrow.ampersand_token().is_some());
+        assert!(borrow.mut_token().is_some());
         assert_eq!(declaration.trait_path().full_text(), "Shape");
     }
 
@@ -394,13 +365,25 @@ mod tests {
     }
 
     fn implementation_subject(snapshot: SourceSnapshot) -> ImplementationOverloadSubjectSyntax {
-        let mut builder = ImplementationOverloadSubjectSyntax::builder(snapshot.clone(), TextSize::new(9));
+        let mut path = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(15));
 
-        builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 9, 10));
-        builder.push_ampersand_token(token(SyntaxKind::AmpersandToken, 10, 11));
-        builder.push_mut_token(keyword(SyntaxKind::MutKeyword, 11, 14, true));
-        builder.push_path(identifier_path(snapshot, 15, 20));
-        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 20, 21));
+        path.push_path(identifier_path(snapshot.clone(), 15, 20));
+
+        let mut borrow = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(10));
+
+        borrow.push_ampersand_token(token(SyntaxKind::AmpersandToken, 10, 11));
+        borrow.push_mut_token(keyword(SyntaxKind::MutKeyword, 11, 14, true));
+        borrow.push_type_expression(path.build());
+
+        let mut grouped = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(9));
+
+        grouped.push_open_paren_token(token(SyntaxKind::OpenParenToken, 9, 10));
+        grouped.push_type_expression(borrow.build());
+        grouped.push_close_paren_token(token(SyntaxKind::CloseParenToken, 20, 21));
+
+        let mut builder = ImplementationOverloadSubjectSyntax::builder(snapshot, TextSize::new(9));
+
+        builder.push_type_expression(grouped.build());
 
         builder.build()
     }

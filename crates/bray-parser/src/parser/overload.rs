@@ -57,19 +57,14 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = ImplementationOverloadSubjectSyntax::builder(self.syntax_source(), start);
 
-        if self.at(SyntaxKind::OpenParenToken) {
-            builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
-            builder.push_ampersand_token(self.expect(SyntaxKind::AmpersandToken));
-
-            if self.at(SyntaxKind::MutKeyword) {
-                builder.push_mut_token(self.expect(SyntaxKind::MutKeyword));
-            }
-
-            builder.push_path(self.parse_path());
-            builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
+        // A grouped subject is closed by its own parenthesis, so its contents need no outer boundary.
+        let subject = if self.at(SyntaxKind::OpenParenToken) {
+            self.parse_parenthesized_type_expression(&mut |parser| parser.at(SyntaxKind::EndOfFileToken))
         } else {
-            builder.push_path(self.parse_path());
-        }
+            self.parse_path_type_expression(&mut |parser| parser.at(SyntaxKind::OpenParenToken))
+        };
+
+        builder.push_type_expression(subject);
 
         builder.build()
     }
@@ -163,33 +158,27 @@ impl Parser {
     }
 
     fn consume_implementation_overload_subject_for_scan(&mut self) -> bool {
-        if self.at(SyntaxKind::OpenParenToken) {
-            self.consume();
-
-            if !self.at(SyntaxKind::AmpersandToken) {
-                return false;
-            }
-
-            self.consume();
-
-            if self.at(SyntaxKind::MutKeyword) {
-                self.consume();
-            }
-
-            if !self.consume_path_for_scan() {
-                return false;
-            }
-
-            if !self.at(SyntaxKind::CloseParenToken) {
-                return false;
-            }
-
-            self.consume();
-
-            return true;
+        if !self.at(SyntaxKind::OpenParenToken) {
+            return self.consume_path_for_scan();
         }
 
-        self.consume_path_for_scan()
+        let mut depth = 0usize;
+
+        while !self.at(SyntaxKind::EndOfFileToken) {
+            match self.consume().kind() {
+                SyntaxKind::OpenParenToken => depth += 1,
+                SyntaxKind::CloseParenToken => {
+                    depth -= 1;
+
+                    if depth == 0 {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        false
     }
 }
 
@@ -224,6 +213,32 @@ mod tests {
 
     use crate::parser::parse_compilation_unit;
     use crate::test_support::{marker_offset, parse_diagnostic_kinds};
+
+    #[test]
+    fn parser_parses_grouped_type_form_overload_subjects() {
+        for subject in [
+            "(Buffer?)",
+            "((A, B))",
+            "([Buffer])",
+            "(&Vec<T>(Iterable).Cursor)",
+        ] {
+            let source = format!("module main; overload {subject}(Shape) = {{first, second}}");
+            let sources = source_store([source.as_str()]);
+            let result = parse_compilation_unit(&sources);
+
+            let source_unit = &result.syntax_tree().root().source_units()[0];
+
+            let declarations = source_unit.implementation_overload_declarations().collect::<Vec<_>>();
+
+            let [declaration] = declarations.as_slice() else {
+                panic!("expected one implementation overload for `{subject}`: {declarations:?}");
+            };
+
+            assert_eq!(declaration.implementation_overload_subject().full_text(), subject);
+            assert_eq!(declaration.trait_path().full_text(), "Shape");
+            assert!(result.diagnostics().is_empty(), "`{subject}`: {:?}", result.diagnostics());
+        }
+    }
 
     #[test]
     fn parser_parses_module_level_callable_overload_declarations() {
@@ -275,9 +290,12 @@ mod tests {
 
         assert_eq!(declaration.full_text(), "overload (&mut Point)(Shape) = {point_shape}");
 
-        assert!(subject.open_paren_token().is_some());
-        assert!(subject.ampersand_token().is_some());
-        assert!(subject.mut_token().is_some());
+        let grouped = subject.type_expression();
+        let borrow = grouped.type_expressions().next().expect("grouped subject keeps its borrow");
+
+        assert!(grouped.open_paren_token().is_some());
+        assert!(borrow.ampersand_token().is_some());
+        assert!(borrow.mut_token().is_some());
         assert_eq!(declaration.trait_path().full_text(), "Shape");
         assert_eq!(declaration.overload_arm_list().overload_arms().count(), 1);
         assert!(result.diagnostics().is_empty());

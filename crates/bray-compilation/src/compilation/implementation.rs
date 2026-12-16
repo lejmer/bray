@@ -1,6 +1,7 @@
 mod coherence;
 mod conformance;
 mod dispatch;
+mod family;
 mod fulfillment;
 mod index;
 mod matching;

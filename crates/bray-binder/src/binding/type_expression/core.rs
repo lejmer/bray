@@ -205,25 +205,14 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         Ok(DiagnosticResult::new(application, self.diagnostics))
     }
 
-    /// Binds one implementation subject through ordinary named-type rules.
+    /// Binds one implementation subject through ordinary type rules.
     pub fn bind_implementation_subject(
         mut self,
         syntax: &ImplementationSubjectSyntax,
     ) -> BindingQueryResult<DiagnosticResult<TypeExpressionTemplate>, Upstream> {
         self.check_cancellation()?;
 
-        let arguments = syntax.generic_argument_lists().next();
-        let mut ty = self.bind_named_path(&syntax.path(), arguments.as_ref())?;
-
-        if syntax.ampersand_token().is_some() {
-            let kind = if syntax.mut_token().is_some() {
-                BorrowKind::Mutable
-            } else {
-                BorrowKind::Shared
-            };
-
-            ty = self.bind_borrow_template(kind, ty)?;
-        }
+        let ty = self.bind_type(&syntax.type_expression())?;
 
         self.check_cancellation()?;
 

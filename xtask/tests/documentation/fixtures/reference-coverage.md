@@ -545,7 +545,6 @@ When the syntax grammar changes, update this fixture and the reference examples 
 |-----------------------------------|------------|-------------------------------------------------------------------------|
 | `inherent-implementation-subject` | `types.md` | `impl Sequence<T> with(T: Copyable) { type Cursor = SequenceCursor<T>;` |
 | `implementation-subject`          | `types.md` | `Vec2`                                                                  |
-| `implementation-borrow-prefix`    | `types.md` | `&Buffer`                                                               |
 | `implementation-named-subject`    | `types.md` | `Sequence<T>`                                                           |
 
 ## Implementation bodies
@@ -576,7 +575,6 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `overload-modifiers`                             | `types.md` | `internal overload Buffer(Reader)`                        |
 | `implementation-overload-subject`                | `types.md` | `overload Buffer(Reader)`                                 |
 | `implementation-overload-named-subject`          | `types.md` | `overload Buffer(Reader)`                                 |
-| `grouped-implementation-overload-borrow-subject` | `types.md` | `overload (&Buffer)(Reader) = { SharedBufferBytesReader,` |
 
 ## Overload arms
 

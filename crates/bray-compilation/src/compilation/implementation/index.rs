@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::family::{ImplementationFamilyKey, ImplementationFamilySubject};
 use bray_base::shared_slice;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
@@ -9,41 +10,30 @@ use bray_symbols::{
     TraitSymbolId, TypeData, TypeId,
 };
 
+/// A header subject's prefilter: a generic subject, or the outermost form of the subject, one borrow layer deep.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum SubjectBucket {
     Generic,
-    Named(NamedTypeSymbolId),
     BorrowGeneric(BorrowKind),
-    BorrowNamed(BorrowKind, NamedTypeSymbolId),
-    Generator,
-    BorrowGenerator(BorrowKind),
+    Form(SubjectForm),
+    BorrowForm(BorrowKind, SubjectForm),
     Exact(TypeId),
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum ImplementationFamilySubject {
+/// The outermost form of a type. Headers with the same form can match the same types.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+enum SubjectForm {
     Named(NamedTypeSymbolId),
-    Borrowed(BorrowKind, NamedTypeSymbolId),
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) struct ImplementationFamilyKey {
-    subject: ImplementationFamilySubject,
-    trait_definition: TraitSymbolId,
-}
-
-impl ImplementationFamilyKey {
-    pub(super) const fn new(subject: ImplementationFamilySubject, trait_definition: TraitSymbolId) -> Self {
-        Self { subject, trait_definition }
-    }
-
-    pub(super) const fn subject(self) -> ImplementationFamilySubject {
-        self.subject
-    }
-
-    pub(super) const fn trait_definition(self) -> TraitSymbolId {
-        self.trait_definition
-    }
+    Tuple(usize),
+    Array,
+    FlexibleArray,
+    Slice,
+    Generator,
+    Nullable,
+    Borrow(BorrowKind),
+    TraitView,
+    OwnedIndirection,
+    Callable,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -123,7 +113,7 @@ impl ImplementationHeader {
     pub(super) fn family_key(&self, values: &SemanticValueStore) -> Option<ImplementationFamilyKey> {
         let application = values.trait_application_data(self.trait_application);
 
-        family_subject(self.subject, values)
+        ImplementationFamilySubject::from_type(self.subject, values)
             .map(|subject| ImplementationFamilyKey::new(subject, application.definition()))
     }
 }
@@ -204,23 +194,6 @@ impl ImplementationHeaderIndex {
     }
 }
 
-fn family_subject(subject: TypeId, values: &SemanticValueStore) -> Option<ImplementationFamilySubject> {
-    let subject = values.type_data(subject);
-
-    match subject {
-        TypeData::Named { definition, .. } => Some(ImplementationFamilySubject::Named(*definition)),
-        TypeData::Borrow { kind, target } => {
-            let target = values.type_data(*target);
-
-            match target {
-                TypeData::Named { definition, .. } => Some(ImplementationFamilySubject::Borrowed(*kind, *definition)),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
-}
-
 fn merge_headers<'index>(
     buckets: impl IntoIterator<Item = &'index [ImplementationHeader]>,
 ) -> Vec<&'index ImplementationHeader> {
@@ -242,57 +215,65 @@ fn classify_subject(
     parameters: &BTreeSet<GenericParameterSymbolId>,
     values: &SemanticValueStore,
 ) -> SubjectBucket {
-    let data = values.type_data(subject);
+    let is_parameter = |ty: TypeId| {
+        matches!(values.type_data(ty), TypeData::TypeParameter(parameter)
+            if parameters.contains(&GenericParameterSymbolId::Type(*parameter)))
+    };
 
-    match data {
-        TypeData::TypeParameter(parameter) if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) => {
-            SubjectBucket::Generic
-        }
-        TypeData::Named { definition, .. } => SubjectBucket::Named(*definition),
-        TypeData::Generator(_) => SubjectBucket::Generator,
-        TypeData::Borrow { kind, target } => {
-            let target = values.type_data(*target);
-
-            match target {
-                TypeData::TypeParameter(parameter)
-                    if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) =>
-                {
-                    SubjectBucket::BorrowGeneric(*kind)
-                }
-                TypeData::Named { definition, .. } => SubjectBucket::BorrowNamed(*kind, *definition),
-                TypeData::Generator(_) => SubjectBucket::BorrowGenerator(*kind),
-                _ => SubjectBucket::Exact(subject),
-            }
-        }
-        _ => SubjectBucket::Exact(subject),
+    if is_parameter(subject) {
+        return SubjectBucket::Generic;
     }
+
+    if let TypeData::Borrow { kind, target } = values.type_data(subject)
+        && is_parameter(*target)
+    {
+        return SubjectBucket::BorrowGeneric(*kind);
+    }
+
+    form_bucket(subject, values)
 }
 
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
-    let data = values.type_data(subject);
+    let mut buckets = vec![form_bucket(subject, values), SubjectBucket::Generic];
 
-    let exact = match data {
-        TypeData::Named { definition, .. } => SubjectBucket::Named(*definition),
-        TypeData::Generator(_) => SubjectBucket::Generator,
-        TypeData::Borrow { kind, target } => {
-            let target = values.type_data(*target);
-
-            match target {
-                TypeData::Named { definition, .. } => SubjectBucket::BorrowNamed(*kind, *definition),
-                TypeData::Generator(_) => SubjectBucket::BorrowGenerator(*kind),
-                _ => SubjectBucket::Exact(subject),
-            }
-        }
-        _ => SubjectBucket::Exact(subject),
-    };
-
-    let mut buckets = vec![exact, SubjectBucket::Generic];
-
-    if let TypeData::Borrow { kind, .. } = data {
+    if let TypeData::Borrow { kind, .. } = values.type_data(subject) {
         buckets.push(SubjectBucket::BorrowGeneric(*kind));
     }
 
     buckets
+}
+
+fn form_bucket(subject: TypeId, values: &SemanticValueStore) -> SubjectBucket {
+    let data = values.type_data(subject);
+
+    if let TypeData::Borrow { kind, target } = data
+        && let Some(form) = subject_form(values.type_data(*target))
+    {
+        return SubjectBucket::BorrowForm(*kind, form);
+    }
+
+    subject_form(data).map_or(SubjectBucket::Exact(subject), SubjectBucket::Form)
+}
+
+fn subject_form(data: &TypeData) -> Option<SubjectForm> {
+    Some(match data {
+        TypeData::Named { definition, .. } => SubjectForm::Named(*definition),
+        TypeData::Tuple(elements) => SubjectForm::Tuple(elements.len()),
+        TypeData::Array { .. } => SubjectForm::Array,
+        TypeData::FlexibleArray(_) => SubjectForm::FlexibleArray,
+        TypeData::Slice(_) => SubjectForm::Slice,
+        TypeData::Generator(_) => SubjectForm::Generator,
+        TypeData::Nullable(_) => SubjectForm::Nullable,
+        TypeData::Borrow { kind, .. } => SubjectForm::Borrow(*kind),
+        TypeData::TraitView(_) => SubjectForm::TraitView,
+        TypeData::OwnedIndirection { .. } => SubjectForm::OwnedIndirection,
+        TypeData::Callable(_) => SubjectForm::Callable,
+        TypeData::Error
+        | TypeData::ExactInteger { .. }
+        | TypeData::TypeParameter(_)
+        | TypeData::ContextualSelf(_)
+        | TypeData::TypeValuedMemberProjection { .. } => return None,
+    })
 }
 
 #[cfg(test)]
@@ -304,7 +285,7 @@ mod tests {
         SymbolId, TypeData,
     };
 
-    use super::{SubjectBucket, query_buckets};
+    use super::{SubjectBucket, SubjectForm, query_buckets};
 
     #[test]
     fn borrowed_requirements_search_unwrapped_and_borrow_generic_headers() {
@@ -328,7 +309,7 @@ mod tests {
         assert_eq!(
             query_buckets(named_borrow, &values),
             vec![
-                SubjectBucket::BorrowNamed(BorrowKind::Shared, NamedTypeSymbolId::Struct(structure),),
+                SubjectBucket::BorrowForm(BorrowKind::Shared, SubjectForm::Named(NamedTypeSymbolId::Struct(structure))),
                 SubjectBucket::Generic,
                 SubjectBucket::BorrowGeneric(BorrowKind::Shared),
             ]
@@ -345,7 +326,7 @@ mod tests {
         assert_eq!(
             query_buckets(tuple_borrow, &values),
             vec![
-                SubjectBucket::Exact(tuple_borrow),
+                SubjectBucket::BorrowForm(BorrowKind::Mutable, SubjectForm::Tuple(0)),
                 SubjectBucket::Generic,
                 SubjectBucket::BorrowGeneric(BorrowKind::Mutable),
             ]
