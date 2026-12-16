@@ -193,11 +193,9 @@ fn raw_addresses_cannot_bypass_custom_witness_copy_contracts() {
 
         using core.memory;
         trusted predicate live(pointer: DataPointer<u8>);
-        trusted func owner() -> DataPointer<u8>
-            ensures(trusted live(result))
-        {
-            return core.memory.null<u8>();
-        }
+        // An extern source has no built-in ownership guarantee, so only the custom witness rejects the copy.
+        trusted extern func owner() -> DataPointer<u8>
+            ensures(trusted live(result));
         func caller()
         {
             let pointer = owner();
