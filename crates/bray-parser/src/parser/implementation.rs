@@ -1,7 +1,6 @@
 use bray_syntax::{
-    ImplementationBodySyntax, ImplementationSubjectSyntax, ImplementationSubjectSyntaxBuilder,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, SyntaxKind,
-    UnnamedTraitImplementationDeclarationSyntax,
+    ImplementationBodySyntax, ImplementationSubjectSyntax, InherentImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, SyntaxKind, UnnamedTraitImplementationDeclarationSyntax,
 };
 
 use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, WithClauseSyntaxSink};
@@ -23,12 +22,6 @@ const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum BorrowPrefixPolicy {
-    Allow,
-    Disallow,
-}
-
 impl Parser {
     pub(super) fn parse_inherent_implementation_declaration(&mut self) -> InherentImplementationDeclarationSyntax {
         let start = self.peek().full_range().start();
@@ -37,7 +30,7 @@ impl Parser {
 
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
-        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Disallow));
+        builder.push_implementation_subject(self.parse_inherent_implementation_subject());
 
         self.parse_implementation_constraints(&mut builder);
 
@@ -55,7 +48,7 @@ impl Parser {
 
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
-        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Allow));
+        builder.push_implementation_subject(self.parse_trait_implementation_subject());
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
         builder.push_trait_application(self.parse_trait_application());
@@ -78,7 +71,7 @@ impl Parser {
         builder.push_identifier_token(self.parse_identifier());
         builder.push_equals_token(self.expect(SyntaxKind::EqualsToken));
 
-        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Allow));
+        builder.push_implementation_subject(self.parse_trait_implementation_subject());
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
         builder.push_trait_application(self.parse_trait_application());
@@ -91,46 +84,58 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_implementation_subject(
-        &mut self,
-        borrow_prefix_policy: BorrowPrefixPolicy,
-    ) -> ImplementationSubjectSyntax {
+    fn parse_inherent_implementation_subject(&mut self) -> ImplementationSubjectSyntax {
         let start = self.peek().full_range().start();
         let mut builder = ImplementationSubjectSyntax::builder(self.syntax_source(), start);
 
-        match borrow_prefix_policy {
-            BorrowPrefixPolicy::Allow => self.parse_implementation_borrow_prefix(&mut builder),
-            BorrowPrefixPolicy::Disallow => {
-                if self.at(SyntaxKind::AmpersandToken) {
-                    self.report_unexpected_token(SyntaxKind::IdentifierToken);
+        if self.at(SyntaxKind::AmpersandToken) {
+            self.report_unexpected_token(SyntaxKind::IdentifierToken);
 
-                    self.recover_current_and_until_predicate(
-                        &mut builder,
-                        Parser::at_implementation_named_subject_or_boundary,
-                    );
-                }
-            }
+            self.recover_current_and_until_predicate(&mut builder, Parser::at_implementation_named_subject_or_boundary);
         }
 
-        builder.push_path(self.parse_path());
-
-        if self.at(SyntaxKind::LessToken) {
-            builder.push_generic_argument_list(self.parse_generic_argument_list());
-        }
+        builder.push_type_expression(self.parse_named_type_expression());
 
         builder.build()
     }
 
-    fn parse_implementation_borrow_prefix(&mut self, builder: &mut ImplementationSubjectSyntaxBuilder) {
-        if !self.at(SyntaxKind::AmpersandToken) {
-            return;
+    /// Parses a trait implementation subject, which is any type expression. The subject ends before the first
+    /// parenthesized trait application that isn't followed by `.`.
+    fn parse_trait_implementation_subject(&mut self) -> ImplementationSubjectSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = ImplementationSubjectSyntax::builder(self.syntax_source(), start);
+
+        builder
+            .push_type_expression(self.parse_type_expression_until(&mut Parser::at_trait_implementation_subject_end));
+
+        builder.build()
+    }
+
+    fn at_trait_implementation_subject_end(&mut self) -> bool {
+        if self.at(SyntaxKind::OpenParenToken) {
+            return !self.scan_ahead(Parser::scan_qualified_type_member_suffix);
         }
 
-        builder.push_ampersand_token(self.expect(SyntaxKind::AmpersandToken));
+        self.at_implementation_subject_boundary()
+    }
 
-        if self.at(SyntaxKind::MutKeyword) {
-            builder.push_mut_token(self.expect(SyntaxKind::MutKeyword));
+    /// Scans `( trait-application ) .`, the start of a qualified type member.
+    fn scan_qualified_type_member_suffix(&mut self) -> bool {
+        self.consume();
+
+        if !self.consume_path_for_scan() {
+            return false;
         }
+
+        self.consume_optional_generic_arguments_for_scan();
+
+        if !self.at(SyntaxKind::CloseParenToken) {
+            return false;
+        }
+
+        self.consume();
+
+        self.at(SyntaxKind::DotToken)
     }
 
     fn parse_implementation_constraints(&mut self, builder: &mut impl WithClauseSyntaxSink) {
@@ -182,9 +187,7 @@ impl Parser {
                 return false;
             }
 
-            if !scan.consume_implementation_subject_for_scan() {
-                return false;
-            }
+            scan.parse_type_expression_until(&mut Parser::at_trait_implementation_subject_end);
 
             scan.at(SyntaxKind::OpenParenToken)
         })
@@ -196,24 +199,6 @@ impl Parser {
 
     fn at_named_trait_implementation_prefix(&mut self) -> bool {
         self.lookahead(1).kind() == SyntaxKind::IdentifierToken && self.lookahead(2).kind() == SyntaxKind::EqualsToken
-    }
-
-    fn consume_implementation_subject_for_scan(&mut self) -> bool {
-        if self.at(SyntaxKind::AmpersandToken) {
-            self.consume();
-
-            if self.at(SyntaxKind::MutKeyword) {
-                self.consume();
-            }
-        }
-
-        if !self.consume_path_for_scan() {
-            return false;
-        }
-
-        self.consume_optional_generic_arguments_for_scan();
-
-        true
     }
 
     fn consume_optional_generic_arguments_for_scan(&mut self) {
@@ -269,7 +254,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(declaration.full_text(), "impl Point {}");
 
-        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
+        assert_eq!(declaration.implementation_subject().full_text(), "Point ");
 
         assert_eq!(declaration.implementation_body().full_text(), "{}");
         assert!(result.diagnostics().is_empty());
@@ -288,9 +273,61 @@ mod tests {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
+        assert_eq!(declaration.implementation_subject().type_expression().full_text(), "Point ");
 
         assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
+    }
+
+    #[test]
+    fn parser_parses_type_form_trait_implementation_subjects() {
+        let subjects = [
+            "&Vec<T>",
+            "&mut Vec<T>",
+            "T?",
+            "(A, B)",
+            "[T; N]",
+            "[T]",
+            "box[S] T",
+            "view Shape",
+            "func(value: u32) -> u32",
+            "&T(Iterable).Element",
+        ];
+
+        for subject in subjects {
+            let source = format!("module main; impl Subject = {subject}(Equatable<{subject}>) {{}}");
+            let sources = source_store([source.as_str()]);
+            let result = parse_compilation_unit(&sources);
+
+            let source_unit = &result.syntax_tree().root().source_units()[0];
+
+            let declarations = source_unit.named_trait_implementation_declarations().collect::<Vec<_>>();
+
+            let [declaration] = declarations.as_slice() else {
+                panic!("expected one named trait implementation for `{subject}`: {declarations:?}");
+            };
+
+            assert_eq!(declaration.implementation_subject().full_text(), subject);
+            assert_eq!(declaration.trait_application().path().full_text(), "Equatable");
+            assert!(result.diagnostics().is_empty(), "`{subject}`: {:?}", result.diagnostics());
+        }
+    }
+
+    #[test]
+    fn parser_parses_unnamed_tuple_implementation_subjects() {
+        let source = "module main; impl (A, B)(Equatable<(A, B)>) {}";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+
+        let declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
+
+        let [declaration] = declarations.as_slice() else {
+            panic!("expected one unnamed trait implementation declaration: {declarations:?}");
+        };
+
+        assert_eq!(declaration.implementation_subject().full_text(), "(A, B)");
+        assert!(result.diagnostics().is_empty());
     }
 
     #[test]
@@ -318,7 +355,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(declaration.full_text(), "impl Point(Equatable) {} ");
 
-        assert_eq!(declaration.implementation_subject().path().full_text(), "Point");
+        assert_eq!(declaration.implementation_subject().full_text(), "Point");
 
         assert_eq!(declaration.trait_application().path().full_text(), "Equatable");
 
@@ -346,7 +383,7 @@ mod tests {
 
         assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
-        assert_eq!(declaration.implementation_subject().path().full_text(), "Point");
+        assert_eq!(declaration.implementation_subject().full_text(), "Point");
 
         assert_eq!(declaration.trait_application().path().full_text(), "Equatable");
 
@@ -371,7 +408,7 @@ mod tests {
         let members = body.type_callable_member_declarations().collect::<Vec<_>>();
 
         let subject = declaration.implementation_subject();
-        let subject_generics = subject.generic_argument_lists().collect::<Vec<_>>();
+        let subject_generics = subject.type_expression().generic_argument_lists().collect::<Vec<_>>();
 
         let [subject_generic_arguments] = subject_generics.as_slice() else {
             panic!("expected subject generic arguments: {subject_generics:?}");

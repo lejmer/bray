@@ -3,11 +3,10 @@ use super::member::{
     ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
     TypeConstructorMemberDeclarationSyntax,
 };
-use super::path::PathSyntax;
 use crate::node::define_source_syntax_node;
 use crate::{
-    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, GenericArgumentListSyntax,
-    PredicateDeclarationSyntax, SyntaxKind, TraitApplicationSyntax, WithClauseSyntax,
+    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax, PredicateDeclarationSyntax, SyntaxKind,
+    TraitApplicationSyntax, TypeExpressionSyntax, WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -22,44 +21,18 @@ define_source_syntax_node! {
         builder_debug_name: "ImplementationSubjectSyntaxBuilder",
         skipped_syntax: true,
         required_tokens: [],
-        optional_tokens: [
-            {
-                /// Returns the optional borrowed-subject ampersand token.
-                ampersand_token;
-                /// Appends a borrowed-subject ampersand token.
-                push_ampersand_token;
-                kind: SyntaxKind::AmpersandToken;
-                slot: "implementation_subject.ampersand_token";
-            },
-            {
-                /// Returns the optional borrowed-subject `mut` token.
-                mut_token;
-                /// Appends a borrowed-subject `mut` token.
-                push_mut_token;
-                kind: SyntaxKind::MutKeyword;
-                slot: "implementation_subject.mut_token";
-            }
-        ],
+        optional_tokens: [],
         required_children: [
             {
-                /// Returns the subject path child.
-                path;
-                /// Appends the subject path child.
-                push_path;
-                ty: PathSyntax;
-                kind: SyntaxKind::Path;
+                /// Returns the subject type expression child.
+                type_expression;
+                /// Appends the subject type expression child.
+                push_type_expression;
+                ty: TypeExpressionSyntax;
+                kind: SyntaxKind::TypeExpression;
             }
         ],
-        repeated_children: [
-            {
-                /// Returns generic argument lists in source order.
-                generic_argument_lists;
-                /// Appends a generic argument list child.
-                push_generic_argument_list;
-                ty: GenericArgumentListSyntax;
-                kind: SyntaxKind::GenericArgumentList;
-            }
-        ],
+        repeated_children: [],
     }
 }
 
@@ -407,13 +380,13 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{
-        identifier_path, identifier_type_expression, implementation_body, implementation_subject,
-        implementation_type_member_binding, keyword, snapshot as test_snapshot, token, trait_application,
+        identifier_type_expression, implementation_body, implementation_subject, implementation_type_member_binding,
+        keyword, snapshot as test_snapshot, token, trait_application,
     };
     use crate::{
         GenericArgumentListSyntax, GenericArgumentSyntax, ImplementationBodySyntax, ImplementationSubjectSyntax,
         InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, SyntaxKind, SyntaxText,
-        UnnamedTraitImplementationDeclarationSyntax,
+        TypeExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax,
     };
 
     #[test]
@@ -431,7 +404,7 @@ mod tests {
 
         assert_eq!(declaration.full_text(), "impl Point {}");
 
-        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
+        assert_eq!(declaration.implementation_subject().full_text(), "Point ");
 
         assert_eq!(declaration.implementation_body().full_text(), "{}");
     }
@@ -509,20 +482,29 @@ mod tests {
     }
 
     #[test]
-    fn implementation_subjects_store_borrow_prefix_and_generic_arguments() {
+    fn implementation_subjects_store_one_type_expression() {
         let snapshot = test_snapshot("syntax-implementation-test", "&mut Vec<T>");
-        let mut builder = ImplementationSubjectSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_ampersand_token(token(SyntaxKind::AmpersandToken, 0, 1));
-        builder.push_mut_token(keyword(SyntaxKind::MutKeyword, 1, 4, true));
-        builder.push_path(identifier_path(snapshot.clone(), 5, 8));
-        builder.push_generic_argument_list(generic_argument_list(snapshot));
+        let mut generic = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(5));
+
+        generic.push_type_expression(identifier_type_expression(snapshot.clone(), 5, 8));
+        generic.push_generic_argument_list(generic_argument_list(snapshot.clone()));
+
+        let mut borrow = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
+
+        borrow.push_ampersand_token(token(SyntaxKind::AmpersandToken, 0, 1));
+        borrow.push_mut_token(keyword(SyntaxKind::MutKeyword, 1, 4, true));
+        borrow.push_type_expression(generic.build());
+
+        let mut builder = ImplementationSubjectSyntax::builder(snapshot, TextSize::ZERO);
+
+        builder.push_type_expression(borrow.build());
 
         let subject = builder.build();
 
         assert_eq!(subject.full_text(), "&mut Vec<T>");
-        assert_eq!(subject.path().full_text(), "Vec");
-        assert_eq!(subject.generic_argument_lists().count(), 1);
+        assert_eq!(subject.type_expression().full_text(), "&mut Vec<T>");
+        assert!(subject.type_expression().ampersand_token().is_some());
         assert_eq!(subject.skipped_syntax().count(), 0);
     }
 

@@ -9,6 +9,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticImplementationOverloadPro
         subject: DiagnosticInterfaceSymbolIdentityJson,
         actual: &'static str,
     },
+    HeaderSubjectForm,
     HeaderTraitKind {
         trait_definition: DiagnosticInterfaceSymbolIdentityJson,
         actual: &'static str,
@@ -144,6 +145,7 @@ impl DiagnosticImplementationOverloadProblemJson {
                 subject: DiagnosticInterfaceSymbolIdentityJson::from_identity(subject),
                 actual: actual.as_str(),
             },
+            Problem::HeaderSubjectForm => Self::HeaderSubjectForm,
             Problem::HeaderTraitKind { trait_definition, actual } => Self::HeaderTraitKind {
                 trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(trait_definition),
                 actual: actual.as_str(),
@@ -190,7 +192,28 @@ enum DiagnosticImplementationFamilySubjectJson {
     },
     Borrowed {
         borrow: &'static str,
-        identity: DiagnosticInterfaceSymbolIdentityJson,
+        subject: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    Nullable {
+        subject: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    Tuple {
+        elements: Vec<DiagnosticImplementationFamilySubjectJson>,
+    },
+    Array {
+        element: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    Slice {
+        element: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    OwnedIndirection {
+        target: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    Generator {
+        element: Box<DiagnosticImplementationFamilySubjectJson>,
+    },
+    TraitView {
+        trait_definition: DiagnosticInterfaceSymbolIdentityJson,
     },
 }
 
@@ -198,13 +221,23 @@ impl DiagnosticImplementationFamilySubjectJson {
     fn from_subject(subject: &bray_diagnostics::DiagnosticImplementationFamilySubject) -> Self {
         use bray_diagnostics::DiagnosticImplementationFamilySubject as Subject;
 
+        let nested = |subject: &Subject| Box::new(Self::from_subject(subject));
+
         match subject {
             Subject::Named(identity) => Self::Named {
                 identity: DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
             },
-            Subject::Borrowed { kind, subject } => Self::Borrowed {
-                borrow: kind.as_str(),
-                identity: DiagnosticInterfaceSymbolIdentityJson::from_identity(subject),
+            Subject::Borrowed { kind, subject } => Self::Borrowed { borrow: kind.as_str(), subject: nested(subject) },
+            Subject::Nullable(subject) => Self::Nullable { subject: nested(subject) },
+            Subject::Tuple(elements) => Self::Tuple {
+                elements: elements.iter().map(Self::from_subject).collect(),
+            },
+            Subject::Array(element) => Self::Array { element: nested(element) },
+            Subject::Slice(element) => Self::Slice { element: nested(element) },
+            Subject::OwnedIndirection(target) => Self::OwnedIndirection { target: nested(target) },
+            Subject::Generator(element) => Self::Generator { element: nested(element) },
+            Subject::TraitView(identity) => Self::TraitView {
+                trait_definition: DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
             },
         }
     }

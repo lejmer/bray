@@ -32,6 +32,22 @@ impl Parser {
         builder.build()
     }
 
+    /// Parses a named type: a path with an optional generic argument list.
+    pub(super) fn parse_named_type_expression(&mut self) -> TypeExpressionSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
+
+        builder.push_path(self.parse_path());
+
+        let expression = builder.build();
+
+        if self.at(SyntaxKind::LessToken) {
+            return self.parse_generic_type_operation(expression);
+        }
+
+        expression
+    }
+
     fn parse_prefix_type_expression(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
@@ -205,7 +221,10 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_path_type_expression(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> TypeExpressionSyntax {
+    pub(super) fn parse_path_type_expression(
+        &mut self,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> TypeExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TypeExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -214,7 +233,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_parenthesized_type_expression(
+    pub(super) fn parse_parenthesized_type_expression(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> TypeExpressionSyntax {

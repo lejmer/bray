@@ -114,11 +114,12 @@ pub(crate) fn implementation_subject(
 ) -> ImplementationSubjectSyntax {
     let mut builder = ImplementationSubjectSyntax::builder(snapshot.clone(), TextSize::new(start));
 
-    if has_trailing_space {
-        builder.push_path(identifier_path_with_trailing_space(snapshot, start, end));
-    } else {
-        builder.push_path(identifier_path(snapshot, start, end));
-    }
+    builder.push_type_expression(identifier_type_expression_with_optional_trailing_space(
+        snapshot,
+        start,
+        end,
+        has_trailing_space,
+    ));
 
     builder.build()
 }

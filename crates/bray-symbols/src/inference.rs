@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor};
 use bray_syntax::{
-    ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax, InherentImplementationDeclarationSyntax,
-    NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode, SyntaxCast, SyntaxTree, SyntaxWalkControl,
-    SyntaxWalkEvent, TypeExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
+    AccessExpressionSyntax, ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
+    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode,
+    SyntaxCast, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
+    UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
 };
 
 use crate::allocator::SymbolIdAllocator;
@@ -115,18 +116,18 @@ fn infer_parameters(
     match declaration.kind() {
         DeclarationKind::InherentImplementation => {
             if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(syntax) {
-                collector.collect_subject(&declaration.implementation_subject());
+                collector.collect_type_expression(declaration.implementation_subject().type_expression());
             }
         }
         DeclarationKind::UnnamedTraitImplementation => {
             if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(syntax) {
-                collector.collect_subject(&declaration.implementation_subject());
+                collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }
         }
         DeclarationKind::NamedTraitImplementation => {
             if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(syntax) {
-                collector.collect_subject(&declaration.implementation_subject());
+                collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }
         }
@@ -236,19 +237,6 @@ impl<'lookup> ParameterCollector<'lookup> {
         }
     }
 
-    fn collect_subject(&mut self, subject: &bray_syntax::ImplementationSubjectSyntax) {
-        let mut generic_arguments = subject.generic_argument_lists().peekable();
-        let target = self.resolve_path(&subject.path());
-
-        if target.is_none() && generic_arguments.peek().is_none() {
-            self.collect_path(&subject.path(), ParameterKind::Type);
-        }
-
-        for arguments in generic_arguments {
-            self.collect_arguments(arguments, target);
-        }
-    }
-
     fn collect_trait_application(&mut self, application: &bray_syntax::TraitApplicationSyntax) {
         let target = self.resolve_path(&application.path());
 
@@ -258,21 +246,70 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn collect_type_expression(&mut self, expression: TypeExpressionSyntax) {
-        let target = expression.path().and_then(|path| self.resolve_path(&path));
+        let mut nested = expression.type_expressions().peekable();
 
-        if let Some(path) = expression.path()
-            && target.is_none()
-            && expression.generic_argument_lists().next().is_none()
+        if expression.generic_argument_lists().next().is_some() {
+            // A generic operation such as `Buffer<M>`: the head path names the declaration, whose parameter kinds
+            // decide how each argument is read.
+            let head = expression
+                .path()
+                .or_else(|| nested.next_if(|head| head.path().is_some())?.path());
+
+            let target = head.and_then(|path| self.resolve_path(&path));
+
+            for arguments in expression.generic_argument_lists() {
+                self.collect_arguments(arguments, target);
+            }
+        } else if let Some(path) = expression.path()
+            && self.resolve_path(&path).is_none()
         {
             self.collect_path(&path, ParameterKind::Type);
         }
 
-        for arguments in expression.generic_argument_lists() {
-            self.collect_arguments(arguments, target);
+        for nested in nested {
+            self.collect_type_expression(nested);
         }
 
-        for nested in expression.type_expressions() {
-            self.collect_type_expression(nested);
+        // An array extent is a constant, as in `[T; count]`.
+        for extent in expression.expressions() {
+            self.collect_constant_expression(&extent);
+        }
+
+        for application in expression.trait_applications() {
+            self.collect_trait_application(&application);
+        }
+
+        for arguments in expression.type_form_argument_lists() {
+            self.collect_paths(&arguments, ParameterKind::Type);
+        }
+
+        for parameters in expression.parameter_lists() {
+            self.collect_callable_type_paths(&parameters);
+        }
+
+        for result in expression.callable_result_clauses() {
+            self.collect_callable_type_paths(&result);
+        }
+    }
+
+    /// Collects the type expressions inside a callable type's parameters or result.
+    fn collect_callable_type_paths(&mut self, syntax: &impl bray_syntax::SyntaxWalkRoot) {
+        let mut nested = Vec::new();
+
+        walk_syntax_node(syntax, |event| {
+            if let SyntaxWalkEvent::EnterNode(node) = event
+                && let Some(expression) = TypeExpressionSyntax::cast_from(node)
+            {
+                nested.push(expression);
+
+                return SyntaxWalkControl::SkipChildren;
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        for expression in nested {
+            self.collect_type_expression(expression);
         }
     }
 
@@ -317,7 +354,27 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn collect_constant_expression(&mut self, expression: &ExpressionSyntax) {
-        self.collect_paths(expression, ParameterKind::Const);
+        walk_syntax_node(expression, |event| {
+            let SyntaxWalkEvent::EnterNode(node) = event else {
+                return SyntaxWalkControl::Continue;
+            };
+
+            if let Some(path) = PathSyntax::cast_from(node) {
+                self.collect_path(&path, ParameterKind::Const);
+
+                return SyntaxWalkControl::SkipChildren;
+            }
+
+            // A name in an expression is the root of an access expression, as in `[T; count]`.
+            if let Some(access) = AccessExpressionSyntax::cast_from(node)
+                && let Some(identifier) = access.identifier_token()
+                && let Some(text) = identifier.text(access.source().text())
+            {
+                self.collect_name(text, SyntaxAnchor::from_node(&access), ParameterKind::Const);
+            }
+
+            SyntaxWalkControl::Continue
+        });
     }
 
     fn collect_paths(&mut self, syntax: &impl bray_syntax::SyntaxWalkRoot, kind: ParameterKind) {
@@ -339,11 +396,13 @@ impl<'lookup> ParameterCollector<'lookup> {
             return;
         };
 
+        self.collect_name(text, SyntaxAnchor::from_node(path), kind);
+    }
+
+    fn collect_name(&mut self, text: &str, source: SyntaxAnchor, kind: ParameterKind) {
         let Some(name) = SymbolName::try_new(text) else {
             return;
         };
-
-        let source = SyntaxAnchor::from_node(path);
 
         if let Some(index) = self.indexes.get(&name).copied() {
             self.parameters[index].sources.push(source);
@@ -451,6 +510,54 @@ mod tests {
         assert_eq!(const_key.role(), SynthesizedSymbolRole::InferredImplementationConstParameter);
 
         assert_eq!(const_key.ordinal(), Some(SymbolOrdinal::new(1)));
+    }
+
+    #[test]
+    fn type_form_subjects_infer_parameters_in_every_part() {
+        let graph = graph(&[concat!(
+            "module app;\n",
+            "trait Comparable<T>\n",
+            "{\n",
+            "}\n",
+            "impl (&[First; count]?, func(value: Second) -> Third)(Comparable<First>)\n",
+            "{\n",
+            "}\n",
+        )]);
+
+        let implementation = source_unnamed_trait_implementation(&graph);
+
+        let type_names = implementation
+            .generic_type_parameters()
+            .iter()
+            .map(|parameter| {
+                graph
+                    .generic_type_parameter(*parameter)
+                    .and_then(|parameter| parameter.inferred_name())
+                    .map(|name| name.as_str().to_owned())
+            })
+            .collect::<Vec<_>>();
+
+        let const_names = implementation
+            .generic_const_parameters()
+            .iter()
+            .map(|parameter| {
+                graph
+                    .generic_const_parameter(*parameter)
+                    .and_then(|parameter| parameter.inferred_name())
+                    .map(|name| name.as_str().to_owned())
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            type_names,
+            [
+                Some("First".to_owned()),
+                Some("Second".to_owned()),
+                Some("Third".to_owned())
+            ]
+        );
+
+        assert_eq!(const_names, [Some("count".to_owned())]);
     }
 
     #[test]

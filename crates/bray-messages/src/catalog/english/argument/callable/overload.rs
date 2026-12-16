@@ -15,6 +15,11 @@ pub(crate) fn format_english_implementation_overload_problem(
             format_english_interface_symbol_identity(subject),
             format_english_interface_symbol_kind(*actual),
         ),
+        DiagnosticImplementationOverloadProblem::HeaderSubjectForm => {
+            "an overload-family subject names each type by its declaration, without generic arguments, inside a \
+             borrow, nullable, tuple, array, slice, box, generator, or view"
+                .to_owned()
+        }
         DiagnosticImplementationOverloadProblem::HeaderTraitKind { trait_definition, actual } => format!(
             "{} resolves to a {} instead of a trait",
             format_english_interface_symbol_identity(trait_definition),
@@ -30,7 +35,7 @@ pub(crate) fn format_english_implementation_overload_problem(
             format_english_interface_symbol_identity(implementation),
         ),
         DiagnosticImplementationOverloadProblem::ArmSubjectNotFamilyCompatible { implementation } => format!(
-            "{} does not implement a named type or a borrow of a named type",
+            "{} implements a subject that isn't made of named types, so it can't belong to an overload family",
             format_english_interface_symbol_identity(implementation),
         ),
         DiagnosticImplementationOverloadProblem::FamilyMismatch { implementation, required, provided } => format!(
@@ -43,7 +48,15 @@ pub(crate) fn format_english_implementation_overload_problem(
 }
 
 fn format_english_implementation_family(family: &DiagnosticImplementationFamily) -> String {
-    let subject = match family.subject() {
+    format!(
+        "the {} family for {}",
+        format_english_family_subject(family.subject()),
+        format_english_interface_symbol_identity(family.trait_definition())
+    )
+}
+
+fn format_english_family_subject(subject: &DiagnosticImplementationFamilySubject) -> String {
+    match subject {
         DiagnosticImplementationFamilySubject::Named(subject) => format_english_interface_symbol_identity(subject),
         DiagnosticImplementationFamilySubject::Borrowed { kind, subject } => {
             let borrow = match kind {
@@ -51,14 +64,35 @@ fn format_english_implementation_family(family: &DiagnosticImplementationFamily)
                 DiagnosticBorrowKind::Mutable => "mutable borrow of",
             };
 
-            format!("{borrow} {}", format_english_interface_symbol_identity(subject))
+            format!("{borrow} {}", format_english_family_subject(subject))
         }
-    };
-
-    format!(
-        "the {subject} family for {}",
-        format_english_interface_symbol_identity(family.trait_definition())
-    )
+        DiagnosticImplementationFamilySubject::Nullable(subject) => {
+            format!("nullable {}", format_english_family_subject(subject))
+        }
+        DiagnosticImplementationFamilySubject::Tuple(elements) => format!(
+            "tuple of ({})",
+            elements
+                .iter()
+                .map(format_english_family_subject)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        DiagnosticImplementationFamilySubject::Array(element) => {
+            format!("array of {}", format_english_family_subject(element))
+        }
+        DiagnosticImplementationFamilySubject::Slice(element) => {
+            format!("slice of {}", format_english_family_subject(element))
+        }
+        DiagnosticImplementationFamilySubject::OwnedIndirection(target) => {
+            format!("box of {}", format_english_family_subject(target))
+        }
+        DiagnosticImplementationFamilySubject::Generator(element) => {
+            format!("generator of {}", format_english_family_subject(element))
+        }
+        DiagnosticImplementationFamilySubject::TraitView(trait_definition) => {
+            format!("view of {}", format_english_interface_symbol_identity(trait_definition))
+        }
+    }
 }
 
 pub(crate) fn format_english_callable_overload_problem(problem: &DiagnosticCallableOverloadProblem) -> String {

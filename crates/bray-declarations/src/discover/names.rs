@@ -9,8 +9,8 @@ use bray_syntax::{
     TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax,
     TraitPredicateMemberDeclarationSyntax, TraitScopeEnterRequirementDeclarationSyntax,
     TraitScopeExitRequirementDeclarationSyntax, TraitTypeMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
-    TypeConstructorMemberDeclarationSyntax, UnionDeclarationSyntax, UnionVariantDeclarationSyntax,
-    UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
+    TypeConstructorMemberDeclarationSyntax, TypeExpressionSyntax, UnionDeclarationSyntax,
+    UnionVariantDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
 };
 
 use super::syntax::cast_node;
@@ -117,7 +117,7 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
                 cast_node::<ImplementationOverloadDeclarationSyntax>(view, "implementation overload declaration");
 
             implementation_declaration_name(
-                &declaration.implementation_overload_subject().path(),
+                &declaration.implementation_overload_subject().type_expression(),
                 Some(&declaration.trait_path()),
             )
         }
@@ -125,7 +125,7 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
             let declaration =
                 cast_node::<InherentImplementationDeclarationSyntax>(view, "inherent implementation declaration");
 
-            implementation_declaration_name(&declaration.implementation_subject().path(), None)
+            implementation_declaration_name(&declaration.implementation_subject().type_expression(), None)
         }
         DeclarationKind::UnnamedTraitImplementation => {
             let declaration = cast_node::<UnnamedTraitImplementationDeclarationSyntax>(
@@ -134,7 +134,7 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
             );
 
             implementation_declaration_name(
-                &declaration.implementation_subject().path(),
+                &declaration.implementation_subject().type_expression(),
                 Some(&declaration.trait_application().path()),
             )
         }
@@ -284,10 +284,11 @@ fn keyword_declaration_name(token: SyntaxToken) -> Option<DeclarationName> {
 }
 
 fn implementation_declaration_name(
-    subject_path: &PathSyntax,
+    subject: &TypeExpressionSyntax,
     trait_path: Option<&PathSyntax>,
 ) -> Option<DeclarationName> {
-    let subject = path_from_syntax(subject_path);
+    let subject =
+        subject_path(subject).map_or_else(|| ModulePath::new(Vec::<String>::new()), |path| path_from_syntax(&path));
 
     let trait_path = trait_path.map(path_from_syntax).filter(|path| !path.is_empty());
 
@@ -298,6 +299,24 @@ fn implementation_declaration_name(
     Some(DeclarationName::Implementation(ImplementationDeclarationName::new(
         subject, trait_path,
     )))
+}
+
+/// Returns the named type that a subject is written around: the subject itself, a borrow of it, a group around it,
+/// or it with generic arguments. Other type forms name no single type.
+fn subject_path(subject: &TypeExpressionSyntax) -> Option<PathSyntax> {
+    if let Some(path) = subject.path() {
+        return Some(path);
+    }
+
+    let wraps_one_type = subject.ampersand_token().is_some()
+        || subject.generic_argument_lists().next().is_some()
+        || (subject.open_paren_token().is_some() && subject.comma_token().is_none());
+
+    if !wraps_one_type {
+        return None;
+    }
+
+    subject.type_expressions().next().and_then(|inner| subject_path(&inner))
 }
 
 pub(super) fn path_from_syntax(path: &PathSyntax) -> ModulePath {

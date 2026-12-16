@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::NameAccess;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticImplementationFamily,
-    DiagnosticImplementationFamilySubject, DiagnosticImplementationOverloadProblem, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticImplementationOverloadProblem, DiagnosticKind,
+    DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -16,7 +16,7 @@ use bray_symbols::{
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
 use super::super::Compilation;
-use super::index::{ImplementationFamilyKey, ImplementationFamilySubject};
+use super::family::{FamilyHeaderProblem, ImplementationFamilyKey, ImplementationFamilySubject};
 use super::participation::participant_source_anchor;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
@@ -327,7 +327,7 @@ impl Compilation {
 
                 seen.insert(implementation, vec![*arm_anchor]);
 
-                let Some(expected) = expected else {
+                let Some(expected) = &expected else {
                     continue;
                 };
 
@@ -356,14 +356,14 @@ impl Compilation {
                     continue;
                 };
 
-                if actual != expected {
+                if actual != *expected {
                     resolved.diagnostics.add(implementation_overload_diagnostic(
                         *arm_anchor,
                         DiagnosticKind::CheckingInvalidImplementationOverloadArm,
                         DiagnosticImplementationOverloadProblem::FamilyMismatch {
                             implementation: identity,
-                            required: diagnostic_implementation_family(symbols, imported, expected)?,
-                            provided: diagnostic_implementation_family(symbols, imported, actual)?,
+                            required: expected.diagnostic(symbols, imported)?,
+                            provided: actual.diagnostic(symbols, imported)?,
                         },
                         &[],
                     ));
@@ -420,21 +420,19 @@ fn bind_family_header(
     declaration: &ImplementationOverloadDeclarationSyntax,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<ImplementationFamilyKey>, FactQueryError> {
-    let subject = bind_surface_path(
-        binding_context,
-        module,
-        &declaration.implementation_overload_subject().path(),
-        diagnostics,
-    )?;
+    let subject_syntax = declaration.implementation_overload_subject().type_expression();
+
+    let subject = ImplementationFamilySubject::from_header_syntax(&subject_syntax, &mut |path| {
+        bind_surface_path(binding_context, module, path, diagnostics)
+    })?;
 
     let trait_definition = bind_surface_path(binding_context, module, &declaration.trait_path(), diagnostics)?;
 
     let subject = match subject {
-        Some(AnySymbolId::Struct(subject)) => Some(ImplementationFamilySubject::Named(subject.into())),
-        Some(AnySymbolId::Union(subject)) => Some(ImplementationFamilySubject::Named(subject.into())),
-        Some(symbol) => {
+        Ok(subject) => subject,
+        Err(FamilyHeaderProblem::SubjectKind(path, symbol)) => {
             diagnostics.add(implementation_overload_diagnostic(
-                SyntaxAnchor::from_node(&declaration.implementation_overload_subject().path()),
+                SyntaxAnchor::from_node(&path),
                 DiagnosticKind::CheckingInvalidImplementationOverloadHeader,
                 DiagnosticImplementationOverloadProblem::HeaderSubjectKind {
                     subject: symbol_diagnostic_identity(symbols, imported, symbol)?,
@@ -443,30 +441,19 @@ fn bind_family_header(
                 &[],
             ));
 
-            None
+            return Ok(None);
         }
-        None => return Ok(None),
-    };
+        Err(FamilyHeaderProblem::Form) => {
+            diagnostics.add(implementation_overload_diagnostic(
+                SyntaxAnchor::from_node(&subject_syntax),
+                DiagnosticKind::CheckingInvalidImplementationOverloadHeader,
+                DiagnosticImplementationOverloadProblem::HeaderSubjectForm,
+                &[],
+            ));
 
-    let Some(subject) = subject else {
-        return Ok(None);
-    };
-
-    let subject_syntax = declaration.implementation_overload_subject();
-
-    let subject = if subject_syntax.ampersand_token().is_some() {
-        let kind = if subject_syntax.mut_token().is_some() {
-            bray_symbols::BorrowKind::Mutable
-        } else {
-            bray_symbols::BorrowKind::Shared
-        };
-
-        match subject {
-            ImplementationFamilySubject::Named(subject) => ImplementationFamilySubject::Borrowed(kind, subject),
-            ImplementationFamilySubject::Borrowed(_, _) => unreachable!(),
+            return Ok(None);
         }
-    } else {
-        subject
+        Err(FamilyHeaderProblem::Unresolved) => return Ok(None),
     };
 
     let trait_definition = match trait_definition {
@@ -546,34 +533,6 @@ fn implementation_overload_diagnostic(
             ))
         },
     )
-}
-
-fn diagnostic_implementation_family(
-    symbols: &SymbolGraph,
-    imported: Option<&ImportedSymbolSkeleton>,
-    family: ImplementationFamilyKey,
-) -> Result<DiagnosticImplementationFamily, FactQueryError> {
-    let subject = match family.subject() {
-        ImplementationFamilySubject::Named(subject) => DiagnosticImplementationFamilySubject::Named(
-            symbol_diagnostic_identity(symbols, imported, named_type_symbol(subject))?,
-        ),
-        ImplementationFamilySubject::Borrowed(kind, subject) => DiagnosticImplementationFamilySubject::Borrowed {
-            kind: bray_checker::diagnostic_borrow_kind(kind),
-            subject: symbol_diagnostic_identity(symbols, imported, named_type_symbol(subject))?,
-        },
-    };
-
-    Ok(DiagnosticImplementationFamily::new(
-        subject,
-        symbol_diagnostic_identity(symbols, imported, family.trait_definition().into())?,
-    ))
-}
-
-const fn named_type_symbol(subject: bray_symbols::NamedTypeSymbolId) -> AnySymbolId {
-    match subject {
-        bray_symbols::NamedTypeSymbolId::Struct(subject) => AnySymbolId::Struct(subject),
-        bray_symbols::NamedTypeSymbolId::Union(subject) => AnySymbolId::Union(subject),
-    }
 }
 
 fn bind_surface_path(
@@ -984,6 +943,115 @@ overload Reader(Buffer) =
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
             DiagnosticKind::CheckingInvalidImplementationOverloadArm,
+        );
+    }
+
+    #[test]
+    fn type_form_implementation_overload_families_group_type_form_arms() {
+        let grouped = compilation(&format!(
+            "{OVERLOAD_SURFACE}{}",
+            r#"
+                impl BytesReader = &Buffer<T>?(Reader<Bytes>)
+                {
+                }
+
+                impl LinesReader = &Buffer<T>?(Reader<Lines>)
+                {
+                }
+
+                impl PairBytesReader = (Buffer<T>, [Bytes])(Reader<Bytes>)
+                {
+                }
+
+                impl PairLinesReader = (Buffer<T>, [Bytes])(Reader<Lines>)
+                {
+                }
+
+                overload (&Buffer?)(Reader) =
+                {
+                    BytesReader,
+                    LinesReader,
+                }
+
+                overload ((Buffer, [Bytes]))(Reader) =
+                {
+                    PairBytesReader,
+                    PairLinesReader,
+                }
+            "#
+        ));
+
+        let diagnostics = coherence_diagnostics(&grouped);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let ungrouped = compilation(&format!(
+            "{OVERLOAD_SURFACE}{}",
+            r#"
+                impl BytesReader = &Buffer<T>?(Reader<Bytes>)
+                {
+                }
+
+                impl LinesReader = &Buffer<T>?(Reader<Lines>)
+                {
+                }
+            "#
+        ));
+
+        assert_eq!(
+            diagnostic_kinds(coherence_diagnostics(&ungrouped)),
+            [
+                DiagnosticKind::CheckingUngroupedImplementationOverloads,
+                DiagnosticKind::CheckingUngroupedImplementationOverloads,
+            ]
+        );
+    }
+
+    #[test]
+    fn implementation_overload_header_rejects_subjects_without_a_family_form() {
+        let compilation = compilation(&format!(
+            "{OVERLOAD_SURFACE}{}",
+            r#"
+overload (Buffer<Bytes>?)(Reader) =
+{
+}
+"#
+        ));
+
+        let diagnostics = coherence_diagnostics(&compilation);
+
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingInvalidImplementationOverloadHeader]
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            diagnostics,
+            DiagnosticKind::CheckingInvalidImplementationOverloadHeader,
+        );
+    }
+
+    #[test]
+    fn implementation_overload_arm_reports_a_type_form_family_mismatch() {
+        let compilation = compilation(&format!(
+            "{OVERLOAD_SURFACE}{}",
+            r#"
+                impl BytesReader = Buffer<T>(Reader<Bytes>)
+                {
+                }
+
+                overload (Buffer?)(Reader) =
+                {
+                    BytesReader,
+                }
+            "#
+        ));
+
+        let diagnostics = coherence_diagnostics(&compilation);
+
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingInvalidImplementationOverloadArm]
         );
     }
 

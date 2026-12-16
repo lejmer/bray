@@ -242,11 +242,13 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
     let mut is_static = false;
     let mut is_mutable = false;
     let mut is_positional = false;
+    let mut nodes = Vec::new();
 
     for element in elements {
         match element {
             CatalogSurfaceElement::EnterNode(kind) => {
                 depth = depth.saturating_add(1);
+                nodes.push(*kind);
 
                 match (*kind, depth) {
                     (SyntaxKind::GenericParameterList, 2) => generic_list_depth = Some(depth),
@@ -308,8 +310,12 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     predicate_parameter_depth = None;
                 }
 
+                let candidate_kind = implementation_parameter_kind
+                    .map(|(kind, _)| kind)
+                    .or_else(|| is_implementation.then(|| subject_parameter_kind(&nodes)).flatten());
+
                 if token.is_identifier()
-                    && let Some((kind, _)) = implementation_parameter_kind
+                    && let Some(kind) = candidate_kind
                     && !implementation_parameter_candidates
                         .iter()
                         .any(|candidate: &CatalogGenericParameter| {
@@ -361,6 +367,7 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                 }
 
                 depth = depth.saturating_sub(1);
+                nodes.pop();
             }
         }
     }
@@ -373,6 +380,21 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
         is_static,
         is_mutable,
         is_positional,
+    }
+}
+
+/// Returns the parameter kind of a name written in an implementation subject, such as `T` in `T?` or `N` in
+/// `[T; N]`. Only a type path or a name in a constant counts: a callable parameter name or a member name is not a
+/// parameter.
+fn subject_parameter_kind(nodes: &[SyntaxKind]) -> Option<CatalogGenericParameterKind> {
+    let subject = nodes.iter().position(|kind| *kind == SyntaxKind::ImplementationSubject)?;
+
+    match &nodes[subject + 1..] {
+        [.., SyntaxKind::TypeExpression, SyntaxKind::Path] => Some(CatalogGenericParameterKind::Type),
+        inside @ [.., SyntaxKind::AccessExpression] if inside.contains(&SyntaxKind::Expression) => {
+            Some(CatalogGenericParameterKind::Const)
+        }
+        _ => None,
     }
 }
 
@@ -468,6 +490,53 @@ mod tests {
         assert_eq!(signature.generic_parameters()[1].name(), "N");
 
         assert_eq!(signature.generic_parameters()[1].kind(), CatalogGenericParameterKind::Const);
+    }
+
+    #[test]
+    fn signature_scanning_collects_names_in_type_form_subjects() {
+        let enter = CatalogSurfaceElement::EnterNode;
+        let exit = CatalogSurfaceElement::ExitNode;
+
+        // The subject `[T; N]` with a callable parameter name that is not a parameter.
+        let signature = declaration_signature(&[
+            enter(SyntaxKind::NamedTraitImplementationDeclaration),
+            enter(SyntaxKind::ImplementationSubject),
+            enter(SyntaxKind::TypeExpression),
+            enter(SyntaxKind::TypeExpression),
+            enter(SyntaxKind::Path),
+            token(SyntaxKind::IdentifierToken, "T"),
+            exit(SyntaxKind::Path),
+            exit(SyntaxKind::TypeExpression),
+            enter(SyntaxKind::Expression),
+            enter(SyntaxKind::PrimaryExpression),
+            enter(SyntaxKind::AccessExpression),
+            token(SyntaxKind::IdentifierToken, "N"),
+            exit(SyntaxKind::AccessExpression),
+            exit(SyntaxKind::PrimaryExpression),
+            exit(SyntaxKind::Expression),
+            enter(SyntaxKind::ParameterList),
+            enter(SyntaxKind::Parameter),
+            token(SyntaxKind::IdentifierToken, "value"),
+            exit(SyntaxKind::Parameter),
+            exit(SyntaxKind::ParameterList),
+            exit(SyntaxKind::TypeExpression),
+            exit(SyntaxKind::ImplementationSubject),
+            exit(SyntaxKind::NamedTraitImplementationDeclaration),
+        ]);
+
+        let candidates = signature
+            .implementation_parameter_candidates()
+            .iter()
+            .map(|candidate| (candidate.name(), candidate.kind()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            candidates,
+            [
+                ("T", CatalogGenericParameterKind::Type),
+                ("N", CatalogGenericParameterKind::Const)
+            ]
+        );
     }
 
     #[test]
