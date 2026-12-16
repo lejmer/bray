@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageAccessPurpose, StoragePath, StorageRelationship};
-use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+};
 use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, TypeId};
 
 use super::core::StorageFlowCollector;
@@ -259,12 +261,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .expect("checked destructor operation retains its source");
 
         // An ownership introduction names the introduced type, so the kind and its argument come together.
-        let (kind, argument) = match introduced {
+        let (kind, argument, hint) = match introduced {
             Some(ty) => (
                 DiagnosticKind::CheckingDestructorOwnershipIntroduction,
                 Some(DiagnosticArgument::ActualType(ty)),
+                DiagnosticNoteKind::StoreCleanupValueElsewhere,
             ),
-            None => (DiagnosticKind::CheckingUnprovedDestructorEffects, None),
+            None => (
+                DiagnosticKind::CheckingUnprovedDestructorEffects,
+                None,
+                DiagnosticNoteKind::LimitDestructorCallEffects,
+            ),
         };
 
         let span = self.request.source(origin.source_anchor()).span();
@@ -274,7 +281,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .with_label(DiagnosticLabel::primary(
                 DiagnosticLabelKind::DestructorOwnershipOperation,
                 span,
-            ));
+            ))
+            .with_note(DiagnosticNote::new(hint));
 
         self.diagnostics.record_with_argument(
             DiagnosticSubject::Terminal(operation.occurrence()),

@@ -270,8 +270,6 @@ pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
 ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
     use bray_bound_tree::BoundUnitRoot;
 
-    use bray_diagnostics::DiagnosticKind;
-
     use bray_symbols::CallableExecution;
 
     if completion == FinalizerCompletion::Completed {
@@ -288,25 +286,18 @@ pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
         return Ok(());
     }
 
-    report_finalization(
-        request,
-        node,
-        ty,
-        DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-        diagnostics,
-    )
+    report_finalization(request, node, ty, diagnostics)
 }
 
 pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(
     request: crate::CheckerUnitView<'_, C>,
     node: bray_bound_tree::AnyBoundNodeId,
     ty: TypeId,
-    kind: bray_diagnostics::DiagnosticKind,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
 ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-        SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+        DiagnosticNoteKind, SeverityKind,
     };
 
     let origin =
@@ -316,11 +307,15 @@ pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(
     let ty = crate::diagnostic_type(request.context(), ty)?;
 
     diagnostics.add(
-        Diagnostic::new(crate::diagnostic::diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
-            .with_arg(DiagnosticArg::actual_type(ty))
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization)),
+        Diagnostic::new(
+            crate::diagnostic::diagnostic_id(diagnostics.len()),
+            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::actual_type(ty))
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::FinishBeforeSynchronousEnd)),
     );
 
     Ok(())

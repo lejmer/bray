@@ -341,7 +341,10 @@ pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_d
         bray_diagnostics::DiagnosticId::new(source.map_or(0, |span| span.start().bytes())),
         bray_diagnostics::DiagnosticKind::CheckingStaticConstraintUnsatisfied,
         bray_diagnostics::SeverityKind::Error,
-    );
+    )
+    .with_note(bray_diagnostics::DiagnosticNote::new(
+        bray_diagnostics::DiagnosticNoteKind::MeetStaticConstraints,
+    ));
 
     if let Some(span) = source {
         diagnostic = diagnostic

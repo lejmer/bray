@@ -36,6 +36,7 @@ pub(super) fn check_await_dependencies<C>(
             (
                 DiagnosticKind::CheckingUnavailableAwaitDependency,
                 DiagnosticLabelKind::UnavailableAwaitDependency,
+                DiagnosticNoteKind::KeepAwaitDependencyAvailable,
             ),
         );
 
@@ -58,6 +59,7 @@ pub(crate) fn task_start_dependency_diagnostic<C: CheckerRequestContext + ?Sized
         (
             DiagnosticKind::CheckingUnavailableTaskStartDependency,
             DiagnosticLabelKind::UnavailableTaskStartDependency,
+            DiagnosticNoteKind::KeepTaskDependencyAvailable,
         ),
     )
 }
@@ -68,7 +70,7 @@ fn unavailable_dependency_diagnostic<C>(
     expression: BoundExpressionId,
     dependencies: &[(BoundDependencySubject, BoundDependencyRequirementKind)],
     id: bray_diagnostics::DiagnosticId,
-    (kind, label): (DiagnosticKind, DiagnosticLabelKind),
+    (kind, label, hint): (DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind),
 ) -> Diagnostic
 where
     C: CheckerRequestContext + ?Sized,
@@ -107,7 +109,7 @@ where
         }
     }
 
-    diagnostic
+    diagnostic.with_note(DiagnosticNote::new(hint))
 }
 
 fn dependency_origin<C>(

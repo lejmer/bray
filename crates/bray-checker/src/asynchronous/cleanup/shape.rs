@@ -659,7 +659,8 @@ where
         source: bray_bound_tree::BoundSourceAnchor,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         use bray_diagnostics::{
-            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+            DiagnosticNoteKind, SeverityKind,
         };
 
         let span = self.request.source(source).span();
@@ -673,7 +674,8 @@ where
             )
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
-            .with_arg(DiagnosticArg::actual_type(ty)),
+            .with_arg(DiagnosticArg::actual_type(ty))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
         );
 
         Ok(())

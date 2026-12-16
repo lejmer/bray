@@ -778,13 +778,20 @@ impl DiagnosticKind {
             Self::CheckingThreadLocalStaticUnavailable => {
                 Self::quality_source(&[TargetTriple], primary_components!(&[TargetTriple]))
             }
-            Self::CheckingStaticDependencyOutlivesOwner => {
-                Self::quality_source(&[DependencySubjectKind], primary_components!(&[DependencySubjectKind]))
+            Self::CheckingStaticDependencyOutlivesOwner => Self::quality_source(
+                &[DependencySubjectKind],
+                note_components!(&[DependencySubjectKind], DiagnosticNoteKind::MarkStaticThreadLocal),
+            ),
+            Self::CheckingStaticLifecycleCycle => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::BreakStaticCycle))
             }
-            Self::CheckingStaticLifecycleCycle
-            | Self::CheckingStaticSpecializationDivergence
-            | Self::CheckingStaticConstraintUnsatisfied
-            | Self::CheckingExternStaticSurfaceUnsupported
+            Self::CheckingStaticSpecializationDivergence => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::FixStaticSelfReferenceArguments))
+            }
+            Self::CheckingStaticConstraintUnsatisfied => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::MeetStaticConstraints))
+            }
+            Self::CheckingExternStaticSurfaceUnsupported
             | Self::CheckingExportedStaticSurfaceUnsupported
             | Self::CheckingNativeStaticTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
             Self::CheckingTargetAbiRepresentationUnsupported => Self::quality_source(
@@ -836,7 +843,9 @@ impl DiagnosticKind {
             Self::CheckingGenericTypeConstraintUnsatisfied => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
-            Self::CheckingMutuallyBorrowingOwners => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingMutuallyBorrowingOwners => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::LetOneValueBorrowTheOther))
+            }
             Self::CheckingValueKeptAcrossAwait
             | Self::CheckingTriedValueNotResult
             | Self::CheckingPropagatedValueNotNullable => {
@@ -952,14 +961,25 @@ impl DiagnosticKind {
             Self::CheckingConstantCallRequirementNotProven => {
                 Self::quality_source(&[ExpressionCategory], primary_components!(&[ExpressionCategory]))
             }
-            Self::CheckingMissingMutationAuthority
-            | Self::CheckingMissingStorageOwnership
-            | Self::CheckingInactiveUnionPayload => {
-                Self::quality_source(&[StorageAccess], primary_components!(&[StorageAccess]))
-            }
+            Self::CheckingMissingMutationAuthority => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::MakeStorageMutable),
+            ),
+            Self::CheckingMissingStorageOwnership => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::TakeOwnershipOrCopy),
+            ),
+            Self::CheckingInactiveUnionPayload => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::CheckActiveVariant),
+            ),
             Self::CheckingConflictingBorrow => Self::quality_source(
                 &[StorageAccess],
-                related_components!(&[StorageAccess], DiagnosticRelatedLocationKind::BorrowOrigin),
+                related_note_components!(
+                    &[StorageAccess],
+                    DiagnosticRelatedLocationKind::BorrowOrigin,
+                    DiagnosticNoteKind::FinishBorrowBeforeAccess
+                ),
             ),
             Self::CheckingEscapingStorageDependency => Self::quality_source(
                 &[],
@@ -989,13 +1009,17 @@ impl DiagnosticKind {
                 &[StorageAccess],
                 related_components!(&[StorageAccess], DiagnosticRelatedLocationKind::MoveOrigin),
             ),
-            Self::CheckingDestructorOwnershipIntroduction => {
-                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
+            Self::CheckingDestructorOwnershipIntroduction => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::StoreCleanupValueElsewhere),
+            ),
+            Self::CheckingUnprovedDestructorEffects => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::LimitDestructorCallEffects))
             }
-            Self::CheckingUnprovedDestructorEffects => Self::quality_source(&[], primary_components!(&[])),
-            Self::CheckingIncompleteLifecycleStorage => {
-                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
-            }
+            Self::CheckingIncompleteLifecycleStorage => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::RestoreMovedPart),
+            ),
             Self::CheckingRefutablePattern => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], DiagnosticNoteKind::RefutablePatternRequiresConditionalContext),
@@ -1068,12 +1092,14 @@ impl DiagnosticKind {
             | Self::CheckingExecutionGuaranteeNotProven => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
-            Self::CheckingUnresolvedFinalization | Self::CheckingAsyncFinalizationOutsideAsyncCallable => {
-                Self::quality_source(
-                    &[ActualType],
-                    note_components!(&[ActualType], DiagnosticNoteKind::ResolveFinalization),
-                )
-            }
+            Self::CheckingUnresolvedFinalization => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::ResolveFinalization),
+            ),
+            Self::CheckingAsyncFinalizationOutsideAsyncCallable => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], DiagnosticNoteKind::FinishBeforeSynchronousEnd),
+            ),
             Self::CheckingCallableResultRequired => Self::quality_source(
                 &[DeclarationName, ExpectedType],
                 note_components!(&[DeclarationName, ExpectedType], DiagnosticNoteKind::ReturnRequiredResult),
@@ -1104,12 +1130,20 @@ impl DiagnosticKind {
             Self::CheckingAwaitOutsideAsyncCallable | Self::CheckingTaskStartOutsideAsyncCallable => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AsynchronousCallableRequired))
             }
-            Self::CheckingUnavailableAwaitDependency | Self::CheckingUnavailableTaskStartDependency => {
-                Self::quality_source(
+            Self::CheckingUnavailableAwaitDependency => Self::quality_source(
+                &[DependencySubjectKind, DependencyRequirementKind],
+                note_components!(
                     &[DependencySubjectKind, DependencyRequirementKind],
-                    primary_components!(&[DependencySubjectKind, DependencyRequirementKind]),
-                )
-            }
+                    DiagnosticNoteKind::KeepAwaitDependencyAvailable
+                ),
+            ),
+            Self::CheckingUnavailableTaskStartDependency => Self::quality_source(
+                &[DependencySubjectKind, DependencyRequirementKind],
+                note_components!(
+                    &[DependencySubjectKind, DependencyRequirementKind],
+                    DiagnosticNoteKind::KeepTaskDependencyAvailable
+                ),
+            ),
             Self::CheckingEntrypointNotAllowed => Self::quality_source(
                 &[ActualProductKind],
                 note_components!(

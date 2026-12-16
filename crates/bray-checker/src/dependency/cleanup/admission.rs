@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use bray_diagnostics::{DiagnosticKind, DiagnosticResult};
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     CallableContractsQuery, DependencyCallOutput, DependencyRequirement, GenericArgument, GenericSubstitutionData,
 };
@@ -159,7 +159,6 @@ where
                             request,
                             request.unit().root().into(),
                             ty,
-                            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
                             &mut cleanup.diagnostics,
                         )?;
                     }

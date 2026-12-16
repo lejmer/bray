@@ -2139,6 +2139,66 @@ const NOTE_USE_BUILT_IN_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTempla
     "Bray already implements this trait for this type. Remove this implementation and use the built-in one as it is.",
 )];
 
+const NOTE_FINISH_BORROW_BEFORE_ACCESS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Make this access after the last use of the borrow, or work on a copy of the value.",
+)];
+
+const NOTE_LET_ONE_VALUE_BORROW_THE_OTHER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Let only one of the two values borrow the other, so that it can end first.",
+)];
+
+const NOTE_MAKE_STORAGE_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Declare the binding with `let mut` or as a `mut` parameter, or take a `&mut` borrow instead of a shared one.",
+)];
+
+const NOTE_TAKE_OWNERSHIP_OR_COPY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Work on a copy of the value, or take ownership of it, for example by taking the parameter by value instead of as a borrow.",
+)];
+
+const NOTE_CHECK_ACTIVE_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Check which variant is active first, with `match` or `if let`, and use the payload only where that check holds.",
+)];
+
+const NOTE_KEEP_AWAIT_DEPENDENCY_AVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Keep what the awaited work depends on alive and unchanged until the `await`, or give the work its own copy of the value.",
+)];
+
+const NOTE_KEEP_TASK_DEPENDENCY_AVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Keep what the task depends on alive and unchanged while the task runs, or move the value into the task.",
+)];
+
+const NOTE_FINISH_BEFORE_SYNCHRONOUS_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Finish the value before this point with an operation that consumes it, such as `close()`, or make this function `async` so that the value can end here.",
+)];
+
+const NOTE_RESTORE_MOVED_PART: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Put a value back into the moved part before the value ends, or move the whole value instead of a part.",
+)];
+
+const NOTE_STORE_CLEANUP_VALUE_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A destructor can't store a new value that needs its own cleanup in the value that it destroys. Store the new value somewhere else, or end it before the destructor returns.",
+)];
+
+const NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Pass the call only the parts of the value that it needs, or call a function whose `writes(...)` clause shows that it leaves the value being destroyed as it is.",
+)];
+
+const NOTE_BREAK_STATIC_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Make one static on the cycle stop reading or borrowing the others, for example by computing its value from constants.",
+)];
+
+const NOTE_MARK_STATIC_THREAD_LOCAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Mark this static `@thread_local`, or make its value stop depending on `@thread_local` statics.",
+)];
+
+const NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Refer from the initializer only to instances of this static whose arguments are fixed values, or remove the reference.",
+)];
+
+const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Pass arguments that meet every `with(...)` constraint of the static.",
+)];
+
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2234,7 +2294,22 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::KeepUniqueValueInStatic
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
-        | DiagnosticNoteKind::UseBuiltInImplementation => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::UseBuiltInImplementation
+        | DiagnosticNoteKind::FinishBorrowBeforeAccess
+        | DiagnosticNoteKind::LetOneValueBorrowTheOther
+        | DiagnosticNoteKind::MakeStorageMutable
+        | DiagnosticNoteKind::TakeOwnershipOrCopy
+        | DiagnosticNoteKind::CheckActiveVariant
+        | DiagnosticNoteKind::KeepAwaitDependencyAvailable
+        | DiagnosticNoteKind::KeepTaskDependencyAvailable
+        | DiagnosticNoteKind::FinishBeforeSynchronousEnd
+        | DiagnosticNoteKind::RestoreMovedPart
+        | DiagnosticNoteKind::StoreCleanupValueElsewhere
+        | DiagnosticNoteKind::LimitDestructorCallEffects
+        | DiagnosticNoteKind::BreakStaticCycle
+        | DiagnosticNoteKind::MarkStaticThreadLocal
+        | DiagnosticNoteKind::FixStaticSelfReferenceArguments
+        | DiagnosticNoteKind::MeetStaticConstraints => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -3170,7 +3245,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
         )]),
         DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists",
+            "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
         )]),
         DiagnosticNoteKind::RequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration",
@@ -3239,7 +3314,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "build the selected product again before requesting a no-build run",
         )]),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Complete or transfer this finalization obligation before ownership ends.",
+            "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
         )]),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Return the declared result on every path that completes normally.",
@@ -3285,6 +3360,23 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
         DiagnosticNoteKind::BreakConstantCycle => MessageTemplate::new(NOTE_BREAK_CONSTANT_CYCLE),
+        DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
+        DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
+        DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
+        DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
+        DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
+        DiagnosticNoteKind::KeepAwaitDependencyAvailable => MessageTemplate::new(NOTE_KEEP_AWAIT_DEPENDENCY_AVAILABLE),
+        DiagnosticNoteKind::KeepTaskDependencyAvailable => MessageTemplate::new(NOTE_KEEP_TASK_DEPENDENCY_AVAILABLE),
+        DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
+        DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
+        DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),
+        DiagnosticNoteKind::LimitDestructorCallEffects => MessageTemplate::new(NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS),
+        DiagnosticNoteKind::BreakStaticCycle => MessageTemplate::new(NOTE_BREAK_STATIC_CYCLE),
+        DiagnosticNoteKind::MarkStaticThreadLocal => MessageTemplate::new(NOTE_MARK_STATIC_THREAD_LOCAL),
+        DiagnosticNoteKind::FixStaticSelfReferenceArguments => {
+            MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
+        }
+        DiagnosticNoteKind::MeetStaticConstraints => MessageTemplate::new(NOTE_MEET_STATIC_CONSTRAINTS),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }
