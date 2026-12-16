@@ -244,6 +244,21 @@ pub enum DiagnosticNoteKind {
     BreakConstantCycle,
     /// Give a compile-time operator operands that its built-in form accepts.
     ConstantOperationNeedsAcceptedOperands,
+    FinishBorrowBeforeAccess,
+    LetOneValueBorrowTheOther,
+    MakeStorageMutable,
+    TakeOwnershipOrCopy,
+    CheckActiveVariant,
+    KeepAwaitDependencyAvailable,
+    KeepTaskDependencyAvailable,
+    FinishBeforeSynchronousEnd,
+    RestoreMovedPart,
+    StoreCleanupValueElsewhere,
+    LimitDestructorCallEffects,
+    BreakStaticCycle,
+    MarkStaticThreadLocal,
+    FixStaticSelfReferenceArguments,
+    MeetStaticConstraints,
 }
 
 impl DiagnosticNoteKind {
@@ -355,6 +370,21 @@ impl DiagnosticNoteKind {
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",
+            Self::FinishBorrowBeforeAccess => "finish_borrow_before_access",
+            Self::LetOneValueBorrowTheOther => "let_one_value_borrow_the_other",
+            Self::MakeStorageMutable => "make_storage_mutable",
+            Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
+            Self::CheckActiveVariant => "check_active_variant",
+            Self::KeepAwaitDependencyAvailable => "keep_await_dependency_available",
+            Self::KeepTaskDependencyAvailable => "keep_task_dependency_available",
+            Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",
+            Self::RestoreMovedPart => "restore_moved_part",
+            Self::StoreCleanupValueElsewhere => "store_cleanup_value_elsewhere",
+            Self::LimitDestructorCallEffects => "limit_destructor_call_effects",
+            Self::BreakStaticCycle => "break_static_cycle",
+            Self::MarkStaticThreadLocal => "mark_static_thread_local",
+            Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
+            Self::MeetStaticConstraints => "meet_static_constraints",
         }
     }
 }

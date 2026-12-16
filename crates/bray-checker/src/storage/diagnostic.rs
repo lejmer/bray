@@ -27,13 +27,19 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
     let record = storage.access(access).expect("a rejected access keeps its record");
     let source = request.source(record.source());
 
-    let label = DiagnosticLabel::primary(storage_access_label(kind), source.span());
+    let (label, hint) = storage_access_label_and_hint(kind);
+
     let argument = diagnostic_storage_access(request, storage, access, purpose)?;
 
-    Ok(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_primary_span(source.span())
-        .with_label(label)
-        .with_arg(DiagnosticArg::storage_access(argument)))
+        .with_label(DiagnosticLabel::primary(label, source.span()))
+        .with_arg(DiagnosticArg::storage_access(argument));
+
+    Ok(match hint {
+        Some(hint) => diagnostic.with_note(DiagnosticNote::new(hint)),
+        None => diagnostic,
+    })
 }
 
 /// Creates the errors for the accesses that the check of a lowered body rejects.
@@ -172,7 +178,8 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
             .with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::DependencyStorageOrigin,
                 definition(*first),
-            )),
+            ))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LetOneValueBorrowTheOther)),
         );
     }
 
@@ -270,14 +277,27 @@ const fn effect_purpose(effect: MirPlaceEffect) -> StorageAccessPurpose {
     }
 }
 
-/// Returns the label that marks the rejected access.
-fn storage_access_label(kind: DiagnosticKind) -> DiagnosticLabelKind {
+/// Returns the label that marks the rejected access, and the hint that says how to make it valid when the way isn't
+/// obvious.
+fn storage_access_label_and_hint(kind: DiagnosticKind) -> (DiagnosticLabelKind, Option<DiagnosticNoteKind>) {
     match kind {
-        DiagnosticKind::CheckingUseOfMovedStorage => DiagnosticLabelKind::MovedStorageUse,
-        DiagnosticKind::CheckingConflictingBorrow => DiagnosticLabelKind::ConflictingBorrowOperation,
-        DiagnosticKind::CheckingMissingMutationAuthority => DiagnosticLabelKind::MissingMutationAuthority,
-        DiagnosticKind::CheckingMissingStorageOwnership => DiagnosticLabelKind::MissingStorageOwnership,
-        DiagnosticKind::CheckingInactiveUnionPayload => DiagnosticLabelKind::InactiveUnionPayload,
+        DiagnosticKind::CheckingUseOfMovedStorage => (DiagnosticLabelKind::MovedStorageUse, None),
+        DiagnosticKind::CheckingConflictingBorrow => (
+            DiagnosticLabelKind::ConflictingBorrowOperation,
+            Some(DiagnosticNoteKind::FinishBorrowBeforeAccess),
+        ),
+        DiagnosticKind::CheckingMissingMutationAuthority => (
+            DiagnosticLabelKind::MissingMutationAuthority,
+            Some(DiagnosticNoteKind::MakeStorageMutable),
+        ),
+        DiagnosticKind::CheckingMissingStorageOwnership => (
+            DiagnosticLabelKind::MissingStorageOwnership,
+            Some(DiagnosticNoteKind::TakeOwnershipOrCopy),
+        ),
+        DiagnosticKind::CheckingInactiveUnionPayload => (
+            DiagnosticLabelKind::InactiveUnionPayload,
+            Some(DiagnosticNoteKind::CheckActiveVariant),
+        ),
         _ => unreachable!("a rejected storage access has a label: {kind:?}"),
     }
 }

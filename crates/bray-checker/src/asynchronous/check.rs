@@ -396,7 +396,7 @@ mod tests {
         ExpressionTypeStatus, Liveness, PlannedBorrowCapability, SelectedCall, SemanticSelection, StorageAccess,
         StorageAccessRoot, StorageFlow, StorageIdentity, StoragePlanBuilder, StorageSuspensionState,
     };
-    use bray_diagnostics::{DiagnosticArgValue, DiagnosticBag, DiagnosticKind};
+    use bray_diagnostics::{DiagnosticArgValue, DiagnosticBag, DiagnosticKind, DiagnosticNoteKind};
     use bray_symbols::{
         BorrowKind, CallableAbi, CallableExecution, LifecycleObligationKind, TypeCallableMemberSymbolId,
         testing::implementation_instance,
@@ -566,10 +566,13 @@ mod tests {
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUnavailableAwaitDependency)
             .unwrap_or_else(|| panic!("await dependency diagnostic must be produced"));
 
-        assert_eq!(diagnostic.notes().len(), 6);
+        let (hint, causes) = diagnostic.notes().split_last().expect("the diagnostic has notes");
+
+        assert_eq!(hint.kind(), DiagnosticNoteKind::KeepAwaitDependencyAvailable);
+        assert_eq!(causes.len(), 6);
         assert_eq!(diagnostic.related_locations().len(), 1);
 
-        for note in diagnostic.notes() {
+        for note in causes {
             assert_eq!(note.args().len(), 2);
 
             assert!(matches!(note.args()[0].value(), DiagnosticArgValue::DependencySubjectKind(_)));
@@ -631,7 +634,7 @@ mod tests {
             ],
         );
 
-        assert_eq!(diagnostic.notes().len(), 2);
+        assert_eq!(diagnostic.notes().len(), 3);
 
         assert_goal_state_diagnostic_kind(
             &DiagnosticBag::single(diagnostic),

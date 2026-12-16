@@ -9,7 +9,7 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind, SemanticSelection};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticResult, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -233,6 +233,7 @@ fn static_initializer_behavior(
             diagnostics.add(static_source_diagnostic(
                 &key,
                 DiagnosticKind::CheckingStaticSpecializationDivergence,
+                DiagnosticNoteKind::FixStaticSelfReferenceArguments,
             ));
         }
 
@@ -394,6 +395,7 @@ fn validate_static_lifecycle_graph(
     Ok(vec![static_source_diagnostic(
         &key,
         DiagnosticKind::CheckingStaticLifecycleCycle,
+        DiagnosticNoteKind::BreakStaticCycle,
     )])
 }
 
@@ -455,13 +457,14 @@ fn raw_static_lifecycle_dependencies(
     Ok(dependencies)
 }
 
-fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind) -> Diagnostic {
+fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind, hint: DiagnosticNoteKind) -> Diagnostic {
     let syntax = key.source().syntax();
     let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
+        .with_note(DiagnosticNote::new(hint))
 }
 
 fn with_initializer_carriers(

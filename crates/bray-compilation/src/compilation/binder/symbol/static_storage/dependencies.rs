@@ -3,7 +3,7 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticDependencySubjectKind, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, SeverityKind,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, SemanticReference, SemanticValue, StaticStorageDuration, StaticSymbolId};
@@ -37,7 +37,8 @@ pub(super) fn validate_static_dependency_duration(
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
         .with_arg(DiagnosticArg::dependency_subject_kind(
             DiagnosticDependencySubjectKind::ExactThreadStatic,
-        )),
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkStaticThreadLocal)),
     ])
 }
 
