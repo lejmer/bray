@@ -97,10 +97,24 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<TypeId, FactQueryError> {
         loop {
-            let data = binding_context.semantic_values().type_data(ty);
+            ty = self.resolve_contextual_self_type(binding_context, ty, diagnostics)?;
 
-            match data {
+            match binding_context.semantic_values().type_data(ty) {
                 TypeData::Borrow { target, .. } => ty = *target,
+                _ => return Ok(ty),
+            }
+        }
+    }
+
+    /// Replaces a contextual `Self` with the type it stands for, except in a trait, where `Self` stays abstract.
+    pub(in crate::compilation::operation) fn resolve_contextual_self_type(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        mut ty: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<TypeId, FactQueryError> {
+        loop {
+            match binding_context.semantic_values().type_data(ty) {
                 TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => {
                     ty = self.resolve_implementation_self_type(binding_context, *implementation, diagnostics)?;
                 }

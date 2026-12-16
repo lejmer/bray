@@ -80,6 +80,20 @@ impl ExpressionBinder {
 
                     self.bind_member_access(binder, &member, origin, current, access, access)
                 }
+                SyntaxKind::TargetSelectionOperation => {
+                    let target = operation
+                        .cast::<bray_syntax::TargetSelectionOperationSyntax>()
+                        .expect("a target selection operation node casts to its syntax");
+
+                    let access = binder
+                        .unit_view()
+                        .name_access(current)
+                        .expect("bound postfix receiver has lexical name access");
+
+                    let origin = binder.postfix_origin(syntax, &target);
+
+                    self.bind_target_selection(binder, &target, origin, current, access)
+                }
                 SyntaxKind::ElementIndexOperation => self.bind_structured_with_operand(
                     binder,
                     scope,

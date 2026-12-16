@@ -92,6 +92,10 @@ impl Compilation {
             return Ok(None);
         };
 
+        if selector == Some(&BoundMemberSelector::Target) {
+            return self.resolve_target_selection(site, raw_receiver_type, diagnostics);
+        }
+
         let receiver_type = self.resolve_access_subject_type(binding_context, raw_receiver_type, diagnostics)?;
 
         let data = binding_context.semantic_values().type_data(receiver_type);

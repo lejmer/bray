@@ -266,6 +266,12 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// Evaluated nullable subject.
         subject: CheckedTemplateNodeId,
     },
+    /// Names the target of the borrow that the subject holds.
+    #[semantic(tag = 33)]
+    Target {
+        /// The borrow whose target is named.
+        subject: CheckedTemplateNodeId,
+    },
     /// Projects a tuple component using its checked ordinal.
     #[semantic(tag = 18)]
     TupleElement {
@@ -551,7 +557,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             Self::VariantTest { subject, .. }
             | Self::Project { subject, .. }
             | Self::TupleElement { subject, .. }
-            | Self::NullableValue { subject } => *subject = map(*subject),
+            | Self::NullableValue { subject }
+            | Self::Target { subject } => *subject = map(*subject),
             Self::Index { subject, index, .. } => {
                 *subject = map(*subject);
                 *index = map(*index);
@@ -649,7 +656,8 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             Self::VariantTest { subject, .. }
             | Self::Project { subject, .. }
             | Self::TupleElement { subject, .. }
-            | Self::NullableValue { subject } => visit(*subject)?,
+            | Self::NullableValue { subject }
+            | Self::Target { subject } => visit(*subject)?,
             Self::Index { subject, index, .. } => {
                 visit(*subject)?;
                 visit(*index)?;

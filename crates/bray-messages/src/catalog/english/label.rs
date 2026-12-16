@@ -26,6 +26,8 @@ const MALFORMED_LITERAL: &[MessageTemplatePart] = &[MessageTemplatePart::Text("m
 
 const INVALID_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemplatePart::Text("suffix starts here")];
 
+const STAR_AFTER_TARGET_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this `*` follows `.*`")];
+
 const UNTERMINATED_CHARACTER_LITERAL_START: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("character literal starts here")];
 
@@ -241,6 +243,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InvalidOperatorOrPunctuation => MessageTemplate::new(INVALID_OPERATOR_OR_PUNCTUATION),
         DiagnosticLabelKind::MalformedLiteral => MessageTemplate::new(MALFORMED_LITERAL),
         DiagnosticLabelKind::InvalidNumericSuffix => MessageTemplate::new(INVALID_NUMERIC_SUFFIX),
+        DiagnosticLabelKind::StarAfterTargetSelection => MessageTemplate::new(STAR_AFTER_TARGET_SELECTION),
         DiagnosticLabelKind::UnterminatedCharacterLiteralStart => {
             MessageTemplate::new(UNTERMINATED_CHARACTER_LITERAL_START)
         }

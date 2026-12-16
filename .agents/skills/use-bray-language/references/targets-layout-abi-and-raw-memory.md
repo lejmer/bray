@@ -309,6 +309,19 @@ trusted func shift_words(pos source: DataPointer<u32>, pos destination: DataPoin
     trusted core.memory.copy_overlapping<u32>(source = source, destination = destination, count = count);
 }
 
+trusted func bump_first(pos values: DataPointer<u32>)
+    requires(
+        trusted core.memory.valid_write<u32>(pointer = values, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = values),
+        trusted core.memory.initialized_as<u32>(pointer = values),
+    )
+    uses(raw_memory)
+{
+    let first: u32 = trusted values[0];
+
+    trusted values.* = first + 1;
+}
+
 func observe_references(pos value: &u32, pos mutable: &mut u32) -> (DataPointer<u32>, DataPointer<u32>, bool)
 {
     let pointer: DataPointer<u32> = core.memory.address_of<u32>(value);
@@ -321,7 +334,7 @@ func observe_references(pos value: &u32, pos mutable: &mut u32) -> (DataPointer<
 
 `read` moves a non-copyable value out and invalidates its initialization state, while reading a copyable value preserves it. `write` establishes initialization only after completion. `copy` requires non-overlap, `copy_overlapping` permits overlap, and both copy representations without running constructors, destructors, finalizers, or copy behavior.
 
-Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. A raw pointer has no source dereference, indexing, field-access, or arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
+Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. For `p: DataPointer<T>`, the [raw places](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#raw-places) `p.*`, `p[i]` and `p[a..b]` are trusted accesses that need `raw_memory`. Reading one needs the requirements of `read`, assigning to one needs `valid_write`, `aligned_for` and `initialized_as`, and borrowing one needs the requirements of `borrow_from` or `borrow_mut_from`. `bump_first` reads and assigns through raw places. Naming a raw place in a `borrows(...)` or `writes(...)` entry or a predicate argument accesses nothing and needs no trust. A raw pointer has no implicit field access and no arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
 
 See the [raw pointer type](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-pointer-type.md), [core memory declarations](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/core-memory-declarations.md), [raw memory access and copying](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md), and [raw memory predicates and capabilities](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md).
 

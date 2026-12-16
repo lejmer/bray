@@ -84,6 +84,17 @@ pub(super) fn invalid_identifier(snapshot: &SourceSnapshot, range: TextRange) ->
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::IdentifierSpellingMustBeValid))
 }
 
+/// Reports a `*` that directly follows a `.*` token, so `x.**2` doesn't silently multiply the target.
+pub(super) fn star_after_target_selection(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
+    lexical_diagnostic(
+        snapshot,
+        DiagnosticKind::LexicalStarAfterTargetSelection,
+        DiagnosticLabelKind::StarAfterTargetSelection,
+        range,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SeparateStarFromTargetSelection))
+}
+
 pub(super) fn malformed_numeric_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,

@@ -67,6 +67,31 @@ func main()
 }
 
 #[test]
+fn keeps_target_selection_next_to_its_operand() {
+    let output = formatted(
+        "module app;func main(){slot .* =value;let total=counter.*.count+ get().* ** 2;let content=&tree.root .*;let size=node.*.children[0] .*.size as Int;}",
+    );
+
+    assert!(output.text().contains("slot.* = value;"), "{}", output.text());
+
+    assert!(
+        output.text().contains("let total = counter.*.count + get().* ** 2;"),
+        "{}",
+        output.text()
+    );
+
+    assert!(output.text().contains("let content = &tree.root.*;"), "{}", output.text());
+
+    assert!(
+        output.text().contains("let size = node.*.children[0].*.size as Int;"),
+        "{}",
+        output.text()
+    );
+
+    assert_valid_and_idempotent(&output);
+}
+
+#[test]
 fn spaces_matrix_multiplication_like_other_binary_operators() {
     let output = formatted("module app;@test func main(){let product=left@right;let chained=sample()@ sample();}");
 

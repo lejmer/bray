@@ -231,6 +231,8 @@ pub enum SyntaxKind {
     AccessExpression,
     /// Member access postfix operation.
     MemberAccessOperation,
+    /// Target selection postfix operation, `.*`.
+    TargetSelectionOperation,
     /// Element index postfix operation.
     ElementIndexOperation,
     /// Call postfix operation.
@@ -451,6 +453,7 @@ pub enum SyntaxKind {
     StarStarEqualsToken,
     EllipsisToken,
     DotDotToken,
+    DotStarToken,
     OpenParenToken,
     CloseParenToken,
     OpenBraceToken,
@@ -631,6 +634,7 @@ impl SyntaxKind {
                 | Self::PrimaryExpression
                 | Self::AccessExpression
                 | Self::MemberAccessOperation
+                | Self::TargetSelectionOperation
                 | Self::ElementIndexOperation
                 | Self::CallOperation
                 | Self::SliceIndexOperation
@@ -997,6 +1001,7 @@ impl SyntaxKind {
             Self::PrimaryExpression => "primary_expression",
             Self::AccessExpression => "access_expression",
             Self::MemberAccessOperation => "member_access_operation",
+            Self::TargetSelectionOperation => "target_selection_operation",
             Self::ElementIndexOperation => "element_index_operation",
             Self::CallOperation => "call_operation",
             Self::SliceIndexOperation => "slice_index_operation",
@@ -1156,6 +1161,7 @@ impl SyntaxKind {
             Self::StarStarEqualsToken => "star_star_equals_token",
             Self::EllipsisToken => "ellipsis_token",
             Self::DotDotToken => "dot_dot_token",
+            Self::DotStarToken => "dot_star_token",
             Self::OpenParenToken => "open_paren_token",
             Self::CloseParenToken => "close_paren_token",
             Self::OpenBraceToken => "open_brace_token",
@@ -1315,6 +1321,7 @@ mod tests {
         assert!(SyntaxKind::PrimaryExpression.is_node());
         assert!(SyntaxKind::AccessExpression.is_node());
         assert!(SyntaxKind::MemberAccessOperation.is_node());
+        assert!(SyntaxKind::TargetSelectionOperation.is_node());
         assert!(SyntaxKind::ElementIndexOperation.is_node());
         assert!(SyntaxKind::CallOperation.is_node());
         assert!(SyntaxKind::SliceIndexOperation.is_node());
@@ -1692,6 +1699,8 @@ mod tests {
         assert_eq!(SyntaxKind::AccessExpression.as_str(), "access_expression");
 
         assert_eq!(SyntaxKind::MemberAccessOperation.as_str(), "member_access_operation");
+
+        assert_eq!(SyntaxKind::TargetSelectionOperation.as_str(), "target_selection_operation");
 
         assert_eq!(SyntaxKind::ElementIndexOperation.as_str(), "element_index_operation");
 

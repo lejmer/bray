@@ -112,8 +112,12 @@ func value_forms()
     let dotted_empty_variant: Shape = .Empty;
     let contextual_empty_variant: Shape = Empty;
 
-    let default_box: box Point = box(full);
+    let mut default_box: box Point = box(full);
     let heap_box: box[Heap] Point = box[Heap](expected);
+
+    default_box.*.x = 7.0;
+
+    let boxed_x: r64 = heap_box.*.x;
 
     observe(&point);
     update(&mut point);
@@ -133,7 +137,20 @@ impl Counter
         self.value += 1;
     }
 }
+
+func reset(pos slot: &mut Counter)
+{
+    slot.* = Counter
+    {
+        value = 0
+    };
+
+    slot.*.value += 1;
+    slot.value += 1;
+}
 ```
+
+A [target path](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths) `p.*` names the target of a borrow, a box or a `DataPointer<T>`. `slot.* = ...` replaces the `Counter` that `slot` borrows, while `slot = ...` would assign the binding. Field access, indexing, slicing and method calls on a borrow or a box select on its target, so `slot.value` and `slot.*.value` name the same field. Each `.*` follows one indirection, so for `pointer: &&Counter`, `pointer.*` is the inner borrow. `.*` on any other type is rejected, and `.*` directly followed by `*` is an error, so write `value.* ** 2` for a power.
 
 Unconstrained integer, real, and complex literals default to `i32`, `r64`, and `c128`. An imaginary literal uses a trailing `i`. Context selects `c64` with `r32` components or `c128` with `r64` components. Literal components adapt directly, while already typed real and imaginary components form a complex value through explicit tuple conversion. A bounded [`start..end`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/range-expressions.md) expression produces an ascending half-open `Range<T>`.
 

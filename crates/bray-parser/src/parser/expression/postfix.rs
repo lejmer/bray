@@ -1,7 +1,7 @@
 use bray_syntax::{
     CallOperationSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax, ExpressionSyntax,
     MemberAccessOperationSyntax, NullablePropagationOperationSyntax, PrimaryExpressionSyntax,
-    SliceIndexOperationSyntax, SyntaxKind,
+    SliceIndexOperationSyntax, SyntaxKind, TargetSelectionOperationSyntax,
 };
 
 use crate::parser::state::Parser;
@@ -9,6 +9,7 @@ use crate::parser::state::Parser;
 #[derive(Clone, Copy)]
 pub(super) enum PostfixOperationStart {
     MemberAccess,
+    TargetSelection,
     Index,
     Parenthesized,
     Generic,
@@ -35,6 +36,7 @@ impl Parser {
 
             expression = match operation {
                 PostfixOperationStart::MemberAccess => self.parse_member_access_postfix(expression),
+                PostfixOperationStart::TargetSelection => self.parse_target_selection_postfix(expression),
                 PostfixOperationStart::Index if self.should_parse_slice_index_operation() => {
                     self.parse_slice_index_postfix(expression, at_boundary)
                 }
@@ -73,6 +75,16 @@ impl Parser {
 
         builder.push_expression(expression);
         builder.push_member_access_operation(self.parse_member_access_operation());
+
+        builder.build()
+    }
+
+    fn parse_target_selection_postfix(&mut self, expression: ExpressionSyntax) -> ExpressionSyntax {
+        let start = expression.full_range().start();
+        let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
+
+        builder.push_expression(expression);
+        builder.push_target_selection_operation(self.parse_target_selection_operation());
 
         builder.build()
     }
@@ -165,6 +177,15 @@ impl Parser {
         builder.build()
     }
 
+    pub(in crate::parser::expression) fn parse_target_selection_operation(&mut self) -> TargetSelectionOperationSyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = TargetSelectionOperationSyntax::builder(self.syntax_source(), start);
+
+        builder.push_dot_star_token(self.expect(SyntaxKind::DotStarToken));
+
+        builder.build()
+    }
+
     pub(in crate::parser::expression) fn parse_element_index_operation(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
@@ -252,6 +273,7 @@ impl Parser {
 pub(super) const fn postfix_operation_start(kind: SyntaxKind) -> Option<PostfixOperationStart> {
     match kind {
         SyntaxKind::DotToken => Some(PostfixOperationStart::MemberAccess),
+        SyntaxKind::DotStarToken => Some(PostfixOperationStart::TargetSelection),
         SyntaxKind::OpenBracketToken => Some(PostfixOperationStart::Index),
         SyntaxKind::OpenParenToken => Some(PostfixOperationStart::Parenthesized),
         SyntaxKind::LessToken => Some(PostfixOperationStart::Generic),
@@ -322,6 +344,39 @@ mod tests {
             });
 
             assert_eq!(targets, [target], "{text}");
+            assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
+    fn target_selection_is_a_postfix_on_access_paths_and_other_expressions() {
+        for (text, count) in [
+            ("slot.*;", 1),
+            ("node.*.children[0].*.size;", 2),
+            ("get().*.value;", 1),
+            ("pointer.*.*;", 2),
+            ("items.*[1..2];", 1),
+        ] {
+            let sources = source_store([text]);
+            let snapshot = source(&sources, 0);
+            let mut parser = Parser::new(snapshot);
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+            let diagnostics = parser.finish();
+            let mut found = 0;
+
+            bray_syntax::walk_syntax_node(&expression, |event| {
+                if let bray_syntax::SyntaxWalkEvent::EnterNode(node) = event
+                    && node.kind() == SyntaxKind::TargetSelectionOperation
+                {
+                    found += 1;
+                }
+
+                bray_syntax::SyntaxWalkControl::Continue
+            });
+
+            assert_eq!(expression.full_text(), text.trim_end_matches(';'));
+            assert_eq!(found, count, "{text}");
             assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
         }
     }

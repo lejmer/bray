@@ -204,6 +204,8 @@ func borrow_layers(pos shared: &Counter, pos mut exclusive: &mut Counter)
 }
 ```
 
+`&c.*` and `&mut c.*` reborrow the target of `c` explicitly. For `c: &mut T`, `&c.*` is a shared reborrow, as a parameter of type `&T` needs. For `b: box T`, `&b` borrows the box and `&b.*` borrows the value it stores.
+
 `&&T` shares a shared-borrow value. `&&mut T` shares a mutable-borrow value without gaining mutation authority over `T`. `&mut &T` can replace or mutate the stored shared-borrow value. `&mut &mut T` can replace or mutate the stored mutable-borrow value. Reachable operations follow the capabilities of the complete path through every layer.
 
 A stored borrow never extends the reached storage lifetime. Returning or storing one is valid only when the inferred dependency contract of the destination preserves its source storage and every required capability.

@@ -5,6 +5,7 @@ use bray_bound_tree::{
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess};
 use bray_syntax::{
     CallOperationSyntax, LeadingDotVariantExpressionSyntax, MemberAccessOperationSyntax, SourceSyntaxNode,
+    TargetSelectionOperationSyntax,
 };
 
 use super::super::name::symbol_name;
@@ -145,6 +146,32 @@ impl ExpressionBinder {
         let is_recovered = syntax.is_recovered() || selector.is_none() || binder.expression_is_recovered(receiver);
 
         let expression = BoundMemberAccessExpression::new(origin, receiver, selector, None, is_recovered, access);
+
+        self.push(binder, BoundExpression::MemberAccess(expression))
+    }
+
+    /// Binds `receiver.*`, which names the target of the indirection that `receiver` holds.
+    pub(super) fn bind_target_selection<C>(
+        &mut self,
+        binder: &mut Binder<'_, C>,
+        syntax: &TargetSelectionOperationSyntax,
+        origin: BoundNodeOrigin,
+        receiver: BoundExpressionId,
+        access: NameAccess,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
+        let is_recovered = syntax.is_recovered() || binder.expression_is_recovered(receiver);
+
+        let expression = BoundMemberAccessExpression::new(
+            origin,
+            receiver,
+            Some(BoundMemberSelector::Target),
+            None,
+            is_recovered,
+            access,
+        );
 
         self.push(binder, BoundExpression::MemberAccess(expression))
     }

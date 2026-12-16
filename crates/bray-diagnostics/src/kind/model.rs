@@ -177,6 +177,8 @@ define_diagnostic_kinds! {
     LexicalInvalidUnicodeEscape,
     /// A block comment reaches the end of input before its terminator.
     LexicalUnterminatedBlockComment,
+    /// A `*` directly follows a `.*` token.
+    LexicalStarAfterTargetSelection,
     /// The parser expected a token that is missing at this source position.
     SyntaxExpectedToken,
     /// The parser expected an expression at this source position.
@@ -555,6 +557,8 @@ define_diagnostic_kinds! {
     CheckingCallableResultRequired,
     /// A conditional that yields a value has no else body, and its condition can fail.
     CheckingElseBodyRequired,
+    /// A `.*` selects the target of a value that isn't a borrow, a box or a raw data pointer.
+    CheckingTargetSelectionNeedsIndirection,
     /// A callable address operation names a type without a foreign callable ABI.
     CheckingCallableAddressTypeUnsupported,
     /// A fixed-layout helper names a type without a complete fixed-size representation.
@@ -844,6 +848,7 @@ impl DiagnosticKind {
             Self::LexicalUnknownEscape => 2012,
             Self::LexicalInvalidUnicodeEscape => 2013,
             Self::LexicalUnterminatedBlockComment => 2014,
+            Self::LexicalStarAfterTargetSelection => 2015,
             Self::SyntaxExpectedToken => 3001,
             Self::SyntaxExpectedExpression => 3005,
             Self::SyntaxUnexpectedToken => 3002,
@@ -1033,6 +1038,7 @@ impl DiagnosticKind {
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => 7126,
             Self::CheckingCallableResultRequired => 7121,
             Self::CheckingElseBodyRequired => 7163,
+            Self::CheckingTargetSelectionNeedsIndirection => 7164,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
             Self::CheckingTrailingLayoutQueryTypeUnsupported => 7107,
@@ -1225,6 +1231,7 @@ impl DiagnosticKind {
             Self::LexicalUnknownEscape => "lexical_unknown_escape",
             Self::LexicalInvalidUnicodeEscape => "lexical_invalid_unicode_escape",
             Self::LexicalUnterminatedBlockComment => "lexical_unterminated_block_comment",
+            Self::LexicalStarAfterTargetSelection => "lexical_star_after_target_selection",
             Self::SyntaxExpectedToken => "syntax_expected_token",
             Self::SyntaxExpectedExpression => "syntax_expected_expression",
             Self::SyntaxUnexpectedToken => "syntax_unexpected_token",
@@ -1416,6 +1423,7 @@ impl DiagnosticKind {
             Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
             Self::CheckingElseBodyRequired => "checking_else_body_required",
+            Self::CheckingTargetSelectionNeedsIndirection => "checking_target_selection_needs_indirection",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
             Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",

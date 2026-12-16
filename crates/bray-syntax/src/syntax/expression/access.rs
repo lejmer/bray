@@ -74,6 +74,14 @@ define_source_syntax_node! {
                 kind: SyntaxKind::MemberAccessOperation;
             },
             {
+                /// Returns target-selection operations in source order.
+                target_selection_operations;
+                /// Appends a target-selection operation.
+                push_target_selection_operation;
+                ty: TargetSelectionOperationSyntax;
+                kind: SyntaxKind::TargetSelectionOperation;
+            },
+            {
                 /// Returns element-index operations in source order.
                 element_index_operations;
                 /// Appends an element-index operation.
@@ -124,6 +132,32 @@ define_source_syntax_node! {
                 slot: "member_access_operation.tuple_element_index_token";
             }
         ],
+        required_children: [],
+    }
+}
+
+define_source_syntax_node! {
+    /// Target selection postfix operation, which names the target of an indirection.
+    pub struct TargetSelectionOperationSyntax {
+        builder: TargetSelectionOperationSyntaxBuilder,
+        kind: SyntaxKind::TargetSelectionOperation,
+        source_slot: "target_selection_operation.source",
+        node_name: "target selection operation",
+        range_description: "target-selection-operation",
+        debug_name: "TargetSelectionOperationSyntax",
+        builder_debug_name: "TargetSelectionOperationSyntaxBuilder",
+        skipped_syntax: false,
+        required_tokens: [
+            {
+                /// Returns the required `.*` token.
+                dot_star_token;
+                /// Appends the `.*` token.
+                push_dot_star_token;
+                kind: SyntaxKind::DotStarToken;
+                slot: "target_selection_operation.dot_star_token";
+            }
+        ],
+        optional_tokens: [],
         required_children: [],
     }
 }
