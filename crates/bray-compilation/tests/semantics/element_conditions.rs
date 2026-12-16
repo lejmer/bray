@@ -262,3 +262,24 @@ fn a_condition_on_an_element_ends_when_the_element_or_the_index_may_change() {
         assert_unproven(source, &[call]);
     }
 }
+
+#[test]
+fn a_write_to_one_element_changes_what_an_element_at_an_index_may_be() {
+    assert_unproven(
+        r#"
+            func joined(pos values: &mut [usize], pos index: usize, pos early: bool)
+            {
+                if early { values[0] = 1; } else { values[0] = 2; }
+
+                if values[index] > 0
+                {
+                    values[1] = 0;
+
+                    need(values[index]);
+                }
+            }
+        "#,
+        // The index may be 1.
+        &["need(values[index])"],
+    );
+}
