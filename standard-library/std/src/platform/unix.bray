@@ -336,7 +336,7 @@ trusted internal func read_descriptor_to_end(pos descriptor: i32) -> std.memory.
 trusted internal func fill_working_directory(pos buffer: &std.memory.RawBuffer<u8>) -> (bool, usize)
     ensures(
         result.1 <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.1),
     )
     uses(raw_memory)
 {
@@ -369,7 +369,7 @@ trusted internal func read_context_buffer(
 ) -> (isize, usize)
     ensures(
         result.1 <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result.1),
+        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.1),
     )
     uses(raw_memory)
 {
