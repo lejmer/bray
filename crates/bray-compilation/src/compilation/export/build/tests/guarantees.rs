@@ -1856,14 +1856,14 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
         public func observe(pos value: u64, pos flag: bool)
             requires((trusted live(value)) || flag) {}
         public func observe_guarded(pos value: u64)
-            requires(ready(value) || trusted live(value)) {}
+            requires(trusted ready(value) || trusted live(value)) {}
         public trusted func make(pos value: u64) -> u64
-            when(ready(value)) { ensures(trusted live(result)) } { return value; }
+            when(trusted ready(value)) { ensures(trusted live(result)) } { return value; }
         public trusted predicate borrow_ready(value: &u8);
         public trusted func make_borrowed(pos value: &u8) -> u64
-            when(borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
+            when(trusted borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
         public trusted func make_borrowed_pure(pos value: &u8) -> u64 executes(pure, total)
-            when(borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
+            when(trusted borrow_ready(value)) { ensures(trusted live(result)) } { return 0; }
         public func observe_live(pos value: u64) requires(trusted live(value)) {}
     "#,
     );
@@ -1887,12 +1887,12 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
     );
 
     for (precondition, body, valid) in [
-        ("requires(live(value))", "observe(value, flag);", false),
+        ("", "observe(value, flag);", false),
         ("requires(trusted live(value))", "observe(value, flag);", true),
         ("requires(flag)", "observe(value, flag);", true),
-        ("requires(ready(value))", "observe_guarded(value);", true),
-        ("requires(live(value))", "observe_guarded(value);", false),
-        ("requires(ready(value))", "observe_live(make(value));", true),
+        ("requires(trusted ready(value))", "observe_guarded(value);", true),
+        ("", "observe_guarded(value);", false),
+        ("requires(trusted ready(value))", "observe_live(make(value));", true),
         ("", "observe_live(make(value));", false),
     ] {
         let precondition = precondition
@@ -1951,7 +1951,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
             r#"
             module app;
             using example.package.api;
-            func caller(pos mut value: u8) requires(example.package.api.borrow_ready(&value)) {{ {body} }}
+            func caller(pos mut value: u8) requires(trusted example.package.api.borrow_ready(&value)) {{ {body} }}
         "#
         );
 
@@ -1973,7 +1973,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
 
     for (precondition, valid) in [
         ("requires(trusted example.package.api.live_bool(&value.0))", true),
-        ("requires(example.package.api.live_bool(&value.0))", false),
+        ("", false),
     ] {
         let source = format!(
             r#"
@@ -2001,7 +2001,7 @@ fn imported_mixed_predicate_conditions_preserve_trusted_occurrences() {
 
     for (precondition, valid) in [
         ("requires(trusted example.package.api.live_byte(&value[0]))", true),
-        ("requires(example.package.api.live_byte(&value[0]))", false),
+        ("", false),
     ] {
         let source = format!(
             r#"

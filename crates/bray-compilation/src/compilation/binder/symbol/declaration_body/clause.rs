@@ -112,6 +112,14 @@ impl Compilation {
 
         let predicates = self.execution_predicate_inputs(semantics.value(), cancellation, &mut diagnostics)?;
 
+        let context = self.binding_context(cancellation)?;
+
+        // A predicate body is itself a condition, so its trusted parts need no prefix.
+        if key.kind() != bray_bound_tree::BoundUnitKind::PredicateDefinition {
+            unmarked_trusted_predicates(&context, bound.value(), semantics.value(), &predicates, &mut diagnostics)
+                .map_err(crate::compilation::binder::binding_query_error)?;
+        }
+
         // A clause that owns its inputs names them. The clause of a declared callable reads them through its storage
         // plan.
         let storage = if key.has_local_inputs() {
@@ -143,7 +151,6 @@ impl Compilation {
             Some(&predicates),
         )?;
 
-        let context = self.binding_context(cancellation)?;
         let mut entries = Vec::with_capacity(normalized.len());
 
         for entry in normalized {
@@ -174,6 +181,140 @@ impl Compilation {
 
         Ok(DiagnosticResult::new(ContractClauseEntries { inputs, entries }, diagnostics))
     }
+}
+
+/// Reports each call of a predicate declared `trusted` that a contract clause makes without `trusted` in front of it.
+fn unmarked_trusted_predicates(
+    context: &CompilationBindingContext<'_>,
+    unit: &bray_bound_tree::BoundUnit,
+    semantics: &bray_bound_tree::CheckedExpressionSemantics,
+    predicates: &std::collections::BTreeMap<bray_symbols::PredicateInstanceData, bray_checker::PredicateConditionInput>,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<()> {
+    use bray_bound_tree::{
+        AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
+        SemanticSelection,
+    };
+
+    use bray_diagnostics::{
+        Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+        DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    };
+
+    let roots = match unit.root() {
+        bray_bound_tree::BoundUnitRoot::Expression(expression) => vec![expression],
+        bray_bound_tree::BoundUnitRoot::ExpressionSequence(block) => unit
+            .view()
+            .block(block)
+            .expect("a clause keeps its entries")
+            .items()
+            .iter()
+            .filter_map(|item| item.expression())
+            .collect(),
+        root => panic!("contract clause {:?} has unexpected root {root:?}", unit.key()),
+    };
+
+    let mut unmarked = Vec::new();
+
+    for expression in roots {
+        bray_bound_tree::walk_bound_unit_view(unit.view(), expression, |event| {
+            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
+                return BoundWalkControl::Continue;
+            };
+
+            if matches!(unit.view().expression(expression), Some(BoundExpression::Structured(operation))
+                if operation.kind() == BoundStructuredExpressionKind::TrustBoundary)
+            {
+                return BoundWalkControl::SkipChildren;
+            }
+
+            let predicate = match semantics.selections().expression(expression) {
+                // An execution requirement such as `main_thread_execution()` is a condition of its own kind.
+                Some(SemanticSelection::Call(call))
+                    if call
+                        .implementation_hook()
+                        .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement) =>
+                {
+                    None
+                }
+                Some(SemanticSelection::Call(call)) => match call.target() {
+                    bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
+                    _ => None,
+                },
+                Some(SemanticSelection::Predicate(predicate)) => Some(bray_symbols::PredicateInstanceData::new(
+                    predicate.predicate(),
+                    predicate.substitution(),
+                )),
+                _ => None,
+            };
+
+            if let Some(predicate) = predicate
+                && predicates
+                    .get(&predicate)
+                    .is_some_and(|input| input.domain() == PredicateDomain::Trusted)
+            {
+                unmarked.push((expression, predicate));
+            }
+
+            BoundWalkControl::Continue
+        });
+    }
+
+    let node = |expression| {
+        let origin = unit
+            .view()
+            .expression(expression)
+            .expect("a walked expression belongs to its unit")
+            .origin();
+
+        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
+    };
+
+    for (expression, predicate) in unmarked {
+        // A built-in condition and a predicate whose body uses trusted parts are trusted too, but only a predicate
+        // declared `trusted` needs the prefix.
+        let signature = bray_binder::SymbolQueryProvider::resolve_symbol_query(
+            context,
+            bray_symbols::SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(
+                predicate.definition(),
+            ),
+        )?;
+
+        if !signature.value().is_trusted() {
+            continue;
+        }
+
+        // The span reaches from the predicate's name to the end of its arguments.
+        let call = node(expression)?;
+
+        let start = match unit.view().expression(expression) {
+            Some(BoundExpression::Call(call)) => node(call.callee())?.range().start(),
+            _ => call.range().start(),
+        };
+
+        let span = bray_source::SourceSpan::new(
+            call.source().source_id(),
+            bray_source::TextRange::new(start, call.range().end()),
+        );
+
+        let name = context
+            .member_name(predicate.definition().into_any())?
+            .expect("a selected predicate has a name");
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::new(span.start().bytes()),
+                DiagnosticKind::CheckingTrustedPredicateNotMarked,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&name)))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkTrustedPredicate)),
+        );
+    }
+
+    Ok(())
 }
 
 /// Checks a predicate sequence through the shared binder, checker and condition normalization.
