@@ -311,14 +311,23 @@ impl Compilation {
         Ok(inputs)
     }
 
-    /// Returns what is known about the value of each argument and field that a body leaves to a default.
+    /// Returns what is known about the value of each argument and field that a body leaves to a default. A default value
+    /// can depend on itself through the arguments that its calls omit, so its body doesn't look into the defaults that
+    /// lead back to it.
     pub(super) fn default_values(
         &self,
         mir: &MirUnit,
+        key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<MirOperationId, CallFacts>, FactQueryError> {
         let constants = self.semantic_value_store()?;
         let mut defaults = BTreeMap::new();
+
+        let own = if key.kind() == BoundUnitKind::RuntimeDefault {
+            self.symbol_graph()?.symbol_for_key(key.declared_owner())
+        } else {
+            None
+        };
 
         for (id, operation) in mir.operations_with_ids() {
             let MirOperationKind::Call(call) = operation.kind() else {
@@ -328,6 +337,12 @@ impl Compilation {
             let MirCallTarget::DefaultValue { owner, provider } = call.target() else {
                 continue;
             };
+
+            if let Some(own) = own
+                && self.default_leads_to(provider.symbol(), own, cancellation)?
+            {
+                continue;
+            }
 
             let Some(facts) = self.known_call_facts(provider.symbol(), cancellation)? else {
                 continue;
@@ -349,6 +364,55 @@ impl Compilation {
         }
 
         Ok(defaults)
+    }
+
+    /// Whether a default value is another one, or its body leaves an argument to a default that leads to it. A default of
+    /// another package can't lead back to this one.
+    fn default_leads_to(
+        &self,
+        provider: AnySymbolId,
+        target: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![provider];
+
+        while let Some(provider) = pending.pop() {
+            if provider == target {
+                return Ok(true);
+            }
+
+            if !seen.insert(provider)
+                || context
+                    .imported_semantic_address(provider)
+                    .map_err(binding_query_error)?
+                    .is_some()
+            {
+                continue;
+            }
+
+            let Some(key) = self.declared_unit_key(provider, BoundUnitKind::RuntimeDefault)? else {
+                continue;
+            };
+
+            // A body with errors has no visible body, so no default leads back through it. Its errors are reported where
+            // it is checked.
+            // rust-style: allow(discarded-failure-cause, reason = "a default body with errors reads no other defaults")
+            let Ok((mir, _)) = self.unchecked_mir(&key, cancellation)? else {
+                continue;
+            };
+
+            pending.extend(mir.operations_with_ids().filter_map(|(_, operation)| match operation.kind() {
+                MirOperationKind::Call(call) => match call.target() {
+                    MirCallTarget::DefaultValue { provider, .. } => Some(provider.symbol()),
+                    _ => None,
+                },
+                _ => None,
+            }));
+        }
+
+        Ok(false)
     }
 
     /// Returns what the initializers of a body's statics say about them.

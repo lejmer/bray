@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
+use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, Obligations,
     PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
@@ -127,12 +127,7 @@ impl Compilation {
 
         let pointers = self.written_pointers(&mir, &declared)?;
 
-        // A default can depend on itself through the arguments that its calls omit, so it doesn't look into them.
-        let defaults = if key.kind() == BoundUnitKind::RuntimeDefault {
-            BTreeMap::new()
-        } else {
-            self.default_values(&mir, cancellation)?
-        };
+        let defaults = self.default_values(&mir, key, cancellation)?;
 
         let ends = self.end_changes(&mir, calls, key, cancellation)?;
 
