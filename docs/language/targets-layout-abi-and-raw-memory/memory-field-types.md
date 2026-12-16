@@ -48,6 +48,9 @@ trusted code that creates the value.
 The pointer types don't end what they point to. The type that contains one releases the memory in its own lifecycle
 declarations.
 
+The pointer types are ordinary structs, not indirections, so [`.*`](../expressions/path-expressions.md#target-paths)
+doesn't apply to them. For `pointer: OwnedPointer<T>`, the target is the raw place `pointer.address.*`.
+
 A null address satisfies the requirement of each pointer type.
 
 ## Guarded storage

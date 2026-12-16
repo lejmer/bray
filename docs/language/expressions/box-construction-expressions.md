@@ -133,11 +133,8 @@ Moving a `box[S] T` moves ownership of the indirection value.
 
 Destroying a `box[S] T` destroys the stored value and releases storage according to the storage policy.
 
-Borrowing a `box[S] T` can project borrows of the contained or viewed value according to the box type form and storage
-behavior.
-
-A mutable borrow of a `box[S] T` can project mutable access to the contained or viewed value when the box access path,
-storage policy, and contained type permit it.
+`&b` borrows a box `b` itself. `&b.*` and `&mut b.*` borrow the contained or viewed value through its [target
+path](path-expressions.md#target-paths).
 
 A box construction expression is fully initialized when the storage state has been created, the contained value has been
 initialized in the storage, and the `box[S] T` value has been formed.

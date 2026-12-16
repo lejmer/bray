@@ -53,8 +53,9 @@ obligations have already been resolved. Later cleanup failures follow the rules 
 reports](../async-and-concurrency/cancellation.md#cleanup-reports).
 
 This rule applies equally to owned destinations and destinations reached through mutable borrows, including projected
-storage. A caller that catches the panic observes the installed replacement, never destroyed or uninitialized storage.
-If propagation instead ends the destination owner's scope, ordinary scope-exit cleanup resolves the new value once.
+storage and [target paths](../expressions/path-expressions.md#target-paths) such as `slot.*`. A caller that catches the
+panic observes the installed replacement, never destroyed or uninitialized storage. If propagation instead ends the
+destination owner's scope, ordinary scope-exit cleanup resolves the new value once.
 
 The cleanup and installation interval is cancellation-shielded. A pending cancellation does not interrupt restoration
 of the destination. Any cancellation already committed during old-value cleanup propagates only after the replacement

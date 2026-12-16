@@ -120,10 +120,12 @@ func get<T>(pos slot: &Slot<T>) -> &T
 The result of `take` doesn't keep `slot` borrowed, also when `T` is a borrow type. That borrow was already inside the
 slot, so the result still depends on the storage that it reaches. The result of `get` keeps `slot` borrowed.
 
-A `borrows(...)` clause lists the lent borrows that the result can depend on. Each entry is an access path whose root is
-a parameter, `self`, a static, or `external`. The result can depend on that root, and through it the result reaches only
-storage within what the path reaches. `borrows()` states that the result depends on no lent borrow. A clause replaces
-the rule about the declared type, so it can also name a borrow that the declared type has no place for.
+A `borrows(...)` clause limits what the result can depend on through lent borrows. Each entry is an access path whose
+root is a parameter, `self`, a static, or `external`. The result can depend on that root, and through it the result
+reaches only storage within what the path [reaches](storage-and-access-paths.md#reachable-storage). An entry can name
+part of what a borrow reaches, such as `item.name`, or the whole of it, such as `item`. `borrows()` states that the
+result depends on no lent borrow. A clause replaces the rule about the declared type, so it can also name a borrow that
+the declared type has no place for.
 
 ```bray
 func take_item(pos slot: &mut Slot<&Item>) -> &Item
@@ -178,9 +180,8 @@ declaration doesn't allow is rejected.
 
 ## Stored dependencies
 
-A call can store a borrow in storage that it can change. It can change what a mutable borrow in its inputs reaches, and
-what lies in a [`Guarded<T>`](../targets-layout-abi-and-raw-memory/memory-field-types.md) that any borrow in its inputs
-reaches. Its [write set](../callables/effects-and-capabilities.md#write-sets) can narrow that.
+A call can store a borrow in storage that it can change, which is its
+[write set](../callables/effects-and-capabilities.md#write-sets).
 
 The call can store a borrow that was already inside its inputs in all of that storage. It can store a lent borrow only
 where the declared type of the storage has a place for a borrow of that type.

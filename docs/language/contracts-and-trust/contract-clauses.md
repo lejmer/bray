@@ -64,7 +64,7 @@ whose semantic contract they define.
 
 A `uses(...)` clause lists trusted implementation capabilities used by a trusted declaration body.
 
-A `borrows(...)` clause lists the borrows lent to a call that its result can depend on.
+A `borrows(...)` clause limits what a call's result can depend on through the borrows lent to the call.
 [Result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) defines its meaning.
 
 A `writes(...)` clause lists the storage a call can change.
@@ -85,7 +85,8 @@ func label(pos item: &Item, style: &Style) -> &string
 ```
 
 Of the storage lent to it, the result of `label` reaches only `item.name`, and a call to `label` changes nothing the
-caller can reach.
+caller can reach. As in an expression, `item` names the parameter binding, `item.*` names the borrowed `Item`, and
+`item.name` names a field of that `Item`.
 
 Contract clauses are part of a declaration's semantic surface when they affect callers, implementers, dynamic dispatch,
 separate compilation, or public API compatibility.

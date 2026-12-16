@@ -62,7 +62,8 @@ consume func into_bytes() -> Bytes;
 ## Receiver matching
 
 Receiver matching checks receiver presence, type, and receiver mode during method selection. The receiver type must be
-the declared receiver type or a borrow whose target is that exact type. This check does not search for a conversion.
+the declared receiver type or a borrow or box whose target is that exact type, as [implicit
+projection](path-expressions.md#implicit-projection) describes. This check does not search for a conversion.
 
 The receiver mode requires the following authority:
 

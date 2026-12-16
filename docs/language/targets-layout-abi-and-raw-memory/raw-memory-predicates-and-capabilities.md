@@ -104,9 +104,19 @@ alignment, offset, and target type alignment prove the typed pointer is aligned 
 Trusted raw memory conditions are tied to the allocation, storage state, pointer value, element type, count, alignment,
 capability state, and epoch they mention.
 
-Trusted raw memory conditions are invalidated by deallocation, reallocation, movement out of raw storage, destruction,
-finalization, initialization-state changes, layout reinterpretation, device transfer, foreign calls, unchecked aliasing,
-or any other operation whose contract can affect the mentioned storage.
+A trusted raw memory condition ends only when an operation can change the property it states:
+
+- `initialized_as` and `initialized_range_as` end on operations that change the initialization of the storage they
+  mention: moving out, unchecked initialization operations, raw writes or copies into it, layout reinterpretation,
+  destruction, finalization and deallocation. A write that replaces the contents with a value of their type, such as an
+  assignment to a raw place, keeps them.
+- `valid_read`, `valid_write`, `aligned_for`, `owned_allocation` and `same_allocation` depend only on the allocation and
+  its epoch. Deallocation, reallocation, device transfer and other operations that end the allocation or its epoch end
+  them.
+- Alias predicates, such as `shared_alias_valid` and `exclusive_alias_valid`, depend on borrow and capability state.
+- Any other condition ends on an operation that can change the property it states.
+
+Foreign calls and unchecked aliasing end a condition when they can affect its property.
 
 ## Capability mapping
 

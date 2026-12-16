@@ -29,9 +29,13 @@ A mutable borrow expression produces a value whose type uses the mutable-borrow 
 &mut T
 ```
 
-A borrow expression can borrow a local binding, field access path, indexed access path, active union payload access
-path, dereferenced type-form projection, or another expression that produces an access path with the authority
-required by [borrow rules](../ownership-and-borrowing/borrow-rules.md).
+A borrow expression can borrow a local binding, field access path, indexed access path, slice projection, active union
+payload access path, [target path](path-expressions.md#target-paths), or another expression that produces an access path
+with the authority required by [borrow rules](../ownership-and-borrowing/borrow-rules.md).
+
+The operand names the storage that is borrowed. For `node: box[Heap] Node`, `&node` borrows the box and `&node.*`
+borrows the stored `Node`. For `counter: &mut Counter`, `&counter.*` is a shared reborrow of the `Counter` and
+`&mut counter.*` is a mutable reborrow.
 
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md) define borrow compatibility, storage requirements, and
 exclusivity.

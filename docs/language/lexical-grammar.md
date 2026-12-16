@@ -43,6 +43,9 @@ A run of operator characters splits into the longest operator tokens from left t
 
 Tuple element indices use a context-specific scan after member-access `.` as described below.
 
+`.*` is one token. A `.*` token directly followed by `*` is invalid, so `x.**2` is rejected and `x.* ** 2` is written
+instead. A real literal needs digits after its `.`, so `1.*` is `1` followed by `.*`.
+
 Consecutive ampersands and closing angles form the longest `&&` and `>>` tokens, followed by a single-character token
 when needed. A type or a generic argument list reads each `&` as one borrow layer and each `>` as the close of one
 generic list, wherever it appears. For example, `List<Option<u32>>` closes both lists with one `>>` token, in a type and
@@ -437,6 +440,7 @@ operator-or-punctuation-token =
     | ">>"
     | "**"
     | ".."
+    | ".*"
     | "("
     | ")"
     | "{"
@@ -467,6 +471,9 @@ operator-or-punctuation-token =
 
 The `@` token introduces directives in directive contexts and is the matrix/dot-product binary token in expression
 contexts.
+
+The `.*` token selects the target of an indirection, as [target paths](expressions/path-expressions.md#target-paths)
+describes.
 
 The grammar context determines the role.
 

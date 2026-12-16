@@ -17,9 +17,12 @@ Neither raw type owns storage or a provider, extends a lifetime, grants ordinary
 validity, alignment, initialization, aliasing, provenance or access authority. Either can contain a native null,
 dangling, sentinel or otherwise unusable address. A null check alone establishes no memory or callable authority.
 
-Raw pointers have no ordinary dereference, indexing, field-access or arithmetic syntax. They do not implicitly convert
-to integers or between data and function addresses. Use built-in memory operations or wrappers with the same contracts.
-Ordinary assignment, parameter passing and return copy raw addresses under their dependency contracts.
+For `p: DataPointer<T>`, `p.*`, `p[i]` and `p[a..b]` are trusted [raw
+places](../expressions/path-expressions.md#raw-places). Raw pointers have no arithmetic syntax and no implicit field
+access, so every raw access shows `.*` or brackets. `FunctionPointer<F>` has no place syntax. Raw pointers do not
+implicitly convert to integers or between data and function addresses. Other raw operations use built-in memory
+operations or wrappers with the same contracts. Ordinary assignment, parameter passing and return copy raw addresses
+under their dependency contracts.
 
 Operations impose the storage conditions they need. Element offsets, allocation, reads, writes and copies require
 complete fixed-size stored values. Byte offsets and `byte_address` can operate on incomplete data without inspecting its

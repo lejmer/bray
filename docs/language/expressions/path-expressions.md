@@ -13,7 +13,8 @@ pair.0
 ```
 
 Bray uses `.` for package paths, module paths, type paths, associated declarations, variant access, field access, tuple
-element projection, method access, static function access, and nested access.
+element projection, method access, static function access, and nested access. The `.*` selector names the
+[target](#target-paths) of an indirection.
 
 The meaning of each path expression follows from the resolved left-hand entity and the selected right-hand component.
 
@@ -34,6 +35,7 @@ The result of a path expression can be:
 - another path-capable entity,
 - a field access path,
 - a tuple element access path,
+- a target access path,
 - a callable declaration,
 - a callable value,
 - a union variant constructor,
@@ -274,7 +276,8 @@ A payload field can be accessed by name only when a single variant of the union 
 several variants declare it, the name is ambiguous, even when the active variant is known. Use a
 [union variant pattern](../patterns/union-variant-patterns.md) to access such a field.
 
-Field access through `box` or another type form follows the access and projection rules of that type form.
+Field access through a borrow or a box selects a field of its target, as [implicit
+projection](#implicit-projection) describes.
 
 ---
 
@@ -319,6 +322,92 @@ pair[0..1]  // invalid
 ```
 
 Arrays and slices use bracket indexing and slicing. Tuples use dot-number projection.
+
+---
+
+## Target paths
+
+A **target path** `p.*` names the target of the indirection that `p` holds. `.*` is a member selector, like a field name
+or a tuple element position. It is valid wherever an access path is valid: in an expression, an assignment destination,
+the operand of a borrow expression, an entry of a `borrows(...)` or `writes(...)` clause, and a predicate argument.
+
+```bray
+func reset(pos slot: &mut Counter)
+{
+    slot.* = { value = 0, };
+}
+```
+
+The assignment replaces the whole `Counter` that `slot` borrows. `slot = ...` would instead assign the parameter
+binding, which is immutable.
+
+`.*` applies to these types:
+
+- For `&T` and `&mut T`, `p.*` names the borrowed value. Its authority comes from the borrow, so it is shared for `&T`
+  and mutable for `&mut T`.
+- For `box[S] T`, `p.*` names the stored value. Access to it goes through the policy's `Storage<T>.borrow` and
+  `Storage<T>.borrow_mut`, whose contracts the language defines, so it needs no trust.
+- For `DataPointer<T>`, `p.*` names a [raw place](#raw-places).
+
+When the target is unsized, such as `[T]` or `view Trait`, `p.*` names that place. It can be borrowed, indexed, sliced
+or used as a method receiver, as in `p.*[i]` and `&p.*[a..b]`, but it is never a by-value operand.
+
+No other type is an indirection, and programs can't define `.*` for their own types. `.*` on `Guarded<T>`, `Atomic<T>`,
+`T?` or a callable value is rejected. `OwnedPointer<T>`, `SharedPointer<T>` and `SharedOwner<T>` are ordinary structs,
+so the target of one is `p.address.*`.
+
+Each `.*` follows one indirection. For `pp: &&Counter`, `pp.*` names the inner borrow and `pp.*.*` names the `Counter`.
+`.*` combines with the other postfix forms. `opt?.*` names the target of the present value of `opt`, and `try x.*` is
+`try (x.*)`. `.*` directly followed by `*` is rejected, so `x.* ** 2` raises the target to the power 2 and `x.**2` is
+an error.
+
+A target path follows the rules of the storage it names:
+
+- Moving out of the target of a borrow is rejected. Copying a copyable target is allowed.
+- Moving out of the target of a box is a [partial move](../ownership-and-borrowing/partial-moves.md) of the box.
+- Assigning a whole value to `p.*` disposes the old target, as
+  [replacement](../lifecycle/partial-values-and-replacement.md) describes.
+- `&c.*` and `&mut c.*` [reborrow](../ownership-and-borrowing/reborrowing-and-borrow-values.md) the target of `c`. For
+  `c: &mut T`, `&c.*` is the explicit shared reborrow that an [implementation for
+  `&T`](../types/implementations.md#trait-implementation-subjects) needs.
+- A target path has the root of `p`, so it depends on that root. Ending a borrow never ends its target.
+- `match c.* { ... }` matches the borrowed value of `c`. Patterns have no `.*` form.
+
+### Implicit projection
+
+Field access, indexing, slicing and method calls on a borrow or a box select on its target. For `counter: &mut Counter`,
+`counter.value` and `counter.*.value` name the same field, and `items[0]` on `items: box[Heap] [u8]` names an element of
+the stored slice.
+
+Raw pointers have no implicit projection. An access through a raw pointer always shows `.*` or `[i]`.
+
+### Raw places
+
+For `p: DataPointer<T>`, `p.*`, `p[i]` and `p[a..b]` are trusted places with the root of `p`. `p.*` names the `T` at
+the address, `p[i]` names the `T` at element offset `i`, and `p[a..b]` names the `[T]` range from element `a` up to,
+but not including, element `b`. Raw pointers still have no arithmetic syntax and no implicit field access.
+
+A use of a raw place is a raw memory access. It needs the `raw_memory` capability, like the built-in operations, and
+has the [trusted caller obligations](../contracts-and-trust/trusted-caller-obligations.md) of the matching operation for
+the storage it names:
+
+- Observing it, by copy or move, needs the requirements of
+  [`read`](../targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md).
+- Assigning to it needs `valid_write`, `aligned_for` and `initialized_as`, and disposes the old value. Initializing
+  uninitialized storage still uses `write`.
+- Borrowing it needs the requirements of the anchored borrow operations `borrow_from` and `borrow_mut_from`, as
+  [anchored borrows](../targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md) describes.
+  The borrow depends on the root of `p`.
+
+For `values: DataPointer<u32>`:
+
+```bray
+let first: u32 = trusted values[0];
+trusted values.* = first + 1;
+```
+
+Naming a raw place in a `borrows(...)` or `writes(...)` entry or as a predicate argument accesses nothing and needs no
+trust.
 
 ---
 
@@ -452,7 +541,8 @@ Assignment through a field path requires the reached field to permit mutation.
 
 Assignment through an active union payload field requires active-variant refinement.
 
-Assignment through a type-form projection requires the type form to permit assignment to the reached storage.
+Assignment to a target path requires mutation authority over the target, such as a `&mut` borrow or a box reached
+through a mutable access path.
 
 On normal completion, assignment returns `unit`.
 

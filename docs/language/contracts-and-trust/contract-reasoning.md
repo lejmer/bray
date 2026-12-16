@@ -195,13 +195,14 @@ A condition satisfies a requirement exactly when the rules below establish it.
     includes which storage its result reaches. A returned reference reaches an initialized, valid value of its referent
     type for as long as the reference is active. These limits apply to recursive calls and to calls through callable
     values, even when the callee is statically known.
-12. **Storage relations.** `same(a, b)` holds when `a` and `b` reach exactly the same storage. It holds for two uses of
-    the same access path while nothing changes which storage the path reaches. Like equality, it can be applied in
-    either direction and in chains. `isolated(storage = x, from = y)` holds when no storage reachable from `y` can reach
-    the storage that `x` reaches. It holds for storage that is created after `y`'s value was formed and not yet stored
-    where `y` can reach it. Both stop being available when an operation in the
-    [write set](../callables/effects-and-capabilities.md#write-sets) of a call, or in the body itself, can change what
-    the paths in them reach.
+12. **Storage relations.** `same(a, b)` holds when `a` and `b` name the same storage. Both operands have the same type.
+    It holds for two uses of the same access path while nothing changes which storage the path names. Like equality, it
+    can be applied in either direction and in chains. `isolated(storage = x, from = y)` holds when nothing
+    [reachable](../ownership-and-borrowing/storage-and-access-paths.md#reachable-storage) from `y` holds an indirection
+    whose target lies in the storage that `x` names or in storage that `x` owns through boxes. It holds for storage that
+    is created after `y`'s value was formed and not yet stored where `y` can reach it. Both stop being available when an
+    operation in the [write set](../callables/effects-and-capabilities.md#write-sets) of a call, or in the body itself,
+    can change the storage that the paths in them name or reach.
 13. **Contradiction.** A requirement holds when it can't be false under rules 1 to 12 and the available conditions. For
     real numbers, `a < b` being false says no more than that, as in rule 4.
 14. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 13 is
@@ -225,33 +226,34 @@ overlap as a conflict.
 can appear in any predicate expression. Rule 12 under [required evidence](#required-evidence-and-proof-limits) states
 when they hold.
 
-`same(a, b)` means that `a` and `b` reach exactly the same storage. Its parameters are positional because the predicate
-is symmetric. A declaration states with it that its result is a particular place:
+`same(a, b)` means that `a` and `b` name the same storage, and both have the same type. Its parameters are positional
+because the predicate is symmetric. A declaration states with it that its result borrows a particular place:
 
 ```bray
 func current_state(pos machine: &Machine) -> &State
     borrows(machine.state)
-    ensures(same(result, machine.state))
+    ensures(same(result.*, machine.state))
 {
     return &machine.state;
 }
 ```
 
-`isolated(storage = x, from = y)` means that no storage reachable from `y` can reach the storage that `x` reaches. The
-relation has a direction. A value can reach outside storage while no outside storage reaches the value. By default a
-call can connect any input to any storage it can write. A declaration states that it made no such connection with an
-`isolated` postcondition:
+`isolated(storage = x, from = y)` means that nothing reachable from `y` holds an indirection whose target lies in the
+storage that `x` names or owns through boxes. The relation has a direction. A value can reach outside storage while no
+outside storage reaches the value. By default a call can connect any input to any storage it can write. A declaration
+states that it made no such connection with an `isolated` postcondition:
 
 ```bray
 func lock(pos mutex: &Mutex) -> Guard
     borrows(mutex)
-    ensures(isolated(storage = mutex, from = external))
+    ensures(isolated(storage = mutex.*, from = external))
 {
     ...
 }
 ```
 
-After a call to `lock`, the caller knows that nothing outside the program reaches `mutex`.
+After a call to `lock`, the caller knows that nothing outside the program holds an indirection into the `Mutex` that
+`mutex` borrows.
 
 ## Navigation
 
