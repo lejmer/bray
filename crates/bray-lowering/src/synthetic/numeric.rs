@@ -3,9 +3,7 @@ use bray_ir::{
     MirBlockKind, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
     MirUnitBuilder, MirUnitId,
 };
-use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeId,
-};
+use bray_symbols::{AvailableCompilerKnownSymbols, CallableInstanceData, SemanticValueStore, TypeId};
 
 use crate::SyntheticLoweringError;
 
@@ -38,24 +36,51 @@ pub fn lower_numeric_callable(
         .push_block(source.clone(), MirBlockKind::Ordinary)
         .map_err(SyntheticLoweringError::Capacity)?;
 
-    let input = match parameters {
-        [] => None,
-        [ty] => {
-            let storage = builder
-                .push_storage(source.clone(), MirStorageKind::Parameter(0), *ty)
-                .map_err(SyntheticLoweringError::Capacity)?;
+    let mut inputs = Vec::with_capacity(parameters.len());
 
-            Some((MirOperand::Copy(MirPlace::new(storage, [], *ty)), *ty))
+    for (ordinal, ty) in (0..).zip(parameters) {
+        let storage = builder
+            .push_storage(source.clone(), MirStorageKind::Parameter(ordinal), *ty)
+            .map_err(SyntheticLoweringError::Capacity)?;
+
+        inputs.push((MirOperand::Copy(MirPlace::new(storage, [], *ty)), *ty));
+    }
+
+    let pointer_width = target.machine().pointer_width_bits().get();
+
+    if hook.is_integer_arithmetic() {
+        let [(left, ty), (right, _)] = <[_; 2]>::try_from(inputs).expect("integer arithmetic policy has two inputs");
+
+        let representation = bray_symbols::integer_policy_representation(values, symbols, callable)
+            .expect("integer arithmetic policy holds only for integer types");
+
+        crate::synthetic::arithmetic::IntegerArithmetic {
+            builder: &mut builder,
+            values,
+            symbols,
+            source,
+            ty,
+            result,
+            representation,
+            pointer_width,
         }
+        .lower(hook, entry, left, right)?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    let input = match inputs.as_slice() {
+        [] => None,
+        [input] => Some(input.clone()),
         _ => panic!("checked numeric callable has zero or one input"),
     };
 
-    let plan = NumericTruncation::for_instance(values, symbols, callable, target.machine().pointer_width_bits().get());
-
     let value = crate::numeric::lower_numeric_value(
         values,
+        symbols,
+        callable,
         hook,
-        plan,
+        pointer_width,
         input,
         result,
         |operation, ty| {

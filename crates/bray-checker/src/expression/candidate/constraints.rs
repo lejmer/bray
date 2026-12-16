@@ -40,6 +40,24 @@ where
     generic_constraint_outcome(request, obligation, diagnostics)
 }
 
+/// Whether a candidate is a recognized integer arithmetic policy, whose only constraint is that its type argument is an
+/// integer type.
+pub(super) fn is_integer_policy<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let bray_bound_tree::BoundCallableTarget::Declaration(instance) = candidate.resolution().target() else {
+        return Ok(false);
+    };
+
+    Ok(request
+        .implementation_hook(instance.definition().symbol())?
+        .is_some_and(|hook| hook.hook().is_integer_arithmetic()))
+}
+
 /// Checks static obligations using established lexical premises and cached instance evaluation.
 pub fn generic_constraint_outcome<C>(
     request: CheckerUnitView<'_, C>,

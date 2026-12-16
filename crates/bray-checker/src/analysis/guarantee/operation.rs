@@ -87,6 +87,7 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
                 property,
                 expression,
                 operation_domain_proven,
+                request.unit().key().kind().uses_machine_arithmetic(),
                 flow.is_some_and(|flow| {
                     flow.assignment_target(expression).is_some_and(|target| {
                         target.mutation_scope(storage, request.semantic_values())
@@ -225,6 +226,7 @@ fn check_operation(
     property: ExecutionProperty,
     expression: BoundExpressionId,
     operation_domain_proven: bool,
+    machine_arithmetic: bool,
     confined_mutation: bool,
     dependencies: &mut Vec<ExecutionDependency>,
 ) -> bool {
@@ -254,7 +256,7 @@ fn check_operation(
         occurrence: expression.into(),
     }));
 
-    let restricted = operation.has_restricted_domain();
+    let restricted = operation.has_restricted_domain(machine_arithmetic);
 
     if restricted && property != ExecutionProperty::Pure && !operation_domain_proven {
         return false;

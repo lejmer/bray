@@ -343,6 +343,9 @@ trusted internal func select_attachment_slot(
         return rejected;
     }
 
+    // The search takes the storage, so the count is read while its bound is known.
+    let active = storage.active - 1;
+
     {
         let found = trusted find_attachment(storage, scope.identity, 0);
 
@@ -439,7 +442,7 @@ trusted internal func select_attachment_slot(
         }
     }
 
-    storage.active -= 1;
+    storage.active = active;
 
     _ = core.atomic.compare_exchange<u64, 3, 1>(&synchronization.main, expected = scope.identity, desired = 0);
 

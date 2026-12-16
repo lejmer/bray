@@ -115,7 +115,7 @@ fn an_operation_that_can_fail_needs_a_proof_in_a_total_body() {
                 requires(start < end, end <= 2)
                 executes(total)
             {
-                return values[..end][start] + values[start..end][0];
+                return values[..end][start] | values[start..end][0];
             }
 
             func divide(pos value: i64, pos by: i64) -> i64 executes(total) { return value / by; }
@@ -167,7 +167,7 @@ fn a_loop_over_a_range_ends() {
 
                 for row in 0..count
                 {
-                    for column in 0..row { sum = sum + column; }
+                    for column in 0..row { sum = sum ^ column; }
                 }
 
                 return sum;
@@ -237,7 +237,8 @@ fn a_loop_ends_when_a_bounded_index_grows() {
                 while step < limit { step += 1; limit += 1; }
             }
         "#,
-        &[("total", "step < limit"), ("total", "step < limit")],
+        // The growing limit ends the loop when its addition fails.
+        &[("total", "step < limit"), ("total", "limit += 1")],
     );
 }
 
@@ -259,7 +260,8 @@ fn a_loop_ends_when_a_count_shrinks() {
                 while rest != 0 { rest -= 1; }
             }
         "#,
-        &[("total", "rest != 0")],
+        // A negative count ends the loop when its subtraction fails.
+        &[("total", "rest -= 1")],
     );
 }
 
@@ -387,7 +389,7 @@ fn a_loop_can_have_one_measure_after_another() {
                 let mut left = first;
                 let mut right = second;
 
-                while left > 0
+                while left > 0 && left < 100
                 {
                     if right > 0 { right -= 1; left += 1; } else { left -= 1; right += 1; }
                 }

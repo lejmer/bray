@@ -369,6 +369,30 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 left,
                 right,
             } => self.short_circuit(block, bray_bound_tree::CheckedTemplateShortCircuitKind::Or, *left, *right)?,
+            CheckedTemplateOperation::Binary { operation, left, right }
+                if let Some((power_first, base, exponent, other)) =
+                    super::arithmetic::power_comparison(*operation, *left, *right, |id: CheckedTemplateNodeId| {
+                        match self.template.nodes()
+                            [usize::try_from(id.raw()).expect("checked template index fits the host")]
+                        .operation()
+                        {
+                            CheckedTemplateOperation::Binary {
+                                operation: bray_symbols::ConstantBinaryOperation::Exponentiate,
+                                left,
+                                right,
+                            } => Some((*left, *right)),
+                            _ => None,
+                        }
+                    }) =>
+            {
+                let (continued, base) = self.node(block, base)?;
+
+                let (continued, exponent) = self.node(continued, exponent)?;
+
+                let (continued, other) = self.node(continued, other)?;
+
+                self.compared_power(continued, *operation, power_first, (base, exponent), other, ty)?
+            }
             CheckedTemplateOperation::Binary { operation, left, right } => {
                 let (continued, left) = self.node(block, *left)?;
 

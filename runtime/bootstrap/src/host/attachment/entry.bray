@@ -111,6 +111,11 @@ trusted internal func enter_attachment_locked(
         return Ok(unavailable);
     }
 
+    // The calls below take the storage, so the count is read while its bound is known.
+    let previous = storage.active;
+
+    let active = previous + 1;
+
     let inserted: bool = match consume trusted insert_attachment(storage, next, native_thread, prepared)
     {
         case Ok(inserted) { yield inserted; }
@@ -122,7 +127,7 @@ trusted internal func enter_attachment_locked(
         return Ok(unavailable);
     }
 
-    storage.active += 1;
+    storage.active = active;
 
     let pointer: DataPointer<u8> = trusted core.target.from_exposed_address<u8>(address = next as usize);
 
@@ -155,7 +160,7 @@ trusted internal func enter_attachment_locked(
             }
         }
 
-        storage.active -= 1;
+        storage.active = previous;
 
         return Ok(unavailable);
     }

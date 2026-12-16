@@ -28,7 +28,7 @@ pub use host::{ExecutableHostLoweringInput, ExecutableHostStatic, lower_executab
 pub use identity::executable_unit_kind;
 pub use input::{
     AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, ErasedRequirementReports,
-    InvokedDeclaration, LoweringInput,
+    InvokedDeclaration, LoweringInput, OperatorChecks,
 };
 pub use lowering::{
     EndCall, EndCalls, EndedPart, LoweringError, TypeEndCalls, elaborate_cleanup, expose_end_calls,

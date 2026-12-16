@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, SelectedArgument, SelectedCall};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBlockId, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor};
-use bray_symbols::{CallableInstanceData, NumericTruncation};
+use bray_symbols::CallableInstanceData;
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
@@ -21,8 +21,11 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        if hook == ImplementationHook::NumericTruncationSupported {
-            return Ok(self.truncation_support(id, current, source, contract.callable()));
+        if matches!(
+            hook,
+            ImplementationHook::NumericTruncationSupported | ImplementationHook::NumericInteger
+        ) {
+            return Ok(self.type_query(id, current, source, contract.callable(), hook));
         }
 
         if hook != ImplementationHook::NumericTruncate {
@@ -60,13 +63,14 @@ impl Lowerer<'_> {
         Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
     }
 
-    /// Returns whether a pair of scalar types supports truncation, when the call names both.
-    fn truncation_support(
+    /// Answers a numeric policy's question about its type arguments, when the call names them.
+    fn type_query(
         &self,
         id: BoundExpressionId,
         current: MirBlockId,
         source: MirSourceAnchor,
         callable: CallableInstanceData,
+        hook: ImplementationHook,
     ) -> Option<LoweredExpression> {
         let values = self.input.semantic_values();
 
@@ -74,15 +78,16 @@ impl Lowerer<'_> {
             return None;
         }
 
-        let plan = NumericTruncation::for_instance(
+        let answer = crate::numeric::type_query(
             values,
             self.input.available_compiler_known_symbols(),
             callable,
+            hook,
             self.input.target().machine().pointer_width_bits().get(),
         );
 
         let value = MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(plan.is_some()),
+            value: MirImmediateValue::Boolean(answer),
             ty: self.expression_type(id),
         };
 

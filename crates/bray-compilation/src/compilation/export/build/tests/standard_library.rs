@@ -445,6 +445,45 @@ fn raw_buffer_views_share_the_owners_declared_backing_type() {
 }
 
 #[test]
+fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
+    // The promise makes the body prove what the types of the values that it changes require.
+    let compilation = memory_library_compilation([r#"
+            module app;
+
+            using std.memory;
+
+            struct Holder
+            {
+                mut buffer: std.memory.RawBuffer<usize>;
+            }
+
+            trusted func fill(pos holder: &mut Holder, pos again: bool) -> usize
+                ensures(result == 0)
+                uses(raw_memory)
+            {
+                {
+                    let first: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut holder.buffer);
+
+                    first[0] = 1;
+                }
+
+                if again
+                {
+                    let second: &mut [usize] = trusted std.memory.initialized_slice_mut<usize>(&mut holder.buffer);
+
+                    second[0] = 2;
+                }
+
+                return 0;
+            }
+        "#]);
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}
+
+#[test]
 fn readdressed_borrowed_views_preserve_the_original_storage_type() {
     let compilation = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),

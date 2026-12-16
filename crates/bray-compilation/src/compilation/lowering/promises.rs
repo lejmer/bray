@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{
+    BoundAssignmentOperator, BoundExpression, BoundSourceAnchor, BoundUnit, BoundUnitKey, BoundUnitKind,
+};
 use bray_checker::body::{
     CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEffect, PromisedEntries, ValueEnding,
     WriteSet,
@@ -11,7 +13,7 @@ use bray_checker::body::{
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure, constant_eligibility_diagnostic};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, SeverityKind,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_ir::{MirCallTarget, MirCleanupPlan, MirCleanupReport, MirOperationKind, MirUnit};
 use bray_source::SourceSpan;
@@ -272,7 +274,16 @@ impl Compilation {
                 cause: broken.cause,
             };
 
-            errors.add(source.diagnostic(failure, bound.result().value()));
+            let mut diagnostic = source.diagnostic(failure, bound.result().value());
+
+            // Only the check of a built-in operator's requirement panics at the operator itself.
+            if broken.cause == DiagnosticExecutionProofFailure::Panic
+                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor))
+            {
+                diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::GuardIntegerOperation));
+            }
+
+            errors.add(diagnostic);
         }
 
         Ok(errors)
@@ -393,4 +404,17 @@ fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<
         failure.source,
     ))
     .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
+}
+
+/// Whether `anchor` is the source of an operator in `unit`, compound assignments included.
+fn is_operator(unit: &BoundUnit, anchor: BoundSourceAnchor) -> bool {
+    unit.tree().expressions().any(|(_, expression)| {
+        let is_operator = match expression {
+            BoundExpression::Unary(_) | BoundExpression::Binary(_) => true,
+            BoundExpression::Assignment(assignment) => assignment.operator() != BoundAssignmentOperator::Assign,
+            _ => false,
+        };
+
+        is_operator && expression.origin() == bray_bound_tree::BoundNodeOrigin::Source(anchor)
+    })
 }

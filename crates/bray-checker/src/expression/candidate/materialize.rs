@@ -19,12 +19,16 @@ use crate::{
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
-use super::constraints::{candidate_constraint_outcome, generic_constraint_implementation_selections};
+use super::constraints::{
+    candidate_constraint_outcome, generic_constraint_implementation_selections, is_integer_policy,
+};
 use super::prepare::PreparedCall;
 
 pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) candidates: Cow<'prepared, [CallableCandidate]>,
     pub(super) diagnostics: DiagnosticBag,
+    /// Whether an integer arithmetic policy was left out because its type argument isn't an integer type.
+    pub(super) rejects_integer_policy: bool,
 }
 
 impl<'prepared> MaterializedCallCandidates<'prepared> {
@@ -33,6 +37,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
         expression: BoundExpressionId,
         candidates: Cow<'prepared, [CallableCandidate]>,
         mut diagnostics: DiagnosticBag,
+        rejects_integer_policy: bool,
     ) -> Self {
         crate::diagnostic::anchor_diagnostics(
             &mut diagnostics,
@@ -40,7 +45,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             || Some(crate::diagnostic::expression_span(request, expression)),
         );
 
-        Self { candidates, diagnostics }
+        Self { candidates, diagnostics, rejects_integer_policy }
     }
 }
 
@@ -85,12 +90,15 @@ where
 
     let member_template = member.and_then(member_candidate_template);
 
+    let mut rejects_integer_policy = prepared.rejects_integer_policy;
+
     if prepared.generic_candidates.is_empty() && prepared.values.is_empty() && member_template.is_none() {
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,
             Cow::Borrowed(&prepared.candidates),
             DiagnosticBag::new(),
+            rejects_integer_policy,
         )));
     }
 
@@ -191,6 +199,8 @@ where
             };
 
             candidates.push(candidate.with_implementation_selections(selections));
+        } else if outcome == ProofOutcome::Disproven {
+            rejects_integer_policy |= is_integer_policy(request, &candidate)?;
         }
     }
 
@@ -200,6 +210,7 @@ where
             prepared.expression,
             Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
             diagnostics,
+            rejects_integer_policy,
         )));
     }
 
@@ -221,6 +232,7 @@ where
             prepared.expression,
             Cow::Owned(candidates),
             diagnostics,
+            rejects_integer_policy,
         )));
     };
 
@@ -295,6 +307,7 @@ where
         prepared.expression,
         Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
         diagnostics,
+        rejects_integer_policy,
     )))
 }
 

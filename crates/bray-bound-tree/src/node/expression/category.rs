@@ -385,29 +385,27 @@ impl BoundOperator {
         }
     }
 
-    /// Returns whether this built-in operator can fail without a narrower operand-domain proof.
-    pub const fn builtin_may_panic(self) -> bool {
-        !matches!(
-            self,
-            // Machine addition, subtraction and multiplication wrap without trapping.
-            // Contract arithmetic is evaluated separately with exact integer semantics.
-            Self::Add
-                | Self::Subtract
-                | Self::Multiply
-                | Self::LogicalNot
-                | Self::BitwiseNot
-                | Self::BitwiseAnd
-                | Self::BitwiseOr
-                | Self::BitwiseXor
-                | Self::LogicalAnd
-                | Self::LogicalOr
-                | Self::Equal
-                | Self::NotEqual
-                | Self::Less
-                | Self::LessEqual
-                | Self::Greater
-                | Self::GreaterEqual
-        )
+    /// Returns whether this built-in operator can fail without a narrower operand-domain proof. Integer addition,
+    /// subtraction and multiplication fail only in machine arithmetic, when the result doesn't fit. Exact arithmetic
+    /// always has room for it.
+    pub const fn builtin_may_panic(self, machine_arithmetic: bool) -> bool {
+        match self {
+            Self::Add | Self::Subtract | Self::Multiply => machine_arithmetic,
+            Self::LogicalNot
+            | Self::BitwiseNot
+            | Self::BitwiseAnd
+            | Self::BitwiseOr
+            | Self::BitwiseXor
+            | Self::LogicalAnd
+            | Self::LogicalOr
+            | Self::Equal
+            | Self::NotEqual
+            | Self::Less
+            | Self::LessEqual
+            | Self::Greater
+            | Self::GreaterEqual => false,
+            _ => true,
+        }
     }
 
     /// Returns this operator's stable machine-readable name.

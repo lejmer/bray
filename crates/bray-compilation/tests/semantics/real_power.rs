@@ -205,8 +205,14 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
             .map(|reference| reference.role())
             .collect();
 
+        // A negative integer exponent fails its check.
         let expected = if role == RepresentationRole::ScalarI64 {
-            std::collections::BTreeSet::new()
+            [
+                bray_runtime_interface::RuntimeAbiRole::PanicReportConstruction,
+                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
+            ]
+            .into_iter()
+            .collect()
         } else {
             [bray_runtime_interface::RuntimeAbiRole::RealPower].into_iter().collect()
         };

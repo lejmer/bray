@@ -87,6 +87,159 @@ scope StandardNumeric at std.numeric {
         }
     }
 
+    declaration StandardInteger {
+        identity name integer;
+        implementation NumericInteger;
+
+        surface {
+            extern const func integer<T>() -> bool
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardWrappingAdd {
+        identity name wrapping_add;
+        implementation IntegerWrappingAdd;
+
+        surface {
+            extern func wrapping_add<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardWrappingSubtract {
+        identity name wrapping_subtract;
+        implementation IntegerWrappingSubtract;
+
+        surface {
+            extern func wrapping_subtract<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardWrappingMultiply {
+        identity name wrapping_multiply;
+        implementation IntegerWrappingMultiply;
+
+        surface {
+            extern func wrapping_multiply<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardSaturatingAdd {
+        identity name saturating_add;
+        implementation IntegerSaturatingAdd;
+
+        surface {
+            extern func saturating_add<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardSaturatingSubtract {
+        identity name saturating_subtract;
+        implementation IntegerSaturatingSubtract;
+
+        surface {
+            extern func saturating_subtract<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardSaturatingMultiply {
+        identity name saturating_multiply;
+        implementation IntegerSaturatingMultiply;
+
+        surface {
+            extern func saturating_multiply<T>(pos left: T, pos right: T) -> T
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedAdd {
+        identity name checked_add;
+        implementation IntegerCheckedAdd;
+
+        surface {
+            extern func checked_add<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedSubtract {
+        identity name checked_subtract;
+        implementation IntegerCheckedSubtract;
+
+        surface {
+            extern func checked_subtract<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedMultiply {
+        identity name checked_multiply;
+        implementation IntegerCheckedMultiply;
+
+        surface {
+            extern func checked_multiply<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedDivide {
+        identity name checked_divide;
+        implementation IntegerCheckedDivide;
+
+        surface {
+            extern func checked_divide<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedRemainder {
+        identity name checked_remainder;
+        implementation IntegerCheckedRemainder;
+
+        surface {
+            extern func checked_remainder<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedShiftLeft {
+        identity name checked_shift_left;
+        implementation IntegerCheckedShiftLeft;
+
+        surface {
+            extern func checked_shift_left<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardCheckedShiftRight {
+        identity name checked_shift_right;
+        implementation IntegerCheckedShiftRight;
+
+        surface {
+            extern func checked_shift_right<T>(pos left: T, pos right: T) -> T?
+                with(integer<T>())
+                executes(pure, total);
+        }
+    }
+
     declaration StandardSaturateTo {
         identity name saturate_to;
 

@@ -52,12 +52,10 @@ impl Compilation {
         Ok(hook.is_some_and(|hook| {
             hook.is_available()
                 && (hook.hook().is_value_observation()
+                    || hook.hook().is_numeric_policy()
                     || matches!(
                         hook.hook(),
-                        bray_compiler_known::ImplementationHook::NumericTruncate
-                            | bray_compiler_known::ImplementationHook::NumericTruncationSupported
-                            | bray_compiler_known::ImplementationHook::NumericTruncationDomain
-                            | bray_compiler_known::ImplementationHook::NullableIsPresent
+                        bray_compiler_known::ImplementationHook::NullableIsPresent
                             | bray_compiler_known::ImplementationHook::NullableIsAbsent
                             | bray_compiler_known::ImplementationHook::SequenceLength
                             | bray_compiler_known::ImplementationHook::ByteBufferRead

@@ -187,9 +187,6 @@ where
         | ImplementationHook::CharacterIsAlphabetic
         | ImplementationHook::CharacterIsNumeric
         | ImplementationHook::CharacterIsWhitespace
-        | ImplementationHook::NumericTruncate
-        | ImplementationHook::NumericTruncationSupported
-        | ImplementationHook::NumericTruncationDomain
         | ImplementationHook::RangeSharedIterate
         | ImplementationHook::RangeMoveIterate
         | ImplementationHook::RangeNext
@@ -200,6 +197,7 @@ where
         | ImplementationHook::GuardedNew
         | ImplementationHook::GuardedAddress
         | ImplementationHook::TestingFail => Ok(None),
+        hook if hook.is_numeric_policy() => Ok(None),
         hook => panic!(
             "Memory-operation classification received a hook outside its operation catalog. in classify_core_operation, hook: {:?}",
             hook

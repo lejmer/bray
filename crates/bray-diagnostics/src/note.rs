@@ -178,6 +178,10 @@ pub enum DiagnosticNoteKind {
     SeparateStarFromTargetSelection,
     /// Use `.*` only on an indirection, or remove it.
     TargetSelectionNeedsIndirection,
+    /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
+    GuardIntegerOperation,
+    /// Call an integer arithmetic policy with an integer type.
+    IntegerPolicyNeedsIntegerType,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
@@ -276,6 +280,8 @@ impl DiagnosticNoteKind {
             Self::FollowTraitRequirement => "follow_trait_requirement",
             Self::SeparateStarFromTargetSelection => "separate_star_from_target_selection",
             Self::TargetSelectionNeedsIndirection => "target_selection_needs_indirection",
+            Self::GuardIntegerOperation => "guard_integer_operation",
+            Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",

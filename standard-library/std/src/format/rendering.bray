@@ -130,11 +130,7 @@ internal func sign_length(pos negative: bool, pos options: &Options) -> usize
 
 internal func integer_content_length(pos sign: usize, pos digits: usize) -> usize
 {
-    match sign.checked_add(digits)
-    {
-        case ?length { return length; }
-        case none { return std.numeric.USIZE_MAX; }
-    }
+    return std.numeric.saturating_add(sign, digits);
 }
 
 internal func maximum(pos left: usize, pos right: usize) -> usize

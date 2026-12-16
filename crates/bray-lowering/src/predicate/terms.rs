@@ -99,6 +99,27 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 Ok((block, value))
             }
+            ConstantTermData::Binary { operation, left, right }
+                if let Some((power_first, base, exponent, other)) =
+                    super::arithmetic::power_comparison(*operation, *left, *right, |term| {
+                        match self.context.semantic_values().constant_term_data(term) {
+                            ConstantTermData::Binary {
+                                operation: bray_symbols::ConstantBinaryOperation::Exponentiate,
+                                left,
+                                right,
+                            } => Some((*left, *right)),
+                            _ => None,
+                        }
+                    }) =>
+            {
+                let (block, base) = self.term(block, base, ty)?;
+
+                let (block, exponent) = self.term(block, exponent, ty)?;
+
+                let (block, other) = self.term(block, other, ty)?;
+
+                self.compared_power(block, *operation, power_first, (base, exponent), other, ty)
+            }
             ConstantTermData::Binary { operation, left, right } => {
                 let (block, left) = self.term(block, *left, ty)?;
 

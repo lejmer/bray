@@ -16,7 +16,9 @@ use bray_bound_tree::{
     ExpressionCandidateSet,
 };
 
-use super::constraints::{candidate_constraint_outcome, generic_constraint_implementation_selections};
+use super::constraints::{
+    candidate_constraint_outcome, generic_constraint_implementation_selections, is_integer_policy,
+};
 use super::expectation::{defer_callable_selection, nested_callable_target};
 use super::materialize::dependency_progress;
 
@@ -32,6 +34,8 @@ pub(super) struct PreparedCall {
     pub(super) generic_candidates: Vec<CallableCandidateTemplate>,
     pub(super) values: Vec<CallableValueCandidateTemplate>,
     pub(super) anonymous_target: Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
+    /// Whether an integer arithmetic policy was left out because its type argument isn't an integer type.
+    pub(super) rejects_integer_policy: bool,
 }
 
 pub(in crate::expression) struct PreparedExpressions {
@@ -126,6 +130,7 @@ where
                 let mut generic_candidates = Vec::new();
                 let mut values = Vec::new();
                 let mut defer_call = false;
+                let mut rejects_integer_policy = false;
 
                 // Deferred inference retains these Arc-backed templates after this borrowed input.
                 for candidate in candidates.iter() {
@@ -155,8 +160,13 @@ where
                                 continue;
                             };
 
-                            defer_call |=
-                                prepare_resolved_candidate(request, materialized, &mut resolved, &mut diagnostics)?;
+                            defer_call |= prepare_resolved_candidate(
+                                request,
+                                materialized,
+                                &mut resolved,
+                                &mut rejects_integer_policy,
+                                &mut diagnostics,
+                            )?;
                         }
                         CallableCandidateTemplate::Predicate(candidate)
                             if candidate.generic_arguments().len() < candidate.generic().parameters().len() =>
@@ -166,8 +176,13 @@ where
                         CallableCandidateTemplate::Predicate(candidate) => {
                             let materialized = resolve_predicate_candidate(request, candidate, &mut diagnostics)?;
 
-                            defer_call |=
-                                prepare_resolved_candidate(request, materialized, &mut resolved, &mut diagnostics)?;
+                            defer_call |= prepare_resolved_candidate(
+                                request,
+                                materialized,
+                                &mut resolved,
+                                &mut rejects_integer_policy,
+                                &mut diagnostics,
+                            )?;
                         }
                         CallableCandidateTemplate::Value(candidate) => values.push(*candidate),
                     }
@@ -189,6 +204,7 @@ where
                             nested_callables,
                             &immutable_initializers,
                         )?,
+                        rejects_integer_policy,
                     });
                 }
             }
@@ -201,6 +217,7 @@ where
                 generic_candidates: Vec::new(),
                 values: Vec::new(),
                 anonymous_target: None,
+                rejects_integer_policy: false,
             }),
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent {
                 expression,
@@ -219,6 +236,7 @@ where
                         bray_bound_tree::CallableCandidateTemplateState::Visible,
                     )],
                     anonymous_target: None,
+                    rejects_integer_policy: false,
                 });
             }
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent { expression, .. }) => {
@@ -264,6 +282,7 @@ fn prepare_resolved_candidate<C>(
     request: CheckerUnitView<'_, C>,
     materialized: TemplateResolution<CallableCandidate>,
     resolved: &mut Vec<CallableCandidate>,
+    rejects_integer_policy: &mut bool,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
 where
@@ -284,8 +303,13 @@ where
 
             Ok(false)
         }
+        ProofOutcome::Disproven => {
+            *rejects_integer_policy |= is_integer_policy(request, &candidate)?;
+
+            Ok(false)
+        }
         // A constraint that nothing decides is not satisfied.
-        ProofOutcome::Disproven | ProofOutcome::Recovered | ProofOutcome::Unknown => Ok(false),
+        ProofOutcome::Recovered | ProofOutcome::Unknown => Ok(false),
     }
 }
 

@@ -2125,7 +2125,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::AddElseBody
         | DiagnosticNoteKind::FollowTraitRequirement
         | DiagnosticNoteKind::SeparateStarFromTargetSelection
-        | DiagnosticNoteKind::TargetSelectionNeedsIndirection => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::TargetSelectionNeedsIndirection
+        | DiagnosticNoteKind::GuardIntegerOperation
+        | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
@@ -3146,6 +3148,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
+        )]),
+        DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
+        )]),
+        DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
         )]),
     }
 }

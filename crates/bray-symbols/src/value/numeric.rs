@@ -28,6 +28,26 @@ pub enum NumericTruncation {
     },
 }
 
+/// Returns the integer representation of `T` in an instance of a recognized integer policy, which has the one type
+/// argument `T`, or nothing when `T` isn't an integer type.
+pub fn integer_policy_representation(
+    values: &SemanticValueStore,
+    symbols: &AvailableCompilerKnownSymbols,
+    callable: crate::CallableInstanceData,
+) -> Option<IntegerRepresentation> {
+    let substitution = values.generic_substitution_data(callable.substitution());
+
+    let [argument] = substitution.bindings() else {
+        panic!("recognized integer policy retains its one type argument");
+    };
+
+    let crate::GenericArgument::Type(ty) = argument.argument() else {
+        panic!("recognized integer policy argument is a type");
+    };
+
+    symbols.type_representation(values, ty)?.integer_representation()
+}
+
 impl NumericTruncation {
     /// Classifies a recognized numeric policy instance with its checked Target, Source parameters.
     pub fn for_instance(

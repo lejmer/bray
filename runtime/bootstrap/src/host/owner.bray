@@ -120,6 +120,10 @@ internal struct HostStorage
     mut active: usize;
 
     func usable() -> bool
+        ensures(
+            !result || self.key != std.numeric.U64_MAX && self.cleanup_key != std.numeric.U64_MAX && self.control_key !=
+                std.numeric.U64_MAX
+        )
         executes(pure, total)
     {
         return !self.released && !self.cleanup_released && !self.control_released && self.key != std.numeric.U64_MAX &&

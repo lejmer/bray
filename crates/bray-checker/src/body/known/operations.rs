@@ -381,6 +381,26 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             .then(|| ExecutionCondition::value_alias(name, operand));
         }
 
+        // A truncation between integers keeps every value that fits the target type.
+        if let MirOperationKind::NumericConversion { operand, .. } = operation.kind() {
+            let operand = terms.operand(operand);
+            let types = self.premises.groups.types();
+
+            types.range(&operand)?;
+
+            let range = types.range(&name).cloned()?;
+            let mut cases = self.misfits(&operand, &range, result);
+            let kept = ExecutionCondition::value_alias(name, operand);
+
+            if cases.is_empty() {
+                return Some(kept);
+            }
+
+            cases.push(kept);
+
+            return Some(ExecutionCondition::operation(BoundOperator::LogicalOr, cases));
+        }
+
         if let MirOperationKind::Borrow { place, .. } = operation.kind() {
             let extent = self.premises.slice_extent(place, terms)?;
 

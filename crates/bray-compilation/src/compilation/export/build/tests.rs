@@ -1,4 +1,5 @@
 mod accessibility;
+mod arithmetic;
 mod call_facts;
 mod cleanup_shapes;
 mod constants;

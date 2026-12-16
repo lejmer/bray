@@ -229,7 +229,11 @@ where
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
-                diagnostics.add_range(selection_diagnostics);
+                if materialized.rejects_integer_policy {
+                    diagnostics.extend(selection_diagnostics.into_iter().map(with_integer_policy_hint));
+                } else {
+                    diagnostics.add_range(selection_diagnostics);
+                }
 
                 if let CandidateSelection::Selected(selection) = selection {
                     entries.push(SemanticSelectionEntry::new(
@@ -248,6 +252,17 @@ where
     entries.extend(built_in_operator::selections(request, types, prepared.built_in_operators()));
 
     Ok(Some((entries, diagnostics)))
+}
+
+/// Explains a call that found no candidate because an integer arithmetic policy got a type that isn't an integer type.
+fn with_integer_policy_hint(diagnostic: bray_diagnostics::Diagnostic) -> bray_diagnostics::Diagnostic {
+    if diagnostic.kind() != bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate {
+        return diagnostic;
+    }
+
+    diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
+        bray_diagnostics::DiagnosticNoteKind::IntegerPolicyNeedsIntegerType,
+    ))
 }
 
 fn select_prepared_call<C>(

@@ -41,6 +41,7 @@ pub struct LoweringInput<'unit> {
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
+    operator_checks: &'unit super::requirements::OperatorChecks,
     proves_requirements: bool,
     unit_kind: MirUnitKind,
     target: MirTargetContract,
@@ -154,6 +155,7 @@ impl<'unit> LoweringInput<'unit> {
             runtime_calls: &[],
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
+            operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
             proves_requirements: false,
             native_static_templates: &[],
             unit_kind,
@@ -324,6 +326,28 @@ impl<'unit> LoweringInput<'unit> {
         self.erased_requirement_reports = reports;
 
         self
+    }
+
+    /// Borrows the checks of the asserted requirements of the built-in operators that this unit applies.
+    pub fn with_operator_checks(mut self, checks: &'unit super::requirements::OperatorChecks) -> Self {
+        self.operator_checks = checks;
+
+        self
+    }
+
+    /// Returns the checks of the asserted requirements of a built-in operator on operands of type `ty`. A body that
+    /// proves requirements checks none.
+    pub(crate) fn operator_checks(
+        &self,
+        operator: bray_bound_tree::BoundOperator,
+        unary: bool,
+        ty: bray_symbols::TypeId,
+    ) -> &'unit [super::requirements::EntryCheck] {
+        if self.proves_requirements {
+            return &[];
+        }
+
+        self.operator_checks.get(&(operator, unary, ty)).map_or(&[], |checks| checks)
     }
 
     /// Returns the report of an asserted requirement without a message of a callable value of

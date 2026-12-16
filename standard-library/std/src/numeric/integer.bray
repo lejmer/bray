@@ -2,168 +2,96 @@ module std.numeric;
 
 impl U8Integer = u8(Integer)
 {
-    func bounds() -> IntegerBounds<u8>
+    func zero() -> u8
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = U8_MIN,
-            maximum = U8_MAX
-        };
+        return 0;
     }
 }
 
 impl U16Integer = u16(Integer)
 {
-    func bounds() -> IntegerBounds<u16>
+    func zero() -> u16
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = U16_MIN,
-            maximum = U16_MAX
-        };
+        return 0;
     }
 }
 
 impl U32Integer = u32(Integer)
 {
-    func bounds() -> IntegerBounds<u32>
+    func zero() -> u32
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = U32_MIN,
-            maximum = U32_MAX
-        };
+        return 0;
     }
 }
 
 impl U64Integer = u64(Integer)
 {
-    func bounds() -> IntegerBounds<u64>
+    func zero() -> u64
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = U64_MIN,
-            maximum = U64_MAX
-        };
+        return 0;
     }
 }
 
 impl U128Integer = u128(Integer)
 {
-    func bounds() -> IntegerBounds<u128>
+    func zero() -> u128
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = U128_MIN,
-            maximum = U128_MAX
-        };
+        return 0;
     }
 }
 
 impl UsizeInteger = usize(Integer)
 {
-    func bounds() -> IntegerBounds<usize>
+    func zero() -> usize
     {
-        return
-        {
-            zero = 0,
-            negative_one = 0,
-            minimum = USIZE_MIN,
-            maximum = USIZE_MAX
-        };
+        return 0;
     }
 }
 
 impl I8Integer = i8(Integer)
 {
-    func bounds() -> IntegerBounds<i8>
+    func zero() -> i8
     {
-        return
-        {
-            zero = 0,
-            negative_one = I8_MIN + I8_MAX,
-            minimum = I8_MIN,
-            maximum = I8_MAX
-        };
+        return 0;
     }
 }
 
 impl I16Integer = i16(Integer)
 {
-    func bounds() -> IntegerBounds<i16>
+    func zero() -> i16
     {
-        return
-        {
-            zero = 0,
-            negative_one = I16_MIN + I16_MAX,
-            minimum = I16_MIN,
-            maximum = I16_MAX
-        };
+        return 0;
     }
 }
 
 impl I32Integer = i32(Integer)
 {
-    func bounds() -> IntegerBounds<i32>
+    func zero() -> i32
     {
-        return
-        {
-            zero = 0,
-            negative_one = -1,
-            minimum = I32_MIN,
-            maximum = I32_MAX
-        };
+        return 0;
     }
 }
 
 impl I64Integer = i64(Integer)
 {
-    func bounds() -> IntegerBounds<i64>
+    func zero() -> i64
     {
-        return
-        {
-            zero = 0,
-            negative_one = I64_MIN + I64_MAX,
-            minimum = I64_MIN,
-            maximum = I64_MAX
-        };
+        return 0;
     }
 }
 
 impl I128Integer = i128(Integer)
 {
-    func bounds() -> IntegerBounds<i128>
+    func zero() -> i128
     {
-        return
-        {
-            zero = 0,
-            negative_one = I128_MIN + I128_MAX,
-            minimum = I128_MIN,
-            maximum = I128_MAX
-        };
+        return 0;
     }
 }
 
 impl IsizeInteger = isize(Integer)
 {
-    func bounds() -> IntegerBounds<isize>
+    func zero() -> isize
     {
-        return
-        {
-            zero = 0,
-            negative_one = ISIZE_MIN + ISIZE_MAX,
-            minimum = ISIZE_MIN,
-            maximum = ISIZE_MAX
-        };
+        return 0;
     }
 }

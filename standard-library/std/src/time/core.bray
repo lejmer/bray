@@ -410,7 +410,7 @@ internal func checked_clock_status(
 
 internal func checked_clock_add(pos left: i64, pos right: i64) -> Result<i64, ClockError>
 {
-    match left.checked_add(right)
+    match std.numeric.checked_add(left, right)
     {
         case ?value { return Ok(value); }
         case none { return Error(ClockError.OutOfRange); }
@@ -419,7 +419,7 @@ internal func checked_clock_add(pos left: i64, pos right: i64) -> Result<i64, Cl
 
 internal func checked_clock_subtract(pos left: i64, pos right: i64) -> Result<i64, ClockError>
 {
-    match left.checked_subtract(right)
+    match std.numeric.checked_subtract(left, right)
     {
         case ?value { return Ok(value); }
         case none { return Error(ClockError.OutOfRange); }
@@ -428,7 +428,7 @@ internal func checked_clock_subtract(pos left: i64, pos right: i64) -> Result<i6
 
 internal func checked_time_add(pos left: i64, pos right: i64) -> Result<i64, TimeError>
 {
-    match left.checked_add(right)
+    match std.numeric.checked_add(left, right)
     {
         case ?value { return Ok(value); }
         case none { return Error(TimeError.OutOfRange); }
@@ -437,7 +437,7 @@ internal func checked_time_add(pos left: i64, pos right: i64) -> Result<i64, Tim
 
 internal func checked_time_subtract(pos left: i64, pos right: i64) -> Result<i64, TimeError>
 {
-    match left.checked_subtract(right)
+    match std.numeric.checked_subtract(left, right)
     {
         case ?value { return Ok(value); }
         case none { return Error(TimeError.OutOfRange); }

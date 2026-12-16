@@ -355,21 +355,18 @@ fn renamed(held: &[HeldValue], carrier: &Carrier, name: &ExecutionCondition) -> 
     })
 }
 
-/// Whether a value is the new name that a write the check doesn't follow, or a merge of paths, gave the storage that a
-/// name stands for.
+/// Whether a value is what the storage that a name stands for holds now, after a write that the check doesn't follow, or
+/// a merge of paths, gave the storage or a part of it a new name.
 fn is_renamed(value: &ExecutionCondition, name: &ExecutionCondition) -> bool {
-    let stored = |term: &ExecutionCondition| match overlay(term).0.kind() {
-        ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => Some(*name),
+    let path = |term: &ExecutionCondition| match overlay(term).0.kind() {
+        ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => match name {
+            BodyValueName::Entry(path) | BodyValueName::Written(_, path) | BodyValueName::Joined(_, path) => {
+                Some(*path)
+            }
+            _ => None,
+        },
         _ => None,
     };
 
-    let path = |name: BodyValueName| match name {
-        BodyValueName::Entry(path) | BodyValueName::Written(_, path) | BodyValueName::Joined(_, path) => Some(path),
-        _ => None,
-    };
-
-    match (stored(value), stored(name).and_then(path)) {
-        (Some(BodyValueName::Written(_, renamed) | BodyValueName::Joined(_, renamed)), Some(named)) => renamed == named,
-        _ => false,
-    }
+    path(value).is_some_and(|stored| path(name) == Some(stored))
 }

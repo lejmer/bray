@@ -1,173 +1,9 @@
 module std.numeric;
 
-/// Names the arithmetic identities and range selected by an integer implementation.
-struct IntegerBounds<Value>
-{
-    zero: Value;
-    negative_one: Value;
-    minimum: Value;
-    maximum: Value;
-}
-
+/// Supplies the zero that checked integer conversions compare signs with.
 trait Integer
 {
-    func bounds() -> IntegerBounds<Self>;
-
-    func checked_add(pos right: Self) -> Self?
-        with(
-            Self: Add<Self>,
-            Self(Add<Self>).Output == Self,
-            Self: Comparable<Self>,
-            Self: Copyable,
-            Self: Subtract<Self>,
-            Self(Subtract<Self>).Output == Self,
-        )
-    {
-        let bounds: IntegerBounds<Self> = self.bounds();
-        let zero: Self = bounds.zero;
-
-        if right > zero
-        {
-            let maximum: Self = bounds.maximum;
-
-            if self > maximum - right
-            {
-                return none;
-            }
-        }
-
-        if right < zero
-        {
-            let minimum: Self = bounds.minimum;
-
-            if self < minimum - right
-            {
-                return none;
-            }
-        }
-
-        return present<Self>(self + right);
-    }
-
-    func checked_subtract(pos right: Self) -> Self?
-        with(
-            Self: Add<Self>,
-            Self(Add<Self>).Output == Self,
-            Self: Comparable<Self>,
-            Self: Copyable,
-            Self: Subtract<Self>,
-            Self(Subtract<Self>).Output == Self,
-        )
-    {
-        let bounds: IntegerBounds<Self> = self.bounds();
-        let zero: Self = bounds.zero;
-
-        if right < zero
-        {
-            let maximum: Self = bounds.maximum;
-
-            if self > maximum + right
-            {
-                return none;
-            }
-        }
-
-        if right > zero
-        {
-            let minimum: Self = bounds.minimum;
-
-            if self < minimum + right
-            {
-                return none;
-            }
-        }
-
-        return present<Self>(self - right);
-    }
-
-    func checked_multiply(pos right: Self) -> Self?
-        with(
-            Self: Comparable<Self>,
-            Self: Copyable,
-            Self: Divide<Self>,
-            Self(Divide<Self>).Output == Self,
-            Self: Multiply<Self>,
-            Self(Multiply<Self>).Output == Self,
-        )
-    {
-        let bounds: IntegerBounds<Self> = self.bounds();
-        let zero: Self = bounds.zero;
-
-        if self > zero
-        {
-            if right > zero
-            {
-                let maximum: Self = bounds.maximum;
-
-                if self > maximum / right
-                {
-                    return none;
-                }
-            }
-
-            if right < zero
-            {
-                let minimum: Self = bounds.minimum;
-
-                if right < minimum / self
-                {
-                    return none;
-                }
-            }
-        }
-
-        if self < zero
-        {
-            if right > zero
-            {
-                let minimum: Self = bounds.minimum;
-
-                if self < minimum / right
-                {
-                    return none;
-                }
-            }
-
-            if right < zero
-            {
-                let maximum: Self = bounds.maximum;
-
-                if self < maximum / right
-                {
-                    return none;
-                }
-            }
-        }
-
-        return present<Self>(self * right);
-    }
-
-    func checked_divide(pos right: Self) -> Self?
-        with(Self: Copyable, Self: Divide<Self>, Self(Divide<Self>).Output == Self, Self: Equatable<Self>)
-    {
-        let bounds: IntegerBounds<Self> = self.bounds();
-        let zero: Self = bounds.zero;
-
-        if right == zero
-        {
-            return none;
-        }
-
-        let negative_one: Self = bounds.negative_one;
-        let minimum: Self = bounds.minimum;
-
-        if self == minimum && right == negative_one
-        {
-            return none;
-        }
-
-        return present<Self>(self / right);
-    }
+    func zero() -> Self;
 }
 
 internal func present<Value>(pos value: Value) -> Value?
@@ -420,8 +256,8 @@ impl IntegerCheckedConversion = Source(CheckedConvertTo<Target>)
     {
         let bits: u128 = self(IntegerBits).to_bits();
         let converted: Target = bits(IntegerFromBits<Target>).into_integer();
-        let source_negative: bool = self < self.bounds().zero;
-        let target_negative: bool = converted < converted.bounds().zero;
+        let source_negative: bool = self < self.zero();
+        let target_negative: bool = converted < converted.zero();
 
         if source_negative != target_negative || converted(IntegerBits).to_bits() != bits
         {

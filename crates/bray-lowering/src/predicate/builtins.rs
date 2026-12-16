@@ -22,20 +22,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return Ok(None);
         };
 
-        if hook.is_numeric_policy()
-            && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
+        // An integer arithmetic policy branches, so a predicate calls its compiler-provided body.
+        if hook.is_integer_arithmetic()
+            || hook.is_numeric_policy()
+                && !crate::numeric::can_lower_directly(self.context.semantic_values(), callable.instance(), hook)
         {
             return Ok(None);
         }
 
         if hook.is_numeric_policy() {
-            let plan = bray_symbols::NumericTruncation::for_instance(
-                self.context.semantic_values(),
-                self.context.compiler_known_symbols(),
-                callable.instance(),
-                self.builder.target().machine().pointer_width_bits().get(),
-            );
-
             let input = match call.arguments() {
                 [] => None,
                 [argument] => Some((argument.value().clone(), self.builder.operand_type(argument.value()))),
@@ -46,8 +41,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             return crate::numeric::lower_numeric_value(
                 context.semantic_values(),
+                context.compiler_known_symbols(),
+                callable.instance(),
                 hook,
-                plan,
+                self.builder.target().machine().pointer_width_bits().get(),
                 input,
                 result,
                 |operation, ty| self.value(block, operation, ty),

@@ -309,13 +309,14 @@ fn a_result_keeps_what_its_calculation_says() {
                 return next;
             }
 
-            func untested(pos value: u32) -> u32
+            func checked(pos value: u32) -> u32
                 ensures(result == value + 2)
             {
                 return value + 2;
             }
         "#,
-        &[("result == value + 2", &["return value + 2"])],
+        // The addition is checked, so a result that the body returns is exact.
+        &[],
     );
 }
 
