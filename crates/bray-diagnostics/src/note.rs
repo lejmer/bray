@@ -184,6 +184,8 @@ pub enum DiagnosticNoteKind {
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
     IntegerPolicyNeedsIntegerType,
+    /// Remove a source implementation with the key of a built-in one and use the built-in implementation.
+    UseBuiltInImplementation,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
@@ -323,6 +325,7 @@ impl DiagnosticNoteKind {
             Self::ParenthesizeComparison => "parenthesize_comparison",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
+            Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
