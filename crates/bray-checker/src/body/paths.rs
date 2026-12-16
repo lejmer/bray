@@ -169,16 +169,20 @@ impl MovePaths {
     }
 
     /// Returns the last path on the way to a place whose state the body tracks, and the number of projections that lead
-    /// to it. `storage` and `projections` name the place without lowering's pointers.
+    /// to it. `storage` and `projections` name the place without lowering's pointers. A place that only a declaration
+    /// names, such as the field that a call lends, can lie below the paths of the body.
     pub(super) fn leading_to(&self, storage: MirStorageId, projections: &[MirProjection]) -> (MovePathId, usize) {
-        let tracked = projections
-            .iter()
-            .take_while(|projection| PathStep::of(projection.kind()).is_some())
-            .count();
+        let mut path = self.root(storage);
+        let mut tracked = 0;
 
-        let path = self
-            .holding(storage, &projections[..tracked])
-            .expect("a place without a dereference or a slice has a path");
+        for projection in projections {
+            let Some(child) = PathStep::of(projection.kind()).and_then(|step| self.steps.get(&(path, step))) else {
+                break;
+            };
+
+            path = *child;
+            tracked += 1;
+        }
 
         (path, tracked)
     }

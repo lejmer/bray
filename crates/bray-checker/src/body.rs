@@ -59,7 +59,7 @@ pub use initialization::{InitializationAnalysis, InitializationState, Initializa
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, Loan, LoanAnalysis, LoanId,
-    LoanOrigin, LoanState, Loans, PlacedPart,
+    LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges,
 };
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,

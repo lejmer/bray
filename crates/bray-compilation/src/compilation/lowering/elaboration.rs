@@ -137,10 +137,12 @@ impl Compilation {
             leads_to_borrows: &|ty| types.stored.known(ty),
             stores_named: &|ty| types.stored_named.known(ty),
             guards_borrows: &|ty| types.guarded.known(ty),
+            changes_shared: &|ty| types.shared.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             leads_to_pointers: &|ty| pointers.known(ty),
             declared: &|operation| declared_operation(operation).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
+            shared_changes: &|whole| kept.shared_changes(whole),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
             end_changes: &|ty| ends[&ty],
@@ -248,7 +250,14 @@ impl Compilation {
             let callees = self.known_callees(analysis, &clauses, key, cancellation)?;
 
             let types = self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
+                BodyTypes::new(
+                    request,
+                    mir,
+                    &clauses,
+                    predicates.values(),
+                    &callees,
+                    loans.shared_change_parts(),
+                )
             })?;
 
             let required = self.type_requirements(types.described().iter().copied(), cancellation)?;

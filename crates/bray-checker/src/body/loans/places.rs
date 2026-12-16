@@ -10,7 +10,7 @@ use hashbrown::{HashMap, HashSet};
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::terms::value_id;
-use super::declared::{BorrowRules, InputBorrows};
+use super::declared::{BorrowRules, InputBorrows, SharedChanges};
 use super::parts::{CallPart, Parts};
 use super::state::is_behind_reference;
 
@@ -351,6 +351,19 @@ impl<'body> Loans<'body> {
     /// Returns whether the body borrows nothing.
     pub const fn is_empty(&self) -> bool {
         self.loans.is_empty()
+    }
+
+    /// Returns whether a write through a shared loan changes what the borrowed reference reaches, and the paths to the
+    /// parts that it changes there, when they aren't all of the value.
+    pub(in crate::body) fn shared_changes(&self, loan: LoanId) -> (bool, Option<SharedChanges>) {
+        let ty = self.loan(loan).place().ty();
+
+        let (is_reached, reached) = match self.values.type_data(ty) {
+            TypeData::Borrow { target, .. } => (true, *target),
+            _ => (false, ty),
+        };
+
+        (is_reached, (self.rules.shared_changes)(reached))
     }
 
     /// Returns one loan.

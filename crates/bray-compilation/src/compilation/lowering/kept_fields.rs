@@ -2,10 +2,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
+use bray_checker::body::SharedChanges;
 use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
 use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 
 use super::super::Compilation;
+use super::super::memory_fields::MemoryField;
 use super::borrows::{BodyBorrowTypes, TypeContents};
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -14,9 +16,12 @@ use crate::fact::{CancellationToken, FactQueryError};
 ///
 /// Such a field changes only together with the whole struct. Code that gets a mutable borrow of something inside the
 /// struct, or of something that the struct leads to, leaves it as it is.
+///
+/// Behind a shared borrow, only atomic and guarded storage can change, so only the fields that hold it change.
 #[derive(Default)]
 pub(super) struct KeptFields {
     structs: HashMap<TypeId, LentStruct>,
+    shared: HashMap<TypeId, SharedChanges>,
 }
 
 struct LentStruct {
@@ -33,6 +38,11 @@ impl KeptFields {
             .filter(|lent| !lent.replacing.known(given))
             .map(|lent| Arc::clone(&lent.fields))
     }
+
+    /// Returns the paths to the parts of a struct that code can change through a shared borrow.
+    pub(super) fn shared_changes(&self, whole: TypeId) -> Option<SharedChanges> {
+        self.shared.get(&whole).map(Arc::clone)
+    }
 }
 
 impl Compilation {
@@ -43,6 +53,7 @@ impl Compilation {
         types: &BodyBorrowTypes,
         cancellation: &CancellationToken,
     ) -> Result<KeptFields, FactQueryError> {
+        let shared = self.shared_changes(types, cancellation)?;
         let mut structs = HashMap::new();
 
         for operation in mir.operations() {
@@ -64,7 +75,7 @@ impl Compilation {
         structs.retain(|_, lent| !lent.fields.is_empty());
 
         if structs.is_empty() {
-            return Ok(KeptFields::default());
+            return Ok(KeptFields { structs, shared });
         }
 
         let written_through = written_through(mir);
@@ -75,7 +86,81 @@ impl Compilation {
             }
         }
 
-        Ok(KeptFields { structs })
+        Ok(KeptFields { structs, shared })
+    }
+
+    /// Returns, for each struct that code can change through a shared borrow, the paths to the parts that hold atomic or
+    /// guarded storage.
+    fn shared_changes(
+        &self,
+        types: &BodyBorrowTypes,
+        cancellation: &CancellationToken,
+    ) -> Result<HashMap<TypeId, SharedChanges>, FactQueryError> {
+        let mut shared = TypeContents::shared_changes();
+        let mut changes = HashMap::new();
+
+        for ty in types.shared.containing().collect::<Vec<_>>() {
+            let mut parts = Vec::new();
+
+            if self.add_shared_changes(ty, &mut Vec::new(), &mut shared, &mut parts, cancellation)? {
+                changes.insert(ty, parts.into());
+            }
+        }
+
+        Ok(changes)
+    }
+
+    /// Adds the paths to the parts of a struct that hold atomic or guarded storage, below the path to the struct. Returns
+    /// whether the type is such a struct, and not storage that changes whole.
+    fn add_shared_changes(
+        &self,
+        ty: TypeId,
+        path: &mut Vec<StorageProjection>,
+        shared: &mut TypeContents,
+        into: &mut Vec<Box<[StorageProjection]>>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let TypeData::Named { definition, substitution } = *values.type_data(ty) else {
+            return Ok(false);
+        };
+
+        // Atomic storage and the content of guarded storage are what change.
+        if self
+            .available_compiler_known_symbols()
+            .type_representation(values, ty)
+            .is_some()
+            || matches!(self.memory_field(definition, substitution)?, Some((MemoryField::Guarded, _)))
+        {
+            return Ok(false);
+        }
+
+        let declared = self.declared_type_representation_with_cancellation(definition, cancellation)?;
+
+        let DeclaredStorageShape::Structure(members) = declared.value().storage() else {
+            return Ok(false);
+        };
+
+        for member in members.iter() {
+            let Some(field) = member.field() else {
+                continue;
+            };
+
+            let field_ty = self.resolve_codegen_type(member.ty(), substitution, cancellation)?;
+
+            if self.may_contain(field_ty, shared)? {
+                path.push(StorageProjection::ProductField(field));
+
+                if !self.add_shared_changes(field_ty, path, shared, into, cancellation)? {
+                    into.push(path.as_slice().into());
+                }
+
+                path.pop();
+            }
+        }
+
+        Ok(true)
     }
 
     /// Returns the immutable fields of a struct, without those that lead to something that can change.

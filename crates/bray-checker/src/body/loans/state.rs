@@ -281,12 +281,21 @@ impl LoanState {
         loans.narrow_to_part(place.storage(), place.projections(), into);
     }
 
-    /// Returns the mutable loans of the body that code can write through when it gets what holds the loans in `held`.
-    pub(in crate::body) fn writable(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> Box<[LoanId]> {
-        self.mutable(loans, held)
-            .iter()
-            .filter(|loan| loans.loan(*loan).is_made_by_body())
-            .collect()
+    /// Returns the loans of the body that code can write through when it gets what holds the loans in `held`. Those are
+    /// the mutable loans it reaches, and when the code `passes_shared` borrows, the shared ones whose storage it can
+    /// change through them.
+    pub(in crate::body) fn writable(
+        &self,
+        loans: &Loans<'_>,
+        held: &DenseSet<LoanId>,
+        passes_shared: bool,
+    ) -> Box<[LoanId]> {
+        self.reachable(loans, held, |loan| {
+            loan.kind() == BorrowKind::Mutable || passes_shared && (loans.rules.changes_shared)(loan.place().ty())
+        })
+        .iter()
+        .filter(|loan| loans.loan(*loan).is_made_by_body())
+        .collect()
     }
 
     /// Returns the mutable loans that code reaches when it gets what holds the loans in `held`.

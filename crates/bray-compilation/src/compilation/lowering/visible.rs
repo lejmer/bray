@@ -179,7 +179,7 @@ impl Compilation {
                 })?;
 
             let types = self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(request, mir, &clauses, predicates.values(), &callees)
+                BodyTypes::new(request, mir, &clauses, predicates.values(), &callees, BTreeSet::new())
             })?;
 
             if types.reads_pointer_width() {

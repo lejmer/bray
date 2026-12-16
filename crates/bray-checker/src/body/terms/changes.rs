@@ -7,7 +7,7 @@ use bray_ir::{
 use bray_symbols::BorrowKind;
 
 use super::analysis::TermAnalysis;
-use super::reach::{WrittenLoan, changes, stops_the_body};
+use super::reach::{changes, stops_the_body};
 use super::solved::{BodyTerms, TermsAt};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
@@ -246,9 +246,9 @@ impl TermsAt<'_> {
             }
         };
 
-        for WrittenLoan { loan, is_settled, .. } in analysis.reach().written(location) {
-            if !is_settled {
-                let place = analysis.body.loans.loan(*loan).place();
+        for written in analysis.reach().written(location) {
+            if !written.is_settled {
+                let place = written.place(&analysis.body.loans);
 
                 add(place.storage(), place.projections(), None);
             }

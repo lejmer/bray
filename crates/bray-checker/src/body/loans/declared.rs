@@ -78,6 +78,9 @@ pub enum EndChanges {
     Anything,
 }
 
+/// The paths to the parts of a struct that code can change through a shared borrow.
+pub type SharedChanges = Arc<[Box<[StorageProjection]>]>;
+
 /// What the loans of a body need to know about its types and callees.
 #[derive(Clone, Copy)]
 pub struct BorrowRules<'body> {
@@ -96,6 +99,9 @@ pub struct BorrowRules<'body> {
     /// Whether a value of a type has guarded storage that can take in a borrow, in it or behind a borrow in it. Code
     /// that gets only a shared borrow of the value can still store a borrow there.
     pub guards_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether code that gets only a shared borrow of a value of a type can change the value, because it has atomic or
+    /// guarded storage, in it or behind a borrow in it.
+    pub changes_shared: &'body dyn Fn(TypeId) -> bool,
     /// Whether a type is a raw pointer.
     pub is_raw_pointer: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
@@ -106,6 +112,9 @@ pub struct BorrowRules<'body> {
     /// The parts of a value of the first type that stay as they are when code that gets a value of the second type writes
     /// to it through a mutable borrow. They are immutable fields that only a write to the whole value changes.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
+    /// The paths to the parts of a struct that code can change through a shared borrow. Only they hold atomic or guarded
+    /// storage. `None` for every other type, whose values change whole.
+    pub shared_changes: &'body dyn Fn(TypeId) -> Option<SharedChanges>,
     /// Whether the default value that an operation evaluates can change what its inputs lead to.
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
     /// Whether the default value that an operation evaluates is `pure`.
