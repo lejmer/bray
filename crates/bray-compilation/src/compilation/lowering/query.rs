@@ -189,8 +189,7 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-        let behavior = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
+        let execution_requirements = self.declared_unit_execution_requirements(key, cancellation)?;
 
         let (constant_reference_operands, constant_reference_diagnostics) = self.constant_reference_operands(
             unit.result().value(),
@@ -199,11 +198,9 @@ impl Compilation {
             cancellation,
         )?;
 
-        let prepared = self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
+        let generators = self.generator_observations(key, cancellation)?;
 
-        let observations = prepared.result().value().generator_observations();
-
-        let observations = if observations.is_empty() {
+        let observations = if generators.is_empty() {
             None
         } else {
             let eligible = if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
@@ -216,10 +213,8 @@ impl Compilation {
                 self.unit_requires_constant_evaluation(key, cancellation)?
             };
 
-            eligible.then_some(observations)
+            eligible.then_some(&generators)
         };
-
-        let completed = self.completed_unit_cleanup(key, cancellation)?;
 
         let invoked_declarations =
             self.lowering_invoked_declarations(expressions.result().value().selections(), cancellation)?;
@@ -229,15 +224,13 @@ impl Compilation {
         let asserted_postconditions = self.lowering_asserted_postconditions(key, cancellation)?;
 
         let diagnostics = DiagnosticBag::merged_all([
-            completed.result().diagnostics(),
             unit.result().diagnostics(),
             control_flow.result().diagnostics(),
             expressions.result().diagnostics(),
             patterns.result().diagnostics(),
             storage.result().diagnostics(),
             cleanup.result().diagnostics(),
-            body.result().diagnostics(),
-            behavior.result().diagnostics(),
+            execution_requirements.diagnostics(),
             &constant_reference_diagnostics,
             invoked_declarations.diagnostics(),
             asserted_postconditions.diagnostics(),
@@ -246,7 +239,7 @@ impl Compilation {
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
         // a body that uses a type with an error.
         if diagnostics.has_errors()
-            || behavior.result().value().is_recovered()
+            || unit.result().value().tree().is_recovered()
             || storage.result().value().is_recovered()
         {
             return Ok(Err(diagnostics));
@@ -269,6 +262,8 @@ impl Compilation {
 
         let semantic_values = self.semantic_value_store()?;
 
+        let execution_requirements = execution_requirements.value().iter().copied().collect::<Vec<_>>();
+
         let input = LoweringInput::new(
             unit.result().value(),
             observations,
@@ -280,9 +275,7 @@ impl Compilation {
             cleanup.result().value(),
             expressions.result().value().selections(),
             self.available_compiler_known_symbols(),
-            // Lowering owns this small selected-site set independently of the cached proof.
-            completed.result().value().clone(),
-            behavior.result().value(),
+            &execution_requirements,
             semantic_values,
             &constant_reference_operands,
             unit_kind,

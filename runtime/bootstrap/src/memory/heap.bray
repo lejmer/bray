@@ -120,6 +120,7 @@ trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, pos ca
             bytes = std.memory.stride_of<T>() * capacity,
             align = std.memory.align_of<T>(),
         ),
+        trusted core.memory.sole_ownership<u8>(pointer = pointer),
     )
     ensures(
         trusted core.memory.owned_allocation(
@@ -127,6 +128,7 @@ trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, pos ca
             bytes = std.memory.stride_of<T>() * capacity,
             align = std.memory.align_of<T>(),
         ),
+        trusted core.memory.sole_ownership<T>(pointer = result),
         trusted core.memory.valid_write<T>(pointer = result, count = capacity),
         trusted core.memory.aligned_for<T>(pointer = result),
         trusted core.memory.initialized_range_as<T>(pointer = result, count = 0),

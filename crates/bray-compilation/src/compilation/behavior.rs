@@ -373,6 +373,18 @@ impl Compilation {
         ))
     }
 
+    /// Returns the execution requirements that the callable of a body declares, which its frame needs from the thread
+    /// that runs it.
+    pub(in crate::compilation) fn declared_unit_execution_requirements(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<BTreeSet<CallableExecutionRequirement>>, FactQueryError> {
+        let binding_context = self.binding_context_for(key, cancellation)?;
+
+        self.declared_execution_requirements(&binding_context, key, cancellation)
+    }
+
     /// Returns the execution requirements that the callable of a body declares for running it.
     fn declared_execution_requirements(
         &self,
@@ -785,8 +797,8 @@ mod tests {
             .unwrap_or_else(|error| panic!("body behavior must publish: {error:?}"));
 
         let body = compilation
-            .async_analysis(key)
-            .unwrap_or_else(|error| panic!("body semantics must publish: {error:?}"));
+            .semantic_selections(key)
+            .unwrap_or_else(|error| panic!("semantic selections must publish: {error:?}"));
 
         assert!(behavior.diagnostics().is_empty());
 

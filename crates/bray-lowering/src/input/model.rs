@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncTaskOperationKind, BoundExpressionId, BoundUnit,
-    BoundUnitId, BoundUnitKind, CheckedBodyBehavior, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedMemoryOperation, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup,
-    StorageAccessId, StorageIdentityId, StoragePlan, StorageScope,
+    BoundUnitId, BoundUnitKind, CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperation,
+    CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup, StorageAccessId,
+    StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
 use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
@@ -32,8 +32,7 @@ pub struct LoweringInput<'unit> {
     cleanup: &'unit CheckedStorageCleanup,
     selections: &'unit CheckedSemanticSelections,
     symbols: &'unit AvailableCompilerKnownSymbols,
-    completed: BTreeSet<bray_bound_tree::CompletedFinalizer>,
-    body_behavior: &'unit CheckedBodyBehavior,
+    execution_requirements: &'unit [bray_symbols::CallableExecutionRequirement],
     semantic_values: &'unit SemanticValueStore,
     constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
     runtime_calls: &'unit [(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)],
@@ -86,8 +85,7 @@ impl<'unit> LoweringInput<'unit> {
         cleanup: &'unit CheckedStorageCleanup,
         selections: &'unit CheckedSemanticSelections,
         symbols: &'unit AvailableCompilerKnownSymbols,
-        completed: BTreeSet<bray_bound_tree::CompletedFinalizer>,
-        body_behavior: &'unit CheckedBodyBehavior,
+        execution_requirements: &'unit [bray_symbols::CallableExecutionRequirement],
         semantic_values: &'unit SemanticValueStore,
         constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
         unit_kind: MirUnitKind,
@@ -109,8 +107,6 @@ impl<'unit> LoweringInput<'unit> {
         assert_input_owner(unit, "storage cleanup", cleanup.unit(), cleanup.kind());
 
         assert_input_owner(unit, "semantic selections", selections.unit(), selections.kind());
-
-        assert_input_owner(unit, "body behavior", body_behavior.unit(), body_behavior.kind());
 
         assert!(
             // The unit key is shared, so asking what kind of unit it is copies no more than a reference.
@@ -143,8 +139,7 @@ impl<'unit> LoweringInput<'unit> {
             cleanup,
             selections,
             symbols,
-            completed,
-            body_behavior,
+            execution_requirements,
             semantic_values,
             constant_reference_operands,
             runtime_calls: &[],
@@ -193,9 +188,9 @@ impl<'unit> LoweringInput<'unit> {
         self.memory.operation(expression)
     }
 
-    /// Returns normalized effects, capabilities, and lifecycle obligations.
-    pub const fn body_behavior(&self) -> &'unit CheckedBodyBehavior {
-        self.body_behavior
+    /// Returns the execution requirements that the body declares, which its frame needs from the thread that runs it.
+    pub const fn execution_requirements(&self) -> &'unit [bray_symbols::CallableExecutionRequirement] {
+        self.execution_requirements
     }
 
     /// Returns the canonical semantic values referenced by checked analysis.
@@ -206,10 +201,6 @@ impl<'unit> LoweringInput<'unit> {
     /// Returns target-available compiler-known identities and behavior roles.
     pub const fn available_compiler_known_symbols(&self) -> &'unit AvailableCompilerKnownSymbols {
         self.symbols
-    }
-
-    pub(crate) fn type_finalizer_is_complete(&self, ty: bray_symbols::TypeId) -> bool {
-        self.completed.contains(&bray_bound_tree::CompletedFinalizer::Type(ty))
     }
 
     /// Returns the checked task operation for one selected call.
@@ -426,12 +417,12 @@ fn assert_input_owner(unit: &BoundUnit, input_name: &str, actual_unit: BoundUnit
 mod tests {
     use bray_bound_tree::{
         BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundStructuredExpression, BoundStructuredExpressionKind,
-        BoundTreeBuilder, BoundUnit, CheckedBodyBehavior, CheckedExpressionTypes, CheckedLiteralValues,
-        CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup, StorageAccess,
-        StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
+        BoundTreeBuilder, BoundUnit, CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperations,
+        CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup, StorageAccess, StorageAccessPurpose,
+        StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::testing::available_compiler_known_symbols;
-    use bray_symbols::{CurrentRunCancellation, SemanticValueStore, TypeData};
+    use bray_symbols::{SemanticValueStore, TypeData};
     use bray_testing::{test_bound_unit, test_mir_target, test_runtime_default_unit};
 
     use super::LoweringInput;
@@ -454,7 +445,6 @@ mod tests {
 
         assert!(std::ptr::eq(input.cleanup, &analysis.cleanup));
 
-        assert!(std::ptr::eq(input.body_behavior(), &analysis.behavior));
         assert!(std::ptr::eq(input.semantic_values(), &analysis.values));
 
         assert!(std::ptr::eq(
@@ -643,7 +633,6 @@ mod tests {
         storage: bray_bound_tree::StoragePlan,
         memory: CheckedMemoryOperations,
         cleanup: CheckedStorageCleanup,
-        behavior: CheckedBodyBehavior,
         values: SemanticValueStore,
     }
 
@@ -656,7 +645,6 @@ mod tests {
         storage: &'inputs bray_bound_tree::StoragePlan,
         memory: &'inputs CheckedMemoryOperations,
         cleanup: &'inputs CheckedStorageCleanup,
-        behavior: &'inputs CheckedBodyBehavior,
         values: &'inputs SemanticValueStore,
     }
 
@@ -670,7 +658,6 @@ mod tests {
                 storage: &analysis.storage,
                 memory: &analysis.memory,
                 cleanup: &analysis.cleanup,
-                behavior: &analysis.behavior,
                 values: &analysis.values,
             }
         }
@@ -691,8 +678,7 @@ mod tests {
             analysis.cleanup,
             analysis.selections,
             available_compiler_known_symbols(),
-            std::collections::BTreeSet::new(),
-            analysis.behavior,
+            &[],
             analysis.values,
             &[],
             bray_ir::MirUnitKind::Synchronous,
@@ -721,9 +707,6 @@ mod tests {
 
         let cleanup = CheckedStorageCleanup::new(unit.unit(), unit.key().kind(), Vec::new(), []);
 
-        let behavior =
-            CheckedBodyBehavior::new(unit.unit(), unit.key().kind(), CurrentRunCancellation::NotEntered, false);
-
         ExpressionInputs {
             types,
             patterns,
@@ -732,7 +715,6 @@ mod tests {
             storage,
             memory,
             cleanup,
-            behavior,
             values,
         }
     }

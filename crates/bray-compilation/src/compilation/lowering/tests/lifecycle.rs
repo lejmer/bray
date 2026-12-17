@@ -3903,8 +3903,7 @@ fn discard_spellings_preserve_owned_storage_and_lifecycle_requirements() {
 
             match expected {
                 Some(kind) => {
-                    bray_testing::assert_goal_state_diagnostic_kind(lowered.diagnostics(), kind);
-                    assert!(lowered.value().is_none());
+                    bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
                 }
                 None => {
                     assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");

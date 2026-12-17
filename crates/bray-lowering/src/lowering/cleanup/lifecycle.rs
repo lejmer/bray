@@ -17,7 +17,6 @@ impl Lowerer<'_> {
         place: MirPlace,
     ) -> Result<MirBlockId, LoweringError> {
         let owner = place.ty();
-        let completed = self.input.type_finalizer_is_complete(owner);
 
         if phase == MirCleanupPhase::LifecycleResolution
             && self.type_representation(owner) == Some(bray_compiler_known::RepresentationRole::Future)
@@ -38,9 +37,24 @@ impl Lowerer<'_> {
             };
         }
 
-        if !completed
-            && phase == MirCleanupPhase::LifecycleResolution
-            && let Some(callable) = self.input.cleanup_type(owner).and_then(|ty| ty.finalizer())
+        let finalizer = self.input.cleanup_type(owner).and_then(|ty| ty.finalizer());
+
+        // A finalizer that completes for every valid value needs no call.
+        if phase == MirCleanupPhase::LifecycleResolution
+            && finalizer.as_ref().is_some_and(|callable| {
+                callable.always_completes(self.input.semantic_values(), self.input.available_compiler_known_symbols())
+            })
+        {
+            return self.resolve_structural_cleanup(
+                block,
+                source,
+                owner,
+                MirOperationKind::Destroy { collection: None, place, abandoned: None },
+            );
+        }
+
+        if phase == MirCleanupPhase::LifecycleResolution
+            && let Some(callable) = finalizer
             && (callable.result.execution() == bray_symbols::CallableExecution::Synchronous
                 || self.input.unit_kind().protected_frame().is_some())
         {
@@ -51,11 +65,7 @@ impl Lowerer<'_> {
             block,
             source,
             owner,
-            if completed && phase == MirCleanupPhase::LifecycleResolution {
-                MirOperationKind::Destroy { collection: None, place, abandoned: None }
-            } else {
-                MirOperationKind::Cleanup { phase, place, collection: None }
-            },
+            MirOperationKind::Cleanup { phase, place, collection: None },
         )
     }
 

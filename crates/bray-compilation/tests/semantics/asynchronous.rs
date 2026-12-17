@@ -37,35 +37,34 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
 }
 
 #[test]
-fn async_analysis_reports_awaits_in_synchronous_callables() {
-    let compilation = compilation(AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE);
+fn synchronous_callables_reject_operations_that_suspend() {
+    for (source, kind) in [
+        (
+            AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE,
+            DiagnosticKind::CheckingAwaitOutsideAsyncCallable,
+        ),
+        (
+            r#"
+            module app;
+            func main()
+            {
+                _ = child().start();
+            }
+            async func child() {}
+            "#,
+            DiagnosticKind::CheckingTaskStartOutsideAsyncCallable,
+        ),
+    ] {
+        let compilation = compilation(source);
 
-    let key = source_callable_body_key(&compilation);
+        let expressions = compilation
+            .semantic_selections(source_callable_body_key(&compilation))
+            .unwrap_or_else(|error| panic!("semantic selections must publish: {error:?}"));
 
-    let analysis = match compilation.async_analysis(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("async analysis must publish: {error:?}"),
-    };
-
-    assert_eq!(analysis.value().suspensions().len(), 1);
-
-    assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingAwaitOutsideAsyncCallable);
-
-    assert!(
-        analysis
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
-            .next()
-            .is_some()
-    );
-
-    assert!(
-        compilation
-            .semantic_diagnostics()
-            .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
-            .next()
-            .is_some()
-    );
+        assert_eq!(expressions.diagnostics().by_kind(kind).count(), 1, "{source}");
+        assert_goal_state_diagnostic_kind(expressions.diagnostics(), kind);
+        assert_eq!(compilation.semantic_diagnostics().by_kind(kind).count(), 1, "{source}");
+    }
 }
 
 #[test]

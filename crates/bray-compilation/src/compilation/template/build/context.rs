@@ -237,13 +237,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             inputs.push(checked);
         }
 
-        let prepared = context
+        let generator_observations = context
             .compilation()
-            .prepared_body_analysis_with_cancellation(request.unit.key().clone(), context.cancellation())?;
+            .generator_observations(request.unit.key(), context.cancellation())?;
 
         Ok(Self {
-            // Retain the cached index independently of this local prepared-fact handle.
-            generator_observations: prepared.result().value().generator_observations().clone(),
+            generator_observations,
             generator_values: BTreeMap::new(),
             generator_targets: BTreeMap::new(),
             context,

@@ -122,6 +122,21 @@ impl Compilation {
         )
     }
 
+    /// Returns the boolean generators that a body only observes.
+    pub(in crate::compilation) fn generator_observations(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bray_bound_tree::GeneratorObservations, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+        let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+        let context = self.checker_context_for(key, cancellation)?;
+        let semantic = semantic_unit_context(context.symbols(), bound.result().value());
+        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
+
+        Ok(bray_checker::generator_observations(request, expressions.result().value()))
+    }
+
     pub(in crate::compilation) fn prepared_body_analysis_with_cancellation(
         &self,
         key: BoundUnitKey,
