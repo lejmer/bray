@@ -11,7 +11,7 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, GenericConstraintTemplate,
+    AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, ExecutionProperty, GenericConstraintTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
     ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
     TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
@@ -682,7 +682,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             self.cancellation,
         )?;
 
-        let Some((_, signature)) = finalizer.value() else {
+        let Some((finalizer_callable, signature)) = finalizer.value() else {
             return Ok(true);
         };
 
@@ -698,7 +698,24 @@ impl<'compilation> ConditionSearch<'compilation> {
             .type_representation(values, callable.result())
             == Some(RepresentationRole::Result);
 
-        Ok((self.errors_only || callable.execution() == CallableExecution::Synchronous) && !returns_error)
+        if returns_error {
+            return Ok(false);
+        }
+
+        if self.errors_only || callable.execution() == CallableExecution::Synchronous {
+            return Ok(true);
+        }
+
+        // An async finalizer that always promises to be pure and total has nothing to wait for, so its graceful step is
+        // discharged without running it.
+        let contract = self.compilation.declared_execution_contract(*finalizer_callable, self.cancellation)?;
+
+        Ok(contract.domains.iter().any(|domain| {
+            domain.entry.is_empty()
+                && [ExecutionProperty::Pure, ExecutionProperty::Total]
+                    .iter()
+                    .all(|property| domain.properties.contains(property))
+        }))
     }
 
     /// Whether a struct or union states `requires(main_thread_execution())`, so that its values never leave the main
