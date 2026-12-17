@@ -247,48 +247,6 @@ pub fn declared_execution_requirements(
         })
 }
 
-/// The certified disposition of a selected finalizer at an ownership end.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum FinalizerCompletion {
-    /// No certified successful completion is available for this invocation.
-    Unresolved,
-    /// Invocation can only return success, but must still execute.
-    Infallible,
-    /// The graceful step is pure, total and successful, so invocation is unnecessary.
-    Completed,
-}
-
-/// Checks that implicit finalization that isn't complete runs where its execution can.
-pub fn check_implicit_finalization<C: crate::CheckerRequestContext + ?Sized>(
-    request: crate::CheckerUnitView<'_, C>,
-    node: bray_bound_tree::AnyBoundNodeId,
-    ty: TypeId,
-    cleanup: &crate::ExecutionCleanup,
-    synchronous: bool,
-    completion: FinalizerCompletion,
-    diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
-    use bray_bound_tree::BoundUnitRoot;
-
-    use bray_symbols::CallableExecution;
-
-    if completion == FinalizerCompletion::Completed {
-        return Ok(());
-    }
-
-    let asynchronous = matches!(
-        request.unit().root(),
-        BoundUnitRoot::CallableBody { execution: CallableExecution::Asynchronous, .. }
-            | BoundUnitRoot::AnonymousCallable { execution: CallableExecution::Asynchronous, .. }
-    );
-
-    if synchronous || asynchronous || cleanup.caller_continuation {
-        return Ok(());
-    }
-
-    report_finalization(request, node, ty, diagnostics)
-}
-
 pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(
     request: crate::CheckerUnitView<'_, C>,
     node: bray_bound_tree::AnyBoundNodeId,

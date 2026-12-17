@@ -96,8 +96,8 @@ pub use expression::{
 };
 pub use generator::generator_observations;
 pub use lifecycle::{
-    FinalizerCompletion, LifecycleSelectionContext, check_implicit_finalization, declared_execution_requirements,
-    invocation_execution_requirements, select_lifecycle_action,
+    LifecycleSelectionContext, declared_execution_requirements, invocation_execution_requirements,
+    select_lifecycle_action,
 };
 pub use outcome::{CheckerOutcome, ControlFlowCheckResult};
 pub use pattern::{GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSubjectType};

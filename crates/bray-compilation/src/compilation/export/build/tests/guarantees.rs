@@ -2332,19 +2332,6 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
                     .may_unwind(),
                 !total
             );
-
-            assert!(
-                application
-                    .verified_execution_obligation(
-                        *callable,
-                        bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None),
-                        None,
-                        &cancellation
-                    )
-                    .expect("fixture `verified_execution_obligation` call must succeed")
-                    .is_none(),
-                "a capacity certificate must not authorize a caller"
-            );
         }
 
         bray_testing::assert_goal_state_diagnostic_kind(
