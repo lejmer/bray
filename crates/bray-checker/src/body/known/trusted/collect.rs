@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use bray_bound_tree::BoundOperator;
 use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{
     ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError, TypeId,
@@ -19,7 +20,9 @@ use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{BodyTerms, TermsAt};
-use crate::execution_guarantees::{Dependence, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
+use crate::execution_guarantees::{
+    Dependence, Facts, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument,
+};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A part of a condition, and whose values its trusted predicates speak of besides those that it names itself.
@@ -498,25 +501,51 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             is_ownership: known.is_some_and(|known| known.is_ownership),
         };
 
+        let unless = without_trusted(evidence);
+
         for argument in claimed.children() {
             if types.type_of(argument).is_some_and(|ty| !self.origins.leads_to_memory(ty)) {
                 continue;
             }
 
-            match self.owned.get(argument) {
-                Some(owned)
-                    if owned.unless == ExecutionCondition::boolean(false)
-                        || owned.unless == without_trusted(evidence) =>
-                {
-                    claim.memory.insert(owned.origin);
+            match self.owned_memory(argument, &unless) {
+                Some(origin) => {
+                    claim.memory.insert(origin);
                 }
-                _ => claim.memory.extend(self.origins.of_term(argument)),
+                None => claim.memory.extend(self.origins.of_term(argument)),
             }
         }
 
         if claim.dependence != Dependence::Nothing && !claim.memory.is_empty() {
             into.push(claim);
         }
+    }
+
+    /// Returns the memory that the body owns at a pointer, where a claim that holds unless `unless` holds names it. The
+    /// pointer may name calls to `const` functions that lead to a pointer that the body owns.
+    fn owned_memory(&self, pointer: &ExecutionCondition, unless: &ExecutionCondition) -> Option<Origin> {
+        let applies =
+            |owned: &OwnedMemory| owned.unless == ExecutionCondition::boolean(false) || owned.unless == *unless;
+
+        if let Some(owned) = self.owned.get(pointer) {
+            return applies(owned).then_some(owned.origin);
+        }
+
+        if self.premises.implied_by(pointer).is_empty() {
+            return None;
+        }
+
+        // Where several owned pointers equal this one, the least origin keeps the result the same on every run.
+        self.owned
+            .iter()
+            .filter(|(_, owned)| applies(owned))
+            .filter_map(|(owner, owned)| {
+                let mut facts = Facts::new([&(unless.clone(), false)]);
+                let same = ExecutionCondition::operation(BoundOperator::Equal, vec![pointer.clone(), owner.clone()]);
+
+                self.premises.prove(&mut facts, &same).then_some(owned.origin)
+            })
+            .min()
     }
 }
 
