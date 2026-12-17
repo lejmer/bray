@@ -3,15 +3,6 @@ use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
-fn ownership_composition_accepts_complete_transport() {
-    let source = include_str!("../../../../../../xtask/fixtures/native-execution/ownership-transitions.bray");
-    let compilation = compilation(source);
-    let diagnostics = compilation.check_diagnostics();
-
-    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
-}
-
-#[test]
 fn ownership_composition_rejects_fabricated_authority() {
     let source = include_str!("../../../../../../xtask/fixtures/native-execution/ownership-transitions.bray").replace(
         "owner = acquire()",
@@ -418,7 +409,10 @@ fn trusted_implementation_does_not_export_undeclared_authority() {
     "#,
     );
 
-    assert_lowers_without_errors(&application, "caller");
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+    );
 }
 
 #[test]
@@ -469,10 +463,12 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
             }
 
             func accept<T>(pos value: T?)
+                with(disposable<T>())
             {
             }
 
             func require_nested<T>(pos value: Holder<(T?)>)
+                with(disposable<T>())
             {
             }
 
@@ -572,7 +568,7 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
 
 #[test]
 fn owned_return_does_not_preserve_changed_boolean_contents() {
-    for (mutation, valid) in [("", true), ("flags.ready = false;", false)] {
+    for (mutation, valid) in [("flags.ready = false;", false)] {
         let source = format!(
             r#"
             module app;

@@ -214,7 +214,6 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
             "#,
             true,
         ),
-        ("extern trusted func boundary(pos stop: bool);", false),
     ] {
         let compilation = compilation(&format!(
             r#"

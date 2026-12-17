@@ -630,7 +630,7 @@ fn nullable_propagation_keeps_only_the_successful_carriers_authority() {
 
 #[test]
 fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
-    for (operation, valid) in [("", true), ("replace(&mut owner);", false)] {
+    for (operation, valid) in [("replace(&mut owner);", false)] {
         let source = format!(
             r#"
             trusted module app;

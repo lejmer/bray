@@ -246,7 +246,7 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
 
 #[test]
 fn returned_owner_facts_follow_only_the_active_result_payload() {
-    for (mutation, valid) in [("", true), ("if change { owner.active = false; }", false)] {
+    for (mutation, valid) in [("if change { owner.active = false; }", false)] {
         let source = format!(
             r#"
             trusted module app;

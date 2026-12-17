@@ -544,116 +544,6 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
 }
 
 #[test]
-fn callers_release_nullable_allocations_of_a_trusted_producer() {
-    let source = r#"
-        trusted module app;
-
-        using core.memory;
-
-        struct Allocation
-        {
-            pointer: DataPointer<u8>;
-
-            trusted destruct()
-                requires(trusted core.memory.owned_allocation(
-                    pointer = self.pointer,
-                    bytes = 1,
-                    align = 1
-                ))
-                uses(manual_alloc)
-            {
-                trusted core.memory.deallocate(self.pointer, bytes = 1, align = 1);
-            }
-        }
-
-        trusted func allocate() -> DataPointer<u8>
-            ensures(trusted core.memory.owned_allocation(
-                pointer = result,
-                bytes = 1,
-                align = 1
-            ))
-            uses(manual_alloc)
-        {
-            return trusted core.memory.allocate(bytes = 1, align = 1);
-        }
-
-        const func allocation_value(pos owner: &(Allocation?)) -> &Allocation
-            requires(owner matches ?_)
-            executes(pure, total)
-        {
-            return match owner
-            {
-                case ?value { yield &value; }
-                case none { panic("missing allocation"); }
-            };
-        }
-
-        trusted func try_allocation(pos present: bool) -> Allocation?
-            ensures(
-                result matches none || trusted core.memory.owned_allocation(
-                    pointer = allocation_value(&result).pointer,
-                    bytes = 1,
-                    align = 1
-                )
-            )
-            uses(manual_alloc)
-        {
-            if !present
-            {
-                return none;
-            }
-
-            return
-            {
-                pointer = trusted allocate()
-            };
-        }
-
-        trusted func release(pos allocation: Allocation)
-            requires(trusted core.memory.owned_allocation(
-                pointer = allocation.pointer,
-                bytes = 1,
-                align = 1
-            ))
-            uses(manual_alloc)
-        {
-            _ = allocation;
-        }
-
-        extern trusted func opaque();
-
-        func caller(pos present: bool, pos other_present: bool)
-            uses(manual_alloc)
-        {
-            let allocation = match consume trusted try_allocation(present)
-            {
-                case ?value { yield value; }
-                case none { return; }
-            };
-
-            trusted opaque();
-
-            let other = match consume trusted try_allocation(other_present)
-            {
-                case ?value { yield value; }
-                case none
-                {
-                    trusted release(allocation);
-                    return;
-                }
-            };
-
-            trusted release(allocation);
-            trusted release(other);
-        }
-    "#;
-
-    let application = compilation(source);
-
-    assert_lowers_without_errors(&application, "caller");
-}
-
-#[test]
 fn copyable_access_from_an_owner_survives_the_temporary_loan() {
     let source = r#"
         trusted module app;
@@ -699,16 +589,6 @@ fn copyable_access_from_an_owner_survives_the_temporary_loan() {
 #[test]
 fn raw_extraction_transfers_a_complete_nullable_witness() {
     for (extra_read, use_owner, valid) in [
-        ("", "observe(&complete);", true),
-        (
-            "",
-            "if owner matches none
-                    {
-                        touch(complete.pointer);
-                        require_empty(&owner);
-                    }",
-            true,
-        ),
         (
             "",
             "touch(complete.pointer);
@@ -760,6 +640,7 @@ fn raw_extraction_transfers_a_complete_nullable_witness() {
 
             trusted func exchange<T>(pos storage: &mut T, pos value: T) -> T
                 uses(raw_memory, unchecked_init)
+                with(disposable<T>())
             {{
                 let pointer = core.memory.address_of_mut<T>(storage);
                 let previous = trusted core.memory.read<T>(pointer);

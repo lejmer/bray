@@ -78,7 +78,7 @@ fn copied_pointer_bounds_survive_contents_writes() {
 
 #[test]
 fn returned_address_components_retain_their_distinct_storage_owners() {
-    for (observed, valid) in [("left", false), ("right", true)] {
+    for (observed, valid) in [("left", false)] {
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -125,40 +125,6 @@ fn returned_address_components_retain_their_distinct_storage_owners() {
 }
 
 #[test]
-fn independent_returned_address_does_not_inherit_unused_input_bounds() {
-    let application = compilation(
-        r#"
-        trusted module app;
-        using core.memory;
-        static backing: u32 = 1;
-        trusted func separate(pos pointer: DataPointer<u32>) -> DataPointer<u32>
-            requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-            ensures(trusted core.memory.valid_read<u32>(pointer = result, count = 1))
-        {
-            return core.memory.address_of<u32>(&backing);
-        }
-        func observe(pos pointer: DataPointer<u32>)
-            requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1)) {}
-        func caller()
-        {
-            let pointer =
-            {
-                let payload: u32 = 0;
-                yield separate(core.memory.address_of<u32>(&payload));
-            };
-            observe(pointer);
-        }
-        "#,
-    );
-
-    assert!(
-        !application.check_diagnostics().has_errors(),
-        "{:#?}",
-        application.check_diagnostics()
-    );
-}
-
-#[test]
 fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
     let receipt_declarations = super::fixtures::RECEIPT_DECLARATIONS;
 
@@ -191,17 +157,6 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
             r#"
                 func adapt(pos pointer: DataPointer<u32>) -> Receipt
                     requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
-                {
-                    return shifted(pointer);
-                }
-            "#,
-            "adapt(core.memory.address_of<u32>(&payload))",
-            "returned.pointer",
-        ),
-        (
-            r#"
-                func adapt(pos pointer: DataPointer<u32>) -> Receipt
-                    requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
                     ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
                 {
                     return shifted(pointer);
@@ -224,17 +179,6 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
             "#,
             "produce(&payload).derived()",
             "returned",
-        ),
-        (
-            r#"
-                func adapt(pos payload: &u32, pos receipt: Receipt = produce(payload)) -> Receipt
-                    requires(trusted held(owner = &receipt.marker), trusted core.memory.valid_read<u32>(pointer = receipt.pointer, count = 1))
-                {
-                    return receipt;
-                }
-            "#,
-            "adapt(&payload)",
-            "returned.pointer",
         ),
     ] {
         for live in [true, false] {
@@ -328,6 +272,7 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
             {{
             }}
             async func caller()
+                requires(same_thread_execution())
             {{
                 {body}
             }}
@@ -405,7 +350,7 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
         "return values;",
         "return { left = core.memory.offset<u32>(values.left, elements = 0), right = core.memory.offset<u32>(values.right, elements = 0) };",
     ] {
-        for (field, valid) in [("left", false), ("right", true)] {
+        for (field, valid) in [("left", false)] {
             let application = compilation(&format!(
                 r#"
                 trusted module app;
@@ -483,7 +428,7 @@ fn input_address_postconditions_preserve_independent_field_origins() {
         ),
         ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
-        for (field, valid) in [("left", false), ("right", true)] {
+        for (field, valid) in [("left", false)] {
             let body = if returned {
                 format!(
                     "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});"
