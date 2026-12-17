@@ -66,23 +66,9 @@ pub(super) fn export_callable_semantics(
         .published_body_output(symbol)
         .map_err(super::super::fact_query_export_error)?;
 
-    let result_dependencies = match output.as_ref().and_then(|output| output.result_dependencies.as_ref()) {
-        Some(dependencies) => Arc::clone(dependencies),
-        None => binder
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
-                callable,
-            ))
-            .map_err(super::super::binding_query_export_error)?,
-    };
-
-    if result_dependencies.diagnostics().has_errors() {
-        return Err(incomplete(symbol));
-    }
-
     semantics.signatures.push(InterfaceCallableSignature::new(
         export.symbol_reference(symbol)?,
         export.value(signature.value())?,
-        export.dependency_contract_id(*result_dependencies.value())?,
     ));
 
     let completed_contract = output

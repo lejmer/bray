@@ -20,7 +20,7 @@ pub(crate) use fixtures::{
     compilation_with_sources_product_and_worker_budget, compilation_with_target_operations, diagnostic_at_call,
     diagnostic_kinds, lowered_mir, only_call_selection, package_identity, pattern_compilation,
     source_callable_body_key, source_callable_body_key_from_symbols, source_constant_value, source_function,
-    source_function_body_key, source_function_lowering, source_function_storage_flow, source_input, source_inputs,
+    source_function_body_key, source_function_diagnostics, source_function_lowering, source_input, source_inputs,
     source_symbol_body_key, source_trait_callable_fulfillment_body_key, source_trait_callable_member_body_key,
     source_type_callable_member_body_key, valid_key,
 };

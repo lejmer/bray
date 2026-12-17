@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    CheckedAsync, CheckedBodySemantics, CheckedDependencyContracts, CheckedExpressionSemantics, CheckedExpressionTypes,
-    CheckedLiteralValues, CheckedRefinements, CheckedSemanticSelections, Liveness, StorageFlow,
+    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues, CheckedSemanticSelections,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -47,18 +46,3 @@ semantic_view!(
     CheckedSemanticSelections,
     selections
 );
-
-semantic_view!(LivenessView, Arc<CheckedBodySemantics>, Liveness, liveness);
-
-semantic_view!(RefinementsView, Arc<CheckedBodySemantics>, CheckedRefinements, refinements);
-
-semantic_view!(StorageFlowView, Arc<CheckedBodySemantics>, StorageFlow, storage_flow);
-
-semantic_view!(
-    DependencyContractsView,
-    Arc<CheckedBodySemantics>,
-    CheckedDependencyContracts,
-    dependencies
-);
-
-semantic_view!(AsyncAnalysisView, Arc<CheckedBodySemantics>, CheckedAsync, asynchronous);

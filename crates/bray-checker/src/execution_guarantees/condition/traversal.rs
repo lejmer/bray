@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::ops::ControlFlow;
 use std::sync::Arc;
@@ -60,18 +60,6 @@ pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pe
 }
 
 impl ExecutionCondition {
-    /// Renumbers every join path from `first` on by `by`.
-    pub(crate) fn shift_join_paths(&self, first: u32, by: u32) -> Self {
-        if self.last_join_path() < first {
-            return self.clone();
-        }
-
-        match self.kind() {
-            K::JoinPath(path) => Self::new(K::JoinPath(path + by)),
-            _ => self.map_children(|child| child.shift_join_paths(first, by)),
-        }
-    }
-
     /// Rebuild one node from its mapped children, retaining the established constructors.
     pub(crate) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
@@ -360,95 +348,5 @@ impl super::ExecutionConditionKind {
             K::DeferredValue { frame, .. } => visit_frame_conditions(frame, visit),
             _ => ControlFlow::Continue(()),
         }
-    }
-}
-
-impl ExecutionCondition {
-    /// Actual frame records anywhere in this value, including nested captured operands.
-    pub(crate) fn deferred_values(&self) -> Vec<&Arc<super::super::ExecutionDeferredValue>> {
-        if !self.contains_deferred() {
-            return Vec::new();
-        }
-
-        let mut pending = vec![self];
-        let mut visited = HashSet::new();
-        let mut frames = Vec::new();
-
-        while let Some(value) = pending.pop() {
-            if !visited.insert(NodeIdentity(value)) {
-                continue;
-            }
-
-            if let K::DeferredValue { frame, .. } = value.kind() {
-                frames.push(frame);
-            }
-
-            let _ = value.kind().try_for_each_structural_child(&mut |child| {
-                if child.contains_deferred() {
-                    pending.push(child);
-                }
-
-                ControlFlow::Continue(())
-            });
-        }
-
-        frames
-    }
-
-    fn visit(&self, mut inspect: impl FnMut(&Self) -> ControlFlow<()>) -> ControlFlow<()> {
-        let mut pending = vec![self];
-        let mut visited = HashSet::new();
-
-        while let Some(condition) = pending.pop() {
-            // Dependency queries check existence or collect sets. A second
-            // handle to the same node supplies the same dependency facts.
-            let node = std::ptr::from_ref(condition.kind());
-
-            if !visit_once(&mut visited, node, !pending.is_empty()) {
-                continue;
-            }
-
-            inspect(condition)?;
-
-            pending.extend(condition.children());
-        }
-
-        ControlFlow::Continue(())
-    }
-
-    pub(crate) fn depends_on(&self, mutation: StorageMutation) -> bool {
-        if !self.may_depend_on(mutation) {
-            return false;
-        }
-
-        self.visit(|condition| {
-            let depends = match condition.kind() {
-                K::Expression(candidate) | K::ScopedCapability(candidate) => mutation == StorageMutation::Operation((*candidate).into()),
-                K::PostState(site, _) => *site == mutation
-                    || matches!(site, StorageMutation::AssignmentInstall(expression) if mutation == StorageMutation::Operation((*expression).into())),
-                K::Joined(site, place) => matches!(site, super::ExecutionJoinSite::Publication(expression)
-                    if mutation.occurrence().expression() == Some(*expression)) || place.root.depends_on(mutation),
-                K::Input(name) => name.initial_root().is_some_and(|root| root.depends_on(mutation)),
-                K::InitializedSnapshot(place, _, _) => place.root.depends_on(mutation),
-                _ => false,
-            };
-
-            if depends { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
-        }).is_break()
-    }
-
-    /// Mutations already retained by the current values, without reconstructing invalidation history.
-    pub(crate) fn observed_mutations(&self) -> BTreeSet<StorageMutation> {
-        let mut changes = BTreeSet::new();
-
-        let _ = self.visit(|condition| {
-            if let K::PostState(mutation, _) = condition.kind() {
-                changes.insert(*mutation);
-            }
-
-            ControlFlow::Continue(())
-        });
-
-        changes
     }
 }

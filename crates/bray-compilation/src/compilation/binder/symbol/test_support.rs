@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
-use bray_symbols::{
-    DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind, DependencySubjectRoot,
-    SymbolOrdinal, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
-};
+use bray_symbols::{SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::super::context::CompilationBindingContext;
 use crate::compilation::Compilation;
@@ -48,39 +45,6 @@ pub(super) fn type_data(compilation: &Compilation, ty: impl ResolvedTestType) ->
     let ty = ty.resolved_type();
 
     values.type_data(ty)
-}
-
-pub(super) fn assert_parameter_dependency_contract(
-    compilation: &Compilation,
-    contract: DependencyContractTemplateId,
-    ordinal: u32,
-    expected: &[DependencyRequirementKind],
-) {
-    let data = semantic_values(compilation).dependency_contract_template_data(contract);
-
-    let actual = data
-        .requirements()
-        .iter()
-        .filter_map(|requirement| match requirement {
-            DependencyRequirement::Direct { subject, kind }
-                if subject.subject_root() == DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal)) =>
-            {
-                Some(*kind)
-            }
-            DependencyRequirement::Direct { .. }
-            | DependencyRequirement::Guarded(_)
-            | DependencyRequirement::ResultCall { .. }
-            | DependencyRequirement::FixedPoint { .. }
-            | DependencyRequirement::SynchronousCleanup(_)
-            | DependencyRequirement::SynchronousInputCleanup { .. }
-            | DependencyRequirement::FinalizerBodyCleanup(_)
-            | DependencyRequirement::CleanupDependencies { .. }
-            | DependencyRequirement::DefaultCleanup { .. }
-            | DependencyRequirement::Variable { .. } => None,
-        })
-        .collect::<Vec<_>>();
-
-    assert_eq!(actual, expected);
 }
 
 pub(super) trait ResolvedTestType {

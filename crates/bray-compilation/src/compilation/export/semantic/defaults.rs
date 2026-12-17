@@ -42,27 +42,9 @@ pub(super) fn target_dependencies(
             }
         }
 
-        // A body's output keeps its targets, so export doesn't analyze the body again.
-        let published = compilation
-            .published_body_output(owner)
-            .map_err(super::super::fact_query_export_error)?
-            .and_then(|output| output.result_targets.clone());
-
-        let targets = match published {
-            Some(targets) => targets,
-            None => compilation
-                .result_target_inputs(owner)
-                .map_err(super::super::fact_query_export_error)?,
-        };
-
-        let visible = compilation
-            .declared_visible_body(owner, &compilation.state.cancellation)
+        let targets = compilation
+            .exported_targets(owner, &compilation.state.cancellation)
             .map_err(super::super::fact_query_export_error)?;
-
-        let targets = match visible.as_ref().and_then(|body| body.result().value().as_ref()) {
-            Some(body) => targets.union(body.targets()),
-            None => targets,
-        };
 
         for input in targets.as_slice() {
             dependencies.push(InterfaceTargetPropertyDependency::new(

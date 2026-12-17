@@ -11,59 +11,6 @@ use super::model::{
 
 type FailureTails = std::collections::BTreeMap<(Option<AnalysisBlockId>, DependencyFailureKind), Vec<AnalysisBlockId>>;
 
-pub(crate) fn exclude_infallible_cleanup_edges(
-    graph: &super::model::ControlFlowGraph,
-    unit: bray_bound_tree::BoundUnitView<'_>,
-    storage: &bray_bound_tree::StoragePlan,
-    cleanup: &super::guarantee::CleanupPlan,
-    dependencies: &bray_bound_tree::CheckedDependencyContracts,
-    excluded: &mut std::collections::BTreeSet<super::id::AnalysisEdgeId>,
-) {
-    use bray_bound_tree::{BoundControlTransferKind, BoundExpression, StorageValueConsumptionPhase};
-
-    let mut fallible_owners = std::collections::BTreeMap::new();
-
-    excluded.extend(graph.edges().iter().filter_map(|edge| {
-        let point = edge.cleanup_failure_point()?;
-
-        let owners = fallible_owners.entry(point.scope()).or_insert_with(|| {
-            cleanup
-                .fallible_scope_owners(storage, dependencies, point.scope())
-                .collect::<Vec<_>>()
-        });
-
-        if owners.is_empty() {
-            return Some(edge.id());
-        }
-
-        let AnyBoundNodeId::Expression(transfer) = point.exit() else {
-            return None;
-        };
-
-        let Some(BoundExpression::ControlTransfer(transfer_kind)) = unit.expression(transfer) else {
-            return None;
-        };
-
-        if !matches!(
-            transfer_kind.kind(),
-            BoundControlTransferKind::Return | BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-        ) {
-            return None;
-        }
-
-        // These lexical sources are retired by the transfer before cleanup.
-        // A pending destination is a separate owner if cleanup later fails.
-        owners
-            .iter()
-            .all(|owner| {
-                storage
-                    .value_retirements(transfer.into(), StorageValueConsumptionPhase::Completion)
-                    .any(|path| path.root == *owner && path.projections.is_empty())
-            })
-            .then_some(edge.id())
-    }));
-}
-
 impl<C> ControlFlowGraphBuilder<'_, C>
 where
     C: CheckerRequestContext + ?Sized,

@@ -51,7 +51,6 @@ pub type InterfaceTypeRepresentation = DeclaredTypeRepresentation<InterfaceIds>;
 pub struct CallableSignatureRecord<I: SemanticIds = SymbolIds> {
     pub(crate) owner: I::Symbol<CallableSymbolId>,
     pub(crate) signature: CallableSignatureTemplate<I>,
-    pub(crate) result_dependencies: I::DependencyContract,
 }
 
 /// A `CallableSignatureRecord` with artifact-local identities.
@@ -62,12 +61,8 @@ pub type ImportedCallableSignature = CallableSignatureRecord;
 
 impl<I: SemanticIds> CallableSignatureRecord<I> {
     /// Creates the record.
-    pub const fn new(
-        owner: I::Symbol<CallableSymbolId>,
-        signature: CallableSignatureTemplate<I>,
-        result_dependencies: I::DependencyContract,
-    ) -> Self {
-        Self { owner, signature, result_dependencies }
+    pub const fn new(owner: I::Symbol<CallableSymbolId>, signature: CallableSignatureTemplate<I>) -> Self {
+        Self { owner, signature }
     }
 
     /// Returns the callable that owns this signature.
@@ -78,11 +73,6 @@ impl<I: SemanticIds> CallableSignatureRecord<I> {
     /// Returns the source-independent callable signature.
     pub const fn signature(&self) -> &CallableSignatureTemplate<I> {
         &self.signature
-    }
-
-    /// Returns the dependencies retained by the returned value.
-    pub const fn result_dependencies(&self) -> I::DependencyContract {
-        self.result_dependencies
     }
 
     /// Returns how many values a call passes, counting the receiver.

@@ -121,8 +121,8 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
 
-        let mir = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
-            Ok(mir) => mir,
+        let (mir, targets) = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
+            Ok(checked) => checked,
             Err(errors) => {
                 return Ok((
                     DiagnosticResult::new(None, DiagnosticBag::merged_all([&diagnostics, &errors])),
@@ -133,6 +133,7 @@ impl Compilation {
 
         let mir = self.prune_lowered_cleanup(mir, cleanup.result().value(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
+        let mir = bray_lowering::record_assumed_targets(mir, targets);
 
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);

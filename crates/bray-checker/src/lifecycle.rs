@@ -247,38 +247,6 @@ pub fn declared_execution_requirements(
         })
 }
 
-pub(crate) fn report_finalization<C: crate::CheckerRequestContext + ?Sized>(
-    request: crate::CheckerUnitView<'_, C>,
-    node: bray_bound_tree::AnyBoundNodeId,
-    ty: TypeId,
-    diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-        DiagnosticNoteKind, SeverityKind,
-    };
-
-    let origin =
-        crate::diagnostic::bound_node_origin(request, node).expect("selected cleanup retains its source ownership end");
-
-    let span = request.source(origin.source_anchor()).span();
-    let ty = crate::diagnostic_type(request.context(), ty)?;
-
-    diagnostics.add(
-        Diagnostic::new(
-            crate::diagnostic::diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_type(ty))
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::FinishBeforeSynchronousEnd)),
-    );
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::{LifecycleSelectionContext, select_lifecycle_action};

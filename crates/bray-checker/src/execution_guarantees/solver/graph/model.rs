@@ -7,7 +7,6 @@ use hashbrown::HashMap;
 use super::super::super::ExecutionCondition;
 use super::super::interned::Interned;
 use super::super::order::{Comparison, Term, Terms};
-use super::super::range::Range;
 use super::super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -150,15 +149,6 @@ impl Graph {
         self.contradiction
     }
 
-    /// Every decided condition that the facts mention.
-    pub(in crate::execution_guarantees::solver) fn known(&self) -> impl Iterator<Item = (&ExecutionCondition, bool)> {
-        self.conditions
-            .keys()
-            .iter()
-            .zip(&self.literals)
-            .filter_map(|(condition, literal)| Some((condition, self.value(*literal)?)))
-    }
-
     pub(in crate::execution_guarantees::solver) fn decide(&mut self, goal: &ExecutionCondition) -> Option<bool> {
         if self.contradiction {
             return self.stated(goal);
@@ -204,26 +194,6 @@ impl Graph {
         self.undo(start);
 
         answer
-    }
-
-    /// The integers that a value can be, or nothing when the facts contradict each other.
-    pub(in crate::execution_guarantees::solver) fn range(&mut self, value: &ExecutionCondition) -> Option<Range> {
-        let start = self.mark();
-
-        self.add_calls(value);
-        self.conclude();
-
-        let term = self.terms.term(&value.with_equalities(&self.replacements), &self.types);
-
-        let range = if self.contradiction {
-            None
-        } else {
-            self.limits().map(|mut limits| limits.range(&term))
-        };
-
-        self.undo(start);
-
-        range
     }
 
     /// Whether no condition outside of `parent` depends on this one.

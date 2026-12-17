@@ -1,5 +1,5 @@
 use crate::support::fixtures::assert_storage_flow_error_free;
-use crate::test_support::{compilation, source_function_lowering, source_function_storage_flow};
+use crate::test_support::{compilation, source_function_diagnostics, source_function_lowering};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -108,9 +108,9 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
                 compilation.syntax_tree_result().diagnostics()
             );
 
-            let generic = source_function_storage_flow(&compilation, "forward");
+            let generic = source_function_diagnostics(&compilation, "forward");
 
-            assert!(!generic.diagnostics().has_errors(), "{source}: {:?}", generic.diagnostics());
+            assert!(!generic.has_errors(), "{source}: {generic:?}");
 
             let diagnostics = compilation.check_diagnostics();
 

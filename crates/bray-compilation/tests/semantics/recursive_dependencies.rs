@@ -373,7 +373,7 @@ fn recursive_witness_parameters_follow_the_selected_implementation() {
 }
 
 #[test]
-fn awaiting_a_future_consumes_it_and_unawaited_frames_remain_owned() {
+fn awaiting_a_future_consumes_it() {
     for body in [
         "let pending = child(); await pending; await pending;",
         "let task = child().start(); let pending = task.join(); _ = await pending; _ = await pending;",
@@ -386,12 +386,7 @@ fn awaiting_a_future_consumes_it_and_unawaited_frames_remain_owned() {
         "#,
         ));
 
-        let diagnostics = invalid.check_diagnostics();
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            bray_diagnostics::DiagnosticKind::CheckingUseOfMovedStorage,
-        );
+        assert_goal_state_diagnostic_kind(invalid.check_diagnostics(), DiagnosticKind::CheckingUseOfMovedStorage);
     }
 
     let valid = compilation(
@@ -403,12 +398,6 @@ fn awaiting_a_future_consumes_it_and_unawaited_frames_remain_owned() {
     );
 
     assert!(!valid.check_diagnostics().has_errors(), "{:?}", valid.check_diagnostics());
-
-    let key = crate::test_support::source_function_body_key(&valid, "caller");
-
-    let flow = valid.storage_flow(key).expect("fixture callable must publish reached cleanup");
-
-    assert!(flow.value().exits().iter().any(|exit| !exit.lifecycle_resolution().is_empty()));
 }
 
 #[test]

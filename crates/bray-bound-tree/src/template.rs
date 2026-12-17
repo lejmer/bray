@@ -8,6 +8,6 @@ pub use identity::{CheckedTemplateInputId, CheckedTemplateNodeId, CheckedTemplat
 pub use model::{
     CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateExecution,
     CheckedTemplateExecutionRequirement, CheckedTemplateInput, CheckedTemplateInputKind, CheckedTemplateKind,
-    CheckedTemplateNode, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary, CheckedTemplateWitness,
+    CheckedTemplateNode, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary,
 };
 pub use operation::{CheckedTemplateIndexCall, CheckedTemplateLoopBody, CheckedTemplateOperation};

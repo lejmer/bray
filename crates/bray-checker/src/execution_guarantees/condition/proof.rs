@@ -1,25 +1,8 @@
-use super::{ExecutionCondition, ExecutionConditionKind as K, ExecutionProof, ExecutionProofCache};
-use crate::execution_guarantees::ExecutionAssumptions;
+use super::{ExecutionCondition, ExecutionConditionKind as K, ExecutionProof};
 use bray_bound_tree::BoundOperator;
 use std::collections::BTreeSet;
 
 impl ExecutionCondition {
-    /// Whether the condition follows from ordinary facts, or nothing when they don't say.
-    pub(crate) fn prove_ordinary(
-        &self,
-        ordinary: &ExecutionAssumptions,
-        cache: Option<&ExecutionProofCache>,
-    ) -> Option<bool> {
-        let trusted = BTreeSet::new();
-
-        cache
-            .map_or_else(
-                || ExecutionProof::with_types(&trusted, ordinary, Default::default()),
-                |cache| cache.ordinary_proof(ordinary),
-            )
-            .decide(self)
-    }
-
     /// Whether the condition follows from trusted and ordinary facts, or nothing when they don't say.
     pub(crate) fn prove_trusted(
         &self,
@@ -32,67 +15,6 @@ impl ExecutionCondition {
     /// Whether the condition follows from these facts, or nothing when they don't say.
     pub(crate) fn prove(&self, facts: &BTreeSet<(Self, bool)>) -> Option<bool> {
         ExecutionProof::new(facts, &BTreeSet::new()).decide(self)
-    }
-
-    /// Maps equivalent Boolean atoms, forgetting unsupported ones without strengthening the clause.
-    pub(crate) fn boolean_consequence(&self, holds: bool, map: &mut impl FnMut(&Self) -> Option<Self>) -> Self {
-        fn visit<'a>(
-            condition: &'a ExecutionCondition,
-            holds: bool,
-            map: &mut impl FnMut(&ExecutionCondition) -> Option<ExecutionCondition>,
-            known: &mut std::collections::BTreeMap<(&'a ExecutionCondition, bool), ExecutionCondition>,
-        ) -> ExecutionCondition {
-            if let Some(value) = known.get(&(condition, holds)) {
-                return value.clone();
-            }
-
-            let value = match condition.kind() {
-                K::Boolean(value) => ExecutionCondition::boolean(*value == holds),
-                K::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => {
-                    visit(&operands[0], !holds, map, known)
-                }
-                K::Operation(operator @ (BoundOperator::LogicalAnd | BoundOperator::LogicalOr), operands) => {
-                    let operator = if holds {
-                        *operator
-                    } else if *operator == BoundOperator::LogicalAnd {
-                        BoundOperator::LogicalOr
-                    } else {
-                        BoundOperator::LogicalAnd
-                    };
-
-                    ExecutionCondition::operation(
-                        operator,
-                        operands.iter().map(|operand| visit(operand, holds, map, known)).collect(),
-                    )
-                }
-                _ => map(condition).map_or_else(
-                    || ExecutionCondition::boolean(true),
-                    |condition| {
-                        if holds {
-                            condition
-                        } else {
-                            ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition])
-                        }
-                    },
-                ),
-            };
-
-            known.insert((condition, holds), value.clone());
-
-            value
-        }
-
-        visit(self, holds, map, &mut Default::default())
-    }
-
-    /// Compare carrier promises without turning ordinary truth into trusted evidence.
-    pub(crate) fn implies(&self, consequence: &Self) -> bool {
-        let mut facts = BTreeSet::new();
-
-        // The facts of this comparison share their operands with the promise.
-        self.clone().assume(true, &mut facts);
-
-        consequence.prove(&facts) == Some(true)
     }
 
     pub(crate) fn assume(self, value: bool, assumptions: &mut impl Extend<(Self, bool)>) {
@@ -116,27 +38,6 @@ impl ExecutionCondition {
                 Self::operation(*operator, operands.iter().map(|part| part.ordinary_part(holds)).collect())
             }
             _ => Self::boolean(holds),
-        }
-    }
-
-    /// Whether assuming this condition establishes exactly this one fact.
-    pub(crate) fn assumes_only_itself(&self, value: bool) -> bool {
-        match self.kind() {
-            K::Unknown
-            | K::CapturedValue { .. }
-            | K::DeferredValue { .. }
-            | K::Observation { .. }
-            | K::Borrowed(_)
-            | K::Trusted(_) => false,
-            K::Entry { condition, captured: true }
-                if !condition.contains_trusted() && !condition.observes_live(None) =>
-            {
-                false
-            }
-            K::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => false,
-            K::Operation(BoundOperator::LogicalAnd, _) if value => false,
-            K::Operation(BoundOperator::LogicalOr, _) if !value => false,
-            _ => !self.contains_unknown(),
         }
     }
 

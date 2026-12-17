@@ -1174,7 +1174,6 @@ mod tests {
                 *signature.signature().result(),
             )
             .with_body(signature.signature().has_body()),
-            signature.result_dependencies(),
         );
 
         let invalid_signature_semantics = base.clone().with_declarations(
@@ -1199,7 +1198,6 @@ mod tests {
                 AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
                 [],
             )]))),
-            signature.result_dependencies(),
         );
 
         let foreign_borrow_semantics = base.clone().with_declarations(

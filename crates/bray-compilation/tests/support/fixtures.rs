@@ -10,7 +10,7 @@ use bray_bound_tree::{
     BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections,
     SemanticSelection, SemanticSelectionEntry,
 };
-use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, StorageFlowView, WorkerBudget};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, WorkerBudget};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -371,11 +371,13 @@ pub(crate) fn source_function_lowering(
         .unwrap_or_else(|error| panic!("fixture `{name}` must lower: {error:?}"))
 }
 
-/// Returns the completed storage-flow analysis of a named source function body.
-pub(crate) fn source_function_storage_flow(compilation: &Compilation, name: &str) -> StorageFlowView {
+/// Returns the diagnostics of checking a named source function body.
+pub(crate) fn source_function_diagnostics(compilation: &Compilation, name: &str) -> DiagnosticBag {
     compilation
-        .storage_flow(source_function_body_key(compilation, name))
-        .unwrap_or_else(|error| panic!("fixture `{name}` must complete storage-flow analysis: {error:?}"))
+        .lowered_unit(source_function_body_key(compilation, name))
+        .unwrap_or_else(|error| panic!("fixture `{name}` must reach lowering: {error:?}"))
+        .diagnostics()
+        .clone()
 }
 
 /// Returns the MIR of a lowering result that published its unit.

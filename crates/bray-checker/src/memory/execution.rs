@@ -1,42 +1,6 @@
 use bray_bound_tree::{CheckedMemoryOperationKind as Operation, MemoryReadKind};
 use bray_symbols::ExecutionProperty;
 
-/// Buffer cleanup installs its final descriptor before propagating a cleanup incident.
-pub(crate) const fn commits_buffer_cleanup(kind: &Operation) -> bool {
-    matches!(kind, Operation::RawBufferRelease { .. } | Operation::RawBufferReplace { .. })
-}
-
-/// Closed operations whose checked storage domain requires trusted caller evidence.
-pub(crate) const fn requires_trust(kind: &Operation) -> bool {
-    matches!(
-        kind,
-        Operation::UninitAssumeInitialized { .. }
-            | Operation::UninitMove { .. }
-            | Operation::BorrowFrom { .. }
-            | Operation::Reinterpret { .. }
-            | Operation::Read { .. }
-            | Operation::Write { .. }
-            | Operation::Copy { .. }
-            | Operation::RawAllocate
-            | Operation::RawDeallocate
-            | Operation::RawBufferAllocate
-            | Operation::Allocate
-            | Operation::Deallocate
-            | Operation::RawBufferSparePointer { .. }
-            | Operation::RawBufferPush { .. }
-            | Operation::RawBufferPop { .. }
-            | Operation::RawBufferSetInitializedCount
-            | Operation::RawBufferRelease { .. }
-            | Operation::RawBufferReplace { .. }
-            | Operation::RawBufferRelocate { .. }
-            | Operation::ByteBufferFill
-            | Operation::ByteBufferRead
-            | Operation::CallbackState { .. }
-            | Operation::VolatileRead { .. }
-            | Operation::VolatileWrite { .. }
-    )
-}
-
 /// Intrinsic execution properties on the operation's checked storage domain.
 /// Argument evaluation, requirements, conversions and cleanup remain separate obligations.
 pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> bool {

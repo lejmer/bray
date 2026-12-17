@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use super::super::ExecutionCondition;
 use super::super::memo::ConditionMemo;
@@ -83,25 +83,6 @@ impl<'a> ExecutionSubstitution<'a> {
         }
     }
 
-    pub(crate) fn frame_inputs(
-        values: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
-        owners: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
-    ) -> Self {
-        let mut substitution = Self::new(values, owners);
-
-        substitution.mapped.rebind_frames = true;
-
-        substitution
-    }
-
-    pub(crate) fn has_changes(&self) -> bool {
-        self.values.changed || self.owners.changed
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.values.entries.is_empty() && self.owners.entries.is_empty()
-    }
-
     pub(crate) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
         if self.preserves(value) {
             debug_assert_eq!(
@@ -120,26 +101,6 @@ impl<'a> ExecutionSubstitution<'a> {
         self.rewrite(&self.mapped).value(value)
     }
 
-    pub(crate) fn owner(&self, value: &ExecutionCondition) -> ExecutionCondition {
-        let owner = value.owner_identity();
-
-        if self.preserves(owner) && owner.owner_identity() == owner {
-            debug_assert_eq!(
-                &self.rewrite(&RewriteMemo::default()).joined_owner(value),
-                owner,
-                "an owner without a changing root rewrites to itself"
-            );
-
-            return owner.clone();
-        }
-
-        if !owner.fits(ExecutionCondition::WORK_LIMIT) {
-            return ExecutionCondition::unknown();
-        }
-
-        self.rewrite(&self.mapped).joined_owner(value)
-    }
-
     fn rewrite<'b>(&'b self, memo: &'b RewriteMemo) -> EqualityRewrite<'b> {
         EqualityRewrite {
             values: self.values,
@@ -156,237 +117,15 @@ impl<'a> ExecutionSubstitution<'a> {
     }
 }
 
-/// Capture a forest against one immutable predecessor map without expanding inserted snapshots.
-pub(crate) struct SnapshotSubstitution<'a> {
-    snapshots: RewriteMap<'a>,
-    mapped: ConditionMemo<ExecutionCondition>,
-}
-
-impl<'a> SnapshotSubstitution<'a> {
-    pub(crate) fn new(snapshots: &'a BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
-        Self {
-            snapshots: RewriteMap::new(snapshots),
-            mapped: ConditionMemo::default(),
-        }
-    }
-
-    pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
-        if !self.snapshots.changed {
-            return condition.clone();
-        }
-
-        let replace = |value: &ExecutionCondition| super::rewriting::snapshot_value(value, self.snapshots.entries);
-
-        condition.substitute_values(&replace, &self.mapped)
-    }
-}
-
-/// Replaces the known guards of one state in any number of conditions.
-pub(crate) struct GuardSubstitution {
-    facts: HashMap<ExecutionCondition, ExecutionCondition>,
-    mapped: ConditionMemo<ExecutionCondition>,
-    changed: bool,
-}
-
-impl GuardSubstitution {
-    pub(crate) fn new<'a>(
-        replacements: impl IntoIterator<Item = (&'a ExecutionCondition, ExecutionCondition)>,
-    ) -> Self {
-        let mut facts = HashMap::new();
-
-        for (condition, replacement) in replacements {
-            facts.insert(condition.clone(), replacement);
-        }
-
-        let changed = changes_any(facts.iter());
-
-        Self { facts, mapped: ConditionMemo::default(), changed }
-    }
-
-    pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
-        if !self.changed {
-            return condition.clone();
-        }
-
-        let replace = |value: &ExecutionCondition| match value.kind() {
-            crate::ExecutionConditionKind::Trusted(_) => Some(value.clone()),
-            _ => self.facts.get(value).cloned(),
-        };
-
-        condition.substitute_values(&replace, &self.mapped)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalOr};
-    use bray_bound_tree::StorageProjection;
     use bray_symbols::SymbolOrdinal;
 
     use super::ExecutionSubstitution;
     use crate::{ExecutionCondition, ValueName};
-
-    #[test]
-    fn predecessor_projection_reads_the_captured_payload() {
-        let result = ExecutionCondition::new(crate::ExecutionConditionKind::Result);
-
-        let owner =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
-
-        let payload =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
-
-        let nullable = result.clone().project(StorageProjection::NullableValue);
-        let selected = nullable.clone().project(StorageProjection::NullableValue);
-
-        let source = ExecutionCondition::constructed(
-            owner,
-            [(bray_bound_tree::StorageProjection::NullableValue, payload.clone())].into(),
-        );
-
-        let snapshots = BTreeMap::from([(nullable, source)]);
-
-        let substitution = super::SnapshotSubstitution::new(&snapshots);
-
-        assert_eq!(substitution.apply(&selected).into_component_data(), payload);
-        assert_eq!(substitution.apply(&selected.borrowed()), payload.borrowed());
-    }
-
-    #[test]
-    fn snapshots_preserve_capture_boundaries() {
-        let input = |index| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
-                index,
-            ))))
-        };
-
-        let owner = input(0);
-        let inserted = ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(owner.clone())));
-        let snapshots = BTreeMap::from([(owner.clone(), inserted.clone())]);
-        let scope = super::SnapshotSubstitution::new(&snapshots);
-
-        let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
-            condition: Arc::new(owner.clone()),
-            captured: true,
-        });
-
-        for _ in 0..2 {
-            assert_eq!(scope.apply(&owner), inserted, "inserted snapshots are not recursively expanded");
-            assert_eq!(scope.apply(&captured), captured, "captured entry contents remain opaque");
-        }
-
-        let changed = BTreeMap::from([(owner.clone(), input(1))]);
-        let other = super::SnapshotSubstitution::new(&changed);
-
-        assert_eq!(other.apply(&owner), input(1));
-        assert_eq!(scope.apply(&owner), inserted, "another map cannot replace this scope's answers");
-    }
-
-    #[test]
-    fn guard_rewriting_does_not_rewrite_qualified_atoms() {
-        let input = |index| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
-                index,
-            ))))
-        };
-
-        let guard = input(0);
-        let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(guard.clone())));
-
-        let mut condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-            LogicalOr,
-            vec![guard.clone(), qualified.clone()].into(),
-        ));
-
-        for _ in 0..8 {
-            condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-                LogicalAnd,
-                vec![condition.clone(), condition].into(),
-            ));
-        }
-
-        let scope = super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false))]);
-
-        assert_eq!(scope.apply(&qualified), qualified);
-
-        let replaced = super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(true))]);
-
-        assert_eq!(scope.apply(&guard), ExecutionCondition::boolean(false));
-        assert_eq!(replaced.apply(&guard), ExecutionCondition::boolean(true));
-
-        let identity = super::GuardSubstitution::new([
-            (&guard, ExecutionCondition::boolean(false)),
-            (&guard, guard.clone()),
-        ]);
-
-        assert_eq!(
-            identity.apply(&condition),
-            condition,
-            "the final mapping determines whether rewriting is necessary"
-        );
-    }
-
-    #[test]
-    fn scoped_rewriting_reuses_roots_without_crossing_owner_or_map_boundaries() {
-        let input = |index| {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
-                index,
-            ))))
-        };
-
-        let values = BTreeMap::from([(input(0), input(4))]);
-        let owners = BTreeMap::from([(input(0), input(2))]);
-        let substitution = ExecutionSubstitution::new(&values, &owners);
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(0))));
-
-        assert_eq!(substitution.value(&input(0)), input(4));
-        assert_eq!(substitution.owner(&input(0)), input(2));
-        assert_eq!(substitution.value(&input(0)), input(4));
-
-        let first = substitution.value(&claim);
-        let second = substitution.value(&claim);
-
-        let (crate::ExecutionConditionKind::Trusted(first), crate::ExecutionConditionKind::Trusted(second)) =
-            (first.kind(), second.kind())
-        else {
-            panic!("value substitution retains the occurrence qualifier");
-        };
-
-        assert_eq!(**first, input(4));
-        assert!(Arc::ptr_eq(first, second), "the same root is rewritten once within its forest");
-
-        let other_values = BTreeMap::from([(input(0), input(5))]);
-        let other = ExecutionSubstitution::new(&other_values, &owners);
-
-        assert_eq!(other.value(&input(0)), input(5));
-        assert_eq!(other.owner(&input(0)), input(2));
-
-        let mut repeated = claim;
-
-        for index in 0..9 {
-            repeated = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-                if index % 2 == 0 {
-                    LogicalAnd
-                } else {
-                    LogicalOr
-                },
-                vec![repeated.clone(), repeated].into(),
-            ));
-        }
-
-        let expected = repeated.with_joined_values(&values, &owners);
-
-        for _ in 0..2 {
-            assert_eq!(
-                substitution.value(&repeated),
-                expected,
-                "a remembered rewrite gives the same result"
-            );
-        }
-    }
 
     #[test]
     fn rewriting_an_aggregate_base_retains_unchanged_fields() {

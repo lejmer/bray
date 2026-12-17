@@ -1361,25 +1361,6 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
             );
         }
 
-        let normal_completion = match *name {
-            "dormant" | "dormant_partial" | "same_site_loop" => Some(true),
-            "only_diverging" => Some(false),
-            _ => None,
-        };
-
-        if let Some(expected) = normal_completion
-            && !diagnostics.has_errors()
-        {
-            let dependencies =
-                crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
-
-            assert_eq!(
-                dependencies.normal_completion(),
-                expected,
-                "deferred case {name}, imported={imported}"
-            );
-        }
-
         if diagnostics.has_errors() == *valid {
             failures.push(format!(
                 "{name}, imported={imported}, valid={valid}: {}",
@@ -1434,7 +1415,7 @@ fn check_matrix_case(imported: bool, index: usize, expected: &str) {
 }
 
 #[test]
-fn returned_frame_contributes_its_body_only_when_executed() {
+fn accepts_returned_frames_that_borrow_a_local() {
     let provider = super::matrix::provider(
         "returned-frame-behavior",
         r"
@@ -1491,40 +1472,14 @@ fn returned_frame_contributes_its_body_only_when_executed() {
             crate::test_support::with_fixture_caller(&provider, source)
         };
 
-        let cancellation = crate::CancellationToken::new();
-        let binding = consumer.binding_context(&cancellation).expect("fixture declarations bind");
-
-        for (name, expected) in [
-            ("awaited", &["child"][..]),
-            ("started", &["child"][..]),
-            ("discarded", &[][..]),
-            ("replaced", &["child"][..]),
-        ] {
+        for name in ["awaited", "started", "discarded", "replaced"] {
             let key = crate::test_support::source_module_function_body_key(&consumer, &["app"], name);
-            let flow = consumer.storage_flow(key.clone()).expect("the frame has checked storage flow");
             let lowered = consumer.lowered_unit(key).expect("the frame use reaches lowering");
 
             assert!(
                 lowered.value().is_some() && !lowered.diagnostics().has_errors(),
                 "{name}, imported={imported}: {lowered:#?}"
             );
-
-            let called = flow
-                .value()
-                .deferred_calls()
-                .map(|call| {
-                    let declaration = call.target().declaration().expect("selected producer is a declaration");
-
-                    binding
-                        .member_name(declaration.symbol())
-                        .expect("selected declaration resolves")
-                        .expect("selected producer has a name")
-                        .as_str()
-                })
-                .filter(|name| matches!(*name, "child" | "replaced"))
-                .collect::<Vec<_>>();
-
-            assert_eq!(called, expected, "{name}, imported={imported}");
         }
     }
 }
@@ -1590,83 +1545,160 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
     }
 }
 
-#[test]
-fn widened_task_observation_keeps_completed_report_dependencies() {
-    let provider = super::matrix::provider("task-observation-reports", API);
-    let mut selections = String::new();
-
-    for index in 0..9 {
-        use std::fmt::Write;
-
-        write!(
-            selections,
-            "if selector == {index} {{ yield api.retain_state_in_report(state, cell); }} else "
-        )
-        .expect("writing fixture selections cannot fail");
-    }
-
-    let source = format!(
-        r"
-        module app;
-        using api;
-
-        async func caller(pos selector: u8, pos state: &api.State, pos cell: &api.Cell)
-        {{
-            let pending: Future<Result<&api.Cell, bool>> = {selections} {{
-                yield api.only<Result<&api.Cell, bool>>(Ok(cell), false);
-            }};
-            let task = pending.start();
-            _ = try await task.join();
-        }}
-    "
-    );
-
-    for imported in [false, true] {
-        use bray_symbols::{
-            DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
-        };
-
-        let consumer = if imported {
-            execution_consumer(
-                &provider,
-                &source
-                    .replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."),
-            )
-        } else {
-            crate::test_support::with_fixture_caller(&provider, &source)
-        };
-
-        let name = "caller";
-
-        let lowered = crate::test_support::source_function_lowering(&consumer, name);
-
-        assert!(
-            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
-            "imported={imported}: {lowered:#?}"
-        );
-
-        let expected = DependencyRequirement::direct(
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1))),
-            DependencyRequirementKind::ValueDependencies,
-        );
-
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
-
-        assert_eq!(
-            summary.completion_reports().as_deref(),
-            Some(&[expected][..]),
-            "imported={imported}"
-        );
-    }
+super::matrix::cases! {
+    formal_tuple_task_resumes_nested_carrier = 0,
+    formal_array_task_resumes_nested_carrier = 1,
+    formal_tuple_rejects_another_owners_carrier = 2,
+    implicit_nullable_task_retains_frame = 3,
+    staged_nullable_task_retains_adapted_frame = 4,
+    union_future_retains_capture_identity = 5,
+    union_future_retains_live_reference = 6,
+    task_returns_nullable_future = 7,
+    task_returns_union_future = 8,
+    union_task_input_keeps_authority_private = 9,
+    nullable_task_result_keeps_physical_address_bounds = 10,
+    nullable_task_result_keeps_independent_evidence = 11,
+    task_normal_or_diverging_producer = 12,
+    task_opaque_body_mutation_retires_input_evidence = 13,
+    returned_task_in_array_retains_frame = 14,
+    forwarded_task_retains_frame = 15,
+    returned_task_in_product_retains_frame = 16,
+    task_returns_inactive_future = 17,
+    task_returns_observation_future = 18,
+    forwarded_task_cannot_create_witness = 19,
+    nested_task_cannot_create_witness = 20,
+    normal_reference_releases_frame_borrow = 21,
+    task_reference_releases_frame_borrow = 22,
+    opaque_await_preserves_report_borrow = 23,
+    task_known_result_after_opaque = 24,
+    task_opaque_result_after_opaque = 25,
+    opaque_frame_borrow_released = 26,
+    task_pending_permission_unavailable = 27,
+    task_unrelated_join_permission_unavailable = 28,
+    task_join_opaque_reference_live = 29,
+    task_join_opaque_reference_mutation = 30,
+    task_cancel_opaque_reference_live = 31,
+    task_cancel_opaque_reference_mutation = 32,
+    task_join_reference_escape = 33,
+    task_join_reference_mutation = 34,
+    task_join_reference_live = 35,
+    task_join_reference_match_escape = 36,
+    task_join_opaque_reference_escape = 37,
+    task_cancel_reference_escape = 38,
+    task_cancel_reference_mutation = 39,
+    task_cancel_reference_live = 40,
+    task_cancel_reference_match_escape = 41,
+    task_cancel_opaque_reference_escape = 42,
+    task_forwarded_reference_escape = 43,
+    task_forwarded_reference_live = 44,
+    preformed_future_selected_after_completion = 45,
+    preformed_future_fabricated_after_completion = 46,
+    opaque_future_selected_after_completion = 47,
+    opaque_future_fabricated_after_completion = 48,
+    preformed_task_selected_after_completion = 49,
+    preformed_task_fabricated_after_completion = 50,
+    opaque_task_selected_after_completion = 51,
+    opaque_task_fabricated_after_completion = 52,
+    returned_task_outcome = 53,
+    returned_task_outcome_fabricated = 54,
+    unknown_alternative = 55,
+    unknown_refined = 56,
+    unknown_selected = 57,
+    unknown_mutated_selector = 58,
+    copied_guard_normal = 59,
+    copied_guard_partial = 60,
+    copied_guard_inactive = 61,
+    direct = 62,
+    alias = 63,
+    distinct_sites = 64,
+    distinct_declarations = 65,
+    both_fabricated = 66,
+    left_fabricated = 67,
+    right_fabricated = 68,
+    known_left = 69,
+    known_right = 70,
+    refined_left = 71,
+    refined_right = 72,
+    selected_fabrication = 73,
+    two_live = 74,
+    two_live_independent_fabrication = 75,
+    identity_helper = 76,
+    helper_choice = 77,
+    helper_choice_fabrication = 78,
+    dormant = 79,
+    normal_or_diverging = 80,
+    only_diverging = 81,
+    diverging_or_fabrication = 82,
+    mutated_selector = 83,
+    mutated_selector_fabrication = 84,
+    frame_borrow_ends = 85,
+    address_live = 86,
+    address_expired = 87,
+    independent_address_marker = 88,
+    borrow_live = 89,
+    borrow_expired = 90,
+    same_site_loop = 91,
+    tuple_owners = 92,
+    array_owners = 93,
+    boxed_future = 94,
+    boxed_capture = 95,
+    nullable_owner = 96,
+    swap_both_valid = 97,
+    swap_independent = 98,
+    swap_fabrication = 99,
+    inactive_partial = 100,
+    active_partial = 101,
+    dormant_partial = 102,
+    captured_field_fact = 103,
+    task_direct = 104,
+    task_selected_future = 105,
+    task_cancel_completion = 106,
+    task_cancel_fabrication = 107,
+    task_alias = 108,
+    task_frame_borrow_ends = 109,
+    task_unknown_alternative = 110,
+    task_partial_transfer = 111,
+    owned_body_mutation = 112,
+    selected_body_mutation = 113,
+    task_owned_body_mutation = 114,
+    task_owned_state = 115,
+    task_address_live = 116,
+    task_address_expired = 117,
+    task_independent_address_marker = 118,
+    task_completed_permission = 119,
+    nullable_completed_permission = 120,
+    nullable_fresh_permission = 121,
+    nullable_dropped_permission = 122,
+    task_unobserved_outcome_permission = 123,
+    task_dropped_permission = 124,
+    task_active_discarded_permission = 125,
+    task_discarded_permission = 126,
+    nullable_address_live = 127,
+    nullable_address_expired = 128,
+    nullable_independent_marker = 129,
+    refined_owned_body_effects = 130,
+    task_refined_owned_body_effects = 131,
+    task_selected_owned_body_mutation = 132,
+    task_unknown_refined = 133,
+    task_fabrication = 134,
+    captured_guard_refined = 135,
+    captured_guard_unselected = 136,
+    captured_guard_mutated = 137,
+    same_site_copied_inactive_guard = 138,
+    same_site_copied_active_guard = 139,
+    same_site_numeric_active_guard = 140,
+    same_site_numeric_inactive_guard = 141,
+    same_site_independent_first = 142,
+    same_site_independent_second = 143,
+    copied_real_equality_unknown = 144,
+    copied_real_equality_finite = 145,
+    copied_real_alias_equality_unknown = 146,
+    returned_fresh_carrier = 147,
+    same_site_nested_frames = 148,
 }
 
 #[test]
-fn fully_widened_task_result_retains_the_possible_panic_payload() {
-    use bray_symbols::{
-        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
-    };
-
+fn a_widened_task_result_rejects_a_panic_payload_that_borrows_a_local() {
     use std::fmt::Write;
 
     let provider = super::matrix::provider(
@@ -1725,28 +1757,17 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
                 crate::test_support::with_fixture_caller(&provider, &source)
             };
 
-            let flow = crate::test_support::source_function_storage_flow(&consumer, "observe");
+            let lowered = crate::test_support::source_function_lowering(&consumer, "observe");
 
             if escapes {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    crate::test_support::source_function_lowering(&consumer, "observe").diagnostics(),
+                    lowered.diagnostics(),
                     bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
                 );
             } else {
                 assert!(
-                    !flow.diagnostics().has_errors(),
-                    "imported={imported}: {:?}",
-                    flow.diagnostics()
-                );
-
-                let expected = DependencyRequirement::direct(
-                    DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(2))),
-                    DependencyRequirementKind::ValueDependencies,
-                );
-
-                assert!(
-                    flow.value().dependencies().requirements().contains(&expected),
-                    "imported={imported}"
+                    lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+                    "imported={imported}: {lowered:#?}"
                 );
             }
         }
@@ -1754,12 +1775,7 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
 }
 
 #[test]
-fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
-    use bray_symbols::{
-        DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, SymbolOrdinal,
-    };
-
+fn rejects_task_panic_reports_that_carry_a_local_borrow() {
     let provider = super::matrix::provider(
         "task-panic-report-propagation",
         r#"
@@ -1915,13 +1931,6 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             crate::test_support::with_fixture_caller(&provider, source)
         };
 
-        let dependency = |ordinal| {
-            DependencyRequirement::direct(
-                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
-                DependencyRequirementKind::ValueDependencies,
-            )
-        };
-
         for name in [
             "escaping",
             "escaping_catch",
@@ -1946,457 +1955,19 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             "independent_forwarded",
             "independent_selected_late",
             "discarded",
+            "return_left",
+            "propagate_right",
+            "catch_left",
+            "forward_both",
         ] {
-            let independent = crate::test_support::source_function_lowering(&consumer, name);
+            let accepted = crate::test_support::source_function_lowering(&consumer, name);
 
             assert!(
-                independent.value().is_some() && !independent.diagnostics().has_errors(),
-                "{name}, imported={imported}: {independent:#?}"
+                accepted.value().is_some() && !accepted.diagnostics().has_errors(),
+                "{name}, imported={imported}: {accepted:#?}"
             );
         }
-
-        for name in ["return_left", "propagate_right", "catch_left"] {
-            let lowered = crate::test_support::source_function_lowering(&consumer, name);
-
-            assert!(
-                lowered.value().is_some() && !lowered.diagnostics().has_errors(),
-                "{name}, imported={imported}: {lowered:#?}"
-            );
-
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
-
-            assert!(
-                summary.completion_reports().is_none(),
-                "{name}, imported={imported}: {summary:#?}"
-            );
-
-            if name == "propagate_right" {
-                let rows = summary.failure_outcomes().expect("propagated report has a panic outcome");
-
-                let borrowed = rows
-                    .iter()
-                    .filter(|row| row.kind == Some(DependencyFailureKind::Panic))
-                    .filter_map(|row| row.report.as_deref())
-                    .filter(|report| !report.is_empty())
-                    .collect::<Vec<_>>();
-
-                assert!(!borrowed.is_empty(), "{name}, imported={imported}: {rows:#?}");
-
-                assert!(
-                    borrowed.iter().all(|report| *report == [dependency(1)]),
-                    "{name}, imported={imported}: {borrowed:#?}"
-                );
-            } else {
-                assert_eq!(summary.requirements(), &[dependency(0)], "{name}, imported={imported}");
-            }
-        }
-
-        let lowered = crate::test_support::source_function_lowering(&consumer, "forward_both");
-
-        assert!(
-            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
-            "imported={imported}: {lowered:#?}"
-        );
-
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "forward_both");
-
-        let values = consumer
-            .semantic_value_store()
-            .expect("array selectors belong to the consumer's semantic store");
-
-        let mut carried = std::collections::BTreeSet::new();
-
-        for payload in summary.captured_values().iter().flat_map(|row| &*row.report_payloads) {
-            let [
-                bray_symbols::DependencyProjection::Element(term),
-                bray_symbols::DependencyProjection::UnionPayloadField { .. },
-            ] = payload.destination.projections()
-            else {
-                panic!("report retains its precise array component: {payload:?}");
-            };
-
-            let index = values
-                .constant_term_integer(*term)
-                .and_then(|value| value.to_u64())
-                .and_then(|index| u32::try_from(index).ok())
-                .expect("array report selector is a checked ordinal");
-
-            if !payload.requirements.is_empty() {
-                assert_eq!(
-                    payload.requirements.as_ref(),
-                    &[dependency(index)],
-                    "imported={imported}: {payload:?}"
-                );
-
-                carried.insert(index);
-            }
-        }
-
-        assert_eq!(carried, [0, 1].into(), "imported={imported}: {summary:#?}");
     }
-}
-
-#[test]
-fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
-    use std::fmt::Write;
-
-    let mut fields = String::new();
-    let mut panics = String::new();
-
-    for index in 0..8 {
-        write!(fields, "mut slot{index}: bool; ").expect("writing fixture fields cannot fail");
-
-        write!(
-            panics,
-            "if selector == {index} {{ target.slot{index} = true; panic(\"stop\"); }} "
-        )
-        .expect("writing fixture branches cannot fail");
-    }
-
-    let provider = super::matrix::provider(
-        "task-result-kind-budget",
-        &format!(
-            r"
-        module api;
-        struct Cell {{ {fields} }}
-        async func stop(pos selector: u8, pos target: &mut Cell) {{ {panics} loop {{}} }}
-    "
-        ),
-    );
-
-    let source = r"
-        module app;
-        using api;
-        async func caller(pos selector: u8, pos target: &mut api.Cell)
-        {
-            _ = await api.stop(selector, target).start().join();
-        }
-    ";
-
-    for imported in [false, true] {
-        use bray_bound_tree::{BoundExpression, StorageTaskOutcome};
-        use bray_symbols::DependencyFailureKind;
-
-        let consumer = if imported {
-            execution_consumer(
-                &provider,
-                &source
-                    .replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."),
-            )
-        } else {
-            crate::test_support::with_fixture_caller(&provider, source)
-        };
-
-        let key = crate::test_support::source_function_body_key(&consumer, "caller");
-        let unit = consumer.bound_unit(key.clone()).expect("task observer binds");
-        let flow = consumer.storage_flow(key.clone()).expect("task observer checks");
-        let lowered = consumer.lowered_unit(key).expect("task observer lowers");
-
-        assert!(
-            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
-            "imported={imported}: {lowered:#?}"
-        );
-
-        let await_site = unit
-            .value()
-            .tree()
-            .expressions()
-            .find_map(|(id, expression)| matches!(expression, BoundExpression::Await(_)).then_some(id.into()))
-            .expect("caller awaits the task observation");
-
-        let outcomes = flow
-            .value()
-            .task_outcome_mutations(await_site)
-            .map(|(outcome, _)| outcome)
-            .collect::<Vec<_>>();
-
-        assert!(
-            outcomes.contains(&StorageTaskOutcome::Abnormal {
-                depth: 0,
-                kind: DependencyFailureKind::Panic,
-                row: None,
-            }),
-            "panic rows share one group, imported={imported}: {outcomes:?}"
-        );
-
-        assert!(
-            outcomes.iter().any(|outcome| matches!(
-                outcome,
-                StorageTaskOutcome::Abnormal {
-                    depth: 0,
-                    kind: DependencyFailureKind::Cancellation,
-                    ..
-                }
-            )),
-            "the cancellation group remains reachable, imported={imported}: {outcomes:?}"
-        );
-
-        assert!(
-            !outcomes
-                .iter()
-                .any(|outcome| matches!(outcome, StorageTaskOutcome::Completed { .. } | StorageTaskOutcome::Widened)),
-            "the noncompleting body publishes only the two abnormal kinds, imported={imported}: {outcomes:?}"
-        );
-    }
-}
-
-#[test]
-fn task_observation_keeps_the_selected_panic_row() {
-    let provider = super::matrix::provider(
-        "task-panic-rows",
-        r#"
-        module api;
-        struct Cell { mut value: bool; }
-
-        async func stop(pos choose: bool, pos left: &mut Cell, pos right: &mut Cell)
-        {
-            if choose { left.value = false; panic("left"); }
-            right.value = false;
-            panic("right");
-        }
-    "#,
-    );
-
-    let source = r"
-        module app;
-        using api;
-
-        async func selected(pos choose: bool, pos left: &mut api.Cell, pos right: &mut api.Cell)
-        {
-            let task = api.stop(choose, left, right).start();
-            if choose { _ = await task.join(); }
-            else { _ = await task.join(); }
-        }
-
-        async func both(pos choose: bool, pos left: &mut api.Cell, pos right: &mut api.Cell)
-        {
-            let task = api.stop(choose, left, right).start();
-            _ = await task.join();
-        }
-    ";
-
-    for imported in [false, true] {
-        use bray_bound_tree::StorageTaskOutcome;
-
-        let consumer = if imported {
-            execution_consumer(
-                &provider,
-                &source
-                    .replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."),
-            )
-        } else {
-            crate::test_support::with_fixture_caller(&provider, source)
-        };
-
-        let panic_rows = |name| {
-            let key = crate::test_support::source_function_body_key(&consumer, name);
-            let unit = consumer.bound_unit(key.clone()).expect("task observer binds");
-            let flow = consumer.storage_flow(key.clone()).expect("task observer checks");
-            let lowered = consumer.lowered_unit(key).expect("task observer lowers");
-
-            assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{lowered:#?}");
-
-            unit.value()
-                .tree()
-                .expressions()
-                .filter_map(|(expression, node)| {
-                    let bray_bound_tree::BoundExpression::Await(_) = node else {
-                        return None;
-                    };
-
-                    let mut rows = Vec::new();
-
-                    for (outcome, _) in flow.value().task_outcome_mutations(expression.into()) {
-                        match outcome {
-                            StorageTaskOutcome::Abnormal {
-                                depth: 0,
-                                kind: bray_symbols::DependencyFailureKind::Panic,
-                                row,
-                            } => {
-                                rows.push(row.expect("a reached panic retains its body row"));
-                            }
-                            StorageTaskOutcome::Completed { .. } => panic!("the panicking task has no normal output"),
-                            _ => {}
-                        }
-                    }
-
-                    Some(rows)
-                })
-                .collect::<Vec<_>>()
-        };
-
-        let selected = panic_rows("selected");
-
-        let [left, right] = selected.as_slice() else {
-            panic!("each guard arm awaits once: {selected:?}");
-        };
-
-        let ([left], [right]) = (left.as_slice(), right.as_slice()) else {
-            panic!("each guard selects one body panic: {selected:?}");
-        };
-
-        assert_ne!(left, right);
-
-        let mut expected = [*left, *right];
-
-        expected.sort_unstable();
-
-        assert_eq!(panic_rows("both"), [expected.to_vec()]);
-    }
-}
-
-super::matrix::cases! {
-    formal_tuple_task_resumes_nested_carrier = 0,
-    formal_array_task_resumes_nested_carrier = 1,
-    formal_tuple_rejects_another_owners_carrier = 2,
-    implicit_nullable_task_retains_frame = 3,
-    staged_nullable_task_retains_adapted_frame = 4,
-    union_future_retains_capture_identity = 5,
-    union_future_retains_live_reference = 6,
-    task_returns_nullable_future = 7,
-    task_returns_union_future = 8,
-    union_task_input_keeps_authority_private = 9,
-    nullable_task_result_keeps_physical_address_bounds = 10,
-    nullable_task_result_keeps_independent_evidence = 11,
-    task_normal_or_diverging_producer = 12,
-    task_opaque_body_mutation_retires_input_evidence = 13,
-    returned_task_in_array_retains_frame = 14,
-    forwarded_task_retains_frame = 15,
-    returned_task_in_product_retains_frame = 16,
-    task_returns_inactive_future = 17,
-    task_returns_observation_future = 18,
-    forwarded_task_cannot_create_witness = 19,
-    nested_task_cannot_create_witness = 20,
-    normal_reference_releases_frame_borrow = 21,
-    task_reference_releases_frame_borrow = 22,
-    opaque_await_preserves_report_borrow = 23,
-    task_known_result_after_opaque = 24,
-    task_opaque_result_after_opaque = 25,
-    opaque_frame_borrow_released = 26,
-    task_pending_permission_unavailable = 27,
-    task_unrelated_join_permission_unavailable = 28,
-    task_join_opaque_reference_live = 29,
-    task_join_opaque_reference_mutation = 30,
-    task_cancel_opaque_reference_live = 31,
-    task_cancel_opaque_reference_mutation = 32,
-    task_join_reference_escape = 33,
-    task_join_reference_mutation = 34,
-    task_join_reference_live = 35,
-    task_join_reference_match_escape = 36,
-    task_join_opaque_reference_escape = 37,
-    task_cancel_reference_escape = 38,
-    task_cancel_reference_mutation = 39,
-    task_cancel_reference_live = 40,
-    task_cancel_reference_match_escape = 41,
-    task_cancel_opaque_reference_escape = 42,
-    task_forwarded_reference_escape = 43,
-    task_forwarded_reference_live = 44,
-    preformed_future_selected_after_completion = 45,
-    preformed_future_fabricated_after_completion = 46,
-    opaque_future_selected_after_completion = 47,
-    opaque_future_fabricated_after_completion = 48,
-    preformed_task_selected_after_completion = 49,
-    preformed_task_fabricated_after_completion = 50,
-    opaque_task_selected_after_completion = 51,
-    opaque_task_fabricated_after_completion = 52,
-    returned_task_outcome = 53,
-    returned_task_outcome_fabricated = 54,
-    unknown_alternative = 55,
-    unknown_refined = 56,
-    unknown_selected = 57,
-    unknown_mutated_selector = 58,
-    copied_guard_normal = 59,
-    copied_guard_partial = 60,
-    copied_guard_inactive = 61,
-    direct = 62,
-    alias = 63,
-    distinct_sites = 64,
-    distinct_declarations = 65,
-    both_fabricated = 66,
-    left_fabricated = 67,
-    right_fabricated = 68,
-    known_left = 69,
-    known_right = 70,
-    refined_left = 71,
-    refined_right = 72,
-    selected_fabrication = 73,
-    two_live = 74,
-    two_live_independent_fabrication = 75,
-    identity_helper = 76,
-    helper_choice = 77,
-    helper_choice_fabrication = 78,
-    dormant = 79,
-    normal_or_diverging = 80,
-    only_diverging = 81,
-    diverging_or_fabrication = 82,
-    mutated_selector = 83,
-    mutated_selector_fabrication = 84,
-    frame_borrow_ends = 85,
-    address_live = 86,
-    address_expired = 87,
-    independent_address_marker = 88,
-    borrow_live = 89,
-    borrow_expired = 90,
-    same_site_loop = 91,
-    tuple_owners = 92,
-    array_owners = 93,
-    boxed_future = 94,
-    boxed_capture = 95,
-    nullable_owner = 96,
-    swap_both_valid = 97,
-    swap_independent = 98,
-    swap_fabrication = 99,
-    inactive_partial = 100,
-    active_partial = 101,
-    dormant_partial = 102,
-    captured_field_fact = 103,
-    task_direct = 104,
-    task_selected_future = 105,
-    task_cancel_completion = 106,
-    task_cancel_fabrication = 107,
-    task_alias = 108,
-    task_frame_borrow_ends = 109,
-    task_unknown_alternative = 110,
-    task_partial_transfer = 111,
-    owned_body_mutation = 112,
-    selected_body_mutation = 113,
-    task_owned_body_mutation = 114,
-    task_owned_state = 115,
-    task_address_live = 116,
-    task_address_expired = 117,
-    task_independent_address_marker = 118,
-    task_completed_permission = 119,
-    nullable_completed_permission = 120,
-    nullable_fresh_permission = 121,
-    nullable_dropped_permission = 122,
-    task_unobserved_outcome_permission = 123,
-    task_dropped_permission = 124,
-    task_active_discarded_permission = 125,
-    task_discarded_permission = 126,
-    nullable_address_live = 127,
-    nullable_address_expired = 128,
-    nullable_independent_marker = 129,
-    refined_owned_body_effects = 130,
-    task_refined_owned_body_effects = 131,
-    task_selected_owned_body_mutation = 132,
-    task_unknown_refined = 133,
-    task_fabrication = 134,
-    captured_guard_refined = 135,
-    captured_guard_unselected = 136,
-    captured_guard_mutated = 137,
-    same_site_copied_inactive_guard = 138,
-    same_site_copied_active_guard = 139,
-    same_site_numeric_active_guard = 140,
-    same_site_numeric_inactive_guard = 141,
-    same_site_independent_first = 142,
-    same_site_independent_second = 143,
-    copied_real_equality_unknown = 144,
-    copied_real_equality_finite = 145,
-    copied_real_alias_equality_unknown = 146,
-    returned_fresh_carrier = 147,
-    same_site_nested_frames = 148,
 }
 
 #[test]

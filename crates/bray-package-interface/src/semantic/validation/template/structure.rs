@@ -304,46 +304,6 @@ fn validate_template(
         semantics.dependency_contracts.len(),
     )?;
 
-    validate_index(
-        Field::DependencyContract,
-        template.behavior().result_dependencies().raw(),
-        semantics.dependency_contracts.len(),
-    )?;
-
-    let result_dependencies = &semantics.dependency_contracts[template
-        .behavior()
-        .result_dependencies()
-        .to_index()
-        .expect("validated template result dependency index")];
-
-    semantics.validate_captured_execution(result_dependencies, template.inputs().len(), surface)?;
-
-    for condition in result_dependencies
-        .captured_values()
-        .iter()
-        .flat_map(|row| row.ownership.conditions())
-    {
-        semantics.validate_execution_term(*condition, template.inputs().len(), true, surface)?;
-    }
-
-    for transfer in result_dependencies
-        .captured_values()
-        .iter()
-        .flat_map(|row| row.ownership.transfers())
-    {
-        semantics.validate_owned_transfer(transfer, template.inputs().len(), surface)?;
-
-        semantics.validate_owned_preservation(
-            transfer,
-            &template.inputs().iter().map(|input| input.ty()).collect::<Vec<_>>(),
-            surface,
-        )?;
-    }
-
-    for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
-        semantics.validate_execution_term(carrier.guarantee(), template.inputs().len(), true, surface)?;
-    }
-
     let behavior = template.behavior();
 
     for symbol in behavior
@@ -352,10 +312,6 @@ fn validate_template(
         .map(|requirement| requirement.declaration())
     {
         validate_symbol(symbol, symbol_count, dependency_count)?;
-    }
-
-    for witness in behavior.witnesses() {
-        validate_implementation_reference(context, witness.declaration())?;
     }
 
     Ok(())
@@ -661,11 +617,5 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
 }
 
 fn behavior_order_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
-    if !is_strictly_sorted(behavior.execution_requirements()) {
-        Some(Rule::TemplateExecutionRequirementOrder)
-    } else if !is_strictly_sorted(behavior.witnesses()) {
-        Some(Rule::TemplateImplementationEvidenceOrder)
-    } else {
-        None
-    }
+    (!is_strictly_sorted(behavior.execution_requirements())).then_some(Rule::TemplateExecutionRequirementOrder)
 }

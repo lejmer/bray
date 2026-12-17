@@ -156,44 +156,6 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(None)
     }
 
-    fn callable_result_dependencies(
-        &self,
-        _callable: bray_symbols::CallableSymbolId,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
-        Ok(self
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .unwrap_or_else(|error| {
-                panic!("callable_result_dependencies must satisfy its checked construction contract: {error:?}")
-            }))
-    }
-    fn anonymous_result_dependencies(
-        &self,
-        _key: &bray_bound_tree::BoundUnitKey,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
-        panic!("anonymous result tests require a checked source body");
-    }
-
-    fn static_result_dependencies(
-        &self,
-        _declaration: bray_symbols::StaticSymbolId,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
-        Ok(self
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .expect("test initializer has no carried authority"))
-    }
-
-    fn default_result_dependencies(
-        &self,
-        _provider: bray_symbols::DefaultValueProvider,
-    ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
-        Ok(self
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .expect("test default summary has no retained inputs"))
-    }
-
     type UpstreamError = std::convert::Infallible;
 
     fn semantic_values(&self) -> &SemanticValueStore {

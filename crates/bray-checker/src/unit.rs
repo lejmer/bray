@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitKey, BoundUnitRoot, BoundUnitView,
-};
+use bray_bound_tree::{BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitRoot, BoundUnitView};
 use bray_symbols::{
     AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryContract,
     SymbolQueryRequest,
@@ -23,12 +21,10 @@ where
     unit: &'view BoundUnit,
     semantic_context: &'view SemanticUnitContext,
     context: &'view C,
-    recursive_results: Option<&'view std::collections::BTreeSet<CallableSymbolId>>,
     static_dependencies: Option<&'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>>,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
     unwind: Option<&'view bray_bound_tree::CheckedUnwind>,
     trusted_contracts: Option<&'view crate::TrustedContractInputs>,
-    result_dependencies: Option<&'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -41,16 +37,6 @@ where
 }
 
 impl<C> Copy for CheckerUnitView<'_, C> where C: CheckerRequestContext + ?Sized {}
-
-/// Identity of a body whose checked result participates in dependency inference.
-/// Anonymous symbols are unit-local, so their complete bound key is required.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum ResultDependencyOwner {
-    /// A declared callable, static initializer or default provider.
-    Declaration(bray_symbols::AnySymbolId),
-    /// A non-capturing anonymous callable body.
-    Anonymous(BoundUnitKey),
-}
 
 /// The exact root category exposed by a checker unit view.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -100,11 +86,9 @@ where
             semantic_context,
             context,
             source_snapshot: None,
-            recursive_results: None,
             static_dependencies: None,
             unwind: None,
             trusted_contracts: None,
-            result_dependencies: None,
         }
     }
 
@@ -127,20 +111,6 @@ where
         self
     }
 
-    /// Supplies component approximations and already resolved callee summaries.
-    /// Every component member has an entry before inference starts. Witness specialization
-    /// may select additional external declarations whose summaries remain normal queries.
-    pub fn with_result_dependencies(
-        mut self,
-        dependencies: &'view BTreeMap<ResultDependencyOwner, bray_symbols::DependencyContractTemplateId>,
-        recursive: &'view std::collections::BTreeSet<CallableSymbolId>,
-    ) -> Self {
-        self.result_dependencies = Some(dependencies);
-        self.recursive_results = Some(recursive);
-
-        self
-    }
-
     /// Supplies established product/thread identities for selected static references.
     pub fn with_static_dependencies(
         mut self,
@@ -151,82 +121,11 @@ where
         self
     }
 
-    pub(crate) fn static_dependencies(
-        self,
-    ) -> &'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot> {
-        self.static_dependencies
-            .expect("selected static reference has prepared storage identities")
-    }
-
-    pub(crate) fn is_recursive_result(self, callable: CallableSymbolId) -> bool {
-        self.recursive_results.is_some_and(|members| members.contains(&callable))
-    }
-
-    pub(crate) fn callable_result_dependencies(
-        self,
-        callable: CallableSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
-        self.result_dependencies
-            .and_then(|dependencies| {
-                dependencies
-                    .get(&ResultDependencyOwner::Declaration(callable.into_any()))
-                    .copied()
-            })
-            .map_or_else(|| self.context.callable_result_dependencies(callable), Ok)
-    }
-
-    pub(crate) fn anonymous_result_dependencies(
-        self,
-        key: &BoundUnitKey,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
-        self.result_dependencies
-            .and_then(|dependencies| dependencies.get(&ResultDependencyOwner::Anonymous(key.clone())).copied())
-            .map_or_else(|| self.context.anonymous_result_dependencies(key), Ok)
-    }
-
-    pub(crate) fn static_result_dependencies(
-        self,
-        declaration: bray_symbols::StaticSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
-        self.result_dependencies
-            .and_then(|dependencies| {
-                dependencies
-                    .get(&ResultDependencyOwner::Declaration(declaration.into()))
-                    .copied()
-            })
-            .map_or_else(|| self.context.static_result_dependencies(declaration), Ok)
-    }
-
-    pub(crate) fn default_result_dependencies(
-        self,
-        provider: bray_symbols::DefaultValueProvider,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
-        self.result_dependencies
-            .and_then(|dependencies| {
-                dependencies
-                    .get(&ResultDependencyOwner::Declaration(provider.symbol()))
-                    .copied()
-            })
-            .map_or_else(|| self.context.default_result_dependencies(provider), Ok)
-    }
-
     /// Supplies the owning analysis's checked unwind results.
     pub fn with_unwind(mut self, unwind: &'view bray_bound_tree::CheckedUnwind) -> Self {
         self.unwind = Some(unwind);
 
         self
-    }
-
-    pub(crate) fn call_cannot_unwind(self, expression: BoundExpressionId) -> bool {
-        self.unwind.is_some_and(|unwind| unwind.call_cannot_unwind(expression))
-    }
-
-    pub(crate) fn call_cannot_cancel(self, expression: BoundExpressionId) -> bool {
-        self.unwind.is_some_and(|unwind| unwind.call_cannot_cancel(expression))
-    }
-
-    pub(crate) fn target_cannot_unwind(self, target: bray_bound_tree::BoundCallableTarget) -> bool {
-        self.unwind.is_some_and(|unwind| unwind.target_cannot_unwind(target))
     }
 
     /// Supplies normalized trusted predicate contracts for body checking.

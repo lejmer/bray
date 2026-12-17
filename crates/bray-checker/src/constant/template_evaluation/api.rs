@@ -457,12 +457,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -686,12 +681,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -794,12 +784,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let template = template(
             CheckedTemplateKind::ConstantCallableBody,
@@ -863,12 +848,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let template = template(
             CheckedTemplateKind::GenericConstraint,
@@ -927,12 +907,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let [first, second] = [0, 1].map(|id| StructFieldSymbolId::from_symbol_id(SymbolId::new(id)));
 
@@ -1064,12 +1039,7 @@ mod tests {
             .intern_dependency_contract_template(DependencyContractTemplateData::new([]))
             .expect("fixture dependency contract must be interned");
 
-        let behavior = CheckedTemplateBehavior::new(
-            CheckedTemplateExecution::new([]),
-            dependency_contract,
-            dependency_contract,
-            [],
-        );
+        let behavior = CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependency_contract);
 
         let template = template(
             CheckedTemplateKind::ConstantDefinition,

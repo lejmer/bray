@@ -538,17 +538,12 @@ define_profile_query_kinds! {
     Symbol = 1070 => "symbol",
     SyntaxTree = 1071 => "syntax_tree",
     ForeignStaticContract = 1072 => "foreign_static_contract",
-    BodySemantics = 1073 => "body_semantics",
     DeclaredUnits = 1076 => "declared_units",
     OptimizedMir = 1077 => "optimized_mir",
     SourceOutputUnit = 1078 => "source_output_unit",
     ExecutionGuaranteeDiagnostics = 1079 => "execution_guarantee_diagnostics",
     ImportedStandardLibraryRecognition = 1080 => "imported_standard_library_recognition",
-    UnwindCandidate = 1081 => "unwind_candidate",
-    UnwindBehavior = 1082 => "unwind_behavior",
     SelectedBodyBehavior = 1083 => "selected_body_behavior",
-    PreparedBodyAnalysis = 1084 => "prepared_body_analysis",
-    ResultDependencyComponent = 1085 => "result_dependency_component",
     GeneratedLifecycle = 1086 => "generated_lifecycle",
     DestructionBody = 1088 => "destruction_body",
     ConstantBodyTemplate = 1089 => "constant_body_template",
@@ -647,8 +642,7 @@ mod tests {
                 1_029, 1_030, 1_031, 1_032, 1_033, 1_034, 1_035, 1_036, 1_037, 1_038, 1_039, 1_040, 1_041, 1_042,
                 1_043, 1_044, 1_045, 1_046, 1_047, 1_048, 1_049, 1_051, 1_052, 1_053, 1_054, 1_055, 1_056, 1_057,
                 1_058, 1_059, 1_060, 1_061, 1_062, 1_063, 1_064, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072,
-                1_073, 1_076, 1_077, 1_078, 1_079, 1_080, 1_081, 1_082, 1_083, 1_084, 1_085, 1_086, 1_088, 1_089,
-                1_090, 1_091, 1_092, 1_093,
+                1_076, 1_077, 1_078, 1_079, 1_080, 1_083, 1_086, 1_088, 1_089, 1_090, 1_091, 1_092, 1_093,
             ]
         );
     }

@@ -1,6 +1,5 @@
 use crate::analysis::check_control_flow;
 use crate::behavior::collect_selected_behavior;
-use crate::body_semantics::check_body_semantics;
 use crate::constant::{check_constant_term, evaluate_constant};
 use crate::expression::check_expression_semantics;
 use crate::memory::check_memory_operations;
@@ -16,9 +15,9 @@ use crate::{
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
-    BodyBehaviorContributions, CheckedBodySemantics, CheckedExpressionSemantics, CheckedExpressionTypes,
-    CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
-    DeclaredValueTypeTemplates, SelectedCall, SelectedIterationSource, SelectedOperation, StoragePlan,
+    BodyBehaviorContributions, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, SelectedCall,
+    SelectedIterationSource, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{
     CallableSignatureQuery, ConstantTermId, ConstantValueId, DeclarationDirectivesQuery, GenericConstraintsQuery,
@@ -69,10 +68,6 @@ pub struct DefaultMemoryOperationChecker;
 /// The standard Bray direct body-behavior collector.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultBodyBehaviorCollector;
-
-/// The standard correlated body-semantic checker.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DefaultBodySemanticChecker;
 
 /// Control-flow checking over one committed bound semantic unit.
 ///
@@ -206,35 +201,6 @@ where
 }
 
 impl<C> BodyBehaviorCollector<C> for DefaultBodyBehaviorCollector where C: CheckerRequestContext + ?Sized {}
-
-/// Correlated flow, storage, dependency, async, and behavior checking over one unit.
-pub trait BodySemanticChecker<C>: Sync
-where
-    C: CheckerRequestContext + crate::CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
-{
-    /// Establishes one immutable body-semantic stage from its checked prerequisites.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "body checking consumes independently prepared expression, pattern, storage and memory facts"
-    )]
-    fn check_body_semantics(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        prepared: &crate::PreparedBodyAnalysis,
-        behavior: &BodyBehaviorContributions,
-        expressions: &CheckedExpressionSemantics,
-        patterns: &CheckedPatterns,
-        storage: &StoragePlan,
-        memory: &CheckedMemoryOperations,
-    ) -> CheckerOutcome<CheckedBodySemantics, C::UpstreamError> {
-        check_body_semantics(request, prepared, behavior, expressions, patterns, storage, memory)
-    }
-}
-
-impl<C> BodySemanticChecker<C> for DefaultBodySemanticChecker where
-    C: CheckerRequestContext + crate::CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized
-{
-}
 
 /// Cooperating expression typing and semantic selection over one bound semantic unit.
 pub trait ExpressionSemanticChecker<C>: Sync

@@ -2,7 +2,7 @@ use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_e
 use bray_binder::{BindingQueryContext, BindingQueryError};
 use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedExpressionSemantics, SemanticSelection};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{CallableExecutionRequirement, DependencyContractTemplateId, TypeId};
+use bray_symbols::{CallableExecutionRequirement, TypeId};
 
 use crate::compilation::binder::CompilationBindingContext;
 
@@ -88,7 +88,6 @@ pub(super) fn checked_bound_contract(
 
 pub(in crate::compilation) struct CheckedSourceExpression {
     pub(in crate::compilation) result: TypeId,
-    pub(in crate::compilation) result_dependencies: DependencyContractTemplateId,
     pub(in crate::compilation) diagnostics: DiagnosticBag,
     pub(in crate::compilation) is_recovered: bool,
 }
@@ -138,18 +137,14 @@ pub(in crate::compilation) fn checked_source_expression(
         )
     })?;
 
-    let returned = super::super::result_dependencies::expression_result_dependencies(context, &key)?;
-
     let diagnostics = DiagnosticBag::merged_all([
         bound.result().diagnostics(),
         semantics.result().diagnostics(),
         storage.result().diagnostics(),
-        returned.diagnostics(),
     ]);
 
     Ok(CheckedSourceExpression {
         result: result.ty(),
-        result_dependencies: *returned.value(),
         diagnostics,
         is_recovered: expression.is_recovered() || result.is_recovered(),
     })

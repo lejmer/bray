@@ -30,7 +30,7 @@ use super::fixtures::{
 };
 
 #[test]
-fn protected_nested_cleanup_keeps_current_backing_effects() {
+fn disposing_a_nested_buffer_invalidates_only_its_backing() {
     let api = r#"
         trusted module std.cleanup_fixture;
 
@@ -118,35 +118,6 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
         "{:#?}",
         provider.check_diagnostics()
     );
-
-    for name in ["dispose", "dispose_incoming"] {
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
-
-        assert!(
-            summary.effects().iter().any(|effect| match effect {
-                bray_symbols::DependencyStorageEffect::Indirect {
-                    kind: bray_symbols::DependencyMutationKind::Retire,
-                    ..
-                } => true,
-                bray_symbols::DependencyStorageEffect::Direct {
-                    subject,
-                    kind: bray_symbols::DependencyMutationKind::Retire,
-                    ..
-                } => subject.projections().contains(&bray_symbols::DependencyProjection::OwnedTarget),
-                _ => false,
-            }),
-            "nested cleanup must publish actual retirement: {summary:#?}"
-        );
-
-        assert!(
-            !summary.effects().iter().any(|effect| matches!(
-                effect,
-                bray_symbols::DependencyStorageEffect::Unknown
-                    | bray_symbols::DependencyStorageEffect::UnboundedMutation { .. }
-            )),
-            "known nested descriptors must keep finite backing effects: {summary:#?}"
-        );
-    }
 
     for (replacement, rejected) in [
         (
@@ -317,18 +288,6 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
         let diagnostics = application.check_diagnostics();
 
         assert!(!diagnostics.has_errors(), "imported={imported}: {diagnostics:#?}");
-
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, "relay");
-
-        assert!(
-            summary.borrows().iter().any(|relation| relation.allocation().is_some()),
-            "imported={imported}: nullable forwarding retains the actual allocation origin: {summary:#?}"
-        );
-
-        assert!(
-            summary.requirements().is_empty() && summary.captured_values().iter().all(|row| row.carriers.is_empty()),
-            "origin separation grants no trusted access authority: {summary:#?}"
-        );
 
         let invalid = caller.replace("-> DataPointer<u8>", "-> u8\n            uses(raw_memory)").replace(
             "return std.allocation_fixture.forward(overflow);",
@@ -2494,95 +2453,6 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
 }
 
 #[test]
-fn raw_buffer_origins_require_recognition_and_survive_prefix_writes() {
-    let compilation = memory_library_compilation([r#"
-            trusted module app;
-
-            using core.memory;
-            using internal std.memory;
-
-            struct RawBuffer
-            {
-                pointer: DataPointer<u8>;
-                capacity: usize;
-                initialized: usize;
-            }
-
-            func ordinary() -> RawBuffer {
-                return { pointer = core.memory.null<u8>(), capacity = 1, initialized = 1 };
-            }
-
-            trusted func filled_buffer(pos value: u8, pos unused: &u8) -> std.memory.RawBuffer<u8>
-            {
-                let mut storage: std.memory.RawBuffer<u8> = match trusted std.memory.RawBuffer<u8>(capacity = 1)
-                {
-                    case Ok(buffer) { yield buffer; }
-                    case Error(_) { panic("buffer layout failed"); }
-                };
-                trusted internal std.memory.initialize_spare<u8>(&mut storage, value);
-                return storage;
-            }
-
-            trusted func drop_filled(pos unused: &u8)
-            {
-                let storage = filled_buffer(1, unused);
-            }
-
-            trusted func choose_buffer(pos input: std.memory.RawBuffer<u8>, pos reuse: bool) -> std.memory.RawBuffer<u8>
-            {
-                if reuse { return input; }
-                let value: u8 = 1;
-                return filled_buffer(value, &value);
-            }
-
-            trusted func drop_selected(pos input: std.memory.RawBuffer<u8>, pos reuse: bool)
-            {
-                let storage = choose_buffer(input, reuse);
-            }
-
-        "#]);
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    let filled = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "filled_buffer");
-
-    assert!(
-        filled.borrows().iter().any(|relation| relation.allocation().is_some()
-            && relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result),
-        "the real allocated pointer retains its independent origin after filling: {filled:#?}"
-    );
-
-    let append =
-        crate::compilation::result_dependencies::source_function_dependencies(&compilation, "initialize_spare");
-
-    assert!(
-        !append.effects().contains(&bray_symbols::DependencyStorageEffect::Unknown),
-        "the checked intrinsic retains its finite header and backing transitions: {append:#?}"
-    );
-
-    for name in ["drop_filled", "drop_selected"] {
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
-
-        assert!(
-            !summary.effects().contains(&bray_symbols::DependencyStorageEffect::Unknown),
-            "{name}: {summary:#?}"
-        );
-
-        if name == "drop_selected" {
-            assert!(summary.effects().iter().any(|effect| matches!(effect,
-                bray_symbols::DependencyStorageEffect::Direct { subject, kind: bray_symbols::DependencyMutationKind::Retire, .. }
-                    if subject.subject_root() == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-                        && subject.projections() == [bray_symbols::DependencyProjection::OwnedTarget])),
-                "the input alternative must retain its retirement effect: {summary:#?}");
-        }
-    }
-}
-
-#[test]
 fn raw_allocation_field_construction_transfers_ownership_once() {
     let compilation = memory_library_compilation([r#"
             module app;
@@ -4120,8 +3990,6 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             provider.check_diagnostics()
         );
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, "create_buffer");
-
         let local = memory_library_compilation([declarations.as_str(), caller.as_str()]);
         let imported = super::fixtures::execution_consumer(&provider, &caller);
 
@@ -4131,7 +3999,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             assert_eq!(
                 !diagnostics.has_errors(),
                 valid,
-                "mode={mode}, element={element}, value={value}: {diagnostics:#?}, summary={summary:#?}"
+                "mode={mode}, element={element}, value={value}: {diagnostics:#?}"
             );
 
             if !valid {
@@ -4266,22 +4134,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         }
     }
 
-    assert!(
-        failures.is_empty(),
-        "{}\n{:#?}",
-        failures.join("\n"),
-        ["store", "restore", "round_trip"].map(|name| {
-            let contract = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
-
-            format!(
-                "{name}: values={:?}, owned={:?}, stored={:?}, borrows={:?}",
-                contract.captured_values(),
-                contract.owned_result(),
-                contract.stored_values(),
-                contract.borrows()
-            )
-        })
-    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -4652,31 +4505,11 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
         for (application, imported) in [(&local, false), (&imported, true)] {
             let diagnostics = application.check_diagnostics();
 
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(application, "caller");
-
             assert_eq!(
                 !diagnostics.has_errors(),
                 valid,
-                "{result}, imported={imported}: {diagnostics:#?}, {summary:#?}"
+                "{result}, imported={imported}: {diagnostics:#?}"
             );
-
-            if valid {
-                assert!(
-                    !summary.requirements().iter().any(|requirement| matches!(
-                        requirement,
-                        bray_symbols::DependencyRequirement::Direct {
-                            kind: bray_symbols::DependencyRequirementKind::StorageAlive,
-                            ..
-                        }
-                    )),
-                    "a copied field does not retain its reading lifetime: {summary:#?}"
-                );
-
-                assert!(summary.requirements().iter().any(|requirement| matches!(requirement,
-                    bray_symbols::DependencyRequirement::Direct { subject, kind: bray_symbols::DependencyRequirementKind::ValueDependencies }
-                        if matches!(subject.subject_root(), bray_symbols::DependencySubjectRoot::Parameter(_))
-                            && !subject.projections().is_empty())), "carried pointer dependencies survive the copy: {summary:#?}");
-            }
 
             if let Some(failure) = failure {
                 bray_testing::assert_goal_state_diagnostic_kind(diagnostics, failure);

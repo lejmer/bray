@@ -67,7 +67,6 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
 
     for source in [source.to_owned(), loop_source] {
         let compilation = compilation(&source);
-        let callable = crate::test_support::source_function(&compilation, "walk");
         let cancellation = compilation.state.cancellation.clone();
 
         std::thread::scope(|scope| {
@@ -80,28 +79,6 @@ fn abstract_trait_results_converge_through_recursive_generic_composition() {
                     cancellation_ref.cancel();
                 }
             });
-
-            let context = compilation
-                .binding_context(&cancellation)
-                .expect("fixture compilation must provide a binding context");
-
-            let result = bray_binder::SymbolQueryProvider::resolve_symbol_query(
-                &context,
-                bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable.into()),
-            );
-
-            assert!(result.is_ok(), "recursive generic result must converge: {result:?}");
-
-            let result = result.expect("fixture `result` call must succeed");
-
-            assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
-
-            let contract = compilation
-                .semantic_value_store()
-                .expect("fixture compilation must provide its semantic value store")
-                .dependency_contract_template_data(*result.value());
-
-            assert!(!contract.requirements().is_empty());
 
             let bad = crate::test_support::source_function_lowering(&compilation, "bad");
 

@@ -120,7 +120,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 }
 
 #[test]
-fn nullable_nested_scope_exit_publishes_its_cleanup_plan() {
+fn nullable_propagation_from_a_nested_scope_destroys_its_locals() {
     let compilation = compilation(
         r#"module app;
 
@@ -169,14 +169,6 @@ func main(pos value: i32?) -> i32?
         .unwrap_or_else(|error| panic!("nullable storage must plan: {error:?}"));
 
     assert!(storage.diagnostics().is_empty(), "{:#?}", storage.diagnostics());
-
-    compilation
-        .storage_flow(key.clone())
-        .unwrap_or_else(|error| panic!("nullable storage flow must publish: {error:?}"));
-
-    compilation
-        .async_analysis(key.clone())
-        .unwrap_or_else(|error| panic!("nullable cleanup plans must publish: {error:?}"));
 
     let lowered = compilation
         .lowered_unit(key)

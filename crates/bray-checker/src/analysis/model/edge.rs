@@ -89,30 +89,6 @@ pub(crate) enum AnalysisPropagationOutcome {
     RunFailure(bray_symbols::DependencyFailureKind),
 }
 
-impl AnalysisPropagationOutcome {
-    pub(crate) fn variant(
-        self,
-        selection: &bray_bound_tree::SelectedPropagation,
-    ) -> Option<(bray_symbols::UnionVariantSymbolId, bool)> {
-        match self {
-            Self::Success | Self::Failure => selection.success().map(|(variant, _)| (variant, self == Self::Success)),
-            Self::RunFailure(kind) => {
-                let bray_bound_tree::SelectedPropagation::CurrentRun { panicked, cancelled, .. } = selection else {
-                    panic!("run failure has no checked RunResult selection");
-                };
-
-                Some((
-                    match kind {
-                        bray_symbols::DependencyFailureKind::Panic => panicked.0,
-                        bray_symbols::DependencyFailureKind::Cancellation => *cancelled,
-                    },
-                    true,
-                ))
-            }
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct AnalysisEdge {
     id: AnalysisEdgeId,
@@ -149,27 +125,7 @@ impl AnalysisEdge {
         self.kind
     }
 
-    pub(crate) const fn is_dependency_failure(self) -> bool {
-        matches!(
-            self.refinement,
-            Some(
-                AnalysisRefinement::InvocationFailure(..)
-                    | AnalysisRefinement::CleanupAdmissionFailure(_)
-                    | AnalysisRefinement::CleanupOutcome { failure: Some(_), .. }
-            )
-        )
-    }
-
     pub(crate) const fn refinement(self) -> Option<AnalysisRefinement> {
         self.refinement
-    }
-
-    pub(crate) const fn cleanup_failure_point(self) -> Option<bray_bound_tree::StorageExitPoint> {
-        match self.refinement {
-            Some(AnalysisRefinement::CleanupOutcome { scope, exit, failure: Some(_) }) => {
-                Some(bray_bound_tree::StorageExitPoint::new(scope, exit))
-            }
-            _ => None,
-        }
     }
 }

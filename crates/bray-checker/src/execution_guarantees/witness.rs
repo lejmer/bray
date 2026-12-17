@@ -152,159 +152,6 @@ impl ExecutionWitness {
         })
     }
 
-    pub(crate) fn has_guards(&self) -> bool {
-        self.conditions.keys().any(|condition| {
-            matches!(
-                (condition).kind(),
-                crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, _)
-            )
-        })
-    }
-
-    pub(crate) fn refine(
-        self: &mut Arc<Self>,
-        trusted: &mut super::ExecutionAssumptions,
-        assumptions: &mut super::ExecutionAssumptions,
-        cache: &super::ExecutionProofCache,
-    ) {
-        if !self.has_guards() {
-            return;
-        }
-
-        let derived = cache.refined_witness(self, trusted, assumptions);
-
-        // Publication owns fact keys while the cached result retains shared immutable operands.
-        for (condition, guarantee) in derived.iter() {
-            if condition.contains_trusted() {
-                condition.clone().assume(true, trusted);
-
-                if !self
-                    .conditions
-                    .get(condition)
-                    .is_some_and(|retained| retained.contains(guarantee))
-                {
-                    Arc::make_mut(self)
-                        .conditions
-                        .entry(condition.clone())
-                        .or_default()
-                        .extend(guarantee);
-                }
-            } else {
-                condition.clone().assume(true, assumptions);
-            }
-        }
-    }
-
-    pub(super) fn derived_conditions(
-        &self,
-        proof: &super::ExecutionProof<'_>,
-        assumptions: &super::ExecutionAssumptions,
-        cache: &super::ExecutionProofCache,
-    ) -> WitnessConditions {
-        let mut evidence = super::ExecutionAssumptions::default();
-
-        for condition in self.conditions.keys().filter(|condition| proof.decide(condition) == Some(true)) {
-            condition.clone().assume(true, &mut evidence);
-        }
-
-        let proof = cache.proof(&evidence, assumptions);
-
-        let mut derived = WitnessConditions::new();
-
-        for (condition, guarantee) in &self.conditions {
-            for observation in proof.refined_observations(condition).iter() {
-                let retained = derived.entry(observation.clone()).or_default();
-
-                retained.witness |= guarantee.witness;
-
-                for (address, owners) in guarantee.addresses.iter().filter(|(address, _)| observation.observes(address))
-                {
-                    retained
-                        .addresses
-                        .entry(address.clone())
-                        .or_default()
-                        .extend(owners.iter().cloned());
-                }
-            }
-        }
-
-        derived
-    }
-
-    pub(crate) fn owning_conditions<'a>(
-        &'a self,
-        proof: super::ExecutionProof<'_>,
-    ) -> impl Iterator<Item = &'a ExecutionCondition> {
-        self.conditions
-            .iter()
-            .filter(move |(condition, guarantee)| guarantee.witness && proof.owns_condition(condition))
-            .map(|(condition, _)| condition)
-    }
-
-    /// Keep each clause on its complete carrier with only the addresses it observes.
-    pub(crate) fn carry(
-        self: &mut Arc<Self>,
-        condition: &ExecutionCondition,
-        owning: bool,
-        addresses: &AddressDependencies,
-    ) {
-        if !self.available {
-            Arc::make_mut(self).available = true;
-        }
-
-        for clause in condition.conjuncts() {
-            let changed = self.conditions.get(clause).is_none_or(|retained| {
-                (owning && !retained.witness)
-                    || addresses.iter().any(|(address, owners)| {
-                        clause.observes_trusted(address)
-                            && !retained
-                                .addresses
-                                .get(address)
-                                .is_some_and(|retained| owners.is_subset(retained))
-                    })
-            });
-
-            if !changed {
-                continue;
-            }
-
-            let retained = Arc::make_mut(self).conditions.entry(clause.clone()).or_default();
-
-            retained.witness |= owning;
-
-            for (address, owners) in addresses.iter().filter(|(address, _)| clause.observes_trusted(address)) {
-                retained
-                    .addresses
-                    .entry(address.clone())
-                    .or_default()
-                    .extend(owners.iter().cloned());
-            }
-        }
-    }
-
-    /// Remove invalid clauses without copying unchanged predecessor evidence.
-    pub(crate) fn retain_conditions(
-        self: &mut Arc<Self>,
-        mut keep: impl FnMut(&ExecutionCondition, &ExecutionGuarantee) -> bool,
-    ) {
-        let removed = self
-            .conditions
-            .iter()
-            .filter(|(condition, guarantee)| !keep(condition, guarantee))
-            .map(|(condition, _)| condition.clone())
-            .collect::<Vec<_>>();
-
-        if removed.is_empty() {
-            return;
-        }
-
-        let witness = Arc::make_mut(self);
-
-        for condition in removed {
-            witness.conditions.remove(&condition);
-        }
-    }
-
     pub(crate) fn merge(self: &mut Arc<Self>, incoming: &Self) -> bool {
         let dependencies = incoming
             .dependencies
@@ -341,14 +188,6 @@ impl ExecutionWitness {
 }
 
 impl super::ExecutionCallEvidence {
-    pub(crate) fn joined_values(&self, substitution: &super::ExecutionSubstitution<'_>) -> Option<Self> {
-        if !substitution.has_changes() {
-            return None;
-        }
-
-        self.joined_conditions(&|value| substitution.value(value), &|owner| substitution.owner(owner))
-    }
-
     pub(super) fn joined_conditions(
         &self,
         rename: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
@@ -362,11 +201,6 @@ impl super::ExecutionCallEvidence {
         };
 
         let arguments = rename_arguments(&self.arguments);
-
-        let outputs = self
-            .outputs
-            .try_map(|value| Ok::<_, std::convert::Infallible>(rename(value)))
-            .expect("value substitution is total");
 
         let failure_rows = self
             .try_map_failure_guards(|value| Ok::<_, std::convert::Infallible>(rename(value)))
@@ -431,7 +265,6 @@ impl super::ExecutionCallEvidence {
             .collect();
 
         if arguments == self.arguments
-            && outputs == self.outputs
             && failure_rows == self.failure_rows
             && witness_inputs == self.witness_inputs
             && witness_allocations == self.witness_allocations
@@ -446,7 +279,6 @@ impl super::ExecutionCallEvidence {
         // Reuse each mapped field once, without copying the original historical context first.
         Some(Self {
             failure_rows,
-            outputs,
             implementation_witnesses: Arc::clone(&self.implementation_witnesses),
             arguments,
             witness_inputs,
@@ -463,7 +295,6 @@ impl super::ExecutionCallEvidence {
             trusted_boundary: self.trusted_boundary,
             pending_execution: self.pending_execution,
             storage_unchanged: self.storage_unchanged,
-            memory_access: self.memory_access,
             types: Arc::clone(&self.types),
         })
     }
@@ -474,61 +305,6 @@ mod tests {
     use super::ExecutionWitness;
     use crate::{ExecutionCondition, ExecutionPlace, ValueName};
     use std::collections::BTreeSet;
-
-    #[test]
-    fn refinement_discharges_a_known_outer_guard_without_assuming_the_remaining_guard() {
-        use bray_bound_tree::BoundOperator;
-
-        let outer = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
-
-        let inner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
-
-        let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
-        )));
-
-        let guarded = |guard: ExecutionCondition, value: ExecutionCondition| {
-            ExecutionCondition::operation(
-                BoundOperator::LogicalOr,
-                vec![
-                    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard]),
-                    value,
-                ],
-            )
-        };
-
-        let residual = guarded(inner.clone(), claim.clone());
-        let original = guarded(outer.clone(), residual.clone());
-        let mut witness = std::sync::Arc::new(ExecutionWitness::default());
-
-        witness.carry(&original, true, &Default::default());
-
-        let unproved = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(3))),
-        )));
-
-        let unproved_residual = guarded(inner.clone(), unproved.clone());
-
-        witness.carry(&guarded(outer.clone(), unproved_residual.clone()), true, &Default::default());
-
-        let mut trusted = [(original, true)].into();
-        let mut ordinary = [(outer, true)].into();
-
-        witness.refine(&mut trusted, &mut ordinary, &super::super::ExecutionProofCache::default());
-
-        assert!(witness.conditions.contains_key(&residual));
-        assert!(trusted.contains(&(residual.clone(), true)));
-        assert!(!witness.conditions.contains_key(&unproved_residual));
-        assert_ne!(unproved.prove_trusted(&trusted, &ordinary), Some(true));
-        assert_ne!(claim.prove_trusted(&trusted, &ordinary), Some(true));
-
-        ordinary.clear();
-        trusted.clear();
-        residual.assume(true, &mut trusted);
-        inner.assume(true, &mut ordinary);
-
-        assert_eq!(claim.prove_trusted(&trusted, &ordinary), Some(true));
-    }
 
     #[test]
     fn merging_witnesses_retains_all_possible_address_owners_and_reports_new_edges() {

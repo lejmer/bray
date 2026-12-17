@@ -314,22 +314,6 @@ fn trust_boundary_preserves_a_completed_call_result() {
 
         lowered_mir(&lowered);
     }
-
-    let forwarded = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "forward");
-
-    assert!(
-        forwarded.borrows().iter().any(|relation| {
-            relation.is_exact()
-                && relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
-                && relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                && relation.entry().is_some_and(|entry| {
-                    entry.subject_root()
-                        == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-                        && entry.projections().is_empty()
-                })
-        }),
-        "{forwarded:?}"
-    );
 }
 
 #[test]

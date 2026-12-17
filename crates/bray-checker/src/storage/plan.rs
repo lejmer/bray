@@ -193,7 +193,7 @@ where
             builder: Some(builder),
             diagnostics: bray_diagnostics::DiagnosticBag::new(),
             expression_accesses: BTreeMap::new(),
-            transfer_targets: crate::dependency::transfer_targets(request.unit()),
+            transfer_targets: transfer_targets(request.unit()),
             borrowed_values: BTreeMap::new(),
             planned_blocks: BTreeSet::new(),
             planned_patterns: BTreeSet::new(),
@@ -737,4 +737,21 @@ pub(super) const fn iteration_purpose(mode: bray_bound_tree::IterationSourceMode
         // Consuming iteration passes the source value like a by-value argument, so a borrow source stays a copy.
         bray_bound_tree::IterationSourceMode::Move => StorageAccessPurpose::ValueTransfer,
     }
+}
+
+/// The expression that owns each source position, for transfers that name their target by position.
+fn transfer_targets(unit: &bray_bound_tree::BoundUnit) -> BTreeMap<bray_declarations::SyntaxAnchor, BoundExpressionId> {
+    let mut targets = BTreeMap::new();
+
+    for (id, expression) in unit.tree().expressions() {
+        targets.insert(expression.origin().source_anchor().syntax(), id);
+
+        for block in expression.child_blocks() {
+            if let Some(block) = unit.tree().block(block) {
+                targets.insert(block.origin().source_anchor().syntax(), id);
+            }
+        }
+    }
+
+    targets
 }

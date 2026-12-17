@@ -41,7 +41,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
         )],
         [],
         CheckedTemplateNodeId::new(0),
-        CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependencies, dependencies, []),
+        CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), dependencies),
     ))
 }
 

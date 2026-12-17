@@ -15,10 +15,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use super::super::support::{
     bind_unit, check_control_flow, check_patterns, expression_candidates, map_binding_error, unit_walk_failure,
 };
-use super::super::view::{
-    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView, LivenessView, RefinementsView,
-    SemanticSelectionsView, StorageFlowView,
-};
+use super::super::view::{ExpressionTypesView, LiteralValuesView, SemanticSelectionsView};
 use crate::compilation::binder::{bind_declared_value_type_templates, binding_query_error};
 use crate::compilation::checker::checker_result;
 use crate::compilation::operation::{SemanticResolution, operation_expressions, selection_type_input};
@@ -138,34 +135,6 @@ impl Compilation {
         Ok(Arc::clone(published.result()))
     }
 
-    /// Returns durable last-use and lexical scope-boundary decisions for one unit.
-    pub fn liveness(&self, key: BoundUnitKey) -> Result<LivenessView, FactQueryError> {
-        let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(LivenessView::new(Arc::clone(published.result())))
-    }
-
-    /// Returns flow-sensitive analysis available at checked operation occurrences.
-    pub fn refinements(&self, key: BoundUnitKey) -> Result<RefinementsView, FactQueryError> {
-        let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(RefinementsView::new(Arc::clone(published.result())))
-    }
-
-    /// Returns checked storage, ownership, movement, and borrow decisions for one unit.
-    pub fn storage_flow(&self, key: BoundUnitKey) -> Result<StorageFlowView, FactQueryError> {
-        let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(StorageFlowView::new(Arc::clone(published.result())))
-    }
-
-    /// Returns normalized dependency contracts for semantic occurrences in one unit.
-    pub fn dependency_contracts(&self, key: BoundUnitKey) -> Result<DependencyContractsView, FactQueryError> {
-        let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(DependencyContractsView::new(Arc::clone(published.result())))
-    }
-
     /// Returns compiler-provided memory operations selected for one bound semantic unit.
     pub fn memory_operations(
         &self,
@@ -174,13 +143,6 @@ impl Compilation {
         let published = self.memory_operations_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
-    }
-
-    /// Returns async frame, suspension, task, and cleanup analysis for one unit.
-    pub fn async_analysis(&self, key: BoundUnitKey) -> Result<AsyncAnalysisView, FactQueryError> {
-        let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(AsyncAnalysisView::new(Arc::clone(published.result())))
     }
 
     /// Returns source-declared value type templates and equality constraints for one bound unit.

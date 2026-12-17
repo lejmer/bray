@@ -402,7 +402,7 @@ fn scoped_invocations_retain_distinct_inputs_and_clear_activity_before_exit() {
 }
 
 #[test]
-fn borrowed_scoped_capability_retains_its_receiver_storage_through_exit() {
+fn borrowed_scoped_capability_checks_and_lowers() {
     let compilation = compilation(
         r#"
         module app;
@@ -426,52 +426,6 @@ fn borrowed_scoped_capability_retains_its_receiver_storage_through_exit() {
     );
 
     let key = source_function_body_key(&compilation, "caller");
-
-    let storage = compilation
-        .storage_plan(key.clone())
-        .expect("fixture callable must have a storage plan");
-
-    let dependencies = compilation
-        .dependency_contracts(key.clone())
-        .expect("fixture `dependency_contracts` call must succeed");
-
-    let (entry, _) = dependencies
-        .value()
-        .calls()
-        .iter()
-        .find(|(site, _)| matches!(site, bray_bound_tree::BoundExecutionSite::ScopedEnter(_)))
-        .expect("fixture lookup must find its expected value");
-
-    let expression = entry
-        .expression()
-        .expect("fixture expression must retain its checked type or storage");
-
-    let (_, capability) = storage
-        .value()
-        .borrow_capability_entries()
-        .find(|(_, loan)| loan.expression() == Some(expression))
-        .expect("entry creates its receiver loan");
-
-    let receiver = storage
-        .value()
-        .root_identity(capability.access())
-        .expect("fixture `root_identity` call must succeed");
-
-    assert!(matches!(
-        storage.value().identity(receiver),
-        Some(bray_bound_tree::StorageIdentity::Parameter(_))
-    ));
-
-    let liveness = compilation.liveness(key.clone()).expect("fixture `liveness` call must succeed");
-
-    assert!(
-        liveness.value().is_last_use(
-            bray_bound_tree::BoundExecutionSite::ScopedExit(expression),
-            bray_bound_tree::BoundDependencySubject::Storage(receiver)
-        ),
-        "{:#?}",
-        liveness.value()
-    );
 
     let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -504,20 +458,6 @@ fn asynchronous_scoped_phases_drive_selected_frames_and_shield_exit() {
         );
 
         let key = source_function_body_key(&compilation, "caller");
-
-        let checked = compilation
-            .async_analysis(key.clone())
-            .expect("fixture callable must complete async analysis");
-
-        let phases = checked
-            .value()
-            .suspensions()
-            .iter()
-            .filter(|suspension| suspension.kind() == bray_bound_tree::AsyncSuspensionKind::ScopedCall)
-            .map(|suspension| suspension.occurrence())
-            .collect::<BTreeSet<_>>();
-
-        assert_eq!(phases.len(), usize::from(!enter.is_empty()) + usize::from(!exit.is_empty()));
 
         let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -668,7 +608,7 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
 }
 
 #[test]
-fn scoped_exit_errors_replace_the_body_result() {
+fn scoped_exit_errors_with_a_body_result_check_and_lower() {
     for (exit, capability, outcome) in [
         ("", "bool", "Error(Failure { pending = inactive() })"),
         ("async ", "bool", "Error(Failure { pending = inactive() })"),
@@ -719,18 +659,6 @@ fn scoped_exit_errors_replace_the_body_result() {
         );
 
         let key = source_function_body_key(&compilation, "caller");
-
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("fixture callable must complete storage flow");
-
-        assert!(
-            flow.value()
-                .exits()
-                .iter()
-                .any(|exit| matches!(exit.scope(), bray_bound_tree::StorageScope::ScopedResultReplacement(_))),
-            "{source}: the exit error must replace the pending body result"
-        );
 
         let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -933,7 +861,7 @@ struct Receiver<T>
 }
 
 #[test]
-fn cleanup_materializes_every_verified_lifecycle_storage() {
+fn cleanup_ends_the_only_local_owner() {
     let compilation = compilation(
         r#"
         module app;
@@ -979,82 +907,40 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let storage = compilation
-        .storage_plan(key.clone())
-        .expect("fixture callable must have a storage plan");
-
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must publish reached cleanup");
-
-    let required = flow
-        .value()
-        .exits()
-        .iter()
-        .flat_map(|exit| exit.cancellation_broadcast().iter().chain(exit.lifecycle_resolution()))
-        .filter_map(|access| storage.value().root_identity(*access))
-        .collect::<BTreeSet<_>>();
-
-    let owned_locals = required
-        .iter()
-        .copied()
-        .filter(|identity| {
-            matches!(
-                storage.value().identity(*identity),
-                Some(bray_bound_tree::StorageIdentity::LocalOwned(_))
-            )
-        })
-        .collect::<Vec<_>>();
-
-    let [resource] = owned_locals.as_slice() else {
-        panic!("the Resource must be the sole local owner selected for cleanup: {owned_locals:?}");
-    };
-
-    let resource_access = storage
-        .value()
-        .root_access(*resource)
-        .and_then(|access| storage.value().access(access))
-        .expect("the selected resource retains its checked root access");
-
     let lowered = compilation
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("resource cleanup must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
-    let cleanup_places = lowered_mir(&lowered)
+    let mir = lowered_mir(&lowered);
+    let values = compilation.semantic_value_store().expect("semantic values must be available");
+    let symbols = compilation.symbol_graph().expect("fixture symbols must be available");
+
+    let cleaned_locals = mir
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Cleanup { place, .. } => Some((place.storage(), place.ty())),
+            MirOperationKind::Cleanup { place, .. } => Some(place.storage()),
             _ => None,
         })
-        .collect::<Vec<_>>();
-
-    let cleanup_storages = cleanup_places
-        .iter()
-        .filter(|(storage, _)| {
-            lowered_mir(&lowered)
-                .storage(*storage)
-                .expect("fixture `storage` call must succeed")
-                .kind()
-                != &bray_ir::MirStorageKind::Return
+        .filter(|storage| {
+            mir.storage(*storage).expect("cleanup names its MIR storage").kind() == &bray_ir::MirStorageKind::Local
         })
-        .map(|(storage, _)| *storage)
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(cleanup_storages.len(), required.len(), "{cleanup_places:?}");
+    let cleaned_locals = cleaned_locals.into_iter().collect::<Vec<_>>();
+
+    let [resource] = cleaned_locals.as_slice() else {
+        panic!("the Resource must be the sole local owner selected for cleanup: {cleaned_locals:?}");
+    };
+
+    let resource = mir.storage(*resource).expect("cleanup names its MIR storage");
 
     assert!(
-        cleanup_storages.iter().any(|&storage| {
-            let owner = lowered_mir(&lowered).storage(storage).expect("cleanup names its MIR storage");
-
-            owner.kind() == &bray_ir::MirStorageKind::Local
-                && owner.ty() == resource_access.reached_type()
-                && matches!(owner.source(), bray_ir::MirSourceAnchor::Source(origin)
-                if origin.source_anchor() == resource_access.source())
-        }),
-        "MIR cleans up the Resource at its checked declaration source"
+        matches!(values.type_data(resource.ty()), bray_symbols::TypeData::Named { definition: bray_symbols::NamedTypeSymbolId::Struct(definition), .. }
+            if symbols.member_name((*definition).into()).is_some_and(|name| name.as_str() == "Resource")),
+        "MIR cleans up the Resource local"
     );
 }
 
@@ -1071,53 +957,6 @@ fn frame_admission_failure_retains_initialized_capture_cleanup() {
 fn assert_frame_admission_retains_capture(source: &str) {
     let compilation = compilation(source);
     let key = source_function_body_key(&compilation, "create");
-    let selections = compilation.semantic_selections(key.clone()).expect("factory selection");
-
-    let invocation = selections
-        .value()
-        .entries()
-        .iter()
-        .find_map(|entry| match entry.selection() {
-            bray_bound_tree::SemanticSelection::Call(call)
-                if matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) =>
-            {
-                Some(entry.expression())
-            }
-            _ => None,
-        })
-        .expect("fixture has a selected lazy factory");
-
-    let flow = compilation.storage_flow(key.clone()).expect("factory has checked storage flow");
-    let storage = compilation.storage_plan(key.clone()).expect("factory has a checked input slot");
-
-    let (input, _) = storage
-        .value()
-        .identity_entries()
-        .find(|(_, identity)| {
-            matches!(identity,
-                bray_bound_tree::StorageIdentity::InvocationInput { expression, ordinal }
-                    if *expression == invocation && ordinal.raw() == 0
-            )
-        })
-        .expect("factory keeps its staged guard before admission");
-
-    assert!(
-        !flow
-            .value()
-            .invocation_can_fail(invocation.into(), bray_symbols::DependencyFailureKind::Panic)
-    );
-
-    assert!(
-        flow.value().exits().iter().any(|exit| {
-            exit.exit() == invocation.into()
-                && exit
-                    .lifecycle_resolution()
-                    .iter()
-                    .any(|access| storage.value().root_identity(*access) == Some(input))
-        }),
-        "reservation failure leaves the staged input with caller cleanup"
-    );
-
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = lowered_mir(&lowered);
@@ -1333,9 +1172,8 @@ fn caught_replacement_lowers_cancellation_only_when_the_old_value_may_cancel() {
 }
 
 #[test]
-fn caught_construction_lowers_only_its_checked_failure_routes() {
-    // The constructor's contract reports only panics. Its panic stops at the catch, so the
-    // checker plans no cleanup for the function body on this exit.
+fn caught_fallible_construction_checks_and_lowers() {
+    // The constructor's contract reports only panics, and the catch stops them.
     let compilation = compilation(
         r#"
         module app;
@@ -1403,38 +1241,6 @@ fn caught_construction_lowers_only_its_checked_failure_routes() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
     let key = source_function_body_key(&compilation, "create");
-    let selections = compilation.semantic_selections(key.clone()).expect("creation selection");
-
-    let construction = selections
-        .value()
-        .entries()
-        .iter()
-        .find_map(|entry| match entry.selection() {
-            bray_bound_tree::SemanticSelection::Call(call)
-                if matches!(call.target(),
-            bray_bound_tree::BoundCallableTarget::Declaration(instance)
-                if matches!(instance.definition().callable_symbol(), bray_symbols::CallableSymbolId::Constructor(_))) =>
-            {
-                Some(entry.expression())
-            }
-            _ => None,
-        })
-        .expect("fixture has a selected construction");
-
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("creation has checked storage flow");
-
-    assert!(
-        flow.value()
-            .invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Panic)
-    );
-
-    assert!(
-        !flow
-            .value()
-            .invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Cancellation)
-    );
 
     compilation
         .lowered_unit(key)
@@ -1545,41 +1351,14 @@ fn scope_broadcast_visits_a_task_capability_consumed_by_scoped_exit() {
     let storage = compilation.storage_plan(key.clone()).expect("fixture storage plan");
     let storage = storage.value();
 
-    let (capability, expression) = storage
+    let capability = storage
         .identity_entries()
-        .find_map(|(identity, record)| match record {
-            bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. } => Some((identity, expression)),
-            _ => None,
+        .find_map(|(identity, record)| {
+            matches!(record, bray_bound_tree::StorageIdentity::ScopedCapability { .. }).then_some(identity)
         })
         .expect("with binds the owned lease capability");
 
-    let access = storage.root_access(capability).expect("lease capability has a root access");
     let ty = storage.storage_type(capability).expect("lease capability has a type");
-
-    let checked = compilation.storage_flow(key.clone()).expect("fixture reached cleanup");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
-
-    let plans = checked
-        .value()
-        .exits()
-        .iter()
-        .filter(|plan| plan.scoped_exit() == Some(expression))
-        .collect::<Vec<_>>();
-
-    assert!(!plans.is_empty());
-
-    let committed = plans
-        .iter()
-        .find(|plan| plan.exit() == expression.into())
-        .expect("cancellation after entry completion owns the acquired capability");
-
-    assert_eq!(committed.cancellation_broadcast(), &[access]);
-
-    for plan in plans {
-        assert_eq!(plan.cancellation_broadcast(), &[access]);
-        assert!(!plan.lifecycle_resolution().contains(&access), "exit consumes the capability");
-    }
 
     let lowered = compilation
         .lowered_unit(key)
@@ -1804,19 +1583,6 @@ fn scoped_backing_rejection_reaches_the_catch_before_entering_the_scope() {
                 _ => None,
             })
             .expect("fixture has one scoped use");
-
-        let expression = scoped.expression();
-
-        let storage = compilation
-            .storage_flow(key.clone())
-            .expect("scope publishes its reached exits");
-
-        assert!(!storage.value().invocation_can_fail(
-            bray_bound_tree::BoundExecutionSite::ScopedEnter(expression),
-            bray_symbols::DependencyFailureKind::Panic
-        ));
-
-        assert!(storage.value().exits().iter().any(|exit| exit.exit() == expression.into()));
 
         let lowered = compilation.lowered_unit(key).expect("backing rejection has checked cleanup");
         let mir = lowered_mir(&lowered);
@@ -2258,18 +2024,6 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
     );
 
     let key = source_function_body_key(&compilation, "caller");
-
-    let checked = compilation
-        .async_analysis(key.clone())
-        .expect("fixture callable must complete async analysis");
-
-    assert!(
-        checked
-            .value()
-            .suspensions()
-            .iter()
-            .any(|point| point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup)
-    );
 
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -3000,19 +2754,6 @@ fn inactive_future_cleanup_composes_without_result_storage() {
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let checked = compilation
-            .async_analysis(key.clone())
-            .expect("fixture callable must complete async analysis");
-
-        assert!(
-            checked
-                .value()
-                .suspensions()
-                .iter()
-                .any(|point| point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup),
-            "inactive ownership end: {body}"
-        );
-
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = lowered_mir(&lowered);
@@ -3382,7 +3123,7 @@ fn synchronous_bodies_end_only_futures_whose_captured_values_end_without_waiting
 }
 
 #[test]
-fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
+fn destructors_consume_parts_only_when_their_finalizers_do_not_suspend() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
         ("async finalize() { await pause(); }", false),
@@ -3414,17 +3155,6 @@ fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_conte
                 !application.check_diagnostics().has_errors(),
                 "{:?}",
                 application.check_diagnostics()
-            );
-
-            let key = destructor_body_key(&application);
-
-            let body = application
-                .body_semantics_with_cancellation(key, &crate::CancellationToken::new())
-                .expect("fixture `body_semantics_with_cancellation` call must succeed");
-
-            assert!(
-                body.result().value().storage_flow().receiver_cleanup().is_empty(),
-                "consumed fields have no implicit receiver tail"
             );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -3560,9 +3290,7 @@ fn destructor_receiver_tail_retains_normal_completion() {
 }
 
 #[test]
-fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
-    // The conditional body splits outcome lanes. Their join at the catch must not
-    // mix the displaced Ok facts with the replacing Error facts of the same region.
+fn scoped_exit_errors_replacing_a_caught_success_are_accepted() {
     for body in [
         "yield if choose { yield work().start(); } else { yield work().start(); };",
         "yield { yield work().start(); };",
@@ -3605,28 +3333,6 @@ fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
-
-        let key = source_function_body_key(&compilation, "caller");
-        let bound = compilation.bound_unit(key.clone()).expect("caller binds");
-        let flow = compilation.storage_flow(key).expect("caller completes storage flow");
-
-        let caught = bound
-            .value()
-            .tree()
-            .expressions()
-            .filter_map(|(_, expression)| match expression {
-                bray_bound_tree::BoundExpression::Match(matched) => Some(matched),
-                _ => None,
-            })
-            .last()
-            .expect("caller matches the caught result");
-
-        for arm in caught.arms() {
-            assert!(
-                flow.value().is_block_reachable(arm.body()),
-                "{body}: every caught outcome remains reachable"
-            );
-        }
     }
 }
 

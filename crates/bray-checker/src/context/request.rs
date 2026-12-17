@@ -201,24 +201,6 @@ pub trait CheckerRequestContext: Sync {
         diagnostics: &mut bray_diagnostics::DiagnosticBag,
     ) -> CheckerQueryResult<(), Self::UpstreamError>;
 
-    /// Returns the inferred contract retained by one callable's returned value.
-    fn callable_result_dependencies(
-        &self,
-        callable: bray_symbols::CallableSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>;
-
-    /// Returns the checked result contract of a statically selected anonymous body.
-    fn anonymous_result_dependencies(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>;
-
-    /// Returns the checked result contract of a static initializer, independently of shutdown.
-    fn static_result_dependencies(
-        &self,
-        declaration: bray_symbols::StaticSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>;
-
     /// Resolves an abstract method using captured witnesses before the active context.
     fn witness_callable(
         &self,
@@ -233,12 +215,6 @@ pub trait CheckerRequestContext: Sync {
         )>,
         Self::UpstreamError,
     >;
-
-    /// Returns the retained dependencies of a selected runtime-default provider.
-    fn default_result_dependencies(
-        &self,
-        provider: bray_symbols::DefaultValueProvider,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError>;
 
     /// Returns the compilation-wide symbol graph.
     fn symbols(&self) -> &SymbolGraph;

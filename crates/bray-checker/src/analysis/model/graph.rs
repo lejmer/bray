@@ -3,7 +3,7 @@ use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnitId};
 use super::super::id::{AnalysisBlockId, AnalysisEdgeId, AnalysisOperationId};
 
 use super::edge::{AnalysisCaughtResult, AnalysisEdge, AnalysisEdgeKind, AnalysisRefinement};
-use super::operation::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
+use super::operation::AnalysisOperation;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct AnalysisBlock {
@@ -34,10 +34,6 @@ impl AnalysisBlock {
         self.report_boundary = boundary;
 
         self
-    }
-
-    pub(crate) const fn report_boundary(&self) -> Option<BoundExpressionId> {
-        self.report_boundary
     }
 
     pub(crate) const fn id(&self) -> AnalysisBlockId {
@@ -124,40 +120,6 @@ impl ControlFlowGraph {
         self.loop_expressions.get(&header).copied()
     }
 
-    pub(crate) fn select_cleanup_suspensions(
-        &mut self,
-        scopes: &std::collections::BTreeSet<bray_bound_tree::StorageScope>,
-        replacements: &std::collections::BTreeSet<BoundExpressionId>,
-        inputs: &std::collections::BTreeMap<
-            BoundExpressionId,
-            std::collections::BTreeSet<bray_bound_tree::BodyBehaviorCall>,
-        >,
-        abandoned_suspends: impl Fn(bray_bound_tree::StorageIdentityId) -> bool,
-    ) {
-        for operation in &mut self.operations {
-            operation.cleanup_suspension = match operation.kind {
-                AnalysisOperationKind::ScopeExit {
-                    scope: bray_bound_tree::StorageScope::AbandonedTransfer { value, .. },
-                    phase: AnalysisScopeExitPhase::LifecycleResolution,
-                    ..
-                } => abandoned_suspends(value),
-                AnalysisOperationKind::ScopeExit {
-                    scope,
-                    phase: AnalysisScopeExitPhase::LifecycleResolution,
-                    ..
-                } => scopes.contains(&scope),
-                AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression)) => {
-                    replacements.contains(&expression) || inputs.contains_key(&expression)
-                }
-                AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } => invocation
-                    .expression()
-                    .is_some_and(|expression| inputs.contains_key(&expression)),
-                AnalysisOperationKind::AssignmentInstall(expression) => replacements.contains(&expression),
-                _ => false,
-            };
-        }
-    }
-
     pub(crate) fn new(
         unit: BoundUnitId,
         entry: AnalysisBlockId,
@@ -235,10 +197,6 @@ impl ControlFlowGraph {
         self
     }
 
-    pub(crate) fn report_parent(&self, boundary: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.report_parents[&boundary]
-    }
-
     pub(in crate::analysis) fn with_scoped_uses(
         mut self,
         scoped_uses: std::collections::BTreeMap<bray_bound_tree::StorageScope, BoundExpressionId>,
@@ -248,12 +206,6 @@ impl ControlFlowGraph {
         self
     }
 
-    pub(crate) const fn scoped_uses(
-        &self,
-    ) -> &std::collections::BTreeMap<bray_bound_tree::StorageScope, BoundExpressionId> {
-        &self.scoped_uses
-    }
-
     pub(in crate::analysis) fn with_generator_yields(
         mut self,
         yields: std::collections::BTreeMap<BoundExpressionId, BoundExpressionId>,
@@ -261,30 +213,6 @@ impl ControlFlowGraph {
         self.generator_yields = yields;
 
         self
-    }
-
-    pub(crate) fn generator_yield(&self, expression: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.generator_yields.get(&expression).copied()
-    }
-
-    pub(crate) fn generator_yields(&self) -> impl Iterator<Item = (BoundExpressionId, BoundExpressionId)> + '_ {
-        self.generator_yields.iter().map(|(&element, &generator)| (element, generator))
-    }
-
-    pub(crate) fn exited_report_boundaries(&self, edge: &AnalysisEdge) -> impl Iterator<Item = BoundExpressionId> + '_ {
-        let source = self
-            .block(edge.source())
-            .expect("report source belongs to its graph")
-            .report_boundary();
-
-        let target = self
-            .block(edge.target())
-            .expect("report destination belongs to its graph")
-            .report_boundary();
-
-        std::iter::successors(source, |boundary| self.report_parent(*boundary)).take_while(move |boundary| {
-            !std::iter::successors(target, |parent| self.report_parent(*parent)).any(|parent| parent == *boundary)
-        })
     }
 
     /// Components precede every successor outside their own cycle.
@@ -315,22 +243,6 @@ impl ControlFlowGraph {
             })
     }
 
-    /// Whether the edge's component follows every other enabled successor.
-    pub(in crate::analysis) fn is_last_successor(
-        &self,
-        source: &AnalysisBlock,
-        edge: &AnalysisEdge,
-        enabled: impl Fn(AnalysisEdgeId) -> bool,
-    ) -> bool {
-        let rank = self.component_order(edge.target());
-
-        source.successors().iter().all(|&successor| {
-            successor == edge.id()
-                || !enabled(successor)
-                || self.component_order(self.edge(successor).expect("successor belongs to its graph").target()) < rank
-        })
-    }
-
     pub(crate) const fn unit(&self) -> BoundUnitId {
         self.unit
     }
@@ -353,23 +265,6 @@ impl ControlFlowGraph {
 
     pub(crate) fn exits(&self) -> &[AnalysisExit] {
         &self.exits
-    }
-
-    /// Exits that publish a normal result, including the error variant of a Result.
-    pub(crate) fn completion_exits(&self) -> impl Iterator<Item = &AnalysisExit> {
-        self.exits.iter().filter(|exit| {
-            matches!(
-                exit.kind(),
-                AnalysisExitKind::Return
-                    | AnalysisExitKind::NormalFallthrough
-                    | AnalysisExitKind::ResultErrorPropagation
-            )
-        })
-    }
-
-    /// Exits that transfer the run's panic or cancellation outcome.
-    pub(crate) fn abnormal_exits(&self) -> impl Iterator<Item = &AnalysisExit> {
-        self.exits.iter().filter(|exit| exit.kind().failure_kind().is_some())
     }
 
     pub(crate) fn block(&self, id: AnalysisBlockId) -> Option<&AnalysisBlock> {

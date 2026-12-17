@@ -34,8 +34,6 @@ pub enum SymbolQueryKind {
     GenericConstraints,
     /// The callable signature excluding executable body checking.
     CallableSignature,
-    /// Dependencies retained by the callable's returned value.
-    CallableResultDependencies,
     /// Checked callable contracts, effects, and capabilities.
     CallableContracts,
     /// Caller predicates independent of inferred body behavior.
@@ -84,7 +82,7 @@ pub enum SymbolQueryKind {
     OverloadSignatureTemplate,
 }
 
-pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 32] = [
+pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 31] = [
     SymbolQueryKind::Members,
     SymbolQueryKind::Imports,
     SymbolQueryKind::Directives,
@@ -93,7 +91,6 @@ pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 32] = [
     SymbolQueryKind::GenericTypeConstraints,
     SymbolQueryKind::GenericConstraints,
     SymbolQueryKind::CallableSignature,
-    SymbolQueryKind::CallableResultDependencies,
     SymbolQueryKind::CallableContracts,
     SymbolQueryKind::CallablePredicateContracts,
     SymbolQueryKind::CallableContractTemplate,
@@ -131,7 +128,6 @@ impl SymbolQueryKind {
             Self::GenericTypeConstraints => "generic_type_constraints",
             Self::GenericConstraints => "generic_constraints",
             Self::CallableSignature => "callable_signature",
-            Self::CallableResultDependencies => "callable_result_dependencies",
             Self::CallableContracts => "callable_contracts",
             Self::CallablePredicateContracts => "callable_predicate_contracts",
             Self::CallableContractTemplate => "callable_contract_template",
@@ -166,7 +162,6 @@ impl SymbolQueryKind {
                 self,
                 Self::GenericTypeConstraints
                     | Self::GenericConstraints
-                    | Self::CallableResultDependencies
                     | Self::CallableContracts
                     | Self::CallablePredicateContracts
                     | Self::ConstantDefinition
@@ -197,7 +192,6 @@ impl SymbolQueryKind {
             | Self::GenericTypeConstraints
             | Self::GenericConstraints => GenericOwnerId::try_new(symbol).is_some(),
             Self::CallableSignature
-            | Self::CallableResultDependencies
             | Self::CallableContracts
             | Self::CallablePredicateContracts
             | Self::CallableContractTemplate => supports_callable_queries(kind),

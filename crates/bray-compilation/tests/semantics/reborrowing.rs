@@ -182,7 +182,7 @@ func run(pos counter: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation.storage_flow(key.clone()).expect("call reborrow flow");
+        let flow = compilation.lowered_unit(key.clone()).expect("call reborrow flow");
 
         assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
 
@@ -385,7 +385,7 @@ func pair(pos first: &mut Counter, pos second: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation.storage_flow(key.clone()).expect("field reborrow flow");
+        let flow = compilation.lowered_unit(key.clone()).expect("field reborrow flow");
 
         if let Some(expected) = expected {
             assert!(flow.diagnostics().has_errors(), "{body}");
@@ -458,7 +458,7 @@ fn mutable_trait_fulfillment_receivers_authorize_field_assignment() {
     let key = source_trait_callable_fulfillment_body_key(&compilation, "swap");
 
     let flow = compilation
-        .storage_flow(key)
+        .lowered_unit(key)
         .unwrap_or_else(|error| panic!("fulfillment storage flow must publish: {error:?}"));
 
     assert!(

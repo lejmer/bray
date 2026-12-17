@@ -83,13 +83,6 @@ fn platform_local_state_preserves_storage_in_source_and_imported_contracts() {
             provider.check_diagnostics()
         );
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, "call_platform");
-
-        assert!(
-            summary.effects().is_empty(),
-            "native local state access leaves Bray storage unchanged: {summary:#?}"
-        );
-
         let caller = format!(
             r#"
             module app;

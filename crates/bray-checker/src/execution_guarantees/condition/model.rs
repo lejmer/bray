@@ -388,11 +388,6 @@ impl ExecutionCondition {
         self.0.contains_deferred
     }
 
-    /// The highest join path number that this condition names, or zero when it names none.
-    pub(crate) fn last_join_path(&self) -> u32 {
-        self.0.join_path
-    }
-
     /// The root bits of every identified value or storage root in this condition.
     pub(crate) fn roots(&self) -> u64 {
         self.0.roots
@@ -411,20 +406,10 @@ impl ExecutionCondition {
             .unwrap_or_else(|| self.clone())
     }
 
-    /// Whether a subterm can equal an input with these root bits. `u64::MAX`
-    /// admits every subterm, including inputs that have no identified root.
-    pub(crate) fn may_contain(&self, roots: u64) -> bool {
-        roots == u64::MAX || self.0.roots & roots != 0
-    }
-
     /// Whether a subterm can equal a condition with exactly these root bits. A
     /// condition without identified roots can equal any subterm.
     pub(super) fn may_contain_all(&self, roots: u64) -> bool {
         roots & !self.0.roots == 0
-    }
-
-    pub(super) fn may_depend_on(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
-        self.0.mutations & super::traversal::mutation_bit(mutation.occurrence()) != 0
     }
 
     pub(super) fn contains_storage(&self) -> bool {

@@ -27,19 +27,6 @@ impl ExecutionCondition {
         Self::new(K::DeferredValue { value, frame })
     }
 
-    /// The same latent environment carried through moves and owning wrappers.
-    pub(crate) fn deferred_value(
-        &self,
-    ) -> Option<&std::sync::Arc<crate::execution_guarantees::ExecutionDeferredValue>> {
-        match self.kind() {
-            K::DeferredValue { frame, .. } => Some(frame),
-            K::CapturedValue { value, .. } | K::Observation { contents: value, .. } | K::Borrowed(value) => {
-                value.deferred_value()
-            }
-            _ => self.nullable_payload_snapshot()?.deferred_value(),
-        }
-    }
-
     /// Captures physical information with this evaluated value, sharing its data and carried graph.
     pub(crate) fn captured_value(
         self,
@@ -77,54 +64,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Complete regions supplied by this evaluated value to an opaque operation.
-    pub(crate) fn captured_input_regions(
-        &self,
-    ) -> Option<(Vec<bray_bound_tree::StorageTarget>, Vec<bray_bound_tree::StorageTarget>)> {
-        if self.contains_deferred() {
-            return None;
-        }
-
-        let value = self.inline_captured_storage()?;
-
-        if let Some(regions) = value.address_regions() {
-            let borrowed = value
-                .binding()
-                .is_some_and(|binding| binding.reference_kind() == bray_symbols::DependencyReferenceKind::Borrow);
-
-            return Some(if borrowed {
-                (Vec::new(), regions)
-            } else {
-                (regions.into_iter().map(|target| target.exposure_region()).collect(), Vec::new())
-            });
-        }
-
-        value
-            .binding()?
-            .whole_complete()
-            .then(|| {
-                value.complete_carried_regions()?;
-
-                let mut raw = value
-                    .carried_sources()
-                    .map(bray_bound_tree::StorageTarget::exposure_region)
-                    .collect::<Vec<_>>();
-
-                let mut borrowed = Vec::new();
-
-                for (target, kind) in value.carried_reference_regions() {
-                    if kind == bray_symbols::DependencyReferenceKind::Borrow {
-                        borrowed.push(target);
-                    } else {
-                        raw.push(target.exposure_region());
-                    }
-                }
-
-                Some((raw, borrowed))
-            })
-            .flatten()
-    }
-
     /// Proof data observes the value, independently of physical transport metadata.
     /// CurrentValues retains the paired snapshot for storage propagation and fixed-point equality.
     pub(crate) fn without_captured_storage(&self) -> Self {
@@ -152,94 +91,6 @@ impl ExecutionCondition {
             |_, frame| Some(Arc::clone(frame)),
             true,
         )(self)
-    }
-
-    /// Actual owning subvalues and their prepared observation roles, expressed as value selectors.
-    pub(crate) fn captured_observations(
-        &self,
-    ) -> Vec<(Vec<StorageProjection>, bray_bound_tree::StorageObservationKind)> {
-        let mut pending = vec![(Vec::new(), self)];
-        let mut observations = Vec::new();
-
-        while let Some((path, value)) = pending.pop() {
-            if !value.contains_storage() {
-                continue;
-            }
-
-            if let Some(storage) = value.inline_captured_storage() {
-                observations.extend(
-                    storage
-                        .observations()
-                        .map(|(suffix, kind)| (path.iter().copied().chain(suffix.iter().copied()).collect(), kind)),
-                );
-            }
-
-            if value.is_reference() {
-                continue;
-            }
-
-            match value.computed_value().kind() {
-                K::Tagged(_, contents) => pending.push((path, contents)),
-                K::Constructed(_, fields) => pending.extend(
-                    fields
-                        .iter()
-                        .map(|(field, value)| (path.iter().copied().chain([*field]).collect(), value)),
-                ),
-                K::Present(contents) => pending.push((
-                    path.iter().copied().chain([StorageProjection::NullableValue]).collect(),
-                    contents,
-                )),
-                K::StorageValue(Operation::OwningStorage(_), contents) => {
-                    let mut prefix = &contents[0];
-                    let mut index = 0u32;
-
-                    while let K::StorageValue(Operation::Append, values) = prefix.computed_value().kind() {
-                        pending.push((
-                            path.iter()
-                                .copied()
-                                .chain([StorageProjection::ElementFromEnd(
-                                    bray_symbols::SymbolOrdinal::new(index),
-                                )])
-                                .collect(),
-                            &values[1],
-                        ));
-
-                        prefix = &values[0];
-                        index = index.checked_add(1).expect("captured initialized prefix fits storage ordinals");
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        observations
-    }
-
-    /// Applies the reached retirements to a forest of shared evaluated values.
-    pub(crate) fn retiring_storage(
-        retirements: &[(bray_bound_tree::StorageTarget, bray_bound_tree::StorageValueRetirement)],
-    ) -> impl FnMut(&Self) -> Self + '_ {
-        let mut snapshots = std::collections::HashMap::new();
-
-        Self::map_value_metadata(
-            Self::contains_storage,
-            move |storage| {
-                Some(Arc::clone(snapshots.entry(Arc::as_ptr(storage)).or_insert_with(|| {
-                    storage.retired(retirements).map_or_else(|| Arc::clone(storage), Arc::new)
-                })))
-            },
-            |_| true,
-            move |_, frame| Some(frame.retiring_storage(retirements)),
-            false,
-        )
-    }
-
-    /// Shares transformed records across all holders in a single state transition.
-    pub(crate) fn mapping_frames(
-        keep: impl Fn(&Self) -> bool,
-        map: impl FnMut(&Arc<ExecutionDeferredValue>, &Arc<ExecutionDeferredValue>) -> Option<Arc<ExecutionDeferredValue>>,
-    ) -> impl FnMut(&Self) -> Self {
-        Self::map_value_metadata(Self::contains_deferred, |storage| Some(Arc::clone(storage)), keep, map, false)
     }
 
     fn map_value_metadata(
@@ -380,76 +231,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Private production supplies the identity of fresh data, without replacing captured inputs.
-    pub(crate) fn with_producer(self, producer: Self) -> Self {
-        match self.kind() {
-            K::CapturedValue { value, storage } => {
-                value.as_ref().clone().with_producer(producer).captured_value(storage.clone())
-            }
-            K::DeferredValue { value, frame } => value
-                .as_ref()
-                .clone()
-                .with_producer(producer)
-                .with_deferred_value(std::sync::Arc::clone(frame)),
-            K::Unknown => producer,
-            // A symbolic selection with unknown backing cannot identify the
-            // delivered element. Its captured storage remains on the wrapper.
-            K::StorageValue(Operation::Last, operands) if operands.contains_unknown() => producer,
-            K::Constructed(base, fields) => self.map_constructed(base, fields, |field, value| {
-                let origin = field.map_or_else(|| producer.clone(), |field| producer.clone().project(field));
-
-                value.clone().with_producer(origin)
-            }),
-            // Known self-owned data moves under the producer. Unknown data is
-            // fresh, so the general case below names it by the producer.
-            K::Observation {
-                owner,
-                contents,
-                kind: super::ExecutionObservationKind::Scalar,
-            } if owner == contents
-                && !contents.is_unknown()
-                && owner.ownership_identity().is_none()
-                && matches!(producer.ownership_identity(), Some((super::ExecutionObservationKind::Owned, _))) =>
-            {
-                if matches!(contents.kind(), K::Literal(tag) if matches!(tag.kind(), bray_symbols::ConstantValueKind::NullableAbsent))
-                {
-                    // The selected tag describes the complete nullable, with no live payload.
-                    Self::owned_value(producer, contents.as_ref().clone())
-                } else {
-                    Self::scalar_observation(producer, contents.as_ref().clone())
-                }
-            }
-            K::Observation { owner, contents, kind } => {
-                // A portable reference can produce a live descriptor without
-                // identifying its origin. The evaluated result names that value.
-                let identity = if owner.is_unknown()
-                    || *kind == super::ExecutionObservationKind::Reference && owner.owner_identity().contains_unknown()
-                {
-                    producer.owner_identity()
-                } else {
-                    owner
-                };
-
-                Self::observe_retaining(
-                    identity.clone(),
-                    contents.as_ref().clone().with_producer(producer),
-                    *kind,
-                    Some(&self),
-                )
-            }
-            K::Present(value) => self.map_wrapped_child(
-                value,
-                |value| value.clone().with_producer(producer.project(StorageProjection::NullableValue)),
-                K::Present,
-            ),
-            K::Tagged(variant, value) => self.map_wrapped_child(
-                value,
-                |value| value.clone().with_producer(producer),
-                |value| K::Tagged(*variant, value),
-            ),
-            _ => self,
-        }
-    }
     /// Applies a checked value operation. Bounds never enter this constructor.
     pub(crate) fn storage_value(operation: Operation<StorageProjection>, operands: ExecutionOperands) -> Self {
         assert_eq!(
@@ -559,34 +340,5 @@ impl ExecutionCondition {
         }
 
         Self::new(K::StorageValue(operation, operands))
-    }
-
-    /// Owning links explicitly installed by checked storage transitions.
-    /// Ordinary reference contents never become independently owned values.
-    pub(crate) fn owning_storage_components(&self) -> Vec<&Self> {
-        let mut pending = vec![self];
-        let mut owned = Vec::new();
-
-        while let Some(value) = pending.pop() {
-            match value.kind() {
-                K::Observation { contents, .. }
-                | K::Borrowed(contents)
-                | K::CapturedValue { value: contents, .. }
-                | K::Present(contents)
-                | K::Tagged(_, contents) => pending.push(contents),
-                K::Constructed(_, fields) => {
-                    for (field, value) in fields.iter() {
-                        if *field == StorageProjection::OwnedTarget {
-                            owned.push(value);
-                        } else {
-                            pending.push(value);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        owned
     }
 }

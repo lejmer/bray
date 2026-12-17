@@ -427,19 +427,16 @@ fn template_semantics(
                     )])))
                     .with_writes(Some(Arc::from([AccessPath::new(AccessPathRoot::External, [])])))
                     .with_body(true),
-                    crate::InterfaceDependencyContractId::new(0),
                 ),
                 InterfaceCallableSignature::new(
                     direct_callable,
                     CallableSignatureTemplate::new(InterfaceTypeId::new(4), None, [], InterfaceTypeId::new(1))
                         .with_body(true),
-                    crate::InterfaceDependencyContractId::new(0),
                 ),
                 InterfaceCallableSignature::new(
                     inherent_callable,
                     CallableSignatureTemplate::new(InterfaceTypeId::new(4), None, [], InterfaceTypeId::new(1))
                         .with_body(true),
-                    crate::InterfaceDependencyContractId::new(0),
                 ),
             ],
             [crate::InterfaceGenericDeclaration::new(
@@ -597,8 +594,6 @@ fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolRefe
         InterfaceCheckedTemplateBehavior::new(
             CheckedTemplateExecution::new([]),
             crate::InterfaceDependencyContractId::new(0),
-            crate::InterfaceDependencyContractId::new(0),
-            [],
         ),
     )
 }

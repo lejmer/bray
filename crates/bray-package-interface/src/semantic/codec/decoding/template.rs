@@ -62,7 +62,7 @@ mod tests {
         CheckedTemplateDispatch, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
         CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind,
         CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary,
-        CheckedTemplateTemporaryId, CheckedTemplateWitness,
+        CheckedTemplateTemporaryId,
     };
     use bray_symbols::{
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId, ExternalSymbolKey,
@@ -132,20 +132,6 @@ mod tests {
         for template in imported.declaration_templates() {
             assert_eq!(template.kind(), template.template().kind());
             assert_eq!(template.ordinal(), SymbolOrdinal::new(0));
-
-            let behavior = template.template().behavior();
-
-            assert_ne!(behavior.dependency_contract(), behavior.result_dependencies());
-
-            let result = store.dependency_contract_template_data(behavior.result_dependencies());
-
-            assert!(matches!(
-                result.requirements(),
-                [bray_symbols::DependencyRequirement::Direct {
-                    kind: bray_symbols::DependencyRequirementKind::StorageAlive,
-                    ..
-                }]
-            ));
         }
     }
 
@@ -399,8 +385,6 @@ mod tests {
         let behavior = InterfaceCheckedTemplateBehavior::new(
             CheckedTemplateExecution::new([]),
             crate::InterfaceDependencyContractId::new(0),
-            crate::InterfaceDependencyContractId::new(0),
-            [],
         );
 
         let invalid = InterfaceCheckedTemplate::from_checked_parts(
@@ -951,14 +935,9 @@ mod tests {
                 InterfaceCheckedTemplateOperation::Input(CheckedTemplateInputId::new(0))
             };
 
-            let witnesses = (index == 1)
-                .then(|| CheckedTemplateWitness::new(symbol_reference(surface, SymbolKind::InherentImplementation)));
-
             let behavior = InterfaceCheckedTemplateBehavior::new(
                 CheckedTemplateExecution::new([]),
                 crate::InterfaceDependencyContractId::new(0),
-                crate::InterfaceDependencyContractId::new(1),
-                witnesses,
             );
 
             InterfaceCheckedTemplate::from_checked_parts(
@@ -1063,8 +1042,6 @@ mod tests {
         let declaration = symbol_reference(surface, SymbolKind::Function);
 
         let callable = symbol_reference(surface, SymbolKind::Function);
-
-        let implementation = symbol_reference(surface, SymbolKind::InherentImplementation);
 
         let mut nodes = vec![
             InterfaceCheckedTemplateNode::new(
@@ -1269,8 +1246,6 @@ mod tests {
                 SymbolKind::Function,
             ))]),
             crate::InterfaceDependencyContractId::new(0),
-            crate::InterfaceDependencyContractId::new(0),
-            [CheckedTemplateWitness::new(implementation)],
         );
 
         let template = InterfaceCheckedTemplate::from_checked_parts(

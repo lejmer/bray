@@ -13,7 +13,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{
     MirCallTarget, MirDefaultOwner, MirOperationId, MirOperationKind, MirStorageId, MirStorageKind, MirUnit,
 };
-use bray_lowering::EndCalls;
+use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableConstness, CallableContractClauseKind, CallableDefinitionId,
     CallableInstanceData, CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey,
@@ -45,11 +45,6 @@ impl VisibleBody {
     /// Returns what holds after a call.
     pub(in crate::compilation) const fn facts(&self) -> &CallFacts {
         &self.facts
-    }
-
-    /// Returns the properties of the target that the facts depend on.
-    pub(in crate::compilation) const fn targets(&self) -> &TargetInputs {
-        &self.targets
     }
 }
 
@@ -113,6 +108,63 @@ impl Compilation {
         }
     }
 
+    /// Returns the properties of the target that the checked result of a declaration in this package relies on: what
+    /// its callers know about it, and what the body check relied on in each body that it can reach in this package.
+    pub(in crate::compilation) fn exported_targets(
+        &self,
+        owner: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetInputs, FactQueryError> {
+        let mut targets = self.visible_targets(owner, cancellation)?;
+
+        let Some(callable) = CallableDefinitionId::try_new(owner) else {
+            return Ok(targets);
+        };
+
+        let mut pending = vec![callable];
+        let mut seen = BTreeSet::from([callable]);
+
+        while let Some(callable) = pending.pop() {
+            targets = targets.union(&self.visible_targets(callable.callable_symbol().into_any(), cancellation)?);
+
+            let Some(key) = self.callable_body_key(callable)? else {
+                continue;
+            };
+
+            let lowered = self.lowered_unit_with_cancellation(key, cancellation)?;
+
+            let Some(LoweredUnit::Mir(mir)) = lowered.result().value() else {
+                continue;
+            };
+
+            targets = targets.union(mir.assumed_targets());
+
+            let callees = mir.operations().iter().filter_map(|operation| match operation.kind() {
+                MirOperationKind::Call(call) => declared_callee(call)
+                    .and_then(|callee| CallableDefinitionId::try_new(callee.into_any()))
+                    .filter(|callee| seen.insert(*callee)),
+                _ => None,
+            });
+
+            pending.extend(callees.collect::<Vec<_>>());
+        }
+
+        Ok(targets)
+    }
+
+    /// Returns the properties of the target that what callers know about a declaration's body depends on.
+    fn visible_targets(
+        &self,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetInputs, FactQueryError> {
+        let body = self.declared_visible_body(declaration, cancellation)?;
+
+        Ok(body
+            .and_then(|body| body.result().value().as_ref().map(|body| body.targets.clone()))
+            .unwrap_or_default())
+    }
+
     /// Returns what is known about the body of a declaration in this package or in another one.
     fn known_call_facts(
         &self,
@@ -162,7 +214,7 @@ impl Compilation {
             compile_time: false,
         };
 
-        let mut targets = self.assumed_targets(&mir, key, cancellation)?;
+        let mut reads_pointer_width = false;
 
         let (mir, facts) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
             let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
@@ -182,14 +234,7 @@ impl Compilation {
                 BodyTypes::new(request, mir, &clauses, predicates.values(), &callees, BTreeSet::new())
             })?;
 
-            if types.reads_pointer_width() {
-                let width = self
-                    .available_compiler_known_symbols()
-                    .provider()
-                    .target_property_symbol(TargetPropertyKind::PointerBits);
-
-                targets = targets.union(&TargetInputs::new(width.map(TargetInput::Property)));
-            }
+            reads_pointer_width = types.reads_pointer_width();
 
             // Only a function can state what trusted evidence its result carries.
             let has_evidence = key.kind() != BoundUnitKind::CallableBody && gets_trusted_evidence(mir, &callees);
@@ -217,15 +262,19 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)
         })?;
 
+        let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
+
         Ok(VisibleBody { mir, facts, targets })
     }
 
     /// Returns the properties of the target that what is known inside a body can depend on: those that its own constants
-    /// read, and those behind the contracts and the default values of its calls.
-    fn assumed_targets(
+    /// read, those behind its own contract and the contracts and default values of its calls, and the width of a pointer
+    /// when its proofs use the size limit.
+    pub(super) fn assumed_targets(
         &self,
         mir: &MirUnit,
         key: &BoundUnitKey,
+        reads_pointer_width: bool,
         cancellation: &CancellationToken,
     ) -> Result<TargetInputs, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
@@ -250,6 +299,15 @@ impl Compilation {
             targets = targets.union(&self.declared_targets(declaration, cancellation)?);
         }
 
+        if reads_pointer_width {
+            let width = self
+                .available_compiler_known_symbols()
+                .provider()
+                .target_property_symbol(TargetPropertyKind::PointerBits);
+
+            targets = targets.union(&TargetInputs::new(width.map(TargetInput::Property)));
+        }
+
         Ok(targets)
     }
 
@@ -271,11 +329,7 @@ impl Compilation {
             return contract_target_inputs(&context, callable).map_err(binding_query_error);
         }
 
-        let body = self.declared_visible_body(declaration, cancellation)?;
-
-        Ok(body
-            .and_then(|body| body.result().value().as_ref().map(|body| body.targets.clone()))
-            .unwrap_or_default())
+        self.visible_targets(declaration, cancellation)
     }
 
     /// Returns the types of what a default value can read: the receiver and the parameters before its own.

@@ -157,56 +157,6 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    pub(in crate::semantic::validation) fn validate_owned_transfer(
-        &self,
-        transfer: &bray_symbols::DependencyOwnedTransfer<crate::InterfaceConstantProjection, InterfaceConstantTermId>,
-        inputs: usize,
-        surface: &PackageInterfaceSurface,
-    ) -> Result<(), InterfaceValidationError> {
-        self.validate_returned_input(transfer.input(), inputs, surface)?;
-
-        if transfer.output().len() > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            return Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None));
-        }
-
-        for projection in transfer.output() {
-            validate_projection(projection, surface)?;
-        }
-
-        Ok(())
-    }
-
-    pub(in crate::semantic::validation) fn validate_returned_input(
-        &self,
-        mut term: InterfaceConstantTermId,
-        inputs: usize,
-        surface: &PackageInterfaceSurface,
-    ) -> Result<(), InterfaceValidationError> {
-        for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match self.constant_term_at(term)? {
-                InterfaceConstantTerm::CallableArgument(ordinal) => {
-                    return if usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs) {
-                        Ok(())
-                    } else {
-                        Err(broken_rule(
-                            Rule::ReturnedInputOutOfRange,
-                            Some(Subject::Parameter(ordinal.raw())),
-                        ))
-                    };
-                }
-                InterfaceConstantTerm::Projection(projection) => {
-                    validate_projection(&projection.kind(), surface)?;
-                    term = projection.subject();
-                }
-                _ => {
-                    return Err(broken_rule(Rule::ReturnedInputShape, Some(Subject::ConstantTerm(term.raw()))));
-                }
-            }
-        }
-
-        Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None))
-    }
-
     pub(in crate::semantic::validation) fn validate_execution_term(
         &self,
         term: InterfaceConstantTermId,
@@ -394,7 +344,7 @@ pub(super) fn validate_promise_domains(
 mod tests {
     use super::{Rule, Subject, broken_rule, declaration_subject};
     use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceSemantics};
-    use bray_symbols::{ConstantBinaryOperation, ConstantProjection, SymbolOrdinal};
+    use bray_symbols::{ConstantBinaryOperation, SymbolOrdinal};
 
     #[test]
     fn execution_guards_visit_shared_terms_once_and_reject_cycles() {
@@ -434,47 +384,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn returned_input_metadata_rejects_computation_results_and_cycles() {
-        let bundle = crate::test_support::package_interface_export_bundle();
-        let first = InterfaceConstantTermId::new(0);
-        let second = InterfaceConstantTermId::new(1);
-        let input = InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0));
-
-        for (term, expected) in [
-            (input.clone(), Ok(())),
-            (
-                InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(1)),
-                Err(broken_rule(Rule::ReturnedInputOutOfRange, Some(Subject::Parameter(1)))),
-            ),
-            (
-                InterfaceConstantTerm::Projection(ConstantProjection::new(
-                    first,
-                    crate::InterfaceConstantProjection::NullableValue,
-                )),
-                Ok(()),
-            ),
-            (
-                InterfaceConstantTerm::Projection(ConstantProjection::new(
-                    second,
-                    crate::InterfaceConstantProjection::NullableValue,
-                )),
-                Err(broken_rule(Rule::ExecutionConditionWorkExceeded, None)),
-            ),
-            (
-                InterfaceConstantTerm::Binary {
-                    operation: ConstantBinaryOperation::Equal,
-                    left: first,
-                    right: first,
-                },
-                Err(broken_rule(Rule::ReturnedInputShape, Some(Subject::ConstantTerm(1)))),
-            ),
-        ] {
-            let semantics = InterfaceSemantics::new().with_values([], [], [], [input.clone(), term]);
-
-            assert_eq!(semantics.validate_returned_input(second, 1, bundle.surface()), expected);
-        }
-    }
     #[test]
     fn payload_projections_name_the_variant_that_declares_the_field() {
         use bray_symbols::{PackageIdentity, SymbolKind};

@@ -346,10 +346,6 @@ fn reuse_mapped_cells(
 
     reuse!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
 
-    reuse!(unwind_candidates, |key| CompilationFactKey::UnwindCandidate(key.clone()));
-
-    reuse!(unwind_behavior, |key| CompilationFactKey::UnwindBehavior(key.clone()));
-
     reuse!(constant_body_templates, |key| {
         CompilationFactKey::ConstantBodyTemplate(key.clone())
     });
@@ -357,8 +353,6 @@ fn reuse_mapped_cells(
     reuse!(contract_clause_entries, |key| {
         CompilationFactKey::ContractClauseEntries(key.clone())
     });
-
-    reuse!(body_semantics, |key| { CompilationFactKey::BodySemantics(key.clone()) });
 
     reuse!(checked_body_behaviors, |key| {
         CompilationFactKey::CheckedBodyBehavior(key.clone())
@@ -451,7 +445,6 @@ mod tests {
         let stable_unit = source_callable_body_key(&previous);
 
         let _ = previous.bound_unit(stable_unit.clone());
-        let _ = previous.dependency_contracts(stable_unit.clone());
         let _ = previous.control_flow(stable_unit.clone());
 
         let updated = previous
@@ -629,8 +622,8 @@ mod tests {
         let stable_unit = source_callable_body_key(&previous);
 
         previous
-            .liveness(stable_unit.clone())
-            .unwrap_or_else(|error| panic!("previous body semantics must build: {error:?}"));
+            .storage_plan(stable_unit.clone())
+            .unwrap_or_else(|error| panic!("previous storage plan must build: {error:?}"));
 
         let parallel =
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
@@ -652,8 +645,8 @@ mod tests {
         assert!(
             previous
                 .state
-                .body_semantics
-                .shares_cell_with(&updated.state.body_semantics, &stable_unit)
+                .storage_plans
+                .shares_cell_with(&updated.state.storage_plans, &stable_unit)
         );
 
         assert_ne!(

@@ -371,8 +371,6 @@ define_interface_rules! {
         TemplateWithoutNodes => "template_without_nodes";
         /// Template execution requirements are not in strictly increasing order.
         TemplateExecutionRequirementOrder => "template_execution_requirement_order";
-        /// The implementations that a template relies on are not in strictly increasing order.
-        TemplateImplementationEvidenceOrder => "template_implementation_evidence_order";
         /// Two template inputs have the same kind.
         InputKindDuplicate => "input_kind_duplicate";
         /// A template input has a state output outside a constant callable body.

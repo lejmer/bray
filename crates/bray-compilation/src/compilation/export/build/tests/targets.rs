@@ -206,7 +206,7 @@ fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
     // A target without a code generator can't lay out types, and every supported target lays
     // out this pair the same way. So the other target's layout is given to the comparison.
     let owner = AnySymbolId::from(crate::test_support::source_function(&provider, "pair_stride"));
-    let inputs = provider.result_target_inputs(owner).expect("provider result targets");
+    let inputs = result_targets(&provider, owner);
 
     // The usize result also reads the pointer width.
     let layouts = inputs
@@ -265,7 +265,7 @@ fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
 fn a_trailing_layout_keeps_its_offset_and_element_stride() {
     let provider = layout_provider();
     let owner = AnySymbolId::from(crate::test_support::source_function(&provider, "trailing_bytes"));
-    let inputs = provider.result_target_inputs(owner).expect("provider result targets");
+    let inputs = result_targets(&provider, owner);
 
     let layouts = inputs
         .as_slice()
@@ -395,6 +395,13 @@ fn layout_provider() -> Compilation {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     provider
+}
+
+/// Returns the target facts that a provider declaration's checked results read.
+fn result_targets(provider: &Compilation, owner: AnySymbolId) -> bray_symbols::TargetInputs {
+    provider
+        .exported_targets(owner, &crate::CancellationToken::new())
+        .expect("provider result targets")
 }
 
 /// Checks a provider whose source names the host system as `{system}`.

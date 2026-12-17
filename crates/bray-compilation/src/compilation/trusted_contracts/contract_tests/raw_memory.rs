@@ -1,6 +1,5 @@
 use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
-use crate::compilation::result_dependencies::callable_dependencies;
-use crate::test_support::{compilation, source_function, source_function_body_key};
+use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -69,41 +68,6 @@ fn copied_addresses_keep_value_dependencies_without_the_container_loan() {
 
         assert!(!checked.diagnostics().has_errors(), "{source}: {checked:#?}");
     }
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn returned_address_origin_is_independent_of_its_lifetime_anchor() {
-    let application = production_sync_compilation(
-        r#"
-        trusted module app;
-
-        using std.memory;
-        trusted func exact(pos owner: &bool, pos payload: &bool) -> &bool
-            uses(raw_memory, unchecked_alias)
-        {
-            let pointer = std.memory.address_of<bool>(payload);
-            return trusted std.memory.borrow_from<bool, bool>(owner, pointer);
-        }
-    "#,
-    );
-
-    assert_lowers_without_errors(&application, "exact");
-
-    let callable = crate::test_support::source_function(&application, "exact");
-
-    let template = callable_dependencies(&application, callable.into());
-
-    assert_eq!(
-        template.borrows().as_ref(),
-        &[bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(
-                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(1))
-            )),
-            bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result),
-            bray_symbols::DependencyReferenceKind::Borrow,
-        )]
-    );
 }
 
 #[test]
@@ -580,7 +544,7 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
 }
 
 #[test]
-fn nullable_allocation_publication_uses_its_declared_result_owner() {
+fn callers_release_nullable_allocations_of_a_trusted_producer() {
     let source = r#"
         trusted module app;
 
@@ -685,16 +649,6 @@ fn nullable_allocation_publication_uses_its_declared_result_owner() {
     "#;
 
     let application = compilation(source);
-    let producer = callable_dependencies(&application, source_function(&application, "try_allocation").into());
-
-    assert!(
-        producer
-            .captured_values()
-            .iter()
-            .flat_map(|row| row.carriers.iter())
-            .any(|carrier| { carrier.path().first() == Some(&bray_symbols::DependencyProjection::NullableValue) }),
-        "the trusted producer publishes its declared nullable allocation owner: {producer:#?}"
-    );
 
     assert_lowers_without_errors(&application, "caller");
 }

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_bound_tree::{BoundUnitKind, BoundUnitRoot};
 use bray_checker::SemanticUnitContext;
 use bray_checker::semantic_unit_context;
@@ -9,10 +7,9 @@ use bray_source::TextSize;
 use bray_symbols::{CallableContractClauseKind, ConstantTermData, PackageIdentity, ProductKind};
 use bray_target::NativeTarget;
 
-use crate::fact::{CancellationToken, FactCellTestEvent};
+use crate::fact::FactCellTestEvent;
 use crate::test_support::{
-    FactTestGate, compilation, compilation_with_sources_and_worker_budget, diagnostic_kinds, source_callable_body_key,
-    source_input,
+    FactTestGate, compilation, compilation_with_sources_and_worker_budget, diagnostic_kinds, source_input,
 };
 use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
@@ -51,95 +48,6 @@ func main() {}
             .primary_span(),
         error.source()
     );
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn diagnostics_share_body_work_beyond_the_query_cache_working_set() {
-    use std::fmt::Write;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use bray_symbols::SymbolQueryKind;
-
-    use crate::fact::{CompilationFactKey, FactEvaluationTestObserver};
-    use crate::test_support::source_function_body_key;
-
-    let count = 4_100;
-    let mut source = String::from("module app;\n");
-
-    // Equal unit sizes keep the batch in source order, so the first item leaves
-    // the working set before the last one.
-    for index in 0..count {
-        writeln!(source, "func item{index:04}() {{}}").expect("fixture source must be constructed");
-    }
-
-    let compilation = compilation(&source);
-    let bodies = Arc::new(AtomicUsize::new(0));
-    let contracts = Arc::new(AtomicUsize::new(0));
-    let observed_bodies = Arc::clone(&bodies);
-    let observed_contracts = Arc::clone(&contracts);
-
-    compilation
-        .state
-        .fact_runtime
-        .set_test_observer(FactEvaluationTestObserver::new(move |key| {
-            if matches!(key, CompilationFactKey::BodySemantics(_)) {
-                observed_bodies.fetch_add(1, Ordering::SeqCst);
-            }
-
-            if matches!(key, CompilationFactKey::Symbol(query)
-                    if query.kind() == SymbolQueryKind::CallableContracts)
-            {
-                observed_contracts.fetch_add(1, Ordering::SeqCst);
-            }
-        }))
-        .expect("fixture task observer must be installed");
-
-    assert!(compilation.check_diagnostics().is_empty());
-    assert_eq!(bodies.load(Ordering::SeqCst), count);
-    assert_eq!(contracts.load(Ordering::SeqCst), count);
-
-    let first = source_function_body_key(&compilation, "item0000");
-    let last = source_function_body_key(&compilation, "item4099");
-
-    assert_eq!(compilation.state.body_semantics.is_published(&first), Ok(false));
-
-    assert_eq!(compilation.state.body_semantics.is_published(&last), Ok(true));
-}
-
-#[test]
-fn unit_diagnostic_bags_do_not_retain_checked_body_results() {
-    let compilation = compilation(
-        r#"
-            module app;
-
-            func main()
-            {
-            }
-            "#,
-    );
-
-    let key = source_callable_body_key(&compilation);
-    let cancellation = CancellationToken::new();
-
-    let initial = compilation
-        .semantic_unit_diagnostic_sources(key.clone(), &cancellation)
-        .expect("unit diagnostics must initialize the analysis caches");
-
-    drop(initial);
-
-    let body = compilation
-        .body_semantics_with_cancellation(key.clone(), &cancellation)
-        .expect("checked body must remain cached");
-
-    let owners = Arc::strong_count(&body);
-
-    let (_, diagnostics) = compilation
-        .semantic_unit_diagnostic_sources(key, &cancellation)
-        .expect("unit diagnostics must remain available");
-
-    assert!(diagnostics.iter().all(DiagnosticBag::is_empty));
-    assert_eq!(Arc::strong_count(&body), owners);
 }
 
 #[test]
@@ -341,8 +249,6 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
 
     assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(false));
 
-    assert_eq!(compilation.state.body_semantics.is_published(key), Ok(false));
-
     assert_eq!(compilation.state.checked_body_behaviors.is_published(key), Ok(false));
 
     let first = compilation.check_diagnostics();
@@ -354,8 +260,6 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
     assert_eq!(compilation.state.checked_control_flow.is_published(key), Ok(true));
 
     assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(true));
-
-    assert_eq!(compilation.state.body_semantics.is_published(key), Ok(true));
 
     assert_eq!(compilation.state.checked_body_behaviors.is_published(key), Ok(true));
 

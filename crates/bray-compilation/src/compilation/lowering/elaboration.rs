@@ -23,7 +23,7 @@ use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
     CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId, StructSymbolId,
-    SymbolGraph, TypeData, TypeId,
+    SymbolGraph, TargetInputs, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -55,6 +55,8 @@ pub(super) struct BodyProofs<'a> {
     /// Whether the body runs at compile time, so it proves even the asserted requirements of its calls.
     compile_time: bool,
     pub(super) ended: &'a EndedTypes,
+    /// Whether a proof can use the size limit, which depends on the width of a pointer.
+    reads_pointer_width: bool,
     pub(super) ownership: &'a BodyOwnership<'a>,
     pub(super) obligations: &'a Obligations<'a>,
 }
@@ -65,36 +67,42 @@ struct Elaboration {
     /// The asserted checks that the body proves or refutes.
     checks: BTreeMap<MirBlockId, bool>,
     cleanup: Option<(MirCleanupPlan, MirCleanupScalars)>,
+    /// Whether the decisions use the size limit, which depends on the width of a pointer.
+    reads_pointer_width: bool,
 }
 
 impl Compilation {
     /// Runs the body check on a lowered body and returns the errors that it finds. Without errors, the asserted checks
-    /// that it proves go, and the cleanup that it decides replaces the cleanup candidates.
+    /// that it proves go, the cleanup that it decides replaces the cleanup candidates, and it returns the properties of
+    /// the target that its decisions rely on.
     pub(super) fn elaborate_lowered_body(
         &self,
         mir: MirUnit,
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-    ) -> Result<Result<MirUnit, DiagnosticBag>, FactQueryError> {
+    ) -> Result<Result<(MirUnit, TargetInputs), DiagnosticBag>, FactQueryError> {
         let (mir, checked) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
             self.check_body(analysis, key, storage, cancellation)
         })?;
 
-        let Elaboration { checks, cleanup } = match checked {
+        let Elaboration { checks, cleanup, reads_pointer_width } = match checked {
             Ok(elaboration) => elaboration,
             Err(errors) => return Ok(Err(errors)),
         };
 
+        let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
         let mir = bray_lowering::record_decided_checks(mir, &checks);
 
-        let Some((plan, scalars)) = cleanup else {
-            return Ok(Ok(mir));
+        let mir = match cleanup {
+            Some((plan, scalars)) => {
+                bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, self.semantic_value_store()?, storage)
+                    .map_err(FactQueryError::MirCapacity)?
+            }
+            None => mir,
         };
 
-        bray_lowering::elaborate_cleanup(&mir, &plan, &scalars, self.semantic_value_store()?, storage)
-            .map(Ok)
-            .map_err(FactQueryError::MirCapacity)
+        Ok(Ok((mir, targets)))
     }
 
     /// Derives what the body check needs from a lowered body, and returns the body with its raw accesses recorded. The body
@@ -307,6 +315,7 @@ impl Compilation {
             has_postconditions,
             compile_time,
             ended: &ended,
+            reads_pointer_width: types.reads_pointer_width(),
             ownership: &BodyOwnership::new(mir, facts, loans),
             obligations: &Obligations::new(mir, facts, terms, constants, clauses, types, &callees),
         })
@@ -431,7 +440,11 @@ impl Compilation {
 
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
-        Ok(Ok(Elaboration { checks, cleanup }))
+        Ok(Ok(Elaboration {
+            checks,
+            cleanup,
+            reads_pointer_width: proofs.reads_pointer_width,
+        }))
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't

@@ -1,50 +1,6 @@
-use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
-use crate::compilation::result_dependencies::callable_dependencies;
+use super::fixtures::assert_lowers_without_errors;
 use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
-
-#[test]
-fn rewritten_raw_pointer_fields_publish_opaque_output_identities() {
-    let application = production_sync_compilation(
-        r#"
-        trusted module app;
-        using core.memory;
-        using core.target;
-        struct Cursor
-        {
-            mut pointer: DataPointer<u8>;
-        }
-        trusted func replace_pointer(pos cursor: &mut Cursor, pos address: usize)
-            uses(intrinsic)
-        {
-            cursor.pointer = trusted core.target.from_exposed_address<u8>(address = address);
-        }
-    "#,
-    );
-
-    assert_lowers_without_errors(&application, "replace_pointer");
-
-    let callable = crate::test_support::source_function(&application, "replace_pointer");
-    let template = callable_dependencies(&application, callable.into());
-
-    let origins = template.borrows();
-
-    let [reference] = origins.as_ref() else {
-        panic!("rewritten pointer retains one typed output identity: {template:#?}");
-    };
-
-    assert_eq!(reference.entry(), None);
-
-    assert_eq!(reference.kind(), bray_symbols::DependencyReferenceKind::Address);
-
-    assert_eq!(
-        reference.exit().subject_root(),
-        bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-    );
-
-    assert_eq!(reference.exit().projections().len(), 1);
-    assert!(!reference.is_exact());
-}
 
 #[test]
 fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {

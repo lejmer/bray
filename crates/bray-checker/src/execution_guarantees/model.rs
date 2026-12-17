@@ -99,24 +99,6 @@ pub enum ExecutionDependencyTarget {
 }
 
 impl ExecutionDependencyTarget {
-    pub(crate) fn selected(call: &bray_bound_tree::SelectedCall) -> Self {
-        let target = call
-            .resolution()
-            .declaration_source()
-            .map(BoundCallableTarget::Declaration)
-            .unwrap_or(call.target());
-
-        if let Some(requirement) = call.resolution().trait_dispatch() {
-            let BoundCallableTarget::Declaration(callable) = target else {
-                panic!("selected abstract invocation retains its declaration");
-            };
-
-            Self::Requirement { callable, requirement }
-        } else {
-            Self::Callable(target)
-        }
-    }
-
     /// Returns the selected callable independently of its witness route.
     pub const fn callable(self) -> Option<BoundCallableTarget> {
         match self {
@@ -332,65 +314,4 @@ pub struct ExecutionCompletionDependency {
     pub source: super::ExecutionClauseId,
     /// The calling expression.
     pub node: AnyBoundNodeId,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ExecutionCallEvidence;
-    use crate::{ExecutionCondition, ValueName};
-    use bray_bound_tree::StorageProjection;
-    use bray_symbols::SymbolOrdinal;
-    use std::sync::Arc;
-
-    #[test]
-    fn input_join_loses_contents_without_losing_the_common_owner() {
-        let ordinal = SymbolOrdinal::new(0);
-        let input = ValueName::argument(ordinal);
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
-        let field = StorageProjection::TupleElement(ordinal);
-
-        let snapshot = |value| {
-            ExecutionCondition::constructed(
-                owner.clone(),
-                [(field, ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)))].into(),
-            )
-        };
-
-        for borrowed in [false, true] {
-            let value = |value| {
-                if borrowed {
-                    snapshot(value).borrowed()
-                } else {
-                    snapshot(value)
-                }
-            };
-
-            let mut entry = ExecutionCallEvidence {
-                outputs: Default::default(),
-                arguments: [(input.clone(), value(true))].into(),
-                owned_inputs: if borrowed {
-                    Arc::from([])
-                } else {
-                    Arc::from([ordinal])
-                },
-                ..ExecutionCallEvidence::default()
-            };
-
-            let incoming = ExecutionCallEvidence {
-                outputs: Default::default(),
-                arguments: [(input.clone(), value(false))].into(),
-                owned_inputs: Arc::clone(&entry.owned_inputs),
-                ..ExecutionCallEvidence::default()
-            };
-
-            assert!(entry.intersect(&incoming, &Default::default()));
-            assert_eq!(entry.arguments[&input].owner_identity(), value(true).owner_identity());
-
-            let component = entry.arguments[&input].clone().into_referent().project(field);
-
-            assert_eq!(component.prove(&entry.assumptions), None);
-            assert_eq!(entry.owned_arguments().count(), usize::from(!borrowed));
-            assert!(!entry.intersect(&incoming, &Default::default()));
-        }
-    }
 }

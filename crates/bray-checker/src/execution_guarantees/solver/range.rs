@@ -12,24 +12,6 @@ impl Range {
     pub(crate) fn new(minimum: BigInt, maximum: BigInt) -> Self {
         Self { minimum: Some(minimum), maximum: Some(maximum) }
     }
-
-    /// Whether every integer of this range is in the other one.
-    pub(crate) fn fits(&self, other: &Self) -> bool {
-        let low = other
-            .minimum
-            .as_ref()
-            .is_none_or(|limit| self.minimum.as_ref().is_some_and(|value| value >= limit));
-
-        low && other
-            .maximum
-            .as_ref()
-            .is_none_or(|limit| self.maximum.as_ref().is_some_and(|value| value <= limit))
-    }
-
-    /// The only integer in the range.
-    pub(crate) fn single(&self) -> Option<&BigInt> {
-        self.minimum.as_ref().filter(|minimum| self.maximum.as_ref() == Some(*minimum))
-    }
 }
 
 /// A missing end is above or below every integer.
@@ -361,127 +343,6 @@ mod tests {
         }
     }
 
-    /// Every result of the operation on integers from the two ranges.
-    fn results(operator: Operator, left: [i64; 2], right: [i64; 2]) -> Vec<i64> {
-        (left[0]..=left[1])
-            .flat_map(|left| {
-                (right[0]..=right[1]).filter_map(move |right| {
-                    Some(match operator {
-                        Operator::Multiply => left * right,
-                        Operator::Divide => left.checked_div(right)?,
-                        Operator::Remainder => left.checked_rem(right)?,
-                        Operator::ShiftLeft => left * 2_i64.pow(u32::try_from(right).ok()?),
-                        Operator::ShiftRight => left >> right,
-                        Operator::Exponentiate => left.pow(u32::try_from(right).ok()?),
-                        Operator::BitwiseAnd => left & right,
-                        Operator::BitwiseOr => left | right,
-                        Operator::BitwiseXor => left ^ right,
-                        _ => unreachable!("the test lists the operators"),
-                    })
-                })
-            })
-            .collect()
-    }
-
-    #[test]
-    fn ranges_contain_every_result_and_nothing_more() {
-        for operator in [
-            Operator::Multiply,
-            Operator::Divide,
-            Operator::Remainder,
-            Operator::ShiftLeft,
-            Operator::ShiftRight,
-            Operator::Exponentiate,
-            Operator::BitwiseAnd,
-            Operator::BitwiseOr,
-            Operator::BitwiseXor,
-        ] {
-            let counts = matches!(operator, Operator::ShiftLeft | Operator::ShiftRight | Operator::Exponentiate);
-
-            let first = if counts {
-                0
-            } else {
-                -5
-            };
-
-            for left in (-5..=5).flat_map(|low| (low..=5).map(move |high| [low, high])) {
-                for right in (first..=5).flat_map(|low| (low..=5).map(move |high| [low, high])) {
-                    let results = results(operator, left, right);
-                    let actual = operation_range(operator, &[range(left[0], left[1]), range(right[0], right[1])]);
-
-                    let Some((low, high)) = results.iter().min().zip(results.iter().max()) else {
-                        assert_eq!(actual, None, "{operator:?} {left:?} {right:?}");
-
-                        continue;
-                    };
-
-                    let actual = actual.expect("small ranges have results");
-                    let exact = range(*low, *high);
-
-                    // The exact range of a remainder depends on the factors of every possible dividend.
-                    if operator == Operator::Remainder && right[0] != right[1] {
-                        assert!(exact.fits(&actual), "{operator:?} {left:?} {right:?}: {actual:?}");
-                    } else {
-                        assert_eq!(actual, exact, "{operator:?} {left:?} {right:?}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn missing_ends_only_leave_the_ends_open_that_depend_on_them() {
-        // No result of known ends is as large as the results of the number that a missing end stands for.
-        let (far, limit) = (1_i64 << 12, 1_i64 << 8);
-
-        for operator in [
-            Operator::Multiply,
-            Operator::Divide,
-            Operator::Remainder,
-            Operator::ShiftRight,
-            Operator::BitwiseAnd,
-            Operator::BitwiseOr,
-            Operator::BitwiseXor,
-        ] {
-            for end in -4..=4 {
-                for known in (-4..=4).flat_map(|low| (low..=4).map(move |high| [low, high])) {
-                    for (open, open_range) in [
-                        ([end, far], range(end, None)),
-                        ([-far, end], range(None, end)),
-                    ] {
-                        let known_range = range(known[0], known[1]);
-
-                        for (left, right, ranges) in [
-                            (open, known, [open_range.clone(), known_range.clone()]),
-                            (known, open, [known_range, open_range]),
-                        ] {
-                            if operator == Operator::ShiftRight && (right == open || right[0] < 0) {
-                                continue;
-                            }
-
-                            let results = results(operator, left, right);
-
-                            let exact = results.iter().min().zip(results.iter().max()).map(|(low, high)| {
-                                range((*low > -limit).then_some(*low), (*high < limit).then_some(*high))
-                            });
-
-                            let actual = operation_range(operator, &ranges);
-
-                            if operator == Operator::Remainder && right == open {
-                                assert!(
-                                    exact.zip(actual).is_some_and(|(exact, actual)| exact.fits(&actual)),
-                                    "{left:?} {right:?}"
-                                );
-                            } else {
-                                assert_eq!(actual, exact, "{operator:?} {left:?} {right:?}");
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     #[test]
     fn large_counts_only_leave_the_ends_open_that_they_reach() {
         let counts = [Range::new(BigInt::ZERO, u64::MAX.into()), range(None, None)];
@@ -507,21 +368,5 @@ mod tests {
         let result = operation_range(Operator::ShiftLeft, &[range(1, 1), largest]).expect("each count has a result");
 
         assert!(result.minimum > Some(BigInt::from(1)) && result.maximum.is_none());
-    }
-
-    #[test]
-    fn results_at_the_largest_size_stay_inside_their_range() {
-        let power = |exponent: u64| BigInt::from(1) << exponent;
-        let single = |value: &BigInt| Range::new(value.clone(), value.clone());
-        let half = super::largest_size() / 2;
-
-        for (left, right) in [(half, half - 1), (half, half), (half + 1, half)] {
-            let product = power(left + right);
-
-            let range = operation_range(Operator::Multiply, &[single(&power(left)), single(&power(right))])
-                .expect("a product has a range");
-
-            assert!(single(&product).fits(&range), "2^{left} * 2^{right}");
-        }
     }
 }

@@ -36,7 +36,6 @@ mod pattern;
 mod product;
 mod product_emission;
 mod representation;
-mod result_dependencies;
 mod semantic_error;
 mod snapshot;
 mod source_graph;
@@ -80,10 +79,7 @@ pub use source_graph::ProductSourceGraph;
 pub use state::Compilation;
 pub use testing::TestDiscovery;
 pub use tooling::{CompletionCandidate, CompletionPosition, SemanticAvailability};
-pub use unit::{
-    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView, LivenessView, RefinementsView,
-    SemanticSelectionsView, StorageFlowView,
-};
+pub use unit::{ExpressionTypesView, LiteralValuesView, SemanticSelectionsView};
 
 pub(crate) use semantic_error::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,

@@ -6,7 +6,6 @@ use bray_symbols::{AnySymbolId, ConstantTermData, ConstantTermId, SemanticValueS
 /// Value observations used by construction and read-only normalization.
 pub(crate) trait ExecutionValues<Root = PlaceRoot> {
     fn get_value(&self, place: &ComponentPath<Root>) -> Option<&super::ExecutionCondition>;
-    fn get_value_mut(&mut self, place: &ComponentPath<Root>) -> Option<&mut super::ExecutionCondition>;
 
     fn value_at(&self, place: &ComponentPath<Root>) -> Option<super::ExecutionCondition>
     where
@@ -48,10 +47,6 @@ impl<Root: Ord> ExecutionValues<Root> for std::collections::BTreeMap<ComponentPa
     fn get_value(&self, place: &ComponentPath<Root>) -> Option<&super::ExecutionCondition> {
         self.get(place)
     }
-
-    fn get_value_mut(&mut self, place: &ComponentPath<Root>) -> Option<&mut super::ExecutionCondition> {
-        self.get_mut(place)
-    }
 }
 
 /// A place or a value's name, including its selected component path.
@@ -66,13 +61,6 @@ pub type ExecutionPlace = ComponentPath<PlaceRoot>;
 
 /// Names a value by its origin, independently of the place that holds it now.
 pub type ValueName = ComponentPath<ValueOrigin>;
-
-/// An evaluated inline view is distinct from storage reached through its owner.
-pub(crate) enum ExecutionStorageSelection {
-    Inline(ExecutionPlace),
-    Reached,
-    UnresolvedInline(ExecutionPlace),
-}
 
 /// What holds a value.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -146,14 +134,6 @@ impl ValueName {
         }
     }
 
-    /// Returns the place that held this value initially.
-    pub(crate) fn initial_place(&self) -> Option<ExecutionPlace> {
-        Some(ExecutionPlace {
-            root: self.initial_root()?.clone(),
-            projections: Arc::clone(&self.projections),
-        })
-    }
-
     pub(crate) const fn initial_root(&self) -> Option<&PlaceRoot> {
         match &self.root {
             ValueOrigin::Initial(root) => Some(root),
@@ -198,10 +178,6 @@ impl ValueName {
     pub fn reference(&self) -> Option<BoundReferenceTarget> {
         self.initial_root().and_then(PlaceRoot::reference)
     }
-
-    pub(crate) fn is_callable_input(&self) -> bool {
-        self.initial_root().is_some_and(PlaceRoot::is_callable_input)
-    }
 }
 
 #[cfg(test)]
@@ -235,99 +211,11 @@ impl PlaceRoot {
             Self::Constant(_) | Self::Static(_) | Self::Storage(_) | Self::Pointee { .. } => None,
         }
     }
-
-    const fn is_callable_input(&self) -> bool {
-        matches!(
-            self.reference(),
-            Some(BoundReferenceTarget::Surface(
-                AnySymbolId::CallableParameter(_)
-                    | AnySymbolId::PredicateParameter(_)
-                    | AnySymbolId::ReceiverParameter(_)
-            )) | Some(BoundReferenceTarget::Local(
-                bray_symbols::AnyLocalSymbolId::AnonymousCallableParameter(_)
-            ))
-        )
-    }
-
-    pub(crate) fn depends_on(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
-        matches!(self, Self::Pointee { producer: Some(producer), .. }
-            if mutation == bray_bound_tree::StorageMutation::Operation(*producer))
-    }
 }
 
 impl ExecutionPlace {
-    pub(crate) fn pointee(
-        storage: &bray_bound_tree::StoragePlan,
-        target: &bray_bound_tree::StorageTarget,
-        ty: bray_symbols::TypeId,
-    ) -> Self {
-        let identity = match &target.origin {
-            bray_bound_tree::StorageOrigin::Returned { reference, .. } => Some(reference.root),
-            bray_bound_tree::StorageOrigin::Allocation { allocation, .. } => Some(allocation.root),
-            _ => None,
-        };
-
-        let producer = identity
-            .and_then(|identity| storage.identity(identity))
-            .and_then(|identity| identity.definition_occurrence());
-
-        PlaceRoot::Pointee { target: target.clone(), ty, producer }.into()
-    }
-
     pub(crate) fn is_pointee(&self) -> bool {
         matches!(self.root, PlaceRoot::Pointee { .. })
-    }
-
-    /// Selects retained inline data without extending its place into reached storage.
-    /// Unresolved selectors name only the containing view, never a guessed child.
-    pub(crate) fn select_storage_value(
-        storage: &bray_bound_tree::StoragePlan,
-        path: &bray_bound_tree::StoragePath,
-        values: &(impl ExecutionValues + ?Sized),
-        mut index: impl FnMut(&Self, StorageProjection) -> Option<bray_symbols::SymbolOrdinal>,
-    ) -> Option<ExecutionStorageSelection> {
-        if path.projections.contains(&StorageProjection::OwnedTarget) {
-            return Some(ExecutionStorageSelection::Reached);
-        }
-
-        let mut place = Self::storage_identity(storage, path.root)?;
-
-        for projection in path.projections.iter().copied() {
-            let actual = place.value_in(values);
-
-            if actual
-                .as_ref()
-                .and_then(super::ExecutionCondition::ownership_identity)
-                .is_some_and(|(kind, _)| kind == super::ExecutionObservationKind::Reference)
-            {
-                return Some(ExecutionStorageSelection::Reached);
-            }
-
-            let projection = if projection.names_component() {
-                Some(projection)
-            } else {
-                match projection {
-                    StorageProjection::ElementFromEnd(offset) => actual
-                        .as_ref()
-                        .and_then(literal_array_extent)
-                        .and_then(|length| length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?))
-                        .and_then(|index| u32::try_from(index).ok())
-                        .map(bray_symbols::SymbolOrdinal::new)
-                        .or_else(|| index(&place, projection)),
-                    StorageProjection::Element(_) => index(&place, projection),
-                    _ => None,
-                }
-                .map(StorageProjection::ElementFromStart)
-            };
-
-            let Some(projection) = projection else {
-                return Some(ExecutionStorageSelection::UnresolvedInline(place));
-            };
-
-            place = place.component(projection);
-        }
-
-        Some(ExecutionStorageSelection::Inline(place))
     }
 
     /// Identifies one associated constant application, including its generic arguments.
@@ -344,56 +232,11 @@ impl ExecutionPlace {
         self.root.reference()
     }
 
-    pub(crate) fn is_callable_input(&self) -> bool {
-        self.root.is_callable_input()
-    }
-
-    pub(crate) fn binding(
-        storage: &bray_bound_tree::StoragePlan,
-        target: bray_bound_tree::StorageBindingTarget,
-    ) -> Option<Self> {
-        if let Some(reference) = target.reference_target() {
-            return Some(reference.into());
-        }
-
-        let (bray_bound_tree::StorageBindingTarget::PatternDiscard(_)
-        | bray_bound_tree::StorageBindingTarget::InvocationInput { .. }) = target
-        else {
-            return None;
-        };
-
-        let bray_bound_tree::StorageBinding::Identity(identity) = storage.binding(target)? else {
-            return None;
-        };
-
-        Self::storage_identity(storage, identity)
-    }
-
-    pub(crate) fn storage(
-        storage: &bray_bound_tree::StoragePlan,
-        access: bray_bound_tree::StorageAccessId,
-    ) -> Option<Self> {
-        Self::storage_identity(storage, storage.root_identity(access)?)?.project(storage.resolved_projections(access)?)
-    }
-
     pub(crate) fn storage_path(
         storage: &bray_bound_tree::StoragePlan,
         path: &bray_bound_tree::StoragePath,
     ) -> Option<Self> {
         Self::storage_identity(storage, path.root)?.project(&path.projections)
-    }
-
-    /// Selects the containing storage that bounds a checked path's lifetime.
-    /// Dynamic elements and ranges keep their containing owner without naming a scalar value.
-    pub(crate) fn storage_owner(
-        storage: &bray_bound_tree::StoragePlan,
-        path: &bray_bound_tree::StoragePath,
-    ) -> Option<Self> {
-        Some(
-            Self::storage_identity(storage, path.root)?
-                .project_observation(&path.projections)
-                .0,
-        )
     }
 
     pub(crate) fn storage_identity(
@@ -492,51 +335,5 @@ impl<Root: Clone> ComponentPath<Root> {
         Root: PartialEq,
     {
         self.root == other.root && other.projections.starts_with(&self.projections)
-    }
-
-    pub(crate) fn overlaps_any(&self, places: &std::collections::BTreeSet<Self>) -> bool
-    where
-        Root: Ord,
-    {
-        if places.range(self.clone()..).next().is_some_and(|place| self.contains(place)) {
-            return true;
-        }
-
-        self.is_contained_by_any(places)
-    }
-
-    pub(crate) fn is_contained_by_any(&self, places: &std::collections::BTreeSet<Self>) -> bool
-    where
-        Root: Ord,
-    {
-        (0..=self.projections.len()).any(|length| {
-            let mut prefix = self.clone();
-
-            prefix.projections = self.projections[..length].into();
-
-            places.contains(&prefix)
-        })
-    }
-}
-
-fn literal_array_extent(mut value: &super::ExecutionCondition) -> Option<usize> {
-    loop {
-        match value.kind() {
-            super::ExecutionConditionKind::CapturedValue { value: contents, .. }
-            | super::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
-            super::ExecutionConditionKind::Observation {
-                contents,
-                kind: super::ExecutionObservationKind::Owned | super::ExecutionObservationKind::Scalar,
-                ..
-            } => value = contents,
-            super::ExecutionConditionKind::Constructed(base, _) => value = base,
-            super::ExecutionConditionKind::Literal(value) => {
-                return match value.kind() {
-                    bray_symbols::ConstantValueKind::Array(elements) => Some(elements.len()),
-                    _ => None,
-                };
-            }
-            _ => return None,
-        }
     }
 }

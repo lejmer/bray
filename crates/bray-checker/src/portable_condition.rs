@@ -1,52 +1,30 @@
-use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, StorageProjection};
+use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{
     DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticTypeArgument,
 };
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, GenericArgument};
+use bray_symbols::{AnySymbolId, ConstantValueKind, GenericArgument};
 
-use crate::analysis::guarantee::flow::ExecutionFlowDomain;
 use crate::diagnostic::declaration_path;
-use crate::{
-    CheckerQueryResult, CheckerRequestContext, ExecutionCondition, ExecutionPlace, PlaceRoot, ValueName, ValueOrigin,
-};
+use crate::{CheckerQueryResult, CheckerRequestContext, ExecutionCondition, PlaceRoot, ValueName, ValueOrigin};
 
 type Outcome<C> = CheckerQueryResult<Condition, <C as CheckerRequestContext>::UpstreamError>;
 
-/// What a described condition can name.
-enum Scope<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> {
-    /// The checked body that states the condition, with its locals and expressions.
-    Body(&'s ExecutionFlowDomain<'a, 'view, C>),
-    /// A portable condition over callable arguments, receiver first, and then the result.
-    Portable {
-        context: &'s C,
-        arguments: &'s [Condition],
-    },
+/// A portable condition over callable arguments, receiver first, and then the result.
+struct Scope<'s, C: CheckerRequestContext + ?Sized> {
+    context: &'s C,
+    arguments: &'s [Condition],
 }
 
-impl<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> Scope<'s, 'a, 'view, C> {
+impl<C: CheckerRequestContext + ?Sized> Scope<'_, C> {
     fn context(&self) -> &C {
-        match self {
-            Self::Body(domain) => domain.request.context(),
-            Self::Portable { context, .. } => context,
-        }
-    }
-
-    fn body(&self) -> &'s ExecutionFlowDomain<'a, 'view, C> {
-        match self {
-            Self::Body(domain) => domain,
-            Self::Portable { .. } => panic!("a portable condition reads only callable arguments and the result"),
-        }
+        self.context
     }
 
     fn argument(&self, ordinal: u32) -> Condition {
-        let argument = match self {
-            Self::Body(_) => None,
-            Self::Portable { arguments, .. } => {
-                arguments.get(usize::try_from(ordinal).expect("argument ordinal fits host"))
-            }
-        };
-
-        argument.cloned().unwrap_or(Condition::Argument(ordinal))
+        self.arguments
+            .get(usize::try_from(ordinal).expect("argument ordinal fits host"))
+            .cloned()
+            .unwrap_or(Condition::Argument(ordinal))
     }
 }
 
@@ -79,36 +57,11 @@ pub(crate) fn condition_over<C: CheckerRequestContext + ?Sized>(
     let value = crate::execution_condition_from_type_term(context.semantic_values(), term, arguments.len())
         .expect("portable condition belongs to the semantic store");
 
-    condition(&Scope::Portable { context, arguments }, &value, &mut 128)
-}
-
-pub(super) fn witness_transfer<C: CheckerRequestContext + ?Sized>(
-    domain: &ExecutionFlowDomain<'_, '_, C>,
-    kind: bray_diagnostics::DiagnosticWitnessTransferKind,
-    carrier: &ExecutionCondition,
-    guarantee: &ExecutionCondition,
-) -> CheckerQueryResult<bray_diagnostics::DiagnosticWitnessTransfer, C::UpstreamError> {
-    Ok(bray_diagnostics::DiagnosticWitnessTransfer {
-        kind,
-        carrier: condition(&Scope::Body(domain), carrier, &mut 128)?,
-        guarantee: condition(&Scope::Body(domain), guarantee, &mut 128)?,
-    })
-}
-
-pub(super) fn obligation<C: CheckerRequestContext + ?Sized>(
-    domain: &ExecutionFlowDomain<'_, '_, C>,
-    kind: bray_diagnostics::DiagnosticContractObligationKind,
-    failed: &crate::UnprovenExecutionCondition,
-) -> CheckerQueryResult<bray_diagnostics::DiagnosticContractObligation, C::UpstreamError> {
-    Ok(bray_diagnostics::DiagnosticContractObligation {
-        kind,
-        required: condition(&Scope::Body(domain), failed.required(), &mut 128)?,
-        actual: condition(&Scope::Body(domain), failed.actual(), &mut 128)?,
-    })
+    condition(&Scope { context, arguments }, &value, &mut 128)
 }
 
 fn condition<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     value: &ExecutionCondition,
     budget: &mut usize,
 ) -> Outcome<C> {
@@ -131,8 +84,8 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Joined(_, value) => named_value(scope, &ValueName::initial(value), budget)?,
         crate::ExecutionConditionKind::Result => Condition::Result,
         crate::ExecutionConditionKind::JoinPath(_) => Condition::Unknown,
-        crate::ExecutionConditionKind::Expression(value) | crate::ExecutionConditionKind::ScopedCapability(value) => {
-            expression(scope, *value, budget)?
+        crate::ExecutionConditionKind::Expression(_) | crate::ExecutionConditionKind::ScopedCapability(_) => {
+            panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
         crate::ExecutionConditionKind::Present(value) => Condition::Present(Box::new(condition(scope, value, budget)?)),
         crate::ExecutionConditionKind::Constructed(base, _)
@@ -204,7 +157,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
 }
 
 fn application<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     symbol: AnySymbolId,
     substitution: bray_symbols::GenericSubstitutionId,
     arguments: &[ExecutionCondition],
@@ -233,51 +186,12 @@ fn application<C: CheckerRequestContext + ?Sized>(
     })
 }
 
-fn expression<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
-    value: BoundExpressionId,
-    budget: &mut usize,
-) -> Outcome<C> {
-    let Some(bound) = scope.body().request.view().expression(value) else {
-        // The expression belongs to the contract, and the error already points at its clause.
-        return Ok(Condition::Elided);
-    };
-
-    if let bray_bound_tree::BoundExpression::Name(name) = bound {
-        return named_value(scope, &ValueName::from(name.target()), budget);
-    }
-
-    if let Some(selection @ bray_bound_tree::SemanticSelection::Call(call)) =
-        scope.body().semantics.selections().expression(value)
-        && let bray_bound_tree::BoundCallableTarget::Declaration(callable) = call.target()
-    {
-        let arguments = selection
-            .inputs()
-            .filter_map(|input| input.expression())
-            .map(|expression| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)))
-            .collect::<Vec<_>>();
-
-        return application(
-            scope,
-            callable.definition().symbol(),
-            callable.substitution(),
-            &arguments,
-            budget,
-        );
-    }
-
-    Ok(Condition::Source(crate::diagnostic::expression_snippet(
-        scope.body().request,
-        value,
-    )))
-}
-
 fn self_name() -> bray_diagnostics::DiagnosticName {
     bray_diagnostics::DiagnosticName::keyword(bray_syntax::SyntaxKind::SelfValueKeyword)
 }
 
 fn named_value<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     value: &ValueName,
     budget: &mut usize,
 ) -> Outcome<C> {
@@ -312,56 +226,17 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 },
             }
         }
-        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(local))) => {
-            let locals = scope.body().request.unit().local_symbols();
-
-            match local {
-                AnyLocalSymbolId::Binding(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(
-                    &locals.binding(*id).expect("condition binding is installed").name(),
-                )]),
-                AnyLocalSymbolId::AnonymousCallableParameter(id) => {
-                    Condition::Named(vec![bray_diagnostics::DiagnosticName::of(
-                        &locals
-                            .anonymous_parameter(*id)
-                            .expect("condition parameter is installed")
-                            .name(),
-                    )])
-                }
-                AnyLocalSymbolId::Constant(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(
-                    &locals.constant(*id).expect("condition constant is installed").name(),
-                )]),
-                AnyLocalSymbolId::PostconditionResult(_) => Condition::Result,
-                AnyLocalSymbolId::AnonymousCallable(_) => {
-                    let anchor = locals.syntax_anchor(*local).expect("condition callable has its source anchor");
-
-                    Condition::Source(scope.body().request.source_syntax(anchor).snippet())
-                }
-            }
-        }
         ValueOrigin::Argument(ordinal) => scope.argument(ordinal.raw()),
         ValueOrigin::FrameInput { source, .. } => condition(scope, source, budget)?,
         ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(scope, *term, budget)?,
         ValueOrigin::Initial(PlaceRoot::Static(selection)) => {
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
-        ValueOrigin::Initial(PlaceRoot::Pointee { producer, .. }) => match producer {
-            Some(producer) => occurrence(scope, *producer, budget)?,
-            None => Condition::Unknown,
-        },
-        ValueOrigin::Initial(PlaceRoot::Storage(storage)) => {
-            let identity = scope.body().storage.identity(*storage).expect("condition storage is planned");
-
-            if let Some(rebound) = ExecutionPlace::storage_identity(scope.body().storage, *storage)
-                .map(|place| ValueName::initial(&place))
-                .filter(|other| other.root != value.root)
-            {
-                named_value(scope, &rebound, budget)?
-            } else if let Some(producer) = identity.definition_occurrence() {
-                occurrence(scope, producer, budget)?
-            } else {
-                Condition::Unknown
-            }
+        ValueOrigin::Initial(PlaceRoot::Binding(BoundReferenceTarget::Local(_)) | PlaceRoot::Storage(_))
+        | ValueOrigin::Initial(PlaceRoot::Pointee { producer: Some(_), .. }) => {
+            panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
+        ValueOrigin::Initial(PlaceRoot::Pointee { producer: None, .. }) => Condition::Unknown,
     };
 
     for projection in value.projections.iter().copied() {
@@ -374,44 +249,8 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
     Ok(result)
 }
 
-fn occurrence<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
-    site: bray_bound_tree::BoundExecutionSite,
-    budget: &mut usize,
-) -> Outcome<C> {
-    let source = match site {
-        bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } => {
-            let input = scope
-                .body()
-                .semantics
-                .selections()
-                .expression(expression)
-                .expect("diagnostic invocation retains its checked selection")
-                .input(ordinal)
-                .expect("diagnostic input retains its selected ordinal");
-
-            match input.expression() {
-                Some(source) => source,
-                None => {
-                    let bray_symbols::DependencySubjectRoot::Parameter(ordinal) = input.root() else {
-                        panic!("a declaration-owned default belongs to a formal parameter");
-                    };
-
-                    return Ok(Condition::Argument(ordinal.raw()));
-                }
-            }
-        }
-        _ => match site.expression() {
-            Some(source) => source,
-            None => return Ok(Condition::Unknown),
-        },
-    };
-
-    expression(scope, source, budget)
-}
-
 fn projection_value<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     value: StorageProjection,
 ) -> CheckerQueryResult<Projection, C::UpstreamError> {
     Ok(match value {
@@ -434,26 +273,18 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
 }
 
 fn term_value<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     term: bray_symbols::ConstantTermId,
     budget: &mut usize,
 ) -> Outcome<C> {
-    let inputs = match scope {
-        Scope::Body(domain) => domain
-            .request
-            .trusted_contracts()
-            .map_or(&[][..], |contracts| &contracts.inputs),
-        Scope::Portable { .. } => &[],
-    };
-
-    let value = crate::execution_condition_from_term(scope.context().semantic_values(), term, inputs)
+    let value = crate::execution_condition_from_term(scope.context().semantic_values(), term, &[])
         .expect("diagnostic constant term belongs to the checked semantic store");
 
     condition(scope, &value, budget)
 }
 
 fn literal<C: CheckerRequestContext + ?Sized>(
-    scope: &Scope<'_, '_, '_, C>,
+    scope: &Scope<'_, C>,
     value: &ConstantValueKind,
     budget: &mut usize,
 ) -> Outcome<C> {
