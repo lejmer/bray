@@ -1231,6 +1231,7 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
         module app;
         using example.package.api;
         async func root(pos local: example.package.api.Value, pos forwarded: example.package.api.Value)
+            requires(same_thread_execution())
         {
             let pending = example.package.api.make(local);
             await example.package.api.discard(forwarded);
@@ -1668,6 +1669,7 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
             using example.package.api;
             async func caller(pos resource: example.package.api.Resource)
                 -> Result<unit, example.package.api.Failure>
+                requires(same_thread_execution())
             {
                 _ = with lease = resource { return Ok(unit); };
 

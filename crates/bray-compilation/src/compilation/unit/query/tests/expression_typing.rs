@@ -15,9 +15,9 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
     ] {
         for header_first in [false, true] {
             let constraints = if equality.is_empty() {
-                "Self: Cursor".to_owned()
+                "Self: Cursor, disposable<Self>()".to_owned()
             } else {
-                format!("Self: Cursor, {equality}")
+                format!("Self: Cursor, disposable<Self>(), {equality}")
             };
 
             let source = r#"
