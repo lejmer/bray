@@ -299,12 +299,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &mut self,
         expression: BoundExpressionId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let target = self
-            .flow
-            .invocation_input_target(expression.into(), bray_symbols::SymbolOrdinal::new(0))
-            .expect("selected range next retains its mutable receiver");
-
-        let path = target.inline_state_path().expect("admitted range next has its confined cursor");
+        let path = self
+            .input_path(expression, bray_symbols::SymbolOrdinal::new(0))
+            .expect("a constant body advances only a local range cursor");
 
         let (base, component) = self.prepare_state_path(&path)?;
 

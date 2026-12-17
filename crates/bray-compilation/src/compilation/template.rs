@@ -8,6 +8,7 @@ mod index;
 mod inputs;
 mod iteration;
 mod pattern;
+mod place;
 mod projection;
 mod query;
 mod state;

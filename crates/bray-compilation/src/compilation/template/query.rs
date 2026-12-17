@@ -39,7 +39,6 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
         let body = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
-        let checked_body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
 
         for bag in [
             bound.result().diagnostics(),
@@ -123,7 +122,6 @@ impl Compilation {
                 selections: semantics.selections(),
                 literals: semantics.literals(),
                 storage: storage.result().value(),
-                flow: checked_body.result().value().storage_flow(),
                 expression,
                 inputs,
                 behavior: native_behavior,

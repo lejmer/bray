@@ -113,7 +113,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 .storage
                 .node_plans(expression_id.into())
                 .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Read)
-                .find_map(|plan| self.flow.access_target(plan).and_then(|target| target.inline_state_path()));
+                .find_map(|plan| self.access_path(plan.access()));
 
             if let Some(path) = path
                 && let Some(root) = self.current_state(path.root)
