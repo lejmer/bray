@@ -620,8 +620,6 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
 
     assert_eq!(compilation.state.unwind_candidates.is_published(&key), Ok(false));
 
-    assert_eq!(compilation.state.execution_candidates.is_published(&key), Ok(false));
-
     let mut pending = vec![crate::fact::CompilationFactKey::PreparedBodyAnalysis(
         key.clone(),
     )];
@@ -661,12 +659,6 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
 
     assert!(!body.result().diagnostics().has_errors(), "{body:#?}");
 
-    let execution = compilation
-        .execution_candidates_with_cancellation(key.clone(), &cancellation)
-        .expect("fixture `execution_candidates_with_cancellation` call must succeed");
-
-    assert!(!execution.result().diagnostics().has_errors(), "{execution:#?}");
-
     let reused = compilation
         .prepared_body_analysis_with_cancellation(key.clone(), &cancellation)
         .expect("fixture `prepared_body_analysis_with_cancellation` call must succeed");
@@ -676,7 +668,6 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
     for consumer in [
         crate::fact::CompilationFactKey::BodySemantics(key.clone()),
         crate::fact::CompilationFactKey::UnwindCandidate(key.clone()),
-        crate::fact::CompilationFactKey::ExecutionCandidates(key.clone()),
     ] {
         let dependencies = compilation
             .state

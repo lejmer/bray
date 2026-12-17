@@ -401,12 +401,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    pub(in crate::analysis::guarantee) fn unsigned_value(&self, value: &ExecutionCondition) -> bool {
-        self.value_types
-            .range(value)
-            .is_some_and(|range| range.minimum == Some(num_bigint::BigInt::ZERO))
-    }
-
     pub(in crate::analysis::guarantee) fn storage_identity_value(
         &self,
         state: &ExecutionState,

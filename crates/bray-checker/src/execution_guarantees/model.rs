@@ -300,27 +300,6 @@ pub struct ExecutionCleanup {
     pub evidence: std::collections::BTreeSet<std::sync::Arc<ExecutionCallEvidence>>,
 }
 
-/// Certified properties and the opaque assertions required by their proofs.
-/// Foreign assertions retain their source identity and never represent checked Bray bodies.
-#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
-pub struct ExecutionCertification {
-    /// Selected obligations used by successful proofs, retaining source and generic identities.
-    pub dependencies: std::collections::BTreeSet<(
-        bray_declarations::SyntaxAnchor,
-        ExecutionObligation,
-        ExecutionDependencyTarget,
-        ExecutionObligation,
-    )>,
-    /// Certified properties restricted to their declared entry domains.
-    pub guarded_properties: std::collections::BTreeSet<(SourceSpan, ExecutionProperty)>,
-    /// Certified predicates on normal completion.
-    pub postconditions: std::collections::BTreeSet<SourceSpan>,
-    /// Properties whose complete dependency graphs passed checking.
-    pub properties: std::collections::BTreeSet<ExecutionProperty>,
-    /// Foreign declarations used by each successful property proof.
-    pub foreign_assertions: std::collections::BTreeSet<(bray_declarations::SyntaxAnchor, ExecutionProperty)>,
-}
-
 /// Guarantees that apply together under a conjunction of execution-entry guards.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ExecutionDomain {
@@ -331,9 +310,6 @@ pub struct ExecutionDomain {
     /// Normal-completion predicates in this group.
     pub postconditions: Vec<bray_declarations::SyntaxAnchor>,
 }
-
-/// Local execution candidates keyed by property and guarded declaration, when present.
-pub type ExecutionCandidates = std::collections::BTreeMap<ExecutionObligation, std::sync::Arc<ExecutionCandidate>>;
 
 /// The exact declared promise required by a proof node.
 pub type ExecutionObligation = bray_symbols::CallableExecutionObligation<super::ExecutionClauseId>;

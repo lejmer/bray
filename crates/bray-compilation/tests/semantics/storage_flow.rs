@@ -176,14 +176,11 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
         assert_eq!(endpoints.len(), 2);
         assert_eq!(origins, endpoints);
 
-        let execution = compilation.execution_properties(key).expect("fixture caller checks totality");
+        let execution = compilation.check_diagnostics();
 
-        assert_eq!(
-            execution.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
-            !expected
-        );
+        assert_eq!(!execution.has_errors(), !expected);
 
-        let errors = execution.diagnostics().errors().collect::<Vec<_>>();
+        let errors = execution.errors().collect::<Vec<_>>();
 
         if expected {
             let [error] = errors.as_slice() else {

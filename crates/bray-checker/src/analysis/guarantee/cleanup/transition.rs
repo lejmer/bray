@@ -12,27 +12,8 @@ use super::super::state::ExecutionState;
 use super::plan::Lifecycle;
 use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionPlace};
 
-pub(in crate::analysis) type Observer<'a> = dyn FnMut(CleanupObservation<'_>) + 'a;
-
-pub(in crate::analysis) enum CleanupObservation<'a> {
-    Cancellation,
-    Continuation(Box<ExecutionState>),
-    Part {
-        access: StorageAccessId,
-        ty: bray_symbols::TypeId,
-        releases_storage: bool,
-        before: &'a ExecutionState,
-    },
-    Invocation {
-        access: StorageAccessId,
-        part: usize,
-        slot: TypeAssociatedLifecycleSlot,
-        lifecycle: &'a Lifecycle,
-        whole: bool,
-        represented: bool,
-        evidence: &'a Arc<ExecutionCallEvidence>,
-    },
-}
+/// Receives each state in which cleanup continues after a failure.
+pub(in crate::analysis) type Observer<'a> = dyn FnMut(ExecutionState) + 'a;
 
 pub(in crate::analysis) struct LifecycleInvocation<'a> {
     pub(in crate::analysis) ty: bray_symbols::TypeId,

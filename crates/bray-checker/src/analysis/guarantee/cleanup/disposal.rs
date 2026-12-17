@@ -8,7 +8,7 @@ use bray_symbols::TypeAssociatedLifecycleSlot;
 
 use super::plan::{Lifecycle, Step};
 use super::selection::{ReplacementPath, cleanup_path};
-use super::transition::{CleanupMutation, CleanupObservation, CleanupReplay, CleanupTransition, LifecycleInvocation};
+use super::transition::{CleanupMutation, CleanupReplay, CleanupTransition, LifecycleInvocation};
 use crate::analysis::guarantee::{ExecutionFlowDomain, ExecutionState};
 use crate::analysis::model::AnalysisOperationKind;
 use crate::analysis::outcomes::CleanupProgress;
@@ -183,7 +183,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             continued.cleanup = Some(CleanupProgress::defer(state.cleanup.as_ref(), remaining));
 
-            observe(CleanupObservation::Continuation(Box::new(continued)));
+            observe(continued);
         }
     }
 
@@ -197,7 +197,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let point = replay.point;
         let operation = point.kind();
         let occurrence = operation.occurrence();
-        let scope_exit = matches!(operation, AnalysisOperationKind::ScopeExit { .. });
         let access = remaining[0];
         let solving = replay.mutate.is_some();
         let path = step.selection().target();
@@ -208,7 +207,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return self.dispose_opaque_part(state, cleanup_part, replay);
         }
 
-        let Step::Lifecycle { ty, place, whole, represented, .. } = step else {
+        let Step::Lifecycle { ty, place, .. } = step else {
             unreachable!("non-opaque cleanup step is lifecycle cleanup");
         };
 
@@ -218,7 +217,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(slot) => unreachable!("cleanup cannot resume after {slot:?}"),
         };
 
-        let mut slots = [
+        let slots = [
             TypeAssociatedLifecycleSlot::Finalizer,
             TypeAssociatedLifecycleSlot::Destructor,
         ]
@@ -235,22 +234,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 kind: StorageCleanupActionKind::Lifecycle(slot),
             };
 
-            (solving || self.cleanup_action_reached(action)).then_some((slot, lifecycle, action))
-        })
-        .peekable();
-
-        if scope_exit
-            && !*represented
-            && let Some(observe) = &mut replay.observe
-            && slots.peek().is_some()
-        {
-            observe(CleanupObservation::Part {
-                access,
-                ty: *ty,
-                releases_storage: false,
-                before: state,
-            });
-        }
+            (solving || self.cleanup_action_reached(action)).then_some((lifecycle, action))
+        });
 
         let place = if replacement.is_some() {
             reached.as_deref().and_then(|path| self.storage_place(path))
@@ -258,7 +243,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             place.clone()
         };
 
-        for (slot, lifecycle, action) in slots {
+        for (lifecycle, action) in slots {
             let value = reached.as_deref().map(|path| self.storage_path_value(state, path));
 
             let borrow_kind = match self.request.semantic_values().type_data(lifecycle.call.receiver) {
@@ -283,18 +268,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             evidence.failure_rows = self.select_frame_failures(&evidence, template.failure_outcomes());
 
             let evidence = Arc::new(evidence);
-
-            if let Some(observe) = &mut replay.observe {
-                observe(CleanupObservation::Invocation {
-                    access,
-                    part,
-                    slot,
-                    lifecycle,
-                    whole: *whole,
-                    represented: *represented,
-                    evidence: &evidence,
-                });
-            }
 
             let completion = if let Some(mutate) = &mut replay.mutate {
                 let mut completion = None;
@@ -362,7 +335,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let CleanupPart { remaining, index: part, step, replacement, .. } = cleanup_part;
         let point = replay.point;
 
-        let Step::Opaque { ty, releases_storage, failures, .. } = step else {
+        let Step::Opaque { ty, failures, .. } = step else {
             unreachable!("opaque part retains its selected cleanup step");
         };
 
@@ -382,17 +355,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if replay.mutate.is_none() && !self.cleanup_action_reached(action) {
             return true;
-        }
-
-        if matches!(operation, AnalysisOperationKind::ScopeExit { .. })
-            && let Some(observe) = &mut replay.observe
-        {
-            observe(CleanupObservation::Part {
-                access,
-                ty: *ty,
-                releases_storage: *releases_storage,
-                before: state,
-            });
         }
 
         let disposed = (!matches!(

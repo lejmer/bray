@@ -296,7 +296,7 @@ fn production_channel_storage_publishes_its_taken_pending_value() {
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "store_message");
 
-    assert_certified_and_lowered_without_errors(&compilation, key);
+    assert_checked_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -306,9 +306,7 @@ fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
 
     let key = source_function_body_key(&compilation, "bounded");
 
-    let properties = compilation
-        .execution_properties(key.clone())
-        .expect("channel creation is certified");
+    let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
     let body = compilation.lowered_unit(key.clone()).expect("channel creation lowers");
 
@@ -316,7 +314,7 @@ fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
         .source_output_unit(key, &crate::CancellationToken::new())
         .expect("channel creation publishes Source output");
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
+    assert!(!properties.has_errors(), "{:?}", properties);
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
     assert!(!output.has_errors(), "{:?}", output.diagnostic_bag());
 }
@@ -358,12 +356,10 @@ fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
 
         bodies += 1;
 
-        let properties = compilation
-            .execution_properties(key.clone())
-            .expect("endpoint execution is certified");
+        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
-        if properties.diagnostics().has_errors() {
-            failures.push((key, properties.diagnostics().clone()));
+        if properties.has_errors() {
+            failures.push((key, properties.clone()));
         } else {
             let body = compilation.lowered_unit(key.clone()).expect("endpoint body lowers");
 
@@ -384,7 +380,7 @@ fn production_byte_reads_keep_their_loop_entry_evidence() {
 
     let key = source_function_body_key(&compilation, "read_native_u64");
 
-    assert_certified_and_lowered_without_errors(&compilation, key);
+    assert_checked_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -428,14 +424,12 @@ fn production_collection_destructors_release_transferred_backing() {
 
         bodies += 1;
 
-        let properties = compilation
-            .execution_properties(key.clone())
-            .expect("collection cleanup is certified");
+        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
         let body = compilation.lowered_unit(key.clone()).expect("collection cleanup lowers");
 
-        if properties.diagnostics().has_errors() || body.diagnostics().has_errors() {
-            failures.push((key, properties.diagnostics().clone(), body.diagnostics().clone()));
+        if properties.has_errors() || body.diagnostics().has_errors() {
+            failures.push((key, properties.clone(), body.diagnostics().clone()));
         }
     }
 
@@ -474,7 +468,7 @@ fn production_spare_fill_preserves_its_descriptor_bound() {
 
     let key = source_function_body_key(&compilation, "fill_spare_bytes");
 
-    assert_certified_and_lowered_without_errors(&compilation, key);
+    assert_checked_and_lowered_without_errors(&compilation, key);
 }
 
 #[test]
@@ -486,9 +480,7 @@ fn production_windows_environment_storage_retains_its_cleanup_evidence() {
 
     let key = source_function_body_key(&compilation, "environment_storage");
 
-    let properties = compilation
-        .execution_properties(key.clone())
-        .expect("environment storage is certified");
+    let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
     let body = compilation.lowered_unit(key.clone()).expect("environment storage lowers");
 
@@ -496,7 +488,7 @@ fn production_windows_environment_storage_retains_its_cleanup_evidence() {
         .source_output_unit(key, &crate::CancellationToken::new())
         .expect("environment storage publishes Source output");
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
+    assert!(!properties.has_errors(), "{:?}", properties);
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
     assert!(!output.has_errors(), "{:?}", output.diagnostic_bag());
 }
@@ -517,7 +509,7 @@ fn production_unix_text_storage_establishes_its_buffer_bounds() {
         "copy_native_text",
         "copy_environment_entry",
     ] {
-        assert_certified_and_lowered_without_errors(&compilation, source_function_body_key(&compilation, name));
+        assert_checked_and_lowered_without_errors(&compilation, source_function_body_key(&compilation, name));
     }
 }
 
@@ -630,23 +622,21 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
                     .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven)
                     .all(|diagnostic| super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")),
                 "retired allocation must fail at its observation: {:?}",
-                checked.diagnostics()
+                checked
             );
         }
     }
 }
 
-/// Asserts that a body's execution properties and lowering both publish without errors.
+/// Asserts that checking reports no error in a body's declaration and that the body lowers without errors.
 #[track_caller]
-fn assert_certified_and_lowered_without_errors(compilation: &crate::Compilation, key: bray_bound_tree::BoundUnitKey) {
-    let properties = compilation
-        .execution_properties(key.clone())
-        .unwrap_or_else(|error| panic!("{key:?} must publish execution properties: {error:?}"));
+fn assert_checked_and_lowered_without_errors(compilation: &crate::Compilation, key: bray_bound_tree::BoundUnitKey) {
+    let checked = crate::test_support::declaration_diagnostics(compilation, &key);
 
     let body = compilation
         .lowered_unit(key.clone())
         .unwrap_or_else(|error| panic!("{key:?} must lower: {error:?}"));
 
-    assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
+    assert!(!checked.has_errors(), "{checked:?}");
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
 }

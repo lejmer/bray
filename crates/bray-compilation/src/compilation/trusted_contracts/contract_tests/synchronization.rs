@@ -85,11 +85,9 @@ using core.target;
 
         selected += 1;
 
-        let certified = compilation
-            .execution_properties(key.clone())
-            .expect("fixture callable must resolve its execution properties");
+        let certified = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
-        assert!(!certified.diagnostics().has_errors(), "{key:?}: {:?}", certified.diagnostics());
+        assert!(!certified.has_errors(), "{key:?}: {:?}", certified);
 
         let checked = compilation
             .lowered_unit(key.clone())
@@ -150,11 +148,9 @@ fn barrier_preserves_its_nested_mutex_authority() {
 
     let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member.id().into());
 
-    let checked = compilation
-        .execution_properties(key)
-        .expect("Barrier result marker must resolve its execution properties");
+    let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
+    assert!(!checked.has_errors(), "{:?}", checked);
 }
 
 #[test]
@@ -283,7 +279,7 @@ fn production_owner_transport_and_async_observations_preserve_authority() {
         checked.diagnostics().has_errors().then(|| {
             format!(
                 "{name}: {:?}. Source: {:?}",
-                checked.diagnostics(),
+                checked,
                 crate::test_support::diagnostic_source_fragments(&application, checked.diagnostics())
             )
         })
@@ -313,10 +309,7 @@ fn production_synchronization_api_cleanup_checks() {
         .filter_map(|name| {
             let checked = crate::test_support::source_function_lowering(&application, name);
 
-            checked
-                .diagnostics()
-                .has_errors()
-                .then(|| format!("{name}: {:?}", checked.diagnostics()))
+            checked.diagnostics().has_errors().then(|| format!("{name}: {:?}", checked))
         })
         .collect::<Vec<_>>();
 

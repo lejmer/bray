@@ -345,15 +345,15 @@ async func abandon(pos owner: Owner) { panic("body"); }
     }
 
     #[test]
-    fn lifecycle_total_certification_keeps_requirements_and_guards_distinct() {
-        // Capacity follows the accepted contract. A declared total body that can panic
-        // fails certification instead of admitting capacity.
-        for (guarantee, body, total, capacity) in [
+    fn lifecycle_promises_keep_requirements_and_guards_distinct() {
+        // Capacity follows the accepted contract. A declared total body that can panic breaks its promise instead of
+        // admitting capacity. A promise under a guard holds where the guard does.
+        for (guarantee, body, kept, capacity) in [
             ("executes(total)", "", true, 0),
             (
                 "when(self.ready) { executes(total) }",
                 "if !self.ready { panic(\"not ready\"); }",
-                false,
+                true,
                 1,
             ),
             ("executes(total)", "panic(\"failed\");", false, 0),
@@ -385,15 +385,9 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 })
                 .expect("fixture lookup must find its expected value");
 
-            let certified = compilation
-                .execution_properties(key)
-                .expect("fixture callable must resolve its execution properties");
+            let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-            assert_eq!(
-                certified.value().properties.contains(&bray_checker::ExecutionProperty::Total),
-                total,
-                "{source}: {certified:#?}"
-            );
+            assert_eq!(!checked.has_errors(), kept, "{source}: {checked:#?}");
 
             let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
 

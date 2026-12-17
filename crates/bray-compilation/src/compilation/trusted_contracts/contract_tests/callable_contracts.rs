@@ -512,11 +512,9 @@ trusted func production_probe(pos pointer: FunctionPointer<Callback>) -> Callbac
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{requirement}: {checked:#?}");
 
         if valid {
-            let properties = compilation
-                .execution_properties(key)
-                .expect("valid callback projection must certify its guarantees");
+            let properties = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-            assert!(!properties.diagnostics().has_errors(), "{properties:#?}");
+            assert!(!properties.has_errors(), "{properties:#?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 checked.diagnostics(),

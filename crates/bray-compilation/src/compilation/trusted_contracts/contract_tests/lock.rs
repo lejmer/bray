@@ -261,14 +261,12 @@ fn production_condition_variable_preserves_its_borrowed_queue_authority() {
 
         bodies += 1;
 
-        let properties = compilation
-            .execution_properties(key.clone())
-            .expect("production body is certified");
+        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
         let checked = compilation.lowered_unit(key.clone()).expect("production body lowers");
 
-        if properties.diagnostics().has_errors() || checked.diagnostics().has_errors() {
-            failures.push((key, properties.diagnostics().clone(), checked.diagnostics().clone()));
+        if properties.has_errors() || checked.diagnostics().has_errors() {
+            failures.push((key, properties.clone(), checked.diagnostics().clone()));
         }
     }
 

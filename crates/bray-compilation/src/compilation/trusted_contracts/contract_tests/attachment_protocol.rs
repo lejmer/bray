@@ -31,13 +31,11 @@ fn production_attachment_growth_only_transfers_prepared_backing_under_the_lease(
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
-    let checked = compilation
-        .execution_properties(key)
-        .expect("production attachment growth must certify its execution guarantee");
+    let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-    assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
+    assert!(!checked.has_errors(), "{checked:#?}");
 
-    assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
+    assert!(!checked.has_errors());
 }
 
 #[test]
@@ -84,11 +82,12 @@ using core.target;
 
             let compilation = crate::test_support::compilation(&source);
 
-            let checked = compilation
-                .execution_properties(source_function_body_key(&compilation, "production_probe"))
-                .expect("selected ordinal conversion must publish its execution result");
+            let checked = crate::test_support::declaration_diagnostics(
+                &compilation,
+                &source_function_body_key(&compilation, "production_probe"),
+            );
 
-            assert_eq!(!checked.diagnostics().has_errors(), expected, "{source}: {checked:#?}");
+            assert_eq!(!checked.has_errors(), expected, "{source}: {checked:#?}");
         }
     }
 }
@@ -105,14 +104,9 @@ fn production_attachment_scan_keeps_its_returned_mutable_borrow_live() {
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
-    let properties = compilation
-        .execution_properties(key)
-        .expect("production record scan must certify its total guarantee");
+    let properties = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-    assert!(
-        properties.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
-        "{properties:#?}"
-    );
+    assert!(!properties.has_errors(), "{properties:#?}");
 
-    assert!(!properties.diagnostics().has_errors(), "{properties:#?}");
+    assert!(!properties.has_errors(), "{properties:#?}");
 }

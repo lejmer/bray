@@ -15,5 +15,5 @@ pub(crate) use cleanup::{
 pub(crate) use context::check_asynchronous_operations;
 pub(crate) use diagnostic::task_start_dependency_diagnostic;
 
-pub(crate) use execution::{ExecutionCleanupMode, execution_cleanup_dependencies, lifecycle_execution_dependency};
+pub(crate) use execution::{ExecutionCleanupMode, execution_cleanup_dependencies};
 pub(crate) use parts::{full_cleanup_parts, visit_cleanup_parts};

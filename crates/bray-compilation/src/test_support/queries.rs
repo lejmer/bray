@@ -200,6 +200,32 @@ pub(crate) fn diagnostic_source_fragments(
         .collect()
 }
 
+/// Returns the diagnostics that checking reports inside the declaration that owns a unit, such as the errors for the
+/// execution promises and postconditions that its body doesn't keep.
+pub(crate) fn declaration_diagnostics(
+    compilation: &Compilation,
+    key: &BoundUnitKey,
+) -> bray_diagnostics::DiagnosticBag {
+    let symbols = symbol_graph(compilation);
+
+    let anchor = symbols
+        .symbol_for_key(key.declared_owner())
+        .and_then(|symbol| symbols.declaration_syntax_anchor(symbol))
+        .expect("test unit must have a declaration in source");
+
+    let mut found = bray_diagnostics::DiagnosticBag::new();
+
+    for diagnostic in compilation.check_diagnostics().iter() {
+        if diagnostic.primary_span().is_some_and(|span| {
+            span.source_id() == anchor.source_id() && anchor.full_range().contains_range(span.range())
+        }) {
+            found.add(diagnostic.clone());
+        }
+    }
+
+    found
+}
+
 /// Returns the operations a body can reach once it runs. An async body first checks for cancellation, which ends its
 /// captures as they were when it was called.
 pub(crate) fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&bray_ir::MirOperationKind> {

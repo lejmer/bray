@@ -45,13 +45,12 @@ fn production_owner_transfers_do_not_run_disposal_inside_the_transfer() {
     let compilation = production_host_compilation("module app;");
 
     for name in ["replace_value", "swap_values"] {
-        let checked = compilation
-            .execution_properties(source_function_body_key(&compilation, name))
-            .expect("production value transfer must publish its execution proof");
+        let checked =
+            crate::test_support::declaration_diagnostics(&compilation, &source_function_body_key(&compilation, name));
 
-        assert!(!checked.diagnostics().has_errors(), "{name}: {checked:#?}");
+        assert!(!checked.has_errors(), "{name}: {checked:#?}");
 
-        assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
+        assert!(!checked.has_errors());
     }
 }
 
@@ -68,13 +67,12 @@ using core.target;
     {
         let name = "host_value";
 
-        let checked = compilation
-            .execution_properties(source_function_body_key(&compilation, name))
-            .expect("production formation step must publish its execution proof");
+        let checked =
+            crate::test_support::declaration_diagnostics(&compilation, &source_function_body_key(&compilation, name));
 
-        assert!(!checked.diagnostics().has_errors(), "{name}: {checked:#?}");
+        assert!(!checked.has_errors(), "{name}: {checked:#?}");
 
-        assert!(checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
+        assert!(!checked.has_errors());
     }
 }
 

@@ -4,7 +4,7 @@ use bray_bound_tree::{
 
 use super::plan::Step;
 use super::selection::ReplacementPath;
-use super::transition::{CleanupMutation, CleanupObservation, CleanupReplay, CleanupTransition, Observer};
+use super::transition::{CleanupMutation, CleanupReplay, CleanupTransition, Observer};
 use crate::analysis::guarantee::{ExecutionFlowDomain, ExecutionState};
 use crate::analysis::outcomes::CleanupProgress;
 use crate::{CheckerRequestContext, ExecutionCallEvidence};
@@ -88,7 +88,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 failed.cleanup = Some(CleanupProgress::during(state.cleanup.as_ref(), kind, remainder.clone()));
 
-                observe(CleanupObservation::Continuation(Box::new(failed)));
+                observe(failed);
             }
         }
 
@@ -255,13 +255,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let path = step.selection().target();
 
-            let observe = &mut replay.observe;
-
             let completes = super::selection::select_cleanup(state, condition, &mut replay.mutate, |state, mutate| {
-                if let Some(observe) = observe {
-                    observe(CleanupObservation::Cancellation);
-                }
-
                 if let Some(mutate) = mutate {
                     let route = step.selection().route.as_ref();
 

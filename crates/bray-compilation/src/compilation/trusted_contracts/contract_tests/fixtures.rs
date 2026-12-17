@@ -396,26 +396,3 @@ fn build_production_host(
 
     compilation
 }
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use super::production_host_compilation;
-    use crate::test_support::source_function_body_key;
-
-    #[test]
-    #[ignore = "tier:proof"]
-    fn production_fixture_shares_completed_proofs() {
-        let first = production_host_compilation("module app;");
-        let key = source_function_body_key(&first, "host_access");
-
-        let first_proof = first.execution_properties(key.clone()).expect("production proof");
-
-        let second = production_host_compilation("module app;");
-
-        let second_proof = second.execution_properties(key).expect("reused production proof");
-
-        assert!(Arc::ptr_eq(&first_proof, &second_proof));
-    }
-}

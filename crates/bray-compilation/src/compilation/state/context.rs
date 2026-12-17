@@ -150,11 +150,9 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) visible_bodies: UnitQueryCache<Option<VisibleBody>>,
     pub(in crate::compilation) unwind_candidates: UnitQueryCache<bray_checker::UnwindCandidate>,
     pub(in crate::compilation) unwind_behavior: UnitQueryCache<bray_bound_tree::UnwindBehavior>,
-    pub(in crate::compilation) execution_candidates: UnitQueryCache<bray_checker::ExecutionCandidates>,
     pub(in crate::compilation) constant_body_templates: UnitQueryCache<Option<bray_bound_tree::CheckedTemplate>>,
     pub(in crate::compilation) contract_clause_entries:
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
-    pub(in crate::compilation) certified_execution: UnitQueryCache<bray_checker::ExecutionCertification>,
     pub(in crate::compilation) selected_body_behavior: UnitQueryCache<bray_bound_tree::BodyBehaviorContributions>,
     // Membership belongs to this immutable compilation snapshot. Do not reuse it across edits.
     pub(in crate::compilation) result_dependency_membership:

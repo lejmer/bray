@@ -1,4 +1,4 @@
-use super::model::{ExecutionFlow, ExecutionFlowDomain};
+use super::model::ExecutionFlowDomain;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -8,54 +8,9 @@ use bray_bound_tree::{BoundExpressionId, CheckedExpressionSemantics};
 use crate::execution_guarantees::{ExecutionCondition, ExecutionProofCache};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::super::fixed_point::{FixedPointOutcome, solve_fixed_point_with};
-use super::super::super::model::AnalysisBlock;
-use super::super::super::outcomes::CleanupStates;
 use super::super::state::ExecutionState;
 
 impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'a, 'view, C> {
-    pub(in crate::analysis::guarantee) fn solve(
-        mut self,
-        assumptions: &[ExecutionCondition],
-        excluded_edges: BTreeSet<crate::analysis::id::AnalysisEdgeId>,
-    ) -> Option<ExecutionFlow<'a, 'view, C>> {
-        let entry = self.assumptions.to_mut();
-
-        entry.clear();
-        entry.extend_from_slice(assumptions);
-        self.excluded_edges = excluded_edges;
-
-        self.candidate_evidence
-            .get_mut()
-            .expect("candidate evidence lock is not poisoned")
-            .clear();
-
-        self.consumed_completion_dependencies
-            .get_mut()
-            .expect("completion dependency lock is not poisoned")
-            .clear();
-
-        let mut reached_acyclic = BTreeSet::new();
-
-        let transfer = |block: &AnalysisBlock, input: CleanupStates<ExecutionState>| {
-            if input.states().next().is_some() {
-                reached_acyclic.insert(block.id());
-            }
-
-            self.transfer_owned(block, input)
-        };
-
-        let states = match solve_fixed_point_with(self.graph, &self, &self.request, Some(transfer)) {
-            FixedPointOutcome::Complete(states) => states,
-            FixedPointOutcome::Cancelled => return None,
-            FixedPointOutcome::ConvergenceInvariantViolated => {
-                panic!("execution condition flow exceeded its finite convergence bound");
-            }
-        };
-
-        Some(ExecutionFlow { domain: self, states, reached_acyclic })
-    }
-
     pub(in crate::analysis) fn needs_entry_addresses(&self) -> bool {
         !self.pointer_predicates.is_empty() && self.request.trusted_contracts()
             .is_some_and(|contracts| contracts.requirements.iter().any(|condition| {
@@ -346,25 +301,6 @@ impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'a, 'view
     }
 }
 
-impl<'a, 'view, C: CheckerRequestContext + ?Sized> ExecutionFlow<'a, 'view, C> {
-    pub(in crate::analysis::guarantee) fn into_domain(self) -> ExecutionFlowDomain<'a, 'view, C> {
-        let ExecutionFlow { mut domain, states, .. } = self;
-
-        drop(states);
-        domain.proofs = Arc::new(ExecutionProofCache::new(Arc::clone(domain.value_types)));
-
-        domain
-    }
-
-    pub(in crate::analysis::guarantee) fn matches_inputs(
-        &self,
-        assumptions: &[ExecutionCondition],
-        excluded: &BTreeSet<crate::analysis::id::AnalysisEdgeId>,
-    ) -> bool {
-        self.domain.assumptions.as_ref() == assumptions && &self.domain.excluded_edges == excluded
-    }
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "flow preparation consumes tables from independent checker queries without hidden lookups"
@@ -482,7 +418,6 @@ pub(crate) fn prepare_execution_flow<'a, 'view, C: CheckerRequestContext + ?Size
         values: &prepared.values,
         scope_places: &prepared.scope_places,
         yield_targets: &prepared.yield_targets,
-        generator_observations: &prepared.generator_observations,
         graph: &prepared.graph,
         completion_blocks: prepared.graph.completion_exits().map(|exit| exit.block()).collect(),
         excluded_edges: BTreeSet::new(),

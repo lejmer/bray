@@ -143,11 +143,11 @@ pub use semantic::{
     DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant,
     DeclaredUnionTag, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind,
     DirectiveSurface, DirectiveTemplate, EXECUTION_CONDITION_WORK_LIMIT, ErrorCallableParameterDefault,
-    ErrorConstantDefinition, ErrorStructFieldDefault, ErrorUnionPayloadDefault, ExecutionProofFailure,
-    ExecutionProofKey, ExecutionProperty, ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract,
-    GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery, GenericConstraintObligationKey,
-    GenericConstraintSatisfactionQuery, GenericConstraintSet, GenericConstraintTemplate, GenericConstraintsQuery,
-    GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationAmbiguity,
+    ErrorConstantDefinition, ErrorStructFieldDefault, ErrorUnionPayloadDefault, ExecutionProperty,
+    ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, GenericArgumentTemplate,
+    GenericConstParameterDeclaredTypeQuery, GenericConstraintObligationKey, GenericConstraintSatisfactionQuery,
+    GenericConstraintSet, GenericConstraintTemplate, GenericConstraintsQuery, GenericDeclarationTemplate,
+    GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationAmbiguity,
     ImplementationAmbiguityError, ImplementationCandidate, ImplementationCandidateError, ImplementationCandidateSet,
     ImplementationCandidateSetError, ImplementationCandidateSetQuery, ImplementationCoherenceDomainKey,
     ImplementationCoherenceEvidence, ImplementationCoherenceEvidenceError, ImplementationCoherenceKey,
@@ -179,7 +179,7 @@ pub use semantic::{
     TypeAssociatedLifecycleSlot, TypeAssociatedMember, TypeAssociatedMemberOrigin, TypeAssociatedSurface,
     TypeAssociatedSurfaceBuildError, TypeCondition, TypeExpressionTemplate, TypeLifecycle, UnevaluatedDefaultTemplate,
     UnionPayloadDefaultSurface, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
-    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery, check_execution_proof_dependencies,
+    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
 };
 pub use surface_kind::catalog_declaration_symbol_kind;
 pub use value::{

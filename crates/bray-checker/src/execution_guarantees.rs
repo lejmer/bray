@@ -43,9 +43,9 @@ pub use implication::{
     remap_execution_condition_inputs, substitute_execution_condition,
 };
 pub use model::{
-    DeclaredExecutionProperty, ExecutionCandidate, ExecutionCandidates, ExecutionCertification, ExecutionCleanup,
-    ExecutionCompletionContract, ExecutionCompletionDependency, ExecutionDeclaration, ExecutionDependency,
-    ExecutionDependencyTarget, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
+    DeclaredExecutionProperty, ExecutionCandidate, ExecutionCleanup, ExecutionCompletionContract,
+    ExecutionCompletionDependency, ExecutionDeclaration, ExecutionDependency, ExecutionDependencyTarget,
+    ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
 };
 pub(crate) use normalize::{
     Normalization, PatternMeaning, array_length, condition_literals, construction_condition, expression_condition,

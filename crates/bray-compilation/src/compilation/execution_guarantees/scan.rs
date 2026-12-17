@@ -807,13 +807,7 @@ mod tests {
 
             bray_testing::assert_error_free(checked.check_diagnostics(), valid, &source);
 
-            if valid {
-                let key = crate::test_support::source_function_body_key(&checked, "root");
-
-                let evidence = checked.execution_properties(key).expect("root execution evidence is available");
-
-                assert_eq!(evidence.value().foreign_assertions.len(), 1);
-            } else {
+            if !valid {
                 assert_goal_state_diagnostic_kind(
                     checked.check_diagnostics(),
                     DiagnosticKind::CheckingExecutionGuaranteeNotProven,

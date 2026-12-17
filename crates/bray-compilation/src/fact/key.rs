@@ -517,8 +517,6 @@ pub(crate) enum CompilationFactKey {
     ResultDependencyComponent(BoundUnitKey),
     /// Correlated immutable flow, storage, dependency, async, and behavior semantics.
     BodySemantics(BoundUnitKey),
-    /// Body-local execution obligations whose dependencies have not been certified.
-    ExecutionCandidates(BoundUnitKey),
     ConstantBodyTemplate(BoundUnitKey),
     /// The normalized entries of one contract clause, with their assertions.
     ContractClauseEntries(BoundUnitKey),
@@ -526,8 +524,6 @@ pub(crate) enum CompilationFactKey {
     UnwindCandidate(BoundUnitKey),
     /// Transitive checked unwind behavior for a callable body.
     UnwindBehavior(BoundUnitKey),
-    /// Certified unconditional execution properties with foreign assertion provenance.
-    CertifiedExecution(BoundUnitKey),
     /// Reachable normalized behavior of one checked semantic body.
     CheckedBodyBehavior(BoundUnitKey),
     /// The lowering result for one exact checked semantic unit.
@@ -687,10 +683,8 @@ impl CompilationFactKey {
             | Self::VisibleBody(key)
             | Self::UnwindCandidate(key)
             | Self::UnwindBehavior(key)
-            | Self::ExecutionCandidates(key)
             | Self::ConstantBodyTemplate(key)
             | Self::ContractClauseEntries(key)
-            | Self::CertifiedExecution(key)
             | Self::SelectedBodyBehavior(key)
             | Self::PreparedBodyAnalysis(key)
             | Self::ResultDependencyComponent(key)
