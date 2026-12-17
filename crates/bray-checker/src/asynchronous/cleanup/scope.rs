@@ -53,43 +53,6 @@ impl StorageCleanupRequirements {
             scopes,
         }
     }
-
-    pub(crate) fn get(&self, identity: StorageIdentityId) -> Option<&AsyncStorageRequirement> {
-        self.entries
-            .get(usize::try_from(identity.ordinal()).ok()?)
-            .filter(|requirement| requirement.identity() == identity)
-    }
-
-    pub(crate) fn scope_candidates(
-        &self,
-        scope: StorageScope,
-    ) -> impl DoubleEndedIterator<Item = StorageIdentityId> + '_ {
-        let abandoned = match scope {
-            StorageScope::AbandonedTransfer { value, .. }
-                if self
-                    .get(value)
-                    .is_some_and(|owner| owner.cleanup() != AsyncStorageCleanupRequirement::None) =>
-            {
-                Some(value)
-            }
-            _ => None,
-        };
-
-        self.scopes
-            .get(&scope)
-            .into_iter()
-            .flat_map(|scope| scope.cleanup.iter().copied())
-            .chain(abandoned)
-    }
-}
-
-/// The cleanup that a storage control-flow graph models.
-pub(crate) struct GraphCleanup {
-    pub(crate) requirements: Arc<StorageCleanupRequirements>,
-    /// Temporaries and replacements that need no cleanup.
-    pub(crate) cleanup_free_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
-    /// Constructions whose owner admits cleanup capacity before publication.
-    pub(crate) admitting_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
 }
 
 /// Plans what each storage identity of a unit needs when it leaves its scope, and the cleanup of each type that

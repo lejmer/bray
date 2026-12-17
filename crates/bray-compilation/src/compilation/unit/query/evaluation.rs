@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::{BinderDependency, BoundUnitComputation};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedControlFlow, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
+    CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
     CheckedSemanticSelections, DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
 };
 use bray_checker::semantic_unit_context;
@@ -13,7 +13,7 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use super::super::support::{
-    bind_unit, check_control_flow, check_patterns, expression_candidates, map_binding_error, unit_walk_failure,
+    bind_unit, check_patterns, expression_candidates, map_binding_error, unit_walk_failure,
 };
 use super::super::view::{ExpressionTypesView, LiteralValuesView, SemanticSelectionsView};
 use crate::compilation::binder::{bind_declared_value_type_templates, binding_query_error};
@@ -79,13 +79,6 @@ impl Compilation {
         priority: QueryPriority,
     ) -> Result<Arc<DiagnosticResult<BoundUnit>>, FactQueryError> {
         let published = self.bound_unit_with_cancellation_and_priority(key, cancellation, priority)?;
-
-        Ok(Arc::clone(published.result()))
-    }
-
-    /// Returns the control-flow analysis and diagnostics for one bound semantic unit.
-    pub fn control_flow(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<CheckedControlFlow>>, FactQueryError> {
-        let published = self.control_flow_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
     }
@@ -184,28 +177,6 @@ impl Compilation {
                 bind_unit(&binding_context, unit, key)
                     .map(BoundUnitComputation::into_parts)
                     .map_err(map_binding_error)
-            },
-        )
-    }
-
-    pub(in crate::compilation) fn control_flow_with_cancellation(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<CheckedControlFlow>>, FactQueryError> {
-        self.unit_query(
-            &self.state.checked_control_flow,
-            CompilationFactKey::CheckedControlFlow(key.clone()),
-            key.clone(),
-            cancellation,
-            |cancellation| {
-                let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-
-                let context = self.checker_context_for(&key, cancellation)?;
-
-                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
-
-                check_control_flow(bound.result().value(), &semantic_context, &context)
             },
         )
     }

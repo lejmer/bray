@@ -245,8 +245,6 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
 
     assert_eq!(compilation.state.bound_units.is_published(key), Ok(false));
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(key), Ok(false));
-
     assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(false));
 
     assert_eq!(compilation.state.checked_body_behaviors.is_published(key), Ok(false));
@@ -256,8 +254,6 @@ fn check_diagnostics_lazily_request_and_cache_semantics() {
 
     assert!(std::ptr::eq(first, second));
     assert_eq!(compilation.state.bound_units.is_published(key), Ok(true));
-
-    assert_eq!(compilation.state.checked_control_flow.is_published(key), Ok(true));
 
     assert_eq!(compilation.state.expression_semantics.is_published(key), Ok(true));
 
@@ -633,12 +629,12 @@ fn malformed_bodies_publish_recovered_semantics_without_panicking() {
         assert!(!keys.is_empty(), "{source}");
 
         for key in keys {
-            let checked = match compilation.control_flow(key) {
+            let checked = match compilation.bound_unit(key) {
                 Ok(checked) => checked,
                 Err(error) => panic!("recovered semantic check failed: {source}: {error:?}"),
             };
 
-            recovered |= checked.value().is_recovered();
+            recovered |= checked.value().tree().is_recovered();
         }
 
         assert!(recovered, "{source}");
@@ -699,7 +695,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
     };
 
     for key in serial_keys {
-        if let Err(error) = serial.control_flow(key) {
+        if let Err(error) = serial.bound_unit(key) {
             panic!("serial semantic demand failed: {error:?}");
         }
     }
@@ -725,8 +721,8 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
         .map(|key| {
             let gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-            if let Err(error) = parallel.state.checked_control_flow.set_test_observer(key, gate.observer()) {
-                panic!("control-flow source must accept a test observer: {error:?}");
+            if let Err(error) = parallel.state.bound_units.set_test_observer(key, gate.observer()) {
+                panic!("bound-unit source must accept a test observer: {error:?}");
             }
 
             gate
@@ -739,7 +735,7 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
 
         let handles = parallel_keys
             .into_iter()
-            .map(|key| scope.spawn(move || parallel.control_flow(key)))
+            .map(|key| scope.spawn(move || parallel.bound_unit(key)))
             .collect::<Vec<_>>();
 
         for gate in &gates {

@@ -497,8 +497,6 @@ pub(crate) enum CompilationFactKey {
     ConstantCall(Arc<ConstantCallQueryKey>),
     /// The semantic identity shared by nested evaluations of one selected constant call.
     ConstantCallCycle(Arc<ConstantCallDependencyKey>),
-    /// Durable control-flow analysis for one bound unit.
-    CheckedControlFlow(BoundUnitKey),
     /// Checked pattern compatibility, binding types, and match coverage for one bound unit.
     CheckedPatterns(BoundUnitKey),
     /// Persistent storage identities and occurrence-specific access plans for one bound unit.
@@ -665,7 +663,6 @@ impl CompilationFactKey {
     pub(crate) const fn bound_unit_key(&self) -> Option<&BoundUnitKey> {
         match self {
             Self::BoundUnit(key)
-            | Self::CheckedControlFlow(key)
             | Self::CheckedPatterns(key)
             | Self::StoragePlan(key)
             | Self::StorageCleanup(key)

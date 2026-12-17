@@ -66,13 +66,6 @@ impl TrustedContractInputs {
             contract.value_requirements.append(&mut contract.asserted_requirements);
         }
     }
-
-    /// Whether the selected invocation can fail its runtime entry check.
-    pub(crate) fn checks_preconditions(&self, invocation: &BoundExecutionSite) -> bool {
-        self.calls
-            .get(invocation)
-            .is_some_and(TrustedCallContract::checks_preconditions)
-    }
 }
 
 /// A value that carries the authority of one trusted clause.

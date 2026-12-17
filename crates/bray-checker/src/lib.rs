@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-mod analysis;
 mod asynchronous;
 mod atomic;
 mod behavior;
@@ -91,7 +90,7 @@ pub use lifecycle::{
     LifecycleSelectionContext, declared_execution_requirements, invocation_execution_requirements,
     select_lifecycle_action,
 };
-pub use outcome::{CheckerOutcome, ControlFlowCheckResult};
+pub use outcome::CheckerOutcome;
 pub use pattern::{GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSubjectType};
 pub use selection::{
     CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
@@ -107,8 +106,8 @@ pub use semantic_context::{
     AnonymousCallableContext, ContractClauseContext, DeclaredUnitContext, SemanticUnitContext, semantic_unit_context,
 };
 pub use service::{
-    BodyBehaviorCollector, ConstantChecker, ConstantEvaluator, ControlFlowChecker, DefaultBodyBehaviorCollector,
-    DefaultConstantChecker, DefaultConstantEvaluator, DefaultControlFlowChecker, DefaultExpressionSemanticChecker,
+    BodyBehaviorCollector, ConstantChecker, ConstantEvaluator, DefaultBodyBehaviorCollector,
+    DefaultConstantChecker, DefaultConstantEvaluator, DefaultExpressionSemanticChecker,
     DefaultExpressionTypeChecker, DefaultMemoryOperationChecker, DefaultPatternChecker, DefaultSemanticSelector,
     DefaultStoragePlanner, DefaultTargetValidityChecker, ExpressionSemanticChecker, ExpressionTypeChecker,
     MemoryOperationChecker, PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,

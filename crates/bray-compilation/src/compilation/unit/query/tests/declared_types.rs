@@ -27,7 +27,7 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
 
     assert_eq!(compilation.state.declared_value_type_templates.is_published(&key), Ok(false));
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let analysis = match compilation.declared_value_type_templates(key.clone()) {
         Ok(analysis) => analysis,
@@ -68,7 +68,7 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         DeclaredValueTypeConstraintKind::DefinitionUse
     ));
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let dependencies = match compilation
         .state
@@ -107,7 +107,7 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         Some(TypeExpressionTemplate::Array { .. })
     ));
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(&nested), Ok(false));
+    assert_eq!(compilation.state.expression_semantics.is_published(&nested), Ok(false));
 }
 
 #[test]

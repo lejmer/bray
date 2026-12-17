@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_bound_tree::{
-    BoundUnit, CheckedBodyBehavior, CheckedControlFlow, CheckedExpressionSemantics, CheckedMemoryOperations,
+    BoundUnit, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations,
     CheckedPatterns, DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
 };
 use bray_checker::{TargetValidity, TargetValidityRequest};
@@ -140,7 +140,6 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) discovery_symbol_semantics: CompilationSymbolSemantics,
     pub(in crate::compilation) bound_units: UnitQueryCache<BoundUnit>,
     pub(in crate::compilation) declared_value_type_templates: UnitQueryCache<DeclaredValueTypeTemplates>,
-    pub(in crate::compilation) checked_control_flow: UnitQueryCache<CheckedControlFlow>,
     pub(in crate::compilation) provisional_expression_semantics: UnitQueryCache<CheckedExpressionSemantics>,
     pub(in crate::compilation) expression_semantics: UnitQueryCache<CheckedExpressionSemantics>,
     pub(in crate::compilation) checked_patterns: UnitQueryCache<CheckedPatterns>,

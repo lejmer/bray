@@ -1,16 +1,16 @@
 use bray_binder::{
-    BinderDependency, BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable,
+    BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable,
     bind_callable_body, bind_constant_template, bind_constraint, bind_contract_clause, bind_embedded_constant,
     bind_predicate_definition, bind_runtime_default, bind_target_gate,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
     AnyBoundNodeId, BoundUnit, BoundUnitKey, BoundUnitKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedControlFlow, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
+    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
     DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
 };
 use bray_checker::{
-    ControlFlowChecker, DefaultControlFlowChecker, DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput,
+    DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput,
     PatternChecker, SemanticUnitContext, StoragePlanner,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -39,19 +39,6 @@ pub(super) fn bind_unit(
         BoundUnitKind::ContractClause => bind_contract_clause(binding_context, unit, key),
         BoundUnitKind::TargetGate => bind_target_gate(binding_context, unit, key),
     }
-}
-
-pub(super) fn check_control_flow(
-    bound: &BoundUnit,
-    semantic_context: &SemanticUnitContext,
-    context: &CompilationCheckerContext<'_>,
-) -> Result<(DiagnosticResult<CheckedControlFlow>, Box<[BinderDependency]>), FactQueryError> {
-    let unit = bray_checker::CheckerUnitView::new(bound, semantic_context, context);
-
-    let result =
-        checker_result(DefaultControlFlowChecker.check_control_flow(unit))?.map(|result| result.into_control_flow());
-
-    Ok((result, Box::new([])))
 }
 
 pub(in crate::compilation) fn expression_candidates(

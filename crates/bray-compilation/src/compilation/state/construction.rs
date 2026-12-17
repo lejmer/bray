@@ -243,7 +243,6 @@ impl Compilation {
                 discovery_symbol_semantics: CompilationSymbolSemantics::new(),
                 bound_units: UnitQueryCache::new(),
                 declared_value_type_templates: UnitQueryCache::new(),
-                checked_control_flow: UnitQueryCache::new(),
                 provisional_expression_semantics: UnitQueryCache::new(),
                 expression_semantics: UnitQueryCache::new(),
                 checked_patterns: UnitQueryCache::new(),
@@ -650,7 +649,7 @@ mod tests {
     use bray_symbols::{FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin};
     use bray_syntax::SourceSyntaxNode;
 
-    use crate::fact::{CompilationFactKey, CompilationInputKey};
+    use crate::fact::{CompilationFactKey};
     use crate::request::{CompilationOptions, CompilationRequest};
     use crate::test_support::{
         diagnostic_kinds, package_identity, source_callable_body_key, source_callable_body_key_from_symbols,
@@ -1207,64 +1206,6 @@ mod tests {
     }
 
     #[test]
-    fn bound_and_control_flow_results_share_nested_unit_identity() {
-        let compilation = checked_body_compilation();
-        let key = source_callable_body_key(&compilation);
-
-        let bound = match compilation.bound_unit(key.clone()) {
-            Ok(bound) => bound,
-            Err(error) => panic!("bound callable query must complete: {error:?}"),
-        };
-
-        let nested = bound.value().nested_units();
-
-        assert_eq!(nested.len(), 2);
-        assert!(nested[0].source() < nested[1].source());
-
-        let mut recovery_states = Vec::new();
-
-        for nested_key in nested {
-            let child = match compilation.control_flow(nested_key.clone()) {
-                Ok(child) => child,
-                Err(error) => panic!("nested control-flow analysis must be available: {error:?}"),
-            };
-
-            recovery_states.push(child.value().is_recovered());
-        }
-
-        assert_eq!(recovery_states, [false, false]);
-
-        let parent = match compilation.control_flow(key) {
-            Ok(parent) => parent,
-            Err(error) => panic!("parent control-flow analysis must complete: {error:?}"),
-        };
-
-        assert_eq!(parent.value().kind(), BoundUnitKind::CallableBody);
-    }
-
-    #[test]
-    fn target_independent_control_flow_does_not_request_selected_target_properties() {
-        let compilation = checked_body_compilation();
-        let key = source_callable_body_key(&compilation);
-
-        let result = compilation.control_flow(key.clone());
-
-        assert!(result.is_ok());
-
-        let dependencies = match compilation
-            .state
-            .fact_runtime
-            .input_dependencies(&CompilationFactKey::CheckedControlFlow(key))
-        {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("checked control flow must publish its dependencies"),
-            Err(error) => panic!("checked control-flow dependencies must be readable: {error:?}"),
-        };
-
-        assert!(!dependencies.contains(&CompilationInputKey::SelectedTarget));
-    }
-
-    #[test]
     fn declaration_owned_expression_queries_use_the_same_finalization_path() {
         let compilation = match Compilation::load_sources(
             package_identity(),
@@ -1276,12 +1217,12 @@ mod tests {
 
         let key = source_constant_template_key(&compilation);
 
-        let checked = match compilation.control_flow(key) {
+        let checked = match compilation.bound_unit(key) {
             Ok(checked) => checked,
             Err(error) => panic!("constant template query must complete: {error:?}"),
         };
 
-        assert_eq!(checked.value().kind(), BoundUnitKind::ConstantTemplate);
+        assert_eq!(checked.value().key().kind(), BoundUnitKind::ConstantTemplate);
     }
 
     #[test]
@@ -1304,7 +1245,7 @@ mod tests {
         let foreign_key = source_callable_body_key_from_symbols(&compilation, &foreign_symbols);
 
         let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.control_flow(foreign_key.clone())))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.bound_unit(foreign_key.clone())))
                 .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
@@ -1312,10 +1253,10 @@ mod tests {
         assert!(message.contains("SymbolKey"));
         assert!(message.contains("foreign.package"));
 
-        assert_eq!(compilation.state.checked_control_flow.is_published(&foreign_key), Ok(false));
+        assert_eq!(compilation.state.bound_units.is_published(&foreign_key), Ok(false));
 
         let local_key = source_callable_body_key(&compilation);
-        let local = compilation.control_flow(local_key);
+        let local = compilation.bound_unit(local_key);
 
         assert!(local.is_ok());
     }

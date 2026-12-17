@@ -1,4 +1,3 @@
-use crate::analysis::check_control_flow;
 use crate::behavior::collect_selected_behavior;
 use crate::constant::{check_constant_term, evaluate_constant};
 use crate::expression::check_expression_semantics;
@@ -10,7 +9,7 @@ use crate::target::check_target_validity;
 use crate::type_check::check_expression_types;
 use crate::{
     CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext, CheckerUnitView,
-    ConstantEvaluationInput, ControlFlowCheckResult, ExpressionTypeInput, IterationSourceSelectionRequest,
+    ConstantEvaluationInput, ExpressionTypeInput, IterationSourceSelectionRequest,
     NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
 };
 use bray_bound_tree::ExpressionCandidateSet;
@@ -24,10 +23,6 @@ use bray_symbols::{
     GenericTypeConstraintsQuery,
 };
 use bray_symbols::{StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
-
-/// The standard Bray control-flow checker implementation.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DefaultControlFlowChecker;
 
 /// The standard Bray expression-type checker implementation.
 #[derive(Clone, Copy, Debug, Default)]
@@ -68,26 +63,6 @@ pub struct DefaultMemoryOperationChecker;
 /// The standard Bray direct body-behavior collector.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DefaultBodyBehaviorCollector;
-
-/// Control-flow checking over one committed bound semantic unit.
-///
-/// Implementations must observe request cancellation while doing substantial
-/// work and return [`CheckerOutcome::Cancelled`] without partial results or
-/// diagnostics.
-pub trait ControlFlowChecker<C>: Sync
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    /// Checks one committed bound unit's control flow.
-    fn check_control_flow(
-        &self,
-        request: CheckerUnitView<'_, C>,
-    ) -> CheckerOutcome<ControlFlowCheckResult, C::UpstreamError> {
-        check_control_flow(request).with_upstream()
-    }
-}
-
-impl<C> ControlFlowChecker<C> for DefaultControlFlowChecker where C: CheckerRequestContext + ?Sized {}
 
 /// Expression type inference and compatibility checking over one bound semantic unit.
 ///
@@ -346,91 +321,14 @@ impl<C> TargetValidityChecker<C> for DefaultTargetValidityChecker where C: crate
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId, ControlCompletionKind};
+    use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId};
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId};
 
-    use super::{ControlFlowChecker, DefaultControlFlowChecker};
     use crate::test_support::{
-        TestCheckerContext, available_compiler_known_symbols, callable_entry, callable_key, callable_unit,
-        normally_completing_recovered_tree, recovered_tree,
+        TestCheckerContext, callable_entry, callable_key, callable_unit,
+        recovered_tree,
     };
-    use crate::{CheckerOutcome, CheckerUnitRoot, CheckerUnitView, DeclaredUnitContext, SemanticUnitContext};
-
-    #[test]
-    fn default_checking_recovers_from_an_error_body_without_panicking() {
-        let key = callable_key();
-        let unit = BoundUnitId::new(4);
-
-        let (tree, root) = recovered_tree(unit, &key);
-
-        let unit = callable_unit(&key, tree, root);
-        let entry = callable_entry(&key);
-
-        let context = TestCheckerContext::new(false);
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        assert!(std::ptr::eq(
-            request.available_compiler_known_symbols(),
-            available_compiler_known_symbols()
-        ));
-
-        let outcome = DefaultControlFlowChecker.check_control_flow(request);
-
-        let CheckerOutcome::Complete(result) = outcome else {
-            panic!("recovered graph construction must complete");
-        };
-
-        assert_eq!(result.value().unit(), unit.unit());
-
-        assert!(result.value().completion().contains(ControlCompletionKind::Recovered));
-
-        assert!(result.value().is_recovered());
-        assert!(result.diagnostics().is_empty());
-    }
-
-    #[test]
-    fn default_checking_publishes_nothing_after_cancellation() {
-        let key = callable_key();
-        let unit = BoundUnitId::new(5);
-
-        let (tree, root) = recovered_tree(unit, &key);
-
-        let unit = callable_unit(&key, tree, root);
-        let entry = callable_entry(&key);
-
-        let context = TestCheckerContext::new(true);
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let outcome = DefaultControlFlowChecker.check_control_flow(request);
-
-        assert_eq!(outcome, CheckerOutcome::Cancelled);
-    }
-
-    #[test]
-    fn recovery_only_control_does_not_prove_normal_completion() {
-        let key = callable_key();
-        let unit = BoundUnitId::new(8);
-
-        let (tree, root) = normally_completing_recovered_tree(unit, &key);
-
-        let unit = callable_unit(&key, tree, root);
-        let entry = callable_entry(&key);
-
-        let context = TestCheckerContext::new(false);
-
-        let request = CheckerUnitView::new(&unit, &entry, &context);
-
-        let outcome = DefaultControlFlowChecker.check_control_flow(request);
-
-        let CheckerOutcome::Complete(result) = outcome else {
-            panic!("recovered control-flow checking must complete");
-        };
-
-        assert!(result.value().is_recovered());
-        assert!(!result.value().completion().can_complete_normally());
-    }
+    use crate::{CheckerUnitRoot, CheckerUnitView, DeclaredUnitContext, SemanticUnitContext};
 
     #[test]
     fn unit_views_use_only_the_canonical_bound_unit_root() {

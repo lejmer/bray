@@ -324,10 +324,6 @@ fn reuse_mapped_cells(
         CompilationFactKey::DeclaredValueTypeTemplates(key.clone())
     });
 
-    reuse!(checked_control_flow, |key| {
-        CompilationFactKey::CheckedControlFlow(key.clone())
-    });
-
     reuse!(provisional_expression_semantics, |key| {
         CompilationFactKey::ProvisionalExpressionSemantics(key.clone())
     });
@@ -445,7 +441,6 @@ mod tests {
         let stable_unit = source_callable_body_key(&previous);
 
         let _ = previous.bound_unit(stable_unit.clone());
-        let _ = previous.control_flow(stable_unit.clone());
 
         let updated = previous
             .updated(request(
@@ -482,13 +477,6 @@ mod tests {
                 .state
                 .bound_units
                 .shares_cell_with(&updated.state.bound_units, &stable_unit)
-        );
-
-        assert!(
-            !previous
-                .state
-                .checked_control_flow
-                .shares_cell_with(&updated.state.checked_control_flow, &stable_unit)
         );
     }
 

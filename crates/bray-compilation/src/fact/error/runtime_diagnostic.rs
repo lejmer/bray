@@ -95,7 +95,6 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::ConstantInstance(_) => "constant_instance",
         Value::ConstantCall(_) => "constant_call",
         Value::ConstantCallCycle(_) => "constant_call_cycle",
-        Value::CheckedControlFlow(_) => "checked_control_flow",
         Value::CheckedPatterns(_) => "checked_patterns",
         Value::StoragePlan(_) => "storage_plan",
         Value::StorageCleanup(_) => "storage_cleanup",
