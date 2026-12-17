@@ -9,6 +9,7 @@ use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
+use super::reach::WrittenLoan;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::InitializationAnalysis;
@@ -79,6 +80,11 @@ impl<'body> BodyTerms<'body> {
     /// Returns what the other code that an operation runs may change.
     pub(in crate::body) fn other_code(&self, operation: MirOperationId) -> &WriteSet {
         self.analysis.reach().other_code(operation)
+    }
+
+    /// Returns the loans that a location may write through.
+    pub(in crate::body) fn written(&self, location: BodyLocation) -> &[WrittenLoan] {
+        self.analysis.reach().written(location)
     }
 
     /// Whether an operation cleans up a place that never holds a value there.

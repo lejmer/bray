@@ -76,9 +76,10 @@ fn terminal_destructor_rejects_helper_installation_before_abnormal_exit() {
         "#,
     );
 
+    // A caller relies only on the declaration of `replace`, which may put a new child in place.
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+        DiagnosticKind::CheckingUnprovedDestructorEffects,
     );
 }
 
@@ -202,7 +203,7 @@ fn terminal_destructor_keeps_ordinary_local_cleanup() {
 }
 
 #[test]
-fn terminal_destructor_retains_introduction_even_if_helper_consumes_it_later() {
+fn terminal_destructor_rejects_a_helper_that_may_change_a_part_even_if_it_leaves_it_empty() {
     let compilation = compilation(
         r#"
         module app;
@@ -235,7 +236,7 @@ fn terminal_destructor_retains_introduction_even_if_helper_consumes_it_later() {
 
     assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+        DiagnosticKind::CheckingUnprovedDestructorEffects,
     );
 }
 
@@ -305,37 +306,30 @@ fn terminal_destructor_keeps_generic_inherited_tail_and_consumed_local_distinct(
 
 #[test]
 fn terminal_destructor_can_clear_an_inherited_nullable_owner() {
-    for body in ["self.child = none;", "clear(&mut self.child);"] {
-        let compilation = compilation(&format!(
-            r#"
-            module app;
+    let compilation = compilation(
+        r#"
+        module app;
 
-            struct Child
-            {{
-                finalize() {{}}
-            }}
+        struct Child
+        {
+            finalize() {}
+        }
 
-            func clear(pos child: &mut Child?)
-            {{
-                child = none;
-            }}
+        struct Owner
+        {
+            mut child: Child?;
 
-            struct Owner
-            {{
-                mut child: Child?;
+            destruct()
+            {
+                self.child = none;
+            }
+        }
+        "#,
+    );
 
-                destruct()
-                {{
-                    {body}
-                }}
-            }}
-            "#
-        ));
+    let diagnostics = compilation.check_diagnostics();
 
-        let diagnostics = compilation.check_diagnostics();
-
-        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
-    }
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
