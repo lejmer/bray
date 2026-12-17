@@ -360,6 +360,8 @@ impl Compilation {
         let (plan, unfinished) = self.planned_cleanup(key, mir, proofs, cancellation)?.unzip();
 
         if let Some(unfinished) = unfinished.filter(|unfinished| !unfinished.is_empty()) {
+            let unfinished = self.unfinished_end_causes(key, unfinished, cancellation)?;
+
             return self
                 .check_unit(key, cancellation, |request| {
                     unfinished_end_diagnostics(request, mir, &unfinished)
@@ -433,8 +435,8 @@ impl Compilation {
         })
     }
 
-    /// Decides which values end where a body leaves their scopes, with the values that end unfinished on a successful
-    /// exit. A body without such values has no plan.
+    /// Decides which values end where a body leaves their scopes, with the values that can't end on a successful exit
+    /// where they do. A body without such values has no plan.
     pub(super) fn planned_cleanup(
         &self,
         key: &BoundUnitKey,
@@ -450,6 +452,8 @@ impl Compilation {
         let known = self.available_compiler_known_symbols();
         let premises = self.stated_type_conditions(key, cancellation)?;
 
+        let can_wait = self.can_wait(key, cancellation)?;
+
         // The parts of each value that ends whose end can fail, as a whole and, after a complete finalizer step, by its
         // parts alone.
         let unfinished = proofs
@@ -457,10 +461,10 @@ impl Compilation {
             .owners
             .iter()
             .map(|ty| {
-                let whole = self.unfinished_parts(*ty, true, &premises, cancellation)?;
+                let whole = self.unfinished_parts(*ty, true, &premises, can_wait, cancellation)?;
 
                 let parts = match proofs.ended.finalizers.contains_key(ty) {
-                    true => Some(self.unfinished_parts(*ty, false, &premises, cancellation)?),
+                    true => Some(self.unfinished_parts(*ty, false, &premises, can_wait, cancellation)?),
                     false => None,
                 };
 
@@ -531,11 +535,17 @@ impl Compilation {
 
         let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
 
+        let waitless_futures = match can_wait {
+            true => Vec::new(),
+            false => self.waitless_futures(mir, &premises, cancellation)?,
+        };
+
         let types = CleanupTypes {
             finalizer: &finalizer,
             parts: &parts,
             needs_cleanup: &needs_cleanup,
             unfinished_parts: &unfinished_parts,
+            waitless_futures: &waitless_futures,
             error_variant: &error_variant,
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,
             flags: &flags,

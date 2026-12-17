@@ -3352,6 +3352,44 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
 }
 
 #[test]
+fn synchronous_bodies_end_only_futures_whose_captured_values_end_without_waiting() {
+    for (body, valid) in [
+        ("let pending = hold(Plain {});", true),
+        ("let pending = hold_waiting(Waiting {});", false),
+        ("let pending = forward();", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            struct Plain {{}}
+            struct Waiting {{ async finalize() {{}} }}
+            async func hold(pos plain: Plain) {{}}
+            async func hold_waiting(pos value: Waiting) {{}}
+            func forward() -> Future<unit> {{ return hold(Plain {{}}); }}
+            func root()
+            {{
+                {body}
+            }}
+        "#
+        );
+
+        let compilation = compilation(&source);
+        let key = source_function_body_key(&compilation, "root");
+
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
+
+        if valid {
+            assert!(lowered.diagnostics().is_empty(), "{body}: {lowered:#?}");
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                lowered.diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+            );
+        }
+    }
+}
+
+#[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
@@ -3903,7 +3941,8 @@ fn discard_spellings_preserve_owned_storage_and_lifecycle_requirements() {
 
             match expected {
                 Some(kind) => {
-                    bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
+                    bray_testing::assert_goal_state_diagnostic_kind(lowered.diagnostics(), kind);
+                    assert!(lowered.value().is_none());
                 }
                 None => {
                     assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");

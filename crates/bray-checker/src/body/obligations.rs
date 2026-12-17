@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
-use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit};
+use bray_ir::{
+    MirBlockId, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit, MirValueId,
+};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
     PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
@@ -348,6 +350,24 @@ impl<'body> Obligations<'body> {
         let held = self.premises.terms.operand_at(location, &MirOperand::Copy(union.clone()));
 
         self.holds(location, &held.matches_variant(variant))
+    }
+
+    /// Returns whether a value holds, at a location, the result of one of `results`. A nullable holds it when its
+    /// contents do.
+    pub(super) fn holds_result_of(&self, location: BodyLocation, place: &MirPlace, results: &[MirValueId]) -> bool {
+        let held = self.premises.terms.operand_at(location, &MirOperand::Copy(place.clone()));
+
+        if results.iter().any(|result| self.premises.terms.value(*result) == held) {
+            return true;
+        }
+
+        let TypeData::Nullable(element) = self.premises.constants.type_data(place.ty()) else {
+            return false;
+        };
+
+        let contents = place.project(MirProjectionKind::NullableValue, *element);
+
+        self.holds_result_of(location, &contents, results)
     }
 
     /// Returns whether a part of a value is known to hold nothing at a location: a nullable that is `none`, or a part

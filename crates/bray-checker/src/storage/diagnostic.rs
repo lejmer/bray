@@ -231,15 +231,16 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
-/// Reports the values that end on a successful exit although their end can return an error that no code receives.
+/// Reports the values that end on a successful exit although their end can return an error that no code receives or, in
+/// a synchronous body, has to wait. Each value comes with whether its end only has to wait.
 pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    unfinished: &[crate::body::UnfinishedEnd],
+    unfinished: &[(crate::body::UnfinishedEnd, bool)],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for crate::body::UnfinishedEnd { exit, place } in unfinished {
+    for (crate::body::UnfinishedEnd { exit, place, .. }, waits) in unfinished {
         let operation = unit.operation(*exit).expect("an exit belongs to its body");
 
         let bray_ir::MirSourceAnchor::Source(source) = operation.source() else {
@@ -248,19 +249,26 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let span = request.source(source.source_anchor()).span();
 
-        diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
+        let (kind, note) = match waits {
+            true => (
+                DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+                DiagnosticNoteKind::FinishBeforeSynchronousEnd,
+            ),
+            false => (
                 DiagnosticKind::CheckingUnresolvedFinalization,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
-                request.context(),
-                place.ty(),
-            )?))
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ResolveFinalization)),
+                DiagnosticNoteKind::ResolveFinalization,
+            ),
+        };
+
+        diagnostics.add(
+            Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                    request.context(),
+                    place.ty(),
+                )?))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
+                .with_note(DiagnosticNote::new(note)),
         );
     }
 
