@@ -98,6 +98,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::CheckedControlFlow(_) => "checked_control_flow",
         Value::CheckedPatterns(_) => "checked_patterns",
         Value::StoragePlan(_) => "storage_plan",
+        Value::StorageCleanup(_) => "storage_cleanup",
         Value::MemoryOperations(_) => "memory_operations",
         Value::VisibleBody(_) => "visible_body",
         Value::UnwindCandidate(_) => "unwind_candidate",

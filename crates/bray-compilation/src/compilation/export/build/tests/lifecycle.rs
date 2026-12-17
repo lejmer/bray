@@ -453,10 +453,10 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
     let key = source_function_body_key(&consumer, "partial");
 
     let analysis = consumer
-        .async_analysis(key.clone())
-        .expect("fixture callable must complete async analysis");
+        .storage_cleanup(key.clone())
+        .expect("fixture callable must have its storage cleanup");
 
-    assert!(analysis.value().storage_requirements().iter().filter_map(|requirement| requirement.parts()).flatten().any(|part| {
+    assert!(analysis.value().requirements().iter().filter_map(|requirement| requirement.parts()).flatten().any(|part| {
         part.projections().iter().any(|projection| matches!(projection.projection(), bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { ordinal, .. } if ordinal.raw() == 1))
     }), "{analysis:?}");
 

@@ -98,3 +98,154 @@ impl StorageCleanupType {
         self.requires_whole_value
     }
 }
+
+/// What each storage identity of a unit needs when it leaves its scope, and the cleanup of each type that lowering
+/// ends. It follows from types, the storage plan and the unit's lexical scopes.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct CheckedStorageCleanup {
+    unit: crate::BoundUnitId,
+    kind: crate::BoundUnitKind,
+    requirements: Arc<[crate::AsyncStorageRequirement]>,
+    types: Arc<[StorageCleanupType]>,
+}
+
+impl CheckedStorageCleanup {
+    /// Creates the cleanup of a unit's storage. The requirements are in identity order, and the types in type order.
+    pub fn new(
+        unit: crate::BoundUnitId,
+        kind: crate::BoundUnitKind,
+        requirements: impl Into<Arc<[crate::AsyncStorageRequirement]>>,
+        types: impl IntoIterator<Item = StorageCleanupType>,
+    ) -> Self {
+        let requirements = requirements.into();
+        let mut types = types.into_iter().collect::<Vec<_>>();
+
+        types.sort_unstable_by_key(StorageCleanupType::ty);
+
+        assert!(
+            requirements.is_sorted_by(|left, right| left.identity() < right.identity()),
+            "storage cleanup requirements are in identity order"
+        );
+
+        assert!(
+            requirements.iter().all(|requirement| {
+                requirement.identity().unit() == unit
+                    && requirement.owner().is_none_or(|owner| owner.unit() == unit)
+                    && requirement
+                        .parts()
+                        .is_none_or(|parts| parts.iter().all(|part| part.is_valid_for(unit)))
+            }) && types.iter().all(|ty| {
+                ty.components()
+                    .into_iter()
+                    .flatten()
+                    .all(|projection| projection.is_valid_for(unit))
+            }),
+            "storage cleanup belongs to {unit:?}"
+        );
+
+        Self { unit, kind, requirements, types: types.into() }
+    }
+
+    /// Returns the bound unit.
+    pub const fn unit(&self) -> crate::BoundUnitId {
+        self.unit
+    }
+
+    /// Returns the unit category.
+    pub const fn kind(&self) -> crate::BoundUnitKind {
+        self.kind
+    }
+
+    /// Returns the requirements of the storage identities in identity order.
+    pub fn requirements(&self) -> &[crate::AsyncStorageRequirement] {
+        &self.requirements
+    }
+
+    /// Returns the requirement of one storage identity.
+    pub fn requirement(&self, identity: crate::StorageIdentityId) -> Option<&crate::AsyncStorageRequirement> {
+        self.requirements
+            .binary_search_by_key(&identity, crate::AsyncStorageRequirement::identity)
+            .ok()
+            .map(|index| &self.requirements[index])
+    }
+
+    /// Returns the cleanup of one type, when lowering ends values of it.
+    pub fn cleanup_type(&self, ty: TypeId) -> Option<&StorageCleanupType> {
+        self.types
+            .binary_search_by_key(&ty, StorageCleanupType::ty)
+            .ok()
+            .map(|index| &self.types[index])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CheckedStorageCleanup, StorageCleanupType};
+    use crate::{
+        AsyncStorageCleanupRequirement, AsyncStorageRequirement, BoundExpressionId, BoundUnitId, BoundUnitKind,
+        StorageCleanupProjection, StorageIdentityId, StorageProjection,
+    };
+
+    #[test]
+    fn storage_cleanup_finds_requirements_and_types() {
+        let unit = BoundUnitId::new(7);
+        let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let ty = values
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("fixture type must be interned");
+
+        let requirements = [1, 2].map(|slot| {
+            AsyncStorageRequirement::new(
+                StorageIdentityId::from_slot(unit, slot),
+                None,
+                false,
+                AsyncStorageCleanupRequirement::None,
+            )
+        });
+
+        let cleanup = CheckedStorageCleanup::new(
+            unit,
+            BoundUnitKind::CallableBody,
+            requirements.clone(),
+            [StorageCleanupType::new(
+                ty,
+                AsyncStorageCleanupRequirement::None,
+            )],
+        );
+
+        assert_eq!(
+            cleanup.requirement(StorageIdentityId::from_slot(unit, 2)),
+            Some(&requirements[1])
+        );
+
+        assert_eq!(cleanup.requirement(StorageIdentityId::from_slot(unit, 3)), None);
+        assert_eq!(cleanup.requirement(StorageIdentityId::from_slot(BoundUnitId::new(8), 1)), None);
+        assert_eq!(cleanup.cleanup_type(ty).map(StorageCleanupType::ty), Some(ty));
+    }
+
+    #[test]
+    #[should_panic(expected = "storage cleanup belongs to")]
+    fn storage_cleanup_rejects_parts_of_another_unit() {
+        let unit = BoundUnitId::new(7);
+        let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let ty = values
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("fixture type must be interned");
+
+        let projection = StorageCleanupProjection::new(
+            StorageProjection::Element(BoundExpressionId::from_slot(BoundUnitId::new(8), 1)),
+            ty,
+            ty,
+        );
+
+        let shape = StorageCleanupType::new(ty, AsyncStorageCleanupRequirement::None).with_components(
+            [projection],
+            None,
+            false,
+        );
+
+        CheckedStorageCleanup::new(unit, BoundUnitKind::CallableBody, Vec::new(), [shape]);
+    }
+}

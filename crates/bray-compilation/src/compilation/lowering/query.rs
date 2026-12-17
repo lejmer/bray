@@ -119,7 +119,7 @@ impl Compilation {
         };
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
 
         let mir = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
             Ok(mir) => mir,
@@ -131,7 +131,7 @@ impl Compilation {
             }
         };
 
-        let mir = self.prune_lowered_cleanup(mir, body.result().value().asynchronous(), cancellation)?;
+        let mir = self.prune_lowered_cleanup(mir, cleanup.result().value(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
@@ -188,6 +188,7 @@ impl Compilation {
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
         let behavior = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
 
@@ -234,6 +235,7 @@ impl Compilation {
             expressions.result().diagnostics(),
             patterns.result().diagnostics(),
             storage.result().diagnostics(),
+            cleanup.result().diagnostics(),
             body.result().diagnostics(),
             behavior.result().diagnostics(),
             &constant_reference_diagnostics,
@@ -275,10 +277,9 @@ impl Compilation {
             expressions.result().value().literals(),
             memory.result().value(),
             storage.result().value(),
-            body.result().value().dependencies(),
+            cleanup.result().value(),
             expressions.result().value().selections(),
             self.available_compiler_known_symbols(),
-            body.result().value().asynchronous(),
             // Lowering owns this small selected-site set independently of the cached proof.
             completed.result().value().clone(),
             behavior.result().value(),

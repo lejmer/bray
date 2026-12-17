@@ -340,6 +340,8 @@ fn reuse_mapped_cells(
 
     reuse!(storage_plans, |key| { CompilationFactKey::StoragePlan(key.clone()) });
 
+    reuse!(storage_cleanup, |key| { CompilationFactKey::StorageCleanup(key.clone()) });
+
     reuse!(memory_operations, |key| { CompilationFactKey::MemoryOperations(key.clone()) });
 
     reuse!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));

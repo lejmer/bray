@@ -503,6 +503,8 @@ pub(crate) enum CompilationFactKey {
     CheckedPatterns(BoundUnitKey),
     /// Persistent storage identities and occurrence-specific access plans for one bound unit.
     StoragePlan(BoundUnitKey),
+    /// What each storage identity and each ended type of one bound unit needs for cleanup.
+    StorageCleanup(BoundUnitKey),
     /// Checked compiler-provided memory operations for one bound unit.
     MemoryOperations(BoundUnitKey),
     /// The lowered body of a `const` function or a default value, and what its callers know about it.
@@ -682,6 +684,7 @@ impl CompilationFactKey {
             | Self::CheckedControlFlow(key)
             | Self::CheckedPatterns(key)
             | Self::StoragePlan(key)
+            | Self::StorageCleanup(key)
             | Self::MemoryOperations(key)
             | Self::VisibleBody(key)
             | Self::UnwindCandidate(key)

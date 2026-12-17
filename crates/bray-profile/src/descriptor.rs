@@ -558,6 +558,7 @@ define_profile_query_kinds! {
     ContractClauseEntries = 1090 => "contract_clause_entries",
     VisibleBody = 1091 => "visible_body",
     DeclaredTypeRequirements = 1092 => "declared_type_requirements",
+    StorageCleanup = 1093 => "storage_cleanup",
 }
 
 impl ProfileQueryKind {

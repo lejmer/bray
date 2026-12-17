@@ -57,6 +57,7 @@ pub use analysis::{
     UnwindCall, UnwindCandidate, check_unwind_candidate, portable_condition, with_execution_candidate_checker,
 };
 pub use analysis::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
+pub use asynchronous::plan_storage_cleanup;
 pub use atomic::atomic_target_representation;
 pub use constant::{
     ArrayLengthError, CheckedConstantTerms, CheckedConstantTermsBuildError, ConstantCallContract, ConstantCallRequest,

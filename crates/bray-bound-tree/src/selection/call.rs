@@ -272,6 +272,16 @@ impl SelectedCall {
         self.implementation_hook
     }
 
+    /// Returns the future or task operation that the call performs, if any.
+    pub const fn task_operation(&self) -> Option<crate::AsyncTaskOperationKind> {
+        match self.implementation_hook {
+            Some(ImplementationHook::FutureStart) => Some(crate::AsyncTaskOperationKind::Start),
+            Some(ImplementationHook::TaskJoin) => Some(crate::AsyncTaskOperationKind::Join),
+            Some(ImplementationHook::TaskCancel) => Some(crate::AsyncTaskOperationKind::Cancel),
+            _ => None,
+        }
+    }
+
     /// Returns the receiver-first ordinal of a formal input.
     pub fn input_ordinal(&self, root: bray_symbols::DependencySubjectRoot) -> Option<SymbolOrdinal> {
         root.input_ordinal(self.receiver.is_some())

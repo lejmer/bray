@@ -50,8 +50,8 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<TypeId, EndChanges>, FactQueryError> {
         let mut changes = BTreeMap::new();
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-        let checked = body.result().value().asynchronous();
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
+        let checked = cleanup.result().value();
 
         for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
             if let Entry::Vacant(entry) = changes.entry(ty) {

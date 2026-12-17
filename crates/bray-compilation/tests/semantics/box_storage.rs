@@ -166,13 +166,13 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
             );
 
             let analysis = compilation
-                .async_analysis(key)
-                .expect("fixture callable must complete async analysis");
+                .storage_cleanup(key)
+                .expect("fixture callable must have its storage cleanup");
 
             assert!(
                 analysis
                     .value()
-                    .storage_requirements()
+                    .requirements()
                     .iter()
                     .all(|requirement| requirement.parts().is_none()),
                 "observation must not require partial cleanup metadata: {analysis:?}"
