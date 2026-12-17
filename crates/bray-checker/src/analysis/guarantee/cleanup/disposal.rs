@@ -86,9 +86,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let runs = step.phases().includes_lifecycle() && after != Some(TypeAssociatedLifecycleSlot::Destructor);
 
             if runs {
-                #[cfg(any(test, feature = "test-support"))]
-                crate::testing::count_cleanup_part();
-
                 let condition = if after == Some(TypeAssociatedLifecycleSlot::Finalizer) {
                     // Reaching the finalizer already selected this part for destruction.
                     crate::ExecutionCondition::boolean(true).into()
