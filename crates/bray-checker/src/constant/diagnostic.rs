@@ -103,7 +103,7 @@ impl ConstantDiagnostic {
         };
 
         if let Self::InvalidExpression(Some(category)) = self {
-            return Ok(invalid_expression_diagnostic(id, span, category));
+            return Ok(invalid_expression_diagnostic(id, span, category, false));
         }
 
         let mut diagnostic = Diagnostic::new(id, self.kind(), SeverityKind::Error);
@@ -259,16 +259,22 @@ fn invalid_expression_diagnostic(
     id: bray_diagnostics::DiagnosticId,
     span: Option<SourceSpan>,
     category: bray_diagnostics::DiagnosticExpressionCategory,
+    in_default: bool,
 ) -> Diagnostic {
+    // A default can also be dropped, so that each call passes the value.
+    let hint = if in_default {
+        bray_diagnostics::DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
+    } else {
+        bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
+    };
+
     let mut diagnostic = Diagnostic::new(
         id,
         DiagnosticKind::CheckingInvalidConstantExpression,
         bray_diagnostics::SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::expression_category(category))
-    .with_note(bray_diagnostics::DiagnosticNote::new(
-        bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
-    ));
+    .with_note(bray_diagnostics::DiagnosticNote::new(hint));
 
     if let Some(span) = span {
         diagnostic = diagnostic
@@ -321,7 +327,8 @@ pub fn constant_eligibility_diagnostic(
         |(_, category)| (cause, category),
     );
 
-    let mut diagnostic = invalid_expression_diagnostic(id, Some(span), category);
+    let in_default = unit.key().kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault;
+    let mut diagnostic = invalid_expression_diagnostic(id, Some(span), category, in_default);
 
     if span != cause {
         diagnostic = diagnostic.with_label(bray_diagnostics::DiagnosticLabel::secondary(

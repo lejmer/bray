@@ -2239,6 +2239,12 @@ const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[Mes
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
 
+const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A default of a `const` function's parameter must be a constant expression. Use only literals, other constants, \
+     values built from them, built-in operators and calls of `const` functions, or remove the default and pass the \
+     value at each call.",
+)];
+
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "reduce the compile-time work or select larger constant-evaluation limits",
 )];
@@ -2391,6 +2397,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
+        | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::SimplifyRecursiveCleanup
         | DiagnosticNoteKind::TypeLayoutDirectiveForms
@@ -3261,12 +3268,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "use `_ = expression;` to acknowledge an intentionally unused result",
         )]),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
-        DiagnosticNoteKind::ConstantExpressionMustBeEvaluable => {
-            MessageTemplate::new(NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE)
-        }
-        DiagnosticNoteKind::ConstantEvaluationMustFitLimits => {
-            MessageTemplate::new(NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS)
-        }
+        DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
+        | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
+        | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
+        | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
+        | DiagnosticNoteKind::BreakConstantCycle
+        | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
         DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
@@ -3279,11 +3286,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "use an element-list array or an array generator to construct each non-copyable element separately",
         )]),
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
-        DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements => {
-            MessageTemplate::new(&[MessageTemplatePart::Text(
-                "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs.",
-            )])
-        }
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "expose the execution condition in the enclosing callable's requirements, or prove a value branch that satisfies the condition",
         )]),
@@ -3405,7 +3407,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
         DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
-        DiagnosticNoteKind::BreakConstantCycle => MessageTemplate::new(NOTE_BREAK_CONSTANT_CYCLE),
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
@@ -3443,10 +3444,32 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
+        DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
+    }
+}
+
+/// Returns the notes about constant evaluation.
+const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ConstantExpressionMustBeEvaluable => {
+            MessageTemplate::new(NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE)
+        }
+        DiagnosticNoteKind::ConstantDefaultMustBeEvaluable => {
+            MessageTemplate::new(NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE)
+        }
+        DiagnosticNoteKind::ConstantEvaluationMustFitLimits => {
+            MessageTemplate::new(NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS)
+        }
+        DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements => {
+            MessageTemplate::new(&[MessageTemplatePart::Text(
+                "Pass values that meet the requirement. The call runs at compile time, so the requirement can't be checked while the program runs.",
+            )])
+        }
+        DiagnosticNoteKind::BreakConstantCycle => MessageTemplate::new(NOTE_BREAK_CONSTANT_CYCLE),
         DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => {
             MessageTemplate::new(NOTE_CONSTANT_OPERATION_NEEDS_ACCEPTED_OPERANDS)
         }
-        DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
+        _ => panic!("only a note about constant evaluation has a template here"),
     }
 }
 

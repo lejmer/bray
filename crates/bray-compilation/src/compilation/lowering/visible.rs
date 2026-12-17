@@ -15,9 +15,9 @@ use bray_ir::{
 };
 use bray_lowering::EndCalls;
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallImplementation, CallableContractClauseKind, CallableDefinitionId, CallableInstanceData,
-    CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey, SelfTypeContext, SymbolKind,
-    TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallImplementation, CallableConstness, CallableContractClauseKind, CallableDefinitionId,
+    CallableInstanceData, CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey,
+    SelfTypeContext, SymbolKind, TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
 };
 use bray_target::TargetPropertyKind;
 
@@ -341,6 +341,20 @@ impl Compilation {
             if let Some(own) = own
                 && self.default_leads_to(provider.symbol(), own, cancellation)?
             {
+                // Its body says nothing about its value then. The default of a `const` function's parameter still keeps
+                // what `const` promises, and the recursion check reports a cycle that doesn't end.
+                if let Some(called) = self.declared_unit_key(provider.symbol(), BoundUnitKind::RuntimeDefault)?
+                    && self.unit_requires_constant_evaluation(&called, cancellation)?
+                {
+                    let inputs = self.default_inputs(&called, cancellation)?.len();
+
+                    let facts = CallFacts::new([], inputs, true)
+                        .with_properties(CallableConstness::Constant.execution_properties().iter().copied())
+                        .with_constness(true);
+
+                    defaults.insert(id, facts);
+                }
+
                 continue;
             }
 

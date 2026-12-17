@@ -117,6 +117,17 @@ impl OwnPromises {
         }
     }
 
+    /// Adds what `const` promises: the compiler can evaluate the code, and it has the properties of a `const` function.
+    fn add_constant(&mut self, source: SourceSpan) {
+        self.add(&[], [PromisedEffect::Constant], PromiseSource::Constant(source));
+
+        for property in CallableConstness::Constant.execution_properties() {
+            let obligation = ExecutionObligation::Property(*property, None);
+
+            self.add(&[], PromisedEffect::of(*property), PromiseSource::Property(obligation, source));
+        }
+    }
+
     /// Adds promises that hold under the same entry conditions and come from one place in the source.
     fn add(
         &mut self,
@@ -158,6 +169,10 @@ impl Compilation {
 
             own.add(&[], [PromisedEffect::Constant], source);
             own.add(&[], PromisedEffect::of(ExecutionProperty::Pure), source);
+        } else if key.kind() == BoundUnitKind::RuntimeDefault
+            && self.unit_requires_constant_evaluation(key, cancellation)?
+        {
+            own.add_constant(source_span(key.source().syntax()));
         }
 
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
@@ -213,13 +228,7 @@ impl Compilation {
         if is_constant {
             let source = source_span(key.source().syntax());
 
-            own.add(&[], [PromisedEffect::Constant], PromiseSource::Constant(source));
-
-            for property in CallableConstness::Constant.execution_properties() {
-                let obligation = ExecutionObligation::Property(*property, None);
-
-                own.add(&[], PromisedEffect::of(*property), PromiseSource::Property(obligation, source));
-            }
+            own.add_constant(source);
 
             // Without a clause, a `const` function may change what its parameters and its receiver lead to.
             if declared_writes.is_none() {

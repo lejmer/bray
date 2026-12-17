@@ -151,8 +151,8 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Reports each concrete application of a generic type inside a written type whose `with(...)` clauses don't hold.
-    /// An open application is checked where it becomes concrete.
+    /// Reports each concrete application of a generic type or trait inside a written type whose `with(...)` clauses don't
+    /// hold. An open application is checked where it becomes concrete.
     pub(in crate::compilation) fn report_type_applications(
         &self,
         ty: TypeId,
@@ -197,28 +197,12 @@ impl Compilation {
     ) -> Result<(), FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        match values.type_data(ty) {
-            TypeData::Named { definition, substitution } => {
-                for binding in values.generic_substitution_data(*substitution).bindings() {
-                    if let GenericArgument::Type(argument) = binding.argument() {
-                        self.failed_type_applications(argument, cancellation, failed)?;
-                    }
-                }
+        let (definition, substitution) = match values.type_data(ty) {
+            TypeData::Named { definition, substitution } => (definition.into_any(), *substitution),
+            TypeData::TraitView(application) => {
+                let application = values.trait_application_data(*application);
 
-                if !values.substitution_is_concrete(*substitution) {
-                    return Ok(());
-                }
-
-                let owner = GenericOwnerId::try_new(definition.into_any()).expect("a named type owns its constraints");
-
-                let outcome = self.generic_constraint_satisfaction_with_cancellation(
-                    GenericConstraintObligationKey::new(owner, *substitution),
-                    cancellation,
-                )?;
-
-                if *outcome.value() == ProofOutcome::Disproven {
-                    failed.push(ty);
-                }
+                (AnySymbolId::from(application.definition()), application.substitution())
             }
             TypeData::Borrow { target: part, .. }
             | TypeData::Array { element: part, .. }
@@ -226,27 +210,49 @@ impl Compilation {
             | TypeData::Slice(part)
             | TypeData::Nullable(part)
             | TypeData::OwnedIndirection { target: part, .. } => {
-                self.failed_type_applications(*part, cancellation, failed)?;
+                return self.failed_type_applications(*part, cancellation, failed);
             }
             TypeData::Tuple(elements) => {
                 for element in elements.iter().copied() {
                     self.failed_type_applications(element, cancellation, failed)?;
                 }
+
+                return Ok(());
             }
             TypeData::Callable(callable) => {
                 for parameter in callable.parameters() {
                     self.failed_type_applications(parameter.ty(), cancellation, failed)?;
                 }
 
-                self.failed_type_applications(callable.result(), cancellation, failed)?;
+                return self.failed_type_applications(callable.result(), cancellation, failed);
             }
             TypeData::Error
             | TypeData::ExactInteger { .. }
             | TypeData::Generator(_)
-            | TypeData::TraitView(_)
             | TypeData::ContextualSelf(_)
             | TypeData::TypeParameter(_)
-            | TypeData::TypeValuedMemberProjection { .. } => {}
+            | TypeData::TypeValuedMemberProjection { .. } => return Ok(()),
+        };
+
+        for binding in values.generic_substitution_data(substitution).bindings() {
+            if let GenericArgument::Type(argument) = binding.argument() {
+                self.failed_type_applications(argument, cancellation, failed)?;
+            }
+        }
+
+        if !values.substitution_is_concrete(substitution) {
+            return Ok(());
+        }
+
+        let owner = GenericOwnerId::try_new(definition).expect("a named type or trait owns its constraints");
+
+        let outcome = self.generic_constraint_satisfaction_with_cancellation(
+            GenericConstraintObligationKey::new(owner, substitution),
+            cancellation,
+        )?;
+
+        if *outcome.value() == ProofOutcome::Disproven {
+            failed.push(ty);
         }
 
         Ok(())

@@ -882,7 +882,13 @@ impl DiagnosticKind {
             }
             Self::CheckingInvalidConstantExpression => Self::quality_source(
                 &[ExpressionCategory],
-                note_components!(&[ExpressionCategory], DiagnosticNoteKind::ConstantExpressionMustBeEvaluable),
+                note_components!(
+                    &[ExpressionCategory],
+                    [
+                        DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
+                        DiagnosticNoteKind::ConstantDefaultMustBeEvaluable,
+                    ]
+                ),
             ),
             Self::CheckingNonMaterializableConstant => Self::quality_source(
                 &[ActualType],

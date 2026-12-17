@@ -94,6 +94,40 @@ fn const_functions_do_only_what_the_compiler_can_evaluate() {
 }
 
 #[test]
+fn defaults_of_const_functions_are_constant() {
+    assert_not_constant(
+        r#"
+            const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
+            const func counted(pos value: u32, by: u32 = COUNT) -> u32 { return value + by; }
+            const func evaluated(pos value: u32, by: u32 = same(1)) -> u32 { return value + by; }
+            func runtime(pos value: u32, by: u32 = plain(1)) -> u32 { return value + by; }
+
+            const SHIFTED: u32 = evaluated(1);
+        "#,
+        &["plain(1)", "COUNT"],
+    );
+}
+
+#[test]
+fn a_default_that_is_not_constant_says_how_to_fix_it() {
+    let source =
+        format!("{DECLARATIONS}const func shifted(pos value: u32, by: u32 = plain(1)) -> u32 {{ return value + by; }}");
+
+    let application = crate::test_support::compilation(&source);
+    let diagnostic = bray_testing::single_diagnostic(application.check_diagnostics());
+    let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+    assert_eq!(
+        rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
+        [
+            "A default of a `const` function's parameter must be a constant expression. Use only literals, other \
+             constants, values built from them, built-in operators and calls of `const` functions, or remove the \
+             default and pass the value at each call."
+        ]
+    );
+}
+
+#[test]
 fn conditions_call_only_const_functions() {
     assert_not_constant(
         r#"

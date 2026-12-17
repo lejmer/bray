@@ -1,8 +1,6 @@
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::{ExecutionObligation, ExecutionProperty};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::PredicateDefinitionSymbolId;
@@ -124,28 +122,6 @@ impl Compilation {
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(label, span))
             .with_arg(DiagnosticArg::declaration_name(name)))
-    }
-
-    /// Whether the compiler can evaluate a default value.
-    pub(in crate::compilation) fn default_is_constant(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        let mut diagnostics = DiagnosticBag::new();
-
-        for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
-            let obligation = ExecutionObligation::Property(property, None);
-
-            let (failure, _, _) =
-                self.certify_execution_obligation(key, obligation, &mut diagnostics, true, cancellation)?;
-
-            if failure.is_some() || diagnostics.has_errors() {
-                return Ok(false);
-            }
-        }
-
-        Ok(true)
     }
 }
 

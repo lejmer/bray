@@ -1,4 +1,6 @@
 use crate::call_requirements::unproven_calls;
+use std::collections::BTreeSet;
+
 use bray_diagnostics::DiagnosticKind;
 
 const DECLARATIONS: &str = r#"
@@ -452,8 +454,7 @@ fn defaults_that_need_each_other_end_the_search() {
 
 #[test]
 fn a_default_value_knows_the_defaults_of_the_calls_in_it() {
-    assert_unproven(
-        r#"
+    let body = r#"
             const func capped(pos value: u32, top: u32 = 9) -> u32 { return top; }
             func nested(value: u32, limit: u32 = capped(value)) requires(limit <= 10) {}
 
@@ -464,8 +465,27 @@ fn a_default_value_knows_the_defaults_of_the_calls_in_it() {
             func omitted() { nested(value = 50); }
             func through_itself() { small(itself(1)); }
             func through_each_other() { small(ping(1)); }
-        "#,
-        // A default that leads back to itself says nothing about its value.
-        &["small(itself(1))", "small(ping(1))"],
+        "#;
+
+    let source = format!("{DECLARATIONS}{body}");
+
+    // A default that leads back to itself says nothing about its value.
+    assert_eq!(
+        unproven_calls(&source, &[DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
+        ["small(itself(1))", "small(ping(1))"]
     );
+
+    // As the default of a `const` function's parameter, it promises to end, and it doesn't.
+    let endless = crate::test_support::compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("the error has a source").range();
+
+            range.slice_str(&source).expect("the error lies in the source").to_owned()
+        })
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(endless, BTreeSet::from(["itself(value)".to_owned(), "pong(value)".to_owned()]));
 }

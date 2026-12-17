@@ -203,17 +203,8 @@ impl Compilation {
         let observations = if generators.is_empty() {
             None
         } else {
-            let eligible = if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
-                self.constant_body_template(key.clone(), cancellation)?
-                    .result()
-                    .value()
-                    .as_ref()
-                    .is_some_and(|body| body.behavior().execution().constant_eligible())
-            } else {
-                self.unit_requires_constant_evaluation(key, cancellation)?
-            };
-
-            eligible.then_some(&generators)
+            self.unit_requires_constant_evaluation(key, cancellation)?
+                .then_some(&generators)
         };
 
         let invoked_declarations =

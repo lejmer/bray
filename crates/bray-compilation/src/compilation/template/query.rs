@@ -75,7 +75,8 @@ impl Compilation {
         let mut constant_eligible = false;
 
         if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
-            constant_eligible = self.default_is_constant(&key, cancellation)?;
+            // The body check holds the default of a `const` function's parameter to constant evaluation.
+            constant_eligible = self.unit_requires_constant_evaluation(&key, cancellation)?;
 
             for property in [
                 bray_checker::ExecutionProperty::Pure,

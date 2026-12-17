@@ -185,7 +185,8 @@ impl Compilation {
 
         let source = source_span(call.source().map_or_else(|| caller.source().syntax(), |source| source.syntax()));
 
-        // A default value has no promise that it could break, so another body that relies on it gets the error.
+        // Only the default of a `const` function's parameter promises to end, so another body that relies on any other
+        // default gets the error.
         for key in std::iter::once(caller).chain(group) {
             let promises = self.own_promises(key, None, cancellation)?;
 

@@ -117,7 +117,9 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
             if valid {
                 assert!(!diagnostics.has_errors(), "{source}: {:?}", diagnostics);
             } else {
-                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+                // An implementation follows its trait. `project` doesn't state `borrows(input)`, so the result can't keep
+                // the borrow of `input`, and callers rely on that.
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUndeclaredResultBorrow);
             }
         }
     }
