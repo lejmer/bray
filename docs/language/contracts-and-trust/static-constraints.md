@@ -135,7 +135,9 @@ Threads can share a value of type `T` when `&T` is transferable.
 
 ### Disposable types
 
-- A type with a finalizer that is async or returns `Result` is not disposable.
+- A type with a finalizer that is async or returns `Result` is not disposable, unless the finalizer's graceful step is
+  discharged for every value of the type, as [finalization](../lifecycle/finalization.md#completion-through-ordinary-operations)
+  describes.
 - `Future<T>` and `Task<T>` are not disposable.
 - A `box` of a trait view is disposable. Forming one requires the type of the stored value to be disposable.
 - `OwnedPointer<T>`, `SharedOwner<T>`, `Guarded<T>` and `Uninit<T>` are disposable when `T` is, because the value that
