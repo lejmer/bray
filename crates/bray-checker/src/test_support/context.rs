@@ -246,6 +246,14 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
     }
 
+    fn evaluate_closed_constant(
+        &self,
+        _term: bray_symbols::ConstantTermId,
+        _ty: bray_symbols::TypeId,
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<bray_symbols::ConstantValueId>>> {
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
+    }
+
     fn normalize_constant_argument(
         &self,
         _parameter: bray_symbols::GenericConstParameterSymbolId,

@@ -480,6 +480,78 @@ fn total_order_constraints_reject_reals() {
     );
 }
 
+#[test]
+fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
+    // Whether a call that needs a total order, with `argument` as its type, says to use a type that has one.
+    let hinted = |argument: &str| {
+        let compilation = compilation(&format!(
+            r#"{VERSIONS}
+            struct Plain
+            {{
+            }}
+
+            func sort<T>() with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER) {{}}
+            func fails() {{ sort<{argument}>(); }}
+        "#
+        ));
+
+        let selection = compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+            .next()
+            .unwrap_or_else(|| panic!("`sort<{argument}>()` needs a total order"));
+
+        selection
+            .notes()
+            .iter()
+            .any(|note| note.kind() == DiagnosticNoteKind::UseTotallyOrderedType)
+    };
+
+    assert!(hinted("r64"));
+    assert!(hinted("Unordered"));
+    assert!(hinted("r32?"));
+    assert!(!hinted("Plain"));
+}
+
+#[test]
+fn trait_views_and_callables_have_no_comparison() {
+    // Whether comparing two values of `ty` with `operator` says that the type has no equality or order.
+    let hinted = |ty: &str, operator: &str| {
+        let compilation = compilation(&format!(
+            r#"
+            module app;
+
+            trait Shape
+            {{
+            }}
+
+            func compare(pos left: {ty}, pos right: {ty}) -> bool
+            {{
+                return left {operator} right;
+            }}
+        "#
+        ));
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+        diagnostics
+            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+            .all(|selection| {
+                selection
+                    .notes()
+                    .iter()
+                    .any(|note| note.kind() == DiagnosticNoteKind::CompareWhatViewOrCallableGives)
+            })
+    };
+
+    assert!(hinted("&view Shape", "=="));
+    assert!(hinted("&view Shape", "<"));
+    assert!(hinted("func() -> u32", "!="));
+    assert!(hinted("&func() -> u32", "=="));
+}
+
 fn assert_boolean_constants(compilation: &Compilation, expected: &[(&str, bool)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

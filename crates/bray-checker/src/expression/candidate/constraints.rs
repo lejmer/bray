@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
-use bray_diagnostics::DiagnosticBag;
+use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection, ProofOutcome,
-    SymbolQueryRequest,
+    CheckedConstraintKind, ConstantTermData, ConstantValueKind, GenericConstraintObligationKey,
+    GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
+    ImplementationSelection, ProofOutcome, SymbolQueryRequest,
 };
 
 use crate::{
@@ -40,22 +41,97 @@ where
     generic_constraint_outcome(request, obligation, diagnostics)
 }
 
-/// Whether a candidate is a recognized integer arithmetic policy, whose only constraint is that its type argument is an
-/// integer type.
-pub(super) fn is_integer_policy<C>(
+/// Returns the hint for a candidate whose constraints were disproven, or nothing when none applies.
+///
+/// A recognized integer arithmetic policy has one constraint, that its type argument is an integer type. Any other
+/// candidate gets a hint when one of its constraints reads `X(Comparable<X>).TOTAL_ORDER` and that is `false`.
+pub(super) fn disproven_candidate_hint<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
-) -> CheckerQueryResult<bool, C::UpstreamError>
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<Option<DiagnosticNoteKind>, C::UpstreamError>
 where
-    C: CheckerRequestContext + ?Sized,
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
 {
     let bray_bound_tree::BoundCallableTarget::Declaration(instance) = candidate.resolution().target() else {
-        return Ok(false);
+        return Ok(None);
     };
 
-    Ok(request
+    if request
         .implementation_hook(instance.definition().symbol())?
-        .is_some_and(|hook| hook.hook().is_integer_arithmetic()))
+        .is_some_and(|hook| hook.hook().is_integer_arithmetic())
+    {
+        return Ok(Some(DiagnosticNoteKind::IntegerPolicyNeedsIntegerType));
+    }
+
+    let Some(substitution) = candidate.generic_substitution() else {
+        return Ok(None);
+    };
+
+    let owner = request.semantic_values().generic_substitution_data(substitution).owner();
+
+    let required = request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))?;
+
+    let total_order = request
+        .available_compiler_known_symbols()
+        .declaration_symbol::<bray_symbols::TraitConstantMemberSymbolId>(
+            &bray_compiler_known::CompilerKnownDeclarationKey::try_new("ComparableTotalOrder")
+                .expect("the total order constant has a valid key"),
+        );
+
+    let values = request.semantic_values();
+
+    for constraint in required.value().constraints() {
+        let CheckedConstraintKind::Predicate(predicate) = constraint.kind() else {
+            continue;
+        };
+
+        let Some(condition) = predicate.condition() else {
+            continue;
+        };
+
+        let condition = values
+            .substitute_constant_term(condition, substitution)
+            .expect("checked generic predicate substitution belongs to its semantic store");
+
+        let mut read = condition;
+
+        while let ConstantTermData::Typed { term, .. } = values.constant_term_data(read) {
+            read = *term;
+        }
+
+        let ConstantTermData::TraitConstant { requirement, member } = values.constant_term_data(read) else {
+            continue;
+        };
+
+        if Some(*member) != total_order || !values.constant_term_is_closed(condition) {
+            continue;
+        }
+
+        // Without the implementation, the trait constraint fails first and `TOTAL_ORDER` has no value.
+        let selection = request.implementation_selection_with_constraint_evidence(*requirement, &[])?;
+
+        diagnostics.extend(selection.diagnostics().iter().cloned());
+
+        if !matches!(selection.value(), ImplementationSelection::Selected(_)) {
+            continue;
+        }
+
+        let boolean = crate::representation::representation_type(request, RepresentationRole::ScalarBool);
+
+        let (value, evaluated) = request.context().evaluate_closed_constant(condition, boolean)?.into_parts();
+
+        diagnostics.extend(evaluated.iter().cloned());
+
+        if value.is_some_and(|value| values.constant_value_data(value).kind() == &ConstantValueKind::Boolean(false)) {
+            return Ok(Some(DiagnosticNoteKind::UseTotallyOrderedType));
+        }
+    }
+
+    Ok(None)
 }
 
 /// Checks static obligations using established lexical premises and cached instance evaluation.
