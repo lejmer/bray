@@ -4,10 +4,15 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::{MirAsyncOperation, MirCallTarget, MirFrameInitializer, MirOperationKind, MirSourceAnchor, MirUnit};
+use bray_ir::{
+    MirAsyncOperation, MirBlock, MirCallTarget, MirFrameInitializer, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
+    MirUnit,
+};
 use bray_symbols::{
-    CallableAbi, CallableContractsQuery, CallableSignatureQuery, CallableSymbolId, CallableTrust, SymbolQueryRequest,
+    CallableAbi, CallableContractsQuery, CallableSignatureQuery, CallableSymbolId, CallableTrust, FunctionSymbolId,
+    SymbolQueryRequest,
     TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate,
 };
 
@@ -33,14 +38,32 @@ impl Compilation {
         let mut callees = HashMap::<CallableSymbolId, Box<[TrustedCapabilitySymbolId]>>::new();
         let mut used = BTreeMap::<_, BTreeSet<_>>::new();
 
-        for operation in mir.operations() {
-            let capabilities: &[TrustedCapabilitySymbolId] = if let Some(callee) = called_declaration(operation.kind())
-            {
+        // A branching assembly call ends its block, so it is a terminator instead of an operation.
+        let terminators = mir.blocks().iter().map(MirBlock::terminator).filter_map(|terminator| {
+            matches!(terminator.kind(), MirTerminatorKind::InlineAssembly(_)).then(|| {
+                (
+                    Some(self.branching_assembly()),
+                    false,
+                    terminator.source(),
+                )
+            })
+        });
+
+        let operations = mir.operations().iter().map(|operation| {
+            (
+                called_declaration(operation.kind()),
+                calls_foreign_value(operation.kind()),
+                operation.source(),
+            )
+        });
+
+        for (callee, foreign, source) in operations.chain(terminators) {
+            let capabilities: &[TrustedCapabilitySymbolId] = if let Some(callee) = callee {
                 match callees.entry(callee) {
                     Entry::Occupied(entry) => entry.into_mut(),
                     Entry::Vacant(entry) => entry.insert(self.callee_capabilities(&context, callee)?),
                 }
-            } else if calls_foreign_value(operation.kind()) {
+            } else if foreign {
                 &[self.foreign_call_capability()]
             } else {
                 continue;
@@ -50,8 +73,8 @@ impl Compilation {
                 continue;
             }
 
-            let MirSourceAnchor::Source(origin) = operation.source() else {
-                panic!("a call in a source body has source, but it has {:?}", operation.source());
+            let MirSourceAnchor::Source(origin) = source else {
+                panic!("a call in a source body has source, but it has {source:?}");
             };
 
             for capability in capabilities {
@@ -102,6 +125,18 @@ impl Compilation {
             )
             .map(|requirement| *requirement.capability())
             .collect())
+    }
+
+    fn branching_assembly(&self) -> CallableSymbolId {
+        let mut declarations = self
+            .available_compiler_known_symbols()
+            .implementation_symbols::<FunctionSymbolId>(ImplementationHook::BranchingInlineAssembly);
+
+        CallableSymbolId::Function(
+            declarations
+                .next()
+                .expect("a body with a branching assembly terminator has the built-in branching assembly declaration"),
+        )
     }
 
     fn foreign_call_capability(&self) -> TrustedCapabilitySymbolId {
