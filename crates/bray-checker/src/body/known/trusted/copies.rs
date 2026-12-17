@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use bray_ir::{MirAggregateKind, MirOperand, MirOperationId, MirOperationKind};
+use bray_ir::{MirAggregateKind, MirOperand, MirOperationId, MirOperationKind, MirStorageKind};
 use bray_symbols::TypeData;
 
 use super::carriers::part_within;
@@ -18,8 +18,8 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
     /// Finds the copies of values that carry trusted guarantees while the guarantees stand. No copy contract says how a
-    /// copy would share them, so the copy is rejected. Guarantees about raw memory follow the memory instead of the value,
-    /// and what a type requires holds for every value of it, so neither makes a value a witness.
+    /// copy would share them, so the copy is rejected. The language's own predicates speak of the storage that they name
+    /// instead of the value, and what a type requires holds for every value of it, so neither makes a value a witness.
     pub(super) fn copied_witnesses(
         &self,
         found: &FoundEvidence,
@@ -34,7 +34,9 @@ impl TrustedConditions<'_, '_> {
                 MirOperand::Copy(_) => {
                     let ty = unit.operand_type(operand).expect("a copied place belongs to its body");
 
+                    // A number is the same value in every copy, so what a predicate says of it holds for the copy.
                     !matches!(self.premises.constants.type_data(ty), TypeData::Borrow { .. })
+                        && !self.premises.groups.types().scalars.contains_key(&ty)
                 }
                 _ => false,
             };
@@ -66,7 +68,18 @@ impl TrustedConditions<'_, '_> {
 
                 let kind = self.premises.operation(id).kind();
 
-                if matches!(kind, MirOperationKind::Cleanup { .. }) {
+                // A call gets its arguments for its own run, and its declaration says what it keeps of them. So does a
+                // temporary that only hands a value on.
+                let is_handed_on = match kind {
+                    MirOperationKind::Cleanup { .. } | MirOperationKind::Call(_) => true,
+                    MirOperationKind::Store { destination, .. } => matches!(
+                        unit.storage(destination.storage()).map(|storage| storage.kind()),
+                        Some(MirStorageKind::Temporary)
+                    ),
+                    _ => false,
+                };
+
+                if is_handed_on {
                     return;
                 }
 
@@ -88,7 +101,7 @@ impl TrustedConditions<'_, '_> {
                     standing.evidence.iter().find_map(|(evidence, names)| {
                         let evidence = &self.evidence[evidence.index()];
 
-                        let is_witness = evidence.by_type.is_none() && !self.speaks_of_memory(&evidence.condition);
+                        let is_witness = evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
                         let names = names.as_deref().unwrap_or_default();
 
                         // Without carriers, the evidence speaks of the values that its predicates take.

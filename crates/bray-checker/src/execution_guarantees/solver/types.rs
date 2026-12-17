@@ -103,6 +103,8 @@ pub(crate) struct ValueTypes {
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
     /// The language's own predicates about raw memory.
     pub(crate) memory: BTreeMap<PredicateDefinitionSymbolId, MemoryPredicate>,
+    /// The other predicates of the language. None of them speaks of a value apart from the storage it names.
+    pub(crate) built_in: BTreeSet<PredicateDefinitionSymbolId>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -266,6 +268,13 @@ impl ValueTypes {
             ("WideNulTerminatedRead", Contents),
         ];
 
+        self.built_in.extend(known.declarations().iter().filter_map(|symbol| {
+            match symbol {
+                bray_symbols::AnySymbolId::Predicate(predicate) => Some(PredicateDefinitionSymbolId::from(*predicate)),
+                _ => None,
+            }
+        }));
+
         self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
             // A predicate that the target leaves out can still be named, as the device ones are.
             let predicate = known
@@ -285,6 +294,11 @@ impl ValueTypes {
                 },
             ))
         }));
+    }
+
+    /// Whether a predicate is one of the language's own.
+    pub(crate) fn is_built_in(&self, predicate: PredicateDefinitionSymbolId) -> bool {
+        self.memory.contains_key(&predicate) || self.built_in.contains(&predicate)
     }
 
     /// Returns a predicate about raw memory, when it is one of the language's own.

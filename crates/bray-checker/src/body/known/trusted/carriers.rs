@@ -170,6 +170,17 @@ impl TrustedConditions<'_, '_> {
         })
     }
 
+    /// Whether every trusted part of a condition is one of the language's own predicates.
+    pub(super) fn speaks_only_of_built_ins(&self, condition: &ExecutionCondition) -> bool {
+        match condition.kind() {
+            ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
+                ExecutionConditionKind::Predicate(predicate, ..) => self.premises.groups.types().is_built_in(*predicate),
+                _ => false,
+            },
+            _ => condition.children().all(|child| self.speaks_only_of_built_ins(child)),
+        }
+    }
+
     /// Whether every trusted part of a condition is one of the language's own predicates about raw memory.
     pub(super) fn speaks_of_memory(&self, condition: &ExecutionCondition) -> bool {
         match condition.kind() {
