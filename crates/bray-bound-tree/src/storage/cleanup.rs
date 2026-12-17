@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     AsyncStorageCleanupRequirement, AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause,
-    CheckedDependencyContracts, StorageAccessId,
-    StorageCleanupSchedule, StoragePlan,
+    CheckedDependencyContracts, StorageAccessId, StorageCleanupSchedule, StoragePlan,
 };
 
 impl CheckedDependencyContracts {
