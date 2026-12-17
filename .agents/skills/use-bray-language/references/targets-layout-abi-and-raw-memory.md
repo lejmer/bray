@@ -334,7 +334,7 @@ func observe_references(pos value: &u32, pos mutable: &mut u32) -> (DataPointer<
 
 `read` moves a non-copyable value out and invalidates its initialization state, while reading a copyable value preserves it. `write` establishes initialization only after completion. `copy` requires non-overlap, `copy_overlapping` permits overlap, and both copy representations without running constructors, destructors, finalizers, or copy behavior.
 
-Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. For `p: DataPointer<T>`, the [raw places](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#raw-places) `p.*`, `p[i]` and `p[a..b]` are trusted accesses that need `raw_memory`. Reading one needs the requirements of `read`, assigning to one needs `valid_write`, `aligned_for` and `initialized_as`, and borrowing one needs the requirements of `borrow_from` or `borrow_mut_from`. `bump_first` reads and assigns through raw places. Naming a raw place in a `borrows(...)` or `writes(...)` entry or a predicate argument accesses nothing and needs no trust. A raw pointer has no implicit field access and no arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
+Pointer `offset` and `byte_offset` are explicit operations. Reinterpretation changes the typed pointer view but establishes no validity or initialization. For `p: DataPointer<T>`, the [raw places](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#raw-places) `p.*`, `p[i]` and `p[a..b]` are trusted accesses that need `raw_memory`. Reading one needs the requirements of `read`, assigning to one needs `valid_write`, `aligned_for` and `initialized_as`, and a field such as `p.*.f` needs the same as the whole target. A shared borrow needs `valid_read`, `aligned_for`, `initialized_as` and the borrow state predicates `shared_alias_valid`, `epoch_current`, `synchronized_access`, `movement_stable` and `finalization_pending`, each with count 1. A mutable borrow needs `valid_write` and `exclusive_alias_valid` in their place, and borrowing also needs `unchecked_alias`. `&p[a..b]` needs `a <= b` and the same conditions with count `b - a` and `initialized_range_as`. A borrow of a raw place depends on the root of `p`, and a trusted declaration that returns one gives it the dependency its result contract states. `bump_first` reads and assigns through raw places. Naming a raw place in a `borrows(...)` or `writes(...)` entry or a predicate argument accesses nothing and needs no trust. A raw pointer has no implicit field access and no arithmetic syntax, and integer conversion uses the explicit target-address operations described below.
 
 See the [raw pointer type](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-pointer-type.md), [core memory declarations](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/core-memory-declarations.md), [raw memory access and copying](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md), and [raw memory predicates and capabilities](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md).
 
@@ -374,11 +374,11 @@ trusted func anchored_read<T, Owner>(
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
     return trusted std.memory.anchored_view<T, Owner>(owner, pointer);
@@ -392,11 +392,11 @@ trusted func anchored_write<T, Capability>(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
     return trusted std.memory.anchored_view_mut<T, Capability>(capability, pointer);
@@ -409,7 +409,7 @@ trusted func allocate_words(count: usize) -> Result<std.memory.RawBuffer<u32>, s
 }
 ```
 
-An anchored borrow retains the exact owner or scoped capability as its dependency root. Shared conversion requires shared alias validity, while mutable conversion requires exclusive alias validity and mutable capability authority. Both also require a current epoch, synchronization, movement stability, and pending finalization.
+Trusted code turns raw memory into a borrow by borrowing a raw place. A trusted declaration that returns it gives the borrow the dependency that its result contract states, so the owner or scoped capability it depends on stays borrowed. `anchored_view` and `anchored_view_mut` store such a borrow with its exact authority.
 
 `core.memory.allocate` returns owned writable storage or panics, and deallocation requires the exact pointer, byte count, alignment, and ownership condition. `RawAllocation` is the untyped linear owner. `RawBuffer<T>` is a linear typed-storage owner with a checked initialized prefix. Moving either owner transfers its obligations, while copying an exposed pointer does not.
 
@@ -624,4 +624,4 @@ See [target control and inline assembly](https://github.com/lejmer/bray/blob/dev
 | Control optimizer or target instructions  | `core.target` operations                                         |
 | Express checked machine instructions      | Typed inline assembly                                            |
 
-**Remember:** The selected target decides availability and representation. Layout directives govern data, ABI directives govern calls, raw pointers carry no authority, trusted memory operations require explicit proofs and capabilities, anchored borrows retain exact authority, device pointers remain separate from host pointers, and target control remains explicit in source and observable behavior.
+**Remember:** The selected target decides availability and representation. Layout directives govern data, ABI directives govern calls, raw pointers carry no authority, trusted memory operations require explicit proofs and capabilities, borrows of raw places returned from trusted declarations depend on what the result contract states, device pointers remain separate from host pointers, and target control remains explicit in source and observable behavior.

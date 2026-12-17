@@ -73,11 +73,11 @@ func address_of<T>(pos value: &T) -> DataPointer<T>
         trusted core.memory.valid_read<T>(pointer = result, count = 1),
         trusted core.memory.aligned_for<T>(pointer = result),
         trusted core.memory.initialized_as<T>(pointer = result),
-        trusted core.memory.shared_alias_valid<T>(pointer = result),
-        trusted core.memory.epoch_current<T>(pointer = result),
-        trusted core.memory.synchronized_access<T>(pointer = result),
-        trusted core.memory.movement_stable<T>(pointer = result),
-        trusted core.memory.finalization_pending<T>(pointer = result),
+        trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     );
 
 func address_of_mut<T>(pos value: &mut T) -> DataPointer<T>
@@ -86,11 +86,11 @@ func address_of_mut<T>(pos value: &mut T) -> DataPointer<T>
         trusted core.memory.valid_write<T>(pointer = result, count = 1),
         trusted core.memory.aligned_for<T>(pointer = result),
         trusted core.memory.initialized_as<T>(pointer = result),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = result),
-        trusted core.memory.epoch_current<T>(pointer = result),
-        trusted core.memory.synchronized_access<T>(pointer = result),
-        trusted core.memory.movement_stable<T>(pointer = result),
-        trusted core.memory.finalization_pending<T>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     );
 
 func null<T>() -> DataPointer<T>;
@@ -174,10 +174,10 @@ The trusted pointer helpers preserve the same caller obligations as the matching
 The callable-address helpers accept ABI-qualified capture-free callable types on targets that support their code-address
 representation. The callable or raw pointer result retains the dependencies carried by the source value.
 
-`std.memory` also exposes protected uninitialized storage and dependency-anchored borrow helpers. `uninit_write` and
+`std.memory` also exposes protected uninitialized storage and dependency-anchored views. `uninit_write` and
 `uninit_from` require trusted code to take over the cleanup of the stored value. `assume_initialized` and
-`move_initialized` remain trusted and require the matching initialization state. `borrow_from` and `borrow_mut_from`
-remain trusted and require explicit owner or scoped-capability authority in addition to the raw memory predicates.
+`move_initialized` remain trusted and require the matching initialization state. Trusted code creates a borrow from raw
+memory by borrowing a [raw place](../expressions/path-expressions.md#raw-places).
 
 Sparse collections store owned nullable elements in initialized raw buffers. Access and removal inspect the actual
 nullable payload before borrowing or moving an element. Hash-table bucket words and ordered-tree links describe the
@@ -185,9 +185,9 @@ search structure and do not establish initialization authority over a separate b
 replacement therefore cannot turn absent storage into a usable element. Remaining present elements retain ordinary
 buffer ownership and cleanup even when search metadata is inconsistent or an earlier element's cleanup panics.
 
-The result of an anchored borrow retains the exact authority argument as a dependency. Synchronization guard, mapped
-region, output wrapper, and foreign owner names are not recognized. Ordinary library products build safe accessors by
-storing authority and using these operations.
+A trusted declaration that returns a borrow of a raw place gives it the dependency that its result contract states.
+Synchronization guard, mapped region, output wrapper, and foreign owner names are not recognized. Ordinary library
+products build safe accessors by storing authority and returning borrows of raw places from trusted declarations.
 
 `Output<T>` owns one protected output slot. `InPlace<T>` borrows an existing protected slot for scoped construction.
 Their safe `write` operations commit Bray values. Native boundaries use the trusted pointer and value-extraction methods

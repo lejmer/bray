@@ -28,6 +28,18 @@ trusted predicate owned_allocation(pointer: DataPointer<u8>, bytes: usize, align
 
 trusted predicate same_allocation<T>(left: DataPointer<T>, right: DataPointer<T>);
 
+trusted predicate shared_alias_valid<T>(pointer: DataPointer<T>, count: usize);
+
+trusted predicate exclusive_alias_valid<T>(pointer: DataPointer<T>, count: usize);
+
+trusted predicate epoch_current<T>(pointer: DataPointer<T>, count: usize);
+
+trusted predicate synchronized_access<T>(pointer: DataPointer<T>, count: usize);
+
+trusted predicate movement_stable<T>(pointer: DataPointer<T>, count: usize);
+
+trusted predicate finalization_pending<T>(pointer: DataPointer<T>, count: usize);
+
 trusted predicate callable_address_valid<F>(pointer: FunctionPointer<F>);
 
 trusted predicate sole_ownership<T>(pointer: DataPointer<T>);
@@ -86,17 +98,20 @@ doesn't.
 `finished` means that the end of `value` can't return an error, for example because trusted code moved out everything
 whose end could.
 
-`shared_alias_valid` and `exclusive_alias_valid` state that creating the corresponding language borrow preserves
-ordinary alias rules. `epoch_current` ties the pointer to its current allocation or mapping epoch. `synchronized_access`
-states that mutable access is covered by active synchronization authority. `movement_stable` prevents relocation while a
-dependent borrow is active. `finalization_pending` prevents access after finalization or destruction begins.
+The next six predicates describe the borrow state of `count` values of `T` starting at the pointer. A [borrow of a raw
+place](../expressions/path-expressions.md#raw-places) needs them. `shared_alias_valid` and `exclusive_alias_valid`
+state that creating the corresponding language borrow preserves ordinary alias rules. `epoch_current` ties the storage
+to its current allocation or mapping epoch. `synchronized_access` states that mutable access is covered by active
+synchronization authority. `movement_stable` prevents relocation while a dependent borrow is active.
+`finalization_pending` prevents access after finalization or destruction begins.
 
-When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read` or
-`device_valid_write` holds for a pointer and a count, it also shows it for the same pointer and any smaller count.
+When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read`,
+`device_valid_write` or one of the six borrow state predicates holds for a pointer and a count, it also shows it for the
+same pointer and any smaller count.
 
-The count of `valid_read`, `valid_write` and `initialized_range_as`, and the `bytes` of `owned_allocation`, are within
-the [size limit](layout-contracts.md#size-limit). Trusted code that establishes one of these conditions is responsible
-for this.
+The count of `valid_read`, `valid_write`, `initialized_range_as` and the borrow state predicates, and the `bytes` of
+`owned_allocation`, are within the [size limit](layout-contracts.md#size-limit). Trusted code that establishes one of
+these conditions is responsible for this.
 
 An `owned_allocation` condition can establish `aligned_for<T>` for pointers into the allocation when the allocation
 alignment, offset, and target type alignment prove the typed pointer is aligned for `T`.

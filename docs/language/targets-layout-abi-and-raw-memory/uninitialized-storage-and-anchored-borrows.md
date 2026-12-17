@@ -50,28 +50,24 @@ initialization mechanism.
 ## Dependency-anchored trusted borrows
 
 Raw pointers do not carry lifetime or synchronization authority. Trusted code creates a language borrow from raw memory
-only with an explicit dependency root:
+by borrowing a [raw place](../expressions/path-expressions.md#raw-places), such as `&p.*`, `&mut p[i]` or `&p[a..b]`.
+The raw place lists the conditions that the borrow needs: readable, aligned, initialized storage, a valid shared alias
+state, a current epoch, synchronized access, stable movement, and pending finalization for a shared borrow, and
+writable storage and exclusive alias authority for a mutable one.
 
-```bray
-using std.memory;
-
-trusted std.memory.borrow_from<T, Owner>(&owner, pointer)
-trusted std.memory.borrow_mut_from<T, Capability>(&mut capability, pointer)
-```
-
-The first parameter is semantic authority, not an ignored witness. The result depends on that exact owner or active
-scoped capability. Shared creation requires readable, aligned, initialized storage, a valid shared alias state, a
-current epoch, synchronized access, stable movement, and pending finalization. Mutable creation additionally requires
-writable storage and exclusive alias authority under the same synchronization contract.
+The borrow depends on the root of `p`. A trusted declaration that returns the borrow, or a value that holds it, gives its
+result the dependency that its [result contract](../ownership-and-borrowing/dependency-contracts.md#result-dependencies)
+states. The input that the result depends on is semantic authority, and the declaration vouches that the target lives
+while that input does.
 
 The dependency follows the result through generic calls, aggregate fields, returned products, package interfaces,
 and suspended async frames. Moving the owner moves the root. Invalidating the allocation, mapping, guard, epoch,
-movement guarantee, or finalization state invalidates the borrow. A mutable capability cannot be reused while a
-dependent borrow remains active.
+movement guarantee, or finalization state invalidates the borrow. A mutable borrow that the result keeps can't be
+used again while the result is active.
 
 Library type names have no special meaning. A synchronization guard, mapped region, foreign owner, in-place output, or
-allocation wrapper supplies authority by storing the owner or scoped capability and calling the same built-in
-operations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
+allocation wrapper supplies authority by storing the owner or scoped capability and returning borrows of raw places
+from trusted declarations. This lets safe accessors return ordinary borrows whose dependency is rooted in the wrapper.
 
 `std.memory.Output<T>` owns protected storage for one direct output. `InPlace<T>` borrows an existing protected slot for
 scoped construction. Their safe `write` paths commit a language value. Trusted native boundaries use `pointer` followed
