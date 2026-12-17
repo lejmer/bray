@@ -1,11 +1,13 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueKind,
-    PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
+    ConstantValueKind, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
+    TargetSizedIntegerType, TypeData,
 };
 
 use crate::constant::operator::{binary_operator, unary_operator};
@@ -289,6 +291,22 @@ fn decode_term(
                 ConstantValueKind::Error => ExecutionCondition::unknown(),
                 _ => ExecutionCondition::new(K::Literal(value)),
             }
+        }
+        // A generic argument such as the `1` of `Container<i32, 1>` keeps its integer apart from the target's width. A
+        // proof only needs its exact value.
+        ConstantTermData::IntegerLiteral { ty, value } => {
+            let signed = *ty == TargetSizedIntegerType::Isize;
+            let width = value.magnitude_bits().max(1) + usize::from(signed);
+
+            let bits = NonZeroU16::new(u16::try_from(width).expect("an integer literal has fewer than 65536 bits"))
+                .expect("an integer has at least one bit");
+
+            let exact = values.intern_type(TypeData::ExactInteger { bits, signed })?;
+
+            ExecutionCondition::new(K::Literal(Arc::new(ConstantValueData::new(
+                exact,
+                ConstantValueKind::Integer(value.clone()),
+            ))))
         }
         ConstantTermData::VariantTest { subject, variant } => {
             decode_part(values, *subject, inputs, parts)?.matches_variant(*variant)
