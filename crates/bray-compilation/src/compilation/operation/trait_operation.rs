@@ -87,6 +87,9 @@ impl Compilation {
             return Ok(None);
         }
 
+        let present = self.present_right_operand(binding_context, &context, unit, role, subject, arguments)?;
+        let trait_arguments = present.as_ref().map_or(arguments, std::slice::from_ref);
+
         let candidate = self
             .trait_operation_candidate_data(
                 binding_context,
@@ -98,8 +101,8 @@ impl Compilation {
                     })?,
                 role,
                 subject,
-                arguments,
-                arguments,
+                trait_arguments,
+                trait_arguments,
                 arguments,
                 TraitOperation::Operator(operator),
                 cancellation,
@@ -178,6 +181,39 @@ impl Compilation {
             [(*destination, operation_type)],
             Some(selection),
         )))
+    }
+
+    /// Returns the nullable type that the right operand of a comparison becomes before it is compared, when the left
+    /// operand is a nullable value that can hold it. Both operands of the built-in comparison for a nullable type have
+    /// the same type. Only a value that can be copied becomes present, because a comparison doesn't consume its
+    /// operands.
+    fn present_right_operand(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        context: &crate::compilation::checker::CompilationCheckerContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        role: bray_compiler_known::CompilerKnownOperationRole,
+        left: TypeId,
+        arguments: &[TypeId],
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        use bray_compiler_known::CompilerKnownOperationRole::{Comparison, Equality};
+
+        let ([right], Equality | Comparison) = (arguments, role) else {
+            return Ok(None);
+        };
+
+        let values = self.semantic_value_store()?;
+
+        if !matches!(values.type_data(left), TypeData::Nullable(contained) if contained == right) {
+            return Ok(None);
+        }
+
+        let semantic_context = bray_checker::semantic_unit_context(binding_context.symbols(), unit);
+        let request = bray_checker::CheckerUnitView::new(unit, &semantic_context, context);
+
+        let copyable = crate::compilation::checker::checker_result(bray_checker::type_is_copyable(request, *right))?;
+
+        Ok(copyable.value().then_some(left))
     }
 
     #[expect(
@@ -331,6 +367,9 @@ impl Compilation {
                     fulfillment: fulfillment_instance,
                     requirement,
                     witness: *witness,
+                    // The callable takes its operands as the trait's arguments, which differ from the operand types
+                    // only for a right operand that becomes present.
+                    present_right: callable_parameters != operand_types,
                 },
                 result_type,
             },
@@ -443,7 +482,12 @@ impl Compilation {
 
         let selected_operation = match operation {
             TraitOperation::Operator(operator) => SelectedOperation::Operator {
-                target: OperatorTarget::TraitConstraint { operator, member: member_instance, requirement },
+                target: OperatorTarget::TraitConstraint {
+                    operator,
+                    member: member_instance,
+                    requirement,
+                    present_right: callable_parameters != operand_types,
+                },
                 result_type,
             },
             TraitOperation::Index(borrow_kind) => SelectedOperation::Index {

@@ -78,15 +78,15 @@ impl ImplementationHeader {
         }
     }
 
-    /// Marks a built-in implementation for tuples of any length, whose parameters stand for element lists.
+    /// Marks a built-in implementation for tuples of any length, whose one parameter stands for the tuple. The index
+    /// offers it only for tuple subjects.
     pub(super) const fn with_tuple_elements(mut self, tuple_elements: bool) -> Self {
         self.tuple_elements = tuple_elements;
 
         self
     }
 
-    /// Whether this is a built-in implementation for tuples of any length. Each of its parameters stands for the list
-    /// of element types of a tuple, and all the lists have the same length.
+    /// Whether this is a built-in implementation for tuples of any length. Its one parameter stands for the tuple.
     pub(in crate::compilation) const fn tuple_elements(&self) -> bool {
         self.tuple_elements
     }

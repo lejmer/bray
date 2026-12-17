@@ -175,6 +175,8 @@ pub(super) fn apply_operand_expectations<C>(
             .into_iter()
             .any(|operand| lacks_operator(request, types, operand, operation.operator))
         {
+            add_type_form_operand_expectation(request, types, session, operation.operator, *left, *right);
+
             continue;
         }
 
@@ -191,6 +193,41 @@ pub(super) fn apply_operand_expectations<C>(
                 session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         }
+    }
+}
+
+/// Both operands of a built-in comparison for a type form have the same type, so a right operand whose type is still
+/// open, such as a literal or an array expression, takes the type of the left operand.
+fn add_type_form_operand_expectation<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    session: &mut ExpressionTypeSession<'_, C>,
+    operator: BoundOperator,
+    left: BoundExpressionId,
+    right: BoundExpressionId,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    if !is_comparison_operator(operator) || types.expression(right).is_some_and(|result| !result.is_recovered()) {
+        return;
+    }
+
+    let Some(left) = types.expression(left).filter(|result| !result.is_recovered()) else {
+        return;
+    };
+
+    let is_type_form = matches!(
+        request.semantic_values().type_data(left.ty()),
+        TypeData::Nullable(_)
+            | TypeData::Tuple(_)
+            | TypeData::Array { .. }
+            | TypeData::Slice(_)
+            | TypeData::Borrow { .. }
+            | TypeData::OwnedIndirection { .. }
+    );
+
+    if is_type_form {
+        session.add_expectation(right, left.ty());
     }
 }
 

@@ -86,7 +86,7 @@ impl Compilation {
             return Ok(true);
         }
 
-        // The constraints of a built-in implementation for tuples hold for each pair of elements.
+        // The constraints of a built-in implementation for tuples hold for each element.
         for substitution in
             self.element_substitutions(candidate.implementation().into_any(), candidate.substitution())?
         {

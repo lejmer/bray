@@ -124,7 +124,7 @@ impl Compilation {
     }
 
     /// Returns whether `constraint` of `owner` holds under `substitution`. The constraint of a built-in implementation
-    /// for tuples holds when it holds for each pair of elements.
+    /// for tuples holds when it holds for each element.
     pub(super) fn evaluate_constraint(
         &self,
         owner: bray_symbols::GenericOwnerId,

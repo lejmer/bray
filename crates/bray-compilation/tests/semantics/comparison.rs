@@ -188,6 +188,77 @@ fn tuples_need_comparable_elements_of_the_same_count() {
 }
 
 #[test]
+fn right_operands_adapt_to_the_type_of_the_left_operand() {
+    let errors = source_errors(&format!(
+        r#"{VERSIONS}
+        func check(pos first: u32?, pos limit: u32, pos values: [u32; 3]) -> bool
+        {{
+            return first < 7 && first == limit && values == [1, 2, 3] && (limit, "one") == (1, "one");
+        }}
+
+        func consumes(pos version: Version?) -> bool
+        {{
+            return version != Version {{ major = 1 }};
+        }}
+    "#
+    ));
+
+    // A value that can't be copied doesn't adapt, because the comparison doesn't consume it.
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "version != Version { major = 1 }".to_owned()
+        )],
+    );
+}
+
+#[test]
+fn type_form_comparisons_are_const_when_their_parts_are() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        const FIRST: u32? = none;
+        const SECOND: u32? = 7;
+        const LIMIT: u32 = 7;
+        const VALUES: [u32; 3] = [1, 2, 3];
+
+        const ORDERED: bool = FIRST < 7;
+        const ABSENT: bool = FIRST == LIMIT;
+        const PRESENT: bool = SECOND == LIMIT;
+        const LISTED: bool = VALUES == [1, 2, 3];
+        const LONGER: bool = VALUES < [1, 2, 4];
+        const PAIR: bool = (1, "one") == (1, "one");
+        const TUPLE: bool = (2, true) < (2, false);
+        const SOURCE: bool = versions_ordered({{ major = 1 }}, {{ major = 2 }});
+        const SOURCE_ARRAY: bool = [Version {{ major = 1 }}] != [Version {{ major = 2 }}];
+
+        const func versions_ordered(pos left: Version, pos right: Version) -> bool
+        {{
+            let first: Version? = left;
+            let second: Version? = right;
+
+            return first < second;
+        }}
+    "#
+    ));
+
+    assert_boolean_constants(
+        &compilation,
+        &[
+            ("ORDERED", true),
+            ("ABSENT", false),
+            ("PRESENT", true),
+            ("LISTED", true),
+            ("LONGER", true),
+            ("PAIR", true),
+            ("TUPLE", false),
+            ("SOURCE", true),
+            ("SOURCE_ARRAY", true),
+        ],
+    );
+}
+
+#[test]
 fn not_equal_is_the_opposite_of_equals_in_constants() {
     let compilation = compilation(
         r#"
@@ -212,6 +283,42 @@ fn not_equal_is_the_opposite_of_equals_in_constants() {
     );
 
     assert_boolean_constants(&compilation, &[("DIFFERENT", true), ("SAME", false)]);
+}
+
+#[test]
+fn a_type_form_comparison_is_not_const_when_a_part_is_not() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        struct Loose
+        {
+            value: u32;
+        }
+
+        impl Loose(Equatable<Loose>)
+        {
+            func equals(pos rhs: &Loose) -> bool
+            {
+                return self.value == rhs.value;
+            }
+        }
+
+        const func same(pos left: Loose, pos right: Loose) -> bool
+        {
+            let first: Loose? = left;
+            let second: Loose? = right;
+
+            return first == second;
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
+        ["first == second"],
+        "{errors:#?}"
+    );
 }
 
 #[test]

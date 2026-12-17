@@ -459,13 +459,14 @@ fn operator_target(
             fulfillment,
             requirement,
             witness,
+            ..
         } => Ok(InspectionSelectionTarget::TraitOperator {
             operator: operator.as_str(),
             member: callable_identity(symbols, member),
             fulfillment: callable_identity(symbols, fulfillment),
             evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
         }),
-        OperatorTarget::TraitConstraint { operator, member, requirement } => {
+        OperatorTarget::TraitConstraint { operator, member, requirement, .. } => {
             Ok(InspectionSelectionTarget::TraitConstraintOperator {
                 operator: operator.as_str(),
                 member: callable_identity(symbols, member),

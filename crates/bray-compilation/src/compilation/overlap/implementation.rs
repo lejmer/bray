@@ -53,26 +53,22 @@ fn substitutions(
     let tuples_fit = [left, right]
         .into_iter()
         .zip(overlap)
-        .all(|(header, substitution)| !header.tuple_elements() || may_bind_equal_tuples(values, substitution));
+        .all(|(header, substitution)| !header.tuple_elements() || may_bind_tuple(values, substitution));
 
     Ok(tuples_fit.then_some(overlap))
 }
 
-/// Whether a substitution of a built-in implementation for tuples can bind each parameter to a tuple, with tuples of
-/// one length. A parameter that is still open can become any tuple.
-fn may_bind_equal_tuples(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
-    let mut length = None;
-
+/// Whether a substitution of a built-in implementation for tuples can bind its parameter to a tuple. A parameter that
+/// is still open can become any tuple.
+fn may_bind_tuple(values: &SemanticValueStore, substitution: GenericSubstitutionId) -> bool {
     values
         .generic_substitution_data(substitution)
         .bindings()
         .iter()
         .all(|binding| match binding.argument() {
-            GenericArgument::Type(ty) => match values.type_data(ty) {
-                TypeData::Tuple(elements) => *length.get_or_insert(elements.len()) == elements.len(),
-                TypeData::TypeParameter(_) => true,
-                _ => false,
-            },
+            GenericArgument::Type(ty) => {
+                matches!(values.type_data(ty), TypeData::Tuple(_) | TypeData::TypeParameter(_))
+            }
             GenericArgument::Constant(_) => false,
         })
 }

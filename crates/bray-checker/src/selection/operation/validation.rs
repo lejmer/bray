@@ -245,7 +245,10 @@ fn collect_compiler_known_operations<C>(
                 requirement,
                 callable: member,
                 receiver: receiver.ty(),
-                parameter_types: parameter_types.iter().map(|result| result.ty()).collect(),
+                parameter_types: parameter_types
+                    .iter()
+                    .map(|result| target.present_right_operand().unwrap_or(result.ty()))
+                    .collect(),
                 callable_result,
                 receiver_mode: ReceiverMode::Shared,
             });

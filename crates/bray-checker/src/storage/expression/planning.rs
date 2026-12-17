@@ -285,7 +285,14 @@ where
         let purpose = self.operator_operand_purpose(id);
         let phase = self.value_consumer_phase(id);
 
-        for operand in operands {
+        for (position, operand) in operands.iter().enumerate() {
+            // A right operand that the implementation compares as a nullable value becomes a present value first.
+            let purpose = if position == 1 && self.is_present_operand(id) {
+                StorageAccessPurpose::ValueTransfer
+            } else {
+                purpose
+            };
+
             self.plan_invocation_input((*operand).into(), *operand, purpose)?;
             self.consume_expression_value(id.into(), phase, *operand, purpose);
         }
@@ -339,6 +346,16 @@ where
         }
 
         self.temporary_access(id)
+    }
+
+    fn is_present_operand(&self, id: BoundExpressionId) -> bool {
+        let Some(SemanticSelection::Operation(operation)) = self.selections.expression(id) else {
+            return false;
+        };
+
+        operation
+            .operator_target()
+            .is_some_and(|target| target.present_right_operand().is_some())
     }
 
     fn operator_operand_purpose(&self, id: BoundExpressionId) -> StorageAccessPurpose {
