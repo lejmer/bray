@@ -145,6 +145,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) expression_semantics: UnitQueryCache<CheckedExpressionSemantics>,
     pub(in crate::compilation) checked_patterns: UnitQueryCache<CheckedPatterns>,
     pub(in crate::compilation) storage_plans: UnitQueryCache<StoragePlan>,
+    pub(in crate::compilation) storage_cleanup: UnitQueryCache<bray_bound_tree::CheckedStorageCleanup>,
     pub(in crate::compilation) memory_operations: UnitQueryCache<CheckedMemoryOperations>,
     pub(in crate::compilation) visible_bodies: UnitQueryCache<Option<VisibleBody>>,
     pub(in crate::compilation) unwind_candidates: UnitQueryCache<bray_checker::UnwindCandidate>,

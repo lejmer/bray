@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AsyncSuspensionKind, AsyncSuspensionPoint, AsyncTaskOperation, AsyncTaskOperationKind, BodyBehaviorCall,
-    BodyBehaviorPhase, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnitRoot, CheckedAsync,
-    CheckedSemanticSelections, Liveness, SemanticSelection, StorageFlow, StoragePlan,
+    AsyncSuspensionKind, AsyncSuspensionPoint, BodyBehaviorCall, BodyBehaviorPhase, BoundCallableTarget,
+    BoundExpression, BoundExpressionId, BoundUnitRoot, CheckedAsync, CheckedSemanticSelections, Liveness,
+    SemanticSelection, StorageFlow, StoragePlan,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
@@ -11,7 +11,6 @@ use bray_diagnostics::{
 };
 use bray_symbols::{CallableExecution, CallableSignatureQuery};
 
-use super::cleanup::prepare_cleanup;
 use super::diagnostic::check_await_dependencies;
 
 use crate::analysis::{AnalysisOperationKind, AnalysisSuspensionKind, AnalysisTaskOperationKind};
@@ -46,13 +45,11 @@ where
         BoundUnitRoot::Expression(_) | BoundUnitRoot::ExpressionSequence(_) => None,
     };
 
-    let (storage_requirements, cleanup_types, cleanup_diagnostics) = prepare_cleanup(cleanup_shapes);
-
     let mut diagnostics = DiagnosticBag::new();
 
     let mut suspensions = BTreeMap::<bray_bound_tree::BoundExecutionSite, AsyncSuspensionPoint>::new();
 
-    let mut task_operations = BTreeMap::new();
+    let mut task_operations = BTreeSet::new();
 
     let mut is_recovered = false;
 
@@ -150,19 +147,12 @@ where
 
     is_recovered |= flow.exits().iter().any(|exit| exit.is_recovered());
 
-    diagnostics.add_range(cleanup_diagnostics);
+    diagnostics.add_range(std::mem::take(&mut cleanup_shapes.diagnostics));
 
     let analysis = CheckedAsync::try_new(
         request.unit().unit(),
         request.unit().key().kind(),
         suspensions.into_values(),
-        task_operations.into_values(),
-        storage_requirements,
-        cleanup_types.into_iter().map(|ty| {
-            let finalizer = cleanup.finalizer(ty.ty());
-
-            ty.with_finalizer(finalizer)
-        }),
         is_recovered,
     )
     .expect("durable async analysis retains exact unit and storage identities");
@@ -248,7 +238,7 @@ fn check_selected_async_operations<C>(
     selections: &CheckedSemanticSelections,
     execution: Option<CallableExecution>,
     cleanup: &crate::analysis::guarantee::CleanupPlan,
-    task_operations: &mut BTreeMap<BoundExpressionId, AsyncTaskOperation>,
+    task_operations: &mut BTreeSet<BoundExpressionId>,
     diagnostics: &mut DiagnosticBag,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -293,21 +283,11 @@ fn add_task_operation<C: CheckerRequestContext + ?Sized>(
     execution: Option<CallableExecution>,
     expression: BoundExpressionId,
     kind: AnalysisTaskOperationKind,
-    task_operations: &mut BTreeMap<BoundExpressionId, AsyncTaskOperation>,
+    task_operations: &mut BTreeSet<BoundExpressionId>,
     diagnostics: &mut DiagnosticBag,
 ) {
-    let operation = AsyncTaskOperation::new(expression, task_operation_kind(kind));
-
-    if task_operations.insert(expression, operation).is_none() {
+    if task_operations.insert(expression) {
         add_task_context_diagnostic(request, execution, expression, kind, diagnostics);
-    }
-}
-
-const fn task_operation_kind(kind: AnalysisTaskOperationKind) -> AsyncTaskOperationKind {
-    match kind {
-        AnalysisTaskOperationKind::Start => AsyncTaskOperationKind::Start,
-        AnalysisTaskOperationKind::Join => AsyncTaskOperationKind::Join,
-        AnalysisTaskOperationKind::Cancel => AsyncTaskOperationKind::Cancel,
     }
 }
 

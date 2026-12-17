@@ -3,9 +3,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause, AsyncStorageRequirement, StorageAccessId,
-    StorageCleanupType, StorageIdentityId, StoragePlan, StorageScope, storage_identity_transfers_at_unit_exit,
+    StorageIdentityId, StoragePlan, StorageScope, storage_identity_transfers_at_unit_exit,
 };
-use bray_diagnostics::DiagnosticBag;
 
 use super::super::parts::CleanupExpansion;
 use super::shape::{CleanupShape, CleanupShapeResolver, cleanup_requirement};
@@ -202,35 +201,65 @@ where
     })
 }
 
-type PreparedCleanup = (Arc<[AsyncStorageRequirement]>, Vec<StorageCleanupType>, DiagnosticBag);
-
-pub(in crate::asynchronous) fn prepare_cleanup<C>(
-    cleanup_shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
-) -> PreparedCleanup
+/// Plans what each storage identity of a unit needs when it leaves its scope, and the cleanup of each type that
+/// lowering ends, with its finalizer. It reads types, the storage plan and lexical scopes, and no flow.
+pub fn plan_storage_cleanup<C>(
+    request: CheckerUnitView<'_, C>,
+    expressions: &bray_bound_tree::CheckedExpressionSemantics,
+    storage: &StoragePlan,
+) -> crate::CheckerOutcome<bray_bound_tree::CheckedStorageCleanup, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let requirements = cleanup_shapes
-        .requirements
-        .as_ref()
-        .expect("async analysis consumes the prepared storage requirements");
+    crate::unit::assert_unit_inputs(
+        request,
+        [
+            ("expression semantics", (expressions.unit(), expressions.kind())),
+            ("storage plan", (storage.unit(), storage.kind())),
+        ],
+    );
 
-    let mut cleanup_types = cleanup_shapes
-        .storage_cleanup_types
-        .iter()
-        .filter(|(ty, _)| !cleanup_shapes.cleanup_types.contains_key(ty))
-        .map(|(_, cleanup)| cleanup)
-        .chain(cleanup_shapes.cleanup_types.values())
-        .cloned()
-        .collect::<Vec<_>>();
+    let mut shapes = CleanupShapeResolver::new(request);
 
-    cleanup_types.sort_unstable_by_key(StorageCleanupType::ty);
+    let planned = shapes.storage_requirements(storage).and_then(|requirements| {
+        shapes.prepare_lowering_types(expressions.selections(), expressions.types(), storage)?;
 
-    (
-        Arc::clone(&requirements.entries),
-        cleanup_types,
-        std::mem::take(&mut cleanup_shapes.diagnostics),
-    )
+        let mut types = Vec::with_capacity(shapes.cleanup_types.len());
+
+        for ty in std::mem::take(&mut shapes.cleanup_types).into_values() {
+            let finalizer = match ty.cleanup() {
+                AsyncStorageCleanupRequirement::Cleanup(phases) if phases.includes_lifecycle() => request
+                    .context()
+                    .lifecycle_callable(ty.ty(), bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?
+                    .value()
+                    .as_ref()
+                    .map(|(callable, signature)| {
+                        bray_bound_tree::LifecycleCallable::from_signature(
+                            request.semantic_values(),
+                            request.available_compiler_known_symbols(),
+                            *callable,
+                            signature,
+                        )
+                        .expect("selected finalizer uses checked semantic terms")
+                    }),
+                _ => None,
+            };
+
+            types.push(ty.with_finalizer(finalizer));
+        }
+
+        Ok(bray_bound_tree::CheckedStorageCleanup::new(
+            request.unit().unit(),
+            request.unit().key().kind(),
+            Arc::clone(&requirements.entries),
+            types,
+        ))
+    });
+
+    match planned {
+        Ok(cleanup) => crate::CheckerOutcome::complete(cleanup, shapes.diagnostics),
+        Err(error) => crate::CheckerOutcome::from_query_error(error),
+    }
 }
 
 fn storage_requirements<C>(

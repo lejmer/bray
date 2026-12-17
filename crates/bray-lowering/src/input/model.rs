@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncTaskOperationKind, BoundExpressionId, BoundUnit,
-    BoundUnitId, BoundUnitKind, CheckedAsync, CheckedBodyBehavior, CheckedDependencyContracts, CheckedExpressionTypes,
-    CheckedLiteralValues, CheckedMemoryOperation, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+    BoundUnitId, BoundUnitKind, CheckedBodyBehavior, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedMemoryOperation, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup,
     StorageAccessId, StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
@@ -29,10 +29,9 @@ pub struct LoweringInput<'unit> {
     memory: &'unit CheckedMemoryOperations,
     pub(super) storage: &'unit StoragePlan,
     pub(super) temporary_storage: Arc<[(BoundExpressionId, StorageIdentityId)]>,
-    dependencies: &'unit CheckedDependencyContracts,
+    cleanup: &'unit CheckedStorageCleanup,
     selections: &'unit CheckedSemanticSelections,
     symbols: &'unit AvailableCompilerKnownSymbols,
-    async_analysis: &'unit CheckedAsync,
     completed: BTreeSet<bray_bound_tree::CompletedFinalizer>,
     body_behavior: &'unit CheckedBodyBehavior,
     semantic_values: &'unit SemanticValueStore,
@@ -84,10 +83,9 @@ impl<'unit> LoweringInput<'unit> {
         literal_values: &'unit CheckedLiteralValues,
         memory: &'unit CheckedMemoryOperations,
         storage: &'unit StoragePlan,
-        dependencies: &'unit CheckedDependencyContracts,
+        cleanup: &'unit CheckedStorageCleanup,
         selections: &'unit CheckedSemanticSelections,
         symbols: &'unit AvailableCompilerKnownSymbols,
-        async_analysis: &'unit CheckedAsync,
         completed: BTreeSet<bray_bound_tree::CompletedFinalizer>,
         body_behavior: &'unit CheckedBodyBehavior,
         semantic_values: &'unit SemanticValueStore,
@@ -108,11 +106,9 @@ impl<'unit> LoweringInput<'unit> {
         assert_input_owner(unit, "memory operations", memory.unit(), memory.kind());
         assert_input_owner(unit, "storage plan", storage.unit(), storage.kind());
 
-        assert_input_owner(unit, "dependency contracts", dependencies.unit(), dependencies.kind());
+        assert_input_owner(unit, "storage cleanup", cleanup.unit(), cleanup.kind());
 
         assert_input_owner(unit, "semantic selections", selections.unit(), selections.kind());
-
-        assert_input_owner(unit, "async analysis", async_analysis.unit(), async_analysis.kind());
 
         assert_input_owner(unit, "body behavior", body_behavior.unit(), body_behavior.kind());
 
@@ -144,10 +140,9 @@ impl<'unit> LoweringInput<'unit> {
             memory,
             storage,
             temporary_storage: temporary_storage_indices(storage),
-            dependencies,
+            cleanup,
             selections,
             symbols,
-            async_analysis,
             completed,
             body_behavior,
             semantic_values,
@@ -198,11 +193,6 @@ impl<'unit> LoweringInput<'unit> {
         self.memory.operation(expression)
     }
 
-    /// Returns normalized dependency contracts for unit-local semantic occurrences.
-    pub const fn dependency_contracts(&self) -> &'unit CheckedDependencyContracts {
-        self.dependencies
-    }
-
     /// Returns normalized effects, capabilities, and lifecycle obligations.
     pub const fn body_behavior(&self) -> &'unit CheckedBodyBehavior {
         self.body_behavior
@@ -224,7 +214,10 @@ impl<'unit> LoweringInput<'unit> {
 
     /// Returns the checked task operation for one selected call.
     pub fn task_operation(&self, expression: BoundExpressionId) -> Option<AsyncTaskOperationKind> {
-        self.async_analysis.task_operation(expression)
+        match self.selections.expression(expression)? {
+            bray_bound_tree::SemanticSelection::Call(call) => call.task_operation(),
+            _ => None,
+        }
     }
 
     /// Returns the owners each scope ends, in declaration order, with the cleanup phases their types need. A value
@@ -232,7 +225,7 @@ impl<'unit> LoweringInput<'unit> {
     pub(crate) fn scope_owners(&self) -> BTreeMap<StorageScope, Vec<(StorageIdentityId, AsyncCleanupPhases)>> {
         let mut owners = BTreeMap::<_, Vec<_>>::new();
 
-        for requirement in self.async_analysis.storage_requirements() {
+        for requirement in self.cleanup.requirements() {
             if let (Some(scope), false, AsyncStorageCleanupRequirement::Cleanup(phases)) =
                 (requirement.owner(), requirement.transfers(), requirement.cleanup())
             {
@@ -248,7 +241,7 @@ impl<'unit> LoweringInput<'unit> {
     pub(crate) fn scope_storage(&self) -> BTreeMap<StorageScope, Vec<StorageIdentityId>> {
         let mut storage = BTreeMap::<_, Vec<_>>::new();
 
-        for requirement in self.async_analysis.storage_requirements() {
+        for requirement in self.cleanup.requirements() {
             if let (Some(scope), false) = (requirement.owner(), requirement.transfers()) {
                 storage.entry(scope).or_default().push(requirement.identity());
             }
@@ -259,20 +252,20 @@ impl<'unit> LoweringInput<'unit> {
 
     /// Returns the cleanup phases the type of a storage identity needs, or `None` when it needs none.
     pub(crate) fn owner_cleanup_phases(&self, identity: StorageIdentityId) -> Option<AsyncCleanupPhases> {
-        match self.async_analysis.storage_requirement(identity)?.cleanup() {
+        match self.cleanup.requirement(identity)?.cleanup() {
             AsyncStorageCleanupRequirement::Cleanup(phases) => Some(phases),
             _ => None,
         }
     }
 
     pub(crate) fn cleanup_type(&self, ty: bray_symbols::TypeId) -> Option<&bray_bound_tree::StorageCleanupType> {
-        self.async_analysis.cleanup_types().iter().find(|shape| shape.ty() == ty)
+        self.cleanup.cleanup_type(ty)
     }
 
     /// Returns whether a scope of this unit ends the value of a storage identity.
     pub(crate) fn requires_lifecycle_storage(&self, storage: StorageIdentityId) -> bool {
-        self.async_analysis
-            .storage_requirement(storage)
+        self.cleanup
+            .requirement(storage)
             .is_some_and(|requirement| requirement.owner().is_some() && !requirement.transfers())
             && self.owner_cleanup_phases(storage).is_some()
             && !self
@@ -432,11 +425,10 @@ fn assert_input_owner(unit: &BoundUnit, input_name: &str, actual_unit: BoundUnit
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundDependencyContract, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, CheckedAsync, CheckedBodyBehavior,
-        CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedMemoryOperations,
-        CheckedPatterns, CheckedSemanticSelections, StorageAccess, StorageAccessPurpose, StorageAccessRoot,
-        StorageIdentity, StoragePlanBuilder,
+        BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundStructuredExpression, BoundStructuredExpressionKind,
+        BoundTreeBuilder, BoundUnit, CheckedBodyBehavior, CheckedExpressionTypes, CheckedLiteralValues,
+        CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, CheckedStorageCleanup, StorageAccess,
+        StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{CurrentRunCancellation, SemanticValueStore, TypeData};
@@ -460,7 +452,7 @@ mod tests {
         assert!(std::ptr::eq(input.literal_values(), &analysis.literals));
         assert!(std::ptr::eq(input.storage_plan(), &analysis.storage));
 
-        assert!(std::ptr::eq(input.dependency_contracts(), &analysis.dependencies));
+        assert!(std::ptr::eq(input.cleanup, &analysis.cleanup));
 
         assert!(std::ptr::eq(input.body_behavior(), &analysis.behavior));
         assert!(std::ptr::eq(input.semantic_values(), &analysis.values));
@@ -650,8 +642,7 @@ mod tests {
         literals: CheckedLiteralValues,
         storage: bray_bound_tree::StoragePlan,
         memory: CheckedMemoryOperations,
-        dependencies: CheckedDependencyContracts,
-        async_analysis: CheckedAsync,
+        cleanup: CheckedStorageCleanup,
         behavior: CheckedBodyBehavior,
         values: SemanticValueStore,
     }
@@ -664,8 +655,7 @@ mod tests {
         literals: &'inputs CheckedLiteralValues,
         storage: &'inputs bray_bound_tree::StoragePlan,
         memory: &'inputs CheckedMemoryOperations,
-        dependencies: &'inputs CheckedDependencyContracts,
-        async_analysis: &'inputs CheckedAsync,
+        cleanup: &'inputs CheckedStorageCleanup,
         behavior: &'inputs CheckedBodyBehavior,
         values: &'inputs SemanticValueStore,
     }
@@ -679,8 +669,7 @@ mod tests {
                 literals: &analysis.literals,
                 storage: &analysis.storage,
                 memory: &analysis.memory,
-                dependencies: &analysis.dependencies,
-                async_analysis: &analysis.async_analysis,
+                cleanup: &analysis.cleanup,
                 behavior: &analysis.behavior,
                 values: &analysis.values,
             }
@@ -699,10 +688,9 @@ mod tests {
             analysis.literals,
             analysis.memory,
             analysis.storage,
-            analysis.dependencies,
+            analysis.cleanup,
             analysis.selections,
             available_compiler_known_symbols(),
-            analysis.async_analysis,
             std::collections::BTreeSet::new(),
             analysis.behavior,
             analysis.values,
@@ -731,21 +719,7 @@ mod tests {
         let memory = CheckedMemoryOperations::try_new(unit.unit(), unit.key().kind(), [], false)
             .unwrap_or_else(|error| panic!("empty memory operations must validate: {error:?}"));
 
-        let dependencies = CheckedDependencyContracts::try_new(
-            unit,
-            &storage,
-            unit.tree()
-                .expressions()
-                .map(|(expression, _)| (expression.into(), BoundDependencyContract::new([]))),
-            [],
-            [],
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty dependency contracts must validate: {error:?}"));
-
-        let async_analysis = CheckedAsync::try_new(unit.unit(), unit.key().kind(), [], [], [], [], false)
-            .unwrap_or_else(|error| panic!("empty async analysis must validate: {error:?}"));
+        let cleanup = CheckedStorageCleanup::new(unit.unit(), unit.key().kind(), Vec::new(), []);
 
         let behavior =
             CheckedBodyBehavior::new(unit.unit(), unit.key().kind(), CurrentRunCancellation::NotEntered, false);
@@ -757,8 +731,7 @@ mod tests {
             literals,
             storage,
             memory,
-            dependencies,
-            async_analysis,
+            cleanup,
             behavior,
             values,
         }

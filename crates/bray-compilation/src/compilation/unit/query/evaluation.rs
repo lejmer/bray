@@ -128,6 +128,16 @@ impl Compilation {
         Ok(Arc::clone(published.result()))
     }
 
+    /// Returns what each storage identity and each ended type of one unit needs for cleanup.
+    pub fn storage_cleanup(
+        &self,
+        key: BoundUnitKey,
+    ) -> Result<Arc<DiagnosticResult<bray_bound_tree::CheckedStorageCleanup>>, FactQueryError> {
+        let published = self.storage_cleanup_with_cancellation(key, &self.state.cancellation)?;
+
+        Ok(Arc::clone(published.result()))
+    }
+
     /// Returns durable last-use and lexical scope-boundary decisions for one unit.
     pub fn liveness(&self, key: BoundUnitKey) -> Result<LivenessView, FactQueryError> {
         let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;

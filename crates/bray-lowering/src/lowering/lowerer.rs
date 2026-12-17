@@ -347,16 +347,16 @@ mod tests {
     use bray_bound_tree::{
         BoundArgument, BoundBinaryExpression, BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallResult,
         BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind,
-        BoundDependencyContract, BoundErrorExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression,
-        BoundLiteralKind, BoundNameExpression, BoundOperator, BoundReferenceTarget, BoundResolvedCall,
-        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId,
-        BoundUnitRoot, CheckedAsync, CheckedBodyBehavior, CheckedDependencyContracts, CheckedExpressionTypes,
-        CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation, CheckedMemoryOperationKind,
-        CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
-        ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
-        MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall,
-        SelectedConversion, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
-        SemanticSelectionEntry, StoragePlanBuilder, VolatileAddressSpace,
+        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind,
+        BoundNameExpression, BoundOperator, BoundReferenceTarget, BoundResolvedCall, BoundStructuredExpression,
+        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitRoot, CheckedBodyBehavior,
+        CheckedExpressionTypes, CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation,
+        CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+        ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind,
+        MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget,
+        SelectedArgument, SelectedCall, SelectedConversion, SelectedOperation, SelectedPropagation,
+        SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, StoragePlanBuilder,
+        VolatileAddressSpace,
     };
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
@@ -1085,8 +1085,7 @@ mod tests {
         literals: CheckedLiteralValues,
         storage: bray_bound_tree::StoragePlan,
         memory: CheckedMemoryOperations,
-        dependencies: CheckedDependencyContracts,
-        async_analysis: CheckedAsync,
+        cleanup: bray_bound_tree::CheckedStorageCleanup,
         behavior: CheckedBodyBehavior,
         values: SemanticValueStore,
         declarations: BTreeMap<CallableInstanceData, crate::InvokedDeclaration>,
@@ -1112,10 +1111,9 @@ mod tests {
                 &self.literals,
                 &self.memory,
                 &self.storage,
-                &self.dependencies,
+                &self.cleanup,
                 &self.selections,
                 available_compiler_known_symbols(),
-                &self.async_analysis,
                 std::collections::BTreeSet::new(),
                 &self.behavior,
                 &self.values,
@@ -1532,26 +1530,10 @@ mod tests {
             })
             .collect();
 
-        let dependencies = CheckedDependencyContracts::try_new(
-            &unit,
-            &storage,
-            expressions
-                .iter()
-                .copied()
-                .map(|expression| (expression.into(), BoundDependencyContract::new([]))),
-            [],
-            [],
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty dependencies must validate: {error:?}"));
-
-        let async_analysis = CheckedAsync::try_new(
+        let cleanup = bray_bound_tree::CheckedStorageCleanup::new(
             unit.unit(),
             unit.key().kind(),
-            [],
-            [],
-            [],
+            Vec::new(),
             types
                 .entries()
                 .iter()
@@ -1561,9 +1543,7 @@ mod tests {
                 .map(|ty| {
                     bray_bound_tree::StorageCleanupType::new(ty, bray_bound_tree::AsyncStorageCleanupRequirement::None)
                 }),
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty async analysis must validate: {error:?}"));
+        );
 
         let behavior =
             CheckedBodyBehavior::new(unit.unit(), unit.key().kind(), CurrentRunCancellation::NotEntered, false);
@@ -1576,8 +1556,7 @@ mod tests {
             literals,
             storage,
             memory,
-            dependencies,
-            async_analysis,
+            cleanup,
             behavior,
             values,
             declarations,

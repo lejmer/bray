@@ -46,7 +46,6 @@ pub struct PreparedBodyAnalysis {
         BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
     kind: BoundUnitKind,
     cleanup_shapes: Arc<BTreeMap<TypeId, CleanupShape>>,
-    storage_cleanup_types: Arc<BTreeMap<TypeId, bray_bound_tree::StorageCleanupType>>,
 }
 
 impl PreparedBodyAnalysis {
@@ -125,7 +124,6 @@ impl PreparedBodyAnalysis {
 
         resolver.completed = Arc::clone(&self.cleanup_shapes);
         resolver.requirements = Some(Arc::clone(&self.cleanup.requirements));
-        resolver.storage_cleanup_types = Arc::clone(&self.storage_cleanup_types);
 
         resolver
     }
@@ -238,7 +236,6 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
             request.semantic_values(),
         ),
         cleanup_shapes: cleanup_shapes.completed,
-        storage_cleanup_types: Arc::new(cleanup_shapes.cleanup_types),
     };
 
     prepared.prepare_observations(request, expressions);

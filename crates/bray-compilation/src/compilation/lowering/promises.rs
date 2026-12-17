@@ -375,8 +375,8 @@ impl Compilation {
         check: impl FnOnce(&PromiseScan<'_>, &mut EndingRule<'_, FactQueryError>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
         let BodyAnalysis { mir, facts, loans, terms, defaults, .. } = *analysis;
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-        let checked = body.result().value().asynchronous();
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
+        let checked = cleanup.result().value();
         let mut reporting_ends = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {

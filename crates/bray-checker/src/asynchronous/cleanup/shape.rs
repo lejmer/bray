@@ -103,7 +103,6 @@ where
     pub(in crate::asynchronous) full_parts:
         BTreeMap<TypeId, std::sync::Arc<[crate::asynchronous::ResolvedCleanupPart]>>,
     pub(crate) requirements: Option<std::sync::Arc<super::StorageCleanupRequirements>>,
-    pub(crate) storage_cleanup_types: std::sync::Arc<BTreeMap<TypeId, StorageCleanupType>>,
     limit_exceeded: bool,
     // Query diagnostics are cloned because the cleanup result owns them independently.
     pub(crate) diagnostics: DiagnosticBag,
@@ -122,7 +121,6 @@ where
             expanded_types: BTreeSet::new(),
             full_parts: BTreeMap::new(),
             requirements: None,
-            storage_cleanup_types: std::sync::Arc::default(),
             limit_exceeded: false,
             diagnostics: DiagnosticBag::new(),
         }
@@ -146,9 +144,7 @@ where
     ) -> Result<AsyncStorageCleanupRequirement, CheckerQueryError<C::UpstreamError>> {
         let shape = self.resolve(ty)?;
 
-        if !self.storage_cleanup_types.contains_key(&ty) {
-            self.cleanup_types.entry(ty).or_insert_with(|| shape.cleanup_type(ty));
-        }
+        self.cleanup_types.entry(ty).or_insert_with(|| shape.cleanup_type(ty));
 
         Ok(cleanup_requirement(shape))
     }

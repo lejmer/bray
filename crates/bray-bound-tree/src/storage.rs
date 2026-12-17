@@ -65,4 +65,4 @@ pub use scope::{
     storage_expression_republishes_destructor_receiver, storage_identity_is_destructor_receiver,
     storage_identity_transfers_at_unit_exit,
 };
-pub use shape::StorageCleanupType;
+pub use shape::{CheckedStorageCleanup, StorageCleanupType};

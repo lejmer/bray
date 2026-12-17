@@ -89,6 +89,39 @@ impl Compilation {
         )
     }
 
+    pub(in crate::compilation) fn storage_cleanup_with_cancellation(
+        &self,
+        key: BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<PublishedUnitResult<bray_bound_tree::CheckedStorageCleanup>>, FactQueryError> {
+        self.unit_query(
+            &self.state.storage_cleanup,
+            CompilationFactKey::StorageCleanup(key.clone()),
+            key.clone(),
+            cancellation,
+            |cancellation| {
+                let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
+                let context = self.checker_context_for(&key, cancellation)?;
+                let semantic = semantic_unit_context(context.symbols(), bound.result().value());
+                let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
+
+                let result = checker_result(bray_checker::plan_storage_cleanup(
+                    request,
+                    expressions.result().value(),
+                    storage.result().value(),
+                ))?;
+
+                let (cleanup, diagnostics) = result.into_parts();
+
+                let diagnostics = DiagnosticBag::merged_all([storage.result().diagnostics(), &diagnostics]);
+
+                Ok((DiagnosticResult::new(cleanup, diagnostics), Box::new([])))
+            },
+        )
+    }
+
     pub(in crate::compilation) fn prepared_body_analysis_with_cancellation(
         &self,
         key: BoundUnitKey,

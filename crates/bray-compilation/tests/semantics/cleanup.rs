@@ -503,12 +503,12 @@ func tupled(pos flag: bool, pos pair: (Guard, Guard)) -> i32
         let key = source_function_body_key(&compilation, name);
 
         let analysis = compilation
-            .async_analysis(key.clone())
-            .expect("fixture callable must complete async analysis");
+            .storage_cleanup(key.clone())
+            .expect("fixture callable must have its storage cleanup");
 
         let partitions = analysis
             .value()
-            .storage_requirements()
+            .requirements()
             .iter()
             .filter_map(bray_bound_tree::AsyncStorageRequirement::parts)
             .collect::<Vec<_>>();
@@ -581,11 +581,13 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
 
     assert_eq!(remaining.len(), expected);
 
-    let asynchronous = compilation.async_analysis(key.clone()).expect("finish has checked cleanup");
+    let cleanup = compilation
+        .storage_cleanup(key.clone())
+        .expect("finish has its storage cleanup");
 
-    let owner = asynchronous
+    let owner = cleanup
         .value()
-        .storage_requirement(pair)
+        .requirement(pair)
         .and_then(|requirement| requirement.owner())
         .expect("the parameter belongs to the callable scope");
 

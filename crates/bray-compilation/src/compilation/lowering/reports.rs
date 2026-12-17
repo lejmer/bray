@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedAsync};
+use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
 use bray_checker::body::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirUnit};
@@ -83,7 +83,7 @@ impl Compilation {
     pub(super) fn prune_lowered_cleanup(
         &self,
         mir: MirUnit,
-        checked: &CheckedAsync,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
         let mut reports = HashMap::new();
@@ -168,7 +168,7 @@ impl Compilation {
         ty: TypeId,
         ending: ValueEnding,
         effect: &PromisedEffect,
-        checked: &CheckedAsync,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<EndingPromise, FactQueryError> {
         if self.end_effects(ty, ending, checked, cancellation)?.keeps(effect) {
@@ -259,7 +259,7 @@ impl Compilation {
         &self,
         ty: TypeId,
         ending: ValueEnding,
-        checked: &CheckedAsync,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         self.end_effects_besides(&EndCalls::new(), ty, ending, checked, cancellation)
@@ -271,7 +271,7 @@ impl Compilation {
         calls: &EndCalls,
         ty: TypeId,
         ending: ValueEnding,
-        checked: &CheckedAsync,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let mut effects = EndEffects::NOTHING;
@@ -284,9 +284,7 @@ impl Compilation {
 
             // The body's own constraints can show that a generic value needs no cleanup.
             let ends = checked
-                .cleanup_types()
-                .iter()
-                .find(|shape| shape.ty() == ty)
+                .cleanup_type(ty)
                 .is_none_or(|shape| shape.cleanup() != AsyncStorageCleanupRequirement::None);
 
             if !ends {
@@ -586,8 +584,8 @@ mod tests {
             let ty = source_function_parameter_type(&compilation, "keep");
 
             let checked = compilation
-                .async_analysis(source_function_body_key(&compilation, "keep"))
-                .expect("the cleanup of the parameter is checked");
+                .storage_cleanup(source_function_body_key(&compilation, "keep"))
+                .expect("the cleanup of the parameter is planned");
 
             assert!(!checked.diagnostics().has_errors(), "{source}: {:?}", checked.diagnostics());
 

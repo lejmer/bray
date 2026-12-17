@@ -306,6 +306,10 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
             .storage_flow(key.clone())
             .expect("fixture callable must complete storage-flow analysis");
 
+        let cleanup = application
+            .storage_cleanup(key.clone())
+            .expect("fixture callable must have its storage cleanup");
+
         let analysis = application
             .async_analysis(key)
             .expect("fixture callable must complete async analysis");
@@ -323,9 +327,9 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
             .suspension(suspension.occurrence())
             .expect("fixture `suspension` call must succeed");
 
-        let cleanup_owners = analysis
+        let cleanup_owners = cleanup
             .value()
-            .storage_requirements()
+            .requirements()
             .iter()
             .filter(|requirement| {
                 matches!(

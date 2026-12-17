@@ -200,6 +200,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "storage_plan"
         }
+        Fact::StorageCleanup(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "storage_cleanup"
+        }
         Fact::MemoryOperations(unit) => {
             push_bound_unit_key(fields, unit);
 

@@ -6,6 +6,7 @@ mod parts;
 mod replacement;
 
 pub(crate) use check::check_async_analysis_with_graph;
+pub use cleanup::plan_storage_cleanup;
 pub(crate) use cleanup::{
     CleanupShape, CleanupShapeResolver, GraphCleanup, ResolvedCleanupPart, StorageCleanupRequirements,
     graph_cleanup_requirements, released_buffer_type,

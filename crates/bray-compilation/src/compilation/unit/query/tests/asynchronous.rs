@@ -86,17 +86,19 @@ fn cleanup_types_say_whether_an_end_suspends() {
         ));
 
         let key = crate::test_support::source_function_body_key(&application, "main");
-        let analysis = application.async_analysis(key).expect("the owner's cleanup publishes");
+        let storage = application.storage_plan(key.clone()).expect("the body has a storage plan");
+        let cleanup = application.storage_cleanup(key).expect("the owner's cleanup publishes");
 
-        assert!(
-            !analysis.diagnostics().has_errors(),
-            "{lifecycle}: {:?}",
-            analysis.diagnostics()
-        );
+        assert!(!cleanup.diagnostics().has_errors(), "{lifecycle}: {:?}", cleanup.diagnostics());
 
-        let shapes = analysis.value().cleanup_types();
+        let any_suspends = storage
+            .value()
+            .identity_entries()
+            .filter_map(|(identity, _)| storage.value().storage_type(identity))
+            .filter_map(|ty| cleanup.value().cleanup_type(ty))
+            .any(bray_bound_tree::StorageCleanupType::suspends);
 
-        assert_eq!(shapes.iter().any(|shape| shape.suspends()), suspends, "{lifecycle}");
+        assert_eq!(any_suspends, suspends, "{lifecycle}");
     }
 }
 
