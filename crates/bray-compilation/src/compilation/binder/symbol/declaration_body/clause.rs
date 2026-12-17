@@ -87,7 +87,6 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
         let (bound, semantics) = (bound.result(), semantics.result());
@@ -102,7 +101,6 @@ impl Compilation {
             bound.diagnostics(),
             semantics.diagnostics(),
             storage.result().diagnostics(),
-            body.result().diagnostics(),
         ]);
 
         let inputs = self.execution_unit_inputs(key, cancellation)?;
@@ -127,7 +125,7 @@ impl Compilation {
 
             None
         } else {
-            Some((storage.result().value(), body.result().value().storage_flow()))
+            Some(storage.result().value())
         };
 
         // The clause of a callable type binds the guards of its `when` groups first.

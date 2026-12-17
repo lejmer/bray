@@ -32,7 +32,7 @@ pub fn predicate_conditions_with_inputs(
     values: &SemanticValueStore,
     known: &bray_symbols::AvailableCompilerKnownSymbols,
     inputs: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
-    storage: Option<(&bray_bound_tree::StoragePlan, &bray_bound_tree::StorageFlow)>,
+    storage: Option<&bray_bound_tree::StoragePlan>,
     predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 ) -> Result<Vec<PredicateEntry>, bray_symbols::SemanticValueStoreError> {
     let roots = match unit.root() {
@@ -48,7 +48,7 @@ pub fn predicate_conditions_with_inputs(
     let literals = condition_literals(semantics, values);
     let patterns = super::pattern_conditions(unit, patterns, values);
 
-    let references = storage.map_or_else(BTreeMap::new, |(plan, flow)| reference_conditions(plan, flow));
+    let references = storage.map_or_else(BTreeMap::new, reference_conditions);
     let evaluated = |expression| references.get(&expression).cloned();
 
     let normalization = Normalization {
@@ -56,7 +56,7 @@ pub fn predicate_conditions_with_inputs(
         semantics,
         values,
         known,
-        storage: storage.map(|(plan, _)| plan),
+        storage,
         literals: &literals,
         patterns: &patterns,
         current: inputs,
@@ -191,50 +191,23 @@ fn predicate_domain(
     domain
 }
 
-// Use the owning storage analysis's exact normal-completion relation. This does not
-// evaluate a const body or equate equal contents with a borrowed storage identity.
-fn reference_conditions(
-    storage: &bray_bound_tree::StoragePlan,
-    flow: &bray_bound_tree::StorageFlow,
-) -> BTreeMap<BoundExpressionId, ExecutionCondition> {
+/// Returns the input place that each borrow in a clause reaches, as its storage plan resolves the borrow. A borrow of a
+/// part of an input stands for that part.
+fn reference_conditions(storage: &bray_bound_tree::StoragePlan) -> BTreeMap<BoundExpressionId, ExecutionCondition> {
     let mut references = BTreeMap::new();
 
-    for (identity, kind) in storage.identity_entries() {
-        let bray_bound_tree::StorageIdentity::Temporary(expression) = kind else {
+    for (_, capability) in storage.borrow_capability_entries() {
+        let Some(expression) = capability
+            .expression()
+            .filter(|expression| storage.temporary(*expression).is_some())
+        else {
             continue;
         };
 
-        let Some(completion) = flow.normal_completion(expression.into()) else {
-            continue;
-        };
-
-        let path = bray_bound_tree::StoragePath { root: identity, projections: [].into() };
-
-        let Some(observation) = completion.references().get(&path) else {
-            continue;
-        };
-
-        // Clauses are observations. A returned borrow can reach a contained input
-        // reference even when that reference has no direct invocation-local slot.
-        // Clause entry values are supplied by the enclosing evaluation frame.
-        // Nested borrowed inputs name that frame, while raw pointees stay distinct.
-        let place = match &observation.target.origin {
-            bray_bound_tree::StorageOrigin::Entry {
-                reference,
-                projections,
-                layer: 1,
-                kind: bray_symbols::DependencyReferenceKind::Borrow,
-            }
-            | bray_bound_tree::StorageOrigin::Returned { reference, projections, .. } => {
-                crate::ExecutionPlace::storage_path(storage, reference).and_then(|place| place.project(projections))
-            }
-            _ => observation
-                .target
-                .value_observation_path()
-                .and_then(|path| crate::ExecutionPlace::storage_path(storage, &path)),
-        };
-
-        let Some(place) = place else {
+        let Some(place) = storage
+            .logical_path(capability.access())
+            .and_then(|path| crate::ExecutionPlace::storage_path(storage, path))
+        else {
             continue;
         };
 
