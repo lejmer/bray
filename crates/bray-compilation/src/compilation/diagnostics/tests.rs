@@ -163,7 +163,7 @@ fn target_gated_nested_module_values_resolve_across_source_units() {
             "@target(target.identity.NAME == \"x86_64-unknown-linux-gnu\")\n",
             "trusted module std.platform;\n",
             "using std.os.linux;\n",
-            "trusted func value() -> u32\n",
+            "trusted func value() -> u32 uses(foreign_call)\n",
             "{\n",
             "    return trusted std.os.linux.native_value() + std.os.linux.FLAG;\n",
             "}\n",

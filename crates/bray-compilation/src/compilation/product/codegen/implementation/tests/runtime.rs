@@ -845,7 +845,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         }
         @symbol(name = "through_lambda")
         @abi(c)
-        func through_lambda(pos mode: u32) -> u32 {
+        trusted func through_lambda(pos mode: u32) -> u32 uses(foreign_call) {
             let callback = @abi(c) lambda(pos value: u32) -> u32 { return scalar(value); };
             return callback(mode);
         }
