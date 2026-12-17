@@ -619,7 +619,7 @@ fn native_platform_cleanup_terminates_uncaught_cancellation() {
 #[test]
 #[ignore = "tier:native"]
 fn native_platform_normal_return_consumes_retained_cleanup_incidents() {
-    assert_native_platform_cleanup_emits(
+    let (flush, ir) = native_platform_flush_ir(
         r#"
             struct Incident {}
             struct Scope {}
@@ -647,8 +647,19 @@ fn native_platform_normal_return_consumes_retained_cleanup_incidents() {
                 };
             }
         "#,
-        bray_runtime_interface::RuntimeAbiRole::PanicReporting,
     );
+
+    // The exit error is reported where it happens, so the flush keeps no retained incident to report.
+    let consumer = bray_runtime_interface::RuntimeAbiRole::CleanupIncidentConsumer
+        .native_symbol()
+        .expect("incident consumer role has its native symbol");
+
+    let reporting = bray_runtime_interface::RuntimeAbiRole::PanicReporting
+        .native_symbol()
+        .expect("report role has its native symbol");
+
+    assert!(ir.contains(&format!("call i32 @{consumer}(")), "{ir}");
+    assert!(!flush.contains(&format!("@{reporting}(")), "{flush}");
 }
 
 fn assert_native_platform_cleanup_emits(
@@ -656,6 +667,31 @@ fn assert_native_platform_cleanup_emits(
     cleanup: &str,
     report: bray_runtime_interface::RuntimeAbiRole,
 ) {
+    let (implementation, _) = native_platform_flush_ir(definitions, cleanup);
+
+    assert!(
+        implementation.lines().any(|line| {
+            line.contains("call ")
+                && line.contains(&format!(
+                    "@{}(",
+                    report.native_symbol().expect("report role has its native symbol")
+                ))
+        }),
+        "{implementation}"
+    );
+
+    assert!(!implementation.contains("@bray_runtime_current_run_cancellation_propagation("));
+
+    if report == bray_runtime_interface::RuntimeAbiRole::PanicReporting {
+        assert!(
+            implementation.lines().any(|line| line.trim_start().starts_with("ret ")),
+            "{implementation}"
+        );
+    }
+}
+
+/// Returns the flush service body and the whole emitted IR of a product whose flush runs `cleanup`.
+fn native_platform_flush_ir(definitions: &str, cleanup: &str) -> (String, String) {
     let source = format!(
         r#"
             trusted module app;
@@ -697,6 +733,12 @@ fn assert_native_platform_cleanup_emits(
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
+    let ir = artifacts
+        .iter()
+        .map(|artifact| std::str::from_utf8(artifact).expect("LLVM IR is UTF-8"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
     let implementation = artifacts
         .iter()
         .find_map(|artifact| {
@@ -716,25 +758,7 @@ fn assert_native_platform_cleanup_emits(
         })
         .expect("the selected platform service must have an emitted definition");
 
-    assert!(
-        implementation.lines().any(|line| {
-            line.contains("call ")
-                && line.contains(&format!(
-                    "@{}(",
-                    report.native_symbol().expect("report role has its native symbol")
-                ))
-        }),
-        "{implementation}"
-    );
-
-    assert!(!implementation.contains("@bray_runtime_current_run_cancellation_propagation("));
-
-    if report == bray_runtime_interface::RuntimeAbiRole::PanicReporting {
-        assert!(
-            implementation.lines().any(|line| line.trim_start().starts_with("ret ")),
-            "{implementation}"
-        );
-    }
+    (implementation, ir)
 }
 
 #[test]
