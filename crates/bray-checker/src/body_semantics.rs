@@ -5,8 +5,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::CallableSignatureQuery;
 
 use crate::analysis::{
-    StorageFlowInput, analyze_storage_liveness_with_graph, check_callable_result, check_storage_flow_with_graph,
-    prepare_refinements,
+    StorageFlowInput, analyze_storage_liveness_with_graph, check_storage_flow_with_graph, prepare_refinements,
 };
 use crate::asynchronous::check_async_analysis_with_graph;
 use crate::dependency::check_dependency_contracts;
@@ -146,7 +145,7 @@ where
         &liveness,
     );
 
-    let (flow, refinements, fallthrough) = complete!(
+    let (flow, refinements, _) = complete!(
         diagnostics,
         check_storage_flow_with_graph(
             &mut storage_inputs,
@@ -182,8 +181,6 @@ where
             &prepared.cleanup,
         )
     );
-
-    complete!(diagnostics, check_callable_result(request, expressions, fallthrough));
 
     let implicit_calls = asynchronous
         .suspensions()

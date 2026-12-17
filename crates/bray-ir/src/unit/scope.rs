@@ -36,6 +36,16 @@ impl MirScopeEnd {
     }
 }
 
+/// What source leaves out because control must never need it. The body check proves that control never reaches the
+/// block that stands in for it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MirOmission {
+    /// The else body of a conditional that produces a value.
+    ElseBody,
+    /// The result at the end of a callable body that has to return one.
+    Result,
+}
+
 /// How control leaves the scopes whose owners a cleanup candidate ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum MirCleanupExit {

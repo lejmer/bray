@@ -528,8 +528,6 @@ pub(crate) enum CompilationFactKey {
     UnwindBehavior(BoundUnitKey),
     /// Certified unconditional execution properties with foreign assertion provenance.
     CertifiedExecution(BoundUnitKey),
-    /// Certified implicit finalizer completion and normal ownership-end legality.
-    CleanupCompletion(BoundUnitKey),
     /// Reachable normalized behavior of one checked semantic body.
     CheckedBodyBehavior(BoundUnitKey),
     /// The lowering result for one exact checked semantic unit.
@@ -693,7 +691,6 @@ impl CompilationFactKey {
             | Self::ConstantBodyTemplate(key)
             | Self::ContractClauseEntries(key)
             | Self::CertifiedExecution(key)
-            | Self::CleanupCompletion(key)
             | Self::SelectedBodyBehavior(key)
             | Self::PreparedBodyAnalysis(key)
             | Self::ResultDependencyComponent(key)

@@ -201,10 +201,13 @@ impl TerminalScan<'_> {
 
         writes.for_each_operand(kind, |operand, _| gets_pointer = gets_pointer || pointers.holds(operand));
 
-        // A raw pointer leads to the whole receiver, and code that reaches outside the body may reach what it borrows.
+        // A raw pointer leads to the whole receiver, and code that reaches outside the body may reach what it borrows. The
+        // end of a local owner is its own cleanup, which reaches the receiver only through what the owner holds.
+        let ends_local = matches!(kind, MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. });
+
         let unproven = written_part(graceful)
             || (gets_pointer && writes.passes_shared_borrows() && self.keeps_borrowed)
-            || (writes.reaches_outside() && self.keeps_borrowed && self.types.borrows_graceful);
+            || (!ends_local && writes.reaches_outside() && self.keeps_borrowed && self.types.borrows_graceful);
 
         unproven.then_some(TerminalBreach::Unproven { operation: id })
     }

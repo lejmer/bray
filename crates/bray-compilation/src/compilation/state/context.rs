@@ -154,8 +154,6 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) constant_body_templates: UnitQueryCache<Option<bray_bound_tree::CheckedTemplate>>,
     pub(in crate::compilation) contract_clause_entries:
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
-    pub(in crate::compilation) cleanup_completion:
-        UnitQueryCache<crate::compilation::execution_guarantees::CompletedCleanup>,
     pub(in crate::compilation) certified_execution: UnitQueryCache<bray_checker::ExecutionCertification>,
     pub(in crate::compilation) selected_body_behavior: UnitQueryCache<bray_bound_tree::BodyBehaviorContributions>,
     // Membership belongs to this immutable compilation snapshot. Do not reuse it across edits.

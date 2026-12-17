@@ -55,8 +55,8 @@ impl Compilation {
 
         let can_wait = self.can_wait(key, cancellation)?;
 
-        // The parts of each value that ends whose end can fail, as a whole and, after a complete finalizer step, by its
-        // parts alone.
+        // The parts of each value that ends whose end can fail, as a whole and, after a finalizer step that is complete or
+        // returns no error, by its parts alone.
         let unfinished = proofs
             .ended
             .owners
@@ -73,7 +73,7 @@ impl Compilation {
             })
             .collect::<Result<BTreeMap<_, _>, FactQueryError>>()?;
 
-        // A part that can end unfinished is finished when its own finalizer is known to complete.
+        // A part that can end unfinished is finished when its own finalizer is known to complete or to return no error.
         let mut finalizers = proofs.ended.finalizers.clone();
 
         let unfinished_types = unfinished
@@ -84,7 +84,7 @@ impl Compilation {
 
         for ty in &unfinished_types {
             if !finalizers.contains_key(ty)
-                && let Some(finalizer) = self.completable_finalizer(*ty, cancellation)?
+                && let Some(finalizer) = self.completable_finalizer(*ty, can_wait, cancellation)?
             {
                 finalizers.insert(*ty, finalizer);
             }
@@ -99,7 +99,7 @@ impl Compilation {
                 true => whole_parts.clone(),
                 false => parts
                     .clone()
-                    .expect("only a finalizer step that can be complete leaves the parts alone"),
+                    .expect("only a finalizer with a promise can leave the parts alone"),
             }
         };
 

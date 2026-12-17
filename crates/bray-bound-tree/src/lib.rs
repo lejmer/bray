@@ -53,7 +53,7 @@ pub use dependency_table::{
     BoundCallStorage, BoundDeferredCallable, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts,
     ConditionCallReferences, DependencyContractsBuildError,
 };
-pub use lifecycle::{CompletedFinalizer, LifecycleAction, LifecycleCallable, LifecyclePhase};
+pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};
 pub use memory::{
     AtomicFetchKind, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,

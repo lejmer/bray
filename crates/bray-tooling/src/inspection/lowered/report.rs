@@ -803,7 +803,7 @@ mod tests {
     }
 
     #[test]
-    fn checking_errors_keep_the_lowered_body_inspectable() {
+    fn checking_errors_keep_the_body_listed() {
         let source = concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "}\n",);
 
         let compilation = compilation(source);
@@ -822,13 +822,12 @@ mod tests {
             panic!("inspection keeps the callable whose body has a checking error");
         };
 
-        // Lowering doesn't depend on the check, so the body still has MIR, and only the check reports the error.
-        assert_eq!(unit["representation"], "mir");
-        assert_eq!(unit["mir"]["key"]["unit_kind"], "callable_body");
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        // The lowered form of a body is the checked one, so a body whose check fails has none.
+        assert_eq!(unit["representation"], "unavailable");
+        assert_eq!(unit["unit_kind"], "callable_body");
 
         bray_testing::assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(),
+            &diagnostics,
             bray_diagnostics::DiagnosticKind::CheckingCallableResultRequired,
         );
     }

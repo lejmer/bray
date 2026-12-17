@@ -118,9 +118,6 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
-        let body_semantics = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-        let behavior = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
-        let cleanup = self.completed_unit_cleanup(&key, cancellation)?;
 
         // The check of a body's ownership and borrows runs on its lowered form.
         let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
@@ -141,9 +138,6 @@ impl Compilation {
             patterns.result().diagnostics().clone(),
             storage.result().diagnostics().clone(),
             memory.result().diagnostics().clone(),
-            body_semantics.result().diagnostics().clone(),
-            cleanup.result().diagnostics().clone(),
-            behavior.result().diagnostics().clone(),
             lowered.result().diagnostics().clone(),
             target_validity,
         ];

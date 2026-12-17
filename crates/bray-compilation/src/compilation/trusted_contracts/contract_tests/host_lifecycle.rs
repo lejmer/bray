@@ -330,11 +330,9 @@ fn production_shutdown_owner_uses_ordinary_completion_rules() {
         ],
         &[],
         |compilation, key| {
-            let checked = compilation
-                .completed_unit_cleanup(&key, &crate::CancellationToken::new())
-                .expect("production shutdown probe reaches cleanup completion");
-
-            checked.result().diagnostics().clone()
+            compilation
+                .semantic_unit_diagnostics_with_cancellation(key, &crate::CancellationToken::new())
+                .expect("production shutdown probe reaches its diagnostics")
         },
     );
 }

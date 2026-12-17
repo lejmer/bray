@@ -1,4 +1,3 @@
-use bray_bound_tree::CompletedFinalizer;
 use bray_checker::{ExecutionCallEvidence, ExecutionObligation, ExecutionProperty, FinalizerCompletion};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::CallableInstanceData;
@@ -6,233 +5,7 @@ use bray_symbols::CallableInstanceData;
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
-pub(in crate::compilation) type CompletedCleanup = std::collections::BTreeSet<CompletedFinalizer>;
-
 impl Compilation {
-    pub(in crate::compilation) fn completed_unit_cleanup(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<std::sync::Arc<crate::fact::PublishedUnitResult<CompletedCleanup>>, FactQueryError> {
-        // The fact and publication each retain the immutable body identity.
-        self.unit_query(
-            &self.state.cleanup_completion,
-            crate::fact::CompilationFactKey::CleanupCompletion(key.clone()),
-            key.clone(),
-            cancellation,
-            |cancellation| Ok((self.compute_cleanup_completion(key, cancellation)?, Box::new([]))),
-        )
-    }
-
-    fn compute_cleanup_completion(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<bray_diagnostics::DiagnosticResult<CompletedCleanup>, FactQueryError> {
-        let mut completed = CompletedCleanup::new();
-        let prepared = self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
-        let mut diagnostics = prepared.result().diagnostics().clone();
-
-        if !diagnostics.has_errors() {
-            diagnostics.add_range(self.check_synchronous_cleanup_requirements(
-                key,
-                prepared.result().value(),
-                cancellation,
-            )?);
-        }
-
-        if prepared.result().value().lifecycle_callees().next().is_none() || diagnostics.has_errors() {
-            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
-        }
-
-        for (ty, finalizer) in prepared.result().value().finalizers() {
-            if self.finalizer_is_complete(finalizer.callable, finalizer.result.completion_type(), None, cancellation)? {
-                completed.insert(CompletedFinalizer::Type(ty));
-            }
-        }
-
-        // The query publication owns the immutable unit identity independently of its caller.
-        let candidates = self.execution_candidates_with_cancellation(key.clone(), cancellation)?;
-
-        diagnostics.add_range(candidates.result().diagnostics().iter().cloned());
-
-        let Some(candidate) = candidates
-            .result()
-            .value()
-            .get(&ExecutionObligation::Property(ExecutionProperty::Total, None))
-        else {
-            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
-        };
-
-        if candidates.result().diagnostics().has_errors() {
-            return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
-        }
-
-        let dependencies_verified = self.cleanup_dependencies_verified(candidate, cancellation)?;
-
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-        let context = self.checker_context_for(key, cancellation)?;
-
-        let semantic_context = bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
-
-        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
-
-        let mut whole = std::collections::BTreeMap::new();
-        let mut outcomes = Vec::new();
-
-        for ((node, access, _, slot, _), cleanup) in candidate.cleanup_candidates() {
-            if slot == bray_symbols::TypeAssociatedLifecycleSlot::Destructor {
-                outcomes.push((node, access, slot, cleanup, FinalizerCompletion::Infallible));
-
-                continue;
-            }
-
-            assert!(
-                !cleanup.evidence.is_empty(),
-                "a reached finalizer retains its receiver evidence"
-            );
-
-            let admissions = cleanup.evidence.iter().filter(|_| dependencies_verified);
-            let fallback = (!dependencies_verified).then_some(None);
-            let mut completion = FinalizerCompletion::Completed;
-
-            for evidence in fallback.into_iter().chain(admissions.map(|entry| Some(entry.as_ref()))) {
-                completion = completion.min(self.finalizer_completion(
-                    cleanup.callable,
-                    cleanup.result,
-                    evidence,
-                    cancellation,
-                )?);
-
-                if completion == FinalizerCompletion::Unresolved {
-                    break;
-                }
-            }
-
-            let complete = completion == FinalizerCompletion::Completed;
-
-            // Represented children currently use the type-wide selected expansion.
-            // Value-specific omission must not authorize an invocation that expansion retains.
-            let completion = if complete
-                && !cleanup.whole
-                && !self.finalizer_is_complete(cleanup.callable, cleanup.result, None, cancellation)?
-            {
-                FinalizerCompletion::Infallible
-            } else {
-                completion
-            };
-
-            outcomes.push((node, access, slot, cleanup, completion));
-
-            if cleanup.whole {
-                whole
-                    .entry((node, access))
-                    .and_modify(|previous| *previous &= complete)
-                    .or_insert(complete);
-            }
-        }
-
-        completed.extend(
-            whole.into_iter().filter_map(|((exit, access), complete)| {
-                complete.then_some(CompletedFinalizer::Storage { exit, access })
-            }),
-        );
-
-        for (node, access, _, cleanup, completion) in outcomes {
-            let completion = if completion == FinalizerCompletion::Completed
-                && cleanup.whole
-                && !completed.contains(&CompletedFinalizer::Storage { exit: node, access })
-            {
-                FinalizerCompletion::Infallible
-            } else {
-                completion
-            };
-
-            let ty = storage
-                .result()
-                .value()
-                .access(access)
-                .expect("selected cleanup retains its checked storage")
-                .reached_type();
-
-            bray_checker::check_implicit_finalization(
-                request,
-                node,
-                ty,
-                cleanup,
-                cleanup.synchronous,
-                completion,
-                &mut diagnostics,
-            )
-            .map_err(FactQueryError::from)?;
-        }
-
-        Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics))
-    }
-
-    fn check_synchronous_cleanup_requirements(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-        prepared: &bray_checker::PreparedBodyAnalysis,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        let requirements = body.result().value().storage_flow().dependencies().synchronous_cleanup();
-
-        if requirements.is_empty() || body.result().diagnostics().has_errors() {
-            return Ok(DiagnosticBag::new());
-        }
-
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let context = self.checker_context_for(key, cancellation)?;
-
-        let semantic_context = bray_checker::semantic_unit_context(context.symbols(), bound.result().value());
-
-        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
-
-        let checked = prepared
-            .check_synchronous_cleanup(request, requirements, &mut |call| {
-                self.finalizer_is_complete(call.callable, call.result.completion_type(), None, cancellation)
-                    .map_err(crate::compilation::checker::checker_query_error)
-            })
-            .map_err(FactQueryError::from)?;
-
-        Ok(checked.into_parts().1)
-    }
-
-    fn cleanup_dependencies_verified(
-        &self,
-        candidate: &bray_checker::ExecutionCandidate,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        for dependency in candidate.completion_dependencies() {
-            let bray_bound_tree::BoundCallableTarget::Declaration(callable) = dependency.target else {
-                return Ok(false);
-            };
-
-            let mut admissions = candidate.call_evidence(dependency.node.into()).peekable();
-            let fallback = admissions.peek().is_none().then_some(None);
-
-            for evidence in fallback.into_iter().chain(admissions.map(Some)) {
-                if self
-                    .verified_execution_obligation(
-                        callable,
-                        ExecutionObligation::Postcondition(dependency.source),
-                        evidence,
-                        cancellation,
-                    )?
-                    .is_none()
-                {
-                    return Ok(false);
-                }
-            }
-        }
-
-        Ok(true)
-    }
-
     pub(in crate::compilation) fn finalizer_is_complete(
         &self,
         callable: CallableInstanceData,
@@ -594,8 +367,7 @@ impl Compilation {
 
 #[cfg(test)]
 mod tests {
-    use crate::CancellationToken;
-    use crate::test_support::{compilation, source_function_body_key};
+    use crate::test_support::{compilation, executing_operations, source_function_body_key};
     use bray_ir::MirOperationKind;
 
     #[test]
@@ -976,17 +748,6 @@ mod tests {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, expected);
 
             let key = source_function_body_key(&compilation, "root");
-            let cancellation = CancellationToken::new();
-
-            let first = compilation
-                .completed_unit_cleanup(&key, &cancellation)
-                .expect("fixture completed unit must resolve cleanup");
-
-            let second = compilation
-                .completed_unit_cleanup(&key, &cancellation)
-                .expect("fixture completed unit must resolve cleanup");
-
-            assert!(std::sync::Arc::ptr_eq(&first, &second));
 
             assert!(
                 compilation
@@ -1229,7 +990,7 @@ mod tests {
             struct Value
             {
                 mut ready: bool;
-                finalize() -> Result<unit, bool> executes(total)
+                finalize() -> Result<unit, bool> ensures(result matches Ok(_)) executes(total)
                 {
                     self.ready = true;
                     return Ok(unit);
@@ -1238,6 +999,7 @@ mod tests {
             func root(pos value: Value) {}
         "#;
 
+        // The declaration says that the finalizer returns no error, so the value can end, but the finalizer still runs.
         assert_cleanup_selection(source, false);
     }
 
@@ -1342,7 +1104,12 @@ mod tests {
 
     #[test]
     fn selected_trait_default_calls_keep_the_selected_member_writes() {
-        for (step, valid) in [("", true), ("self.open = true;", false)] {
+        // A caller relies only on the declaration of `forward`, which may change `open`, whatever the selected `step`
+        // does. Closing after it finishes the value.
+        for (calls, valid) in [
+            ("value.close(); value.forward();", false),
+            ("value.forward(); value.close();", true),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -1387,14 +1154,12 @@ mod tests {
                 {{
                     mut func step()
                     {{
-                        {step}
                     }}
                 }}
 
                 func root(pos mut value: Value)
                 {{
-                    value.close();
-                    value.forward();
+                    {calls}
                 }}
             "#
             );
@@ -1426,26 +1191,6 @@ mod tests {
         );
 
         let key = source_function_body_key(&compilation, "root");
-        let cancellation = CancellationToken::new();
-
-        let body = compilation
-            .body_semantics_with_cancellation(key.clone(), &cancellation)
-            .expect("fixture `body_semantics_with_cancellation` call must succeed");
-
-        let selected = compilation
-            .completed_unit_cleanup(&key, &cancellation)
-            .expect("fixture completed unit must resolve cleanup");
-
-        assert_eq!(
-            !selected.result().value().is_empty(),
-            completed,
-            "{source}: {selected:?}; invalidations: {:?}",
-            body.result()
-                .value()
-                .storage_flow()
-                .operation_invalidations()
-                .collect::<Vec<_>>(),
-        );
 
         let symbols = compilation
             .symbol_graph()
@@ -1480,34 +1225,5 @@ mod tests {
         );
 
         mir.clone()
-    }
-
-    /// Returns the operations a body can reach once it runs. An async body first checks for cancellation, which ends its
-    /// captures as they were when it was called.
-    fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&MirOperationKind> {
-        let block = |id| mir.block(id).expect("fixture MIR block must exist");
-
-        let mut pending = vec![match block(mir.entry()).terminator().kind() {
-            bray_ir::MirTerminatorKind::Branch { else_edge, .. }
-                if *mir.kind() != bray_ir::MirUnitKind::Synchronous =>
-            {
-                else_edge.target()
-            }
-            _ => mir.entry(),
-        }];
-
-        let mut visited = std::collections::BTreeSet::new();
-
-        while let Some(id) = pending.pop() {
-            if visited.insert(id) {
-                block(id).terminator().kind().for_each_successor(|target| pending.push(target));
-            }
-        }
-
-        visited
-            .into_iter()
-            .flat_map(|id| block(id).operations())
-            .map(|id| mir.operation(*id).expect("fixture MIR operation must exist").kind())
-            .collect()
     }
 }

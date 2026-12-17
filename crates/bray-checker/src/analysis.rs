@@ -34,7 +34,6 @@ pub(crate) use model::{
 pub use prepare::{PreparedBodyAnalysis, prepare_body_analysis};
 pub(crate) use reachability::analyze_reachability_excluding;
 pub(crate) use refinement::prepare_refinements;
-pub(crate) use result::check_callable_result;
 pub(crate) use storage_flow::{StorageFlowInput, check_storage_flow_with_graph};
 pub use storage_flow::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
 

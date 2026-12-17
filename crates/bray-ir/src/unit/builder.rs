@@ -34,7 +34,7 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: Vec<MirBlockId>,
-    required_unreachable: Vec<MirBlockId>,
+    required_unreachable: Vec<(MirBlockId, crate::MirOmission)>,
     scope_ends: Vec<MirScopeEnd>,
     blocks: Vec<MirBlockBuilder>,
     operations: Vec<MirOperation>,
@@ -100,6 +100,7 @@ impl MirUnitBuilder {
 
         // Expansion owns the node tables while immutable paths and descriptors remain shared.
         builder.cleanup_continuation = unit.cleanup_continuation().cloned();
+        builder.required_unreachable = unit.required_unreachable().to_vec();
         builder.storages = unit.storages().to_vec();
         builder.values = unit.values().to_vec();
         builder.operations = unit.operations().to_vec();
@@ -622,8 +623,9 @@ impl MirUnitBuilder {
         self.asserted_checks.push(block);
     }
 
-    /// Marks a block that the body check must prove control never reaches. It ends in `Unreachable`.
-    pub fn mark_required_unreachable(&mut self, block: MirBlockId) {
+    /// Marks a block that the body check must prove control never reaches, because it stands in for what source leaves
+    /// out. It ends in `Unreachable`.
+    pub fn mark_required_unreachable(&mut self, block: MirBlockId, omission: crate::MirOmission) {
         let index = self.block_index(block);
 
         assert!(
@@ -634,7 +636,7 @@ impl MirUnitBuilder {
             "a block that must be unreachable ends in `Unreachable`"
         );
 
-        self.required_unreachable.push(block);
+        self.required_unreachable.push((block, omission));
     }
 
     /// Returns how many operations a block has so far.
@@ -699,7 +701,7 @@ impl MirUnitBuilder {
                 self.asserted_checks.into()
             },
             required_unreachable: {
-                self.required_unreachable.sort_unstable();
+                self.required_unreachable.sort_unstable_by_key(|(block, _)| *block);
 
                 self.required_unreachable.into()
             },

@@ -235,7 +235,7 @@ pub struct MirUnit {
     /// How control leaves at each cleanup candidate, in the order of the candidates.
     pub(super) cleanup_exits: Arc<[crate::MirCleanupExit]>,
     pub(super) asserted_checks: Arc<[MirBlockId]>,
-    pub(super) required_unreachable: Arc<[MirBlockId]>,
+    pub(super) required_unreachable: Arc<[(MirBlockId, crate::MirOmission)]>,
     pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
     pub(super) blocks: Arc<[MirBlock]>,
@@ -314,9 +314,9 @@ impl MirUnit {
         &self.asserted_checks
     }
 
-    /// Returns the blocks that the body check has to prove control never reaches, in block order. Only a body that the
-    /// body check has not accepted yet has any.
-    pub fn required_unreachable(&self) -> &[MirBlockId] {
+    /// Returns the blocks that the body check has to prove control never reaches, in block order, with what each stands
+    /// in for. Only a body that the body check has not accepted yet has any.
+    pub fn required_unreachable(&self) -> &[(MirBlockId, crate::MirOmission)] {
         &self.required_unreachable
     }
 
