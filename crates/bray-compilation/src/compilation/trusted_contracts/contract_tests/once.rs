@@ -20,15 +20,13 @@ fn production_once_declarations_check_their_own_bodies() {
 
         missing.retain(|name| !body_belongs_to(&application, &key, &[], &[*name]));
 
-        let certified = application
-            .execution_properties(key.clone())
-            .expect("fixture callable must resolve its execution properties");
+        let certified = crate::test_support::declaration_diagnostics(&application, &key.clone());
 
-        if certified.diagnostics().has_errors() {
+        if certified.has_errors() {
             failures.push((
                 key.source().syntax().source_id().raw(),
                 key.source().syntax().full_range(),
-                format!("{:?}", certified.diagnostics()),
+                format!("{:?}", certified),
             ));
         }
 

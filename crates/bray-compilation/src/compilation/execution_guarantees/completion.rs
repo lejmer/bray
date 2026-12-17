@@ -27,11 +27,12 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let checked = compilation
-                .execution_properties(source_function_body_key(&compilation, "root"))
-                .expect("fixture callable must resolve its execution properties");
+            let checked = crate::test_support::declaration_diagnostics(
+                &compilation,
+                &source_function_body_key(&compilation, "root"),
+            );
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
+            assert_eq!(!checked.has_errors(), valid, "{source}: {checked:#?}");
         }
     }
 
@@ -92,14 +93,15 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            let checked = compilation
-                .execution_properties(source_function_body_key(&compilation, "root"))
-                .expect("fixture callable must resolve its execution properties");
+            let checked = crate::test_support::declaration_diagnostics(
+                &compilation,
+                &source_function_body_key(&compilation, "root"),
+            );
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
+            assert_eq!(!checked.has_errors(), valid, "{source}: {checked:#?}");
 
             if !valid {
-                assert!(checked.diagnostics().iter().any(|diagnostic| {
+                assert!(checked.iter().any(|diagnostic| {
                     diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven
                 }));
             }

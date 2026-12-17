@@ -156,15 +156,12 @@ fn production_observer_keeps_authority_through_conditional_protocol_changes() {
             assert!(!flow.diagnostics().has_errors(), "{target:?}: {:?}", flow.diagnostics());
         }
 
-        let certification = compilation
-            .execution_properties(source_function_body_key(&compilation, "continue_observation"))
-            .expect("observer callback certifies its transitive postconditions");
-
-        assert!(
-            !certification.diagnostics().has_errors(),
-            "{target:?}: {:?}",
-            certification.diagnostics()
+        let certification = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &source_function_body_key(&compilation, "continue_observation"),
         );
+
+        assert!(!certification.has_errors(), "{target:?}: {:?}", certification);
     };
 
     // Each target's check is one long serial chain, so the targets run side by side.

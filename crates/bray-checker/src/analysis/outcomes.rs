@@ -514,26 +514,6 @@ impl<State> CleanupStates<State> {
 }
 
 impl<State: OutcomeState> CleanupStates<State> {
-    pub(super) fn joined(&self, mut join: impl FnMut(&mut State, &State)) -> Option<Cow<'_, State>> {
-        let mut states = self.states();
-        let first = states.next()?;
-
-        let Some(second) = states.next() else {
-            return Some(Cow::Borrowed(first));
-        };
-
-        // The joined view cannot mutate the states retained by the solver.
-        let mut joined = first.clone();
-
-        join(&mut joined, second);
-
-        for state in states {
-            join(&mut joined, state);
-        }
-
-        Some(Cow::Owned(joined))
-    }
-
     pub(super) fn merge(&mut self, incoming: Cow<'_, State>, join: impl FnOnce(&mut State, &State) -> bool) -> bool {
         let current = match incoming.cleanup_progress() {
             Some(progress) => self.cleanup.get_mut(progress),

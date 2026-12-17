@@ -3752,11 +3752,10 @@ fn local_callable_execution_proofs_export_their_named_dependencies() {
     assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     for application in [&provider, &consumer] {
-        let proof = application
-            .execution_properties(source_function_body_key(application, "invoke"))
-            .expect("fixture callable must resolve its execution properties");
+        let proof =
+            crate::test_support::declaration_diagnostics(application, &source_function_body_key(application, "invoke"));
 
-        assert!(!proof.diagnostics().has_errors(), "{:?}", proof.diagnostics());
+        assert!(!proof.has_errors(), "{:?}", proof);
     }
 }
 
@@ -3782,11 +3781,9 @@ fn production_path_view_preserves_its_borrowed_storage() {
 
     assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 
-    let proof = compilation
-        .execution_properties(key)
-        .expect("fixture callable must resolve its execution properties");
+    let proof = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-    assert!(!proof.diagnostics().has_errors(), "{:?}", proof.diagnostics());
+    assert!(!proof.has_errors(), "{:?}", proof);
 }
 
 #[test]
@@ -4368,24 +4365,26 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
             &source,
         ]);
 
-        let certificate = application
-            .execution_properties(source_function_body_key(&application, "make_link"))
-            .expect("link production has an execution certificate result");
+        let certificate = crate::test_support::declaration_diagnostics(
+            &application,
+            &source_function_body_key(&application, "make_link"),
+        );
 
-        assert_eq!(!certificate.diagnostics().has_errors(), valid, "{ty}: {certificate:#?}");
+        assert_eq!(!certificate.has_errors(), valid, "{ty}: {certificate:#?}");
 
         if valid {
-            let forwarded = application
-                .execution_properties(source_function_body_key(&application, "forward_link"))
-                .expect("forwarding has an execution certificate result");
+            let forwarded = crate::test_support::declaration_diagnostics(
+                &application,
+                &source_function_body_key(&application, "forward_link"),
+            );
 
             let checked = crate::test_support::source_function_lowering(&application, "forward_link");
 
-            assert!(!forwarded.diagnostics().has_errors(), "{forwarded:#?}");
+            assert!(!forwarded.has_errors(), "{forwarded:#?}");
             assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
-                certificate.diagnostics(),
+                &certificate,
                 bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }

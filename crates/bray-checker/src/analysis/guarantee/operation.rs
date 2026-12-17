@@ -8,12 +8,6 @@ use bray_symbols::AnySymbolId;
 use crate::execution_guarantees::{ExecutionDependency, ExecutionProperty};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-pub(super) enum ExecutionGoal {
-    Property(ExecutionProperty),
-    NoUnwind,
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "execution checks consume independently computed selection, storage, flow and memory facts"
@@ -21,7 +15,6 @@ pub(super) enum ExecutionGoal {
 pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
-    goal: ExecutionGoal,
     selections: &CheckedSemanticSelections,
     storage: &StoragePlan,
     flow: Option<&bray_bound_tree::StorageFlow>,
@@ -29,10 +22,7 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
     operation_domain_proven: bool,
     dependencies: &mut Vec<ExecutionDependency>,
 ) -> bool {
-    let property = match goal {
-        ExecutionGoal::Property(property) => property,
-        ExecutionGoal::NoUnwind => ExecutionProperty::Total,
-    };
+    let property = ExecutionProperty::Total;
 
     let Some(bound) = request.view().expression(expression) else {
         return false;
@@ -47,9 +37,7 @@ pub(super) fn check_expression<C: CheckerRequestContext + ?Sized>(
     }
 
     if let Some(operation) = memory.operation(expression) {
-        if goal == ExecutionGoal::NoUnwind
-            && matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::AtomicWait { .. })
-        {
+        if matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::AtomicWait { .. }) {
             let Some(SemanticSelection::Call(call)) = selections.expression(expression) else {
                 panic!("checked atomic wait retains its selected call");
             };

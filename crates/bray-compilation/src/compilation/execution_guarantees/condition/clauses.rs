@@ -26,38 +26,6 @@ impl Compilation {
         ))
     }
 
-    pub(super) fn instance_execution_condition_inputs(
-        &self,
-        owner: &BoundUnitKey,
-        callable: Option<bray_symbols::CallableInstanceData>,
-        witnesses: &[bray_symbols::ImplementationInstanceId],
-        anchors: &[SyntaxAnchor],
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<(ExecutionCondition, SourceSpan)>>, FactQueryError> {
-        let (conditions, mut diagnostics) = self.execution_condition_inputs(owner, anchors, cancellation)?.into_parts();
-
-        let Some(callable) = callable else {
-            return Ok(DiagnosticResult::new(conditions, diagnostics));
-        };
-
-        let values = self.semantic_value_store()?;
-
-        let conditions = conditions
-            .into_iter()
-            .map(|(condition, source)| {
-                let condition =
-                    bray_checker::substitute_execution_condition(values, &condition, callable.substitution())?;
-
-                let condition =
-                    self.instantiate_execution_condition_calls(&condition, witnesses, cancellation, &mut diagnostics)?;
-
-                Ok((condition, source))
-            })
-            .collect::<Result<_, FactQueryError>>()?;
-
-        Ok(DiagnosticResult::new(conditions, diagnostics))
-    }
-
     pub(in crate::compilation) fn clause_entry_conditions(
         &self,
         key: &BoundUnitKey,

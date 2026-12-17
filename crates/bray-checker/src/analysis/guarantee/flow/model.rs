@@ -7,34 +7,22 @@ use bray_bound_tree::{BoundExpressionId, CheckedExpressionSemantics};
 use crate::execution_guarantees::ExecutionCondition;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::super::fixed_point::FixedPointResult;
 use super::super::super::id::{AnalysisBlockId, AnalysisEdgeId, AnalysisOperationId};
 use super::super::super::model::{AnalysisOperation, ControlFlowGraph};
-use super::super::super::outcomes::CleanupStates;
 use super::super::state::ExecutionState;
-
-pub(in crate::analysis::guarantee) struct ExecutionFlow<'a, 'view, C: CheckerRequestContext + ?Sized> {
-    pub(in crate::analysis::guarantee) domain: ExecutionFlowDomain<'a, 'view, C>,
-    pub(super) states: FixedPointResult<CleanupStates<ExecutionState>>,
-    pub(super) reached_acyclic: BTreeSet<AnalysisBlockId>,
-}
 
 /// Evidence produced by the latest transfer of a block's reached alternatives.
 #[derive(Default)]
 pub(in crate::analysis::guarantee) struct BlockExecutionEvidence {
     pub(in crate::analysis::guarantee) calls:
         BTreeMap<AnalysisOperationId, BTreeSet<Arc<crate::ExecutionCallEvidence>>>,
-    pub(in crate::analysis::guarantee) cleanup: Vec<(AnalysisOperationId, super::super::cleanup::ReachedCleanup)>,
     pub(in crate::analysis::guarantee) operation_domains: BTreeMap<BoundExpressionId, OperationDomainEvidence>,
     pub(in crate::analysis::guarantee) first_unreached: Option<AnalysisOperationId>,
 }
 
 impl BlockExecutionEvidence {
     pub(super) fn is_empty(&self) -> bool {
-        self.calls.is_empty()
-            && self.cleanup.is_empty()
-            && self.operation_domains.is_empty()
-            && self.first_unreached.is_none()
+        self.calls.is_empty() && self.operation_domains.is_empty() && self.first_unreached.is_none()
     }
 
     pub(super) fn record_call(&mut self, state: &ExecutionState, operation: &AnalysisOperation) {
@@ -82,7 +70,6 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
     pub(in crate::analysis::guarantee) borrowed_inputs: &'a BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(in crate::analysis::guarantee) scope_places:
         &'a BTreeMap<bray_bound_tree::StorageScope, Vec<(crate::ExecutionPlace, bray_bound_tree::StorageIdentityId)>>,
-    pub(in crate::analysis::guarantee) generator_observations: &'a bray_bound_tree::GeneratorObservations,
     pub(in crate::analysis) yield_targets: &'a BTreeMap<BoundExpressionId, BoundExpressionId>,
     pub(in crate::analysis::guarantee) graph: &'a ControlFlowGraph,
     pub(super) completion_blocks: BTreeSet<AnalysisBlockId>,

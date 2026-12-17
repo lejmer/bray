@@ -29,9 +29,9 @@ pub(crate) use production::{
     production_standard_library_compilation, with_fixture_caller, with_fixture_callers,
 };
 pub(crate) use queries::{
-    assert_boolean_constants, callable_body_key, diagnostic_source_fragments, executing_operations,
-    source_function_parameter_type, source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
-    symbol_graph,
+    assert_boolean_constants, callable_body_key, declaration_diagnostics, diagnostic_source_fragments,
+    executing_operations, source_function_parameter_type, source_module_function_body_key,
+    source_named_trait_callable_fulfillment_body_key, symbol_graph,
 };
 pub(crate) use runtime::{
     RUNTIME_CHARACTER_SOURCE, RUNTIME_MEMORY_SOURCE, RUNTIME_TEXT_SOURCE, runtime_standard_library_dependency,

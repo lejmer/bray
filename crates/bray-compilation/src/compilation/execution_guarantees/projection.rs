@@ -1,6 +1,4 @@
-use bray_checker::{CheckerRequestContext, ExecutionObligation, ExecutionProperty};
-use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_symbols::{CallableInstanceData, TraitCallableFulfillmentSymbolId};
+use bray_checker::{CheckerRequestContext, ExecutionProperty};
 
 use crate::compilation::Compilation;
 
@@ -71,98 +69,6 @@ impl Compilation {
                             | bray_compiler_known::ImplementationHook::RawBufferInitializedSlice
                             | bray_compiler_known::ImplementationHook::RawBufferInitializedSliceMut
                     ))
-        }))
-    }
-
-    pub(super) fn intrinsic_projection_obligation(
-        &self,
-        callable: CallableInstanceData,
-        obligation: ExecutionObligation,
-        cancellation: &crate::fact::CancellationToken,
-    ) -> Result<bool, crate::fact::FactQueryError> {
-        // Selected domain identities do not change a compiler operation's fixed semantics.
-        let obligation = match obligation {
-            ExecutionObligation::Property(property, _) => ExecutionObligation::Property(property, None),
-            obligation => obligation,
-        };
-
-        let context = self.checker_context(cancellation)?;
-
-        let hook = context
-            .implementation_hook(callable.definition().symbol())?
-            .filter(|hook| hook.is_available())
-            .map(|hook| hook.hook());
-
-        // Numeric operations are total on their checked type and value domains.
-        // Caller-side precondition failures remain part of the caller's execution graph.
-        if hook.is_some_and(|hook| hook.is_numeric_policy()) {
-            return Ok(matches!(
-                obligation,
-                ExecutionObligation::Observation
-                    | ExecutionObligation::Termination
-                    | ExecutionObligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, None)
-            ));
-        }
-
-        if hook.is_some_and(|hook| hook.is_iteration())
-            && (matches!(
-                obligation,
-                ExecutionObligation::Observation
-                    | ExecutionObligation::Termination
-                    | ExecutionObligation::Property(ExecutionProperty::Total, None)
-            ) || hook.is_some_and(|hook| !hook.is_iteration_step())
-                && obligation == ExecutionObligation::Property(ExecutionProperty::Pure, None)
-                || hook.is_some_and(|hook| hook.is_iteration_step())
-                    && obligation == ExecutionObligation::FiniteIteration)
-        {
-            return Ok(true);
-        }
-
-        let value_observation = hook.is_some_and(|hook| hook.is_value_observation());
-
-        if value_observation
-            && matches!(
-                obligation,
-                ExecutionObligation::Observation
-                    | ExecutionObligation::Termination
-                    | ExecutionObligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, None)
-            )
-        {
-            return Ok(true);
-        }
-
-        let obligation = if obligation == ExecutionObligation::Termination {
-            ExecutionObligation::Property(ExecutionProperty::Total, None)
-        } else {
-            obligation
-        };
-
-        if !matches!(
-            obligation,
-            ExecutionObligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, None)
-        ) {
-            return Ok(false);
-        }
-
-        if self.intrinsic_projection_symbol(callable.definition().symbol(), cancellation)? {
-            return Ok(true);
-        }
-
-        if matches!(obligation, ExecutionObligation::Property(ExecutionProperty::Total, None))
-            && self.intrinsic_transfer_symbol(callable.definition().symbol(), cancellation)?
-        {
-            return Ok(true);
-        }
-
-        // These catalog identities select compiler-emitted heap projections. Source storage
-        // implementations retain ordinary callable proof dependencies.
-        Ok(["HeapStorageBorrow", "HeapStorageBorrowMut"].into_iter().any(|name| {
-            CompilerKnownDeclarationKey::try_new(name)
-                .and_then(|key| {
-                    self.available_compiler_known_symbols()
-                        .declaration_symbol::<TraitCallableFulfillmentSymbolId>(&key)
-                })
-                .is_some_and(|symbol| callable.definition().symbol() == symbol.into())
         }))
     }
 }

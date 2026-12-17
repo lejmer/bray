@@ -11,50 +11,8 @@ use super::super::super::model::{
 use super::super::super::outcomes::{CleanupStates, MAX_ALTERNATIVES, continue_cleanup};
 use super::super::state::ExecutionState;
 use super::merge::{ExecutionJoin, join_states};
-use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
+use super::model::{BlockExecutionEvidence, ExecutionFlowDomain, OperationDomainEvidence};
 use crate::CheckerRequestContext;
-
-impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
-    pub(in crate::analysis::guarantee) fn is_block_reachable(&self, block: AnalysisBlockId) -> bool {
-        self.reached_acyclic.contains(&block)
-            || self
-                .states
-                .state(block)
-                .is_some_and(|outcomes| outcomes.states().next().is_some())
-    }
-
-    pub(in crate::analysis::guarantee) fn entry(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
-        let join = ExecutionJoin::incoming_block(self.domain.graph, block);
-
-        self.states.state(block)?.joined(|state, next| {
-            join_states(state, next, join);
-        })
-    }
-
-    pub(in crate::analysis::guarantee) fn output_states(
-        &self,
-        block: AnalysisBlockId,
-    ) -> impl Iterator<Item = &ExecutionState> {
-        self.states.output(block).into_iter().flat_map(CleanupStates::states)
-    }
-
-    pub(in crate::analysis::guarantee) fn output(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
-        self.states.output(block)?.joined(|state, next| {
-            join_states(state, next, ExecutionJoin::Block(block));
-        })
-    }
-
-    /// Returns the state of every outcome that crosses `edge`.
-    pub(in crate::analysis::guarantee) fn edge_outputs(&self, edge: &AnalysisEdge) -> Vec<ExecutionState> {
-        let mut outputs = Vec::new();
-
-        for state in self.output_states(edge.source()) {
-            self.domain.replay_edge(state, edge, |_, reached| outputs.push(reached));
-        }
-
-        outputs
-    }
-}
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(super) fn transfer_owned(
@@ -177,16 +135,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.replay_outcome(outcomes, block, point, (evidence, &mut captured), state);
         }
 
-        let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
-            if let Some(observation) = self.reached_cleanup(observation) {
-                evidence.cleanup.push((point.id(), observation));
-            }
-        };
-
         continue_cleanup(
             point.id(),
             captured.into_iter().map(|state| ((), state)).collect(),
-            |continued, next| self.replay_with_cleanup_continuations(continued, point, next, &mut observe),
+            |continued, next| self.replay_with_cleanup_continuations(continued, point, next),
             |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
             |(), continued| {
                 outcomes.merge(Cow::Owned(continued), |state, next| {
@@ -284,13 +236,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
 
-        let mut observe = |observation: super::super::cleanup::CleanupObservation<'_>| {
-            if let Some(observation) = self.reached_cleanup(observation) {
-                evidence.cleanup.push((point.id(), observation));
-            }
-        };
-
-        let completes = self.replay_with_cleanup_continuations(&mut state, point, captured, &mut observe);
+        let completes = self.replay_with_cleanup_continuations(&mut state, point, captured);
 
         if completes {
             if !matches!(operation, AnalysisOperationKind::Call { .. }) {
@@ -308,20 +254,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &mut ExecutionState,
         point: &AnalysisOperation,
         continuations: &mut Vec<ExecutionState>,
-        observe: &mut super::super::cleanup::Observer<'_>,
     ) -> bool {
         let cleanup = matches!(point.kind(), AnalysisOperationKind::ScopeExit { .. })
             || self
                 .checked_body
                 .is_some_and(|body| body.storage_flow().cleanup_entry(point.id(), None).is_some());
 
-        let mut emit = |observation: super::super::cleanup::CleanupObservation<'_>| {
-            if let super::super::cleanup::CleanupObservation::Continuation(state) = observation {
-                continuations.push(*state);
-            } else {
-                observe(observation);
-            }
-        };
+        let mut emit = |state| continuations.push(state);
 
         self.replay_operation(
             state,

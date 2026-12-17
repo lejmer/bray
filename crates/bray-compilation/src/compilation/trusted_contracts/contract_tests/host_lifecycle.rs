@@ -22,11 +22,9 @@ fn production_retained_exit_execution_contracts_are_verified() {
     ] {
         let key = source_function_body_key(&compilation, name);
 
-        let checked = compilation
-            .execution_properties(key)
-            .expect("fixture callable must resolve its execution properties");
+        let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-        assert!(!checked.diagnostics().has_errors(), "{name}: {checked:#?}");
+        assert!(!checked.has_errors(), "{name}: {checked:#?}");
     }
 }
 
@@ -160,13 +158,11 @@ fn production_lease_destructor_checks_and_remains_total() {
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
-    let proof = compilation
-        .execution_properties(key)
-        .expect("fixture callable must resolve its execution properties");
+    let proof = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-    assert!(!proof.diagnostics().has_errors(), "{proof:#?}");
+    assert!(!proof.has_errors(), "{proof:#?}");
 
-    assert!(proof.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
+    assert!(!proof.has_errors());
 }
 
 #[test]
@@ -303,16 +299,14 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
     "#,
     );
 
-    let checked = compilation
-        .execution_properties(source_function_body_key(&compilation, "production_probe"))
-        .expect("reachable abort must retain its execution result");
-
-    assert!(!checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total));
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        checked.diagnostics(),
-        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+    let checked = crate::test_support::declaration_diagnostics(
+        &compilation,
+        &source_function_body_key(&compilation, "production_probe"),
     );
+
+    assert!(!!checked.has_errors());
+
+    bray_testing::assert_goal_state_diagnostic_kind(&checked, DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 }
 
 #[test]

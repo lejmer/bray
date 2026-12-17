@@ -43,19 +43,16 @@ fn total_indexing_requires_a_live_bound_on_the_selected_sequence() {
 
         let compilation = compilation(&caller);
 
-        let checked = compilation
-            .execution_properties(source_function_body_key(&compilation, "production_probe"))
-            .expect("bounded indexing proof must publish");
-
-        assert_eq!(
-            checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
-            valid,
-            "{body}: {checked:#?}"
+        let checked = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &source_function_body_key(&compilation, "production_probe"),
         );
+
+        assert_eq!(!checked.has_errors(), valid, "{body}: {checked:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
+                &checked,
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }
@@ -89,11 +86,12 @@ fn total_indexing_preserves_bounds_across_optional_borrow_initialization() {
 
         let compilation = compilation(&caller);
 
-        let checked = compilation
-            .execution_properties(source_function_body_key(&compilation, "production_probe"))
-            .expect("optional borrow initialization retains the selected bounds");
+        let checked = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &source_function_body_key(&compilation, "production_probe"),
+        );
 
-        assert!(!checked.diagnostics().has_errors(), "{body}: {checked:#?}");
+        assert!(!checked.has_errors(), "{body}: {checked:#?}");
     }
 }
 
@@ -128,11 +126,12 @@ fn total_loop_bounds_keep_the_evaluated_condition_across_iterations() {
         "#,
     );
 
-    let checked = compilation
-        .execution_properties(source_function_body_key(&compilation, "production_probe"))
-        .expect("loop conditions retain their evaluated identities");
+    let checked = crate::test_support::declaration_diagnostics(
+        &compilation,
+        &source_function_body_key(&compilation, "production_probe"),
+    );
 
-    assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
+    assert!(!checked.has_errors(), "{checked:#?}");
 }
 
 #[test]
@@ -165,19 +164,16 @@ fn total_record_scans_require_a_bounded_unaliased_counter() {
 
         let compilation = compilation(&caller);
 
-        let checked = compilation
-            .execution_properties(source_function_body_key(&compilation, "production_probe"))
-            .expect("record scan proof must publish");
-
-        assert_eq!(
-            checked.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
-            valid,
-            "{caller}: {checked:#?}"
+        let checked = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &source_function_body_key(&compilation, "production_probe"),
         );
+
+        assert_eq!(!checked.has_errors(), valid, "{caller}: {checked:#?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
+                &checked,
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }

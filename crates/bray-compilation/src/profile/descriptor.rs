@@ -22,8 +22,6 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::VisibleBody(_) => ProfileQueryKind::VisibleBody,
         CompilationFactKey::UnwindCandidate(_) => ProfileQueryKind::UnwindCandidate,
         CompilationFactKey::UnwindBehavior(_) => ProfileQueryKind::UnwindBehavior,
-        CompilationFactKey::ExecutionCandidates(_) => ProfileQueryKind::ExecutionCandidates,
-        CompilationFactKey::CertifiedExecution(_) => ProfileQueryKind::CertifiedExecution,
         CompilationFactKey::SelectedBodyBehavior(_) => ProfileQueryKind::SelectedBodyBehavior,
         CompilationFactKey::PreparedBodyAnalysis(_) => ProfileQueryKind::PreparedBodyAnalysis,
         CompilationFactKey::ResultDependencyComponent(_) => ProfileQueryKind::ResultDependencyComponent,

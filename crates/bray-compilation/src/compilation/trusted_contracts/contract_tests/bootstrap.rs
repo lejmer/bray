@@ -93,16 +93,14 @@ fn assert_bootstrap_contracts(target: NativeTarget) {
 
         eprintln!("{} checking {name}", target.as_str());
 
-        let properties = compilation
-            .execution_properties(key.clone())
-            .expect("native bootstrap contracts are checked");
+        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
         eprintln!("{} lowering {name}", target.as_str());
 
         let lowered = compilation.lowered_unit(key).expect("native bootstrap body lowers");
 
-        if properties.diagnostics().has_errors() {
-            failures.push(format!("{name} contracts: {:#?}", properties.diagnostics()));
+        if properties.has_errors() {
+            failures.push(format!("{name} contracts: {:#?}", properties));
         }
 
         if lowered.diagnostics().has_errors() {

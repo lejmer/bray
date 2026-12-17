@@ -350,20 +350,12 @@ fn reuse_mapped_cells(
 
     reuse!(unwind_behavior, |key| CompilationFactKey::UnwindBehavior(key.clone()));
 
-    reuse!(execution_candidates, |key| {
-        CompilationFactKey::ExecutionCandidates(key.clone())
-    });
-
     reuse!(constant_body_templates, |key| {
         CompilationFactKey::ConstantBodyTemplate(key.clone())
     });
 
     reuse!(contract_clause_entries, |key| {
         CompilationFactKey::ContractClauseEntries(key.clone())
-    });
-
-    reuse!(certified_execution, |key| {
-        CompilationFactKey::CertifiedExecution(key.clone())
     });
 
     reuse!(body_semantics, |key| { CompilationFactKey::BodySemantics(key.clone()) });

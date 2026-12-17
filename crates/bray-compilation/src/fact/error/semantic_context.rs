@@ -225,11 +225,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "unwind_behavior"
         }
-        Fact::ExecutionCandidates(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "execution_candidates"
-        }
         Fact::ConstantBodyTemplate(unit) => {
             push_bound_unit_key(fields, unit);
 
@@ -239,11 +234,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             push_bound_unit_key(fields, unit);
 
             "contract_clause_entries"
-        }
-        Fact::CertifiedExecution(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "certified_execution"
         }
         Fact::SelectedBodyBehavior(unit) => {
             push_bound_unit_key(fields, unit);

@@ -664,8 +664,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::SyntaxTree => "syntax tree",
         ProfileQueryKind::ForeignStaticContract => "foreign static contract",
         ProfileQueryKind::BodySemantics => "body semantics",
-        ProfileQueryKind::ExecutionCandidates => "execution candidates",
-        ProfileQueryKind::CertifiedExecution => "certified execution",
         ProfileQueryKind::DeclaredUnits => "declared units",
         ProfileQueryKind::OptimizedMir => "optimized MIR",
         ProfileQueryKind::SourceOutputUnit => "source output unit",

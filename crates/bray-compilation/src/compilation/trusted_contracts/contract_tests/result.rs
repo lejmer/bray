@@ -405,14 +405,12 @@ fn production_completion_predicates_match_returned_booleans() {
 
         bodies += 1;
 
-        let properties = compilation
-            .execution_properties(key.clone())
-            .expect("completion predicate is certified");
+        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
 
         let body = compilation.lowered_unit(key.clone()).expect("completion predicate lowers");
 
-        if properties.diagnostics().has_errors() || body.diagnostics().has_errors() {
-            failures.push((key, properties.diagnostics().clone(), body.diagnostics().clone()));
+        if properties.has_errors() || body.diagnostics().has_errors() {
+            failures.push((key, properties.clone(), body.diagnostics().clone()));
         }
     }
 

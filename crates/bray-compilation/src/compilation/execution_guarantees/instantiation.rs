@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::{ExecutionCallEvidence, ExecutionCallProof, ExecutionCondition, TypeNormalizer};
+use bray_checker::{ExecutionCondition, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableInstanceData, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, ImplementationInstanceId,
@@ -133,25 +133,5 @@ impl Compilation {
         diagnostics.add_range(normalizer.take_diagnostics().iter().cloned());
 
         Ok(())
-    }
-
-    pub(super) fn instantiate_execution_proof<'entry>(
-        &self,
-        evidence: Option<&'entry ExecutionCallEvidence>,
-        cancellation: &CancellationToken,
-        diagnostics: &mut DiagnosticBag,
-    ) -> Result<ExecutionCallProof<'entry>, FactQueryError> {
-        let Some(evidence) = evidence else {
-            return Ok(ExecutionCallProof::default());
-        };
-
-        evidence.proof_inputs().try_map_conditions(|condition| {
-            self.instantiate_execution_condition_calls(
-                condition,
-                evidence.implementation_witnesses(),
-                cancellation,
-                diagnostics,
-            )
-        })
     }
 }

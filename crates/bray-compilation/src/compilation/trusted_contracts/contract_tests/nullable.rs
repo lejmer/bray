@@ -495,11 +495,10 @@ fn union_variant_contracts_share_checked_branch_evidence() {
     );
 
     for name in ["unwrap", "caller"] {
-        let checked = application
-            .execution_properties(source_function_body_key(&application, name))
-            .expect("fixture callable must resolve its execution properties");
+        let checked =
+            crate::test_support::declaration_diagnostics(&application, &source_function_body_key(&application, name));
 
-        assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
+        assert!(!checked.has_errors(), "{name}: {:?}", checked);
     }
 }
 

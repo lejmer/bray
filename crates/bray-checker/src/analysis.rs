@@ -23,9 +23,7 @@ pub(crate) use check::check_control_flow;
 pub(crate) use execution::exclude_impossible_call_outcomes;
 pub use execution::implementation_hook_may_propagate_synchronous_panic;
 pub(crate) use guarantee::condition_over;
-pub use guarantee::{
-    UnwindCall, UnwindCandidate, check_unwind_candidate, portable_condition, with_execution_candidate_checker,
-};
+pub use guarantee::{UnwindCall, UnwindCandidate, check_unwind_candidate, portable_condition};
 pub(crate) use liveness::analyze_storage_liveness_with_graph;
 pub(crate) use model::{
     AnalysisCallPhase, AnalysisOperationKind, AnalysisResultPhase, AnalysisSuspensionKind, AnalysisTaskOperationKind,

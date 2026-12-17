@@ -1027,18 +1027,6 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
 
             if valid {
                 assert!(!diagnostics.has_errors(), "{construction}, cleanup={cleanup}: {diagnostics:?}");
-
-                let candidates = application
-                    .execution_candidates_with_cancellation(
-                        source_function_body_key(&application, "caller"),
-                        &crate::CancellationToken::new(),
-                    )
-                    .expect("conditional cleanup candidates publish");
-
-                assert!(
-                    !candidates.result().diagnostics().has_errors(),
-                    "{construction}, cleanup={cleanup}: {candidates:#?}"
-                );
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     diagnostics,

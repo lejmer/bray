@@ -62,15 +62,13 @@ fn slice_bounds_follow_descriptor_identity_through_element_writes_and_replacemen
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked = application
-            .execution_properties(key)
-            .expect("fixture callable must resolve its execution properties");
+        let checked = crate::test_support::declaration_diagnostics(&application, &key);
 
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+        assert_eq!(!checked.has_errors(), valid, "{source}: {checked:?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
+                &checked,
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }
@@ -217,15 +215,13 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked = application
-            .execution_properties(key)
-            .expect("fixture callable must resolve its execution properties");
+        let checked = crate::test_support::declaration_diagnostics(&application, &key);
 
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
+        assert_eq!(!checked.has_errors(), valid, "{source}: {checked:?}");
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
+                &checked,
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
         }

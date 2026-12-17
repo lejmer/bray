@@ -1,21 +1,13 @@
-use std::sync::Arc;
-
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::semantic_unit_context;
-use bray_checker::{
-    ExecutionCertification, ExecutionDeclaration, ExecutionProperty, declared_execution_properties,
-    with_execution_candidate_checker,
-};
+use bray_checker::{ExecutionDeclaration, declared_execution_properties};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-
-use crate::compilation::checker::checker_result;
 
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     pub(in crate::compilation) fn unit_requires_constant_evaluation(
@@ -110,350 +102,12 @@ impl Compilation {
             })
             .map_err(Into::into)
     }
-
-    /// Returns certified entry-domain properties and completion predicates after checking dependencies.
-    pub fn execution_properties(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<Arc<DiagnosticResult<ExecutionCertification>>, FactQueryError> {
-        let published = self.certified_execution_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(Arc::clone(published.result()))
-    }
-
-    pub(in crate::compilation) fn certified_execution_with_cancellation(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<ExecutionCertification>>, FactQueryError> {
-        // Fact keys and their immutable publications retain shared unit identities independently.
-        self.unit_query(
-            &self.state.certified_execution,
-            CompilationFactKey::CertifiedExecution(key.clone()),
-            key.clone(),
-            cancellation,
-            |cancellation| {
-                let result = self.compute_certified_execution(&key, cancellation)?;
-
-                Ok((result, Box::new([])))
-            },
-        )
-    }
-
-    pub(in crate::compilation) fn execution_candidates_with_cancellation(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<bray_checker::ExecutionCandidates>>, FactQueryError> {
-        let predicate = !key.is_static_initializer()
-            && (key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault
-                || self.unit_requires_constant_evaluation(&key, cancellation)?);
-
-        self.unit_query(
-            &self.state.execution_candidates,
-            CompilationFactKey::ExecutionCandidates(key.clone()),
-            key.clone(),
-            cancellation,
-            |cancellation| Ok((self.collect_execution_candidates(&key, predicate, cancellation)?, Box::new([]))),
-        )
-    }
-
-    fn collect_execution_candidates(
-        &self,
-        key: &BoundUnitKey,
-        predicate: bool,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<bray_checker::ExecutionCandidates>, FactQueryError> {
-        // Each queried publication owns this Arc-backed unit identity.
-        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-
-        let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-
-        let prepared = self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
-
-        let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-        let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
-        let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
-        let flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
-        let context = self.checker_context_for(key, cancellation)?;
-
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
-
-        let trusted =
-            self.trusted_contract_inputs(key, bound.result().value(), expressions.result().value(), cancellation)?;
-
-        let behavior = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
-
-        let defaults = self.execution_default_inputs(behavior.result().value(), cancellation)?;
-
-        let recursive = Default::default();
-
-        let static_dependencies =
-            self.static_dependency_roots(key, expressions.result().value().selections(), cancellation)?;
-
-        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context)
-            .with_trusted_contracts(trusted.value())
-            .with_result_dependencies(&defaults, &recursive)
-            .with_unwind(body.result().value().unwind())
-            .with_static_dependencies(&static_dependencies);
-
-        let mut diagnostics = DiagnosticBag::merged_all([
-            bound.result().diagnostics(),
-            expressions.result().diagnostics(),
-            prepared.result().diagnostics(),
-            storage.result().diagnostics(),
-            body.result().diagnostics(),
-            memory.result().diagnostics(),
-            flow.result().diagnostics(),
-            trusted.diagnostics(),
-        ]);
-
-        let declaration = self.execution_unit_declaration(key)?;
-
-        let requirements = self.execution_condition_inputs(key, declaration.value().requirements(), cancellation)?;
-
-        diagnostics.add_range(requirements.diagnostics().iter().cloned());
-
-        let mut requirements = requirements
-            .into_parts()
-            .0
-            .into_iter()
-            .map(|(condition, _)| condition)
-            .collect::<Vec<_>>();
-
-        if key.kind() == bray_bound_tree::BoundUnitKind::ContractClause {
-            let entry = self.clause_entry_conditions(key, cancellation)?;
-
-            diagnostics.add_range(entry.diagnostics().iter().cloned());
-            requirements.extend(entry.into_parts().0);
-        }
-
-        let contracts =
-            self.execution_call_contracts(bound.result().value(), expressions.result().value(), cancellation)?;
-
-        diagnostics.add_range(contracts.diagnostics().iter().cloned());
-
-        with_execution_candidate_checker(
-            unit,
-            prepared.result().value(),
-            predicate,
-            contracts.value(),
-            expressions.result().value(),
-            storage.result().value(),
-            body.result().value(),
-            memory.result().value(),
-            |check| {
-                let mut evaluate =
-                    |property,
-                     assumptions: &[bray_checker::ExecutionCondition],
-                     postconditions: &[(bray_checker::ExecutionCondition, bray_source::SourceSpan)],
-                     diagnostics: &mut DiagnosticBag| {
-                        let candidate = checker_result(check(property, assumptions, postconditions))?;
-
-                        diagnostics.add_range(candidate.diagnostics().iter().cloned());
-
-                        Ok::<_, FactQueryError>(Arc::new(candidate.into_parts().0))
-                    };
-
-                let mut candidates = bray_checker::ExecutionCandidates::new();
-
-                let catches = prepared.result().value().catches_panics();
-
-                // The other checks can reuse the flow of the last property. A body that catches panics
-                // shares its flow with purity, and any other body shares it with totality.
-                let properties = if catches {
-                    [ExecutionProperty::Total, ExecutionProperty::Pure]
-                } else {
-                    [ExecutionProperty::Pure, ExecutionProperty::Total]
-                };
-
-                for property in properties {
-                    let candidate = evaluate(
-                        Some(bray_checker::ExecutionObligation::Property(property, None)),
-                        &requirements,
-                        &[],
-                        &mut diagnostics,
-                    )?;
-
-                    candidates.insert(bray_checker::ExecutionObligation::Property(property, None), candidate);
-                }
-
-                {
-                    let total =
-                        &candidates[&bray_checker::ExecutionObligation::Property(ExecutionProperty::Total, None)];
-
-                    let candidate = if total_covers_termination(
-                        predicate,
-                        catches,
-                        total,
-                        trusted.value(),
-                        expressions.result().value().types(),
-                        storage.result().value(),
-                        self.semantic_value_store()?,
-                    ) {
-                        Arc::clone(total)
-                    } else {
-                        evaluate(
-                            Some(bray_checker::ExecutionObligation::Termination),
-                            &requirements,
-                            &[],
-                            &mut diagnostics,
-                        )?
-                    };
-
-                    candidates.insert(bray_checker::ExecutionObligation::Termination, candidate);
-                }
-
-                for domain in declaration.value().domains() {
-                    let (guards, posts) = self.domain_condition_inputs(key, domain, &mut diagnostics, cancellation)?;
-
-                    let assumptions = requirements.iter().chain(&guards).cloned().collect::<Vec<_>>();
-
-                    if !domain.guards.is_empty() {
-                        // The body check alone decides whether a body is `confined`.
-                        let certifiable = domain
-                            .properties
-                            .iter()
-                            .filter(|property| property.property != ExecutionProperty::Confined);
-
-                        for property in certifiable {
-                            let candidate = evaluate(
-                                Some(bray_checker::ExecutionObligation::Property(property.property, None)),
-                                &assumptions,
-                                &[],
-                                &mut diagnostics,
-                            )?;
-
-                            candidates.insert(
-                                bray_checker::ExecutionObligation::Property(
-                                    property.property,
-                                    Some(property.source.into()),
-                                ),
-                                candidate,
-                            );
-                        }
-                    }
-
-                    for (source, conditions) in postcondition_proofs(&domain.postconditions, &posts) {
-                        candidates.insert(
-                            bray_checker::ExecutionObligation::Postcondition(source.into()),
-                            evaluate(None, &assumptions, &conditions, &mut diagnostics)?,
-                        );
-                    }
-                }
-
-                Ok(DiagnosticResult::new(candidates, diagnostics))
-            },
-        )
-    }
-
-    /// Normalizes the guards of one execution domain and its asserted and trusted postconditions. The body check proves the
-    /// others.
-    fn domain_condition_inputs(
-        &self,
-        key: &BoundUnitKey,
-        domain: &bray_checker::ExecutionDomain,
-        diagnostics: &mut DiagnosticBag,
-        cancellation: &CancellationToken,
-    ) -> Result<DomainConditions, FactQueryError> {
-        let guards = self.execution_condition_inputs(key, &domain.guards, cancellation)?;
-        let posts = self.predicate_condition_inputs(key, &domain.postconditions, cancellation)?;
-
-        diagnostics.add_range(guards.diagnostics().iter().cloned());
-        diagnostics.add_range(posts.diagnostics().iter().cloned());
-
-        let trusted_producer = self.trusted_predicate_producer(key)?;
-
-        let clauses = domain.postconditions.iter().map(|anchor| super::failure::source_span(*anchor));
-
-        // Trusted predicate guarantees are declared sources of authority. Execution
-        // properties and ordinary postconditions still require their independent proofs.
-        let posts = posts
-            .into_parts()
-            .0
-            .into_iter()
-            .filter(|(_, domain, span)| {
-                *domain != bray_symbols::PredicateDomain::Value || !clauses.clone().any(|clause| clause == *span)
-            })
-            .map(|(condition, domain, span)| {
-                (
-                    if domain == bray_symbols::PredicateDomain::Trusted && trusted_producer {
-                        bray_checker::ExecutionCondition::boolean(true)
-                    } else {
-                        condition
-                    },
-                    span,
-                )
-            })
-            .collect();
-
-        let guards = guards.into_parts().0.into_iter().map(|(condition, _)| condition).collect();
-
-        Ok((guards, posts))
-    }
-}
-
-/// The normalized guards and postconditions of one execution domain.
-type DomainConditions = (Vec<bray_checker::ExecutionCondition>, SourcedConditions);
-
-/// The normalized postconditions of one domain, each with its source.
-type SourcedConditions = Vec<(bray_checker::ExecutionCondition, bray_source::SourceSpan)>;
-
-/// Returns the postconditions of a domain that are proven together. Those of one clause are, apart from its asserted
-/// entries, which callers ask about one by one.
-fn postcondition_proofs(
-    clauses: &[SyntaxAnchor],
-    posts: &SourcedConditions,
-) -> std::collections::BTreeMap<bray_source::SourceSpan, SourcedConditions> {
-    // A clause stays certifiable when all of its entries are asserted.
-    let mut proofs = clauses
-        .iter()
-        .map(|clause| (super::failure::source_span(*clause), Vec::new()))
-        .collect::<std::collections::BTreeMap<_, _>>();
-
-    for (condition, source) in posts {
-        proofs.entry(*source).or_default().push((condition.clone(), *source));
-    }
-
-    proofs
-}
-
-fn total_covers_termination(
-    predicate: bool,
-    catches: bool,
-    total: &bray_checker::ExecutionCandidate,
-    trusted: &bray_checker::TrustedContractInputs,
-    types: &bray_bound_tree::CheckedExpressionTypes,
-    storage: &bray_bound_tree::StoragePlan,
-    values: &bray_symbols::SemanticValueStore,
-) -> bool {
-    let optional_step = types
-        .callable_result_type()
-        .is_some_and(|ty| matches!(values.type_data(ty), bray_symbols::TypeData::Nullable(_)))
-        && storage.identity_entries().any(|(root, identity)| {
-            matches!(identity, bray_bound_tree::StorageIdentity::Receiver(_))
-                && storage.storage_type(root).is_some_and(|ty| {
-                    matches!(
-                        values.type_data(ty),
-                        bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
-                    )
-                })
-        });
-
-    // Runtime checks make admission and normal-completion evidence distinct.
-    let same_entry = !trusted
-        .calls
-        .values()
-        .any(bray_checker::TrustedCallContract::checks_preconditions);
-
-    // A total call never fails, but a call that only terminates can fail into the catch.
-    same_entry && !catches && (predicate || total.failure().is_none() && (!optional_step || total.finite_iteration()))
 }
 
 #[cfg(test)]
 mod tests {
     use crate::test_support::{compilation, source_function_body_key};
-    use bray_checker::ExecutionProperty::{Pure, Total};
+
     use bray_diagnostics::DiagnosticKind;
 
     /// A callable that declares an execution property name the language does not define.
@@ -506,22 +160,6 @@ mod tests {
                 "{:?}",
                 compilation.check_diagnostics()
             );
-
-            let proof = compilation
-                .execution_properties(source_function_body_key(&compilation, "root"))
-                .expect("fixture callable must resolve its execution properties");
-
-            let values = compilation
-                .semantic_value_store()
-                .expect("fixture compilation must provide its semantic value store");
-
-            assert!(proof.value().dependencies.iter().any(|(_, _, target, obligation)| {
-                let Some(bray_bound_tree::BoundCallableTarget::Declaration(instance)) = target.callable() else {
-                    return false;
-                };
-                *obligation == bray_checker::ExecutionObligation::Property(Total, None)
-                    && values.generic_substitution_data(instance.substitution()).bindings().len() == 1
-            }));
         }
     }
 
@@ -550,14 +188,6 @@ mod tests {
             "{:?}",
             compilation.check_diagnostics()
         );
-
-        for name in ["identity", "trusted_identity"] {
-            let proof = compilation
-                .execution_properties(source_function_body_key(&compilation, name))
-                .expect("fixture callable must resolve its execution properties");
-
-            assert_eq!(&proof.value().properties, &std::collections::BTreeSet::from([Pure, Total]));
-        }
     }
 
     #[test]
@@ -652,11 +282,15 @@ mod tests {
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             );
 
-            let proof = compilation
-                .execution_properties(source_function_body_key(&compilation, "first"))
-                .expect("fixture callable must resolve its execution properties");
+            let proof = crate::test_support::declaration_diagnostics(
+                &compilation,
+                &source_function_body_key(&compilation, "first"),
+            );
 
-            assert_eq!(&proof.value().properties, &std::collections::BTreeSet::from([Pure]));
+            bray_testing::assert_goal_state_diagnostic_kind(
+                &proof,
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            );
         }
     }
 
@@ -934,11 +568,12 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                let proof = compilation
-                    .execution_properties(source_function_body_key(&compilation, "relay"))
-                    .expect("fixture callable must resolve its execution properties");
+                let proof = crate::test_support::declaration_diagnostics(
+                    &compilation,
+                    &source_function_body_key(&compilation, "relay"),
+                );
 
-                assert_eq!(proof.value().properties.contains(&Pure), pure, "{source}: {proof:?}");
+                assert_eq!(!proof.has_errors(), pure, "{source}: {proof:?}");
             }
         }
     }
@@ -1035,19 +670,11 @@ mod tests {
             let compilation = compilation(source);
 
             assert!(compilation.check_diagnostics().has_errors(), "{source}");
-
-            if compilation.syntax_tree_result().diagnostics().is_empty() {
-                let proof = compilation
-                    .execution_properties(source_function_body_key(&compilation, "bad"))
-                    .expect("fixture callable must resolve its execution properties");
-
-                assert!(proof.value().properties.is_empty(), "{source}: {proof:?}");
-            }
         }
     }
 
     #[test]
-    fn opaque_foreign_assertions_retain_their_provenance() {
+    fn foreign_requirements_are_checked_at_the_call() {
         for (requirement, argument, valid) in [
             ("", "0", true),
             ("requires(value > 0)", "1", true),
@@ -1087,18 +714,6 @@ mod tests {
             let compilation = crate::test_support::compilation_with_options(&source, options);
 
             bray_testing::assert_error_free(compilation.check_diagnostics(), valid, "");
-
-            if !valid {
-                continue;
-            }
-
-            let evidence = compilation
-                .execution_properties(source_function_body_key(&compilation, "wrapper"))
-                .expect("fixture callable must resolve its execution properties");
-
-            assert_eq!(evidence.value().properties, std::collections::BTreeSet::from([Total]));
-
-            assert_eq!(evidence.value().foreign_assertions.len(), 1);
         }
     }
 
@@ -1112,68 +727,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn certifications_are_immutable_and_invalidated_with_their_source() {
-        let original = compilation(
-            r#"
-                module app;
-
-                func identity(pos value: bool) -> bool
-                    executes(total)
-                {
-                    return value;
-                }
-            "#,
-        );
-
-        let key = source_function_body_key(&original, "identity");
-
-        let first = original
-            .execution_properties(key.clone())
-            .expect("fixture callable must resolve its execution properties");
-
-        std::thread::scope(|scope| {
-            let requests = (0..4)
-                .map(|_| {
-                    scope.spawn(|| {
-                        original
-                            .execution_properties(key.clone())
-                            .expect("fixture callable must resolve its execution properties")
-                    })
-                })
-                .collect::<Vec<_>>();
-
-            for request in requests {
-                assert!(std::sync::Arc::ptr_eq(
-                    &first,
-                    &request.join().expect("fixture query worker must join successfully")
-                ));
-            }
-        });
-
-        let updated = original
-            .updated_sources(vec![crate::test_support::source_input(
-                r#"
-                    module app;
-
-                    func identity(pos value: bool) -> bool
-                        executes(total)
-                    {
-                        loop {}
-                    }
-                "#,
-                1,
-            )])
-            .expect("fixture `updated_sources` call must succeed");
-
-        let proof = updated
-            .execution_properties(source_function_body_key(&updated, "identity"))
-            .expect("fixture callable must resolve its execution properties");
-
-        assert!(proof.value().properties.is_empty());
-
-        assert_eq!(first.value().properties, std::collections::BTreeSet::from([Total]));
-    }
     #[test]
     fn callee_requirements_are_not_unconditional_caller_evidence() {
         let compilation = compilation(
@@ -1197,11 +750,12 @@ mod tests {
             DiagnosticKind::CheckingRequirementNotProven,
         );
 
-        let proof = compilation
-            .execution_properties(source_function_body_key(&compilation, "guarded"))
-            .expect("fixture callable must resolve its execution properties");
+        let proof = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &source_function_body_key(&compilation, "guarded"),
+        );
 
-        assert_eq!(proof.value().properties, std::collections::BTreeSet::from([Total]));
+        assert!(!proof.has_errors(), "{proof:?}");
     }
     #[test]
     fn nullable_match_execution_proofs_respect_payload_conditions() {
@@ -1249,11 +803,12 @@ mod tests {
 
             let application = compilation(&source);
 
-            let evidence = application
-                .execution_properties(source_function_body_key(&application, "root"))
-                .expect("fixture callable must resolve its execution properties");
+            let evidence = crate::test_support::declaration_diagnostics(
+                &application,
+                &source_function_body_key(&application, "root"),
+            );
 
-            bray_testing::assert_error_free(evidence.diagnostics(), valid, &source);
+            bray_testing::assert_error_free(&evidence, valid, &source);
         }
     }
 
@@ -1280,11 +835,12 @@ mod tests {
 
             let application = compilation(&source);
 
-            let evidence = application
-                .execution_properties(source_function_body_key(&application, "root"))
-                .expect("fixture callable must resolve its execution properties");
+            let evidence = crate::test_support::declaration_diagnostics(
+                &application,
+                &source_function_body_key(&application, "root"),
+            );
 
-            bray_testing::assert_error_free(evidence.diagnostics(), valid, &source);
+            bray_testing::assert_error_free(&evidence, valid, &source);
         }
     }
 
@@ -2263,10 +1819,11 @@ extern trusted func existing() -> DataPointer<u8>
             DiagnosticKind::CheckingExecutionGuaranteeNotProven,
         );
 
-        let proof = compilation
-            .execution_properties(crate::test_support::source_trait_callable_member_body_key(&compilation, "read"))
-            .expect("fixture callable must resolve its execution properties");
+        let proof = crate::test_support::declaration_diagnostics(
+            &compilation,
+            &crate::test_support::source_trait_callable_member_body_key(&compilation, "read"),
+        );
 
-        assert!(proof.value().properties.is_empty());
+        bray_testing::assert_goal_state_diagnostic_kind(&proof, DiagnosticKind::CheckingExecutionGuaranteeNotProven);
     }
 }
