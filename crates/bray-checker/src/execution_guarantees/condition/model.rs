@@ -106,11 +106,6 @@ pub enum ExecutionConditionKind {
         value: Arc<ExecutionCondition>,
         storage: Arc<bray_bound_tree::StorageCapturedValue>,
     },
-    /// The actual future or task value and its complete latent environment.
-    DeferredValue {
-        value: Arc<ExecutionCondition>,
-        frame: Arc<crate::execution_guarantees::ExecutionDeferredValue>,
-    },
     /// Current data retains its identity independently of its observation role.
     /// Reference contents never transfer ownership of the reached storage.
     Observation {
@@ -186,7 +181,6 @@ pub struct ExecutionCondition(pub(super) Arc<ConditionNode>);
 pub(in crate::execution_guarantees) struct ConditionNode {
     pub(super) kind: ExecutionConditionKind,
     pub(super) hash: u64,
-    contains_deferred: bool,
     contains_storage: bool,
     contains_redundant_reference_context: bool,
     may_observe_live_value: bool,
@@ -235,8 +229,7 @@ impl ConditionNode {
         let hash = super::hashing::structural_hash(&kind);
         let may_observe_live_value = kind.may_observe_live_value();
 
-        let mut contains_deferred = matches!(kind, ExecutionConditionKind::DeferredValue { .. });
-        let mut contains_storage = contains_deferred || matches!(kind, ExecutionConditionKind::CapturedValue { .. });
+        let mut contains_storage = matches!(kind, ExecutionConditionKind::CapturedValue { .. });
 
         let mut contains_redundant_reference_context = match &kind {
             ExecutionConditionKind::Observation {
@@ -244,7 +237,6 @@ impl ConditionNode {
                 contents,
                 kind: super::ExecutionObservationKind::Reference,
             } => ExecutionCondition::redundant_reference_contents(owner, contents).is_some(),
-            ExecutionConditionKind::DeferredValue { value, .. } => value.contains_redundant_reference_context(),
             _ => false,
         };
 
@@ -260,7 +252,6 @@ impl ConditionNode {
 
         // One pass keeps node construction to a single child iterator.
         let _ = kind.try_for_each_structural_child(&mut |child| {
-            contains_deferred |= child.contains_deferred();
             contains_storage |= child.contains_storage();
             contains_redundant_reference_context |= child.contains_redundant_reference_context();
             roots |= child.0.roots;
@@ -282,7 +273,6 @@ impl ConditionNode {
         Self {
             kind,
             hash,
-            contains_deferred,
             contains_storage,
             contains_redundant_reference_context,
             may_observe_live_value,
@@ -315,9 +305,9 @@ impl ConditionNode {
     }
 
     /// Whether this node and a node with canonical children have equal fields,
-    /// identical children and the same storage and frame records.
+    /// identical children and the same storage records.
     ///
-    /// Captured storage and deferred frames compare by contents, but state
+    /// Captured storage compares by contents, but state
     /// transitions map each record by identity, so equal records stay distinct.
     pub(super) fn same_node(&self, other: &Self) -> bool {
         let same_records = match (&self.kind, &other.kind) {
@@ -325,10 +315,6 @@ impl ConditionNode {
                 ExecutionConditionKind::CapturedValue { storage, .. },
                 ExecutionConditionKind::CapturedValue { storage: other, .. },
             ) => Arc::ptr_eq(storage, other),
-            (
-                ExecutionConditionKind::DeferredValue { frame, .. },
-                ExecutionConditionKind::DeferredValue { frame: other, .. },
-            ) => Arc::ptr_eq(frame, other),
             _ => true,
         };
 
@@ -382,10 +368,6 @@ impl ExecutionCondition {
 
             values.into()
         })
-    }
-
-    pub(super) fn contains_deferred(&self) -> bool {
-        self.0.contains_deferred
     }
 
     /// The memoized result of a pure rewrite of this node into a value without its own root.
@@ -470,7 +452,6 @@ impl ExecutionCondition {
                 ExecutionConditionKind::Unknown => return true,
                 ExecutionConditionKind::Trusted(value)
                 | ExecutionConditionKind::CapturedValue { value, .. }
-                | ExecutionConditionKind::DeferredValue { value, .. }
                 | ExecutionConditionKind::Borrowed(value)
                 | ExecutionConditionKind::Discriminant(value)
                 | ExecutionConditionKind::Descriptor(_, value)
@@ -509,7 +490,6 @@ impl ExecutionCondition {
             | ExecutionConditionKind::Call(_, _, _, operands, _) => operands.contains_trusted(),
             ExecutionConditionKind::Tagged(_, value)
             | ExecutionConditionKind::CapturedValue { value, .. }
-            | ExecutionConditionKind::DeferredValue { value, .. }
             | ExecutionConditionKind::VariantTest(_, value)
             | ExecutionConditionKind::Discriminant(value)
             | ExecutionConditionKind::Descriptor(_, value)
@@ -570,7 +550,6 @@ impl ExecutionCondition {
             }
             ExecutionConditionKind::Trusted(value)
             | ExecutionConditionKind::CapturedValue { value, .. }
-            | ExecutionConditionKind::DeferredValue { value, .. }
             | ExecutionConditionKind::Borrowed(value)
             | ExecutionConditionKind::Discriminant(value)
             | ExecutionConditionKind::Descriptor(_, value)

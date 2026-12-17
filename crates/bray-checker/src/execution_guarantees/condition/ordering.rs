@@ -92,9 +92,6 @@ impl ConditionNode {
             (C::CapturedValue { value, storage }, C::CapturedValue { value: other_value, storage: other_storage }) => {
                 child(value, other_value).then_with(|| same_or_cmp(storage, other_storage))
             }
-            (C::DeferredValue { value, frame }, C::DeferredValue { value: other_value, frame: other_frame }) => {
-                child(value, other_value).then_with(|| same_or_cmp(frame, other_frame))
-            }
             (C::PostState(mutation, owner), C::PostState(other_mutation, other_owner)) => {
                 mutation.cmp(other_mutation).then_with(|| child(owner, other_owner))
             }
@@ -174,8 +171,7 @@ impl ConditionNode {
                 | C::Repeated(_)
                 | C::Entry { .. }
                 | C::StorageValue(..)
-                | C::CapturedValue { .. }
-                | C::DeferredValue { .. },
+                | C::CapturedValue { .. },
                 _,
             ) => self
                 .kind

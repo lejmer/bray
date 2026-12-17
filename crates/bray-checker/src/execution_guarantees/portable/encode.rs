@@ -213,7 +213,7 @@ impl<'a> ConditionEncoder<'a> {
         let values = self.values;
 
         let data = match condition.kind() {
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => {
+            K::CapturedValue { value, .. } => {
                 return self.encode(value);
             }
             K::Boolean(value) => ConstantTermData::Value(values.intern_constant_value(ConstantValueData::new(

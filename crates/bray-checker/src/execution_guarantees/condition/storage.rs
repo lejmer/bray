@@ -1,4 +1,3 @@
-use crate::execution_guarantees::ExecutionDeferredValue;
 use bray_bound_tree::{StorageCapturedValue, StorageProjection};
 use bray_symbols::CapturedValueOperation as Operation;
 use std::sync::Arc;
@@ -6,27 +5,6 @@ use std::sync::Arc;
 use super::{ExecutionCondition, ExecutionConditionKind as K, ExecutionOperands};
 
 impl ExecutionCondition {
-    /// Retains the captured environment on the actual value rather than in an owner lookup table.
-    pub(crate) fn with_deferred_value(
-        self,
-        frame: std::sync::Arc<crate::execution_guarantees::ExecutionDeferredValue>,
-    ) -> Self {
-        if let K::CapturedValue { value, storage } = self.kind() {
-            return value
-                .as_ref()
-                .clone()
-                .with_deferred_value(frame)
-                .captured_value(storage.clone());
-        }
-
-        let value = match self.kind() {
-            K::DeferredValue { value, .. } => std::sync::Arc::clone(value),
-            _ => std::sync::Arc::new(self),
-        };
-
-        Self::new(K::DeferredValue { value, frame })
-    }
-
     /// Captures physical information with this evaluated value, sharing its data and carried graph.
     pub(crate) fn captured_value(
         self,
@@ -72,13 +50,7 @@ impl ExecutionCondition {
         }
 
         self.without_storage_memo(|value| {
-            Self::map_value_metadata(
-                Self::contains_storage,
-                |_| None,
-                |_| false,
-                |_, frame| Some(Arc::clone(frame)),
-                false,
-            )(value)
+            Self::map_value_metadata(Self::contains_storage, false)(value)
         })
     }
 
@@ -86,28 +58,18 @@ impl ExecutionCondition {
     pub(super) fn predicate_value(&self) -> Self {
         Self::map_value_metadata(
             |value| value.contains_storage() || value.contains_redundant_reference_context(),
-            |_| None,
-            |_| false,
-            |_, frame| Some(Arc::clone(frame)),
             true,
         )(self)
     }
 
     fn map_value_metadata(
         visit: impl Fn(&Self) -> bool,
-        mut storage: impl FnMut(&Arc<StorageCapturedValue>) -> Option<Arc<StorageCapturedValue>>,
-        keep: impl Fn(&Self) -> bool,
-        mut deferred: impl FnMut(
-            &Arc<ExecutionDeferredValue>,
-            &Arc<ExecutionDeferredValue>,
-        ) -> Option<Arc<ExecutionDeferredValue>>,
         canonical_references: bool,
     ) -> impl FnMut(&Self) -> Self {
         use std::collections::HashMap;
 
         // Retain each original while its address indexes this traversal.
         let mut mapped = HashMap::<*const K, (Self, Self)>::new();
-        let mut frames = HashMap::new();
 
         move |root| {
             if !visit(root) {
@@ -132,21 +94,13 @@ impl ExecutionCondition {
                 if !expanded {
                     pending.push((value, true));
 
-                    if let K::DeferredValue { value: data, .. } = value.kind()
-                        && !keep(value)
-                    {
-                        if visit(data) {
-                            pending.push((data.as_ref(), false));
+                    let _ = value.kind().try_for_each_structural_child(&mut |child| {
+                        if visit(child) {
+                            pending.push((child, false));
                         }
-                    } else {
-                        let _ = value.kind().try_for_each_structural_child(&mut |child| {
-                            if visit(child) {
-                                pending.push((child, false));
-                            }
 
-                            std::ops::ControlFlow::Continue(())
-                        });
-                    }
+                        std::ops::ControlFlow::Continue(())
+                    });
 
                     continue;
                 }
@@ -159,37 +113,7 @@ impl ExecutionCondition {
                 };
 
                 let rewritten = match value.kind() {
-                    K::CapturedValue { value: data, storage: original } => match storage(original) {
-                        None => child(data),
-                        Some(snapshot) if !changed(data) && Arc::ptr_eq(&snapshot, original) => value.clone(),
-                        Some(snapshot) => {
-                            Self::new(K::CapturedValue { value: Arc::new(child(data)), storage: snapshot })
-                        }
-                    },
-                    K::DeferredValue { value: data, .. } if !keep(value) => child(data),
-                    K::DeferredValue { value: data, frame } => {
-                        let updated = frames.entry(Arc::as_ptr(frame)).or_insert_with(|| {
-                            let mapped_frame = if frame.conditions().any(changed) {
-                                Arc::new(
-                                    frame
-                                        .try_map_conditions(|condition| {
-                                            Ok::<_, std::convert::Infallible>(child(condition))
-                                        })
-                                        .expect("mapping existing conditions is infallible"),
-                                )
-                            } else {
-                                Arc::clone(frame)
-                            };
-
-                            deferred(frame, &mapped_frame)
-                        });
-
-                        match updated {
-                            None => child(data),
-                            Some(updated) if !changed(data) && Arc::ptr_eq(updated, frame) => value.clone(),
-                            Some(updated) => child(data).with_deferred_value(Arc::clone(updated)),
-                        }
-                    }
+                    K::CapturedValue { value: data, .. } => child(data),
                     K::Observation {
                         owner,
                         contents,

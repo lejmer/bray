@@ -68,8 +68,7 @@ impl Graph {
                     K::ValueAlias(..)
                     | K::Trusted(_)
                     | K::Entry { .. }
-                    | K::CapturedValue { .. }
-                    | K::DeferredValue { .. } => false,
+                    | K::CapturedValue { .. } => false,
                     _ => true,
                 };
 
@@ -104,7 +103,6 @@ impl Graph {
         match condition.kind() {
             K::Boolean(value) => Literal { holds: *value, ..TRUE },
             K::CapturedValue { value, .. }
-            | K::DeferredValue { value, .. }
             | K::Borrowed(value)
             | K::Observation { contents: value, .. } => self.literal(value),
             K::Entry { condition: value, captured } => {

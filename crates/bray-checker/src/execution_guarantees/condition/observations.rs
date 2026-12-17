@@ -8,7 +8,6 @@ impl ExecutionCondition {
     pub(crate) fn selector_name(&self) -> Option<crate::ValueName> {
         match self.kind() {
             crate::ExecutionConditionKind::CapturedValue { value: origin, .. }
-            | crate::ExecutionConditionKind::DeferredValue { value: origin, .. }
             | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_name(),
             crate::ExecutionConditionKind::Joined(..)
             | crate::ExecutionConditionKind::PostState(..)
@@ -70,7 +69,6 @@ impl ExecutionCondition {
         loop {
             pointer = match pointer.kind() {
                 Kind::CapturedValue { value, .. }
-                | Kind::DeferredValue { value, .. }
                 | Kind::Observation {
                     contents: value,
                     kind: ObservationKind::Owned | ObservationKind::Scalar,
@@ -88,8 +86,7 @@ impl ExecutionCondition {
 
         loop {
             match value.kind() {
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } => value = captured,
                 crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => {
                     value = &values[0]
                 }
@@ -129,8 +126,7 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. } => return None,
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } => value = captured,
                 crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => {
                     value = &values[0]
                 }
@@ -171,8 +167,7 @@ impl ExecutionCondition {
 
         loop {
             match value.kind() {
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } => value = captured,
                 crate::ExecutionConditionKind::Projection(component, parent) => {
                     path.push(*component);
                     value = parent;
@@ -268,7 +263,6 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::Predicate(_, _, operands)
                 | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => pending.extend(operands.iter()),
                 crate::ExecutionConditionKind::CapturedValue { value, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value, .. }
                 | crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
                 | crate::ExecutionConditionKind::Projection(_, value)
@@ -313,8 +307,7 @@ impl ExecutionCondition {
 
     fn push_observations<'a>(&'a self, pending: &mut Vec<&'a Self>) {
         match self.kind() {
-            crate::ExecutionConditionKind::CapturedValue { value, .. }
-            | crate::ExecutionConditionKind::DeferredValue { value, .. } => pending.push(value),
+            crate::ExecutionConditionKind::CapturedValue { value, .. } => pending.push(value),
             crate::ExecutionConditionKind::ValueAlias(left, right)
             | crate::ExecutionConditionKind::Element(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
             crate::ExecutionConditionKind::Operation(_, operands)
@@ -431,7 +424,6 @@ impl ExecutionCondition {
                     pending.extend(operands.iter().map(|value| (value, live)))
                 }
                 crate::ExecutionConditionKind::CapturedValue { value, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value, .. }
                 | crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
                 | crate::ExecutionConditionKind::Trusted(value)

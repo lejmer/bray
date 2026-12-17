@@ -77,8 +77,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
     *budget = remaining;
 
     Ok(match value.kind() {
-        crate::ExecutionConditionKind::CapturedValue { value, .. }
-        | crate::ExecutionConditionKind::DeferredValue { value, .. } => condition(scope, value, budget)?,
+        crate::ExecutionConditionKind::CapturedValue { value, .. } => condition(scope, value, budget)?,
         crate::ExecutionConditionKind::StorageValue(_, operands) => match operands.first() {
             Some(source) => condition(scope, source, budget)?,
             None => Condition::Unknown,

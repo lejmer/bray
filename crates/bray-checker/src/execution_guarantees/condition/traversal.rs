@@ -39,18 +39,6 @@ pub(super) fn mutation_bit(occurrence: bray_bound_tree::BoundExecutionSite) -> u
     1 << (hash.finish() % 64)
 }
 
-#[inline(never)]
-fn visit_frame_conditions<'a>(
-    frame: &'a crate::execution_guarantees::ExecutionDeferredValue,
-    visit: &mut dyn FnMut(&'a ExecutionCondition) -> ControlFlow<()>,
-) -> ControlFlow<()> {
-    for condition in frame.conditions() {
-        visit(condition)?;
-    }
-
-    ControlFlow::Continue(())
-}
-
 pub(super) fn visit_once<K: Eq + Hash>(visited: &mut HashSet<K>, node: K, has_pending: bool) -> bool {
     if has_pending {
         visited.insert(node)
@@ -64,7 +52,6 @@ impl ExecutionCondition {
     pub(crate) fn map_children(&self, mut map: impl FnMut(&Self) -> Self) -> Self {
         match self.kind() {
             K::CapturedValue { value, storage } => map(value).captured_value(storage.clone()),
-            K::DeferredValue { value, frame } => map(value).with_deferred_value(Arc::clone(frame)),
             K::StorageValue(operation, operands) => {
                 Self::storage_value(*operation, operands.iter().map(&mut map).collect())
             }
@@ -213,7 +200,6 @@ impl super::ExecutionConditionKind {
             | K::Discriminant(value)
             | K::Descriptor(_, value)
             | K::CapturedValue { value, .. }
-            | K::DeferredValue { value, .. }
             | K::Tagged(_, value)
             | K::VariantTest(_, value)
             | K::Projection(_, value)
@@ -329,7 +315,6 @@ impl super::ExecutionConditionKind {
 
         match self {
             K::PostState(_, origin) => visit(origin),
-            K::DeferredValue { frame, .. } => visit_frame_conditions(frame, visit),
             _ => ControlFlow::Continue(()),
         }
     }

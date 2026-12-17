@@ -66,9 +66,6 @@ impl ExecutionCondition {
         }
 
         match base.kind() {
-            K::DeferredValue { value, frame } => {
-                Self::constructed(value.as_ref().clone(), fields).with_deferred_value(Arc::clone(frame))
-            }
             K::CapturedValue { value, storage } => {
                 let mut updated = storage.as_ref().clone();
 
@@ -214,7 +211,7 @@ impl ExecutionCondition {
 
     pub(crate) fn observation_kind(&self) -> Option<ObservationKind> {
         match self.kind() {
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => value.observation_kind(),
+            K::CapturedValue { value, .. } => value.observation_kind(),
             K::Observation { kind, .. } => Some(*kind),
             _ => None,
         }
@@ -223,7 +220,7 @@ impl ExecutionCondition {
     /// Reached data does not own storage. The reference value retains its access capability.
     pub(crate) fn current_referent(&self) -> Option<&Self> {
         match self.kind() {
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } => value.current_referent(),
+            K::CapturedValue { value, .. } => value.current_referent(),
             K::Observation { contents, kind: ObservationKind::Reference, .. } => Some(contents),
             _ => None,
         }
@@ -236,7 +233,6 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 K::CapturedValue { value: contents, .. }
-                | K::DeferredValue { value: contents, .. }
                 | K::Observation { contents, kind: ObservationKind::Scalar, .. } => value = contents,
                 K::Borrowed(contents) | K::Observation { contents, kind: ObservationKind::Reference, .. } => {
                     return Some(contents);
@@ -247,7 +243,7 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn is_reference(&self) -> bool {
-        if let K::CapturedValue { value, .. } | K::DeferredValue { value, .. } = self.kind() {
+        if let K::CapturedValue { value, .. } = self.kind() {
             return value.is_reference();
         }
 
@@ -262,8 +258,7 @@ impl ExecutionCondition {
             match value.kind() {
                 K::Borrowed(contents)
                 | K::Observation { contents, .. }
-                | K::CapturedValue { value: contents, .. }
-                | K::DeferredValue { value: contents, .. } => value = contents,
+                | K::CapturedValue { value: contents, .. } => value = contents,
                 _ => return value,
             }
         }
@@ -314,7 +309,7 @@ impl ExecutionCondition {
     /// Observe the current reached value. Only checked ownership transitions may move it.
     pub(crate) fn into_referent(self) -> Self {
         match self.kind() {
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } if value.is_reference() => {
+            K::CapturedValue { value, .. } if value.is_reference() => {
                 value.as_ref().clone().into_referent()
             }
             K::Borrowed(value)
@@ -332,11 +327,6 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            K::DeferredValue { value, frame } => value
-                .as_ref()
-                .clone()
-                .argument_value(false)
-                .with_deferred_value(Arc::clone(frame)),
             K::CapturedValue { value, storage } => {
                 let actual = value.as_ref().clone().argument_value(false);
 

@@ -7,7 +7,6 @@ impl ExecutionCondition {
     pub(crate) fn discriminant(&self) -> Self {
         match self.kind() {
             K::CapturedValue { value: contents, .. }
-            | K::DeferredValue { value: contents, .. }
             | K::Observation { contents, .. }
             | K::Borrowed(contents)
             | K::Constructed(contents, _) => contents.discriminant(),
@@ -51,7 +50,6 @@ impl ExecutionCondition {
             match value.kind() {
                 K::Constructed(base, _) | K::Discriminant(base) => value = base,
                 K::CapturedValue { value: contents, .. }
-                | K::DeferredValue { value: contents, .. }
                 | K::Observation { contents, .. }
                 | K::Borrowed(contents) => value = contents,
                 _ => return value,
@@ -63,7 +61,6 @@ impl ExecutionCondition {
         match self.kind() {
             K::Unknown => self,
             K::CapturedValue { value, .. }
-            | K::DeferredValue { value, .. }
             | K::Borrowed(value)
             | K::Observation { contents: value, .. } => value.as_ref().clone().matches_variant(variant),
             K::Literal(value) if let bray_symbols::ConstantValueKind::Union { variant: active, .. } = value.kind() => {

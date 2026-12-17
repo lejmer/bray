@@ -52,7 +52,7 @@ impl ExecutionCondition {
 
         match self.kind() {
             K::Unknown => {}
-            K::CapturedValue { value: contents, .. } | K::DeferredValue { value: contents, .. } => {
+            K::CapturedValue { value: contents, .. } => {
                 contents.as_ref().clone().assume_proof(value, expose_trusted_truth, insert)
             }
             K::Observation { .. } | K::Borrowed(_) => {
