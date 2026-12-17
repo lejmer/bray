@@ -104,7 +104,7 @@ fn selected_cleanup(
             (MirGeneratedLifecycleRole::Cleanup(*phase), place, collection)
         }
         MirOperationKind::Quiesce { place, collection } => (MirGeneratedLifecycleRole::Quiesce, place, collection),
-        MirOperationKind::ReleaseBuffer { place, collection } => {
+        MirOperationKind::ReleaseBuffer { place, collection, .. } => {
             (MirGeneratedLifecycleRole::ReleaseBuffer, place, collection)
         }
         MirOperationKind::Destroy { place, collection, abandoned } => (

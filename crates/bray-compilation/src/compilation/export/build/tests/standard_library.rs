@@ -446,6 +446,59 @@ fn raw_buffer_views_share_the_owners_declared_backing_type() {
 }
 
 #[test]
+fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
+    for (call, capabilities, expected) in [
+        (
+            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "uses(manual_alloc)",
+            None,
+        ),
+        (
+            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
+        ),
+        (
+            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "uses(manual_alloc)",
+            None,
+        ),
+        (
+            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
+        ),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using std.memory;
+
+            trusted func renew(
+                pos source: std.memory.RawBuffer<u8>,
+                pos replacement: std.memory.RawBuffer<u8>,
+            ) -> std.memory.RawBuffer<u8>
+                {capabilities}
+            {{
+                let mut buffer = source;
+
+                {call}
+
+                return buffer;
+            }}
+        "#
+        );
+
+        let compilation = memory_library_compilation([source.as_str()]);
+
+        let checked = crate::test_support::source_function_lowering(&compilation, "renew");
+
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
+    }
+}
+
+#[test]
 fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
     // The promise makes the body prove what the types of the values that it changes require.
     let compilation = memory_library_compilation([r#"

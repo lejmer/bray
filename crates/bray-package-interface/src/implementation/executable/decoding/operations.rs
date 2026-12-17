@@ -121,6 +121,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             28 => Ok(MirOperationKind::ReleaseBuffer {
                 place: self.place()?,
                 collection: self.cleanup_collection()?.map(Box::new),
+                contract: None,
             }),
             33 => Ok(MirOperationKind::ReleaseOwnedStorage {
                 place: self.place()?,

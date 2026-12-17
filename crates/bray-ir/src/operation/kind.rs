@@ -190,6 +190,9 @@ pub enum MirOperationKind {
         place: MirPlace,
         /// Enclosing outcome collection, or one owned by this boundary.
         collection: Option<Box<crate::MirCleanupCollection>>,
+        /// The contract of the function whose call this release finishes. A release that the compiler adds itself has
+        /// none.
+        contract: Option<Box<MirOperationContract>>,
     },
     /// Release an owned indirection's storage after its target has been moved out.
     ///
