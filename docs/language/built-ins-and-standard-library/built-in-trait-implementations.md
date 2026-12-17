@@ -99,8 +99,9 @@ operands, so it wraps a copy, and a plain value adapts only when its type [can b
 - **Slices.** `[T](Equatable<[T]>)` holds when both slices have the same length and every pair of elements is equal.
   `[T](Comparable<[T]>)` compares the elements by position. When one slice is a prefix of the other, the shorter slice
   comes first.
-- **Owned indirection.** `box[S] T(Equatable<box[R] T>)` and `box[S] T(Comparable<box[R] T>)` compare the contents. The
-  storage policies take no part.
+- **Owned indirection.** `box[S] T(Equatable<box[S] T>)` and `box[S] T(Comparable<box[S] T>)` compare the contents,
+  which they reach through `Storage<T>.borrow`. Boxes with different storage policies have different types, so
+  `left.* == right.*` compares their contents.
 - **Borrows.** `&T(Equatable<&T>)`, `&mut T(Equatable<&mut T>)`, and the matching `Comparable` implementations compare
   the values that the borrows reach, not their addresses.
 

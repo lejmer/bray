@@ -51,7 +51,7 @@ impl Lowerer<'_> {
 
 /// Reaches the target of the owned indirection in `owner` through the storage policy's borrow, and returns its place.
 /// `addressed` is the target's place in terms of its owner, for a body whose check follows ownership through the pointer.
-pub(super) fn reach_owned_target(
+pub(crate) fn reach_owned_target(
     builder: &mut MirUnitBuilder,
     values: &SemanticValueStore,
     block: MirBlockId,

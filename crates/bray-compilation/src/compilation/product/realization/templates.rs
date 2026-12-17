@@ -147,6 +147,7 @@ impl Compilation {
                 result,
                 instance.key().target(),
                 &self.codegen_type_form_parts(callable, cancellation)?,
+                self.codegen_owned_borrow(&parameters, cancellation)?,
             )
             .map_err(Into::into);
         }
@@ -192,6 +193,60 @@ impl Compilation {
         }
 
         Ok(parts)
+    }
+
+    /// Returns the storage policy's shared borrow that a built-in comparison of two boxes reaches their contents
+    /// through, and nothing for any other comparison.
+    fn codegen_owned_borrow(
+        &self,
+        parameters: &[bray_symbols::TypeId],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bray_bound_tree::StorageProtocolCall>, CodegenPreparationError> {
+        let values = self.semantic_value_store()?;
+
+        let left = parameters.first().expect("a type form comparison has two operands");
+
+        let bray_symbols::TypeData::Borrow { target: form, .. } = values.type_data(*left) else {
+            panic!("a type form comparison borrows its operands, not {left:?}");
+        };
+
+        let bray_symbols::TypeData::OwnedIndirection { storage, target } = values.type_data(*form) else {
+            return Ok(None);
+        };
+
+        let member = bray_compiler_known::CompilerKnownDeclarationKey::try_new("StorageBorrow")
+            .expect("the storage borrow has a valid key");
+
+        let binding_context = self.binding_context(cancellation)?;
+
+        let selected = crate::compilation::operation::selected_storage_callable(
+            self,
+            &binding_context,
+            *storage,
+            *target,
+            &member,
+            cancellation,
+        )?;
+
+        if selected.diagnostics().has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(selected.diagnostics().clone()));
+        }
+
+        let (_, _, callable, signature) = selected
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("checked box {storage:?} of {target:?} has a storage borrow"));
+
+        let [parameter] = signature.parameters() else {
+            panic!("a storage borrow has one parameter: {signature:?}");
+        };
+
+        Ok(Some(bray_bound_tree::StorageProtocolCall::new(
+            *callable,
+            signature.callable_type(),
+            parameter.ty(),
+            signature.result(),
+        )))
     }
 
     fn codegen_external_callable_template(

@@ -114,6 +114,8 @@ fn type_forms_order_totally_when_their_parts_do() {
         const TUPLE_REAL: bool = total<(u32, r64)>();
         const SINGLE_REAL: bool = total<(r32,)>();
         const NESTED_TUPLE: bool = total<((u8, char), [Version; 2])>();
+        const BOX: bool = total<box[Heap] Version>();
+        const BOX_REAL: bool = total<box[Heap] r64>();
     "#
     ));
 
@@ -130,6 +132,8 @@ fn type_forms_order_totally_when_their_parts_do() {
             ("TUPLE_REAL", false),
             ("SINGLE_REAL", false),
             ("NESTED_TUPLE", true),
+            ("BOX", true),
+            ("BOX_REAL", false),
         ],
     );
 }
@@ -162,6 +166,41 @@ fn tuples_compare_through_their_elements() {
     ));
 
     assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn boxes_compare_through_their_contents() {
+    let errors = source_errors(&format!(
+        r#"{VERSIONS}
+        struct Plain
+        {{
+        }}
+
+        func same<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
+        {{
+            return left == right;
+        }}
+
+        func check(pos left: &box[Heap] Version, pos right: &box[Heap] Version) -> bool
+        {{
+            let name: box[Heap] string = box[Heap]("one");
+            let other: box[Heap] string = box[Heap]("two");
+
+            return left.* == right.* && left.* <= right.* && same<box[Heap] string>(&name, &other);
+        }}
+
+        func plain(pos first: &box[Heap] Plain, pos second: &box[Heap] Plain) -> bool
+        {{
+            return first.* == second.*;
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
+        ["first.* == second.*"],
+        "{errors:#?}"
+    );
 }
 
 #[test]

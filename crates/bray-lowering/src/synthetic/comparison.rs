@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundCallResult, CheckedMemoryOperationKind, ConstructionTarget};
+use bray_bound_tree::{BoundCallResult, CheckedMemoryOperationKind, ConstructionTarget, StorageProtocolCall};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBinaryOperator, MirBlockId, MirBlockKind, MirCall, MirCallReportEdge,
@@ -26,13 +26,15 @@ pub struct TypeFormPart {
     pub requirement: ImplementationRequirementKey,
 }
 
-/// Builds the body of a built-in `equals` or `compare` for a nullable type, an array, a slice, a borrow or a tuple.
-/// The body compares the parts from left to right through `parts` and stops at the first pair that decides the
+/// Builds the body of a built-in `equals` or `compare` for a nullable type, an array, a slice, a box, a borrow or a
+/// tuple. The body compares the parts from left to right through `parts` and stops at the first pair that decides the
 /// result. `compare` returns no value as soon as a pair has no order. A tuple has one part for each element, and every
-/// other type form has one part.
+/// other type form has one part. A box reaches its contents through `owned_borrow`, its storage policy's shared
+/// borrow.
 #[expect(
     clippy::too_many_arguments,
-    reason = "the body joins the semantic stores, its checked callable types, its target and the part it compares"
+    reason = "the body joins the semantic stores, its checked callable types, its target, the part it compares and the \
+              storage borrow of a box"
 )]
 pub fn lower_type_form_comparison(
     values: &SemanticValueStore,
@@ -44,6 +46,7 @@ pub fn lower_type_form_comparison(
     result: TypeId,
     target: &MirTargetContract,
     parts: &[TypeFormPart],
+    owned_borrow: Option<StorageProtocolCall>,
 ) -> Result<MirUnit, SyntheticLoweringError> {
     let source = MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
@@ -103,6 +106,7 @@ pub fn lower_type_form_comparison(
         result,
         ordering,
         parts,
+        owned_borrow,
     };
 
     body.lower(entry, left?, right?)?;
@@ -132,6 +136,8 @@ struct Body<'a> {
     /// The `Ordering` representation and type for `compare`, and nothing for `equals`.
     ordering: Option<(CompilerKnownOrderingRepresentation, TypeId)>,
     parts: &'a [TypeFormPart],
+    /// The storage policy's shared borrow for a box, and nothing for every other type form.
+    owned_borrow: Option<StorageProtocolCall>,
 }
 
 impl Body<'_> {
@@ -149,6 +155,32 @@ impl Body<'_> {
                 ];
 
                 let (block, value) = self.call_part(entry, self.part(), parts)?;
+
+                self.ret(block, value);
+
+                Ok(())
+            }
+            (TypeData::OwnedIndirection { .. }, TypeData::OwnedIndirection { .. }) => {
+                let call = self
+                    .owned_borrow
+                    .expect("a box comparison reaches the contents through the storage policy");
+
+                let [left_value, right_value] = [(&left, left_form), (&right, right_form)].map(|(operand, form)| {
+                    let owner = operand.project(MirProjectionKind::Dereference, form);
+
+                    crate::lowering::reach_owned_target(
+                        self.builder,
+                        self.values,
+                        entry,
+                        &self.source,
+                        &owner,
+                        call,
+                        None,
+                    )
+                    .map_err(SyntheticLoweringError::Capacity)
+                });
+
+                let (block, value) = self.call_part(entry, self.part(), [left_value?, right_value?])?;
 
                 self.ret(block, value);
 
