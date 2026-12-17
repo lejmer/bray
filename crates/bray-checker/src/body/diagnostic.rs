@@ -261,8 +261,13 @@ pub fn copied_witness_diagnostics<C: CheckerRequestContext + ?Sized>(
                 SeverityKind::Error,
             )
             .with_primary_span(source.span())
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, source.span()))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TrustedWitnessTransferRequired).with_arg(transfer.clone()))
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::UnestablishedCondition,
+                source.span(),
+            ))
+            .with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::TrustedWitnessTransferRequired).with_arg(transfer.clone()),
+            )
             .with_arg(transfer),
         );
     }

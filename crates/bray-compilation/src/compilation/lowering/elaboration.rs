@@ -5,10 +5,9 @@ use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
     UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
-    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
-    copied_witness_diagnostics, reached_unreachable_diagnostics, rejected_accesses, unproven_requirement_diagnostics,
-    unproven_value_diagnostics,
+    calls_with_trusted_requirements, changed_inputs, changed_types, copied_witness_diagnostics, escaping_borrows,
+    evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
+    reached_unreachable_diagnostics, rejected_accesses, unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -463,8 +462,12 @@ impl Compilation {
         let BodyProofs { own_clauses, obligations, compile_time, .. } = *proofs;
         let mut errors = DiagnosticBag::new();
 
-        let UnprovenClauses { requirements, postconditions, values, copied_witnesses } =
-            obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
+        let UnprovenClauses {
+            requirements,
+            postconditions,
+            values,
+            copied_witnesses,
+        } = obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
         if !requirements.is_empty() {
             let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;

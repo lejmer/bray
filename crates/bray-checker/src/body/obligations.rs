@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
 use bray_ir::{
-    MirAggregateKind, MirBlockId, MirOmission, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
-    MirValueId,
+    MirAggregateKind, MirBlockId, MirOmission, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirProjectionKind, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
@@ -146,7 +146,9 @@ fn copies_values(unit: &MirUnit) -> bool {
         let mut copies = matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
             if aggregate.kind() == MirAggregateKind::RepeatedArray);
 
-        operation.kind().for_each_operand(|operand| copies |= matches!(operand, MirOperand::Copy(_)));
+        operation
+            .kind()
+            .for_each_operand(|operand| copies |= matches!(operand, MirOperand::Copy(_)));
 
         copies
     })

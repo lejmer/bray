@@ -268,18 +268,18 @@ impl ValueTypes {
             ("WideNulTerminatedRead", Contents),
         ];
 
-        self.built_in.extend(known.declarations().iter().filter_map(|symbol| {
-            match symbol {
+        self.built_in
+            .extend(known.declarations().iter().filter_map(|symbol| match symbol {
                 bray_symbols::AnySymbolId::Predicate(predicate) => Some(PredicateDefinitionSymbolId::from(*predicate)),
                 _ => None,
-            }
-        }));
+            }));
 
         self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
             // A predicate that the target leaves out can still be named, as the device ones are.
             let predicate = known
                 .provider()
                 .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
+
             let has_count = matches!(
                 name,
                 "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs"

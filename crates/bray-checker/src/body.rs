@@ -50,8 +50,8 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    changed_input_diagnostic, reached_unreachable_diagnostics, unfollowed_requirement_diagnostics,
-    copied_witness_diagnostics, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
+    changed_input_diagnostic, copied_witness_diagnostics, reached_unreachable_diagnostics,
+    unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
     unproven_value_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};

@@ -44,7 +44,10 @@ impl TrustedConditions<'_, '_> {
             let copies = self.premises.block(*block).operations().iter().any(|id| {
                 let mut copies = self.repeated_element(*id).is_some();
 
-                self.premises.operation(*id).kind().for_each_operand(|operand| copies |= copies_value(operand));
+                self.premises
+                    .operation(*id)
+                    .kind()
+                    .for_each_operand(|operand| copies |= copies_value(operand));
 
                 copies
             });
@@ -55,7 +58,9 @@ impl TrustedConditions<'_, '_> {
 
             let mut standing = Vec::new();
 
-            found.standing.replay(flow, unit, *block, |_, state| standing.push(state.clone()));
+            found
+                .standing
+                .replay(flow, unit, *block, |_, state| standing.push(state.clone()));
 
             let mut standing = standing.into_iter();
 
@@ -101,7 +106,9 @@ impl TrustedConditions<'_, '_> {
                     standing.evidence.iter().find_map(|(evidence, names)| {
                         let evidence = &self.evidence[evidence.index()];
 
-                        let is_witness = evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
+                        let is_witness =
+                            evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
+
                         let names = names.as_deref().unwrap_or_default();
 
                         // Without carriers, the evidence speaks of the values that its predicates take.
@@ -131,10 +138,7 @@ impl TrustedConditions<'_, '_> {
                 });
 
                 if let Some(guarantee) = guarantee {
-                    copied.push(CopiedWitness {
-                        source: source(unit, location),
-                        guarantee,
-                    });
+                    copied.push(CopiedWitness { source: source(unit, location), guarantee });
                 }
             });
         }
@@ -162,7 +166,8 @@ impl TrustedConditions<'_, '_> {
             panic!("a repeated array has an array type");
         };
 
-        (!constants.constant_term_integer(*length).is_some_and(|length| length.is_zero())).then(|| &aggregate.operands()[0])
+        (!constants.constant_term_integer(*length).is_some_and(|length| length.is_zero()))
+            .then(|| &aggregate.operands()[0])
     }
 }
 
@@ -182,7 +187,9 @@ fn add_subjects(condition: &ExecutionCondition, into: &mut Vec<ExecutionConditio
 fn as_value(term: &ExecutionCondition) -> ExecutionCondition {
     match term.kind() {
         ExecutionConditionKind::Borrowed(value) => as_value(value),
-        ExecutionConditionKind::BodyOwner(name, ty) => ExecutionCondition::new(ExecutionConditionKind::BodyValue(*name, *ty)),
+        ExecutionConditionKind::BodyOwner(name, ty) => {
+            ExecutionCondition::new(ExecutionConditionKind::BodyValue(*name, *ty))
+        }
         ExecutionConditionKind::Projection(part, whole) => {
             ExecutionCondition::new(ExecutionConditionKind::Projection(*part, Arc::new(as_value(whole))))
         }

@@ -174,7 +174,9 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn speaks_only_of_built_ins(&self, condition: &ExecutionCondition) -> bool {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
-                ExecutionConditionKind::Predicate(predicate, ..) => self.premises.groups.types().is_built_in(*predicate),
+                ExecutionConditionKind::Predicate(predicate, ..) => {
+                    self.premises.groups.types().is_built_in(*predicate)
+                }
                 _ => false,
             },
             _ => condition.children().all(|child| self.speaks_only_of_built_ins(child)),
