@@ -129,8 +129,9 @@ Threads can share a value of type `T` when `&T` is transferable.
 - Borrow types and raw pointers are not self-contained.
 - `Future<T>` and `Task<T>` are not self-contained, because they can hold borrows that their type doesn't show.
 - A trait view is self-contained when the trait states `self_contained<Self>()`.
-- Every other type is self-contained when all its parts are. The parts of `OwnedPointer<T>`, `SharedPointer<T>` and
-  `SharedOwner<T>` include `T`.
+- `SharedOwner<T>` is self-contained when `T` is and no part of `T` is a trait view.
+- Every other type is self-contained when all its parts are. The parts of `OwnedPointer<T>` and `SharedPointer<T>`
+  include `T`.
 
 ### Disposable types
 
