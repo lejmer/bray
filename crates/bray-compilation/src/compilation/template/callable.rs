@@ -81,7 +81,7 @@ impl Compilation {
 
                 let inputs = self.constant_body_inputs(&key, cancellation)?;
 
-                let (kind, dependency) = if key.kind() == bray_bound_tree::BoundUnitKind::PredicateDefinition {
+                let kind = if key.kind() == bray_bound_tree::BoundUnitKind::PredicateDefinition {
                     let owner = self
                         .symbol_graph()?
                         .symbol_for_key(key.declared_owner())
@@ -99,16 +99,13 @@ impl Compilation {
                         ));
                     }
 
-                    let bray_symbols::PredicateDefinitionState::Defined(definition) = definition.value() else {
+                    let bray_symbols::PredicateDefinitionState::Defined(_) = definition.value() else {
                         panic!("constant predicate invocation retains its checked definition");
                     };
 
-                    (CheckedTemplateKind::PredicateDefinition, definition.dependency_contract())
+                    CheckedTemplateKind::PredicateDefinition
                 } else {
-                    (
-                        CheckedTemplateKind::ConstantCallableBody,
-                        self.semantic_value_store()?.empty_dependency_contract_template()?,
-                    )
+                    CheckedTemplateKind::ConstantCallableBody
                 };
 
                 let template = self.checked_source_template(
@@ -116,7 +113,7 @@ impl Compilation {
                     kind,
                     key.source().syntax(),
                     inputs,
-                    dependency,
+                    self.semantic_value_store()?.empty_dependency_contract_template()?,
                     cancellation,
                 )?;
 

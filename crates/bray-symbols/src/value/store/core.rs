@@ -789,8 +789,7 @@ mod tests {
                 .intern_constant_term(condition)
                 .expect("fixture constant term must be interned");
 
-            let predicate =
-                PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value);
+            let predicate = PredicateSemanticSummary::new().with_condition(Some(condition), PredicateDomain::Value);
 
             let dependencies =
                 CallableDependencyContracts::for_execution(CallableExecution::Synchronous, dependency, dependency);

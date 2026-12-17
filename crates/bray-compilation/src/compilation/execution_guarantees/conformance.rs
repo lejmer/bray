@@ -254,7 +254,6 @@ impl Compilation {
 
             let inputs = self.execution_callable_inputs(symbol, cancellation)?;
             let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
-            let dependency = values.empty_dependency_contract_template()?;
 
             diagnostics.add_range(declared.diagnostics().iter().cloned());
 
@@ -276,7 +275,7 @@ impl Compilation {
                         let term = bray_checker::execution_condition_term(values, &condition, &inputs, boolean)?;
 
                         Ok::<_, FactQueryError>(
-                            bray_symbols::PredicateSemanticSummary::new(dependency).with_condition(term, domain),
+                            bray_symbols::PredicateSemanticSummary::new().with_condition(term, domain),
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;

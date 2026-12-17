@@ -124,31 +124,13 @@ fn bind_callable_predicate_contracts(
             let predicate = post.predicate().expect("checked ensures is a predicate");
             let mut condition = predicate.condition();
 
-            let mut dependencies = context
-                .semantic_values()
-                .dependency_contract_template_data(predicate.dependency_contract())
-                .requirements()
-                .to_vec();
-
             for guard in &entry {
                 let guard = guard.predicate().expect("checked guard is a predicate");
-
-                dependencies.extend_from_slice(
-                    context
-                        .semantic_values()
-                        .dependency_contract_template_data(guard.dependency_contract())
-                        .requirements(),
-                );
 
                 condition = guarded_postcondition(context, guard.condition(), condition)?;
             }
 
-            let dependency = context
-                .semantic_values()
-                .intern_dependency_contract_template(bray_symbols::DependencyContractTemplateData::new(dependencies))
-                .map_err(BindingQueryError::SemanticValue)?;
-
-            let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
+            let predicate = bray_symbols::PredicateSemanticSummary::new()
                 .with_condition(condition, predicate.domain())
                 .with_assertion(predicate.assertion());
 

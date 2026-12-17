@@ -259,15 +259,22 @@ impl<'body> BodyTerms<'body> {
         let analysis = &self.analysis;
         let state = self.results().entry(block);
 
-        // The names that this block gives what its paths hold.
+        // The names that this block gives what its paths hold. A loop that changes only parts of a value names those parts
+        // by the new name of the whole.
         let storages = state
             .storages()
             .flat_map(ExecutionCondition::observations)
-            .filter_map(|term| match term.kind() {
-                ExecutionConditionKind::BodyValue(BodyValueName::Joined(join, path), _) if *join == block => {
-                    Some((*path, term.clone()))
+            .filter_map(|mut term| {
+                while let ExecutionConditionKind::Projection(_, value) = term.kind() {
+                    term = value;
                 }
-                _ => None,
+
+                match term.kind() {
+                    ExecutionConditionKind::BodyValue(BodyValueName::Joined(join, path), _) if *join == block => {
+                        Some((*path, term.clone()))
+                    }
+                    _ => None,
+                }
             })
             .collect::<BTreeMap<_, _>>();
 

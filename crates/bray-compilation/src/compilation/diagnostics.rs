@@ -1,4 +1,5 @@
 mod publication;
+mod recursion;
 mod source;
 #[cfg(test)]
 mod tests;

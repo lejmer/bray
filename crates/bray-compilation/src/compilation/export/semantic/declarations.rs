@@ -139,7 +139,7 @@ pub(super) fn export_callable_semantics(
             return Err(incomplete(symbol));
         }
 
-        let predicate = predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
+        predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
 
         let source = compilation
             .bound_source(expression.unit_syntax())
@@ -160,7 +160,7 @@ pub(super) fn export_callable_semantics(
             CheckedTemplateKind::CallableContract,
             expression.expression().syntax(),
             inputs,
-            predicate.dependency_contract(),
+            empty_dependency_contract(export),
         )?;
 
         push_declaration_template(export, symbol, expression.ordinal(), checked, semantics)?;
@@ -212,7 +212,7 @@ pub(super) fn export_generic_semantics(
         .extend(export.generic_constraints(symbol, checked.value())?);
 
     for constraint in checked.value().constraints() {
-        let CheckedConstraintKind::Predicate(predicate) = constraint.kind() else {
+        let CheckedConstraintKind::Predicate(_) = constraint.kind() else {
             continue;
         };
 
@@ -228,11 +228,7 @@ pub(super) fn export_generic_semantics(
 
         let checked_expression = checked_constraint_expression(compilation, generic.value(), unit, expression)?;
 
-        let template = export.checked_constant_template(
-            CheckedTemplateKind::GenericConstraint,
-            checked_expression,
-            predicate.dependency_contract(),
-        )?;
+        let template = export.checked_constant_template(CheckedTemplateKind::GenericConstraint, checked_expression)?;
 
         push_declaration_template(export, symbol, constraint.ordinal(), template, semantics)?;
     }
@@ -448,4 +444,12 @@ fn export_runtime_default(
     let checked = export.value(template)?;
 
     push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
+}
+
+/// Returns the empty dependency contract that a template of a condition carries.
+pub(super) fn empty_dependency_contract(export: &SemanticExporter<'_>) -> bray_symbols::DependencyContractTemplateId {
+    export
+        .values
+        .empty_dependency_contract_template()
+        .unwrap_or_else(|error| panic!("condition templates need an empty dependency contract: {error:?}"))
 }

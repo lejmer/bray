@@ -105,16 +105,8 @@ pub(super) fn export_constant_semantics(
 
     let kind = CheckedTemplateKind::ConstantDefinition;
 
-    let dependency_contract = export
-        .values
-        .empty_dependency_contract_template()
-        .unwrap_or_else(|error| panic!("semantic_value_export_error in export_constant_semantics: {error:?}"));
-
-    let checked = export.checked_constant_template(
-        kind,
-        CheckedConstantExpression { term: definition.term(), ty: definition.ty() },
-        dependency_contract,
-    )?;
+    let checked = export
+        .checked_constant_template(kind, CheckedConstantExpression { term: definition.term(), ty: definition.ty() })?;
 
     push_declaration_template(export, symbol, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

@@ -800,7 +800,6 @@ mod tests {
         let first = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)));
         let result = term(ConstantTermData::CallableArgument(SymbolOrdinal::new(1)));
         let zero = term(ConstantTermData::Value(*value));
-        let dependency = values.empty_dependency_contract_template().expect("test contract interns");
 
         [
             (ConstantBinaryOperation::Greater, first, zero),
@@ -809,7 +808,7 @@ mod tests {
         .map(|(operation, left, right)| {
             let condition = term(ConstantTermData::Binary { operation, left, right });
 
-            PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value)
+            PredicateSemanticSummary::new().with_condition(Some(condition), PredicateDomain::Value)
         })
     }
 

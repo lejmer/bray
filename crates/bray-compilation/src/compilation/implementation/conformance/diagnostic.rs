@@ -217,8 +217,8 @@ fn diagnostic_generic_constraint_mismatch(
                 provided: diagnostic_constraint_category(provided),
             }
         }
-        GenericConstraintMismatch::PredicateDependencies { index } => {
-            DiagnosticGenericConstraintMismatch::PredicateDependencies(diagnostic_count(index)?)
+        GenericConstraintMismatch::Predicate { index } => {
+            DiagnosticGenericConstraintMismatch::Predicate(diagnostic_count(index)?)
         }
         GenericConstraintMismatch::TraitSatisfaction { index } => {
             DiagnosticGenericConstraintMismatch::TraitSatisfaction(diagnostic_count(index)?)

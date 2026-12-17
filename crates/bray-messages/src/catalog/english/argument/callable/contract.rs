@@ -224,8 +224,8 @@ fn format_english_generic_constraint_mismatch(mismatch: &DiagnosticGenericConstr
             format_english_constraint_category(*provided),
             format_english_constraint_category(*required),
         ),
-        DiagnosticGenericConstraintMismatch::PredicateDependencies(index) => {
-            format!("generic predicate constraint {} depends on different values", ordinal(*index),)
+        DiagnosticGenericConstraintMismatch::Predicate(index) => {
+            format!("generic predicate constraint {} states a different condition", ordinal(*index),)
         }
         DiagnosticGenericConstraintMismatch::TraitSatisfaction(index) => {
             format!(

@@ -15,7 +15,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticGenericConstraintMismatch
         required: &'static str,
         provided: &'static str,
     },
-    PredicateDependencies {
+    Predicate {
         index: u64,
     },
     TraitSatisfaction {
@@ -43,7 +43,7 @@ impl DiagnosticGenericConstraintMismatchJson {
                 required: constraint_category_key(*required),
                 provided: constraint_category_key(*provided),
             },
-            Mismatch::PredicateDependencies(index) => Self::PredicateDependencies { index: *index },
+            Mismatch::Predicate(index) => Self::Predicate { index: *index },
             Mismatch::TraitSatisfaction(index) => Self::TraitSatisfaction { index: *index },
             Mismatch::TypeEquality(index) => Self::TypeEquality { index: *index },
             Mismatch::Condition(index) => Self::Condition { index: *index },

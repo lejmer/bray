@@ -263,9 +263,8 @@ mod tests {
 
     use crate::{
         AnySymbolId, CheckedConstraint, ConstantSymbolId, ConstantValueData, ConstantValueId, ConstantValueKind,
-        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, GenericConstraintTemplate, GenericOwnerId, GenericSubstitutionData,
-        GenericSubstitutionId, ImplementationRequirementKey, NamedTraitImplementationSymbolId, PackageIdentity,
+        GenericConstraintTemplate, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+        ImplementationRequirementKey, NamedTraitImplementationSymbolId, PackageIdentity, PredicateDomain,
         PredicateSemanticSummary, SemanticValueStore, SymbolId, SymbolKey, SymbolKind, SymbolOrdinal, TargetDependency,
         TargetPropertyDependency, TraitApplicationData, TraitSymbolId, TypeData,
     };
@@ -319,22 +318,6 @@ mod tests {
             let first_substitution = empty_substitution(&store, first_definition.into());
             let second_substitution = empty_substitution(&store, second_definition.into());
 
-            let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-            else {
-                panic!("empty dependency contract must be internable");
-            };
-
-            let dependency = DependencyRequirement::direct(
-                DependencySubject::root(DependencySubjectRoot::Result),
-                DependencyRequirementKind::StorageAlive,
-            );
-
-            let Ok(other_dependencies) =
-                store.intern_dependency_contract_template(DependencyContractTemplateData::new([dependency]))
-            else {
-                panic!("non-empty dependency contract must be internable");
-            };
-
             let Ok(first_value) =
                 store.intern_constant_value(ConstantValueData::new(subject, ConstantValueKind::Boolean(true)))
             else {
@@ -356,8 +339,8 @@ mod tests {
                 second_substitution,
                 first_value,
                 second_value,
-                predicate: PredicateSemanticSummary::new(dependencies),
-                other_predicate: PredicateSemanticSummary::new(other_dependencies),
+                predicate: PredicateSemanticSummary::new(),
+                other_predicate: PredicateSemanticSummary::new().with_condition(None, PredicateDomain::Trusted),
             }
         }
 

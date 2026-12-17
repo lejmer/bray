@@ -906,7 +906,7 @@ mod tests {
             .with_may_unwind(false)
             .with_execution_properties([ExecutionProperty::Total]);
 
-        let entry = PredicateSemanticSummary::new(dependency);
+        let entry = PredicateSemanticSummary::new();
 
         let phases = CallablePhaseBehaviors::synchronous(behavior)
             .with_predicates([entry], [entry])

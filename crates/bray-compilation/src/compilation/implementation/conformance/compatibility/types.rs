@@ -230,17 +230,6 @@ pub(super) fn substitute_requirement_type(
     }
 }
 
-pub(super) fn dependency_contracts_are_compatible(
-    context: &CompatibilityContext<'_, '_>,
-    generic_substitution: Option<GenericSubstitutionId>,
-    requirement: DependencyContractTemplateId,
-    fulfillment: DependencyContractTemplateId,
-) -> Result<bool, FactQueryError> {
-    let requirement = substituted_dependency_requirement(context, generic_substitution, requirement)?;
-
-    Ok(requirement == fulfillment)
-}
-
 /// Static storage reached by a concrete body is an environmental requirement, not a trait condition.
 pub(super) fn phase_dependencies_are_compatible(
     context: &CompatibilityContext<'_, '_>,

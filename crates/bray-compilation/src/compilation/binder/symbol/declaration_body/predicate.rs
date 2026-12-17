@@ -150,11 +150,8 @@ mod tests {
     use std::sync::Arc;
 
     use bray_diagnostics::DiagnosticKind;
-    use bray_symbols::{
-        DependencyRequirementKind, PredicateDefinitionState, PredicateDefinitionSymbolId, SymbolOrigin,
-    };
+    use bray_symbols::{PredicateDefinitionState, PredicateDefinitionSymbolId, SymbolOrigin};
 
-    use super::super::super::test_support::assert_parameter_dependency_contract;
     use crate::test_support::compilation;
 
     #[test]
@@ -201,15 +198,7 @@ mod tests {
             panic!("source predicate must publish a defined state");
         };
 
-        assert_parameter_dependency_contract(
-            &compilation,
-            definition.dependency_contract(),
-            0,
-            &[
-                DependencyRequirementKind::StorageAlive,
-                DependencyRequirementKind::StorageInitialized,
-            ],
-        );
+        assert!(definition.condition().is_some());
 
         let opaque = compilation
             .predicate_definition(PredicateDefinitionSymbolId::Predicate(opaque.id()))

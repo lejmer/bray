@@ -569,7 +569,7 @@ mod tests {
 
             for reversed in [false, true] {
                 let mut promises = [false, true].map(|flag| {
-                    let entry = bray_symbols::PredicateSemanticSummary::new(dependency)
+                    let entry = bray_symbols::PredicateSemanticSummary::new()
                         .with_condition(Some(terms[&flag]), bray_symbols::PredicateDomain::Value);
 
                     let property = if flag {
@@ -678,7 +678,7 @@ mod tests {
                 ]
             }) {
                 for condition in &conditions {
-                    let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
+                    let predicate = bray_symbols::PredicateSemanticSummary::new()
                         .with_condition(Some(*condition), domain)
                         .with_assertion(assertion);
 

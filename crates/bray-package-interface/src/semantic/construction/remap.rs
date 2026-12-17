@@ -149,7 +149,7 @@ mod tests {
         let dependency = InterfaceDependencyContractId::new(0);
 
         let predicates = [0, 1].map(|term| {
-            PredicateSemanticSummary::new(dependency)
+            PredicateSemanticSummary::new()
                 .with_condition(Some(InterfaceConstantTermId::new(term)), PredicateDomain::Value)
         });
 

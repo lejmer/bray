@@ -116,7 +116,6 @@ impl bray_diagnostics::DiagnosticNameSource for TypeCondition {
 /// The full source-shaped checked expression remains owned by `bray-bound-tree`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct PredicateSemanticSummary<I: SemanticIds = SymbolIds> {
-    dependency_contract: I::DependencyContract,
     condition: Option<I::ConstantTerm>,
     domain: PredicateDomain,
     /// The explicit message of an asserted entry, when the entry is asserted. A failed check
@@ -124,11 +123,16 @@ pub struct PredicateSemanticSummary<I: SemanticIds = SymbolIds> {
     assertion: Option<Option<I::ConstantValue>>,
 }
 
+impl<I: SemanticIds> Default for PredicateSemanticSummary<I> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<I: SemanticIds> PredicateSemanticSummary<I> {
     /// Creates a checked predicate summary.
-    pub const fn new(dependency_contract: I::DependencyContract) -> Self {
+    pub const fn new() -> Self {
         Self {
-            dependency_contract,
             condition: None,
             domain: PredicateDomain::Value,
             assertion: None,
@@ -176,11 +180,6 @@ impl<I: SemanticIds> PredicateSemanticSummary<I> {
     /// Whether an unproved requirement needs runtime evaluation. Only an asserted entry does.
     pub const fn requires_runtime_check(self) -> bool {
         self.assertion.is_some()
-    }
-
-    /// Returns the portable dependencies of the predicate expression.
-    pub const fn dependency_contract(self) -> I::DependencyContract {
-        self.dependency_contract
     }
 }
 
@@ -670,7 +669,7 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies);
+        let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new();
 
         let behavior = CallablePhaseBehavior::new([], [], dependencies);
 
@@ -717,7 +716,7 @@ mod tests {
             (super::PredicateDomain::Trusted, false),
             (super::PredicateDomain::Execution, false),
         ] {
-            let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies)
+            let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new()
                 .with_condition(None, domain)
                 .with_assertion(asserted.then_some(None));
 

@@ -51,7 +51,7 @@ pub(in crate::compilation::implementation::conformance) enum GenericConstraintMi
         required: ConstraintCategory,
         provided: ConstraintCategory,
     },
-    PredicateDependencies {
+    Predicate {
         index: usize,
     },
     TraitSatisfaction {

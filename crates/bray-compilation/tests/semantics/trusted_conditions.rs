@@ -6,6 +6,7 @@ trusted module app;
 
 using core.memory;
 using core.target;
+using core.atomic;
 
 struct Payload { mut value: u8; }
 
@@ -1264,5 +1265,48 @@ func touched(pos owner: &mut Block)
 }
 "#,
         &[("trusted live(owner = &owner.identity)", &["touch(owner)"])],
+    );
+}
+
+#[test]
+fn a_loop_that_changes_one_field_keeps_conditions_about_the_others() {
+    assert_unproven(
+        r#"
+struct Guarded
+{
+    identity: Marker;
+    state: core.atomic.Atomic<u32>;
+
+    trusted func visit()
+        requires(trusted live(owner = &self.identity))
+        ensures(trusted live(owner = &self.identity))
+    {
+    }
+}
+
+struct Holder
+{
+    guarded: Guarded;
+    counter: core.atomic.Atomic<u32>;
+
+    const func marker() -> &Marker
+        executes(pure, total)
+    {
+        return &self.guarded.identity;
+    }
+
+    func wait()
+        requires(trusted live(owner = self.marker()))
+        ensures(trusted live(owner = self.marker()))
+    {
+        trusted self.guarded.visit();
+
+        while core.atomic.load<u32, 1>(&self.counter) == 0
+        {
+        }
+    }
+}
+"#,
+        &[],
     );
 }

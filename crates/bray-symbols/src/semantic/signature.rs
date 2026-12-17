@@ -541,9 +541,7 @@ impl CallableSignature {
                 .map(|condition| values.substitute_constant_term(condition, substitution))
                 .transpose()?;
 
-            let dependency = values.substitute_dependency_contract(predicate.dependency_contract(), substitution)?;
-
-            let predicate = crate::PredicateSemanticSummary::new(dependency)
+            let predicate = crate::PredicateSemanticSummary::new()
                 .with_condition(condition, predicate.domain())
                 .with_assertion(predicate.assertion());
 
