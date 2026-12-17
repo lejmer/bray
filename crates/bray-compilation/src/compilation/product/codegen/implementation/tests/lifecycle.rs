@@ -117,10 +117,10 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
         async func dispose_recursive(pos buffer: std.memory.RawBuffer<Node>) {}
 
-        async func dispose_generic<T>(pos buffer: std.memory.RawBuffer<T>) {}
-        async func dispose_generic_owner(pos buffer: std.memory.RawBuffer<Suspending>)
+        async func dispose_generic<T>(pos buffer: std.memory.RawBuffer<T>) with(disposable<T>()) {}
+        async func dispose_generic_owner(pos buffer: std.memory.RawBuffer<Resource>)
         {
-            await dispose_generic<Suspending>(buffer);
+            await dispose_generic<Resource>(buffer);
         }
 
         trusted async func release_generic<T>(pos buffer: &mut std.memory.RawBuffer<T>)
@@ -702,6 +702,7 @@ fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
                 }}
             }}
             async func main()
+                requires(same_thread_execution())
             {{
                 _ = catch
                 {{
@@ -854,16 +855,16 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
     const SOURCE: &str = r#"
         module app;
         struct Owner { async finalize() executes(pure, total) {} }
-        func discard<T>(pos value: T) {}
+        func discard<T>(pos value: T) with(disposable<T>()) {}
         struct Container<T, const Ready: bool> {
             value: T;
             async finalize() when(Ready) { executes(pure, total) } {}
         }
-        func forward<T, const Ready: bool>(pos value: T) {
+        func forward<T, const Ready: bool>(pos value: T) with(disposable<T>()) {
             let wrapped: Container<T, Ready && true> = { value = value };
             discard<Container<T, Ready && true>>(wrapped);
         }
-        func recur<T, const N: i32>(pos value: T, pos stop: bool) {
+        func recur<T, const N: i32>(pos value: T, pos stop: bool) with(disposable<T>()) {
             if stop { return; }
             recur<T, N + 0>(value, stop);
         }
@@ -926,11 +927,11 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
         }
         struct Completed<const Ready: bool> {
             value: Synchronous;
-            async finalize() when(Ready) { executes(pure, total) } {}
+            finalize() when(Ready) { executes(pure, total) } {}
             destruct() {}
         }
-        async func hold<T>(pos value: T) {}
-        func discard<T>(pos value: T) {
+        async func hold<T>(pos value: T) with(disposable<T>()) {}
+        func discard<T>(pos value: T) with(disposable<T>()) {
             let pending = hold<T>(value);
         }
         func root() {
@@ -951,7 +952,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
         false,
         super::support::dependencies::GenericDependencyFixture {
             source: SOURCE,
-            runtime_frames: &[1, 1],
+            runtime_frames: &[1],
             executable_templates: 7,
             platform_service: None,
         },
@@ -1040,8 +1041,8 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
 fn selected_associated_runtime_default_emits_source_and_imported_native_units() {
     const SOURCE: &str = r#"
         module app;
-        func discard<T>(pos value: T) {}
-        func demand<T>() -> i32 { let handler: func(pos value: T) = discard<T>; return 0; }
+        func discard<T>(pos value: &T) {}
+        func demand<T>() -> i32 { let handler: func(pos value: &T) = discard<T>; return 0; }
         trait Source {
             type Item;
             func select(value: i32 = demand<Item>()) {}
@@ -1062,8 +1063,8 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
 
     const OVERRIDE: &str = r#"
         module app;
-        func discard<T>(pos value: T) {}
-        func demand<T>() -> i32 { let handler: func(pos value: T) = discard<T>; return 0; }
+        func discard<T>(pos value: &T) {}
+        func demand<T>() -> i32 { let handler: func(pos value: &T) = discard<T>; return 0; }
         trait Source {
             type Item;
             func select(value: i32 = demand<Item>()) {}

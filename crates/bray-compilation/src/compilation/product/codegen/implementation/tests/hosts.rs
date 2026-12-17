@@ -777,15 +777,25 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
 
         assert_eq!(
             completions[0].retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+            [
+                bray_runtime_interface::ExecutionLaneRequirement::MainThread,
+                bray_runtime_interface::ExecutionLaneRequirement::SameThread
+            ]
         );
 
         assert_eq!(
             completions[0].retention().operation_requirements()[1],
-            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+            [
+                bray_runtime_interface::ExecutionLaneRequirement::MainThread,
+                bray_runtime_interface::ExecutionLaneRequirement::SameThread
+            ]
         );
 
-        assert!(completions[0].retention().operation_requirements()[2].is_empty());
+        // Releasing the completed result runs no lifecycle operation, so it needs no lane beyond staying on its thread.
+        assert_eq!(
+            completions[0].retention().operation_requirements()[2],
+            [bray_runtime_interface::ExecutionLaneRequirement::SameThread]
+        );
 
         let frame = plan
             .units()
@@ -914,6 +924,8 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
     let (_, plan) = runtime_native_plan(
         r#"
             module app;
+
+            using core.memory;
 
             struct Raw { address: DataPointer<u8>; }
 
@@ -1139,6 +1151,7 @@ fn task_admission_failure_retains_cleanup_after_a_suspension() {
             }
 
             async func main()
+                requires(same_thread_execution())
             {
                 let task = child().start();
 

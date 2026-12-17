@@ -20,7 +20,7 @@ const BUILT_IN_COMPARISON_SOURCE: &str = concat!(
     "module app;\n",
     "\n",
     "func compare_values<Value>(pos left: Value, pos right: Value) -> Ordering?\n",
-    "    with(Value: Comparable<Value>)\n",
+    "    with(Value: Comparable<Value>, disposable<Value>())\n",
     "{\n",
     "    let ordering: Ordering? = left.compare(&right);\n",
     "\n",
@@ -166,7 +166,7 @@ trusted internal func flush() -> PlatformStatus
     return { category = 0, reserved = 0, native_code = 0 };
 }
 
-public func invoke<T>(pos value: T)
+public func invoke<T>(pos value: T) with(disposable<T>())
 {
     _ = flush();
 }
@@ -445,7 +445,10 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
 
         assert_eq!(
             state.retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+            [
+                bray_runtime_interface::ExecutionLaneRequirement::MainThread,
+                bray_runtime_interface::ExecutionLaneRequirement::SameThread
+            ]
         );
 
         checked += 1;
