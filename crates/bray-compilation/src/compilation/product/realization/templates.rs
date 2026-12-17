@@ -146,7 +146,7 @@ impl Compilation {
                 &parameters,
                 result,
                 instance.key().target(),
-                self.codegen_type_form_part(callable, cancellation)?,
+                &self.codegen_type_form_parts(callable, cancellation)?,
             )
             .map_err(Into::into);
         }
@@ -174,23 +174,24 @@ impl Compilation {
         .map_err(Into::into)
     }
 
-    /// Returns the part that a built-in comparison of a type form calls.
-    fn codegen_type_form_part(
+    /// Returns the parts that a built-in comparison of a type form calls.
+    fn codegen_type_form_parts(
         &self,
         callable: bray_symbols::CallableInstanceData,
         cancellation: &CancellationToken,
-    ) -> Result<bray_lowering::TypeFormPart, CodegenPreparationError> {
+    ) -> Result<Vec<bray_lowering::TypeFormPart>, CodegenPreparationError> {
         let binding_context = self.binding_context(cancellation)?;
 
-        let part = self
-            .type_form_part(&binding_context, callable)?
-            .expect("a type form comparison has a part");
+        let (parts, diagnostics) = self
+            .type_form_parts(&binding_context, callable)?
+            .expect("a type form comparison has parts")
+            .into_parts();
 
-        if part.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(part.diagnostics().clone()));
+        if diagnostics.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        Ok(*part.value())
+        Ok(parts)
     }
 
     fn codegen_external_callable_template(

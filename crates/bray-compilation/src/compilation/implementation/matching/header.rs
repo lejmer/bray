@@ -30,6 +30,7 @@ pub(in crate::compilation::implementation) fn match_implementation_header(
 
     if !matcher.match_type(header.subject(), subject)?
         || !matcher.match_trait_application(header.trait_application(), trait_application)?
+        || (header.tuple_elements() && !matcher.binds_equal_element_lists(header.parameters()))
     {
         return Ok(None);
     }
@@ -66,6 +67,24 @@ impl<'values> HeaderMatcher<'values> {
             arguments: BTreeMap::new(),
             values,
         }
+    }
+
+    /// Whether every parameter is bound to a tuple and all the tuples have the same length, as the parameters of a
+    /// built-in implementation for tuples must be.
+    fn binds_equal_element_lists(&self, parameters: &[GenericParameterSymbolId]) -> bool {
+        let mut lengths = parameters.iter().map(|parameter| match self.arguments.get(parameter) {
+            Some(GenericArgument::Type(ty)) => match self.values.type_data(*ty) {
+                TypeData::Tuple(elements) => Some(elements.len()),
+                _ => None,
+            },
+            _ => None,
+        });
+
+        let Some(Some(first)) = lengths.next() else {
+            return false;
+        };
+
+        lengths.all(|length| length == Some(first))
     }
 
     fn finish(

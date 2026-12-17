@@ -140,21 +140,26 @@ impl super::super::Compilation {
             // The index owns the immutable generic template beyond the borrowed query result.
             let generic = head.value().generic().clone();
 
+            let tuple_elements = self.is_tuple_implementation(implementation.into_any());
+
             // Headers retain their stable key and Arc-backed target dependencies.
-            headers.push(ImplementationHeader::new(
-                participant.key().clone(),
-                implementation,
-                coherence.value().subject(),
-                trait_application,
-                generic,
-                contribution_gate.into_iter().flat_map(|gate| {
-                    gate.dependencies()
-                        .iter()
-                        .copied()
-                        .map(bray_symbols::TargetDependency::Property)
-                }),
-                diagnostics,
-            ));
+            headers.push(
+                ImplementationHeader::new(
+                    participant.key().clone(),
+                    implementation,
+                    coherence.value().subject(),
+                    trait_application,
+                    generic,
+                    contribution_gate.into_iter().flat_map(|gate| {
+                        gate.dependencies()
+                            .iter()
+                            .copied()
+                            .map(bray_symbols::TargetDependency::Property)
+                    }),
+                    diagnostics,
+                )
+                .with_tuple_elements(tuple_elements),
+            );
         }
 
         let diagnostics = DiagnosticBag::merged_all(

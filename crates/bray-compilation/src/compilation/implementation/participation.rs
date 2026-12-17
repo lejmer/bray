@@ -281,11 +281,14 @@ fn participation_evidence(
 ) -> Option<ImplementationParticipationEvidence> {
     match origin {
         SymbolOrigin::Source => Some(ImplementationParticipationEvidence::declared()),
-        SymbolOrigin::CompilerKnown if available_compiler_known.contains(implementation.into_any()) => {
+        // A built-in implementation whose members the compiler supplies participates like any other built-in one.
+        SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided
+            if available_compiler_known.contains(implementation.into_any()) =>
+        {
             Some(ImplementationParticipationEvidence::compiler_known())
         }
-        SymbolOrigin::CompilerKnown => None,
-        SymbolOrigin::Imported | SymbolOrigin::CompilerProvided | SymbolOrigin::Synthesized => None,
+        SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => None,
+        SymbolOrigin::Imported | SymbolOrigin::Synthesized => None,
     }
 }
 

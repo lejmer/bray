@@ -13,13 +13,14 @@ use crate::compilation::binder::{CompilationBindingContext, binding_query_error}
 use crate::fact::FactQueryError;
 
 impl Compilation {
-    /// Returns the part that a built-in comparison of a type form compares through, such as `T(Equatable<U>).equals`
-    /// for `T?(Equatable<U?>).equals`, or nothing when `callable` is not such a comparison.
-    pub(in crate::compilation) fn type_form_part(
+    /// Returns the parts that a built-in comparison of a type form compares through, such as `T(Equatable<U>).equals`
+    /// for `T?(Equatable<U?>).equals`, or nothing when `callable` is not such a comparison. A tuple has one part for
+    /// each element, in order, and every other type form has one part.
+    pub(in crate::compilation) fn type_form_parts(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         callable: CallableInstanceData,
-    ) -> Result<Option<DiagnosticResult<TypeFormPart>>, FactQueryError> {
+    ) -> Result<Option<DiagnosticResult<Vec<TypeFormPart>>>, FactQueryError> {
         let symbol = callable.definition().symbol();
 
         let is_type_form = self
@@ -55,35 +56,71 @@ impl Compilation {
             .constraint_requirements(implementation, callable.substitution(), binding_context.cancellation())?
             .into_parts();
 
-        let requirement = requirements
+        let parts = requirements
             .into_iter()
-            .find(|requirement| {
+            .filter(|requirement| {
                 AnySymbolId::from(values.trait_application_data(requirement.trait_application()).definition())
                     == trait_symbol
             })
-            .expect("a type form implementation constrains its part by its own trait");
+            .map(|requirement| {
+                let application = values.trait_application_data(requirement.trait_application());
+                let member = callable_instance(values, member.into(), [application.substitution()])?;
 
-        let application = values.trait_application_data(requirement.trait_application());
-        let member = callable_instance(values, member.into(), [application.substitution()])?;
+                Ok(TypeFormPart { member, requirement })
+            })
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
 
-        Ok(Some(DiagnosticResult::new(TypeFormPart { member, requirement }, diagnostics)))
+        Ok(Some(DiagnosticResult::new(parts, diagnostics)))
     }
 
-    /// Returns which of the `declared` promises a built-in comparison of a type form keeps: those that its part
-    /// promises too. The part's promises are those of its implementation when the generic arguments select one, and
-    /// those of the trait's function otherwise. Returns nothing when `callable` is not such a comparison.
+    /// Returns which of the `declared` promises a built-in comparison of a type form keeps: those that all its parts
+    /// promise too. Returns nothing when `callable` is not such a comparison.
     pub(in crate::compilation) fn type_form_promises(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         callable: CallableInstanceData,
         declared: &[ExecutionProperty],
     ) -> Result<Option<Vec<ExecutionProperty>>, FactQueryError> {
-        let Some(part) = self.type_form_part(binding_context, callable)? else {
+        let Some(parts) = self.type_form_parts(binding_context, callable)? else {
             return Ok(None);
         };
 
-        let (part, mut diagnostics) = part.into_parts();
+        let (parts, mut diagnostics) = parts.into_parts();
 
+        let mut promised = parts
+            .iter()
+            .map(|part| self.part_promises(binding_context, *part, &mut diagnostics))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        promised.push(declared.to_vec());
+
+        let shared = ExecutionProperty::ALL
+            .into_iter()
+            .filter(|property| {
+                promised
+                    .iter()
+                    .all(|properties| properties.iter().any(|promised| promised.implies(*property)))
+            })
+            .collect::<Vec<_>>();
+
+        // A part that is `confined` but not `pure` leaves the comparison `confined`.
+        Ok(Some(
+            shared
+                .iter()
+                .copied()
+                .filter(|property| !shared.iter().any(|other| other != property && other.implies(*property)))
+                .collect(),
+        ))
+    }
+
+    /// Returns what a part promises: what its implementation promises when the generic arguments select one, and what
+    /// the trait's function promises otherwise.
+    fn part_promises(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        part: TypeFormPart,
+        diagnostics: &mut bray_diagnostics::DiagnosticBag,
+    ) -> Result<Vec<ExecutionProperty>, FactQueryError> {
         let values = binding_context.semantic_values();
 
         let selection =
@@ -111,36 +148,16 @@ impl Compilation {
             _ => None,
         };
 
-        let Some(signature) = self.resolve_callable_instance_signature(
-            binding_context,
-            selected.unwrap_or(part.member),
-            &mut diagnostics,
-        )?
+        let Some(signature) =
+            self.resolve_callable_instance_signature(binding_context, selected.unwrap_or(part.member), diagnostics)?
         else {
-            return Ok(Some(Vec::new()));
+            return Ok(Vec::new());
         };
 
         let TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
             panic!("a callable signature has a callable type");
         };
 
-        let promised = callable.phase_behaviors().body().execution_properties();
-
-        let shared = ExecutionProperty::ALL
-            .into_iter()
-            .filter(|property| {
-                declared.iter().any(|declared| declared.implies(*property))
-                    && promised.iter().any(|promised| promised.implies(*property))
-            })
-            .collect::<Vec<_>>();
-
-        // A part that is `confined` but not `pure` leaves the comparison `confined`.
-        Ok(Some(
-            shared
-                .iter()
-                .copied()
-                .filter(|property| !shared.iter().any(|other| other != property && other.implies(*property)))
-                .collect(),
-        ))
+        Ok(callable.phase_behaviors().body().execution_properties().to_vec())
     }
 }

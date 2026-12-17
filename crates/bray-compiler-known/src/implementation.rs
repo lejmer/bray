@@ -326,6 +326,9 @@ define_catalog_enum! {
         TypeFormEquals => "TypeFormEquals",
         /// Orders two values of a type form through the order of their parts, from left to right.
         TypeFormCompare => "TypeFormCompare",
+        /// Marks a built-in implementation for tuples of any length. Its parameters stand for the element lists of
+        /// the tuples, and its constraints and constants apply to each pair of elements.
+        TupleElements => "TupleElements",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
@@ -664,6 +667,7 @@ mod tests {
             ImplementationHook::ScalarCompare,
             ImplementationHook::TypeFormEquals,
             ImplementationHook::TypeFormCompare,
+            ImplementationHook::TupleElements,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,

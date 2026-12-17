@@ -54,6 +54,24 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let concrete = values.substitution_is_concrete(substitution);
 
+        for substitution in self.element_substitutions(template.owner().symbol(), substitution)? {
+            if self.generic_constraint_disproven(template, substitution, concrete, cancellation)? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
+    fn generic_constraint_disproven(
+        &self,
+        template: &GenericDeclarationTemplate,
+        substitution: GenericSubstitutionId,
+        concrete: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
         for constraint in template.constraints() {
             let trait_constraint = match constraint {
                 GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
@@ -91,7 +109,9 @@ impl Compilation {
                         DiagnosticBag::new(),
                     )?
                 }
-                _ if concrete => self.evaluate_constraint(template.owner(), constraint, substitution, cancellation)?,
+                _ if concrete => {
+                    self.evaluate_constraint_once(template.owner(), constraint, substitution, cancellation)?
+                }
                 _ => continue,
             };
 
@@ -103,7 +123,31 @@ impl Compilation {
         Ok(false)
     }
 
+    /// Returns whether `constraint` of `owner` holds under `substitution`. The constraint of a built-in implementation
+    /// for tuples holds when it holds for each pair of elements.
     pub(super) fn evaluate_constraint(
+        &self,
+        owner: bray_symbols::GenericOwnerId,
+        constraint: &GenericConstraintTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
+        let mut outcome = ProofOutcome::Proven;
+        let mut diagnostics = DiagnosticBag::new();
+
+        for substitution in self.element_substitutions(owner.symbol(), substitution)? {
+            let (element, element_diagnostics) = self
+                .evaluate_constraint_once(owner, constraint, substitution, cancellation)?
+                .into_parts();
+
+            outcome = outcome.and(element);
+            diagnostics.add_range(element_diagnostics);
+        }
+
+        Ok(DiagnosticResult::new(outcome, diagnostics))
+    }
+
+    fn evaluate_constraint_once(
         &self,
         owner: bray_symbols::GenericOwnerId,
         constraint: &GenericConstraintTemplate,

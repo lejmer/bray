@@ -28,28 +28,31 @@ impl Compilation {
         let context = CompilationCheckerContext::new(binding_context);
         let mut requirements = Vec::new();
 
-        for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
-                continue;
-            };
+        // The constraint of a built-in implementation for tuples asks one requirement of each pair of elements.
+        for substitution in self.element_substitutions(owner.symbol(), substitution)? {
+            for constraint in constraints.value().constraints() {
+                let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+                    continue;
+                };
 
-            let subject = values
-                .substitute_type(subject, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
+                let subject = values
+                    .substitute_type(subject, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
 
-            let application = values
-                .substitute_trait_application(application, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
+                let application = values
+                    .substitute_trait_application(application, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
 
-            let definition = values.trait_application_data(application).definition();
+                let definition = values.trait_application_data(application).definition();
 
-            if bray_checker::is_built_in_conversion(&context, subject, application)
-                || self.is_copyable_trait(definition)?
-            {
-                continue;
+                if bray_checker::is_built_in_conversion(&context, subject, application)
+                    || self.is_copyable_trait(definition)?
+                {
+                    continue;
+                }
+
+                requirements.push(ImplementationRequirementKey::new(subject, application));
             }
-
-            requirements.push(ImplementationRequirementKey::new(subject, application));
         }
 
         Ok(DiagnosticResult::new(requirements, constraints.diagnostics().clone()))

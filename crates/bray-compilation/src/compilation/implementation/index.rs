@@ -10,10 +10,12 @@ use bray_symbols::{
     TraitSymbolId, TypeData, TypeId,
 };
 
-/// A header subject's prefilter: a generic subject, or the outermost form of the subject, one borrow layer deep.
+/// A header subject's prefilter: a generic subject, a tuple of any length, or the outermost form of the subject, one
+/// borrow layer deep.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum SubjectBucket {
     Generic,
+    AnyTuple,
     BorrowGeneric(BorrowKind),
     Form(SubjectForm),
     BorrowForm(BorrowKind, SubjectForm),
@@ -51,6 +53,7 @@ pub(in crate::compilation) struct ImplementationHeader {
     generic: GenericDeclarationTemplate,
     target_dependencies: Arc<[TargetDependency]>,
     diagnostics: DiagnosticBag,
+    tuple_elements: bool,
 }
 
 impl ImplementationHeader {
@@ -71,7 +74,21 @@ impl ImplementationHeader {
             generic,
             target_dependencies: shared_slice(target_dependencies),
             diagnostics,
+            tuple_elements: false,
         }
+    }
+
+    /// Marks a built-in implementation for tuples of any length, whose parameters stand for element lists.
+    pub(super) const fn with_tuple_elements(mut self, tuple_elements: bool) -> Self {
+        self.tuple_elements = tuple_elements;
+
+        self
+    }
+
+    /// Whether this is a built-in implementation for tuples of any length. Each of its parameters stands for the list
+    /// of element types of a tuple, and all the lists have the same length.
+    pub(in crate::compilation) const fn tuple_elements(&self) -> bool {
+        self.tuple_elements
     }
 
     pub(super) const fn key(&self) -> &SymbolKey {
@@ -205,6 +222,10 @@ fn merge_headers<'index>(
 }
 
 fn subject_bucket(header: &ImplementationHeader, values: &SemanticValueStore) -> SubjectBucket {
+    if header.tuple_elements {
+        return SubjectBucket::AnyTuple;
+    }
+
     let parameters = header.parameters().iter().copied().collect::<BTreeSet<_>>();
 
     classify_subject(header.subject, &parameters, values)
@@ -235,6 +256,10 @@ fn classify_subject(
 
 fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBucket> {
     let mut buckets = vec![form_bucket(subject, values), SubjectBucket::Generic];
+
+    if let TypeData::Tuple(_) = values.type_data(subject) {
+        buckets.push(SubjectBucket::AnyTuple);
+    }
 
     if let TypeData::Borrow { kind, .. } = values.type_data(subject) {
         buckets.push(SubjectBucket::BorrowGeneric(*kind));
