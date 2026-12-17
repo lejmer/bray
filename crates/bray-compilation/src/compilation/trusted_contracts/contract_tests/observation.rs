@@ -565,14 +565,14 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
                     value: T;
                 }}
                 struct Guard<T>
+                    requires(trusted acquired(&self.acquisition))
                 {{
                     cell: &Cell<T>;
                     acquisition: Marker;
                     trusted destruct()
-                        requires(trusted acquired(&self.acquisition))
                         ensures(trusted valid(&self.cell.marker)) executes(total) {{}}
                     trusted func owner() -> &Cell<T>
-                        requires(trusted acquired(&self.acquisition))
+                        borrows()
                         ensures(trusted valid(&result.marker)) executes(pure, total)
                     {{
                         return self.cell;
