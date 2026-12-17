@@ -145,7 +145,10 @@ const BOUNDARIES: &[(&str, Rule)] = &[
     // Compiler crate tests and tools share the prose rules without pulling in dependencies.
     ("tools/prose-style", Rule::NoDependencies),
     // Repository tasks run without waiting for a rebuild of the checker, code generation, or LLVM.
-    ("xtask", Rule::CompilerCratesOnly(&["bray-parser", "bray-formatter"])),
+    (
+        "xtask",
+        Rule::CompilerCratesOnly(&["bray-target", "bray-parser", "bray-formatter"]),
+    ),
 ];
 
 pub(in crate::readiness) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
@@ -182,7 +185,7 @@ fn require_boundary(workspace: &RustWorkspace, directory: &str, rule: Rule) -> R
                 .map(|name| {
                     format!(
                         "{directory} may depend only on {} and their dependencies among compiler crates, found {name}",
-                        allowed.join(" and ")
+                        allowed.join(", ")
                     )
                 })
         }
@@ -449,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn xtask_uses_only_the_parser_and_formatter_among_compiler_crates() {
+    fn xtask_uses_only_the_target_model_parser_and_formatter_among_compiler_crates() {
         let manifest = r#"
             [dependencies]
             bray-formatter = { path = "../crates/bray-formatter" }
@@ -475,7 +478,7 @@ mod tests {
         assert_eq!(
             audit_fixture(&packages(manifest)),
             Err(
-                "xtask may depend only on bray-parser and bray-formatter and their dependencies among compiler crates, found bray-checker"
+                "xtask may depend only on bray-target, bray-parser, bray-formatter and their dependencies among compiler crates, found bray-checker"
                     .to_owned()
             )
         );

@@ -45,8 +45,8 @@
       "properties": {
         "bray.path": {
           "type": "string",
-          "default": "bray",
-          "markdownDescription": "The `bray` executable that starts the language server. A bare name is looked up on `PATH`."
+          "default": "",
+          "markdownDescription": "The `bray` executable that starts the language server. A bare name is looked up on `PATH`. When empty, the extension starts the `bray` that `cargo xtask editor vscode install` built, or `bray` on `PATH` if the package does not name one."
         },
         "bray.target": {
           "type": "string",

@@ -3,7 +3,7 @@
     "bray"
   ],
   "information_for_contributors": [
-    "This file is generated from docs/language/lexical-grammar.ebnf by `cargo xtask editor grammar`. Do not edit it."
+    "This file is generated from docs/language/lexical-grammar.ebnf by `cargo xtask style`. Do not edit it."
   ],
   "name": "Bray",
   "patterns": [

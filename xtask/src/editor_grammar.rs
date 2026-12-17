@@ -44,7 +44,7 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{GRAMMAR} is not generated from {SPECIFICATION}. Run `cargo xtask editor grammar` to regenerate it."
+            "{GRAMMAR} is not generated from {SPECIFICATION}. Run `cargo xtask style` to regenerate it."
         ))
     }
 }
@@ -194,7 +194,7 @@ impl Grammar {
     fn textmate(&self) -> Result<Value, String> {
         Ok(json!({
             "information_for_contributors": [
-                format!("This file is generated from {SPECIFICATION} by `cargo xtask editor grammar`. Do not edit it."),
+                format!("This file is generated from {SPECIFICATION} by `cargo xtask style`. Do not edit it."),
             ],
             "name": "Bray",
             "scopeName": "source.bray",

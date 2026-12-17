@@ -119,4 +119,4 @@ jobs:
         with:
           node-version: 22
       - name: Package the VS Code extension
-        run: cargo xtask editor package
+        run: cargo xtask editor vscode package
