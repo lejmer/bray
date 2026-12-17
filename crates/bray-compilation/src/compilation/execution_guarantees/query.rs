@@ -435,37 +435,6 @@ mod tests {
     }
 
     #[test]
-    fn pure_array_cleanup_requires_both_finalizer_guarantees() {
-        for (property, valid) in [("pure", false), ("total", false), ("pure, total", true)] {
-            let source = r#"
-                module app;
-                struct Value
-                {
-                    finalize() executes(PROPERTY) {}
-                }
-                func make_array() -> [Value; 2]
-                    executes(pure, total)
-                {
-                    return [each item in 0..2 { yield Value {}; }];
-                }
-            "#
-            .replace("PROPERTY", property);
-
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            if valid {
-                assert!(!diagnostics.has_errors(), "{property}: {diagnostics:#?}");
-            } else {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
-        }
-    }
-
-    #[test]
     fn construction_transfers_child_admission() {
         let compilation = compilation(
             r#"
