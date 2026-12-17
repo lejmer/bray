@@ -2,7 +2,7 @@ use bray_symbols::DefaultValueProvider;
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
-use bray_symbols::{CallableExecutionRequirement, CurrentRunCancellation, StaticSymbolId, TrustedCapabilitySymbolId};
+use bray_symbols::{CallableExecutionRequirement, StaticSymbolId, TrustedCapabilitySymbolId};
 
 use crate::{BoundCallableTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
 
@@ -176,18 +176,12 @@ pub struct CheckedBodyBehavior {
     trusted_capability_uses: Arc<[TrustedCapabilityUse]>,
     execution_requirements: Arc<[CallableExecutionRequirement]>,
     static_dependencies: Arc<[StaticSymbolId]>,
-    current_run_cancellation: CurrentRunCancellation,
     is_recovered: bool,
 }
 
 impl CheckedBodyBehavior {
     /// Creates a checked body summary without declaration-backed requirements.
-    pub fn new(
-        unit: BoundUnitId,
-        kind: BoundUnitKind,
-        current_run_cancellation: CurrentRunCancellation,
-        is_recovered: bool,
-    ) -> Self {
+    pub fn new(unit: BoundUnitId, kind: BoundUnitKind, is_recovered: bool) -> Self {
         Self {
             unit,
             kind,
@@ -195,7 +189,6 @@ impl CheckedBodyBehavior {
             trusted_capability_uses: Arc::from([]),
             execution_requirements: Arc::from([]),
             static_dependencies: Arc::from([]),
-            current_run_cancellation,
             is_recovered,
         }
     }
@@ -256,11 +249,6 @@ impl CheckedBodyBehavior {
         &self.static_dependencies
     }
 
-    /// Returns whether execution can enter cancellation for its current run.
-    pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
-        self.current_run_cancellation
-    }
-
     /// Returns whether recovery prevented a complete summary.
     pub const fn is_recovered(&self) -> bool {
         self.is_recovered
@@ -270,8 +258,7 @@ impl CheckedBodyBehavior {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        AnySymbolId, CallableExecutionRequirement, CurrentRunCancellation, FunctionSymbolId, SymbolId,
-        TrustedCapabilitySymbolId,
+        AnySymbolId, CallableExecutionRequirement, FunctionSymbolId, SymbolId, TrustedCapabilitySymbolId,
     };
 
     use super::CheckedBodyBehavior;
@@ -282,23 +269,16 @@ mod tests {
         let declaration = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(4)));
         let trusted_capability = TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(5));
 
-        let behavior = CheckedBodyBehavior::new(
-            BoundUnitId::new(2),
-            BoundUnitKind::CallableBody,
-            CurrentRunCancellation::MayEnter,
-            false,
-        )
-        .with_requirements(
-            [trusted_capability, trusted_capability],
-            [
-                CallableExecutionRequirement::new(declaration),
-                CallableExecutionRequirement::new(declaration),
-            ],
-        );
+        let behavior = CheckedBodyBehavior::new(BoundUnitId::new(2), BoundUnitKind::CallableBody, false)
+            .with_requirements(
+                [trusted_capability, trusted_capability],
+                [
+                    CallableExecutionRequirement::new(declaration),
+                    CallableExecutionRequirement::new(declaration),
+                ],
+            );
 
         assert_eq!(behavior.trusted_capabilities().len(), 1);
         assert_eq!(behavior.execution_requirements().len(), 1);
-
-        assert_eq!(behavior.current_run_cancellation(), CurrentRunCancellation::MayEnter);
     }
 }

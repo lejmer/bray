@@ -138,7 +138,7 @@ pub use semantic::{
     CheckedConstraint, CheckedConstraintKind, CheckedStructFieldDefault, CheckedUnionPayloadDefault,
     ConstantDeclaredTypeQuery, ConstantDefinition, ConstantDefinitionQuery, ConstantDefinitionState,
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantInstanceKey,
-    CurrentRunCancellation, DeclarationCapabilityTemplate, DeclarationDirectivesQuery, DeclarationExpressionTemplate,
+    DeclarationCapabilityTemplate, DeclarationDirectivesQuery, DeclarationExpressionTemplate,
     DeclarationPredicateClauseKind, DeclaredCopyContract, DeclaredLayoutMode, DeclaredStorageShape,
     DeclaredStructStorageMember, DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant,
     DeclaredUnionTag, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind,

@@ -1,3 +1,4 @@
+use bray_binder::SymbolQueryProvider;
 use std::collections::BTreeSet;
 
 use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
@@ -240,15 +241,21 @@ impl Compilation {
             return Ok(true);
         }
 
-        // Backing retains the incident of an invocation that unwinds. The checker admits the
-        // same lifecycle with this caller-independent behavior, so both agree on failure.
-        let target = bray_checker::ExecutionDependencyTarget::Callable(
-            bray_bound_tree::BoundCallableTarget::Declaration(callable),
-        );
+        // Backing retains the incident of an invocation that unwinds, which the declaration decides.
+        let contract = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
+                callable.definition().callable_symbol(),
+            ))
+            .map_err(crate::compilation::binder::binding_query_error)?;
 
-        Ok(self
-            .target_unwind_behavior(target, &std::collections::BTreeSet::new(), cancellation)?
-            .may_unwind())
+        if contract.diagnostics().has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(contract.diagnostics().clone()));
+        }
+
+        let invocation = contract.value().phase_behaviors().invocation();
+
+        Ok(invocation.may_unwind() || invocation.has_runtime_requirements())
     }
 
     pub(super) fn outgoing_requirement(

@@ -234,13 +234,7 @@ fn phase_behavior(
         );
     }
 
-    parts.attribute(
-        format!("{role}_may_cancel"),
-        matches!(
-            behavior.current_run_cancellation(),
-            bray_symbols::CurrentRunCancellation::MayEnter
-        ),
-    );
+    parts.attribute(format!("{role}_may_unwind"), behavior.may_unwind());
 }
 
 pub(super) fn construction_target(

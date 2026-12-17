@@ -677,8 +677,6 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
         Some(Rule::ConstantTemplateTrustedObligations)
     } else if !behavior.execution_requirements().is_empty() {
         Some(Rule::ConstantTemplateExecutionRequirements)
-    } else if behavior.current_run_cancellation() != bray_symbols::CurrentRunCancellation::NotEntered {
-        Some(Rule::ConstantTemplateCancellation)
     } else if behavior.execution().properties()
         != [
             bray_symbols::ExecutionProperty::Pure,

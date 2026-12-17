@@ -8,9 +8,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBlockId, MirFieldReference, MirOperand, MirOperationKind, MirProjectionKind,
 };
-use bray_symbols::{
-    ConstantProjectionKind, ConstantTermData, ConstantTermId, CurrentRunCancellation, SymbolOrdinal, TypeData, TypeId,
-};
+use bray_symbols::{ConstantProjectionKind, ConstantTermData, ConstantTermId, SymbolOrdinal, TypeData, TypeId};
 
 pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
     context: &C,
@@ -43,13 +41,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
         )],
         [],
         CheckedTemplateNodeId::new(0),
-        CheckedTemplateBehavior::new(
-            [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
-            dependencies,
-            dependencies,
-            [],
-        ),
+        CheckedTemplateBehavior::new([], CheckedTemplateExecution::new([]), dependencies, dependencies, []),
     ))
 }
 

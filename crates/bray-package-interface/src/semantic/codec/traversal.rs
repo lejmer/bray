@@ -993,8 +993,8 @@ mod tests {
     #[test]
     fn every_contract_variant_keeps_its_wire_tag() {
         use bray_symbols::{
-            CallableContractClauseKind, CallableContractClauseValue, CheckedConstraintKind, CurrentRunCancellation,
-            ExecutionProperty, PredicateDomain, PredicateSemanticSummary,
+            CallableContractClauseKind, CallableContractClauseValue, CheckedConstraintKind, ExecutionProperty,
+            PredicateDomain, PredicateSemanticSummary,
         };
 
         type Constraint = CheckedConstraintKind<InterfaceIds>;
@@ -1063,19 +1063,6 @@ mod tests {
                 .collect()
             ),
             [1, 2, 3]
-        );
-
-        assert_eq!(
-            tags(
-                [
-                    CurrentRunCancellation::NotEntered,
-                    CurrentRunCancellation::MayEnter,
-                ]
-                .iter()
-                .map(words)
-                .collect()
-            ),
-            [1, 2]
         );
     }
 

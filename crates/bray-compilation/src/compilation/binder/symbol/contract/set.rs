@@ -3,9 +3,8 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractSet, CallableContractsQuery,
     CallableExecution, CallableExecutionRequirement, CallablePhaseBehavior, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, CurrentRunCancellation, DependencyContractTemplateId,
-    GenericConstraintsQuery, GenericOwnerId, SymbolQueryContract, SymbolQueryRequest, TrustedCapabilityRequirement,
-    TypeData,
+    CallableSignatureQuery, CallableSymbolId, DependencyContractTemplateId, GenericConstraintsQuery, GenericOwnerId,
+    SymbolQueryContract, SymbolQueryRequest, TrustedCapabilityRequirement, TypeData,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
@@ -177,7 +176,7 @@ fn bind_callable_contracts(
         .as_ref()
         .is_some_and(|behavior| behavior.result().value().is_recovered());
 
-    let (mut invocation_behavior, mut deferred_execution_behavior) = callable_phase_behaviors(
+    let (invocation_behavior, deferred_execution_behavior) = callable_phase_behaviors(
         execution,
         abi,
         &properties,
@@ -187,23 +186,6 @@ fn bind_callable_contracts(
         declared_execution_requirements,
         body_behavior.as_ref().map(|behavior| behavior.result().value()),
     );
-
-    let may_unwind = if let Some(key) = body_key {
-        let unwind = context
-            .compilation()
-            .unwind_behavior(key, context.cancellation())
-            .map_err(super::super::binding::binder_error)?;
-
-        unwind.result().value().may_unwind()
-    } else {
-        // A foreign ABI cannot propagate Bray panic or cancellation across its boundary.
-        abi == bray_symbols::CallableAbi::Bray
-    };
-
-    match deferred_execution_behavior.take() {
-        Some(deferred) => deferred_execution_behavior = Some(deferred.with_may_unwind(may_unwind)),
-        None => invocation_behavior = invocation_behavior.with_may_unwind(may_unwind),
-    }
 
     validate_trusted_capabilities(
         context,
@@ -241,24 +223,15 @@ fn callable_phase_behaviors(
             .copied(),
     );
 
-    let current_run_cancellation = body.map_or_else(
-        || {
-            if abi == bray_symbols::CallableAbi::Bray && !properties.contains(&bray_symbols::ExecutionProperty::Total) {
-                CurrentRunCancellation::MayEnter
-            } else {
-                CurrentRunCancellation::NotEntered
-            }
-        },
-        bray_bound_tree::CheckedBodyBehavior::current_run_cancellation,
-    );
+    // Only a declared `total` keeps a panic or a cancellation in, and a foreign ABI can't pass one across its boundary.
+    let may_unwind = abi == bray_symbols::CallableAbi::Bray
+        && !properties
+            .iter()
+            .any(|property| property.implies(bray_symbols::ExecutionProperty::Total));
 
-    let body_behavior = CallablePhaseBehavior::new(
-        trusted_capabilities,
-        execution_requirements,
-        dependencies,
-        current_run_cancellation,
-    )
-    .with_execution_properties(properties.iter().copied());
+    let body_behavior = CallablePhaseBehavior::new(trusted_capabilities, execution_requirements, dependencies)
+        .with_execution_properties(properties.iter().copied())
+        .with_may_unwind(may_unwind);
 
     match execution {
         CallableExecution::Synchronous => (body_behavior, None),

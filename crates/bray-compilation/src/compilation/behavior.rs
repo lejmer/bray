@@ -11,10 +11,10 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
     CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallablePhaseBehavior, CallableSymbolId, CurrentRunCancellation, RuntimeDefaultBehavior, StaticSymbolId,
-    StructFieldDefaultQuery, StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin,
-    SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
-    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
+    CallablePhaseBehavior, CallableSymbolId, RuntimeDefaultBehavior, StaticSymbolId, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin, SymbolQueryRequest,
+    TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue,
+    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
 };
 
 use super::binder::{
@@ -77,12 +77,7 @@ impl BodyBehaviorBuilder {
         self.is_recovered |= contributions.is_recovered();
     }
 
-    fn finish(
-        self,
-        key: &BoundUnitKey,
-        unit: bray_bound_tree::BoundUnitId,
-        cancellation: CurrentRunCancellation,
-    ) -> CheckedBodyBehavior {
+    fn finish(self, key: &BoundUnitKey, unit: bray_bound_tree::BoundUnitId) -> CheckedBodyBehavior {
         let capability_uses = self
             .trusted_capabilities
             .iter()
@@ -91,7 +86,7 @@ impl BodyBehaviorBuilder {
 
         let trusted_capabilities = self.trusted_capabilities.keys().copied().collect::<Vec<_>>();
 
-        CheckedBodyBehavior::new(unit, key.kind(), cancellation, self.is_recovered)
+        CheckedBodyBehavior::new(unit, key.kind(), self.is_recovered)
             .with_requirements(trusted_capabilities, self.execution_requirements)
             .with_trusted_capability_uses(capability_uses)
             .with_static_dependencies(self.static_dependencies)
@@ -326,17 +321,7 @@ impl Compilation {
         builder.trusted_capabilities = trusted_capabilities;
         builder.is_recovered |= capability_recovered;
 
-        Ok((
-            builder.finish(
-                root,
-                root_bound.result().value().unit(),
-                self.unwind_behavior(root.clone(), cancellation)?
-                    .result()
-                    .value()
-                    .current_run_cancellation(),
-            ),
-            diagnostics,
-        ))
+        Ok((builder.finish(root, root_bound.result().value().unit()), diagnostics))
     }
 
     /// Returns the execution requirements that the callable of a body declares, which its frame needs from the thread

@@ -8,17 +8,6 @@ use crate::{
     SemanticIds, SymbolIds, TrustedCapabilityRequirement,
 };
 
-/// Whether checked execution can enter cancellation propagation for its current run.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub enum CurrentRunCancellation {
-    /// No checked path enters current-run cancellation.
-    #[semantic(tag = 1)]
-    NotEntered,
-    /// At least one checked path can enter current-run cancellation.
-    #[semantic(tag = 2)]
-    MayEnter,
-}
-
 macro_rules! define_callable_requirement {
     ($name:ident, $documentation:literal) => {
         #[doc = $documentation]
@@ -63,7 +52,6 @@ pub struct CallablePhaseBehavior<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
     execution_requirements: Arc<[CallableExecutionRequirement<I>]>,
     dependency_contract: I::DependencyContract,
-    current_run_cancellation: CurrentRunCancellation,
     may_unwind: bool,
 }
 
@@ -73,7 +61,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement<I>>,
         execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement<I>>,
         dependency_contract: I::DependencyContract,
-        current_run_cancellation: CurrentRunCancellation,
     ) -> Self {
         Self {
             predicate_requirements: Arc::new([]),
@@ -83,7 +70,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
             trusted_capabilities: sorted_unique_shared_slice(trusted_capabilities),
             execution_requirements: sorted_unique_shared_slice(execution_requirements),
             dependency_contract,
-            current_run_cancellation,
             may_unwind: true,
         }
     }
@@ -148,7 +134,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
 
     /// Creates behavior with no requirements other than its dependency template.
     pub fn empty(dependency_contract: I::DependencyContract) -> Self {
-        Self::new([], [], dependency_contract, CurrentRunCancellation::NotEntered)
+        Self::new([], [], dependency_contract)
     }
 
     /// Returns trusted capability requirements in canonical semantic order.
@@ -176,7 +162,7 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
         self.dependency_contract
     }
 
-    /// Attaches inferred abnormal-exit behavior on valid inputs, independent of termination.
+    /// Attaches whether the declaration lets a panic or a cancellation leave this phase.
     pub const fn with_may_unwind(mut self, may_unwind: bool) -> Self {
         self.may_unwind = may_unwind;
 
@@ -186,11 +172,6 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
     /// Returns whether panic or cancellation can escape this phase.
     pub const fn may_unwind(&self) -> bool {
         self.may_unwind
-    }
-
-    /// Returns whether execution can enter cancellation for its current run.
-    pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
-        self.current_run_cancellation
     }
 
     /// Returns this phase behavior with a replacement portable dependency template.

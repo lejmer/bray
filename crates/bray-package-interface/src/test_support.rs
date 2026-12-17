@@ -578,13 +578,7 @@ pub(crate) fn callable_type<const N: usize>(
 }
 
 pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::InterfaceIds> {
-    CallablePhaseBehavior::new(
-        [],
-        [],
-        crate::InterfaceDependencyContractId::new(0),
-        bray_symbols::CurrentRunCancellation::NotEntered,
-    )
-    .with_may_unwind(false)
+    CallablePhaseBehavior::new([], [], crate::InterfaceDependencyContractId::new(0)).with_may_unwind(false)
 }
 
 fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolReference) -> InterfaceCheckedTemplate {
@@ -602,7 +596,7 @@ fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolRefe
         CheckedTemplateNodeId::new(0),
         InterfaceCheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [],

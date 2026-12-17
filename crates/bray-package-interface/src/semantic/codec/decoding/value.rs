@@ -542,8 +542,8 @@ mod tests {
         assert_eq!(
             callable_contract
                 .deferred_execution_behavior()
-                .map(|behavior| behavior.current_run_cancellation()),
-            Some(bray_symbols::CurrentRunCancellation::MayEnter)
+                .map(|behavior| behavior.may_unwind()),
+            Some(true)
         );
 
         let contextual = store.type_data(imported.types()[1]);
@@ -574,10 +574,7 @@ mod tests {
             .deferred_execution()
             .unwrap_or_else(|| panic!("async callable type must retain deferred behavior"));
 
-        assert_eq!(
-            deferred.current_run_cancellation(),
-            bray_symbols::CurrentRunCancellation::MayEnter
-        );
+        assert!(deferred.may_unwind());
 
         assert_eq!(deferred.execution_requirements().len(), 1);
     }
@@ -1260,7 +1257,6 @@ mod tests {
                 function_reference.clone(),
             )],
             InterfaceDependencyContractId::new(0),
-            bray_symbols::CurrentRunCancellation::MayEnter,
         );
 
         InterfaceSemantics::new()
