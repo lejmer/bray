@@ -4010,6 +4010,11 @@ fn async_finalizers_that_always_promise_pure_and_total_are_disposable() {
 
         let checked = compilation(&source);
 
-        assert_eq!(!checked.check_diagnostics().has_errors(), valid, "{finalizer}: {:#?}", checked.check_diagnostics());
+        assert_eq!(
+            !checked.check_diagnostics().has_errors(),
+            valid,
+            "{finalizer}: {:#?}",
+            checked.check_diagnostics()
+        );
     }
 }

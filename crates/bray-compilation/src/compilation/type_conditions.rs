@@ -708,7 +708,9 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         // An async finalizer that always promises to be pure and total has nothing to wait for, so its graceful step is
         // discharged without running it.
-        let contract = self.compilation.declared_execution_contract(*finalizer_callable, self.cancellation)?;
+        let contract = self
+            .compilation
+            .declared_execution_contract(*finalizer_callable, self.cancellation)?;
 
         Ok(contract.domains.iter().any(|domain| {
             domain.entry.is_empty()
