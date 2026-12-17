@@ -39,12 +39,23 @@ impl Compilation {
 
         diagnostics.add_range(imported.diagnostics().iter().cloned());
 
+        let context = self.binding_context(cancellation)?;
+
+        let facts = match context
+            .imported_semantic_address(provider.symbol())
+            .map_err(crate::compilation::binder::binding_query_error)?
+        {
+            Some(address) => crate::compilation::binder::imported_call_facts(&context, address)
+                .map_err(crate::compilation::binder::binding_query_error)?,
+            None => None,
+        };
+
         Ok(!imported.diagnostics().has_errors()
             && imported.value().as_ref().is_some_and(|template| {
                 (!predicate || template.behavior().execution().constant_eligible())
                     && required
                         .property()
-                        .is_some_and(|property| template.behavior().execution().properties().contains(&property))
+                        .is_some_and(|property| facts.as_ref().is_some_and(|facts| facts.keeps(property)))
             }))
     }
 

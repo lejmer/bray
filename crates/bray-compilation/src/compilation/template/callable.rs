@@ -74,28 +74,9 @@ impl Compilation {
                     return Ok((template, Box::new([])));
                 }
 
-                let certification = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
-
-                let eligibility = certification.result().diagnostics();
-
-                if eligibility.has_errors() {
-                    return Ok((bray_diagnostics::DiagnosticResult::new(None, eligibility.clone()), Box::new([])));
-                }
-
+                // Only a `const` body can be unfolded, so no other body has a template.
                 if !self.unit_requires_constant_evaluation(&key, cancellation)? {
-                    let mut diagnostics = eligibility.clone();
-
-                    for obligation in [
-                        bray_checker::ExecutionObligation::Observation,
-                        bray_checker::ExecutionObligation::Termination,
-                    ] {
-                        let (failure, _, _) =
-                            self.certify_execution_obligation(&key, obligation, &mut diagnostics, false, cancellation)?;
-
-                        if failure.is_some() || diagnostics.has_errors() {
-                            return Ok((bray_diagnostics::DiagnosticResult::new(None, diagnostics), Box::new([])));
-                        }
-                    }
+                    return Ok((bray_diagnostics::DiagnosticResult::without_diagnostics(None), Box::new([])));
                 }
 
                 let inputs = self.constant_body_inputs(&key, cancellation)?;

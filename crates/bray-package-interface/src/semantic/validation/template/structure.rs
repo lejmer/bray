@@ -140,16 +140,6 @@ fn validate_template(
     symbol_count: usize,
     dependency_count: usize,
 ) -> Result<(), InterfaceValidationError> {
-    if template.behavior().execution().may_unwind()
-        && template
-            .behavior()
-            .execution()
-            .properties()
-            .contains(&bray_symbols::ExecutionProperty::Total)
-    {
-        return Err(broken(Rule::UnwindingTotalTemplate, None));
-    }
-
     if let Some(rule) = constant_template_rule(template.behavior()) {
         return Err(broken(rule, None));
     }
@@ -667,24 +657,11 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
         return None;
     }
 
-    if !behavior.execution_requirements().is_empty() {
-        Some(Rule::ConstantTemplateExecutionRequirements)
-    } else if behavior.execution().properties()
-        != [
-            bray_symbols::ExecutionProperty::Pure,
-            bray_symbols::ExecutionProperty::Total,
-        ]
-    {
-        Some(Rule::ConstantTemplateProperties)
-    } else {
-        None
-    }
+    (!behavior.execution_requirements().is_empty()).then_some(Rule::ConstantTemplateExecutionRequirements)
 }
 
 fn behavior_order_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
-    if !is_strictly_sorted(behavior.execution().properties()) {
-        Some(Rule::TemplatePropertyOrder)
-    } else if !is_strictly_sorted(behavior.execution_requirements()) {
+    if !is_strictly_sorted(behavior.execution_requirements()) {
         Some(Rule::TemplateExecutionRequirementOrder)
     } else if !is_strictly_sorted(behavior.witnesses()) {
         Some(Rule::TemplateImplementationEvidenceOrder)

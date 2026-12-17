@@ -365,16 +365,10 @@ define_interface_rules! {
         ConstraintTemplatesMismatch => "constraint_templates_mismatch";
         /// A declaration template is not in strictly increasing owner, kind and ordinal order after the previous template.
         TemplateOrder => "template_order";
-        /// A template that may unwind promises totality.
-        UnwindingTotalTemplate => "unwinding_total_template";
         /// A constant-eligible template has execution requirements.
         ConstantTemplateExecutionRequirements => "constant_template_execution_requirements";
-        /// A constant-eligible template has execution properties other than exactly pure and total.
-        ConstantTemplateProperties => "constant_template_properties";
         /// A template has no nodes.
         TemplateWithoutNodes => "template_without_nodes";
-        /// Template execution properties are not in strictly increasing order.
-        TemplatePropertyOrder => "template_property_order";
         /// Template execution requirements are not in strictly increasing order.
         TemplateExecutionRequirementOrder => "template_execution_requirement_order";
         /// The implementations that a template relies on are not in strictly increasing order.
