@@ -803,7 +803,7 @@ mod tests {
     }
 
     #[test]
-    fn recovered_lowering_outcomes_remain_inspectable() {
+    fn checking_errors_keep_the_lowered_body_inspectable() {
         let source = concat!("module app;\n", "\n", "func main() -> i32\n", "{\n", "}\n",);
 
         let compilation = compilation(source);
@@ -819,14 +819,16 @@ mod tests {
         let units = value["units"].as_array().expect("lowered inspection reports its units");
 
         let [unit] = units.as_slice() else {
-            panic!("inspection keeps the callable with its failed lowering");
+            panic!("inspection keeps the callable whose body has a checking error");
         };
 
-        assert_eq!(unit["representation"], "unavailable");
-        assert_eq!(unit["unit_kind"], "callable_body");
+        // Lowering doesn't depend on the check, so the body still has MIR, and only the check reports the error.
+        assert_eq!(unit["representation"], "mir");
+        assert_eq!(unit["mir"]["key"]["unit_kind"], "callable_body");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
         bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
+            &compilation.check_diagnostics(),
             bray_diagnostics::DiagnosticKind::CheckingCallableResultRequired,
         );
     }
