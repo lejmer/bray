@@ -39,7 +39,8 @@ The [trusted predicates](raw-memory-predicates-and-capabilities.md) in these req
 trusted code that creates the value.
 
 - `OwnedPointer<T>` is the address of memory that the value owns alone.
-- `SharedPointer<T>` is the address of memory that several threads can access. The value doesn't own the memory.
+- `SharedPointer<T>` is the address of memory that several threads can access. The value doesn't own the values stored
+  there.
 - `SharedOwner<T>` is the address of a `T` that the value owns, while other values can still reach it and put values
   into it.
 - `Guarded<T>` is protected storage inside a value. It contains an initialized `T` that can change behind a shared
