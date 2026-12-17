@@ -1,18 +1,12 @@
-mod assumptions;
 mod clause;
 mod condition;
 mod declaration;
-mod deferred;
-mod evidence;
 mod implication;
 mod model;
 mod normalize;
 mod place;
 mod portable;
 mod solver;
-mod witness;
-
-pub(crate) use assumptions::ExecutionAssumptions;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
@@ -20,8 +14,6 @@ pub use condition::{
     ExecutionObservationKind, ExecutionOperands,
 };
 pub use declaration::declared_execution_properties;
-pub(crate) use deferred::ExecutionDeferredValue;
-pub(crate) use evidence::ExecutionCallEvidence;
 pub use implication::{
     execution_condition_follows, execution_condition_is_implied, map_execution_condition_references,
     remap_execution_condition_inputs, substitute_execution_condition,
@@ -44,5 +36,3 @@ pub use clause::ExecutionClauseId;
 #[cfg(test)]
 pub(crate) use solver::ScalarType;
 pub(crate) use solver::{Dependence, FactGroups, Facts, Range, ValueTypes, is_arithmetic, only_type_argument};
-
-pub(crate) use witness::{AddressDependencies, ExecutionWitness};

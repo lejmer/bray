@@ -205,17 +205,6 @@ impl EqualityRewrite<'_> {
 
         let value = match value.kind() {
             K::CapturedValue { value, storage } => self.rewrite(value, role).captured_value(storage.clone()),
-            K::DeferredValue { value, frame } if joins => {
-                let value = self.rewrite(value, role);
-
-                let frame = if self.memo.rebind_frames {
-                    frame.rebind_input_conditions(&|value| self.rewrite(value, role), &|owner| self.owner(owner))
-                } else {
-                    Arc::clone(frame)
-                };
-
-                value.with_deferred_value(frame)
-            }
             K::StorageValue(operation, operands) => {
                 ExecutionCondition::storage_value(*operation, rewrite_all(operands).into())
             }

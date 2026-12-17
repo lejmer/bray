@@ -8,7 +8,6 @@ use super::super::memo::ConditionMemo;
 pub(super) struct RewriteMemo {
     pub(super) values: ConditionMemo<ExecutionCondition>,
     pub(super) owners: ConditionMemo<ExecutionCondition>,
-    pub(super) rebind_frames: bool,
 }
 
 /// Immutable replacement entries retain whether any mapping changes its input.
