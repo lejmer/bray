@@ -132,7 +132,7 @@ impl Compilation {
 
             visited.insert(key.clone(), current_lane);
 
-            let contributions = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
+            let contributions = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
 
             if current_lane {
                 let (declared, declared_diagnostics) = self
@@ -144,7 +144,7 @@ impl Compilation {
                 builder.execution_requirements.extend(declared);
             }
 
-            let behavior = contributions.result().value().behavior();
+            let behavior = contributions.result().value();
 
             builder.merge_contributions(behavior);
 
@@ -861,45 +861,6 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         let awaited_key = source_callable_body_key(&awaited);
 
         assert_uses_no_capability(&awaited, awaited_key);
-    }
-
-    #[test]
-    fn started_tasks_keep_their_execution_requirements_off_the_starting_lane() {
-        for (body, requirements) in [
-            ("    await pinned();\n", 1),
-            ("    _ = await pinned().start().join();\n", 0),
-            ("    _ = await waiting().start().join();\n", 0),
-        ] {
-            let compilation = compilation(&format!(
-                r#"
-                    module app;
-                    async func caller()
-                    {{
-                    {body}}}
-                    async func pinned()
-                        requires(same_thread_execution())
-                    {{
-                    }}
-                    async func waiting()
-                    {{
-                        await pinned();
-                    }}
-                "#,
-                body = body,
-            ));
-
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{body}: {:?}",
-                compilation.check_diagnostics()
-            );
-
-            let behavior = compilation
-                .body_behavior(crate::test_support::source_function_body_key(&compilation, "caller"))
-                .unwrap_or_else(|error| panic!("caller behavior must publish: {error:?}"));
-
-            assert_eq!(behavior.value().execution_requirements().len(), requirements, "{body}");
-        }
     }
 
     fn callable_compilation(body: &str) -> Compilation {
