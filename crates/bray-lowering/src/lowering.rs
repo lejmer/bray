@@ -23,4 +23,5 @@ pub use elaboration::{elaborate_cleanup, expose_end_calls, prune_cleanup, record
 pub use end_calls::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 pub use error::LoweringError;
 pub use lowerer::lower_unit;
+pub(crate) use owned::reach_owned_target;
 pub use receiver::lay_out_receiver_record;
