@@ -7,13 +7,12 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{
-    MirAsyncOperation, MirBlock, MirCallTarget, MirFrameInitializer, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
-    MirUnit,
+    MirAsyncOperation, MirBlock, MirCallTarget, MirFrameInitializer, MirOperationKind, MirSourceAnchor,
+    MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     CallableAbi, CallableContractsQuery, CallableSignatureQuery, CallableSymbolId, CallableTrust, FunctionSymbolId,
-    SymbolQueryRequest,
-    TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate,
+    SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate,
 };
 
 use super::super::Compilation;
@@ -39,15 +38,12 @@ impl Compilation {
         let mut used = BTreeMap::<_, BTreeSet<_>>::new();
 
         // A branching assembly call ends its block, so it is a terminator instead of an operation.
-        let terminators = mir.blocks().iter().map(MirBlock::terminator).filter_map(|terminator| {
-            matches!(terminator.kind(), MirTerminatorKind::InlineAssembly(_)).then(|| {
-                (
-                    Some(self.branching_assembly()),
-                    false,
-                    terminator.source(),
-                )
-            })
-        });
+        let terminators = mir
+            .blocks()
+            .iter()
+            .map(MirBlock::terminator)
+            .filter(|terminator| matches!(terminator.kind(), MirTerminatorKind::InlineAssembly(_)))
+            .map(|terminator| (Some(self.branching_assembly()), false, terminator.source()));
 
         let operations = mir.operations().iter().map(|operation| {
             (

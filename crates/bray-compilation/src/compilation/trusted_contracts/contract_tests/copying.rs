@@ -463,7 +463,10 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
 
 #[test]
 fn a_value_that_the_body_gets_is_a_witness_only_where_its_requirements_borrow_it() {
-    for (requirement, valid) in [("trusted live(value)", true), ("trusted held(&value)", false)] {
+    for (requirement, valid) in [
+        ("trusted live(value)", true),
+        ("trusted held(&value)", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
