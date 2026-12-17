@@ -127,7 +127,7 @@ fn nested_buffer_views_check_without_errors() {
         trusted predicate linked(owner: &LinkOwner);
 
         extern trusted func rewrite_link(pos owner: &mut LinkOwner)
-            ensures(trusted linked(&owner));
+            ensures(trusted linked(&owner.*));
 
         trusted func borrow_link(pos owner: &LinkOwner) -> &DirectoryLink
             requires(trusted linked(owner))
@@ -177,11 +177,11 @@ fn nested_buffer_views_check_without_errors() {
         }
 
         trusted func inspect_replaced(pos owner: &mut LinkOwner, pos index: usize) -> &u32
-            requires(trusted linked(&owner))
+            requires(trusted linked(&owner.*))
         {
             rewrite_link(owner);
 
-            let link = trusted borrow_link(&owner);
+            let link = trusted borrow_link(&owner.*);
 
             return inspect_shared(link.directory, index);
         }
@@ -244,7 +244,7 @@ fn nested_buffer_views_check_without_errors() {
                 };
             };
 
-            return trusted issue(&slot);
+            return trusted issue(&slot.*);
         }
         "#,
     );

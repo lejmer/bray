@@ -167,14 +167,14 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                     _ = extraction;
                 }
 
-                observe_optional(&owner);
+                observe_optional(&owner.*);
             "#
             .to_owned(),
             _ => unreachable!(),
         };
 
         let postcondition = if promise {
-            "ensures(owner matches none || trusted optional_owner(owner = &owner))"
+            "ensures(owner matches none || trusted optional_owner(owner = &owner.*))"
         } else {
             ""
         };
@@ -222,7 +222,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             predicate optional_owner(owner: &(Owner?)) = owner matches none || acquired(owner = &present_owner(owner).marker);
 
             extern trusted {asynchronous}func mutate(pos owner: &mut(Owner?))
-                requires(owner matches none || trusted optional_owner(owner = &owner))
+                requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 {postcondition};
 
             func consume_optional(pos owner: Owner?)
@@ -231,7 +231,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             }}
 
             func observe_optional(pos owner: &(Owner?))
-                requires(owner matches none || trusted optional_owner(owner = &owner))
+                requires(owner matches none || trusted optional_owner(owner = &owner.*))
             {{
             }}
 
@@ -241,7 +241,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             }}
 
             trusted {caller_async}func caller(pos owner: &mut(Owner?), pos other: &mut(Owner?))
-                requires(owner matches none || trusted optional_owner(owner = &owner))
+                requires(owner matches none || trusted optional_owner(owner = &owner.*))
             {{
                 {execute}
                 {extraction}
@@ -312,7 +312,7 @@ fn nested_nullable_extraction_preserves_selected_entry_carrier() {
             requires(trusted acquired(owner = &owner.marker)) {}
 
         trusted func owned_slot(pos holder: &mut Holder)
-            requires(trusted ready(owner = &holder))
+            requires(trusted ready(owner = &holder.*))
         {
             let outgoing = trusted std.memory.take_nullable<Owner>(&mut holder.token);
 
@@ -324,7 +324,7 @@ fn nested_nullable_extraction_preserves_selected_entry_carrier() {
         }
 
         trusted func unrelated_slot(pos holder: &mut Holder, pos other: &mut Holder)
-            requires(trusted ready(owner = &holder))
+            requires(trusted ready(owner = &holder.*))
         {
             let outgoing = trusted std.memory.take_nullable<Owner>(&mut other.token);
 

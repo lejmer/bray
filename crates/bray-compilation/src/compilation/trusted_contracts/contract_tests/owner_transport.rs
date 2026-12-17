@@ -152,8 +152,8 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 predicate reports_owned(owner: &ScalarReports) = live(owner = &owner.anchor);
 
                 trusted {asynchronous}func take_owned_report(pos reports: &mut ScalarReports, pos right: bool) -> ScalarReport
-                    requires(trusted reports_owned(owner = &reports))
-                    ensures(trusted reports_owned(owner = &reports), trusted report_valid(owner = &result))
+                    requires(trusted reports_owned(owner = &reports.*))
+                    ensures(trusted reports_owned(owner = &reports.*), trusted report_valid(owner = &result))
                 {{
                     if right
                     {{

@@ -299,7 +299,7 @@ fn abstract_trait_results_substitute_generic_members() {
 
             trait Forward
             {
-                func forward<U>(pos value: &U) -> &bool with(U: Project);
+                func forward<U>(pos value: &U) -> &bool with(U: Project) borrows(value);
             }
 
             struct Adapter
@@ -316,6 +316,7 @@ fn abstract_trait_results_substitute_generic_members() {
 
             func forward<T, U>(pos adapter: &T, pos value: &U) -> &bool
                 with(T: Forward, U: Project)
+                borrows(value)
             {
                 return adapter.forward(value);
             }

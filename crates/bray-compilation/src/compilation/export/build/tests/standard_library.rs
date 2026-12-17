@@ -5214,7 +5214,7 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
         let supplied = if borrow == "&" {
             "owner"
         } else {
-            "&owner"
+            "&owner.*"
         };
 
         let source = format!(
