@@ -224,6 +224,10 @@ where
     let planned = shapes.storage_requirements(storage).and_then(|requirements| {
         shapes.prepare_lowering_types(expressions.selections(), expressions.types(), storage)?;
 
+        if crate::asynchronous::context::is_synchronous(request) {
+            check_scoped_quiescence(request, &mut shapes, expressions)?;
+        }
+
         let mut types = Vec::with_capacity(shapes.cleanup_types.len());
 
         for ty in std::mem::take(&mut shapes.cleanup_types).into_values() {
@@ -260,6 +264,58 @@ where
         Ok(cleanup) => crate::CheckerOutcome::complete(cleanup, shapes.diagnostics),
         Err(error) => crate::CheckerOutcome::from_query_error(error),
     }
+}
+
+/// Reports each `with` in a synchronous callable whose failed exit has to wait for tasks or suspending cleanup. A
+/// suspending exit call is already reported where it is selected.
+fn check_scoped_quiescence<C>(
+    request: CheckerUnitView<'_, C>,
+    shapes: &mut CleanupShapeResolver<'_, C>,
+    expressions: &bray_bound_tree::CheckedExpressionSemantics,
+) -> Result<(), CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let symbols = request.available_compiler_known_symbols();
+    let values = request.semantic_values();
+
+    for entry in expressions.selections().entries() {
+        let bray_bound_tree::SemanticSelection::ScopedUse(scoped) = entry.selection() else {
+            continue;
+        };
+
+        let exit = scoped.exit_result();
+
+        if matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+            continue;
+        }
+
+        let Some(([_, error], _)) = symbols.result_payloads(values, exit.completion_type()) else {
+            continue;
+        };
+
+        let body_suspends = match expressions.types().expression(entry.expression()) {
+            Some(ty) if !ty.is_recovered() => {
+                let ([body, _], _) = symbols
+                    .result_payloads(values, ty.ty())
+                    .expect("a scope with a fallible exit retains its checked Result");
+
+                shapes.requires_suspension(body)?
+            }
+            _ => false,
+        };
+
+        if body_suspends || shapes.quiescence_requires_suspension(error)? {
+            crate::asynchronous::context::report_outside_async_callable(
+                request,
+                entry.expression(),
+                bray_diagnostics::DiagnosticKind::CheckingAwaitOutsideAsyncCallable,
+                &mut shapes.diagnostics,
+            );
+        }
+    }
+
+    Ok(())
 }
 
 fn storage_requirements<C>(

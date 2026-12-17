@@ -349,22 +349,21 @@ mod tests {
         BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind,
         BoundErrorExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind,
         BoundNameExpression, BoundOperator, BoundReferenceTarget, BoundResolvedCall, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitRoot, CheckedBodyBehavior,
-        CheckedExpressionTypes, CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation,
-        CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
-        ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind,
-        MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget,
-        SelectedArgument, SelectedCall, SelectedConversion, SelectedOperation, SelectedPropagation,
-        SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, StoragePlanBuilder,
-        VolatileAddressSpace,
+        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitRoot, CheckedExpressionTypes,
+        CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation, CheckedMemoryOperationKind,
+        CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
+        ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
+        MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall,
+        SelectedConversion, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+        SemanticSelectionEntry, StoragePlanBuilder, VolatileAddressSpace,
     };
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{
         CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallablePhaseBehaviors, CallableTrust,
-        CallableTypeData, ConstantValueData, ConstantValueKind, CurrentRunCancellation, FunctionSymbolId,
-        GenericOwnerId, GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
+        CallableTypeData, ConstantValueData, ConstantValueKind, FunctionSymbolId, GenericOwnerId,
+        GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
     };
     use bray_testing::{test_bound_unit, test_mir_target};
 
@@ -1086,7 +1085,6 @@ mod tests {
         storage: bray_bound_tree::StoragePlan,
         memory: CheckedMemoryOperations,
         cleanup: bray_bound_tree::CheckedStorageCleanup,
-        behavior: CheckedBodyBehavior,
         values: SemanticValueStore,
         declarations: BTreeMap<CallableInstanceData, crate::InvokedDeclaration>,
     }
@@ -1114,8 +1112,7 @@ mod tests {
                 &self.cleanup,
                 &self.selections,
                 available_compiler_known_symbols(),
-                std::collections::BTreeSet::new(),
-                &self.behavior,
+                &[],
                 &self.values,
                 &[],
                 MirUnitKind::Synchronous,
@@ -1545,9 +1542,6 @@ mod tests {
                 }),
         );
 
-        let behavior =
-            CheckedBodyBehavior::new(unit.unit(), unit.key().kind(), CurrentRunCancellation::NotEntered, false);
-
         LoweringFixture {
             unit,
             types,
@@ -1557,7 +1551,6 @@ mod tests {
             storage,
             memory,
             cleanup,
-            behavior,
             values,
             declarations,
         }

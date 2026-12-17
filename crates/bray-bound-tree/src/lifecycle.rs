@@ -70,6 +70,20 @@ impl LifecycleCallable {
             result: crate::BoundCallResult::from_execution(values, symbols, selected.execution(), signature.result())?,
         })
     }
+
+    /// Whether every valid value completes without running this finalizer, because it promises to be pure and total for
+    /// every valid value and can't return an error.
+    pub fn always_completes(
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        symbols: &bray_symbols::AvailableCompilerKnownSymbols,
+    ) -> bool {
+        let body = self.phase_behaviors.body();
+
+        body.promises(bray_symbols::ExecutionProperty::Pure)
+            && body.promises(bray_symbols::ExecutionProperty::Total)
+            && symbols.result_payloads(values, self.result.completion_type()).is_none()
+    }
 }
 
 /// The selected local action for one type and lifecycle phase.

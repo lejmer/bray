@@ -14,6 +14,7 @@ mod dependency;
 mod diagnostic;
 mod execution_guarantees;
 mod expression;
+mod generator;
 mod lifecycle;
 mod memory;
 mod memory_diagnostics;
@@ -93,6 +94,7 @@ pub use expression::{
     NestedCallableEvidence, active_constraint_evidence, call_result, check_generic_arguments,
     generic_constraint_outcome,
 };
+pub use generator::generator_observations;
 pub use lifecycle::{
     FinalizerCompletion, LifecycleSelectionContext, check_implicit_finalization, declared_execution_requirements,
     invocation_execution_requirements, select_lifecycle_action,

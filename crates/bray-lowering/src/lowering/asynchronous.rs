@@ -308,9 +308,10 @@ impl Lowerer<'_> {
             return Vec::new();
         }
 
-        let requirements = self.input.body_behavior().execution_requirements();
-
-        lower_execution_requirements(self.input.available_compiler_known_symbols(), requirements.iter().copied())
+        lower_execution_requirements(
+            self.input.available_compiler_known_symbols(),
+            self.input.execution_requirements().iter().copied(),
+        )
     }
 
     pub(super) fn next_frame_state(&self) -> Result<MirFrameStateId, LoweringError> {

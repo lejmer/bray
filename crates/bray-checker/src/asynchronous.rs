@@ -1,5 +1,6 @@
 mod check;
 mod cleanup;
+mod context;
 mod diagnostic;
 mod execution;
 mod parts;
@@ -11,6 +12,7 @@ pub(crate) use cleanup::{
     CleanupShape, CleanupShapeResolver, GraphCleanup, ResolvedCleanupPart, StorageCleanupRequirements,
     graph_cleanup_requirements, released_buffer_type,
 };
+pub(crate) use context::check_asynchronous_operations;
 pub(crate) use diagnostic::task_start_dependency_diagnostic;
 
 pub(crate) use execution::{ExecutionCleanupMode, execution_cleanup_dependencies, lifecycle_execution_dependency};

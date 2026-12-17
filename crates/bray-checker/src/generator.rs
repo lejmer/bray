@@ -9,7 +9,8 @@ use bray_symbols::{BorrowKind, TypeData};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
+/// Finds the boolean generators that a body only observes, so that lowering and templates can fold them.
+pub fn generator_observations<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     semantics: &CheckedExpressionSemantics,
 ) -> bray_bound_tree::GeneratorObservations {

@@ -198,7 +198,7 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
     };
 
     let mut prepared = PreparedBodyAnalysis {
-        generator_observations: super::generator::collect_generator_observations(request, expressions),
+        generator_observations: crate::generator::generator_observations(request, expressions),
         values,
         result_edges: super::outcomes::result_production_edges(&graph, storage),
         invocation_failures: graph
