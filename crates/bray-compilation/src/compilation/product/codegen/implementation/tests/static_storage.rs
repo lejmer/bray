@@ -30,7 +30,7 @@ const CONTEXTUAL_SELF_STATIC_SOURCE: &str = r#"
     {
         func read() -> u32
         {
-            return VALUE<Self> + VALUE<(Self, Self)>;
+            return (VALUE<Self>) + VALUE<(Self, Self)>;
         }
     }
 
@@ -42,13 +42,13 @@ const CONTEXTUAL_SELF_STATIC_SOURCE: &str = r#"
     {
         func inherent() -> u32
         {
-            return VALUE<Self> + VALUE<(Self, Self)>;
+            return (VALUE<Self>) + VALUE<(Self, Self)>;
         }
     }
 
     func forward<T>(pos cell: &Cell<T>) -> u32
     {
-        return cell.read() + cell.inherent() + VALUE<Cell<T>> + VALUE<(Cell<T>, Cell<T>)>;
+        return cell.read() + cell.inherent() + (VALUE<Cell<T>>) + VALUE<(Cell<T>, Cell<T>)>;
     }
 "#;
 
@@ -242,7 +242,7 @@ fn trivial_generic_statics_use_direct_native_storage() {
         "\n",
         "func main() -> i32\n",
         "{\n",
-        "    return GENERIC_VALUE<1> + GENERIC_VALUE<2> - 3;\n",
+        "    return (GENERIC_VALUE<1>) + (GENERIC_VALUE<2>) - 3;\n",
         "}\n",
     );
 
