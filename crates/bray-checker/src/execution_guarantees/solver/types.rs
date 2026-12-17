@@ -234,7 +234,7 @@ impl ValueTypes {
         Ok(())
     }
 
-    /// Adds the language's own predicates about raw memory.
+    /// Adds the language's own predicates about raw memory and device memory.
     pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, request: CheckerUnitView<'_, C>) {
         use Dependence::{Contents, Memory, Nothing};
 
@@ -242,12 +242,15 @@ impl ValueTypes {
 
         let predicates = [
             ("AlignedFor", Nothing),
+            ("DeviceAlignedFor", Nothing),
             ("NonOverlapping", Nothing),
             // A changed storage is another value.
             ("UninitInitialized", Nothing),
             ("CallableAddressValid", Memory),
             ("ValidRead", Memory),
             ("ValidWrite", Memory),
+            ("DeviceValidRead", Memory),
+            ("DeviceValidWrite", Memory),
             ("OwnedAllocation", Memory),
             ("SameAllocation", Memory),
             ("SharedAliasValid", Memory),
@@ -257,14 +260,21 @@ impl ValueTypes {
             ("MovementStable", Memory),
             ("FinalizationPending", Memory),
             ("InitializedAs", Contents),
+            ("DeviceInitializedAs", Contents),
             ("InitializedRangeAs", Contents),
             ("NulTerminatedRead", Contents),
             ("WideNulTerminatedRead", Contents),
         ];
 
         self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
-            let predicate = known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
-            let has_count = matches!(name, "ValidRead" | "ValidWrite" | "InitializedRangeAs");
+            // A predicate that the target leaves out can still be named, as the device ones are.
+            let predicate = known
+                .provider()
+                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
+            let has_count = matches!(
+                name,
+                "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs"
+            );
 
             Some((
                 predicate.into(),

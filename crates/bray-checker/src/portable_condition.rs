@@ -60,6 +60,11 @@ pub(crate) fn condition_over<C: CheckerRequestContext + ?Sized>(
     condition(&Scope { context, arguments }, &value, &mut 128)
 }
 
+/// Describes a condition that a body knows. What only the body names, such as its values, has no description.
+pub(crate) fn body_condition<C: CheckerRequestContext + ?Sized>(context: &C, value: &ExecutionCondition) -> Outcome<C> {
+    condition(&Scope { context, arguments: &[] }, value, &mut 128)
+}
+
 fn condition<C: CheckerRequestContext + ?Sized>(
     scope: &Scope<'_, C>,
     value: &ExecutionCondition,
