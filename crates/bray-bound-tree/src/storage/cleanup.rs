@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::{
     AsyncStorageCleanupRequirement, AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause,
-    BoundDependencyContract, BoundDependencySubject, BoundExecutionSite, CheckedDependencyContracts, StorageAccessId,
-    StorageCleanupSchedule, StorageIdentityId, StoragePlan,
+    CheckedDependencyContracts, StorageAccessId,
+    StorageCleanupSchedule, StoragePlan,
 };
 
 impl CheckedDependencyContracts {
@@ -90,109 +90,6 @@ impl CheckedDependencyContracts {
         }
 
         Ok(ordered)
-    }
-
-    /// Records structural dependencies of all values that can reach a planned owner.
-    pub fn with_lifecycle_dependencies_from_storage(
-        mut self,
-        storage: &StoragePlan,
-        bindings: impl IntoIterator<Item = (BoundExecutionSite, Vec<StorageIdentityId>)>,
-    ) -> Self {
-        let mut contracts = BTreeMap::<StorageIdentityId, BTreeSet<&BoundDependencyContract>>::new();
-
-        let bound = |id: Option<crate::BoundDependencyContractId>| id.and_then(|id| self.contract(id));
-
-        for (access, _) in storage.access_entries() {
-            if let Some(identity) = storage.root_identity(access) {
-                contracts.entry(identity).or_default().extend(bound(self.access(access)));
-            }
-        }
-
-        for plan in storage.access_plans() {
-            if let Some(identity) = storage.root_identity(plan.access()) {
-                // The expression that defines an owner also requires the other inputs and the
-                // result of the same evaluation. The owner retains only its definition contract,
-                // which the definition sites below record.
-                if storage.identity(identity).and_then(|owner| owner.definition_node())
-                    == Some(crate::AnyBoundNodeId::Expression(plan.expression()))
-                {
-                    continue;
-                }
-
-                let entries = contracts.entry(identity).or_default();
-
-                entries.extend(bound(self.expression(plan.expression())));
-                entries.extend(bound(self.deferred_expression(plan.occurrence())));
-            }
-        }
-
-        let sources = bindings
-            .into_iter()
-            .flat_map(|(site, owners)| owners.into_iter().map(move |owner| (site, owner)))
-            .chain(
-                storage
-                    .identity_entries()
-                    .filter_map(|(owner, identity)| Some((identity.definition_occurrence()?, owner))),
-            );
-
-        for (site, owner) in sources {
-            let entries = contracts.entry(owner).or_default();
-
-            // A call result retains only its result dependencies. The call expression also
-            // requires inputs that the invocation borrows only until it completes, and those
-            // must not order the result's cleanup after theirs.
-            match self.calls().get(&site) {
-                Some(call) => {
-                    entries.insert(call.result());
-                }
-                None => entries.extend(bound(self.expression(site))),
-            }
-
-            entries.extend(bound(self.deferred_expression(site)));
-        }
-
-        let dependencies = contracts
-            .into_iter()
-            .map(|(identity, contracts)| {
-                let required = contracts
-                    .into_iter()
-                    .flat_map(|contract| contract.required_subjects())
-                    .filter_map(|subject| match subject {
-                        BoundDependencySubject::Storage(identity) => Some(identity),
-                        BoundDependencySubject::StorageAccess(access) => storage.root_identity(access),
-                        BoundDependencySubject::BorrowCapability(borrow) => storage
-                            .borrow_capability(borrow)
-                            .and_then(|borrow| storage.root_identity(borrow.access())),
-                        _ => None,
-                    })
-                    .collect::<BTreeSet<_>>();
-
-                (identity, required)
-            })
-            .collect::<BTreeMap<_, _>>();
-
-        let mut consumers = BTreeMap::<StorageIdentityId, BTreeSet<StorageIdentityId>>::new();
-
-        for identity in dependencies.keys().copied() {
-            let mut pending = vec![identity];
-            let mut visited = BTreeSet::new();
-
-            while let Some(dependency) = pending.pop() {
-                if visited.insert(dependency) {
-                    if dependency != identity {
-                        consumers.entry(dependency).or_default().insert(identity);
-                    }
-
-                    if let Some(required) = dependencies.get(&dependency) {
-                        pending.extend(required);
-                    }
-                }
-            }
-        }
-
-        self.lifecycle_consumers = std::sync::Arc::new(consumers);
-
-        self
     }
 }
 

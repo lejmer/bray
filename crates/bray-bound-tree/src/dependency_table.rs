@@ -3,7 +3,7 @@ mod storage;
 mod table;
 
 pub use call::{
-    BoundCallDependencyContracts, BoundCallFailure, BoundCallReport, BoundCallReports, BoundDeferredCallable,
+    BoundCallDependencyContracts, BoundCallFailure, BoundCallReport, BoundCallReports,
     BoundReturnedValue, CallReportOutput,
 };
 pub use storage::{BoundCallReference, BoundCallStorage};

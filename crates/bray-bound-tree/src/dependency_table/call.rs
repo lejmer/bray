@@ -159,27 +159,6 @@ impl BoundReturnedValue {
     }
 }
 
-/// Declaration metadata needed to execute a frame outside its forming body.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct BoundDeferredCallable {
-    /// The selected body after binding any implementation witness.
-    pub instance: bray_symbols::CallableInstanceData,
-    /// The selected body's immutable specialized summary.
-    pub summary: Arc<bray_symbols::DependencyContractTemplateData>,
-    /// The selected callable's declared deferred requirements.
-    pub execution: Option<Arc<bray_symbols::DependencyContractTemplateData>>,
-    /// Typed routes from the frame's selected input and result signature.
-    pub storage: BoundCallStorage,
-    /// Captured input types in receiver-first order, after specialization.
-    pub capture_types: Arc<[bray_symbols::TypeId]>,
-    /// Cleanup of the captured inputs before execution.
-    pub capture_cleanup: Arc<[bray_symbols::DependencyStorageEffect]>,
-    /// Cleanup of an unobserved result produced by the selected body.
-    pub result_cleanup: Arc<[bray_symbols::DependencyStorageEffect]>,
-    /// Selected runtime behavior, including task observation.
-    pub hook: Option<bray_compiler_known::ImplementationHook>,
-}
-
 /// The distinct invocation, returned-value and deferred requirements of one selected call.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct BoundCallDependencyContracts {

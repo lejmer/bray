@@ -388,11 +388,6 @@ impl ExecutionCondition {
         self.0.contains_deferred
     }
 
-    /// The root bits of every identified value or storage root in this condition.
-    pub(crate) fn roots(&self) -> u64 {
-        self.0.roots
-    }
-
     /// The memoized result of a pure rewrite of this node into a value without its own root.
     pub(super) fn without_storage_memo(&self, rewrite: impl FnOnce(&Self) -> Self) -> Self {
         self.0
@@ -404,12 +399,6 @@ impl ExecutionCondition {
             })
             .clone()
             .unwrap_or_else(|| self.clone())
-    }
-
-    /// Whether a subterm can equal a condition with exactly these root bits. A
-    /// condition without identified roots can equal any subterm.
-    pub(super) fn may_contain_all(&self, roots: u64) -> bool {
-        roots & !self.0.roots == 0
     }
 
     pub(super) fn contains_storage(&self) -> bool {

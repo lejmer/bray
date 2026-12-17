@@ -48,7 +48,7 @@ pub use dependency::{
 };
 pub use dependency_table::{
     BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReports,
-    BoundCallStorage, BoundDeferredCallable, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts,
+    BoundCallStorage, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts,
     ConditionCallReferences, DependencyContractsBuildError,
 };
 pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};

@@ -13,6 +13,7 @@ use super::super::operation::fold_binary;
 use super::evaluator::TemplateEvaluator;
 use super::support::{TemplateEvaluationFailure, check_definition_materialization, integer_index, operation_failure};
 use crate::CheckerRequestContext;
+use crate::execution_guarantees::{ExecutionCondition, ExecutionConditionKind, ValueName};
 
 impl<C> TemplateEvaluator<'_, C>
 where
@@ -125,8 +126,7 @@ where
             bray_compiler_known::RepresentationRole::ScalarBool,
         );
 
-        let evidence = crate::ExecutionCallEvidence::from_constants(values, self.arguments)
-            .with_implementation_witnesses(self.implementation_witnesses.iter().copied());
+        let arguments = constant_arguments(values, self.arguments);
 
         for (index, requirement) in requirements.iter().enumerate() {
             let established = if requirement.domain() == bray_symbols::PredicateDomain::Value {
@@ -187,11 +187,7 @@ where
                 let condition = crate::execution_condition_from_type_term(values, term, 0)
                     .expect("checked compiler-only requirement has portable predicate meaning");
 
-                if requirement.is_trusted() {
-                    evidence.prove_trusted_requirements(&[condition]).is_ok()
-                } else {
-                    evidence.prove_requirements(&[condition]).is_ok()
-                }
+                requirement_is_proved(&arguments, &condition)
             } else {
                 false
             };
@@ -575,4 +571,54 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
             evaluator.context.semantic_values().constant_term_data(reference),
         ),
     }
+}
+
+/// Names the constant call arguments by their receiver-first position.
+fn constant_arguments(
+    values: &bray_symbols::SemanticValueStore,
+    arguments: &[ConstantValueId],
+) -> std::collections::BTreeMap<ValueName, ExecutionCondition> {
+    arguments
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            (
+                ValueName::argument(bray_symbols::SymbolOrdinal::new(
+                    u32::try_from(index).expect("constant call argument index fits its signature"),
+                )),
+                ExecutionCondition::from_constant(values, *value),
+            )
+        })
+        .collect()
+}
+
+/// Whether a requirement holds from the constant arguments alone, with no assumptions.
+fn requirement_is_proved(
+    arguments: &std::collections::BTreeMap<ValueName, ExecutionCondition>,
+    required: &ExecutionCondition,
+) -> bool {
+    let condition = required.substitute(
+        &|input| {
+            input
+                .value_in(arguments)
+                .or_else(|| {
+                    input
+                        .constant_term()
+                        .map(|_| ExecutionCondition::new(ExecutionConditionKind::Input(input.clone())))
+                })
+                .or_else(|| match input.reference() {
+                    Some(bray_bound_tree::BoundReferenceTarget::Surface(
+                        bray_symbols::AnySymbolId::GenericConstParameter(_),
+                    )) => {
+                        // Generic substitution has already mapped this immutable compile-time input into the caller.
+                        Some(ExecutionCondition::new(ExecutionConditionKind::Input(input.clone())))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(ExecutionCondition::unknown)
+        },
+        &ExecutionCondition::unknown(),
+    );
+
+    condition.prove(&std::collections::BTreeSet::new()) == Some(true)
 }

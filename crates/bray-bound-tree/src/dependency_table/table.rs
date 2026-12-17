@@ -72,9 +72,6 @@ pub struct CheckedDependencyContracts {
     accesses: Arc<[ContractEntry<StorageAccessId>]>,
     borrows: Arc<[ContractEntry<BorrowCapabilityId>]>,
     pub(crate) lifecycle_consumers: Arc<BTreeMap<crate::StorageIdentityId, BTreeSet<crate::StorageIdentityId>>>,
-    frame_callees: Arc<BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable>>,
-    lifecycle_dependencies:
-        Arc<BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>>,
     is_recovered: bool,
 }
 
@@ -181,8 +178,6 @@ impl CheckedDependencyContracts {
             accesses: accesses.into(),
             borrows: borrows.into(),
             lifecycle_consumers: Arc::default(),
-            frame_callees: Arc::default(),
-            lifecycle_dependencies: Arc::default(),
             condition_references: Arc::default(),
             is_recovered,
         })
@@ -218,38 +213,6 @@ impl CheckedDependencyContracts {
     /// Returns direct call contracts without inherited child-expression requirements.
     pub fn calls(&self) -> &BTreeMap<crate::BoundExecutionSite, BoundCallDependencyContracts> {
         &self.calls
-    }
-
-    /// Stores the selected bodies of frames exposed by this unit's call contracts.
-    pub fn with_frame_callees(
-        mut self,
-        callees: BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable>,
-    ) -> Self {
-        self.frame_callees = Arc::new(callees);
-
-        self
-    }
-
-    /// Body metadata shared by composite analysis and checked execution replay.
-    pub fn frame_callees(&self) -> &BTreeMap<bray_symbols::CapturedCallable, crate::BoundDeferredCallable> {
-        &self.frame_callees
-    }
-
-    /// Attaches the checked dependency and mutation summaries for selected cleanup callees.
-    pub fn with_lifecycle_dependencies(
-        mut self,
-        references: BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData>,
-    ) -> Self {
-        self.lifecycle_dependencies = Arc::new(references);
-
-        self
-    }
-
-    /// Returns instantiated cleanup summaries shared by flow and execution-property checking.
-    pub fn lifecycle_dependencies(
-        &self,
-    ) -> &BTreeMap<bray_symbols::CallableInstanceData, bray_symbols::DependencyContractTemplateData> {
-        &self.lifecycle_dependencies
     }
 
     /// Returns the checked semantic unit described by this table.

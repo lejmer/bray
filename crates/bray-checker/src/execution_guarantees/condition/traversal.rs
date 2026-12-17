@@ -160,22 +160,6 @@ impl ExecutionCondition {
         self.kind().children()
     }
 
-    /// Whether the written out condition has at most this many operations and values.
-    pub(crate) fn fits(&self, mut size: usize) -> bool {
-        let mut pending = vec![self];
-
-        while let Some(condition) = pending.pop() {
-            let Some(remaining) = size.checked_sub(1) else {
-                return false;
-            };
-
-            size = remaining;
-            pending.extend(condition.children());
-        }
-
-        true
-    }
-
     /// Adds the components that the condition selects from its values, and the types of its calls and of the values
     /// inside them.
     pub(crate) fn collect_types(

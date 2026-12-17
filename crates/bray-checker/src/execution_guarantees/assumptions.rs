@@ -39,10 +39,6 @@ impl std::ops::Deref for ExecutionAssumptions {
 }
 
 impl ExecutionAssumptions {
-    pub(in crate::execution_guarantees) fn snapshot(&self) -> &Arc<AssumedFacts> {
-        &self.0
-    }
-
     pub(crate) fn insert(&mut self, condition: Fact) -> bool {
         if let Some(facts) = Arc::get_mut(&mut self.0) {
             return facts.premises.insert(condition);

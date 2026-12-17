@@ -4,45 +4,6 @@ use bray_symbols::DependencyFailureKind;
 
 use super::super::ExecutionCondition as Condition;
 
-/// One failed condition, retaining its declaration meaning and instantiated arguments.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct UnprovenExecutionCondition {
-    required: Arc<super::super::ExecutionCondition>,
-    actual: Arc<super::super::ExecutionCondition>,
-}
-
-impl UnprovenExecutionCondition {
-    /// Names the joined values in the actual condition after the passed values that hold them.
-    pub(crate) fn new<'a>(
-        required: super::super::ExecutionCondition,
-        actual: &super::super::ExecutionCondition,
-        passed: impl IntoIterator<Item = &'a super::super::ExecutionCondition>,
-    ) -> Self {
-        let sources = passed
-            .into_iter()
-            .filter_map(super::super::ExecutionCondition::joined_source)
-            .map(|(value, source)| (value.clone(), source.clone()))
-            .collect();
-
-        let owners = std::collections::BTreeMap::new();
-
-        Self {
-            required: Arc::new(required),
-            actual: Arc::new(super::super::ExecutionSubstitution::new(&sources, &owners).value(actual)),
-        }
-    }
-
-    /// Returns the condition before binding its declaration inputs.
-    pub fn required(&self) -> &super::super::ExecutionCondition {
-        &self.required
-    }
-
-    /// Returns the exact condition that could not be proved for the captured arguments.
-    pub fn actual(&self) -> &super::super::ExecutionCondition {
-        &self.actual
-    }
-}
-
 /// One portable failure row bound to the invocation that can actually produce it.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct ExecutionFailureRow {
