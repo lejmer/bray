@@ -9,16 +9,17 @@ use bray_diagnostics::{
     DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
     DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
+    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind,
+    SeverityKind,
 };
 use bray_ir::MirOmission;
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, ConstantTermId, TypeId};
 use bray_syntax::SyntaxKind;
 
-use super::obligations::{Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use super::obligations::{CopiedWitness, Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 use crate::diagnostic::{expression_category, expression_snippet};
-use crate::portable_condition::{condition_over, portable_condition};
+use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the errors for the requirements of calls that a body doesn't establish. `compile_time` says whether the body
@@ -232,6 +233,43 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
         }
 
         diagnostics.add(diagnostic);
+    }
+
+    Ok(diagnostics)
+}
+
+/// Creates the errors for copies of values that carry trusted guarantees.
+pub fn copied_witness_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    copied: &[CopiedWitness],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for CopiedWitness { source, guarantee } in copied {
+        let source = request.source(source.expect("only a body that has source copies values"));
+
+        let transfer = DiagnosticArg::witness_transfer(DiagnosticWitnessTransfer {
+            kind: DiagnosticWitnessTransferKind::Copy,
+            carrier: DiagnosticCondition::Source(source.snippet()),
+            guarantee: body_condition(request.context(), guarantee)?,
+        });
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+                SeverityKind::Error,
+            )
+            .with_primary_span(source.span())
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::UnestablishedCondition,
+                source.span(),
+            ))
+            .with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::TrustedWitnessTransferRequired).with_arg(transfer.clone()),
+            )
+            .with_arg(transfer),
+        );
     }
 
     Ok(diagnostics)

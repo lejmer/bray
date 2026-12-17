@@ -62,7 +62,12 @@ impl BodyPremises<'_> {
         }
 
         let flow = found.flow(&conditions, &assumptions);
-        let mut clauses = UnprovenClauses::default();
+
+        let mut clauses = UnprovenClauses {
+            copied_witnesses: conditions.copied_witnesses(&found, &flow, &owners),
+            ..UnprovenClauses::default()
+        };
+
         let mut reported_values = Vec::new();
 
         for number in reported {

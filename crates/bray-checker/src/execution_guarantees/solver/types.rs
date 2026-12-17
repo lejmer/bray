@@ -103,6 +103,8 @@ pub(crate) struct ValueTypes {
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
     /// The language's own predicates about raw memory.
     pub(crate) memory: BTreeMap<PredicateDefinitionSymbolId, MemoryPredicate>,
+    /// The other predicates of the language. None of them speaks of a value apart from the storage it names.
+    pub(crate) built_in: BTreeSet<PredicateDefinitionSymbolId>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -234,7 +236,7 @@ impl ValueTypes {
         Ok(())
     }
 
-    /// Adds the language's own predicates about raw memory.
+    /// Adds the language's own predicates about raw memory and device memory.
     pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, request: CheckerUnitView<'_, C>) {
         use Dependence::{Contents, Memory, Nothing};
 
@@ -242,12 +244,15 @@ impl ValueTypes {
 
         let predicates = [
             ("AlignedFor", Nothing),
+            ("DeviceAlignedFor", Nothing),
             ("NonOverlapping", Nothing),
             // A changed storage is another value.
             ("UninitInitialized", Nothing),
             ("CallableAddressValid", Memory),
             ("ValidRead", Memory),
             ("ValidWrite", Memory),
+            ("DeviceValidRead", Memory),
+            ("DeviceValidWrite", Memory),
             ("OwnedAllocation", Memory),
             ("SameAllocation", Memory),
             ("SharedAliasValid", Memory),
@@ -257,14 +262,28 @@ impl ValueTypes {
             ("MovementStable", Memory),
             ("FinalizationPending", Memory),
             ("InitializedAs", Contents),
+            ("DeviceInitializedAs", Contents),
             ("InitializedRangeAs", Contents),
             ("NulTerminatedRead", Contents),
             ("WideNulTerminatedRead", Contents),
         ];
 
+        self.built_in
+            .extend(known.declarations().iter().filter_map(|symbol| match symbol {
+                bray_symbols::AnySymbolId::Predicate(predicate) => Some(PredicateDefinitionSymbolId::from(*predicate)),
+                _ => None,
+            }));
+
         self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
-            let predicate = known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
-            let has_count = matches!(name, "ValidRead" | "ValidWrite" | "InitializedRangeAs");
+            // A predicate that the target leaves out can still be named, as the device ones are.
+            let predicate = known
+                .provider()
+                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
+
+            let has_count = matches!(
+                name,
+                "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs"
+            );
 
             Some((
                 predicate.into(),
@@ -275,6 +294,11 @@ impl ValueTypes {
                 },
             ))
         }));
+    }
+
+    /// Whether a predicate is one of the language's own.
+    pub(crate) fn is_built_in(&self, predicate: PredicateDefinitionSymbolId) -> bool {
+        self.memory.contains_key(&predicate) || self.built_in.contains(&predicate)
     }
 
     /// Returns a predicate about raw memory, when it is one of the language's own.
