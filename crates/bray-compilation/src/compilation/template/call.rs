@@ -559,10 +559,15 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
 
-        let arguments = operands
+        let mut arguments = operands
             .iter()
             .map(|operand| self.expression(*operand))
             .collect::<Result<Vec<_>, _>>()?;
+
+        // A right operand that the implementation compares as a nullable value becomes present first.
+        if let Some(present) = target.present_right_operand() {
+            arguments[1] = self.converted(arguments[1], present);
+        }
 
         let call = CheckedTemplateOperation::call(callable, substitution, arguments, Some(dispatch));
 

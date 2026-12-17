@@ -1193,6 +1193,7 @@ mod tests {
                         fulfillment,
                         requirement,
                         witness,
+                        present_right: false,
                     },
                     result_type: expected,
                 }),

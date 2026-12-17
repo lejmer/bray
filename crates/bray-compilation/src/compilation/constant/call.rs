@@ -439,6 +439,10 @@ impl Compilation {
         callable: bray_symbols::CallableInstanceData,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
+        if let Some(constant) = self.type_form_is_constant(callable, cancellation)? {
+            return Ok(constant);
+        }
+
         self.declares_constant_callable(callable.definition(), cancellation)
     }
 
@@ -673,6 +677,10 @@ impl Compilation {
         let Some(hook) = hook.filter(|hook| hook.is_available()) else {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };
+
+        if hook.hook().is_type_form_comparison() {
+            return self.type_form_constant_call(callable, arguments, result_type, limits, cancellation);
+        }
 
         if bray_bound_tree::MemoryLayoutQueryKind::for_implementation_hook(hook.hook()).is_some() {
             return checker_result(bray_checker::evaluate_constant_layout_intrinsic(

@@ -406,6 +406,8 @@ Literal adaptation assigns a type to an initially untyped literal expression acc
 type. An integer literal admits integer types, a real literal admits real types, and an imaginary literal admits complex
 types. The literal must meet that type's representation rules. Adaptation does not widen an already-typed value.
 
+When the expected type is a nullable type `T?`, the literal adapts to `T`.
+
 When forming a complex literal expression, real and imaginary literals adapt to its component types. Adaptation can also
 apply recursively inside tuples, arrays, struct construction, union variant construction, and named arguments. It
 assigns types to literals and does not convert already-typed non-literal values.

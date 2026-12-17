@@ -142,12 +142,11 @@ constant expression.
 Only built-in operations and const callables explicitly defined as valid in constant-initializer context can be
 evaluated by a constant initializer.
 
-For unary and binary expressions in constant-initializer context, the selected operation must be a built-in operation
-over built-in scalar types, `string`, `unit`, or nullable constants whose contained value is valid in
-constant-initializer context.
-
-User-defined operator implementations are valid in constant-initializer context only when the selected implementation
-member is a const callable and all operands are valid constant expressions.
+For unary and binary expressions in constant-initializer context, every operand must be a valid constant expression and
+the selected operation must be `const`. Built-in operations over built-in scalar types, `string`, and `unit` are
+`const`. A built-in implementation for a type form is `const` when the implementations of its parts are, as [type
+forms](../built-ins-and-standard-library/built-in-trait-implementations.md#type-forms) describe. A source implementation
+is `const` when its selected member is a const callable.
 
 Integer-valued constant arithmetic uses contract arithmetic semantics and is exact while the constant expression is
 checked.

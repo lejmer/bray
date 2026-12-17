@@ -188,6 +188,167 @@ fn tuples_need_comparable_elements_of_the_same_count() {
 }
 
 #[test]
+fn right_operands_adapt_to_the_type_of_the_left_operand() {
+    let errors = source_errors(&format!(
+        r#"{VERSIONS}
+        func check(pos first: u32?, pos limit: u32, pos values: [u32; 3]) -> bool
+        {{
+            return first < 7 && first == limit && values == [1, 2, 3] && (limit, "one") == (1, "one");
+        }}
+
+        func compares_present(pos version: Version?, pos other: Version) -> bool
+        {{
+            if let ?present = version && present == other
+            {{
+                return true;
+            }}
+
+            return false;
+        }}
+    "#
+    ));
+
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn a_value_that_cannot_be_copied_does_not_adapt() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        func compares(pos version: Version?, pos other: Version) -> bool
+        {{
+            return version != other;
+        }}
+    "#
+    ));
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+    let selection = diagnostics
+        .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+        .next()
+        .expect("a value that can't be copied has no comparison with its nullable type");
+
+    assert!(
+        selection
+            .notes()
+            .iter()
+            .any(|note| note.kind() == DiagnosticNoteKind::ComparePresentValue),
+        "{selection:?}"
+    );
+}
+
+#[test]
+fn type_form_comparisons_are_const_when_their_parts_are() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        const FIRST: u32? = none;
+        const SECOND: u32? = 7;
+        const LIMIT: u32 = 7;
+        const VALUES: [u32; 3] = [1, 2, 3];
+
+        const ORDERED: bool = FIRST < 7;
+        const ABSENT: bool = FIRST == LIMIT;
+        const PRESENT: bool = SECOND == LIMIT;
+        const LISTED: bool = VALUES == [1, 2, 3];
+        const LONGER: bool = VALUES < [1, 2, 4];
+        const PAIR: bool = (1, "one") == (1, "one");
+        const TUPLE: bool = (2, true) < (2, false);
+        const SOURCE: bool = versions_ordered({{ major = 1 }}, {{ major = 2 }});
+        const SOURCE_ARRAY: bool = [Version {{ major = 1 }}] != [Version {{ major = 2 }}];
+
+        const func versions_ordered(pos left: Version, pos right: Version) -> bool
+        {{
+            let first: Version? = left;
+            let second: Version? = right;
+
+            return first < second;
+        }}
+    "#
+    ));
+
+    assert_boolean_constants(
+        &compilation,
+        &[
+            ("ORDERED", true),
+            ("ABSENT", false),
+            ("PRESENT", true),
+            ("LISTED", true),
+            ("LONGER", true),
+            ("PAIR", true),
+            ("TUPLE", false),
+            ("SOURCE", true),
+            ("SOURCE_ARRAY", true),
+        ],
+    );
+}
+
+#[test]
+fn not_equal_is_the_opposite_of_equals_in_constants() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Code
+        {
+            value: u32;
+        }
+
+        impl Code(Equatable<Code>)
+        {
+            const func equals(pos rhs: &Code) -> bool
+            {
+                return self.value == rhs.value;
+            }
+        }
+
+        const DIFFERENT: bool = Code { value = 1 } != Code { value = 2 };
+        const SAME: bool = Code { value = 1 } != Code { value = 1 };
+    "#,
+    );
+
+    assert_boolean_constants(&compilation, &[("DIFFERENT", true), ("SAME", false)]);
+}
+
+#[test]
+fn a_type_form_comparison_is_not_const_when_a_part_is_not() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        struct Loose
+        {
+            value: u32;
+        }
+
+        impl Loose(Equatable<Loose>)
+        {
+            func equals(pos rhs: &Loose) -> bool
+            {
+                return self.value == rhs.value;
+            }
+        }
+
+        const func same(pos left: Loose, pos right: Loose) -> bool
+        {
+            let first: Loose? = left;
+            let second: Loose? = right;
+
+            return first == second;
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
+        ["first == second"],
+        "{errors:#?}"
+    );
+}
+
+#[test]
 fn type_form_comparisons_promise_what_their_parts_promise() {
     // Whether a function that promises `properties` may compare two values of `ty` with `operator`.
     let promised = |ty: &str, operator: &str, properties: &str| {

@@ -5,8 +5,9 @@ use bray_bound_tree::{
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantValueId, ConstantValueKind, ImplementationInstanceId, NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
+    CallableInstanceData, ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData,
+    ConstantTermId, ConstantUnaryOperation, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
+    NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -42,7 +43,7 @@ where
             }
             OperatorTarget::BuiltIn(_) => {}
             OperatorTarget::Trait { operator, fulfillment, witness, .. } if *operator == operation => {
-                return self.evaluate_trait_operator(expression, operation, *fulfillment, *witness, operands, ty);
+                return self.evaluate_trait_operator(expression, *target, *fulfillment, *witness, operands, ty);
             }
             OperatorTarget::Trait { .. } => {
                 panic!("trait operator selection at {expression:?} must match {operation:?}, actual: {target:?}");
@@ -65,11 +66,12 @@ where
     }
 
     /// Evaluates an operator that a trait implementation carries out. A relational operator tests the ordering that
-    /// `compare` returns, and is false when it returns none.
+    /// `compare` returns, and is false when it returns none. A right operand that the implementation compares as a
+    /// nullable value becomes present first.
     fn evaluate_trait_operator(
         &mut self,
         expression: BoundExpressionId,
-        operation: BoundOperator,
+        target: OperatorTarget,
         fulfillment: CallableInstanceData,
         witness: ImplementationInstanceId,
         operands: &[BoundExpressionId],
@@ -77,44 +79,145 @@ where
     ) -> Result<ConstantTermId, EvaluationFailure> {
         let values = self.request.semantic_values();
 
-        let holds = match operation {
-            BoundOperator::Less | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual => {
-                let representation = self
-                    .request
-                    .available_compiler_known_symbols()
-                    .ordering_representation()
-                    .expect("a selected comparison has the built-in `Ordering`");
+        let mut arguments = operands
+            .iter()
+            .map(|operand| Ok((self.evaluate(*operand)?, self.expression_type(*operand)?)))
+            .collect::<Result<Vec<_>, _>>()?;
 
-                let result_type = values
-                    .intern_non_generic_named_type(NamedTypeSymbolId::Union(representation.definition()))
-                    .and_then(|ordering| values.intern_type(TypeData::Nullable(ordering)))
-                    .unwrap_or_else(|error| panic!("`Ordering?` must intern: {error:?}"));
+        if let [_, (term, operand_type)] = arguments.as_mut_slice()
+            && let Some(present) = target.present_right_operand()
+        {
+            *term = self.adapt_nullable_present(*term, *operand_type, present)?;
+            *operand_type = present;
+        }
 
-                let result = self.evaluate_call(expression, fulfillment, Some(witness), operands, result_type)?;
-                let result = self.closed_value(result, expression)?;
+        let operation = target.operator();
 
-                match values.constant_value_data(result).kind() {
-                    ConstantValueKind::NullableAbsent => false,
-                    ConstantValueKind::NullablePresent(ordering) => {
-                        let ConstantValueKind::Union { variant, .. } = values.constant_value_data(*ordering).kind()
-                        else {
-                            panic!("`compare` at {expression:?} returns an `Ordering`");
-                        };
+        if matches!(operation, BoundOperator::Equal | BoundOperator::NotEqual) {
+            let equal = self.evaluate_call_terms(
+                expression,
+                fulfillment,
+                Some(bray_symbols::CallImplementation::Selected(witness)),
+                &[witness],
+                arguments,
+                ty,
+            )?;
 
-                        match operation {
-                            BoundOperator::Less => *variant == representation.less_variant(),
-                            BoundOperator::LessEqual => *variant != representation.greater_variant(),
-                            BoundOperator::Greater => *variant == representation.greater_variant(),
-                            _ => *variant != representation.less_variant(),
-                        }
-                    }
-                    kind => panic!("`compare` at {expression:?} returns an `Ordering?`, actual: {kind:?}"),
-                }
+            if operation == BoundOperator::Equal {
+                return Ok(equal);
             }
-            _ => return self.evaluate_call(expression, fulfillment, Some(witness), operands, ty),
+
+            return match self.term_value(equal).map(|equal| values.constant_value_data(equal).kind()) {
+                Some(ConstantValueKind::Boolean(equal)) => {
+                    Ok(self.intern_value_term(ty, ConstantValueKind::Boolean(!equal)))
+                }
+                _ => self.intern_typed_term(
+                    ty,
+                    ConstantTermData::Unary {
+                        operation: ConstantUnaryOperation::LogicalNot,
+                        operand: equal,
+                    },
+                ),
+            };
+        }
+
+        if !matches!(
+            operation,
+            BoundOperator::Less | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual
+        ) {
+            return self.evaluate_call_terms(
+                expression,
+                fulfillment,
+                Some(bray_symbols::CallImplementation::Selected(witness)),
+                &[witness],
+                arguments,
+                ty,
+            );
+        }
+
+        let representation = self
+            .request
+            .available_compiler_known_symbols()
+            .ordering_representation()
+            .expect("a selected comparison has the built-in `Ordering`");
+
+        let ordering_type = values
+            .intern_non_generic_named_type(NamedTypeSymbolId::Union(representation.definition()))
+            .unwrap_or_else(|error| panic!("`Ordering` must intern: {error:?}"));
+
+        let result_type = values
+            .intern_type(TypeData::Nullable(ordering_type))
+            .unwrap_or_else(|error| panic!("`Ordering?` must intern: {error:?}"));
+
+        let result = self.evaluate_call_terms(
+            expression,
+            fulfillment,
+            Some(bray_symbols::CallImplementation::Selected(witness)),
+            &[witness],
+            arguments,
+            result_type,
+        )?;
+
+        // The orderings that make the operator hold.
+        let holding = match operation {
+            BoundOperator::Less => vec![representation.less_variant()],
+            BoundOperator::LessEqual => vec![
+                representation.less_variant(),
+                representation.equal_variant(),
+            ],
+            BoundOperator::Greater => vec![representation.greater_variant()],
+            _ => vec![
+                representation.greater_variant(),
+                representation.equal_variant(),
+            ],
         };
 
-        Ok(self.intern_value_term(ty, ConstantValueKind::Boolean(holds)))
+        let orderings = holding.into_iter().map(|variant| {
+            let ordering =
+                self.intern_value(ordering_type, ConstantValueKind::Union { variant, fields: Default::default() });
+
+            self.intern_value(result_type, ConstantValueKind::NullablePresent(ordering))
+        });
+
+        let orderings = orderings.collect::<Vec<_>>();
+
+        if let Some(result) = self.term_value(result) {
+            return Ok(self.intern_value_term(ty, ConstantValueKind::Boolean(orderings.contains(&result))));
+        }
+
+        // An ordering that isn't known yet stays a test of what `compare` returns.
+        let tests = orderings
+            .into_iter()
+            .map(|ordering| {
+                let ordering = self.intern_term(ConstantTermData::Value(ordering));
+
+                self.intern_typed_term(
+                    ty,
+                    ConstantTermData::Binary {
+                        operation: ConstantBinaryOperation::Equal,
+                        left: result,
+                        right: ordering,
+                    },
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        tests
+            .into_iter()
+            .try_fold(None, |held, test| match held {
+                None => Ok(Some(test)),
+                Some(held) => self
+                    .intern_typed_term(
+                        ty,
+                        ConstantTermData::Binary {
+                            operation: ConstantBinaryOperation::LogicalOr,
+                            left: held,
+                            right: test,
+                        },
+                    )
+                    .map(Some),
+            })
+            .map(|test| test.expect("a relational operator holds for some ordering"))
     }
 
     pub(super) fn evaluate_unary_operator(

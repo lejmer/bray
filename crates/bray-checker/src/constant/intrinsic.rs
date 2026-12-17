@@ -70,6 +70,7 @@ fn string_work(values: &SemanticValueStore, hook: ImplementationHook, arguments:
                 0
             }
         }
+        (ImplementationHook::StringCompare, [left, right]) => length(*left).min(length(*right)),
         _ => 0,
     }
 }
@@ -171,6 +172,16 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, kind))?
         }
+        (ImplementationHook::ScalarEquals, [left, right]) => {
+            let Some(equal) = scalars_hold(values, bray_bound_tree::BoundOperator::Equal, *left, *right) else {
+                return Ok(None);
+            };
+
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(equal)))?
+        }
+        (ImplementationHook::ScalarCompare | ImplementationHook::StringCompare, [left, right]) => {
+            return scalar_ordering(context, *left, *right, result_type);
+        }
         (ImplementationHook::StringEquals, [left, right]) => {
             let left = values.constant_value_data(values.observed_constant_value(*left));
             let right = values.constant_value_data(values.observed_constant_value(*right));
@@ -271,6 +282,98 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
     };
 
     Ok(Some(value))
+}
+
+/// Returns whether `operator` holds between two scalar or string values, or nothing when one of them isn't known yet as
+/// such a value.
+fn scalars_hold(
+    values: &SemanticValueStore,
+    operator: bray_bound_tree::BoundOperator,
+    left: ConstantValueId,
+    right: ConstantValueId,
+) -> Option<bool> {
+    let left = values.constant_value_data(values.observed_constant_value(left));
+    let right = values.constant_value_data(values.observed_constant_value(right));
+
+    let is_scalar = |kind: &ConstantValueKind| {
+        matches!(
+            kind,
+            ConstantValueKind::Integer(_)
+                | ConstantValueKind::Boolean(_)
+                | ConstantValueKind::Character(_)
+                | ConstantValueKind::String(_)
+                | ConstantValueKind::Real(_)
+                | ConstantValueKind::Complex { .. }
+        )
+    };
+
+    if !is_scalar(left.kind()) || !is_scalar(right.kind()) {
+        return None;
+    }
+
+    let result = super::operation::fold_binary(operator, left.kind(), right.kind(), u32::MAX).unwrap_or_else(|error| {
+        panic!("a checked comparison {operator:?} of {left:?} and {right:?} has a constant result: {error:?}")
+    });
+
+    let ConstantValueKind::Boolean(holds) = result else {
+        panic!("a comparison {operator:?} returns `bool`, not {result:?}");
+    };
+
+    Some(holds)
+}
+
+/// Returns the `Ordering?` of two scalar or string values: no value when neither comes first and they aren't equal,
+/// as for a real NaN.
+fn scalar_ordering<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    left: ConstantValueId,
+    right: ConstantValueId,
+    result_type: TypeId,
+) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
+    use bray_bound_tree::BoundOperator::{Equal, Greater, Less};
+
+    let values = context.semantic_values();
+
+    let holds = [Less, Equal, Greater].map(|operator| scalars_hold(values, operator, left, right));
+
+    let [Some(less), Some(equal), Some(greater)] = holds else {
+        return Ok(None);
+    };
+
+    let TypeData::Nullable(ordering) = values.type_data(result_type) else {
+        panic!("a comparison returns `Ordering?`, not {result_type:?}");
+    };
+
+    let representation = context
+        .available_compiler_known_symbols()
+        .ordering_representation()
+        .expect("a comparison has the built-in `Ordering`");
+
+    let variant = if less {
+        Some(representation.less_variant())
+    } else if equal {
+        Some(representation.equal_variant())
+    } else if greater {
+        Some(representation.greater_variant())
+    } else {
+        None
+    };
+
+    let kind = match variant {
+        Some(variant) => {
+            let ordering = values.intern_constant_value(ConstantValueData::new(
+                *ordering,
+                ConstantValueKind::Union { variant, fields: Default::default() },
+            ))?;
+
+            ConstantValueKind::NullablePresent(ordering)
+        }
+        None => ConstantValueKind::NullableAbsent,
+    };
+
+    values
+        .intern_constant_value(ConstantValueData::new(result_type, kind))
+        .map(Some)
 }
 
 fn numeric_value<C: CheckerRequestContext + ?Sized>(

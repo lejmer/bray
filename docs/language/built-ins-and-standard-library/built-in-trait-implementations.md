@@ -79,25 +79,29 @@ let narrowed: Result<u8, ConversionError> = std.convert<u8>(value);
 ### Type forms
 
 Each implementation for a type form exists when its parts have the implementation that it uses. Its `TOTAL_ORDER` is
-`true` when the `TOTAL_ORDER` of every part is `true`. It promises `pure` or `total` when the implementations of its
-parts do.
+`true` when the `TOTAL_ORDER` of every part is `true`. It is `const` when the implementations of its parts are, and it
+promises `pure` or `total` when they do.
 
 The parts are compared from left to right, and the comparison stops at the first pair that decides the result. For
 `Comparable`, a pair decides when its `compare` returns anything other than `Equal`. A pair that returns no value makes
 the whole `compare` return no value.
 
-- **Nullable types.** `T?(Equatable<U?>)` exists when `T: Equatable<U>`. Two absent values are equal, two present values
-  are equal when their contents are, and an absent value is unequal to a present one. `T?(Comparable<U?>)` puts an
+Both operands have the same type, so a literal or a plain value on the right adapts to the type of the left operand.
+Adapting a plain value wraps it into the nullable type, which needs the value itself. A comparison doesn't consume its
+operands, so it wraps a copy, and a plain value adapts only when its type [can be copied](../types/copy-contracts.md).
+
+- **Nullable types.** `T?(Equatable<T?>)` exists when `T: Equatable<T>`. Two absent values are equal, two present values
+  are equal when their contents are, and an absent value is unequal to a present one. `T?(Comparable<T?>)` puts an
   absent value before every present value and compares two present values by their contents.
-- **Tuples.** `(T1, T2, ..., Tn)(Equatable<(U1, U2, ..., Un)>)` exists when each `Ti: Equatable<Ui>`. Two tuples are
+- **Tuples.** `(T1, T2, ..., Tn)(Equatable<(T1, T2, ..., Tn)>)` exists when each `Ti: Equatable<Ti>`. Two tuples are
   equal when every pair of elements is equal. `Comparable` compares the elements by position.
-- **Arrays.** `[T; N](Equatable<[U; N]>)` and `[T; N](Comparable<[U; N]>)` compare the elements by position.
-- **Slices.** `[T](Equatable<[U]>)` holds when both slices have the same length and every pair of elements is equal.
-  `[T](Comparable<[U]>)` compares the elements by position. When one slice is a prefix of the other, the shorter slice
+- **Arrays.** `[T; N](Equatable<[T; N]>)` and `[T; N](Comparable<[T; N]>)` compare the elements by position.
+- **Slices.** `[T](Equatable<[T]>)` holds when both slices have the same length and every pair of elements is equal.
+  `[T](Comparable<[T]>)` compares the elements by position. When one slice is a prefix of the other, the shorter slice
   comes first.
-- **Owned indirection.** `box[S] T(Equatable<box[R] U>)` and `box[S] T(Comparable<box[R] U>)` compare the contents. The
+- **Owned indirection.** `box[S] T(Equatable<box[R] T>)` and `box[S] T(Comparable<box[R] T>)` compare the contents. The
   storage policies take no part.
-- **Borrows.** `&T(Equatable<&U>)`, `&mut T(Equatable<&mut U>)`, and the matching `Comparable` implementations compare
+- **Borrows.** `&T(Equatable<&T>)`, `&mut T(Equatable<&mut T>)`, and the matching `Comparable` implementations compare
   the values that the borrows reach, not their addresses.
 
 Trait views and callable types have no built-in `Equatable` or `Comparable` implementation.

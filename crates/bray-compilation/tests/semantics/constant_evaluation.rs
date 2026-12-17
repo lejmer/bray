@@ -332,3 +332,45 @@ fn constraints_compare_the_results_of_calls() {
         ],
     );
 }
+
+#[test]
+fn a_local_holds_a_plain_value_as_its_nullable_type() {
+    let compilation = crate::test_support::compilation(
+        r#"
+            module app;
+
+            const PRESENT: bool = present(7);
+
+            const func present(pos value: u32) -> bool
+            {
+                let held: u32? = value;
+
+                match held
+                {
+                    case ?inner
+                    {
+                        return inner == 7;
+                    }
+
+                    case none
+                    {
+                        return false;
+                    }
+                }
+            }
+        "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let value = crate::test_support::source_constant_value(&compilation, "PRESENT");
+
+    assert!(
+        matches!(value.kind(), bray_symbols::ConstantValueKind::Boolean(true)),
+        "{value:?}"
+    );
+}

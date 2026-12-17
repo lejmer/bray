@@ -150,7 +150,14 @@ pub(crate) fn operation_inputs(
                 parameter_root(ordinal - 1)
             };
 
-            let input = if operation.operator_target().is_some() {
+            let present = operation
+                .operator_target()
+                .is_some_and(|target| target.present_right_operand().is_some());
+
+            // A right operand that becomes present is the payload of a nullable value that the caller creates.
+            let input = if present && ordinal == 1 {
+                OperationInput::Nullable(Some(expression))
+            } else if operation.operator_target().is_some() {
                 OperationInput::Borrow(expression, BorrowKind::Shared)
             } else {
                 OperationInput::Value(expression.into())

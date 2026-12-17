@@ -2,7 +2,8 @@ use bray_binder::BindingQueryContext;
 use bray_diagnostics::DiagnosticResult;
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, ExecutionProperty, GenericOwnerId, ImplementationSelection, TypeData,
+    AnySymbolId, CallableInstanceData, ExecutionProperty, GenericOwnerId, ImplementationInstanceId,
+    ImplementationSelection, TypeData,
 };
 
 use super::fulfillment::{
@@ -10,11 +11,11 @@ use super::fulfillment::{
 };
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the parts that a built-in comparison of a type form compares through, such as `T(Equatable<U>).equals`
-    /// for `T?(Equatable<U?>).equals`, or nothing when `callable` is not such a comparison. A tuple has one part for
+    /// Returns the parts that a built-in comparison of a type form compares through, such as `T(Equatable<T>).equals`
+    /// for `T?(Equatable<T?>).equals`, or nothing when `callable` is not such a comparison. A tuple has one part for
     /// each element, in order, and every other type form has one part.
     pub(in crate::compilation) fn type_form_parts(
         &self,
@@ -113,6 +114,68 @@ impl Compilation {
         ))
     }
 
+    /// Returns whether a built-in comparison of a type form is `const`, which it is when the comparisons of all its
+    /// parts are. Returns nothing when `callable` is not such a comparison.
+    pub(in crate::compilation) fn type_form_is_constant(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bool>, FactQueryError> {
+        let binding_context = self.binding_context(cancellation)?;
+
+        let Some(parts) = self.type_form_parts(&binding_context, callable)? else {
+            return Ok(None);
+        };
+
+        for part in parts.value() {
+            let constant = match self.part_call(&binding_context, *part)? {
+                Some((fulfillment, _)) => self.is_constant_callable(fulfillment, cancellation)?,
+                None => false,
+            };
+
+            if !constant {
+                return Ok(Some(false));
+            }
+        }
+
+        Ok(Some(true))
+    }
+
+    /// Returns the function that carries out a part's comparison and the implementation it belongs to, when the
+    /// generic arguments select one.
+    pub(in crate::compilation) fn part_call(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        part: TypeFormPart,
+    ) -> Result<Option<(CallableInstanceData, ImplementationInstanceId)>, FactQueryError> {
+        let values = binding_context.semantic_values();
+
+        let selection =
+            self.implementation_selection_result_with_cancellation(part.requirement, binding_context.cancellation())?;
+
+        let ImplementationSelection::Selected(witness) = selection.value() else {
+            return Ok(None);
+        };
+
+        let implementation = values.implementation_instance_data(*witness);
+        let fulfillments = implementation_fulfillments(binding_context, implementation.definition())?;
+        let application = values.trait_application_data(part.requirement.trait_application());
+
+        let AnySymbolId::TraitCallableMember(member) = part.member.definition().symbol() else {
+            panic!("a type form part is a trait function");
+        };
+
+        let fulfillment = implementation_callable_instance(
+            binding_context,
+            fulfillments.callables,
+            member,
+            application.substitution(),
+            implementation.substitution(),
+        )?;
+
+        Ok(fulfillment.map(|fulfillment| (fulfillment.instance(), *witness)))
+    }
+
     /// Returns what a part promises: what its implementation promises when the generic arguments select one, and what
     /// the trait's function promises otherwise.
     fn part_promises(
@@ -123,30 +186,7 @@ impl Compilation {
     ) -> Result<Vec<ExecutionProperty>, FactQueryError> {
         let values = binding_context.semantic_values();
 
-        let selection =
-            self.implementation_selection_result_with_cancellation(part.requirement, binding_context.cancellation())?;
-
-        let selected = match selection.value() {
-            ImplementationSelection::Selected(witness) => {
-                let implementation = values.implementation_instance_data(*witness);
-                let fulfillments = implementation_fulfillments(binding_context, implementation.definition())?;
-                let application = values.trait_application_data(part.requirement.trait_application());
-
-                let bray_symbols::AnySymbolId::TraitCallableMember(member) = part.member.definition().symbol() else {
-                    panic!("a type form part is a trait function");
-                };
-
-                implementation_callable_instance(
-                    binding_context,
-                    fulfillments.callables,
-                    member,
-                    application.substitution(),
-                    implementation.substitution(),
-                )?
-                .map(|selected| selected.instance())
-            }
-            _ => None,
-        };
+        let selected = self.part_call(binding_context, part)?.map(|(fulfillment, _)| fulfillment);
 
         let Some(signature) =
             self.resolve_callable_instance_signature(binding_context, selected.unwrap_or(part.member), diagnostics)?

@@ -447,7 +447,7 @@ scope Ambient at ambient {
         owner IntegerEquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &T) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &T) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration IntegerComparableImplementation {
@@ -458,7 +458,7 @@ scope Ambient at ambient {
         owner IntegerComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &T) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &T) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration BoolEquatableImplementation {
@@ -469,7 +469,7 @@ scope Ambient at ambient {
         owner BoolEquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &bool) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &bool) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration BoolComparableImplementation {
@@ -480,7 +480,7 @@ scope Ambient at ambient {
         owner BoolComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &bool) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &bool) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration CharEquatableImplementation {
@@ -491,7 +491,7 @@ scope Ambient at ambient {
         owner CharEquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &char) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &char) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration CharComparableImplementation {
@@ -502,7 +502,7 @@ scope Ambient at ambient {
         owner CharComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &char) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &char) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration StringEquatableImplementation {
@@ -513,7 +513,7 @@ scope Ambient at ambient {
         owner StringEquatableImplementation;
         implementation StringEquals;
 
-        surface { func equals(pos rhs: &string) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &string) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration StringComparableImplementation {
@@ -524,7 +524,7 @@ scope Ambient at ambient {
         owner StringComparableImplementation;
         implementation StringCompare;
 
-        surface { func compare(pos rhs: &string) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &string) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration R16EquatableImplementation {
@@ -535,7 +535,7 @@ scope Ambient at ambient {
         owner R16EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &r16) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &r16) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration R16ComparableImplementation {
@@ -552,7 +552,7 @@ scope Ambient at ambient {
         owner R16ComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &r16) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &r16) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration R16AddImplementation {
@@ -665,7 +665,7 @@ scope Ambient at ambient {
         owner R32EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &r32) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &r32) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration R32ComparableImplementation {
@@ -682,7 +682,7 @@ scope Ambient at ambient {
         owner R32ComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &r32) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &r32) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration R32AddImplementation {
@@ -795,7 +795,7 @@ scope Ambient at ambient {
         owner R64EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &r64) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &r64) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration R64ComparableImplementation {
@@ -812,7 +812,7 @@ scope Ambient at ambient {
         owner R64ComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &r64) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &r64) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration R64AddImplementation {
@@ -925,7 +925,7 @@ scope Ambient at ambient {
         owner R128EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &r128) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &r128) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration R128ComparableImplementation {
@@ -942,7 +942,7 @@ scope Ambient at ambient {
         owner R128ComparableImplementation;
         implementation ScalarCompare;
 
-        surface { func compare(pos rhs: &r128) -> Ordering? borrows() executes(pure, total) {} }
+        surface { const func compare(pos rhs: &r128) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration R128AddImplementation {
@@ -1055,7 +1055,7 @@ scope Ambient at ambient {
         owner C32EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &c32) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &c32) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration C32AddImplementation {
@@ -1168,7 +1168,7 @@ scope Ambient at ambient {
         owner C64EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &c64) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &c64) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration C64AddImplementation {
@@ -1281,7 +1281,7 @@ scope Ambient at ambient {
         owner C128EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &c128) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &c128) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration C128AddImplementation {
@@ -1394,7 +1394,7 @@ scope Ambient at ambient {
         owner C256EquatableImplementation;
         implementation ScalarEquals;
 
-        surface { func equals(pos rhs: &c256) -> bool borrows() executes(pure, total) {} }
+        surface { const func equals(pos rhs: &c256) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration C256AddImplementation {
@@ -1500,175 +1500,175 @@ scope Ambient at ambient {
     }
 
     declaration NullableEquatableImplementation {
-        surface { impl NullableEquatable = T?(Equatable<U?>) with(T: Equatable<U>) {} }
+        surface { impl NullableEquatable = T?(Equatable<T?>) with(T: Equatable<T>) {} }
     }
 
     declaration NullableEquatableCall {
         owner NullableEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &U?) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &T?) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration NullableComparableImplementation {
-        surface { impl NullableComparable = T?(Comparable<U?>) with(T: Comparable<U>) {} }
+        surface { impl NullableComparable = T?(Comparable<T?>) with(T: Comparable<T>) {} }
     }
 
     declaration NullableComparableTotalOrder {
         owner NullableComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration NullableComparableCall {
         owner NullableComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &U?) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &T?) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration ArrayEquatableImplementation {
-        surface { impl ArrayEquatable = [T; N](Equatable<[U; N]>) with(T: Equatable<U>) {} }
+        surface { impl ArrayEquatable = [T; N](Equatable<[T; N]>) with(T: Equatable<T>) {} }
     }
 
     declaration ArrayEquatableCall {
         owner ArrayEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &[U; N]) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &[T; N]) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration ArrayComparableImplementation {
-        surface { impl ArrayComparable = [T; N](Comparable<[U; N]>) with(T: Comparable<U>) {} }
+        surface { impl ArrayComparable = [T; N](Comparable<[T; N]>) with(T: Comparable<T>) {} }
     }
 
     declaration ArrayComparableTotalOrder {
         owner ArrayComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration ArrayComparableCall {
         owner ArrayComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &[U; N]) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &[T; N]) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration SliceEquatableImplementation {
-        surface { impl SliceEquatable = [T](Equatable<[U]>) with(T: Equatable<U>) {} }
+        surface { impl SliceEquatable = [T](Equatable<[T]>) with(T: Equatable<T>) {} }
     }
 
     declaration SliceEquatableCall {
         owner SliceEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &[U]) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &[T]) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration SliceComparableImplementation {
-        surface { impl SliceComparable = [T](Comparable<[U]>) with(T: Comparable<U>) {} }
+        surface { impl SliceComparable = [T](Comparable<[T]>) with(T: Comparable<T>) {} }
     }
 
     declaration SliceComparableTotalOrder {
         owner SliceComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration SliceComparableCall {
         owner SliceComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &[U]) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &[T]) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration TupleEquatableImplementation {
         implementation TupleElements;
 
-        surface { impl TupleEquatable = T(Equatable<U>) with(T: Equatable<U>) {} }
+        surface { impl TupleEquatable = T(Equatable<T>) with(T: Equatable<T>) {} }
     }
 
     declaration TupleEquatableCall {
         owner TupleEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &U) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &T) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration TupleComparableImplementation {
         implementation TupleElements;
 
-        surface { impl TupleComparable = T(Comparable<U>) with(T: Comparable<U>) {} }
+        surface { impl TupleComparable = T(Comparable<T>) with(T: Comparable<T>) {} }
     }
 
     declaration TupleComparableTotalOrder {
         owner TupleComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration TupleComparableCall {
         owner TupleComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &U) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &T) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration SharedBorrowEquatableImplementation {
-        surface { impl SharedBorrowEquatable = &T(Equatable<&U>) with(T: Equatable<U>) {} }
+        surface { impl SharedBorrowEquatable = &T(Equatable<&T>) with(T: Equatable<T>) {} }
     }
 
     declaration SharedBorrowEquatableCall {
         owner SharedBorrowEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &&U) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &&T) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration SharedBorrowComparableImplementation {
-        surface { impl SharedBorrowComparable = &T(Comparable<&U>) with(T: Comparable<U>) {} }
+        surface { impl SharedBorrowComparable = &T(Comparable<&T>) with(T: Comparable<T>) {} }
     }
 
     declaration SharedBorrowComparableTotalOrder {
         owner SharedBorrowComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration SharedBorrowComparableCall {
         owner SharedBorrowComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &&U) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &&T) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration MutableBorrowEquatableImplementation {
-        surface { impl MutableBorrowEquatable = &mut T(Equatable<&mut U>) with(T: Equatable<U>) {} }
+        surface { impl MutableBorrowEquatable = &mut T(Equatable<&mut T>) with(T: Equatable<T>) {} }
     }
 
     declaration MutableBorrowEquatableCall {
         owner MutableBorrowEquatableImplementation;
         implementation TypeFormEquals;
 
-        surface { func equals(pos rhs: &&mut U) -> bool borrows() executes(pure, total) {} }
+        surface { func equals(pos rhs: &&mut T) -> bool borrows() executes(pure, total) {} }
     }
 
     declaration MutableBorrowComparableImplementation {
-        surface { impl MutableBorrowComparable = &mut T(Comparable<&mut U>) with(T: Comparable<U>) {} }
+        surface { impl MutableBorrowComparable = &mut T(Comparable<&mut T>) with(T: Comparable<T>) {} }
     }
 
     declaration MutableBorrowComparableTotalOrder {
         owner MutableBorrowComparableImplementation;
 
-        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+        surface { const TOTAL_ORDER: bool = T(Comparable<T>).TOTAL_ORDER; }
     }
 
     declaration MutableBorrowComparableCall {
         owner MutableBorrowComparableImplementation;
         implementation TypeFormCompare;
 
-        surface { func compare(pos rhs: &&mut U) -> Ordering? borrows() executes(pure, total) {} }
+        surface { func compare(pos rhs: &&mut T) -> Ordering? borrows() executes(pure, total) {} }
     }
 
     declaration HeapStorageImplementation {

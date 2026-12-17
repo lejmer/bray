@@ -28,7 +28,7 @@ impl Compilation {
         let context = CompilationCheckerContext::new(binding_context);
         let mut requirements = Vec::new();
 
-        // The constraint of a built-in implementation for tuples asks one requirement of each pair of elements.
+        // The constraint of a built-in implementation for tuples asks one requirement of each element.
         for substitution in self.element_substitutions(owner.symbol(), substitution)? {
             for constraint in constraints.value().constraints() {
                 let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {

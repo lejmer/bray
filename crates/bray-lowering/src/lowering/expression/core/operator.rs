@@ -230,7 +230,10 @@ impl Lowerer<'_> {
             );
         };
 
-        let right = self.lower_operator_operand(id, *right_id, selection, current)?;
+        let right = match selection.present_right_operand() {
+            Some(present) => self.lower_present_operand(*right_id, present, current)?,
+            None => self.lower_operator_operand(id, *right_id, selection, current)?,
+        };
 
         let Some(current) = right.block else {
             return Ok(right);
@@ -620,6 +623,42 @@ impl Lowerer<'_> {
         });
 
         (target, result_type)
+    }
+
+    /// Lowers a right operand that the implementation compares as a present value of the nullable type `present`. The
+    /// operand can be copied, so its present value is a temporary without cleanup that the comparison borrows.
+    fn lower_present_operand(
+        &mut self,
+        operand: BoundExpressionId,
+        present: TypeId,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let lowered = self.lower_expression(operand, current)?;
+
+        let (Some(current), Some(value)) = (lowered.block, &lowered.value) else {
+            return Ok(lowered);
+        };
+
+        let value = value.clone();
+        let source = lowered.source;
+        let value = self.push_nullable_present(operand, current, Self::retained_source(&source), value, present)?;
+        let place = self.materialize_synthetic_place(current, Self::retained_source(&source), value, present)?;
+
+        let borrow_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: present })?;
+
+        let borrow = self.builder.push_operation(
+            current,
+            Self::retained_source(&source),
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
+            Some(borrow_type),
+        )?;
+
+        let borrow = borrow.result().map(MirOperand::Value).expect("a borrow has a result");
+
+        Ok(LoweredExpression::continuing(current, Some(borrow), source))
     }
 
     fn lower_operator_operand(

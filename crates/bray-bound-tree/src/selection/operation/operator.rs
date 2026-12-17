@@ -1,4 +1,4 @@
-use bray_symbols::{BorrowKind, CallableInstanceData, ImplementationRequirementKey};
+use bray_symbols::{BorrowKind, CallableInstanceData, ImplementationRequirementKey, TypeId};
 
 use crate::BoundOperator;
 
@@ -19,6 +19,8 @@ pub enum OperatorTarget {
         requirement: ImplementationRequirementKey,
         /// The exact implementation witness.
         witness: bray_symbols::ImplementationInstanceId,
+        /// Whether the right operand becomes a present value of the nullable type that the implementation compares.
+        present_right: bool,
     },
     /// A compiler-known operator supplied by a surrounding generic constraint.
     TraitConstraint {
@@ -28,6 +30,8 @@ pub enum OperatorTarget {
         member: CallableInstanceData,
         /// The exact trait requirement supplied by the constraint.
         requirement: ImplementationRequirementKey,
+        /// Whether the right operand becomes a present value of the nullable type that the implementation compares.
+        present_right: bool,
     },
 }
 
@@ -36,6 +40,16 @@ impl OperatorTarget {
     pub const fn operator(self) -> BoundOperator {
         match self {
             Self::BuiltIn(operator) | Self::Trait { operator, .. } | Self::TraitConstraint { operator, .. } => operator,
+        }
+    }
+
+    /// Returns the nullable type that the right operand becomes before the comparison, as for `first == limit` with
+    /// `first: u32?` and `limit: u32`. Both operands of the built-in comparison for a nullable type have that type.
+    pub const fn present_right_operand(self) -> Option<TypeId> {
+        match self {
+            Self::Trait { present_right: true, requirement, .. }
+            | Self::TraitConstraint { present_right: true, requirement, .. } => Some(requirement.subject()),
+            _ => None,
         }
     }
 }

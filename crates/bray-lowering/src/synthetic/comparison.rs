@@ -22,7 +22,7 @@ use crate::SyntheticLoweringError;
 pub struct TypeFormPart {
     /// The `equals` or `compare` function of the part's trait.
     pub member: CallableInstanceData,
-    /// The constraint that the part's implementation satisfies, such as `T: Equatable<U>`.
+    /// The constraint that the part's implementation satisfies, such as `T: Equatable<T>`.
     pub requirement: ImplementationRequirementKey,
 }
 

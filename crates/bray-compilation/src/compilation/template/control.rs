@@ -76,18 +76,22 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.push_node(CheckedTemplateOperation::Unreachable, ty)
     }
 
+    /// Returns a value adapted to the type that receives it, such as a plain value that a nullable type accepts.
+    pub(super) fn converted(&mut self, value: CheckedTemplateNodeId, ty: TypeId) -> CheckedTemplateNodeId {
+        if self.nodes[usize::try_from(value.raw()).expect("checked value fits host")].ty() == ty {
+            value
+        } else {
+            self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
+        }
+    }
+
     pub(super) fn record_exit(
         &mut self,
         boundary: bray_bound_tree::SelectedPropagationBoundary,
         value: CheckedTemplateNodeId,
         ty: TypeId,
     ) {
-        let value = if self.nodes[usize::try_from(value.raw()).expect("checked exit value fits host")].ty() == ty {
-            value
-        } else {
-            self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
-        };
-
+        let value = self.converted(value, ty);
         let value = self.sequence(value);
 
         let checkpoint = self
@@ -286,7 +290,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         continue;
                     }
 
+                    let ty = self
+                        .patterns
+                        .pattern(binding.pattern())
+                        .expect("checked binding pattern retains its semantics")
+                        .input_type();
+
                     let value = self.expression(binding.initializer())?;
+                    let value = self.converted(value, ty);
                     let value = self.record_evaluation(value);
 
                     self.bind_pattern_value(binding.pattern(), value)?;
