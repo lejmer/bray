@@ -286,7 +286,6 @@ mod diagnostic_tests {
         );
     }
 
-    /// Code after a caught panic runs, so it must meet the same guarantees as other paths.
     #[test]
     fn failing_call_preconditions_name_the_passed_copy() {
         let checked = crate::test_support::compilation(
