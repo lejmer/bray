@@ -549,7 +549,7 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
             {
                 finalize() {}
             }
-            func dispose<T>(pos value: T) -> i32
+            func dispose<T>(pos value: T) -> i32 with(disposable<T>())
             {
                 return 7;
             }
@@ -736,13 +736,13 @@ public func update(pos records: Records) -> Records
 #[test]
 #[ignore = "tier:native"]
 fn constant_slice_places_emit_valid_native_units() {
-    for body in [
-        "return value[0];",
-        "match value { case [first, ..] { return first; } case _ { return 0; } }",
-        "match value { case [.., last] { return last; } case _ { return 0; } }",
+    for (ty, body) in [
+        ("&[u8]", "return value[0];"),
+        ("&[u8; 3]", "match value { case [first, ..] { return first; } }"),
+        ("&[u8; 3]", "match value { case [.., last] { return last; } }"),
     ] {
         assert_source_emits_valid_native_units(
-            &format!("module app; public func read(pos value: &[u8]) -> u8 {{ {body} }}"),
+            &format!("module app; public func read(pos value: {ty}) -> u8 {{ {body} }}"),
             crate::BuildConfiguration::Development,
         );
     }

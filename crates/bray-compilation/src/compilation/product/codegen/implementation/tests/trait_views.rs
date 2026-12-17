@@ -32,6 +32,7 @@ fn borrowed_trait_view_emits_async_runtime_dispatch() {
         }
 
         async func exercise()
+            requires(same_thread_execution())
         {
             let sink = Sink
             {

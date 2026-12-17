@@ -19,6 +19,7 @@ use super::super::Compilation;
 use super::borrows::declared_operation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, trusted_capability_use_errors};
 use crate::fact::{CancellationToken, FactQueryError};
+use bray_bound_tree::BoundUnitKey;
 
 impl Compilation {
     /// Returns the errors for the trusted capabilities that the body of `own` uses and its `uses(...)` doesn't list, and
@@ -31,9 +32,20 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         own: CallableSymbolId,
+        key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let context = self.binding_context(cancellation)?;
+
+        // A call of a declaration that the product binds to a runtime role runs through the runtime.
+        let runtime_calls = if mir.operations().iter().any(|operation| runs_through_runtime(operation.kind())) {
+            let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+            self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?
+        } else {
+            Vec::new()
+        };
+
         let mut callees = HashMap::<CallableSymbolId, Box<[TrustedCapabilitySymbolId]>>::new();
         let mut used = BTreeMap::<_, BTreeSet<_>>::new();
 
@@ -43,24 +55,39 @@ impl Compilation {
             .iter()
             .map(MirBlock::terminator)
             .filter(|terminator| matches!(terminator.kind(), MirTerminatorKind::InlineAssembly(_)))
-            .map(|terminator| (Some(self.branching_assembly()), false, terminator.source()));
+            .map(|terminator| (Some(self.branching_assembly()), None, terminator.source()));
 
         let operations = mir.operations().iter().map(|operation| {
-            (
-                called_declaration(operation.kind()),
-                calls_foreign_value(operation.kind()),
-                operation.source(),
-            )
+            let kind = operation.kind();
+
+            let own = calls_foreign_value(kind).then(|| Box::from([self.foreign_call_capability()]));
+
+            let callee = called_declaration(kind).or_else(|| {
+                let MirOperationKind::Call(call) = kind else {
+                    return None;
+                };
+
+                let MirCallTarget::Runtime(runtime) = call.target() else {
+                    return None;
+                };
+
+                runtime_calls
+                    .iter()
+                    .find(|(_, role)| *role == runtime.role())
+                    .map(|(definition, _)| definition.callable_symbol())
+            });
+
+            (callee, own, operation.source())
         });
 
-        for (callee, foreign, source) in operations.chain(terminators) {
+        for (callee, own, source) in operations.chain(terminators) {
             let capabilities: &[TrustedCapabilitySymbolId] = if let Some(callee) = callee {
                 match callees.entry(callee) {
                     Entry::Occupied(entry) => entry.into_mut(),
                     Entry::Vacant(entry) => entry.insert(self.callee_capabilities(&context, callee)?),
                 }
-            } else if foreign {
-                &[self.foreign_call_capability()]
+            } else if let Some(own) = &own {
+                own
             } else {
                 continue;
             };
@@ -150,6 +177,11 @@ fn called_declaration(operation: &MirOperationKind) -> Option<CallableSymbolId> 
         }
         operation => declared_operation(operation),
     }
+}
+
+/// Whether an operation calls through the runtime.
+fn runs_through_runtime(operation: &MirOperationKind) -> bool {
+    matches!(operation, MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Runtime(_)))
 }
 
 /// Whether an operation calls a callable value whose type has a foreign ABI.

@@ -319,7 +319,7 @@ impl Compilation {
         Ok(!key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?)
     }
 
-    fn runtime_lowering_calls(
+    pub(super) fn runtime_lowering_calls(
         &self,
         selections: &bray_bound_tree::CheckedSemanticSelections,
         cancellation: &CancellationToken,

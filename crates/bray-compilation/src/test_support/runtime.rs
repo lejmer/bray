@@ -61,6 +61,16 @@ trusted internal func equals(
     return false;
 }
 
+trusted internal func compare(
+    pos left_data: DataPointer<u8>,
+    pos left_length: usize,
+    pos right_data: DataPointer<u8>,
+    pos right_length: usize,
+) -> Ordering
+{
+    return Ordering.Equal;
+}
+
 trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u32?
 {
     return none;

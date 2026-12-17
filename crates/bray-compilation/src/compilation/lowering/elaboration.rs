@@ -210,7 +210,7 @@ impl Compilation {
             return Ok(checked);
         };
 
-        let capabilities = self.capability_errors(analysis.mir, own, cancellation)?;
+        let capabilities = self.capability_errors(analysis.mir, own, key, cancellation)?;
 
         Ok(match checked {
             Ok(_) if capabilities.has_errors() => Err(capabilities),
