@@ -140,11 +140,11 @@
     },
     {
       "name": "control-flow-and-refinement",
-      "production": [{ "path": "crates/bray-checker/src/analysis/check.rs", "item": "check_control_flow" }, { "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "prepare_refinements" }, { "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "publish_refinements" }],
+      "production": [{ "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "prepare_refinements" }, { "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "publish_refinements" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["refinements_are_lazy_cached_and_retain_branch_conditions"],
       "boundary_tests": ["recovered_nodes_produce_typed_recovery_operations_edges_and_exits"],
-      "published": [{ "path": "crates/bray-bound-tree/src/control.rs", "item": "CheckedControlFlow" }, { "path": "crates/bray-bound-tree/src/refinement.rs", "item": "CheckedRefinements" }]
+      "published": [{ "path": "crates/bray-bound-tree/src/refinement.rs", "item": "CheckedRefinements" }]
     },
     {
       "name": "storage-planning",

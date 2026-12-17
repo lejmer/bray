@@ -5,7 +5,6 @@
 mod asynchronous;
 mod behavior;
 mod bound_unit;
-mod control;
 mod declared_type;
 mod dependency;
 mod dependency_table;
@@ -38,7 +37,6 @@ pub use asynchronous::{
 };
 pub use behavior::{BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, CheckedBodyBehavior};
 pub use bound_unit::{BoundUnit, BoundUnitRoot};
-pub use control::{CheckedControlFlow, ControlCompletion, ControlCompletionKind};
 pub use declared_type::{
     DeclaredValueTypeConstraint, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
     DeclaredValueTypeTemplates, DeclaredValueTypeTerm,

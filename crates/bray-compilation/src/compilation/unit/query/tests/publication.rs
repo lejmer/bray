@@ -1,5 +1,4 @@
 use crate::Compilation;
-use crate::compilation::unit::support::check_control_flow;
 use crate::fact::{CancellationToken, FactCellTestEvent, FactQueryError, QueryPriority};
 use crate::test_support::{
     FactTestGate, compilation, compilation_with_sources_and_worker_budget, source_callable_body_key,
@@ -134,20 +133,20 @@ func main()
 
     let gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-    if let Err(error) = compilation.state.checked_control_flow.set_test_observer(&key, gate.observer()) {
-        panic!("control-flow analysis must accept a test observer: {error:?}");
+    if let Err(error) = compilation.state.storage_plans.set_test_observer(&key, gate.observer()) {
+        panic!("storage plan must accept a test observer: {error:?}");
     }
 
     // Bound-unit keys are Arc-backed immutable identities shared by concurrent requests.
     let checked = std::thread::scope(|scope| {
         let compilation = &compilation;
         let owner_key = key.clone();
-        let owner = scope.spawn(move || compilation.control_flow(owner_key));
+        let owner = scope.spawn(move || compilation.storage_plan(owner_key));
 
         gate.wait_until_observed(FactCellTestEvent::Computing, 1);
 
         let waiter_key = key.clone();
-        let waiter = scope.spawn(move || compilation.control_flow(waiter_key));
+        let waiter = scope.spawn(move || compilation.storage_plan(waiter_key));
 
         gate.wait_until_observed(FactCellTestEvent::Waiting, 1);
         gate.release();
@@ -197,38 +196,6 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
 
     assert!(bound.is_ok());
 
-    let checked_cancellation = CancellationToken::new();
-    let checked_gate = FactTestGate::holding(FactCellTestEvent::Computed);
-
-    if let Err(error) = compilation
-        .state
-        .checked_control_flow
-        .set_test_observer(&key, checked_gate.observer())
-    {
-        panic!("control-flow analysis must accept a test observer: {error:?}");
-    }
-
-    let checked = std::thread::scope(|scope| {
-        let request_key = key.clone();
-
-        let request = scope.spawn(|| compilation.control_flow_with_cancellation(request_key, &checked_cancellation));
-
-        checked_gate.wait_until_observed(FactCellTestEvent::Computed, 1);
-        checked_cancellation.cancel();
-        checked_gate.release();
-
-        match request.join() {
-            Ok(result) => result,
-            Err(_) => panic!("cancelled control-flow request panicked"),
-        }
-    });
-
-    assert!(matches!(checked, Err(FactQueryError::Cancelled)));
-
-    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
-
-    assert!(compilation.control_flow(key.clone()).is_ok());
-
     let expression_cancellation = CancellationToken::new();
     let expression_gate = FactTestGate::holding(FactCellTestEvent::Computed);
 
@@ -273,7 +240,7 @@ fn recursive_callable_references_do_not_form_body_query_cycles() {
 
     let key = source_callable_body_key(&compilation);
 
-    let checked = match compilation.control_flow(key) {
+    let checked = match compilation.storage_plan(key) {
         Ok(checked) => checked,
         Err(error) => panic!("recursive callable must check without a cycle: {error:?}"),
     };
@@ -304,15 +271,15 @@ fn unit_queries_do_not_force_nested_units() {
         panic!("test callable must contain one nested semantic unit");
     };
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(nested), Ok(false));
+    assert_eq!(compilation.state.expression_semantics.is_published(nested), Ok(false));
 
     assert_eq!(compilation.state.storage_plans.is_published(nested), Ok(false));
 
-    if let Err(error) = compilation.control_flow(key.clone()) {
-        panic!("parent control-flow analysis must be available: {error:?}");
+    if let Err(error) = compilation.expression_types(key.clone()) {
+        panic!("parent expression semantics must be available: {error:?}");
     }
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(nested), Ok(false));
+    assert_eq!(compilation.state.expression_semantics.is_published(nested), Ok(false));
 
     if let Err(error) = compilation.storage_plan(key) {
         panic!("parent storage plan must be available: {error:?}");
@@ -344,7 +311,7 @@ fn invalid_checker_unit_views_expose_the_request_bug() {
     };
 
     let invalid = SemanticUnitContext::Constraint(declaration);
-    let _ = check_control_flow(bound.value(), &invalid, &context);
+    let _ = bray_checker::CheckerUnitView::new(bound.value(), &invalid, &context);
 }
 
 #[test]

@@ -64,12 +64,6 @@ impl TestCheckerContext {
         self
     }
 
-    pub(crate) fn with_semantic_values(mut self, semantic_values: SemanticValueStore) -> Self {
-        self.semantic_values = Some(semantic_values);
-
-        self
-    }
-
     pub(crate) fn target_observations(&self) -> usize {
         self.target_observations.load(Ordering::Relaxed)
     }

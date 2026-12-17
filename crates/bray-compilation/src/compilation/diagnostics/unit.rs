@@ -114,7 +114,6 @@ impl Compilation {
 
         let expression_semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-        let control_flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
@@ -134,7 +133,6 @@ impl Compilation {
             declared_types.result().diagnostics().clone(),
             embedded_constants.diagnostics().clone(),
             expression_semantics.result().diagnostics().clone(),
-            control_flow.result().diagnostics().clone(),
             patterns.result().diagnostics().clone(),
             storage.result().diagnostics().clone(),
             memory.result().diagnostics().clone(),

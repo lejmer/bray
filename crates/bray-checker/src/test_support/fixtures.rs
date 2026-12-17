@@ -4,10 +4,9 @@ use crate::{
 };
 use bray_bound_tree::testing::push_expression;
 use bray_bound_tree::{
-    BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundErrorExpression, BoundExpression,
-    BoundExpressionId, BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin,
-    BoundReferenceTarget, BoundSourceAnchor, BoundTree, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey,
-    BoundUnitRoot,
+    BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundExpression, BoundExpressionId,
+    BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget,
+    BoundSourceAnchor, BoundTree, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
 };
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
@@ -359,32 +358,6 @@ pub(crate) fn push_callable(
         Ok(body) => body,
         Err(error) => panic!("test callable body must be valid: {error:?}"),
     }
-}
-
-pub(crate) fn normally_completing_recovered_tree(
-    unit: BoundUnitId,
-    key: &BoundUnitKey,
-) -> (BoundTree, BoundCallableBodyId) {
-    let mut builder = BoundTreeBuilder::new(unit);
-    let origin = BoundNodeOrigin::source(key.source());
-
-    let expression = BoundExpression::Error(BoundErrorExpression::new(origin, error_type()));
-
-    let Ok(expression) = builder.push_expression(expression) else {
-        panic!("one recovered expression must fit in an empty test tree");
-    };
-
-    let block = BoundBlock::new(origin, [BoundBlockItem::Expression(expression)], false);
-
-    let Ok(block) = builder.push_block(block) else {
-        panic!("one block must fit in the test tree");
-    };
-
-    let Ok(root) = builder.push_callable_body(BoundCallableBody::block(origin, block)) else {
-        panic!("one callable body must fit in the test tree");
-    };
-
-    (builder.finish(), root)
 }
 
 pub(crate) fn error_type() -> TypeId {

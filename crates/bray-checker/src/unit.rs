@@ -23,8 +23,6 @@ where
     context: &'view C,
     static_dependencies: Option<&'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>>,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
-    unwind: Option<&'view bray_bound_tree::CheckedUnwind>,
-    trusted_contracts: Option<&'view crate::TrustedContractInputs>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -87,8 +85,6 @@ where
             context,
             source_snapshot: None,
             static_dependencies: None,
-            unwind: None,
-            trusted_contracts: None,
         }
     }
 
@@ -119,24 +115,6 @@ where
         self.static_dependencies = Some(roots);
 
         self
-    }
-
-    /// Supplies the owning analysis's checked unwind results.
-    pub fn with_unwind(mut self, unwind: &'view bray_bound_tree::CheckedUnwind) -> Self {
-        self.unwind = Some(unwind);
-
-        self
-    }
-
-    /// Supplies normalized trusted predicate contracts for body checking.
-    pub const fn with_trusted_contracts(mut self, contracts: &'view crate::TrustedContractInputs) -> Self {
-        self.trusted_contracts = Some(contracts);
-
-        self
-    }
-
-    pub(crate) const fn trusted_contracts(self) -> Option<&'view crate::TrustedContractInputs> {
-        self.trusted_contracts
     }
 
     /// Returns the read-only bound unit view to analyze.

@@ -1,48 +1,4 @@
-use bray_bound_tree::{BoundUnitId, BoundUnitKind, CheckedControlFlow, ControlCompletion};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-
-/// The control-flow result established for one bound semantic unit.
-///
-/// This result is deliberately narrower than a complete semantic unit check.
-/// It does not imply that type, storage, dependency, effect, capability, or
-/// contract checking has completed.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct ControlFlowCheckResult {
-    control_flow: CheckedControlFlow,
-}
-
-impl ControlFlowCheckResult {
-    pub(crate) const fn new(unit: BoundUnitId, kind: BoundUnitKind, completion: ControlCompletion) -> Self {
-        Self {
-            control_flow: CheckedControlFlow::new(unit, kind, completion),
-        }
-    }
-
-    /// Returns the exact bound unit this control-flow result describes.
-    pub const fn unit(self) -> BoundUnitId {
-        self.control_flow.unit()
-    }
-
-    /// Returns the semantic category of the checked bound unit.
-    pub const fn kind(self) -> BoundUnitKind {
-        self.control_flow.kind()
-    }
-
-    /// Returns the unit's checked control-completion categories.
-    pub const fn completion(self) -> ControlCompletion {
-        self.control_flow.completion()
-    }
-
-    /// Returns whether conservative recovery affected control-flow checking.
-    pub const fn is_recovered(self) -> bool {
-        self.control_flow.is_recovered()
-    }
-
-    /// Returns the durable control-flow result established by this check.
-    pub const fn into_control_flow(self) -> CheckedControlFlow {
-        self.control_flow
-    }
-}
 
 /// The result of one focused checker service operation.
 ///
@@ -111,27 +67,9 @@ impl<T> CheckerOutcome<T> {
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{BoundUnitId, BoundUnitKind, ControlCompletion, ControlCompletionKind};
     use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 
-    use super::{CheckerOutcome, ControlFlowCheckResult};
-
-    #[test]
-    fn control_flow_results_keep_unit_category_completion_and_recovery_together() {
-        let unit = BoundUnitId::new(4);
-
-        let completion = ControlCompletion::from_kinds([
-            ControlCompletionKind::Return,
-            ControlCompletionKind::Recovered,
-        ]);
-
-        let result = ControlFlowCheckResult::new(unit, BoundUnitKind::CallableBody, completion);
-
-        assert_eq!(result.unit(), unit);
-        assert_eq!(result.kind(), BoundUnitKind::CallableBody);
-        assert_eq!(result.completion(), completion);
-        assert!(result.is_recovered());
-    }
+    use super::CheckerOutcome;
 
     #[test]
     fn completed_outcomes_keep_typed_values_with_owned_diagnostics() {
@@ -141,8 +79,7 @@ mod tests {
             SeverityKind::Error,
         );
 
-        let result =
-            ControlFlowCheckResult::new(BoundUnitId::new(4), BoundUnitKind::CallableBody, ControlCompletion::default());
+        let result = 4_u32;
 
         let outcome = CheckerOutcome::<_>::complete(result, DiagnosticBag::single(diagnostic.clone()));
 
@@ -157,7 +94,7 @@ mod tests {
 
     #[test]
     fn cancelled_outcomes_expose_no_partial_result() {
-        let outcome = CheckerOutcome::<ControlFlowCheckResult>::Cancelled;
+        let outcome = CheckerOutcome::<u32>::Cancelled;
 
         assert!(outcome.is_cancelled());
         assert_eq!(outcome.into_result(), None);
@@ -167,6 +104,6 @@ mod tests {
     fn outcomes_are_send_and_sync() {
         fn assert_send_sync<T: Send + Sync>() {}
 
-        assert_send_sync::<CheckerOutcome<ControlFlowCheckResult>>();
+        assert_send_sync::<CheckerOutcome<u32>>();
     }
 }

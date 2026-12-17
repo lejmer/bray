@@ -104,8 +104,6 @@ fn compile_time_units_are_classified_without_demanding_runtime_queries() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
     let key = declared_unit_key(&compilation, BoundUnitKind::ConstantTemplate);
 
-    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
-
     assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let result = compilation
@@ -117,8 +115,6 @@ fn compile_time_units_are_classified_without_demanding_runtime_queries() {
     };
 
     assert_eq!(unit.key(), &key);
-
-    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
     assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 }

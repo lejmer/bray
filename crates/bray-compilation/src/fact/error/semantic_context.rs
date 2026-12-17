@@ -185,11 +185,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "constant_call_cycle"
         }
-        Fact::CheckedControlFlow(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "checked_control_flow"
-        }
         Fact::CheckedPatterns(unit) => {
             push_bound_unit_key(fields, unit);
 

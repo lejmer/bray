@@ -612,7 +612,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::ConstantInstance => "constant instance",
         ProfileQueryKind::ConstantCall => "constant call",
         ProfileQueryKind::ConstantCallCycle => "constant call cycle",
-        ProfileQueryKind::CheckedControlFlow => "checked control flow",
         ProfileQueryKind::CheckedPatterns => "checked patterns",
         ProfileQueryKind::StoragePlan => "storage plan",
         ProfileQueryKind::StorageCleanup => "storage cleanup",

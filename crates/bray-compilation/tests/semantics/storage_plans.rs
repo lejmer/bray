@@ -320,13 +320,6 @@ fn storage_plans_retain_recovery_without_panicking() {
 
     let key = source_callable_body_key(&compilation);
 
-    let control = match compilation.control_flow(key.clone()) {
-        Ok(control) => control,
-        Err(error) => panic!("recovered control flow must publish: {error:?}"),
-    };
-
-    assert!(control.value().is_recovered());
-
     let plan = match compilation.storage_plan(key.clone()) {
         Ok(plan) => plan,
         Err(error) => panic!("recovered storage planning must publish: {error:?}"),

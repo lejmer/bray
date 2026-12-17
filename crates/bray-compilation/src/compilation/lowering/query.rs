@@ -184,7 +184,6 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Result<(MirUnit, DiagnosticBag), DiagnosticBag>, FactQueryError> {
         let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let control_flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
 
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
@@ -217,7 +216,6 @@ impl Compilation {
 
         let diagnostics = DiagnosticBag::merged_all([
             unit.result().diagnostics(),
-            control_flow.result().diagnostics(),
             expressions.result().diagnostics(),
             patterns.result().diagnostics(),
             storage.result().diagnostics(),
