@@ -110,7 +110,7 @@ fn bind_static_instance_template(
         );
     }
 
-    let (duration, dependency_contract, lifecycle_obligations, witness_requirements, mut lifecycle_dependencies) =
+    let (duration, dependency_contract, witness_requirements, mut lifecycle_dependencies) =
         static_initializer_behavior(context, declaration, source_duration, &mut diagnostics)?;
 
     lifecycle_dependencies.extend(static_type_lifecycle_dependencies(
@@ -143,7 +143,6 @@ fn bind_static_instance_template(
             declared_type.value().clone(),
             dependency_contract,
             lifecycle_dependencies,
-            lifecycle_obligations,
             witness_requirements,
         ),
         diagnostics,
@@ -153,7 +152,6 @@ fn bind_static_instance_template(
 type StaticInitializerBehavior = (
     StaticStorageDuration,
     bray_symbols::DependencyContractTemplateId,
-    Vec<bray_symbols::LifecycleObligationKind>,
     Vec<bray_symbols::AnySymbolId>,
     Vec<StaticSymbolId>,
 );
@@ -182,7 +180,7 @@ fn static_initializer_behavior(
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
 
-        return Ok((source_duration, dependency_contract, Vec::new(), Vec::new(), Vec::new()));
+        return Ok((source_duration, dependency_contract, Vec::new(), Vec::new()));
     }
 
     if let Some(boundary) = context
@@ -196,7 +194,7 @@ fn static_initializer_behavior(
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
 
-        return Ok((duration, dependency_contract, Vec::new(), Vec::new(), Vec::new()));
+        return Ok((duration, dependency_contract, Vec::new(), Vec::new()));
     }
 
     if let Some(key) = context
@@ -253,7 +251,6 @@ fn static_initializer_behavior(
         return Ok((
             source_duration,
             dependency_contract,
-            behavior.result().value().lifecycle_obligations().to_vec(),
             witness_requirements_from_contract(context, dependency_contract)?,
             static_dependencies_from_contract(context, dependency_contract)?,
         ));
@@ -302,7 +299,6 @@ fn static_initializer_behavior(
             template.behavior().dependency_contract(),
             template.behavior().result_dependencies(),
         ),
-        template.behavior().lifecycle_obligations().to_vec(),
         template
             .behavior()
             .witnesses()
@@ -439,7 +435,7 @@ fn raw_static_lifecycle_dependencies(
 ) -> BindingQueryResult<Vec<StaticSymbolId>> {
     let mut diagnostics = DiagnosticBag::new();
 
-    let (_, _, _, _, mut dependencies) =
+    let (_, _, _, mut dependencies) =
         static_initializer_behavior(context, declaration, StaticStorageDuration::Product, &mut diagnostics)?;
 
     let declared_type =

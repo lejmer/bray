@@ -59,17 +59,17 @@ pub(crate) fn decode_template_payload(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        CheckedTemplateCapability, CheckedTemplateDispatch, CheckedTemplateEffect, CheckedTemplateExecution,
-        CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId,
-        CheckedTemplateKind, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
-        CheckedTemplateTemporary, CheckedTemplateTemporaryId, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+        CheckedTemplateDispatch, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
+        CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind,
+        CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary,
+        CheckedTemplateTemporaryId, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
     };
     use bray_symbols::{
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId, ExternalSymbolKey,
         FunctionSymbolId, GenericConstParameterSymbolId, GenericTypeParameterSymbolId, InherentImplementationSymbolId,
-        LifecycleObligationKind, ModuleSymbolId, PackageIdentity, PackageSymbolId, PredicateDefinitionState,
-        PredicateSemanticSummary, PredicateSignatureTemplate, PredicateSymbolId, SemanticValueStore, StructSymbolId,
-        SymbolId, SymbolKind, SymbolOrdinal, SynthesizedSymbolRole,
+        ModuleSymbolId, PackageIdentity, PackageSymbolId, PredicateDefinitionState, PredicateSemanticSummary,
+        PredicateSignatureTemplate, PredicateSymbolId, SemanticValueStore, StructSymbolId, SymbolId, SymbolKind,
+        SymbolOrdinal, SynthesizedSymbolRole,
     };
     use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
 
@@ -398,10 +398,7 @@ mod tests {
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
             [],
-            [],
-            [],
             CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
-            [],
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [],
@@ -960,10 +957,7 @@ mod tests {
 
             let behavior = InterfaceCheckedTemplateBehavior::new(
                 [],
-                [],
-                [],
                 CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
-                [],
                 crate::InterfaceDependencyContractId::new(0),
                 crate::InterfaceDependencyContractId::new(1),
                 witnesses,
@@ -1274,14 +1268,6 @@ mod tests {
         ));
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
-            [CheckedTemplateEffect::new(symbol_reference(
-                surface,
-                SymbolKind::Function,
-            ))],
-            [CheckedTemplateCapability::new(symbol_reference(
-                surface,
-                SymbolKind::Function,
-            ))],
             [CheckedTemplateTrustedObligation::new(symbol_reference(
                 surface,
                 SymbolKind::Function,
@@ -1293,7 +1279,6 @@ mod tests {
                 ))],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [LifecycleObligationKind::Joining],
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [CheckedTemplateWitness::new(implementation)],

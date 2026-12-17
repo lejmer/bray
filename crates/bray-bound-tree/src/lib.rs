@@ -134,12 +134,11 @@ pub use storage::{
     storage_value_subtree,
 };
 pub use template::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateCapability, CheckedTemplateConstantUsage,
-    CheckedTemplateDispatch, CheckedTemplateEffect, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
-    CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateInputKind,
-    CheckedTemplateKind, CheckedTemplateLoopBody, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
-    CheckedTemplateShortCircuitKind, CheckedTemplateTemporary, CheckedTemplateTemporaryId,
-    CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateDispatch,
+    CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput,
+    CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateLoopBody,
+    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
+    CheckedTemplateTemporary, CheckedTemplateTemporaryId, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
 };
 pub use tree::{
     BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalkControl, BoundWalkEvent,

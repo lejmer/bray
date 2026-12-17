@@ -6,9 +6,8 @@ use bray_declarations::SyntaxAnchor;
 use crate::{
     AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
     DependencyContractTemplateId, ExternalSymbolKey, GenericParameterSymbolId, GenericSubstitutionId,
-    ImportedInterfaceId, LifecycleObligationKind, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
-    StructFieldSymbolId, TrustedCapabilitySymbolId, TypeId, UnionPayloadDefaultProviderSymbolId,
-    UnionPayloadFieldSymbolId,
+    ImportedInterfaceId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, StructFieldSymbolId,
+    TrustedCapabilitySymbolId, TypeId, UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId,
 };
 
 /// One explicit callable input available while evaluating a parameter default.
@@ -98,34 +97,6 @@ pub enum RuntimeDefaultOwnership {
     Borrowed(BorrowKind),
 }
 
-macro_rules! define_runtime_default_requirement {
-    ($name:ident, $documentation:literal) => {
-        #[doc = $documentation]
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-        pub struct $name(AnySymbolId);
-
-        impl $name {
-            /// Creates a requirement for one exact semantic declaration.
-            pub const fn new(declaration: AnySymbolId) -> Self {
-                Self(declaration)
-            }
-
-            /// Returns the exact declaration that defines the requirement.
-            pub const fn declaration(self) -> AnySymbolId {
-                self.0
-            }
-        }
-    };
-}
-
-define_runtime_default_requirement!(
-    RuntimeDefaultEffectRequirement,
-    "One checked effect required or produced while evaluating a runtime default."
-);
-define_runtime_default_requirement!(
-    RuntimeDefaultCapabilityRequirement,
-    "One checked capability required while evaluating a runtime default."
-);
 /// One trusted implementation capability retained by a runtime-default provider.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RuntimeDefaultTrustedObligation(TrustedCapabilitySymbolId);
@@ -142,14 +113,11 @@ impl RuntimeDefaultTrustedObligation {
     }
 }
 
-/// Effects, capabilities, ownership, borrowing, and lifecycle behavior of a runtime default.
+/// Ownership, trust and dependencies of a runtime default.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RuntimeDefaultBehavior {
     ownership: RuntimeDefaultOwnership,
-    effects: Arc<[RuntimeDefaultEffectRequirement]>,
-    capabilities: Arc<[RuntimeDefaultCapabilityRequirement]>,
     trusted_obligations: Arc<[RuntimeDefaultTrustedObligation]>,
-    lifecycle_obligations: Arc<[LifecycleObligationKind]>,
     dependency_contract: DependencyContractTemplateId,
     result_dependencies: DependencyContractTemplateId,
 }
@@ -158,19 +126,13 @@ impl RuntimeDefaultBehavior {
     /// Creates the complete checked behavior retained by a runtime-default provider.
     pub fn new(
         ownership: RuntimeDefaultOwnership,
-        effects: impl IntoIterator<Item = RuntimeDefaultEffectRequirement>,
-        capabilities: impl IntoIterator<Item = RuntimeDefaultCapabilityRequirement>,
         trusted_obligations: impl IntoIterator<Item = RuntimeDefaultTrustedObligation>,
-        lifecycle_obligations: impl IntoIterator<Item = LifecycleObligationKind>,
         dependency_contract: DependencyContractTemplateId,
         result_dependencies: DependencyContractTemplateId,
     ) -> Self {
         Self {
             ownership,
-            effects: shared_slice(effects),
-            capabilities: shared_slice(capabilities),
             trusted_obligations: shared_slice(trusted_obligations),
-            lifecycle_obligations: shared_slice(lifecycle_obligations),
             dependency_contract,
             result_dependencies,
         }
@@ -181,24 +143,9 @@ impl RuntimeDefaultBehavior {
         self.ownership
     }
 
-    /// Returns checked effects in canonical semantic order.
-    pub fn effects(&self) -> &[RuntimeDefaultEffectRequirement] {
-        &self.effects
-    }
-
-    /// Returns checked capabilities in canonical semantic order.
-    pub fn capabilities(&self) -> &[RuntimeDefaultCapabilityRequirement] {
-        &self.capabilities
-    }
-
     /// Returns trusted obligations in canonical semantic order.
     pub fn trusted_obligations(&self) -> &[RuntimeDefaultTrustedObligation] {
         &self.trusted_obligations
-    }
-
-    /// Returns lifecycle obligations in canonical semantic order.
-    pub fn lifecycle_obligations(&self) -> &[LifecycleObligationKind] {
-        &self.lifecycle_obligations
     }
 
     /// Returns evaluation requirements and `ValueDependencies` carried by the produced value.
@@ -431,8 +378,7 @@ mod tests {
     use crate::{
         AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterDefaultSurface,
         CallableParameterDefaultValue, CallableParameterSymbolId, DependencyContractTemplateData, FunctionSymbolId,
-        ImportedInterfaceId, LifecycleObligationKind, ReceiverParameterSymbolId, RuntimeDefaultBehavior,
-        RuntimeDefaultCapabilityRequirement, RuntimeDefaultEffectRequirement, RuntimeDefaultGenericContext,
+        ImportedInterfaceId, ReceiverParameterSymbolId, RuntimeDefaultBehavior, RuntimeDefaultGenericContext,
         RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
         RuntimeDefaultTrustedObligation, SemanticValueStore, StructFieldDefaultProviderSymbolId,
         StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TrustedCapabilitySymbolId, TypeData,
@@ -493,19 +439,11 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let declaration = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1)));
-
-        let effect = RuntimeDefaultEffectRequirement::new(declaration);
-        let capability = RuntimeDefaultCapabilityRequirement::new(declaration);
-
         let trusted = RuntimeDefaultTrustedObligation::new(TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(2)));
 
         let behavior = RuntimeDefaultBehavior::new(
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared),
-            [effect],
-            [capability],
             [trusted],
-            [LifecycleObligationKind::Finalization],
             dependencies,
             dependencies,
         );
@@ -545,14 +483,7 @@ mod tests {
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
         );
 
-        assert_eq!(surface.behavior().effects(), &[effect]);
-        assert_eq!(surface.behavior().capabilities(), &[capability]);
         assert_eq!(surface.behavior().trusted_obligations(), &[trusted]);
-
-        assert_eq!(
-            surface.behavior().lifecycle_obligations(),
-            &[LifecycleObligationKind::Finalization]
-        );
 
         assert_eq!(surface.behavior().dependency_contract(), dependencies);
         assert_eq!(surface.template_reference(), &interface_template());

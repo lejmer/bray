@@ -3304,9 +3304,8 @@ fn a_destructor_tail_leaves_how_an_inactive_future_ends_to_the_owner() {
 
 #[test]
 fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() {
-    // A generic destructor body cannot collect incidents for a future that
-    // its substitution supplies, so only the concrete receiver tail is admitted.
-    for (owner, valid) in [("Holder", true), ("Generic<Future<unit>>", false)] {
+    // The parts end where the owner ends, so a future created there ends in synchronous code whatever the destructor.
+    for owner in ["Holder", "Generic<Future<unit>>"] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -3332,22 +3331,15 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
         "#
         ));
 
-        if valid {
-            assert!(
-                !application.check_diagnostics().has_errors(),
-                "{owner}: {:?}",
-                application.check_diagnostics()
-            );
+        assert!(
+            !application.check_diagnostics().has_errors(),
+            "{owner}: {:?}",
+            application.check_diagnostics()
+        );
 
-            let lowered = crate::test_support::source_function_lowering(&application, "main");
+        let lowered = crate::test_support::source_function_lowering(&application, "main");
 
-            assert_eq!(lowered_mir(&lowered).validate(), Ok(()));
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                application.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
+        assert_eq!(lowered_mir(&lowered).validate(), Ok(()));
     }
 }
 

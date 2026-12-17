@@ -357,11 +357,9 @@ fn validate_template(
     let behavior = template.behavior();
 
     for symbol in behavior
-        .effects()
+        .trusted_obligations()
         .iter()
-        .map(|effect| effect.declaration())
-        .chain(behavior.capabilities().iter().map(|capability| capability.declaration()))
-        .chain(behavior.trusted_obligations().iter().map(|obligation| obligation.declaration()))
+        .map(|obligation| obligation.declaration())
         .chain(
             behavior
                 .execution_requirements()
@@ -675,11 +673,7 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
         return None;
     }
 
-    if !behavior.effects().is_empty() {
-        Some(Rule::ConstantTemplateEffects)
-    } else if !behavior.capabilities().is_empty() {
-        Some(Rule::ConstantTemplateCapabilities)
-    } else if !behavior.trusted_obligations().is_empty() {
+    if !behavior.trusted_obligations().is_empty() {
         Some(Rule::ConstantTemplateTrustedObligations)
     } else if !behavior.execution_requirements().is_empty() {
         Some(Rule::ConstantTemplateExecutionRequirements)
@@ -700,16 +694,10 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
 fn behavior_order_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
     if !is_strictly_sorted(behavior.execution().properties()) {
         Some(Rule::TemplatePropertyOrder)
-    } else if !is_strictly_sorted(behavior.effects()) {
-        Some(Rule::TemplateEffectOrder)
-    } else if !is_strictly_sorted(behavior.capabilities()) {
-        Some(Rule::TemplateCapabilityOrder)
     } else if !is_strictly_sorted(behavior.trusted_obligations()) {
         Some(Rule::TemplateTrustedObligationOrder)
     } else if !is_strictly_sorted(behavior.execution_requirements()) {
         Some(Rule::TemplateExecutionRequirementOrder)
-    } else if !is_strictly_sorted(behavior.lifecycle_obligations()) {
-        Some(Rule::TemplateLifecycleObligationOrder)
     } else if !is_strictly_sorted(behavior.witnesses()) {
         Some(Rule::TemplateImplementationEvidenceOrder)
     } else {

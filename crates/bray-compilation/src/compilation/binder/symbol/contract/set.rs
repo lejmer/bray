@@ -188,18 +188,6 @@ fn bind_callable_contracts(
         body_behavior.as_ref().map(|behavior| behavior.result().value()),
     );
 
-    if owner.into_any().kind() == bray_symbols::SymbolKind::Destructor
-        && let Some(key) = &body_key
-    {
-        let body = context
-            .compilation()
-            .body_semantics_with_cancellation(key.clone(), context.cancellation())
-            .map_err(super::super::binding::binder_error)?;
-
-        invocation_behavior = invocation_behavior
-            .with_receiver_cleanup(body.result().value().storage_flow().receiver_cleanup().iter().copied());
-    }
-
     let may_unwind = if let Some(key) = body_key {
         let unwind = context
             .compilation()
@@ -247,26 +235,11 @@ fn callable_phase_behaviors(
     declared_execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
     body: Option<&bray_bound_tree::CheckedBodyBehavior>,
 ) -> (CallablePhaseBehavior, Option<CallablePhaseBehavior>) {
-    let effects = body
-        .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::effects)
-        .copied();
-
-    let capabilities = body
-        .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::capabilities)
-        .copied();
-
     let execution_requirements = declared_execution_requirements.into_iter().chain(
         body.into_iter()
             .flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements)
             .copied(),
     );
-
-    let lifecycle_obligations = body
-        .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::lifecycle_obligations)
-        .copied();
 
     let current_run_cancellation = body.map_or_else(
         || {
@@ -280,11 +253,8 @@ fn callable_phase_behaviors(
     );
 
     let body_behavior = CallablePhaseBehavior::new(
-        effects,
-        capabilities,
         trusted_capabilities,
         execution_requirements,
-        lifecycle_obligations,
         dependencies,
         current_run_cancellation,
     )

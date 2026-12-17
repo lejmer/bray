@@ -123,16 +123,10 @@ pub enum DiagnosticCallableBehaviorPhase {
 /// Exact callable behavior component that differs from a trait requirement.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticCallableBehaviorComponent {
-    /// Declared effects.
-    Effects,
-    /// Required capabilities.
-    Capabilities,
     /// Required trusted capabilities.
     TrustedCapabilities,
     /// Execution requirements.
     ExecutionRequirements,
-    /// Lifecycle obligations.
-    LifecycleObligations,
     /// Portable dependencies.
     Dependencies,
 }

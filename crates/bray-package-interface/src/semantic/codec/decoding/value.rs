@@ -496,22 +496,7 @@ mod tests {
 
     #[test]
     fn semantic_sections_round_trip_and_intern_without_persisting_local_value_ids() {
-        let (surface, mut semantics) = fixture();
-
-        let mut types = semantics.types.to_vec();
-
-        let InterfaceType::Callable(callable) = &mut types[3] else {
-            panic!("fixture retains its callable type");
-        };
-
-        let phase_behaviors = callable
-            .phase_behaviors()
-            .clone()
-            .with_receiver_cleanup([InterfaceTypeId::new(0), InterfaceTypeId::new(2)]);
-
-        *callable = callable.clone().with_phase_behaviors(phase_behaviors);
-
-        semantics.types = types.into();
+        let (surface, semantics) = fixture();
 
         let limits = InterfaceValidationLimits::default();
 
@@ -594,19 +579,7 @@ mod tests {
             bray_symbols::CurrentRunCancellation::MayEnter
         );
 
-        assert_eq!(
-            deferred.lifecycle_obligations(),
-            [bray_symbols::LifecycleObligationKind::Finalization]
-        );
-
         assert_eq!(deferred.execution_requirements().len(), 1);
-
-        // Cleanup types are canonical, so they keep value order rather than import order.
-        let mut cleanup = [imported.types()[0], imported.types()[2]];
-
-        cleanup.sort();
-
-        assert!(deferred.receiver_cleanup().eq(cleanup));
     }
 
     #[test]
@@ -1283,12 +1256,9 @@ mod tests {
 
         let deferred = CallablePhaseBehavior::new(
             [],
-            [],
-            [],
             [CallableExecutionRequirement::new(
                 function_reference.clone(),
             )],
-            [bray_symbols::LifecycleObligationKind::Finalization],
             InterfaceDependencyContractId::new(0),
             bray_symbols::CurrentRunCancellation::MayEnter,
         );

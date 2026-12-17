@@ -79,24 +79,6 @@ impl PreparedBodyAnalysis {
         self.cleanup.callees()
     }
 
-    /// Returns whether selected consuming-receiver cleanup can execute without suspension.
-    /// Completion certification comes from its owning execution-guarantee analysis.
-    pub fn destruction_is_synchronous<C, F>(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        ty: TypeId,
-        completed: &mut F,
-    ) -> Result<bray_diagnostics::DiagnosticResult<bool>, crate::CheckerQueryError<C::UpstreamError>>
-    where
-        C: CheckerRequestContext + crate::CheckerSemanticQueryProvider<bray_symbols::CallableContractsQuery> + ?Sized,
-        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, crate::CheckerQueryError<C::UpstreamError>>,
-    {
-        let mut resolver = self.cleanup_shapes(request);
-        let synchronous = resolver.destruction_is_synchronous(ty, completed)?;
-
-        Ok(bray_diagnostics::DiagnosticResult::new(synchronous, resolver.diagnostics))
-    }
-
     /// Checks instantiated synchronous cleanup obligations using selected lifecycle contracts.
     /// Unresolved generic parts remain obligations of the enclosing callable's instances.
     pub fn check_synchronous_cleanup<C, F>(

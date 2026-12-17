@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{CallableContractsQuery, CallableInstanceData, SymbolQueryRequest, TypeData, TypeId};
+use bray_symbols::{CallableContractsQuery, CallableInstanceData, TypeData, TypeId};
 
 use super::shape::CleanupShapeResolver;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider};
@@ -8,62 +8,6 @@ use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvid
 impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized>
     CleanupShapeResolver<'_, C>
 {
-    pub(crate) fn destruction_is_synchronous<F>(
-        &mut self,
-        ty: TypeId,
-        completed: &mut F,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
-    where
-        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
-    {
-        let selected = self
-            .request
-            .context()
-            .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
-
-        self.diagnostics.add_range(selected.diagnostics().iter().cloned());
-
-        let Some((target, _)) = selected.value() else {
-            return Ok(true);
-        };
-
-        let cleanup = self.receiver_cleanup(*target)?;
-
-        self.parts_are_synchronous(cleanup, completed, &mut |_| {})
-    }
-
-    /// Returns each residual receiver owner with whether its destructor body resolves it.
-    /// A concrete owner's inactive futures resolve in that body with a report collection.
-    fn receiver_cleanup(
-        &mut self,
-        target: CallableInstanceData,
-    ) -> Result<Vec<(TypeId, bool)>, CheckerQueryError<C::UpstreamError>> {
-        let contract =
-            self.request
-                .context()
-                .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                    target.definition().callable_symbol(),
-                ))?;
-
-        self.diagnostics.add_range(contract.diagnostics().iter().cloned());
-
-        Ok(contract
-            .value()
-            .phase_behaviors()
-            .invocation()
-            .receiver_cleanup()
-            .map(|ty| {
-                let values = self.request.semantic_values();
-
-                let substituted = values
-                    .substitute_type(ty, target.substitution())
-                    .expect("checked receiver cleanup substitution retains valid semantic types");
-
-                (substituted, values.type_is_concrete(ty))
-            })
-            .collect())
-    }
-
     pub(crate) fn cleanup_is_synchronous<F, G>(
         &mut self,
         ty: TypeId,
@@ -208,13 +152,6 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
 
             if let Some((target, _)) = selected.value() {
                 self.observe_cleanup_call(*target, dependency);
-
-                // A nested tail's incidents also need this owner's report collection.
-                pending.extend(
-                    self.receiver_cleanup(*target)?
-                        .into_iter()
-                        .map(|(child, concrete)| (child, resolved && concrete)),
-                );
             }
         }
 

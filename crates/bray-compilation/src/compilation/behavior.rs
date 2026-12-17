@@ -9,13 +9,12 @@ use bray_bound_tree::{
 use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableCapabilityRequirement, CallableContractsQuery, CallableEffectRequirement, CallableExecution,
-    CallableExecutionRequirement, CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery,
-    CallableParameterDefaultValue, CallablePhaseBehavior, CallableSymbolId, CurrentRunCancellation,
-    LifecycleObligationKind, RuntimeDefaultBehavior, StaticSymbolId, StructFieldDefaultQuery,
-    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin, SymbolQueryRequest,
-    TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
+    AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
+    CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
+    CallablePhaseBehavior, CallableSymbolId, CurrentRunCancellation, RuntimeDefaultBehavior, StaticSymbolId,
+    StructFieldDefaultQuery, StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin,
+    SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
+    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
 };
 
 use super::binder::{
@@ -30,11 +29,8 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 
 #[derive(Default)]
 struct BodyBehaviorBuilder {
-    effects: BTreeSet<CallableEffectRequirement>,
-    capabilities: BTreeSet<CallableCapabilityRequirement>,
     trusted_capabilities: BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
     execution_requirements: BTreeSet<CallableExecutionRequirement>,
-    lifecycle_obligations: BTreeSet<LifecycleObligationKind>,
     static_dependencies: BTreeSet<StaticSymbolId>,
     is_recovered: bool,
 }
@@ -47,17 +43,10 @@ impl BodyBehaviorBuilder {
         context: &CompilationBindingContext<'_>,
         current_lane: bool,
     ) -> Result<(), FactQueryError> {
-        self.effects.extend(behavior.effects().iter().copied());
-
-        self.capabilities.extend(behavior.capabilities().iter().copied());
-
         if current_lane {
             self.execution_requirements
                 .extend(behavior.execution_requirements().iter().copied());
         }
-
-        self.lifecycle_obligations
-            .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
@@ -71,26 +60,9 @@ impl BodyBehaviorBuilder {
         behavior: &RuntimeDefaultBehavior,
         context: &CompilationBindingContext<'_>,
     ) -> Result<(), FactQueryError> {
-        self.effects.extend(
-            behavior
-                .effects()
-                .iter()
-                .map(|requirement| CallableEffectRequirement::new(requirement.declaration())),
-        );
-
-        self.capabilities.extend(
-            behavior
-                .capabilities()
-                .iter()
-                .map(|requirement| CallableCapabilityRequirement::new(requirement.declaration())),
-        );
-
         for obligation in behavior.trusted_obligations() {
             self.trusted_capabilities.entry(obligation.declaration()).or_default();
         }
-
-        self.lifecycle_obligations
-            .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
@@ -120,13 +92,7 @@ impl BodyBehaviorBuilder {
         let trusted_capabilities = self.trusted_capabilities.keys().copied().collect::<Vec<_>>();
 
         CheckedBodyBehavior::new(unit, key.kind(), cancellation, self.is_recovered)
-            .with_requirements(
-                self.effects,
-                self.capabilities,
-                trusted_capabilities,
-                self.execution_requirements,
-                self.lifecycle_obligations,
-            )
+            .with_requirements(trusted_capabilities, self.execution_requirements)
             .with_trusted_capability_uses(capability_uses)
             .with_static_dependencies(self.static_dependencies)
     }
@@ -782,7 +748,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("recursive behavior must converge: {error:?}"));
 
         assert!(behavior.diagnostics().is_empty());
-        assert!(behavior.value().effects().is_empty());
         assert!(!behavior.value().is_recovered());
     }
 

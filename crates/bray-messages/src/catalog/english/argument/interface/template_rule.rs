@@ -14,8 +14,6 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
             "is not in strictly increasing owner, kind and ordinal order after the previous template"
         }
         Rule::UnwindingTotalTemplate => "lets a template that promises totality unwind",
-        Rule::ConstantTemplateEffects => "gives a constant-eligible template storage effects",
-        Rule::ConstantTemplateCapabilities => "gives a constant-eligible template capabilities",
         Rule::ConstantTemplateTrustedObligations => "gives a constant-eligible template trusted obligations",
         Rule::ConstantTemplateExecutionRequirements => "gives a constant-eligible template execution requirements",
         Rule::ConstantTemplateCancellation => "lets a constant-eligible template enter current-run cancellation",
@@ -24,14 +22,9 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         }
         Rule::TemplateWithoutNodes => "gives a template no nodes",
         Rule::TemplatePropertyOrder => "lists template execution properties out of strictly increasing order",
-        Rule::TemplateEffectOrder => "lists template storage effects out of strictly increasing order",
-        Rule::TemplateCapabilityOrder => "lists template capabilities out of strictly increasing order",
         Rule::TemplateTrustedObligationOrder => "lists template trusted obligations out of strictly increasing order",
         Rule::TemplateExecutionRequirementOrder => {
             "lists template execution requirements out of strictly increasing order"
-        }
-        Rule::TemplateLifecycleObligationOrder => {
-            "lists template lifecycle obligations out of strictly increasing order"
         }
         Rule::TemplateImplementationEvidenceOrder => {
             "lists the implementations that a template relies on out of strictly increasing order"

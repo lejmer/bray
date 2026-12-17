@@ -281,11 +281,8 @@ const fn format_english_callable_behavior_phase(value: DiagnosticCallableBehavio
 
 const fn format_english_callable_behavior_component(value: DiagnosticCallableBehaviorComponent) -> &'static str {
     match value {
-        DiagnosticCallableBehaviorComponent::Effects => "effects",
-        DiagnosticCallableBehaviorComponent::Capabilities => "capabilities",
         DiagnosticCallableBehaviorComponent::TrustedCapabilities => "trusted capabilities",
         DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution requirements",
-        DiagnosticCallableBehaviorComponent::LifecycleObligations => "lifecycle obligations",
         DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
     }
 }

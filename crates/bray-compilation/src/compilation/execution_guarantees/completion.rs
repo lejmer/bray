@@ -139,20 +139,7 @@ impl Compilation {
             }),
         );
 
-        let asynchronous = matches!(
-            bound.result().value().root(),
-            bray_bound_tree::BoundUnitRoot::CallableBody {
-                execution: bray_symbols::CallableExecution::Asynchronous,
-                ..
-            } | bray_bound_tree::BoundUnitRoot::AnonymousCallable {
-                execution: bray_symbols::CallableExecution::Asynchronous,
-                ..
-            }
-        );
-
-        let mut destruction = std::collections::BTreeMap::new();
-
-        for (node, access, slot, cleanup, completion) in outcomes {
+        for (node, access, _, cleanup, completion) in outcomes {
             let completion = if completion == FinalizerCompletion::Completed
                 && cleanup.whole
                 && !completed.contains(&CompletedFinalizer::Storage { exit: node, access })
@@ -169,37 +156,12 @@ impl Compilation {
                 .expect("selected cleanup retains its checked storage")
                 .reached_type();
 
-            let mut synchronous = cleanup.synchronous;
-
-            if slot == bray_symbols::TypeAssociatedLifecycleSlot::Destructor
-                && !asynchronous
-                && !cleanup.caller_continuation
-            {
-                synchronous = if let Some(synchronous) = destruction.get(&ty) {
-                    *synchronous
-                } else {
-                    let result = prepared
-                        .result()
-                        .value()
-                        .destruction_is_synchronous(request, ty, &mut |call| {
-                            self.finalizer_is_complete(call.callable, call.result.completion_type(), None, cancellation)
-                                .map_err(crate::compilation::checker::checker_query_error)
-                        })
-                        .map_err(FactQueryError::from)?;
-
-                    diagnostics.add_range(result.diagnostics().iter().cloned());
-                    destruction.insert(ty, *result.value());
-
-                    *result.value()
-                };
-            }
-
             bray_checker::check_implicit_finalization(
                 request,
                 node,
                 ty,
                 cleanup,
-                synchronous,
+                cleanup.synchronous,
                 completion,
                 &mut diagnostics,
             )

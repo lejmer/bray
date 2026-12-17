@@ -329,14 +329,6 @@ fn phase_behavior_mismatch(
     requirement: &CallablePhaseBehavior,
     fulfillment: &CallablePhaseBehavior,
 ) -> Result<Option<CallableBehaviorComponent>, FactQueryError> {
-    if requirement.effects() != fulfillment.effects() {
-        return Ok(Some(CallableBehaviorComponent::Effects));
-    }
-
-    if requirement.capabilities() != fulfillment.capabilities() {
-        return Ok(Some(CallableBehaviorComponent::Capabilities));
-    }
-
     if fulfillment.trusted_capabilities().iter().any(|provided| {
         !requirement
             .trusted_capabilities()
@@ -348,10 +340,6 @@ fn phase_behavior_mismatch(
 
     if requirement.execution_requirements() != fulfillment.execution_requirements() {
         return Ok(Some(CallableBehaviorComponent::ExecutionRequirements));
-    }
-
-    if requirement.lifecycle_obligations() != fulfillment.lifecycle_obligations() {
-        return Ok(Some(CallableBehaviorComponent::LifecycleObligations));
     }
 
     let dependencies_match = phase_dependencies_are_compatible(

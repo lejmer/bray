@@ -581,9 +581,6 @@ pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::Interfac
     CallablePhaseBehavior::new(
         [],
         [],
-        [],
-        [],
-        [],
         crate::InterfaceDependencyContractId::new(0),
         bray_symbols::CurrentRunCancellation::NotEntered,
     )
@@ -605,10 +602,7 @@ fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolRefe
         CheckedTemplateNodeId::new(0),
         InterfaceCheckedTemplateBehavior::new(
             [],
-            [],
-            [],
             CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
-            [],
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [],

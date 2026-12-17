@@ -382,17 +382,10 @@ fn runtime_default_behavior(
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
-        body.effects()
-            .iter()
-            .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(effect.declaration())),
-        body.capabilities()
-            .iter()
-            .map(|capability| bray_symbols::RuntimeDefaultCapabilityRequirement::new(capability.declaration())),
         body.trusted_capabilities()
             .iter()
             .copied()
             .map(bray_symbols::RuntimeDefaultTrustedObligation::new),
-        body.lifecycle_obligations().iter().copied(),
         dependency,
         result_dependencies,
     ))
@@ -429,16 +422,7 @@ fn imported_runtime_default_behavior(
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
-        behavior
-            .effects()
-            .iter()
-            .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(*effect.declaration())),
-        behavior
-            .capabilities()
-            .iter()
-            .map(|capability| bray_symbols::RuntimeDefaultCapabilityRequirement::new(*capability.declaration())),
         trusted,
-        behavior.lifecycle_obligations().iter().copied(),
         behavior.dependency_contract(),
         behavior.result_dependencies(),
     ))

@@ -675,7 +675,7 @@ mod tests {
 
         let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies);
 
-        let behavior = CallablePhaseBehavior::new([], [], [], [], [], dependencies, CurrentRunCancellation::MayEnter);
+        let behavior = CallablePhaseBehavior::new([], [], dependencies, CurrentRunCancellation::MayEnter);
 
         let contract = CallableContractSet::new(
             [
