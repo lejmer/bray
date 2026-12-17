@@ -86,32 +86,35 @@ impl Compilation {
         Ok(untransferable)
     }
 
-    /// Returns whether the end of a value of `ty` can return an error that no code receives, given what the enclosing
-    /// declarations state.
-    pub(in crate::compilation) fn end_can_fail(
+    /// Returns whether a value of `ty` can end on a successful exit, given what the enclosing declarations state: its end
+    /// returns no error that no code receives, and it doesn't have to wait unless the body `can_wait`.
+    pub(in crate::compilation) fn can_end_on_success(
         &self,
         ty: TypeId,
         premises: &[(TypeCondition, TypeId)],
+        can_wait: bool,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let mut search = ConditionSearch::new(self, premises, cancellation);
 
-        search.errors_only = true;
+        search.errors_only = can_wait;
 
-        Ok(!search.holds(TypeCondition::Disposable, ty)?)
+        search.holds(TypeCondition::Disposable, ty)
     }
 
-    /// Returns whether the finalizer of a type can return an error.
-    pub(in crate::compilation) fn finalizer_can_fail(
+    /// Returns whether the finalizer of a type, if it has one, returns no error and doesn't have to wait unless the
+    /// body `can_wait`.
+    pub(in crate::compilation) fn finalizer_can_end_on_success(
         &self,
         ty: TypeId,
+        can_wait: bool,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let mut search = ConditionSearch::new(self, &[], cancellation);
 
-        search.errors_only = true;
+        search.errors_only = can_wait;
 
-        Ok(!search.ends_anywhere(ty)?)
+        search.ends_anywhere(ty)
     }
 
     /// Checks the type conditions that a struct or union states about itself against its parts.

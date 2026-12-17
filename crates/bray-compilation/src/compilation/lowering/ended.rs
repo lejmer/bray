@@ -1,12 +1,15 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use bray_bound_tree::LifecycleCallable;
-use bray_checker::body::{BodyFacts, FinalizerPromise};
-use bray_ir::{MirFieldReference, MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
+use bray_bound_tree::{BoundUnitKey, BoundUnitRoot, LifecycleCallable};
+use bray_checker::body::{BodyFacts, FinalizerPromise, UnfinishedEnd};
+use bray_ir::{
+    MirAsyncOperation, MirCallTarget, MirFieldReference, MirFrameInitializer, MirOperationKind, MirProjection,
+    MirProjectionKind, MirUnit, MirValueId,
+};
 use bray_symbols::{
-    DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal, TypeAssociatedLifecycleSlot,
-    TypeCondition, TypeData, TypeId,
+    CallableExecution, DeclaredStorageShape, ExecutionProperty, SemanticValueStore, SymbolOrdinal,
+    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -126,31 +129,110 @@ impl Compilation {
         Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
     }
 
-    /// Returns the paths to the parts of a value of `ty` whose end can return an error that no code receives, given
-    /// what the enclosing declarations state. An empty path stands for the value itself, when its own finalizer can
-    /// return an error or it doesn't end by separate parts. The parts of a union are the payload members of each variant.
-    /// With `whole` false, the value's own finalizer step is complete and only its parts count.
+    /// Whether a body can wait for an end, because it is async.
+    pub(super) fn can_wait(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+
+        Ok(match bound.result().value().root() {
+            BoundUnitRoot::CallableBody { execution, .. } | BoundUnitRoot::AnonymousCallable { execution, .. } => {
+                execution == CallableExecution::Asynchronous
+            }
+            _ => false,
+        })
+    }
+
+    /// Returns the values that can't end where they do, each with whether its end only has to wait, in a synchronous
+    /// body.
+    pub(super) fn unfinished_end_causes(
+        &self,
+        key: &BoundUnitKey,
+        unfinished: Vec<UnfinishedEnd>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(UnfinishedEnd, bool)>, FactQueryError> {
+        let can_wait = self.can_wait(key, cancellation)?;
+        let premises = self.stated_type_conditions(key, cancellation)?;
+
+        unfinished
+            .into_iter()
+            .map(|end| {
+                let waits = !can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?;
+
+                Ok((end, waits))
+            })
+            .collect()
+    }
+
+    /// Returns the results of the operations of a body that create an inactive future whose captured values all end
+    /// without waiting. The future's type doesn't show what it captured, so only the body that creates it knows.
+    pub(super) fn waitless_futures(
+        &self,
+        mir: &MirUnit,
+        premises: &[(TypeCondition, TypeId)],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<MirValueId>, FactQueryError> {
+        let mut waitless = Vec::new();
+
+        for operation in mir.operations() {
+            let MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            }) = operation.kind()
+            else {
+                continue;
+            };
+
+            if matches!(call.target(), MirCallTarget::Lifecycle { .. }) {
+                continue;
+            }
+
+            let mut captured = call
+                .arguments()
+                .iter()
+                .map(|argument| mir.operand_type(argument.value()).expect("a captured argument has a type"));
+
+            if let Some(result) = operation.result()
+                && captured.try_fold(true, |ends, ty| {
+                    Ok::<_, FactQueryError>(ends && self.can_end_on_success(ty, premises, false, cancellation)?)
+                })?
+            {
+                waitless.push(result);
+            }
+        }
+
+        Ok(waitless)
+    }
+
+    /// Returns the paths to the parts of a value of `ty` that can't end on a successful exit, because their end can
+    /// return an error that no code receives or has to wait although the body can't, given what the enclosing
+    /// declarations state. An empty path stands for the value itself, when its own finalizer can't end there or it
+    /// doesn't end by separate parts. The parts of a union are the payload members of each variant. With `whole` false,
+    /// the value's own finalizer step is complete and only its parts count.
     pub(super) fn unfinished_parts(
         &self,
         ty: TypeId,
         whole: bool,
         premises: &[(TypeCondition, TypeId)],
+        can_wait: bool,
         cancellation: &CancellationToken,
     ) -> Result<Vec<Vec<MirProjection>>, FactQueryError> {
-        if whole && !self.end_can_fail(ty, premises, cancellation)? {
+        if whole && self.can_end_on_success(ty, premises, can_wait, cancellation)? {
             return Ok(Vec::new());
         }
 
         let separate = self.has_separate_parts(ty)?;
 
-        if whole && (!separate || self.finalizer_can_fail(ty, cancellation)?) {
+        if whole && (!separate || !self.finalizer_can_end_on_success(ty, can_wait, cancellation)?) {
             return Ok(vec![Vec::new()]);
         }
 
         let mut unfinished = Vec::new();
 
         for part in self.cleanup_parts(ty)? {
-            for path in self.unfinished_parts(part.result_type(), true, premises, cancellation)? {
+            for path in self.unfinished_parts(part.result_type(), true, premises, can_wait, cancellation)? {
                 unfinished.push(std::iter::once(part.clone()).chain(path).collect());
             }
         }

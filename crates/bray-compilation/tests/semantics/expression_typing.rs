@@ -399,8 +399,15 @@ fn nullable_destinations_do_not_become_async_initializer_evidence() {
             let pending: Future<unit>? = body(Capture { value = 1 });
             let inferred = body(Capture { value = 2 });
             let lifted: Future<unit>? = inferred;
-            let already_nullable: Future<unit>? = optional();
             let aggregate: (i32, i32)? = (3, 4);
+        }
+
+        // A synchronous body can't end a future that it didn't create, so this one hands it on.
+        func forward() -> Future<unit>?
+        {
+            let already_nullable: Future<unit>? = optional();
+
+            return already_nullable;
         }
     "#,
     );

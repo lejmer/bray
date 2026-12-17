@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
     MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageId, MirUnit, MirUnitId, MirValueEnd,
+    MirStorageId, MirUnit, MirUnitId, MirValueEnd, MirValueId,
 };
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
@@ -24,10 +24,13 @@ pub struct CleanupTypes<'body> {
     pub parts: &'body dyn Fn(TypeId) -> Vec<MirProjection>,
     /// Whether the end of a value of a type may do anything.
     pub needs_cleanup: &'body dyn Fn(TypeId) -> bool,
-    /// The paths to the parts of a value of a type whose end can return an error that no code receives. An empty path
-    /// stands for the value itself. With `false`, only the parts count, because the value's own finalizer step is
-    /// complete.
+    /// The paths to the parts of a value of a type that can't end on a successful exit, because their end can return an
+    /// error that no code receives or, in a synchronous body, has to wait. An empty path stands for the value itself.
+    /// With `false`, only the parts count, because the value's own finalizer step is complete.
     pub unfinished_parts: &'body dyn Fn(TypeId, bool) -> Vec<Vec<MirProjection>>,
+    /// The results of the operations that create an inactive future whose captured values end without waiting. Such a
+    /// future can end in a synchronous body, although another one can't.
+    pub waitless_futures: &'body [MirValueId],
     /// The error variant of a `Result` type.
     pub error_variant: &'body dyn Fn(TypeId) -> Option<UnionVariantSymbolId>,
     /// The boolean type of a drop flag entry.
@@ -40,13 +43,16 @@ pub struct CleanupTypes<'body> {
     pub finished: Option<PredicateDefinitionSymbolId>,
 }
 
-/// A value that ends on a successful exit although its end can return an error that no code receives.
+/// A value that ends on a successful exit although its end can return an error that no code receives or, in a
+/// synchronous body, has to wait.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnfinishedEnd {
     /// The first cleanup candidate of the exit.
     pub exit: MirOperationId,
     /// The value that ends.
     pub place: MirPlace,
+    /// The type of the first part of the value that can't end there.
+    pub part: TypeId,
 }
 
 /// Two owners that end at one scope exit while each may hold a borrow of the other.
@@ -109,7 +115,8 @@ pub fn mutually_borrowing_owners(
 /// whether a value's finalizer step is already complete. A value that holds nothing on any path has no end, so
 /// elaboration only removes its candidate. A value behind a dereference, an index or a slice always holds one.
 ///
-/// It also returns the values that end on a successful exit although their end can return an error. A return is a
+/// It also returns the values that end on a successful exit although their end can return an error or, in a
+/// synchronous body, has to wait. A return is a
 /// failing exit when its result is known to be an error. In a finalizer or a destructor, a part of the `receiver` ends
 /// with it and is none of those.
 pub fn cleanup_plan(
@@ -648,8 +655,14 @@ impl ValueEnds<'_> {
                 );
 
                 // A value in an element loop or an owned target has no name the obligations know.
-                if !(self.depth == 0 && (self.holds_nothing(at, flag, &part)? || self.completes(at, &part)?)) {
-                    self.unfinished.push(UnfinishedEnd { exit, place: place.clone() });
+                let ends = self.depth == 0
+                    && (self.holds_nothing(at, flag, &part)?
+                        || self.completes(at, &part)?
+                        || self.obligations.holds_result_of(at, &part, self.types.waitless_futures));
+
+                if !ends {
+                    self.unfinished
+                        .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty() });
 
                     break;
                 }
@@ -762,6 +775,7 @@ mod tests {
             parts: &|_| Vec::new(),
             needs_cleanup: &|_| true,
             unfinished_parts: &|_, _| Vec::new(),
+            waitless_futures: &[],
             error_variant: &|_| None,
             flag: values
                 .intern_type(bray_symbols::TypeData::tuple([]))
