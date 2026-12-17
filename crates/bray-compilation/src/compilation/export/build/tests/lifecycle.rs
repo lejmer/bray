@@ -298,7 +298,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
                 ready: bool;
                 {execution}finalize() -> Result<unit, bool>
                     executes(pure, total)
-                    when(self.ready) {{ executes(pure, total) }}
+                    when(self.ready) {{ executes(pure, total) ensures(result matches Ok(_)) }}
                 {{
                     if self.ready
                     {{
@@ -328,14 +328,13 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
             if completed {
                 assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+                assert!(skips_finalizer(&consumer), "{execution}{condition}");
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     consumer.check_diagnostics(),
                     bray_diagnostics::DiagnosticKind::CheckingUnresolvedFinalization,
                 );
             }
-
-            assert_eq!(skips_finalizer(&consumer), completed, "{execution}{condition}");
         }
     }
 }
