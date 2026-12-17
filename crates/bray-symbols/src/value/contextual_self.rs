@@ -145,6 +145,49 @@ mod tests {
 
         assert_eq!(result, Ok(subject));
     }
+
+    #[test]
+    fn a_generic_substitution_replaces_only_the_self_it_carries() {
+        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let carried = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
+        let other = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(2)));
+
+        let owner = crate::GenericOwnerId::try_new(crate::AnySymbolId::from(crate::FunctionSymbolId::from_symbol_id(
+            SymbolId::new(3),
+        )))
+        .expect("a function owns generic parameters");
+
+        let replacement = store.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+
+        let substitution = crate::GenericSubstitutionData::try_new(owner, [], [])
+            .expect("an empty substitution has a valid shape")
+            .with_contextual_self(carried, replacement);
+
+        let substitution = store
+            .intern_generic_substitution(substitution)
+            .expect("fixture substitution must be interned");
+
+        let types = [carried, other].map(|context| {
+            let contextual = store
+                .intern_type(TypeData::ContextualSelf(context))
+                .expect("fixture type must be interned");
+
+            store
+                .intern_type(TypeData::Nullable(contextual))
+                .expect("fixture type must be interned")
+        });
+
+        let substituted = types.map(|ty| {
+            store
+                .substitute_type(ty, substitution)
+                .expect("fixture substitution must apply")
+        });
+
+        assert_eq!(store.type_data(substituted[0]), &TypeData::Nullable(replacement));
+        assert_eq!(substituted[1], types[1]);
+    }
+
     #[test]
     fn contextual_cleanup_substitution_reaches_the_complete_dependency_contract() {
         use crate::{

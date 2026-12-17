@@ -5,8 +5,8 @@ use super::super::{
     GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, TargetSizedIntegerType, TypeData, TypeId,
 };
 use crate::{
-    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, SemanticValue, StaticReferenceSelection,
-    SymbolIds,
+    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SelfTypeContext, SemanticValue,
+    StaticReferenceSelection, SymbolIds,
 };
 
 impl SemanticValueStore {
@@ -126,6 +126,13 @@ impl SemanticValueStore {
                 substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
         {
             return Ok(argument);
+        }
+
+        if let TypeData::ContextualSelf(context) = data
+            && let Some((replaced, subject)) = substitution.generic().and_then(GenericSubstitutionData::contextual_self)
+            && replaced == *context
+        {
+            return Ok(subject);
         }
 
         // A type's own members see its contextual `Self` as the substituted type.

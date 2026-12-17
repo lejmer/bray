@@ -2,9 +2,7 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    GenericConstraintsQuery, GenericTypeConstraintsQuery, ImplementationSelection, ProofOutcome, TypeData, TypeId,
-};
+use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, ImplementationSelection, TypeData, TypeId};
 
 use super::super::generic_inference::infer_call_generic_arguments;
 use super::super::template::{
@@ -19,9 +17,7 @@ use crate::{
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
-use super::constraints::{
-    candidate_constraint_outcome, disproven_candidate_hint, generic_constraint_implementation_selections,
-};
+use super::constraints::admit_candidate;
 use super::prepare::PreparedCall;
 
 pub(super) struct MaterializedCallCandidates<'prepared> {
@@ -189,20 +185,12 @@ where
             continue;
         };
 
-        let outcome = candidate_constraint_outcome(request, &candidate, &mut diagnostics)?;
+        let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
+            Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
+            None => candidate,
+        };
 
-        if outcome == ProofOutcome::Proven {
-            let selections = generic_constraint_implementation_selections(request, &candidate, &mut diagnostics)?;
-
-            let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
-                Some(dispatch) => candidate.with_trait_dispatch(dispatch),
-                None => candidate,
-            };
-
-            candidates.push(candidate.with_implementation_selections(selections));
-        } else if outcome == ProofOutcome::Disproven && rejection_hint.is_none() {
-            rejection_hint = disproven_candidate_hint(request, &candidate, &mut diagnostics)?;
-        }
+        admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
     }
 
     if prepared.values.is_empty() || member_template.is_some() {
@@ -258,12 +246,8 @@ where
         resolution = resolution.with_anonymous_body(unit.clone(), callee_type.ty());
     }
 
-    if let Some(dispatch) = member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
-        resolution = resolution.with_trait_dispatch(dispatch);
-    }
-
     // Each materialized value candidate owns its reusable resolved-call description.
-    candidates.extend(prepared.values.iter().map(|template| {
+    for template in &prepared.values {
         let state = candidate_state(template.state());
 
         let candidate = match member.and_then(bray_bound_tree::MemberTarget::callable_signature) {
@@ -290,7 +274,12 @@ where
             ),
         };
 
-        candidate.with_implementation_selections(
+        let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
+            Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
+            None => candidate,
+        };
+
+        let candidate = candidate.with_implementation_selections(
             member
                 .into_iter()
                 .flat_map(bray_bound_tree::MemberTarget::witnesses)
@@ -300,8 +289,10 @@ where
                         ImplementationSelection::Selected(witness.witness()),
                     )
                 }),
-        )
-    }));
+        );
+
+        admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
+    }
 
     Ok(Some(MaterializedCallCandidates::new(
         request,
