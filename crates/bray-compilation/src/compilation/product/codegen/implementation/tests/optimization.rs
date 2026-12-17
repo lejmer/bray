@@ -685,8 +685,8 @@ fn numeric_constant_branch_removes_its_native_dependency() {
     let full = product_codegen_reachability(&compilation, crate::BuildConfiguration::Release.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
-    // Checking already establishes that this source branch is unreachable.
-    assert_eq!(none.graph().instances().len(), 1);
+    // Without optimization the branch stays, and the simplification removes it.
+    assert_eq!(none.graph().instances().len(), 2);
     assert_eq!(basic.graph().instances().len(), 1);
     assert_eq!(full.graph().instances().len(), 1);
 
