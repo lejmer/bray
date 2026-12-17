@@ -83,80 +83,35 @@ fn guard_reaches_exact_thread(guard: &bray_symbols::DependencyGuard) -> bool {
     subject.subject_root().static_duration() == Some(StaticStorageDuration::ExactThread)
 }
 
+/// Returns the statics that a contract's requirements name.
 pub(in crate::compilation) fn static_dependencies_from_contract(
     context: &CompilationBindingContext<'_>,
     contract: bray_symbols::DependencyContractTemplateId,
 ) -> BindingQueryResult<Vec<StaticSymbolId>> {
-    let mut statics = ContractIds::collect(context, contract).statics;
+    let values = context.semantic_values();
+    let mut statics = Vec::new();
+
+    for requirement in values.dependency_contract_template_data(contract).requirements() {
+        requirement.references(|reference| match reference {
+            SemanticReference::Symbol(AnySymbolId::Static(id)) => statics.push(id),
+            SemanticReference::StaticReference(id) => {
+                statics.push(values.static_reference(id).template().declaration());
+            }
+            SemanticReference::ImplementationInstance(_)
+            | SemanticReference::ImplementationRequirement(_)
+            | SemanticReference::Type(_)
+            | SemanticReference::ConstantValue(_)
+            | SemanticReference::ConstantTerm(_)
+            | SemanticReference::Substitution(_)
+            | SemanticReference::TraitApplication(_)
+            | SemanticReference::DependencyContract(_)
+            | SemanticReference::CallableInstance(_)
+            | SemanticReference::Symbol(_) => {}
+        });
+    }
 
     statics.sort_unstable();
     statics.dedup();
 
     Ok(statics)
-}
-
-pub(super) fn witness_requirements_from_contract(
-    context: &CompilationBindingContext<'_>,
-    contract: bray_symbols::DependencyContractTemplateId,
-) -> BindingQueryResult<Vec<bray_symbols::AnySymbolId>> {
-    let ids = ContractIds::collect(context, contract);
-    let mut witnesses = ids.witnesses;
-
-    for requirement in ids.requirements {
-        let selected = context
-            .compilation()
-            .implementation_selection_result_with_cancellation(requirement, context.cancellation())
-            .map_err(super::super::binding::binder_error)?;
-
-        if let bray_symbols::ImplementationSelection::Selected(witness) = selected.value() {
-            witnesses.push(*witness);
-        }
-    }
-
-    Ok(witnesses
-        .into_iter()
-        .map(|witness| {
-            context
-                .semantic_values()
-                .implementation_instance_data(witness)
-                .definition()
-                .into_any()
-        })
-        .collect())
-}
-
-/// The statics and implementation witnesses that a contract's requirements name.
-#[derive(Default)]
-struct ContractIds {
-    statics: Vec<StaticSymbolId>,
-    witnesses: Vec<bray_symbols::ImplementationInstanceId>,
-    requirements: Vec<bray_symbols::ImplementationRequirementKey>,
-}
-
-impl ContractIds {
-    fn collect(context: &CompilationBindingContext<'_>, contract: bray_symbols::DependencyContractTemplateId) -> Self {
-        let values = context.semantic_values();
-        let mut ids = Self::default();
-
-        for requirement in values.dependency_contract_template_data(contract).requirements() {
-            requirement.references(|reference| match reference {
-                SemanticReference::ImplementationInstance(id) => ids.witnesses.push(id),
-                SemanticReference::ImplementationRequirement(id) => ids.requirements.push(id),
-                SemanticReference::Symbol(AnySymbolId::Static(id)) => ids.statics.push(id),
-                SemanticReference::StaticReference(id) => {
-                    ids.statics.push(values.static_reference(id).template().declaration());
-                }
-                SemanticReference::Type(_)
-                | SemanticReference::ConstantValue(_)
-                | SemanticReference::ConstantTerm(_)
-                | SemanticReference::Substitution(_)
-                | SemanticReference::TraitApplication(_)
-                | SemanticReference::DependencyContract(_)
-                | SemanticReference::CallableInstance(_)
-                | SemanticReference::Symbol(_) => {}
-            });
-        }
-
-        ids
-    }
 }

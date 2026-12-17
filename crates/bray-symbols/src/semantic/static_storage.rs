@@ -5,7 +5,7 @@ use bray_target::TargetIdentity;
 
 use crate::{
     DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId, SemanticDecoder, SemanticIds,
-    SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, SymbolKey, TypeExpressionTemplate,
+    SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
@@ -137,7 +137,6 @@ pub struct StaticInstanceTemplate {
     declared_type: TypeExpressionTemplate,
     dependency_contract: DependencyContractTemplateId,
     lifecycle_dependencies: Arc<[StaticSymbolId]>,
-    witness_requirements: Arc<[SymbolKey]>,
 }
 
 impl StaticInstanceTemplate {
@@ -148,7 +147,6 @@ impl StaticInstanceTemplate {
         declared_type: TypeExpressionTemplate,
         dependency_contract: DependencyContractTemplateId,
         lifecycle_dependencies: impl IntoIterator<Item = StaticSymbolId>,
-        witness_requirements: impl IntoIterator<Item = SymbolKey>,
     ) -> Self {
         Self {
             id,
@@ -156,7 +154,6 @@ impl StaticInstanceTemplate {
             declared_type,
             dependency_contract,
             lifecycle_dependencies: sorted_unique_shared_slice(lifecycle_dependencies),
-            witness_requirements: sorted_unique_shared_slice(witness_requirements),
         }
     }
 
@@ -183,11 +180,6 @@ impl StaticInstanceTemplate {
     /// Returns static instances that must remain alive until this instance completes cleanup.
     pub fn lifecycle_dependencies(&self) -> &[StaticSymbolId] {
         &self.lifecycle_dependencies
-    }
-
-    /// Returns selected-witness requirements in canonical declaration order.
-    pub fn witness_requirements(&self) -> &[SymbolKey] {
-        &self.witness_requirements
     }
 }
 

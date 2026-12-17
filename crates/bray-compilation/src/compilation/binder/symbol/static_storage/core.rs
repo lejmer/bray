@@ -1,6 +1,4 @@
-use super::dependencies::{
-    static_dependencies_from_contract, validate_static_dependency_duration, witness_requirements_from_contract,
-};
+use super::dependencies::{static_dependencies_from_contract, validate_static_dependency_duration};
 use crate::compilation::binder::BindingQueryResult;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -110,7 +108,7 @@ fn bind_static_instance_template(
         );
     }
 
-    let (duration, dependency_contract, witness_requirements, mut lifecycle_dependencies) =
+    let (duration, dependency_contract, mut lifecycle_dependencies) =
         static_initializer_behavior(context, declaration, source_duration, &mut diagnostics)?;
 
     lifecycle_dependencies.extend(static_type_lifecycle_dependencies(
@@ -124,18 +122,6 @@ fn bind_static_instance_template(
 
     diagnostics.add_range(validate_static_lifecycle_graph(context, declaration, &lifecycle_dependencies)?);
 
-    let witness_requirements = witness_requirements
-        .into_iter()
-        .map(|witness| {
-            context.symbol_key(witness)?.cloned().ok_or_else(|| {
-                binding_contract(
-                    SemanticQueryContext::Symbol(witness),
-                    SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
-                )
-            })
-        })
-        .collect::<BindingQueryResult<Vec<_>>>()?;
-
     Ok(DiagnosticResult::new(
         StaticInstanceTemplate::new(
             StaticInstanceTemplateId::new(declaration),
@@ -143,7 +129,6 @@ fn bind_static_instance_template(
             declared_type.value().clone(),
             dependency_contract,
             lifecycle_dependencies,
-            witness_requirements,
         ),
         diagnostics,
     ))
@@ -152,7 +137,6 @@ fn bind_static_instance_template(
 type StaticInitializerBehavior = (
     StaticStorageDuration,
     bray_symbols::DependencyContractTemplateId,
-    Vec<bray_symbols::AnySymbolId>,
     Vec<StaticSymbolId>,
 );
 
@@ -180,7 +164,7 @@ fn static_initializer_behavior(
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
 
-        return Ok((source_duration, dependency_contract, Vec::new(), Vec::new()));
+        return Ok((source_duration, dependency_contract, Vec::new()));
     }
 
     if let Some(boundary) = context
@@ -194,7 +178,7 @@ fn static_initializer_behavior(
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| panic!("semantic_value_binding_error in static_initializer_behavior: {error:?}"));
 
-        return Ok((duration, dependency_contract, Vec::new(), Vec::new()));
+        return Ok((duration, dependency_contract, Vec::new()));
     }
 
     if let Some(key) = context
@@ -235,9 +219,15 @@ fn static_initializer_behavior(
             ));
         }
 
+        let empty = context
+            .semantic_values()
+            .empty_dependency_contract_template()
+            .map_err(bray_binder::BindingQueryError::SemanticValue)?;
+
+        // An initializer depends on the statics that it and its callees use.
         let dependency_contract = extend_dependency_contract_with_statics(
             context,
-            with_initializer_carriers(context, checked.dependency_contract, checked.result_dependencies),
+            with_initializer_carriers(context, empty, checked.result_dependencies),
             behavior.result().value().static_dependencies(),
         )?;
 
@@ -251,7 +241,6 @@ fn static_initializer_behavior(
         return Ok((
             source_duration,
             dependency_contract,
-            witness_requirements_from_contract(context, dependency_contract)?,
             static_dependencies_from_contract(context, dependency_contract)?,
         ));
     }
@@ -299,12 +288,6 @@ fn static_initializer_behavior(
             template.behavior().dependency_contract(),
             template.behavior().result_dependencies(),
         ),
-        template
-            .behavior()
-            .witnesses()
-            .iter()
-            .map(|witness| *witness.declaration())
-            .collect(),
         lifecycle_dependencies,
     ))
 }
@@ -435,7 +418,7 @@ fn raw_static_lifecycle_dependencies(
 ) -> BindingQueryResult<Vec<StaticSymbolId>> {
     let mut diagnostics = DiagnosticBag::new();
 
-    let (_, _, _, mut dependencies) =
+    let (_, _, mut dependencies) =
         static_initializer_behavior(context, declaration, StaticStorageDuration::Product, &mut diagnostics)?;
 
     let declared_type =

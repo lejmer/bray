@@ -21,4 +21,5 @@ pub(in crate::compilation) use dependency::static_dependency_root;
 pub(super) use lookup::runtime_default_provider;
 pub(super) use shared::{CheckedSourcePredicateSequence, checked_source_predicate_sequence};
 
+pub(in crate::compilation) use default::default_dependency_contract;
 pub(in crate::compilation) use shared::checked_source_expression;

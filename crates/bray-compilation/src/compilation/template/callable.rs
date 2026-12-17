@@ -59,15 +59,15 @@ impl Compilation {
                     let inputs = self.default_template_inputs(&key, cancellation)?;
                     let context = self.binding_context(cancellation)?;
 
-                    let checked = crate::compilation::binder::checked_source_expression(&context, key.clone())
-                        .map_err(binding_query_error)?;
+                    let body = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
 
                     let template = self.checked_source_template(
                         key.clone(),
                         CheckedTemplateKind::RuntimeDefault,
                         key.source().syntax(),
                         inputs,
-                        checked.dependency_contract,
+                        crate::compilation::binder::default_dependency_contract(&context, body.result().value())
+                            .map_err(binding_query_error)?,
                         cancellation,
                     )?;
 

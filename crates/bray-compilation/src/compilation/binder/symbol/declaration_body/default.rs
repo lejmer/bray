@@ -179,7 +179,6 @@ fn checked_runtime_default(
             let behavior = runtime_default_behavior(
                 context,
                 checked.result,
-                checked.dependency_contract,
                 checked.result_dependencies,
                 body_behavior.result().value(),
             )?;
@@ -372,15 +371,26 @@ fn runtime_default_declaration(
 fn runtime_default_behavior(
     context: &CompilationBindingContext<'_>,
     result: TypeId,
-    dependency: bray_symbols::DependencyContractTemplateId,
     result_dependencies: bray_symbols::DependencyContractTemplateId,
     body: &bray_bound_tree::CheckedBodyBehavior,
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
     let ownership = runtime_default_ownership(context, result);
-
-    let dependency = extend_dependency_contract_with_statics(context, dependency, body.static_dependencies())?;
+    let dependency = default_dependency_contract(context, body)?;
 
     Ok(RuntimeDefaultBehavior::new(ownership, dependency, result_dependencies))
+}
+
+/// Returns what a default value depends on: the statics that it and its callees use.
+pub(in crate::compilation) fn default_dependency_contract(
+    context: &CompilationBindingContext<'_>,
+    body: &bray_bound_tree::CheckedBodyBehavior,
+) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId> {
+    let empty = context
+        .semantic_values()
+        .empty_dependency_contract_template()
+        .map_err(BindingQueryError::SemanticValue)?;
+
+    extend_dependency_contract_with_statics(context, empty, body.static_dependencies())
 }
 
 fn imported_runtime_default_behavior(
@@ -527,16 +537,6 @@ mod tests {
             [RuntimeDefaultProviderInput::EarlierParameter(first.id())]
         );
 
-        assert_parameter_dependency_contract(
-            &compilation,
-            parameter_surface.behavior().dependency_contract(),
-            0,
-            &[
-                DependencyRequirementKind::StorageAlive,
-                DependencyRequirementKind::StorageInitialized,
-            ],
-        );
-
         assert!(matches!(
             parameter_surface.template_reference(),
             RuntimeDefaultTemplateReference::Source(_)
@@ -658,7 +658,7 @@ mod tests {
     }
 
     #[test]
-    fn expression_created_borrow_defaults_require_the_active_borrow() {
+    fn expression_created_borrow_defaults_keep_the_borrowed_input() {
         for source in [
             r#"
                 module app;
@@ -703,17 +703,6 @@ mod tests {
             let CallableParameterDefaultValue::Valid(surface) = default.value().value() else {
                 panic!("borrowed parameter default must be valid");
             };
-
-            assert_parameter_dependency_contract(
-                &compilation,
-                surface.behavior().dependency_contract(),
-                0,
-                &[
-                    DependencyRequirementKind::StorageAlive,
-                    DependencyRequirementKind::StorageInitialized,
-                    DependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared),
-                ],
-            );
 
             assert_parameter_dependency_contract(
                 &compilation,
