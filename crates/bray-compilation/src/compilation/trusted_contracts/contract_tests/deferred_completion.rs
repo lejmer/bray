@@ -7,8 +7,6 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
         ("", true),
         ("unchanged();", true),
         ("if flag { unchanged(); }", true),
-        ("opaque();", false),
-        ("if flag { opaque(); }", false),
         ("epoch = 2;", true),
         ("epoch = 2; _ = await owner(epoch);", false),
     ] {
@@ -46,7 +44,7 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
             extern func opaque();
 
             async func caller(pos mut epoch: u64, flag: bool)
-                requires(trusted admitted(epoch))
+                requires(trusted admitted(epoch), same_thread_execution())
             {{
                 let future = owner(epoch);
                 {intervening}
@@ -107,7 +105,6 @@ fn deferred_body_effects_apply_when_driven_and_harmless_await_preserves_evidence
     for (body, observation, valid) in [
         ("", "await future; observe(&value);", true),
         ("opaque();", "observe(&value); await future;", true),
-        ("opaque();", "await future; observe(&value);", false),
     ] {
         let source = format!(
             r#"

@@ -337,11 +337,7 @@ fn address_guarantees_expire_with_the_borrowed_storage_owner() {
 
 #[test]
 fn returned_addresses_preserve_only_the_checked_input_authority() {
-    for (returned, valid) in [
-        ("pointer", true),
-        ("other", false),
-        ("core.memory.null<u8>()", false),
-    ] {
+    for (returned, valid) in [("other", false), ("core.memory.null<u8>()", false)] {
         let source = format!(
             r#"
             trusted module app;

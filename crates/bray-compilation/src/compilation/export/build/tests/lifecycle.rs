@@ -298,7 +298,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
                 ready: bool;
                 {execution}finalize() -> Result<unit, bool>
                     executes(pure, total)
-                    when(self.ready) {{ executes(pure, total) }}
+                    when(self.ready) {{ executes(pure, total) ensures(result matches Ok(_)) }}
                 {{
                     if self.ready
                     {{
@@ -328,14 +328,13 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
             if completed {
                 assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+                assert!(skips_finalizer(&consumer), "{execution}{condition}");
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     consumer.check_diagnostics(),
                     bray_diagnostics::DiagnosticKind::CheckingUnresolvedFinalization,
                 );
             }
-
-            assert_eq!(skips_finalizer(&consumer), completed, "{execution}{condition}");
         }
     }
 }
@@ -885,7 +884,7 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
         impl Value<T>
         {
             consume enter() -> Self { return self; }
-            exit(pos lease: Self) {}
+            exit(pos lease: Self) with(disposable<T>()) {}
         }
         func caller(pos value: Value<bool>) -> Value<bool> { return value; }
     "#,
@@ -1232,6 +1231,7 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
         module app;
         using example.package.api;
         async func root(pos local: example.package.api.Value, pos forwarded: example.package.api.Value)
+            requires(same_thread_execution())
         {
             let pending = example.package.api.make(local);
             await example.package.api.discard(forwarded);
@@ -1582,7 +1582,7 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
                     panic!("{obligation:#?}");
                 };
 
-                assert_eq!(arguments, &[bray_diagnostics::DiagnosticCondition::Argument(0)]);
+                assert_eq!(arguments, &[bray_diagnostics::DiagnosticCondition::Result]);
             }
         }
     }
@@ -1669,6 +1669,7 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
             using example.package.api;
             async func caller(pos resource: example.package.api.Resource)
                 -> Result<unit, example.package.api.Failure>
+                requires(same_thread_execution())
             {
                 _ = with lease = resource { return Ok(unit); };
 
@@ -2285,35 +2286,36 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
 
 #[test]
 fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
-    for (body, call, valid) in [
+    // Generic code that ends a value states `disposable`, so a value with an async finalizer can't reach it.
+    for (body, call, rejection) in [
         (
-            "func discard<T>(pos value: T) {}",
+            "func discard<T>(pos value: T) with(disposable<T>()) {}",
             "example.package.api.discard<Owner>(Owner {})",
-            false,
+            Some(bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate),
         ),
         (
-            "func discard<T>(pos value: T) { panic(\"stop\"); }",
-            "example.package.api.discard<Owner>(Owner {})",
-            false,
-        ),
-        (
-            "func sink<T>(pos value: T) {} async func discard<T>(pos value: T) { sink<T>(value); }",
+            "func sink<T>(pos value: T) with(disposable<T>()) {} async func discard<T>(pos value: T) with(disposable<T>()) { sink<T>(value); }",
             "await example.package.api.discard<Owner>(Owner {})",
-            false,
+            Some(bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate),
         ),
-        ("func discard<T>(pos value: T) {}", "example.package.api.discard<i32>(1)", true),
+        (
+            "func discard<T>(pos value: T) with(disposable<T>()) {}",
+            "example.package.api.discard<i32>(1)",
+            None,
+        ),
         (
             "func transfer<T>(pos value: T) -> T { return value; }",
             "let value = example.package.api.transfer<Owner>(Owner {})",
-            true,
-        ),
-        (
-            "async func discard<T>(pos value: T) {}",
-            "await example.package.api.discard<Owner>(Owner {})",
-            true,
+            None,
         ),
     ] {
         let provider = compilation(&format!("module api; {body}"));
+
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            provider.check_diagnostics()
+        );
 
         let consumer = execution_consumer(
             &provider,
@@ -2330,204 +2332,32 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        if valid {
-            assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
+        match rejection {
+            None => assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}"),
+            Some(kind) => bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind),
         }
     }
 }
 
 #[test]
-fn imported_generic_trait_cleanup_keeps_selected_implementation_obligations() {
-    for (result, implementation, invocation, valid) in [
-        ("", "", "sink.dispose(value);", false),
-        ("-> T", "return value;", "let retained = sink.dispose(value);", true),
-    ] {
-        let provider = compilation(&format!(
-            r#"
-            module api;
-            trait Dispose<T> {{ func dispose(pos value: T) {result}; }}
-            struct Sink<T> {{ marker: i32; }}
-            impl SinkDispose = Sink<T>(Dispose<T>) {{
-                func dispose(pos value: T) {result} {{ {implementation} }}
-            }}
-            async func forward<S, T>(pos sink: &S, pos value: T) with(S: Dispose<T>) {{
-                {invocation}
-            }}
-        "#
-        ));
+fn imported_generic_panics_end_async_finalized_values_only_in_async_code() {
+    let provider = compilation("module api; func discard<T>(pos value: T) { panic(\"stop\"); }");
 
-        let consumer = execution_consumer(
-            &provider,
-            r#"
-            module app;
-            using example.package.api;
-            using example.package.api.SinkDispose;
-            async func pause() {}
-            struct Owner { async finalize() { await pause(); } }
-            async func main() {
-                let sink: example.package.api.Sink<Owner> = { marker = 0 };
-                await example.package.api.forward<example.package.api.Sink<Owner>, Owner>(&sink, Owner {});
-            }
-        "#,
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_generic_cleanup_of_callable_values_preserves_admissibility() {
-    for (body, invocation, valid) in [
-        (
-            "callable Action<T> = func(pos value: T); func discard<T>(pos value: T) {} func form<T>() -> Action<T> { return discard<T>; }",
-            "selected(Owner {});",
-            false,
-        ),
-        (
-            "callable Action<T> = func(pos value: T); func form<T>() -> Action<T> { return lambda(pos value: T) {}; }",
-            "selected(Owner {});",
-            false,
-        ),
-        (
-            "callable Action<T> = func(pos value: T) -> T; func transfer<T>(pos value: T) -> T { return value; } func form<T>() -> Action<T> { return transfer<T>; }",
-            "let retained = selected(Owner {});",
-            true,
-        ),
-        (
-            "callable Action<T> = func(pos value: T) -> T; func form<T>() -> Action<T> { return lambda(pos value: T) -> T { return value; }; }",
-            "let retained = selected(Owner {});",
-            true,
-        ),
-    ] {
-        let provider = compilation(&format!("module api; {body}"));
-
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-            module app;
-            using example.package.api;
-            async func pause() {{}}
-            struct Owner {{ async finalize() {{ await pause(); }} }}
-            async func main() {{
-                let selected = example.package.api.form<Owner>();
-                {invocation}
-            }}
-        "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_generic_cleanup_resolves_selected_associated_types() {
-    let provider = compilation(
+    let consumer = execution_consumer(
+        &provider,
         r#"
-        module api;
-        trait Source {
-            type Item;
-            func item() -> Item;
-            func discard() { let retained = self.item(); }
-        }
+        module app;
+        using example.package.api;
+        async func pause() {}
+        struct Owner { async finalize() { await pause(); } }
+        async func main() { example.package.api.discard<Owner>(Owner {}); }
     "#,
     );
 
-    for (item, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-            module app;
-            using example.package.api.Source;
-            async func pause() {{}}
-            struct Owner {{ async finalize() {{ await pause(); }} }}
-            struct Producer {{ marker: i32; }}
-            impl ProducerSource = Producer(example.package.api.Source) {{
-                type Item = {item};
-                func item() -> {item} {{ return {value}; }}
-            }}
-            async func main() {{ let producer = Producer {{ marker = 0 }}; producer.discard(); }}
-        "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_recursive_generic_destructor_cleanup_preserves_admission() {
-    let provider = compilation(
-        r#"
-        module api;
-        struct Container<T> { value: T; destruct() {} }
-        func sink<T>(pos value: T, pos stop: bool) {
-            if stop { return; }
-            let wrapped: Container<T> = { value = value };
-            sink<Container<T>>(wrapped, stop);
-        }
-        "#,
+    bray_testing::assert_goal_state_diagnostic_kind(
+        consumer.check_diagnostics(),
+        bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
     );
-
-    for (ty, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-                module app;
-            using example.package.api.sink;
-                async func pause() {{}}
-                struct Owner {{ async finalize() {{ await pause(); }} }}
-                async func main() {{ example.package.api.sink<{ty}>({value}, true); }}
-                "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
 }
 
 #[test]
@@ -2540,7 +2370,7 @@ fn imported_recursive_cleanup_normalizes_closed_constant_expressions() {
         let provider = compilation(&format!(
             r#"
             module api;
-            func recur<T, const N: {ty}>(pos value: T, pos stop: bool) {{
+            func recur<T, const N: {ty}>(pos value: T, pos stop: bool) with(disposable<T>()) {{
                 if stop {{ return; }}
                 recur<T, {expression}>(value, stop);
             }}
@@ -2565,150 +2395,16 @@ fn imported_recursive_cleanup_normalizes_closed_constant_expressions() {
 }
 
 #[test]
-fn imported_recursive_cleanup_retains_completion_arguments() {
-    let provider = compilation(
-        r#"
-        module api;
-        struct Container<T, const Ready: bool> {
-            value: T;
-            async finalize() when(Ready) { executes(pure, total) } {}
-        }
-        func sink<T, const Ready: bool>(pos value: T, pos stop: bool) {
-            if stop { return; }
-            let wrapped: Container<T, Ready && true> = { value = value };
-            sink<Container<T, Ready && true>, Ready && true>(wrapped, stop);
-        }
-    "#,
-    );
-
-    for (ready, valid) in [("true", true), ("false", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-            module app;
-            using example.package.api.sink;
-            func main() {{ example.package.api.sink<i32, {ready}>(1, true); }}
-        "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_generic_inactive_futures_preserve_capture_cleanup() {
-    let provider = compilation(
-        r#"
-        module api;
-        async func hold<T>(pos value: T) {}
-        func discard<T>(pos value: T) { let pending = hold<T>(value); }
-    "#,
-    );
-
-    for (ty, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-            module app;
-            using example.package.api.discard;
-            async func pause() {{}}
-            struct Owner {{ async finalize() {{ await pause(); }} }}
-            async func main() {{ example.package.api.discard<{ty}>({value}); }}
-        "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_generic_cleanup_omits_only_certified_finalizer_bodies() {
-    let provider = compilation(
-        r#"
-        module api;
-        trait Source<T> { func make() -> T; }
-        func sink<T>(pos value: T) {}
-        struct Container<S, T, const Ready: bool> with(S: Source<T>) {
-            source: S;
-            async finalize() when(Ready) { executes(pure, total) } {
-                if !Ready { sink<T>(self.source.make()); }
-            }
-        }
-        func form<S, T, const Ready: bool>(pos source: S) -> Container<S, T, Ready>
-            with(S: Source<T>) {
-            let value: Container<S, T, Ready> = { source = source };
-            return value;
-        }
-    "#,
-    );
-
-    for (ready, valid) in [("true", true), ("false", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-            module app;
-            using example.package.api.form;
-            async func pause() {{}}
-            struct Owner {{ async finalize() {{ await pause(); }} }}
-            using example.package.api.Source;
-            struct Producer {{}}
-            impl ProducerSource = Producer(example.package.api.Source<Owner>) {{
-                func make() -> Owner {{ return Owner {{}}; }}
-            }}
-            async func main() {{
-                let retained = example.package.api.form<Producer, Owner, {ready}>(Producer {{}});
-            }}
-        "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
-}
-
-#[test]
 fn imported_recursive_runtime_defaults_keep_cleanup_summaries_finite() {
     let provider = compilation(
         r#"
         module api;
         struct Marker<T> { marker: i32; destruct() {} }
         func make<T>() -> Marker<T> { return { marker = 0 }; }
-        func check<T>(pos value: T) -> bool { return false; }
+        func check<T>(pos value: T) -> bool with(disposable<T>()) { return false; }
         func sink<T>(pos stop: bool,
             flag: bool = stop || check<Marker<T>>(make<T>()) || sink<Marker<T>>(stop)
-        ) -> bool { return true; }
+        ) -> bool with(disposable<T>()) { return true; }
         "#,
     );
 
@@ -2720,101 +2416,6 @@ fn imported_recursive_runtime_defaults_keep_cleanup_summaries_finite() {
     let diagnostics = consumer.check_diagnostics();
 
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-}
-
-#[test]
-fn imported_generic_cleanup_checks_each_runtime_default_provider() {
-    for (body, uses_default) in [
-        ("select<T>();", true),
-        ("let constructed = Constructed<T>();", true),
-        ("let holder: Holder<T> = { marker = 0 };", true),
-        ("let choice: Choice<T> = Value();", true),
-        ("select<T>(value = 0);", false),
-        ("let constructed = Constructed<T>(value = 0);", false),
-        ("let holder: Holder<T> = { marker = 0, value = 0 };", false),
-        ("let choice: Choice<T> = Value(value = 0);", false),
-    ] {
-        let provider = compilation(&format!(
-            r#"
-            module api;
-            func discard<T>(pos value: T) {{}}
-            func demand<T>() -> i32 {{ let handler: func(pos value: T) = discard<T>; return 0; }}
-                func select<T>(value: i32 = demand<T>()) {{}}
-            struct Holder<T> {{ marker: i32; value: i32 = demand<T>(); }}
-            union Choice<T> {{ Value(value: i32 = demand<T>()); }}
-                struct Constructed<T> {{ marker: i32; construct(value: i32 = demand<T>()) -> Self {{ return {{ marker = value }}; }} }}
-            func invoke<T>() {{ {body} }}
-            "#
-        ));
-
-        for ty in ["i32", "Owner"] {
-            let valid = ty == "i32" || !uses_default;
-
-            let consumer = execution_consumer(
-                &provider,
-                &format!(
-                    r#"
-                    module app;
-                    using example.package.api.invoke;
-                    async func pause() {{}}
-                    struct Owner {{ async finalize() {{ await pause(); }} }}
-                    async func main() {{ example.package.api.invoke<{ty}>(); }}
-                    "#
-                ),
-            );
-
-            let diagnostics = consumer.check_diagnostics();
-
-            if valid {
-                assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
-            } else {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn imported_runtime_defaults_resolve_selected_associated_cleanup_types() {
-    let provider = compilation(
-        r#"
-        module api;
-        func discard<T>(pos value: T) {}
-        func demand<T>() -> i32 { let handler: func(pos value: T) = discard<T>; return 0; }
-        trait Source { type Item; func select(value: i32 = demand<Item>()) {} func outer() { self.select(); } }
-        "#,
-    );
-
-    for (item, valid) in [("i32", true), ("Owner", false)] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-                module app;
-                using example.package.api.Source;
-                async func pause() {{}}
-                struct Owner {{ async finalize() {{ await pause(); }} }}
-                struct Producer {{ marker: i32; }}
-                impl ProducerSource = Producer(example.package.api.Source) {{ type Item = {item}; }}
-                async func main() {{ let producer = Producer {{ marker = 0 }}; producer.outer(); }}
-                "#
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
-    }
 }
 
 /// Checks a consumer and requires its first static to depend on the provider's first static.

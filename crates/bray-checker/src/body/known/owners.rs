@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirValueId};
+use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirValueId};
 use bray_symbols::{SemanticValueStoreError, TypeData};
 
 use super::find::{BlockFacts, BodyPremises, Fact, KnownFacts, OperationFacts};
@@ -28,6 +28,7 @@ impl BodyPremises<'_> {
         is_relevant: impl Fn(MirOperationId, &MirOperation) -> bool,
     ) -> HashMap<MirOperationId, CallInputs> {
         let mut found = HashMap::new();
+        let mut frames = HashMap::new();
 
         for block in self.facts.order() {
             let mut started = None::<StartedCall>;
@@ -39,14 +40,34 @@ impl BodyPremises<'_> {
                         after: call.after(self, terms),
                     };
 
-                    found.insert(call.operation, inputs);
+                    // The call of a frame completes where the body awaits it, and its result is the awaited one.
+                    if call.completion() == call.operation {
+                        found.entry(call.operation).or_insert(inputs);
+                    } else {
+                        found.insert(call.operation, inputs);
+                    }
                 }
 
-                if let BodyLocation::Operation(id) = location
-                    && let operation = self.operation(id)
-                    && (is_relevant(id, operation) || self.can_return_borrow(id))
+                let BodyLocation::Operation(id) = location else {
+                    return;
+                };
+
+                let operation = self.operation(id);
+
+                if is_relevant(id, operation) || self.can_return_borrow(id) {
+                    let call = StartedCall::new(id, operation, terms);
+
+                    if ContractCall::of(operation).is_some_and(|contract| !contract.completes) {
+                        frames.insert(id, call.clone());
+                    }
+
+                    started = Some(call);
+                } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) =
+                    operation.kind()
+                    && let Some(frame) = self.awaited.get(block)
+                    && let Some(call) = frames.get(frame)
                 {
-                    started = Some(StartedCall::new(id, operation, terms));
+                    started = Some(call.awaited(id));
                 }
             });
         }

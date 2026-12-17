@@ -11,6 +11,7 @@ use crate::body::dataflow::{BodyLocation, ForwardResults};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
 use crate::body::known::memory::{MemoryChange, MemoryOrigins, Origin, Origins};
+use crate::body::known::operations::StartedCall;
 use crate::body::known::paths::MetEdge;
 use crate::body::obligations::UnprovenRequirement;
 use crate::execution_guarantees::Dependence;
@@ -138,6 +139,9 @@ pub(super) struct TrustedConditions<'find, 'body> {
     /// What each name that paths meet with stands for on each edge into a block, with the names of owners apart.
     pub(super) edges: HashMap<MirBlockId, Vec<MetEdge>>,
     pub(super) held: HeldValues,
+    /// The calls that the body makes frames for, by the operation that makes each frame. Each completes where the
+    /// body awaits its frame.
+    pub(super) frames: HashMap<MirOperationId, StartedCall>,
 }
 
 /// The values with one owner that the body has at each of its points.

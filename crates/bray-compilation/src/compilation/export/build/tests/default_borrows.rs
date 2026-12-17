@@ -92,6 +92,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
         }
 
         func choose_generic<T>(pos first: T, second: &T = &first) -> &T
+            with(disposable<T>())
         {
             return second;
         }
@@ -221,25 +222,8 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
         ("Holder", "wrap(first)", false),
         ("&bool", "chain(first)", false),
         ("&bool", "forward(caller)", true),
-        (
-            "Holder",
-            r#"forward_holder(Holder
-                    {
-                        value = caller,
-                    })"#,
-            true,
-        ),
         ("&bool", "borrow_field(owner)", true),
-        ("&bool", "wrapped.selected()", true),
         ("&&Flag", "wrapped.slot()", false),
-        (
-            "&bool",
-            r#"borrow_wrapped(Wrapper
-                    {
-                        flag = owner,
-                    })"#,
-            true,
-        ),
         (
             "&&Flag",
             r#"borrow_wrapped_slot(Wrapper

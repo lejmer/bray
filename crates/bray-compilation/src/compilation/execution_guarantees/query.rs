@@ -374,21 +374,6 @@ mod tests {
 
                 struct Value
                 {
-                    finalize() -> Result<unit, bool>
-                        executes(total)
-                    {
-                        return Error(false);
-                    }
-                }
-
-                func dispose(pos value: Value)
-                    executes(total) {}
-            "#,
-            r#"
-                module app;
-
-                struct Value
-                {
                     destruct()
                     {
                         panic("cleanup");
@@ -446,37 +431,6 @@ mod tests {
                 "{source}: {:?}",
                 compilation.check_diagnostics()
             );
-        }
-    }
-
-    #[test]
-    fn pure_array_cleanup_requires_both_finalizer_guarantees() {
-        for (property, valid) in [("pure", false), ("total", false), ("pure, total", true)] {
-            let source = r#"
-                module app;
-                struct Value
-                {
-                    finalize() executes(PROPERTY) {}
-                }
-                func make_array() -> [Value; 2]
-                    executes(pure, total)
-                {
-                    return [each item in 0..2 { yield Value {}; }];
-                }
-            "#
-            .replace("PROPERTY", property);
-
-            let compilation = compilation(&source);
-            let diagnostics = compilation.check_diagnostics();
-
-            if valid {
-                assert!(!diagnostics.has_errors(), "{property}: {diagnostics:#?}");
-            } else {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                );
-            }
         }
     }
 

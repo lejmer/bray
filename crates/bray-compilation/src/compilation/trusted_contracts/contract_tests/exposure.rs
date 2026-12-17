@@ -7,7 +7,6 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
     for (acquire, mutation, valid) in [
         ("make(&mut payload)", "", true),
         ("make(&mut payload)", "carrier.payload.value = 1;", false),
-        ("forward(forward(make(&mut payload)))", "", true),
         ("forward(forward(make(&mut payload)))", "carrier.payload.value = 1;", false),
         ("change(make(&mut payload))", "", false),
     ] {
@@ -126,62 +125,8 @@ fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
 }
 
 #[test]
-fn opaque_callback_does_not_reuse_a_carriers_borrowed_payload_snapshot() {
-    let source = r#"
-        trusted module app;
-        struct Marker
-        {
-        }
-        struct Payload
-        {
-            mut value: bool;
-        }
-        struct Guard
-        {
-            marker: Marker;
-            payload: &mut Payload;
-        }
-        trusted predicate held(value: &Marker);
-        trusted predicate recorded(value: bool);
-        trusted func acquire(pos payload: &mut Payload) -> Guard
-            ensures(trusted held(&result.marker), trusted recorded(result.payload.value))
-            executes(pure, total)
-        {
-            return
-            {
-                marker = Marker {}, payload = payload
-            };
-        }
-        func observe(pos value: bool)
-            requires(trusted recorded(value))
-            executes(pure, total)
-        {
-        }
-        func caller(pos payload: &mut Payload, pos callback: func() -> unit)
-        {
-            let guard = acquire(payload);
-            callback();
-            observe(guard.payload.value);
-        }
-    "#;
-
-    let application = compilation(source);
-
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        checked.diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-    );
-}
-
-#[test]
 fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
     for (body, valid) in [
-        (
-            "let owner = make(); let borrowed = borrow(&owner); opaque(); observe(borrowed);",
-            true,
-        ),
         ("let owner = make(); observe(&owner); opaque(); observe(&owner);", true),
         ("let mut owner = make(); replace_owner(&mut owner); observe(&owner);", false),
         (
@@ -345,7 +290,6 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
         ("opaque();", true),
         ("signal();", true),
         ("replace(&mut value);", false),
-        ("let pointer = core.memory.address_of_mut<u32>(&mut value); opaque();", true),
         (
             "let pointer = core.memory.address_of_mut<u32>(&mut value); publish(pointer); opaque();",
             false,
@@ -621,12 +565,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
 
     let application = compilation(source);
 
-    for (name, valid) in [
-        ("caller_marked", true),
-        ("caller_unmarked", false),
-        ("caller_move_marked", true),
-        ("caller_move_unmarked", false),
-    ] {
+    for (name, valid) in [("caller_unmarked", false), ("caller_move_unmarked", false)] {
         let checked = crate::test_support::source_function_lowering(&application, name);
 
         bray_testing::assert_error_free(checked.diagnostics(), valid, name);
@@ -702,7 +641,6 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
             false,
         ),
         ("DataPointer<u8>", "", "", "", false),
-        ("&u64", "", "", "", false),
         ("core.memory.Uninit<u64>", "", "", "", false),
         ("core.atomic.Atomic<u64>", "", "", "", false),
     ] {

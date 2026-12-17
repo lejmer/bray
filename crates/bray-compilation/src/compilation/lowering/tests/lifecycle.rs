@@ -642,6 +642,7 @@ fn scoped_exit_errors_with_a_body_result_check_and_lower() {
                 {exit}exit(pos lease: {capability}) -> Result<unit, Failure> {{ {pause} return {outcome}; }}
             }}
             async func caller(pos resource: Resource) -> Result<i32, Failure>
+            requires(same_thread_execution())
             {{
                 let result: Result<i32, Failure> = with lease = resource {{ yield 42; }};
 
@@ -838,6 +839,7 @@ struct Guard
 struct Receiver<T>
 {
     async func receive(pos value: T) -> Choice<T>
+        with(disposable<T>())
     {
         let guard: Guard = Guard {};
 
@@ -3455,6 +3457,7 @@ fn fallible_scoped_exit_retains_its_error_quiescence_continuation() {
                     }}
                 }}
                 async func caller(pos resource: Resource) -> Result<unit, Failure>
+                    requires(same_thread_execution())
                 {{
                     _ = with lease = resource {{ {body} }};
 

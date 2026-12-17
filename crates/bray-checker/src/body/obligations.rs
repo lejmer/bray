@@ -67,6 +67,19 @@ impl BodyClauses<'_> {
         self.ensures.iter().any(|promise| promise.trusted)
     }
 
+    /// Whether a condition that holds where the body starts or completes has a trusted part, which is then evidence.
+    pub fn state_trusted_entry(&self, values: &SemanticValueStore) -> Result<bool, SemanticValueStoreError> {
+        let established = self.completion.map_or(&[][..], |completion| completion.established);
+
+        for term in self.requires.iter().chain(self.constraints).chain(established) {
+            if crate::execution_condition_from_type_term(values, *term, self.inputs.len())?.contains_trusted() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// Whether a type of the body's values requires something of them that only trusted evidence can prove.
     pub fn require_trusted_of_values(&self) -> bool {
         self.types.values().any(|requirement| !requirement.trusted.is_empty())
@@ -557,6 +570,20 @@ impl<'body> Obligations<'body> {
                 continue;
             }
 
+            let entry = domain
+                .entry
+                .iter()
+                .map(|term| decode_condition(self.premises.constants, *term, &receiver))
+                .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
+
+            if !entry
+                .iter()
+                .all(|condition| self.premises.decide(&mut facts, condition) == Some(true))
+            {
+                continue;
+            }
+
+            // The postconditions of the domain tell the result, together with its entry, which holds.
             if let Some(succeeded) = &succeeded {
                 let postconditions = domain
                     .postconditions
@@ -564,25 +591,24 @@ impl<'body> Obligations<'body> {
                     .map(|(_, term)| Ok((decode_condition(self.premises.constants, *term, &receiver)?, true)))
                     .collect::<Result<Vec<_>, SemanticValueStoreError>>()?;
 
-                let mut facts = Facts::new([]);
+                let mut known = Facts::new([]);
 
-                postconditions.iter().for_each(|fact| self.premises.add(&mut facts, fact));
+                for fact in postconditions.iter().chain(
+                    entry
+                        .iter()
+                        .map(|condition| (condition.clone(), true))
+                        .collect::<Vec<_>>()
+                        .iter(),
+                ) {
+                    self.premises.add(&mut known, fact);
+                }
 
-                if self.premises.decide(&mut facts, succeeded) != Some(true) {
+                if self.premises.decide(&mut known, succeeded) != Some(true) {
                     continue;
                 }
             }
 
-            let mut entry = domain
-                .entry
-                .iter()
-                .map(|term| decode_condition(self.premises.constants, *term, &receiver));
-
-            if entry.try_fold(true, |holds, condition| {
-                Ok::<_, SemanticValueStoreError>(holds && self.premises.decide(&mut facts, &condition?) == Some(true))
-            })? {
-                return Ok(true);
-            }
+            return Ok(true);
         }
 
         Ok(false)

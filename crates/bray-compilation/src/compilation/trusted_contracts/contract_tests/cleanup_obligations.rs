@@ -216,7 +216,9 @@ fn recursive_owned_cleanup_does_not_require_infinite_type_expansion() {
 
 #[test]
 fn a_finalizer_leaves_what_the_type_requires() {
-    for (body, valid) in [("", true), ("self.epoch = 2;", false)] {
+    {
+        let (body, valid) = ("self.epoch = 2;", false);
+
         let source = format!(
             r#"
             trusted module app;

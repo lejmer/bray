@@ -968,7 +968,7 @@ fn predicates_report_recursion_and_deep_nesting() {
 predicate other(value: u32) = used(value);"
                 .to_owned(),
             recursive,
-            2,
+            1,
         ),
     ] {
         let source = format!(
@@ -1458,7 +1458,7 @@ fn callers_require_proven_callee_entry_guards() {
             assert!(label.args().iter().any(|argument| matches!(
                 argument.value(),
                 bray_diagnostics::DiagnosticArgValue::ExecutionProofFailure(
-                    bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence
+                    bray_diagnostics::DiagnosticExecutionProofFailure::Unproven
                 )
             )));
 

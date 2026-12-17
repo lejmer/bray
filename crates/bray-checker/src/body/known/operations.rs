@@ -1,7 +1,8 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirValueId,
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
+    MirValueId,
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
@@ -68,6 +69,16 @@ impl StartedCall {
         Self { operation: id, completion: id, arguments }
     }
 
+    /// Returns the call of a frame, which completes where the body awaits the frame.
+    pub(super) fn awaited(&self, completion: MirOperationId) -> Self {
+        Self { completion, ..self.clone() }
+    }
+
+    /// Returns the operation after which the call has completed.
+    pub(super) const fn completion(&self) -> MirOperationId {
+        self.completion
+    }
+
     /// Returns what the arguments held when the call started.
     pub(super) fn before(&self) -> Vec<ExecutionCondition> {
         self.arguments.iter().map(|argument| argument.before.clone()).collect()
@@ -75,9 +86,26 @@ impl StartedCall {
 
     /// Returns what the arguments and then the result hold once the call has completed.
     pub(super) fn after(&self, premises: &BodyPremises<'_>, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
-        let result = match premises.operation(self.completion).result() {
-            Some(result) => terms.observed(&MirOperand::Value(result)),
-            None => ExecutionCondition::unknown(),
+        let completion = premises.operation(self.completion);
+
+        // An awaited call writes its result into the storage that the body gave its frame.
+        let result = match (completion.result(), completion.kind()) {
+            (Some(result), _) => terms.observed(&MirOperand::Value(result)),
+            (
+                None,
+                MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion {
+                    completion: Some(storage), ..
+                }),
+            ) => {
+                let ty = premises
+                    .unit
+                    .storage(*storage)
+                    .expect("a result storage belongs to its body")
+                    .ty();
+
+                terms.observed(&MirOperand::Copy(MirPlace::new(*storage, [], ty)))
+            }
+            (None, _) => ExecutionCondition::unknown(),
         };
 
         self.arguments

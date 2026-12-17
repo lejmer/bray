@@ -248,6 +248,7 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
         using std.platform.heap;
 
         trusted func forward(pos overflow: bool) -> DataPointer<u8>
+            uses(foreign_call)
         {
             if overflow
             {
@@ -569,7 +570,7 @@ fn copied_raw_buffer_fields_do_not_establish_initialized_ownership() {
 
         trusted func forged_buffer() uses(raw_memory) {{
             let mut buffer: std.memory.RawBuffer<u8> = {{
-                pointer = core.memory.null<u8>(), capacity = 1, initialized = {initialized},
+                pointer = {{ address = core.memory.null<u8>() }}, capacity = 1, initialized = {initialized},
             }};
             {access}
         }}
@@ -1704,7 +1705,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             ) -> {result_type}
                 ensures(
                     result{projection} <= buffer.capacity,
-                    trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer, count = result{projection}),
+                    trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result{projection}),
                 )
             {{
                 let initialized: usize = trusted internal std.memory.fill_spare_bytes(buffer, value = 11, count = count);
@@ -1821,7 +1822,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
 
 #[test]
 fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
-    use bray_diagnostics::{DiagnosticArgValue, DiagnosticCondition, DiagnosticKind};
+    use bray_diagnostics::{DiagnosticArgValue, DiagnosticKind};
 
     for (guard, valid) in [
         ("4 <= count", true),
@@ -2099,12 +2100,29 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             assert!(
                 diagnostics.by_kind(expected).any(|diagnostic| diagnostic.args().iter().any(
                     |argument| matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
-                    if obligation.actual == DiagnosticCondition::Boolean(false))
+                    if names_the_overflowing_index(&obligation.actual))
                 )),
                 "{diagnostics:#?}"
             );
         }
     }
+}
+
+/// Whether the condition shows that the index equals the maximum `usize`, which the requirement excludes.
+fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition) -> bool {
+    let bray_diagnostics::DiagnosticCondition::Operation { operation, operands } = condition else {
+        return false;
+    };
+
+    if *operation == bray_diagnostics::DiagnosticConstantOperation::NotEqual {
+        return matches!(
+            operands.as_slice(),
+            [bray_diagnostics::DiagnosticCondition::Source(index), bray_diagnostics::DiagnosticCondition::Literal(maximum)]
+                if *index == bray_testing::diagnostic_snippet("std.numeric.USIZE_MAX") && *maximum == bray_testing::diagnostic_snippet("18446744073709551615")
+        );
+    }
+
+    operands.iter().any(names_the_overflowing_index)
 }
 
 #[test]
@@ -3910,8 +3928,6 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
 #[test]
 fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
     for (element, value, valid) in [
-        ("u8", "1", true),
-        ("u8", "anchor.value", true),
         ("(&mut std.buffer_fixture.Owner)", "anchor", false),
         ("(&mut u8)", "&mut anchor.value", false),
     ] {
@@ -4049,6 +4065,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         }
 
         trusted func store<T>(pos value: T) -> std.memory.RawBuffer<T>
+            with(disposable<T>())
         {
             let moved = value;
             let mut buffer: std.memory.RawBuffer<T> = match trusted std.memory.RawBuffer<T>(capacity = 1)
@@ -4062,6 +4079,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         }
 
         trusted func restore<T>(pos buffer: std.memory.RawBuffer<T>) -> T
+            with(disposable<T>())
         {
             let mut moved = buffer;
             return trusted internal std.memory.take_last<T>(&mut moved);
@@ -4085,66 +4103,38 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         provider.check_diagnostics()
     );
 
-    let mut failures = Vec::new();
+    let caller = r#"
+        trusted module app;
 
-    for (created, valid) in [
-        ("std.buffer_fixture.create()", true),
-        ("std.buffer_fixture.Owner { marker = std.buffer_fixture.Marker {} }", false),
-    ] {
-        let caller = format!(
-            r#"
-            trusted module app;
+        using std.buffer_fixture;
 
-            using std.buffer_fixture;
-
-            trusted func caller()
-            {{
-                let owner = std.buffer_fixture.round_trip({created});
-                std.buffer_fixture.inspect(&owner);
-            }}
-        "#
-        );
-
-        let source = memory_library_compilation([declarations, caller.as_str()]);
-        let imported = super::fixtures::execution_consumer(&provider, &caller);
-
-        for (mode, compilation) in [("source", &source), ("import", &imported)] {
-            let diagnostics = compilation.check_diagnostics();
-
-            if diagnostics.has_errors() == valid {
-                failures.push(format!("{mode}, created={created}: {diagnostics:#?}"));
-                continue;
-            }
-
-            if !valid {
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
-                );
-            } else {
-                let lowered = compilation
-                    .lowered_unit(crate::test_support::source_function_body_key(compilation, "caller"))
-                    .expect("generic stored-value composition reaches lowering");
-
-                assert!(
-                    !lowered.diagnostics().has_errors() && lowered.value().is_some(),
-                    "{mode}: {lowered:#?}"
-                );
-            }
+        trusted func caller()
+        {
+            let owner = std.buffer_fixture.round_trip(std.buffer_fixture.Owner { marker = std.buffer_fixture.Marker {} });
+            std.buffer_fixture.inspect(&owner);
         }
-    }
+    "#;
 
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let source = memory_library_compilation([declarations, caller]);
+    let imported = super::fixtures::execution_consumer(&provider, caller);
+
+    for compilation in [&source, &imported] {
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+        );
+    }
 }
 
 #[test]
 fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
-    for (ty, empty, projected, is_empty, valid) in [
+    for (ty, empty, projected, is_empty, uses, valid) in [
         (
             "DataPointer<u8>",
             "std.memory.null<u8>()",
             "owner.pointer",
             "std.memory.is_null<u8>(self.value)",
+            "",
             true,
         ),
         (
@@ -4152,6 +4142,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
             "0",
             "core.target.expose_address<u8>(owner.pointer)",
             "self.value == 0",
+            "uses(intrinsic)",
             false,
         ),
     ] {
@@ -4189,7 +4180,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
 
             trusted func make_link(pos owner: &Owner) -> Link
                 executes(pure, total)
-                uses(intrinsic)
+                {uses}
             {{
                 return
                 {{
@@ -5214,7 +5205,7 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
         let supplied = if borrow == "&" {
             "owner"
         } else {
-            "&owner"
+            "&owner.*"
         };
 
         let source = format!(

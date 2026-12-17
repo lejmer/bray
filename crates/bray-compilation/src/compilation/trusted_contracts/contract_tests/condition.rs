@@ -180,16 +180,18 @@ fn scoped_guarantees_and_requirements_use_the_actual_capability() {
 
 #[test]
 fn mixed_boolean_requirements_preserve_trusted_occurrences_and_ordinary_guards() {
-    for (requirement, precondition, valid) in [
-        ("(trusted live(value)) || flag", "live(value)", false),
-        ("flag || trusted live(value)", "live(value)", false),
-        ("(trusted live(value)) && flag", "live(value), flag", false),
-        ("!(trusted live(value)) || flag", "!live(value)", false),
-        ("flag || trusted live(value)", "flag", true),
-        ("(trusted live(value)) || flag", "flag", true),
-        ("ready(value) || trusted live(value)", "ready(value)", true),
-        ("!(trusted live(value)) || ready(value)", "ready(value)", true),
-        ("(trusted live(value)) || flag", "trusted live(value)", true),
+    let not_marked = Some(DiagnosticKind::CheckingTrustedPredicateNotMarked);
+
+    for (requirement, precondition, expected) in [
+        ("(trusted live(value)) || flag", "live(value)", not_marked),
+        ("flag || trusted live(value)", "live(value)", not_marked),
+        ("(trusted live(value)) && flag", "live(value), flag", not_marked),
+        ("!(trusted live(value)) || flag", "!live(value)", not_marked),
+        ("flag || trusted live(value)", "flag", None),
+        ("(trusted live(value)) || flag", "flag", None),
+        ("trusted ready(value) || trusted live(value)", "trusted ready(value)", None),
+        ("!(trusted live(value)) || trusted ready(value)", "trusted ready(value)", None),
+        ("(trusted live(value)) || flag", "trusted live(value)", None),
     ] {
         let source = format!(
             r#"
@@ -210,11 +212,7 @@ fn mixed_boolean_requirements_preserve_trusted_occurrences_and_ordinary_guards()
 
         let compilation = compilation(&source);
 
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            compilation.check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &source,
-        );
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, &source);
     }
 }
 
@@ -245,7 +243,7 @@ fn selecting_an_ordinary_disjunct_does_not_grant_its_trusted_qualification() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
-            DiagnosticKind::CheckingTrustedObligationNotProven,
+            DiagnosticKind::CheckingTrustedPredicateNotMarked,
         );
     }
 }
@@ -303,20 +301,20 @@ fn ordinary_predicate_equalities_cannot_rename_trusted_authority() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
+        DiagnosticKind::CheckingTrustedPredicateNotMarked,
     );
 }
 
 #[test]
 fn ordinary_predicate_guards_select_trusted_conditional_guarantees() {
-    for (precondition, valid) in [("requires(ready(value))", true), ("", false)] {
+    for (precondition, valid) in [("requires(trusted ready(value))", true), ("", false)] {
         let source = format!(
             r#"
             trusted module app;
             trusted predicate live(value: u64);
             trusted predicate ready(value: u64);
             trusted func make(pos value: u64) -> u64
-                when(ready(value))
+                when(trusted ready(value))
             {{
                 ensures(trusted live(result))
             }}
@@ -487,7 +485,7 @@ fn ordinary_conditions_do_not_create_trusted_authority() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
+        DiagnosticKind::CheckingTrustedPredicateNotMarked,
     );
 }
 

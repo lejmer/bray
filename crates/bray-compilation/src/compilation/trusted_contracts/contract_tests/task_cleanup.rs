@@ -155,6 +155,8 @@ fn loop_cleanup_keeps_independent_complete_carriers() {
                 requires(trusted live(&guard.instance)) ensures(trusted live(&guard.instance)) executes(pure, total);
             extern trusted async func suspend();
             async func caller<T>(pos anchor: &Anchor, pos mut pending: Pending<T>)
+                requires(same_thread_execution())
+                with(disposable<T>())
             {{
                 let owner = borrow(anchor);
                 let mut registration = register(owner);

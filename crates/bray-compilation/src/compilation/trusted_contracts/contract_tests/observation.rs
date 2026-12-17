@@ -214,7 +214,7 @@ fn unknown_array_selectors_cannot_borrow_another_components_authority() {
 
 #[test]
 fn equal_scalar_contents_do_not_identify_borrowed_predicate_subjects() {
-    for requirement in ["trusted live(&first)", "ready(&first)"] {
+    for requirement in ["trusted live(&first)", "trusted ready(&first)"] {
         let source = format!(
             r#"
             trusted module app;
@@ -226,7 +226,7 @@ fn equal_scalar_contents_do_not_identify_borrowed_predicate_subjects() {
             }}
             trusted func make(pos value: &u8) -> u64
                 executes(pure, total)
-                when(ready(value))
+                when(trusted ready(value))
             {{
                 ensures(trusted result_live(result))
             }}
@@ -244,7 +244,7 @@ fn equal_scalar_contents_do_not_identify_borrowed_predicate_subjects() {
                 {body}
             }}
         "#,
-            body = if requirement.starts_with("trusted") {
+            body = if requirement.contains("live") {
                 "observe(&second);"
             } else {
                 "observe_result(make(&second));"
@@ -269,7 +269,7 @@ fn mutation_cannot_reuse_an_ordinary_borrowed_guard_to_establish_authority() {
         trusted predicate live(value: u64);
         trusted func make(pos value: &u8) -> u64
             executes(pure, total)
-            when(ready(value))
+            when(trusted ready(value))
         {
             ensures(trusted live(result))
         }
@@ -281,7 +281,7 @@ fn mutation_cannot_reuse_an_ordinary_borrowed_guard_to_establish_authority() {
         {
         }
         func caller(pos mut value: u8)
-            requires(ready(&value))
+            requires(trusted ready(&value))
         {
             value = 1;
             observe(make(&value));
@@ -303,7 +303,7 @@ fn ordinary_borrowed_guards_select_the_producers_entry_domain() {
         trusted predicate ready(value: &u8);
         trusted predicate live(value: u64);
         trusted func make(pos value: &u8) -> u64
-            when(ready(value))
+            when(trusted ready(value))
         {
             ensures(trusted live(result))
         }
@@ -315,7 +315,7 @@ fn ordinary_borrowed_guards_select_the_producers_entry_domain() {
         {
         }
         func caller(pos value: u8)
-            requires(ready(&value))
+            requires(trusted ready(&value))
         {
             observe(make(&value));
         }
@@ -520,10 +520,11 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
                         initializer: func() -> T;
                     }}
                     {declaration} obtain<T>(pos cell: &Cell<T>, pos initializer: func() -> T) -> &T
-                        requires(trusted valid(&cell.marker)) {completion} {implementation}
+                        requires(trusted valid(&cell.marker)) {completion} with(disposable<T>()) {implementation}
                     func caller<T>(pos lazy: &Lazy<T>) -> &T
                         requires(trusted valid(&lazy.cell.marker))
                         ensures(trusted valid(&lazy.cell.marker))
+                        with(disposable<T>())
                     {{
                         {body}
                     }}
@@ -564,14 +565,14 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
                     value: T;
                 }}
                 struct Guard<T>
+                    requires(trusted acquired(&self.acquisition))
                 {{
                     cell: &Cell<T>;
                     acquisition: Marker;
                     trusted destruct()
-                        requires(trusted acquired(&self.acquisition))
                         ensures(trusted valid(&self.cell.marker)) executes(total) {{}}
                     trusted func owner() -> &Cell<T>
-                        requires(trusted acquired(&self.acquisition))
+                        borrows()
                         ensures(trusted valid(&result.marker)) executes(pure, total)
                     {{
                         return self.cell;

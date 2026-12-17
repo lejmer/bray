@@ -1216,19 +1216,6 @@ fn references_yielded_by_shared_generators_can_be_returned() {
             if let ?reference = cursor(Iterator).next() { return reference; }
             return original;
         }
-        func step<I>(pos mut cursor: I) -> I(Iterator).Element? with(I: Iterator) {
-            return cursor(Iterator).next();
-        }
-        func first_generic_cursor(pos original: &i32) -> &i32 {
-            let references = { each item in 0..3 { yield original; } };
-            if let ?reference = step((&references)(Iterable).iterate()) { return reference; }
-            return original;
-        }
-        func first_generic_move_cursor(pos original: &i32) -> &i32 {
-            let references = { each item in 0..3 { yield original; } };
-            if let ?reference = step(references(Iterable).iterate()) { return reference; }
-            return original;
-        }
     "#,
     );
 

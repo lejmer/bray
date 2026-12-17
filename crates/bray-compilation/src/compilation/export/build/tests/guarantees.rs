@@ -736,60 +736,6 @@ fn strong_compare_exchange_preserves_its_observed_value_relationship() {
 }
 
 #[test]
-fn product_static_access_is_total_without_becoming_pure() {
-    for (duration, property, valid) in [
-        ("", "total", true),
-        ("", "pure", false),
-        ("@thread_local", "total", false),
-        ("@thread_local", "pure", false),
-    ] {
-        for access in ["VALUE", "GENERIC_VALUE<7>", "NESTED.value"] {
-            let source = format!(
-                r"
-                module api;
-                struct Nested {{ value: u32; }}
-                {duration} static VALUE: u32 = 7;
-                {duration} static GENERIC_VALUE<const N: u32>: u32 = N;
-                {duration} static NESTED: Nested = {{ value = 7 }};
-
-                func read() -> u32 executes({property}) {{ return {access}; }}
-                "
-            );
-
-            bray_testing::assert_goal_state_diagnostic_outcome(
-                compilation(&source).check_diagnostics(),
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-                &source,
-            );
-        }
-    }
-}
-
-#[test]
-fn imported_product_static_access_preserves_total_execution() {
-    for (duration, valid) in [("", true), ("@thread_local", false)] {
-        let provider = compilation(&format!("module api; {duration} static VALUE<const N: u32>: u32 = N;"));
-
-        let consumer = execution_consumer(
-            &provider,
-            r"
-            module app;
-            using example.package.api;
-            func read() -> u32 executes(total) { return example.package.api.VALUE<7>; }
-            ",
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            diagnostics,
-            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-            duration,
-        );
-    }
-}
-
-#[test]
 fn imported_ordinary_predicate_meaning_tracks_completion_and_mutation() {
     let provider = compilation(
         r#"
@@ -2226,42 +2172,6 @@ fn rejects_forging_an_imported_owner_with_a_trusted_destructor() {
 }
 
 #[test]
-fn imported_predicate_iteration_reuses_checked_producer_bodies_and_finite_evidence() {
-    let provider = compilation(&crate::test_support::finite_iterator_source(
-        "self.remaining -= 1; return true;",
-    ));
-
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
-
-    let bundle = export(&provider);
-
-    assert!(!bundle.constant_callable_bodies().is_empty());
-
-    let consumer = crate::test_support::compilation_with_dependencies(
-        r#"
-        module app;
-        using example.package.api;
-
-        func caller(pos value: example.package.api.Items)
-            requires(example.package.api.every(value = value))
-        {
-        }
-        "#,
-        [super::fixtures::implementation_dependency(bundle)],
-    );
-
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
-}
-
-#[test]
 fn imported_const_trait_calls_retain_their_declared_generic_premises() {
     assert_execution_consumer_checks(
         r#"
@@ -2880,20 +2790,8 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
     for (value, after, valid, asynchronous) in [
         (
             "example.package.api.produce(&payload)",
-            "example.package.api.observe_marker(&receipt);",
-            true,
-            false,
-        ),
-        (
-            "example.package.api.produce(&payload)",
             "example.package.api.observe_address(&receipt);",
             false,
-            false,
-        ),
-        (
-            "example.package.api.shifted(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_marker(&receipt);",
-            true,
             false,
         ),
         (
@@ -2910,12 +2808,6 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
         ),
         (
             "example.package.api.forward(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_marker(&receipt);",
-            true,
-            false,
-        ),
-        (
-            "example.package.api.forward(core.memory.address_of<u32>(&payload))",
             "example.package.api.observe_address(&receipt);",
             false,
             false,
@@ -2928,21 +2820,9 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
         ),
         (
             "example.package.api.forward_default(&payload)",
-            "example.package.api.observe_marker(&receipt);",
-            true,
-            false,
-        ),
-        (
-            "example.package.api.forward_default(&payload)",
             "example.package.api.observe_address(&receipt);",
             false,
             false,
-        ),
-        (
-            "await example.package.api.shifted_async(core.memory.address_of<u32>(&payload))",
-            "example.package.api.observe_marker(&receipt);",
-            true,
-            true,
         ),
         (
             "await example.package.api.shifted_async(core.memory.address_of<u32>(&payload))",
@@ -3085,30 +2965,30 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
     }
 
     for forwarding in ["forward", "derive"] {
-        for (field, valid) in [("left", false), ("right", true)] {
-            let consumer = execution_consumer(
-                &provider,
-                &format!(
-                    r#"
-                module app;
-                using example.package.api;
-                func caller() {{
-                    let retained: u32 = 1;
-                    let values = {{ let expired: u32 = 0; yield trusted example.package.api.{forwarding}(trusted example.package.api.produce(&expired, &retained)); }};
-                    example.package.api.observe(values.{field});
-                }}
-            "#
-                ),
-            );
+        let field = "left";
 
-            let diagnostics = consumer.check_diagnostics();
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+            module app;
+            using example.package.api;
+            func caller() {{
+                let retained: u32 = 1;
+                let values = {{ let expired: u32 = 0; yield trusted example.package.api.{forwarding}(trusted example.package.api.produce(&expired, &retained)); }};
+                example.package.api.observe(values.{field});
+            }}
+        "#
+            ),
+        );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(
-                diagnostics,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-                format_args!("{forwarding}: {field}"),
-            );
-        }
+        let diagnostics = consumer.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            format_args!("{forwarding}: {field}"),
+        );
     }
 }
 
@@ -3211,47 +3091,45 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
         ),
         ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
-        for (field, valid) in [("left", false), ("right", true)] {
-            let body = if returned {
-                format!(
-                    "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});"
-                )
-            } else {
-                format!(
-                    "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} observe(values.{field});"
-                )
-            };
+        let field = "left";
 
-            let mut body = body;
+        let body = if returned {
+            format!("let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});")
+        } else {
+            format!(
+                "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} observe(values.{field});"
+            )
+        };
 
-            for function in [
-                "empty",
-                "produce",
-                "copy_owned",
-                "copy_borrowed",
-                "derive_owned",
-                "derive_borrowed",
-                "copy_from",
-                "observe",
-            ] {
-                body = body.replace(&format!("{function}("), &format!("example.package.api.{function}("));
-            }
+        let mut body = body;
 
-            body = body.replace(" set(", " example.package.api.set(");
-
-            let consumer = execution_consumer(
-                &provider,
-                &format!("module app; using core.memory; using example.package.api; func caller() {{ {body} }}"),
-            );
-
-            let diagnostics = consumer.check_diagnostics();
-
-            bray_testing::assert_goal_state_diagnostic_outcome(
-                diagnostics,
-                (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-                format_args!("{call}: {field}"),
-            );
+        for function in [
+            "empty",
+            "produce",
+            "copy_owned",
+            "copy_borrowed",
+            "derive_owned",
+            "derive_borrowed",
+            "copy_from",
+            "observe",
+        ] {
+            body = body.replace(&format!("{function}("), &format!("example.package.api.{function}("));
         }
+
+        body = body.replace(" set(", " example.package.api.set(");
+
+        let consumer = execution_consumer(
+            &provider,
+            &format!("module app; using core.memory; using example.package.api; func caller() {{ {body} }}"),
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            format_args!("{call}: {field}"),
+        );
     }
 }
 

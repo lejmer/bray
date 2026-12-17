@@ -158,6 +158,7 @@ fn conditional_initialization_guarantees_from_field_observers() {
             }}
             trusted func consume_initialized_field<T>(pos storage: &mut Slots<T>)
                 uses(unchecked_init)
+                with(disposable<T>())
             {{
                 let state: u32 = observe<T>(storage);
                 {branch}

@@ -142,18 +142,26 @@ impl<'unit> FrameCalls<'unit> {
         Self { made, stored }
     }
 
-    /// Returns the operation that made a frame and its call, when only that operation can have made it.
+    /// Returns the operation that made a frame and its call, when only that operation can have made it. The frame
+    /// can pass through whole storages that are each written once, such as a temporary and then a local.
     fn of(&self, frame: &MirOperand) -> Option<(MirOperationId, &'unit MirCall)> {
-        let frame = match frame {
-            MirOperand::Value(frame) => frame,
-            MirOperand::Move(place) if place.projections().is_empty() => match self.stored.get(&place.storage())?[..] {
-                [MirOperand::Value(frame)] => frame,
-                _ => return None,
-            },
-            _ => return None,
-        };
+        let mut frame = frame;
+        let mut passed = 0;
 
-        self.made.get(frame).copied()
+        loop {
+            match frame {
+                MirOperand::Value(frame) => return self.made.get(frame).copied(),
+                MirOperand::Move(place) if place.projections().is_empty() && passed < self.stored.len() => {
+                    frame = match self.stored.get(&place.storage())?[..] {
+                        [value] => value,
+                        _ => return None,
+                    };
+
+                    passed += 1;
+                }
+                _ => return None,
+            }
+        }
     }
 
     /// Returns the operation that made the frame which a block awaits and its call.

@@ -304,7 +304,7 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
         .enumerate()
         {
             let guarantee = if promised {
-                "ensures(trusted live(&lease.slot))"
+                "ensures(trusted live(&lease.slot.*))"
             } else {
                 ""
             };
@@ -330,7 +330,7 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
                 slot: &mut Owner;
 
                 trusted consume enter() -> Lease
-                    ensures(trusted live(&result.slot))
+                    ensures(trusted live(&result.slot.*))
                 {{
                     return
                     {{
@@ -365,7 +365,7 @@ fn scoped_borrow_postconditions_survive_capability_retirement() {
 
                 with lease = scope
                 {{
-                    observe(&lease.slot);
+                    observe(&lease.slot.*);
                 }};
 
                 {action}

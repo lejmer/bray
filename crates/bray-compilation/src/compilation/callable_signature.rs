@@ -405,11 +405,11 @@ mod tests {
     }
 
     #[test]
-    fn indirect_execution_uses_purity_but_does_not_invent_termination_evidence() {
+    fn indirect_calls_rely_on_the_execution_promises_of_the_callable_type() {
         for (supplied, promised, valid) in [
             ("executes(pure)", "pure", true),
             ("", "pure", false),
-            ("executes(total)", "total", false),
+            ("executes(total)", "total", true),
         ] {
             let source = r#"
                 module app;

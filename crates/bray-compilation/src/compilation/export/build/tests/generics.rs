@@ -22,6 +22,7 @@ fn imported_generic_references_preserve_declared_argument_counts() {
         module api;
 
         func identity<T, U>(pos value: T, pos other: U) -> T
+            with(disposable<U>())
         {
             return value;
         }
@@ -242,6 +243,7 @@ fn type_owned_callable_overloads_round_trip_through_package_interfaces() {
                 }
 
                 internal construct pair(pos first: T, pos second: T) -> Self
+                    with(disposable<T>())
                 {
                     return
                     {
@@ -963,7 +965,7 @@ fn checked_type_equalities_apply_to_exported_bodies_and_imported_calls() {
         module api;
 
         func invert<T>(pos value: T) -> T
-            with (T == bool)
+            with (T == bool, disposable<T>())
         {
             return !value;
         }
