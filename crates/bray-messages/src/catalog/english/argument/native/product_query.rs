@@ -5,7 +5,6 @@ pub(super) fn format_english_product_query_failure(
 
     let message = match failure.reason() {
         Reason::UnsupportedConstantValue => "a storage address cannot determine a generic specialization identity",
-        Reason::GenericSubstitution => "the generic parameter count exceeds the compiler's supported limit",
         Reason::SourceIndex => "the source exceeds the compiler's supported text size",
         Reason::ExternalSymbolIdentity => "an exported declaration could not be represented for this product",
         Reason::TestProductMismatch => "test discovery requires the compilation's selected package and test product",

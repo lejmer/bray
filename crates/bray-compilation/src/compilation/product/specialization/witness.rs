@@ -147,9 +147,13 @@ impl Compilation {
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        if let Some(witness) = self.concrete_codegen_matching_witness(available, requirement, cancellation)? {
+        let realized = self.realize_codegen_requirement(requirement)?;
+
+        if let Some(witness) = self.concrete_codegen_matching_witness(available, realized, cancellation)? {
             return Ok(witness);
         }
+
+        // Selection matches implementation headers as they are written, so it takes the requirement as written too.
 
         let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
@@ -165,7 +169,7 @@ impl Compilation {
             );
         };
 
-        Ok(*witness)
+        self.realize_codegen_witness(*witness)
     }
 
     pub(in crate::compilation::product) fn concrete_codegen_constraint_requirements(
@@ -224,6 +228,7 @@ impl Compilation {
         let mut concrete = BTreeMap::new();
 
         for witness in witnesses {
+            let witness = self.realize_codegen_witness(witness)?;
             let data = values.implementation_instance_data(witness);
 
             let definition = self.portable_codegen_symbol_key(&binding_context, data.definition().into_any())?;

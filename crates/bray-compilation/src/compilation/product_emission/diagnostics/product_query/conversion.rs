@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticName, DiagnosticProductQueryFailure};
+use bray_diagnostics::{DiagnosticFailureFact, DiagnosticName, DiagnosticProductQueryFailure};
 
 use crate::compilation::{ProductQueryError, ProductQueryFailure};
 use crate::fact::diagnostic_context::{
@@ -21,18 +21,6 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
                 key_field("constant_value_kind", constant_value_kind(kind)),
             ],
         ),
-        Failure::GenericSubstitution { substitution, cause } => {
-            let mut fields = vec![key_field(
-                "substitution_cause",
-                crate::fact::generic_substitution_reason(cause),
-            )];
-
-            crate::fact::push_generic_substitution_failure(&mut fields, cause);
-
-            push_optional_identity(&mut fields, "substitution", substitution.as_ref());
-
-            (Reason::GenericSubstitution, fields)
-        }
         Failure::SourceIndex { source, cause } => {
             facts.push(DiagnosticFailureFact::SourceBytes(natural(cause.bytes())));
 
@@ -93,38 +81,5 @@ fn backend_selection_failure(
     match cause {
         Error::Unavailable(backend) => ("unavailable", backend),
         Error::NotSelected(backend) => ("not_selected", backend),
-    }
-}
-
-fn push_optional_identity<T: std::hash::Hash>(
-    fields: &mut Vec<DiagnosticFailureField>,
-    name: &'static str,
-    value: Option<&T>,
-) {
-    if let Some(value) = value {
-        fields.push(identity_field(name, value));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::diagnostic_product_query_failure;
-    use crate::compilation::{ProductQueryError, ProductQueryFailure};
-
-    #[test]
-    fn substitution_capacity_retains_its_specific_cause() {
-        let error = ProductQueryError::from(ProductQueryFailure::GenericSubstitution {
-            substitution: None,
-            cause: bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow,
-        });
-
-        let failure = diagnostic_product_query_failure(&error);
-
-        assert_eq!(failure.as_str(), "product_query_generic_substitution");
-
-        assert!(failure.context().iter().any(|field| matches!(
-            field.value(),
-            bray_diagnostics::DiagnosticFailureValue::Key("generic_substitution_ordinal_overflow")
-        )));
     }
 }

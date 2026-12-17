@@ -2,7 +2,7 @@ use bray_diagnostics::{
     DiagnosticFailureFact, DiagnosticFailureField, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
 };
 
-use super::diagnostic_context::{count_field, identity_field, key_field, natural_field};
+use super::diagnostic_context::{identity_field, key_field};
 use super::semantic_context::semantic_query_context;
 use crate::compilation::{SemanticDataKind, SemanticQueryError, SemanticQueryFailure};
 
@@ -25,26 +25,6 @@ pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> D
     }
 }
 
-pub(crate) fn push_generic_substitution_failure(
-    context: &mut Vec<DiagnosticFailureField>,
-    cause: &bray_symbols::GenericSubstitutionShapeError,
-) {
-    use bray_symbols::GenericSubstitutionShapeError as Error;
-
-    match cause {
-        Error::ArgumentCountMismatch { parameter_count, argument_count } => {
-            context.push(natural_field("parameter_count", *parameter_count));
-            context.push(natural_field("argument_count", *argument_count));
-        }
-        Error::ArgumentKindMismatch { ordinal, expected, actual } => {
-            context.push(count_field("ordinal", u64::from(*ordinal)));
-            context.push(key_field("expected", generic_argument_kind(*expected)));
-            context.push(key_field("actual", generic_argument_kind(*actual)));
-        }
-        Error::OrdinalOverflow => {}
-    }
-}
-
 pub(crate) fn push_semantic_value_failure(
     context: &mut Vec<DiagnosticFailureField>,
     cause: bray_symbols::SemanticValueStoreError,
@@ -54,20 +34,6 @@ pub(crate) fn push_semantic_value_failure(
     match crate::fact::diagnostic_semantic_value_failure(cause) {
         Failure::CapacityExhausted { kind } => context.push(key_field("value_kind", kind)),
     }
-}
-
-pub(crate) const fn generic_substitution_reason(cause: &bray_symbols::GenericSubstitutionShapeError) -> &'static str {
-    use bray_symbols::GenericSubstitutionShapeError as Error;
-
-    match cause {
-        Error::ArgumentCountMismatch { .. } => "generic_substitution_argument_count_mismatch",
-        Error::ArgumentKindMismatch { .. } => "generic_substitution_argument_kind_mismatch",
-        Error::OrdinalOverflow => "generic_substitution_ordinal_overflow",
-    }
-}
-
-const fn generic_argument_kind(kind: bray_symbols::GenericArgumentKind) -> &'static str {
-    kind.as_str()
 }
 
 const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::DiagnosticSemanticData {

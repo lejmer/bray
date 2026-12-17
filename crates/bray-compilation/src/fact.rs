@@ -23,8 +23,7 @@ pub(crate) use error::diagnostic_context;
 pub use error::{FactCycle, FactQueryError, diagnostic_semantic_value_failure};
 pub(crate) use error::{
     diagnostic_binding_failure, diagnostic_cycle_failure, diagnostic_fact_runtime_failure,
-    diagnostic_semantic_query_failure, diagnostic_symbol_capacity_failure, generic_substitution_reason,
-    push_generic_substitution_failure, push_semantic_value_failure,
+    diagnostic_semantic_query_failure, diagnostic_symbol_capacity_failure, push_semantic_value_failure,
 };
 pub use key::ImportedSemanticRecordKey;
 pub use priority::QueryPriority;

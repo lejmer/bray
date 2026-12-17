@@ -5,19 +5,24 @@ use crate::{GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, 
 pub(in crate::value) enum Substitution<'a> {
     Generic(&'a GenericSubstitutionData),
     Types(&'a BTreeMap<TypeId, TypeId>),
+    /// Replaces each target-sized integer literal with a value of the selected target's `isize` or `usize` type.
+    TargetIntegers {
+        isize: TypeId,
+        usize: TypeId,
+    },
 }
 
 impl Substitution<'_> {
     pub(super) fn argument_for(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
         match self {
             Self::Generic(generic) => generic.argument_for(parameter),
-            Self::Types(_) => None,
+            Self::Types(_) | Self::TargetIntegers { .. } => None,
         }
     }
 
     pub(super) fn type_replacement(&self, ty: TypeId) -> Option<TypeId> {
         match self {
-            Self::Generic(_) => None,
+            Self::Generic(_) | Self::TargetIntegers { .. } => None,
             Self::Types(types) => types.get(&ty).copied(),
         }
     }
@@ -25,7 +30,7 @@ impl Substitution<'_> {
     pub(super) fn generic(&self) -> Option<&GenericSubstitutionData> {
         match self {
             Self::Generic(generic) => Some(generic),
-            Self::Types(_) => None,
+            Self::Types(_) | Self::TargetIntegers { .. } => None,
         }
     }
 }

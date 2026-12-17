@@ -11,7 +11,4 @@ pub use diagnostic::diagnostic_semantic_value_failure;
 pub(crate) use diagnostic::{diagnostic_binding_failure, diagnostic_cycle_failure, diagnostic_symbol_capacity_failure};
 pub use model::{FactCycle, FactQueryError, ImportedQueryFailure};
 pub(crate) use runtime_diagnostic::diagnostic_fact_runtime_failure;
-pub(crate) use semantic_diagnostic::{
-    diagnostic_semantic_query_failure, generic_substitution_reason, push_generic_substitution_failure,
-    push_semantic_value_failure,
-};
+pub(crate) use semantic_diagnostic::{diagnostic_semantic_query_failure, push_semantic_value_failure};
