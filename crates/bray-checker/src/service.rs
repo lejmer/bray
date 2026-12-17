@@ -9,8 +9,8 @@ use crate::target::check_target_validity;
 use crate::type_check::check_expression_types;
 use crate::{
     CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerRequestContext, CheckerUnitView,
-    ConstantEvaluationInput, ExpressionTypeInput, IterationSourceSelectionRequest,
-    NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
+    ConstantEvaluationInput, ExpressionTypeInput, IterationSourceSelectionRequest, NestedCallableEvidence,
+    OperationSelectionRequest, PatternCheckInput, TargetValidity, TargetValidityRequest,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -324,10 +324,7 @@ mod tests {
     use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId};
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId};
 
-    use crate::test_support::{
-        TestCheckerContext, callable_entry, callable_key, callable_unit,
-        recovered_tree,
-    };
+    use crate::test_support::{TestCheckerContext, callable_entry, callable_key, callable_unit, recovered_tree};
     use crate::{CheckerUnitRoot, CheckerUnitView, DeclaredUnitContext, SemanticUnitContext};
 
     #[test]

@@ -649,7 +649,7 @@ mod tests {
     use bray_symbols::{FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin};
     use bray_syntax::SourceSyntaxNode;
 
-    use crate::fact::{CompilationFactKey};
+    use crate::fact::CompilationFactKey;
     use crate::request::{CompilationOptions, CompilationRequest};
     use crate::test_support::{
         diagnostic_kinds, package_identity, source_callable_body_key, source_callable_body_key_from_symbols,

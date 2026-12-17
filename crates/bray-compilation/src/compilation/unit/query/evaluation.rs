@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_binder::{BinderDependency, BoundUnitComputation};
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
-    CheckedSemanticSelections, DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
+    CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+    DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
 };
 use bray_checker::semantic_unit_context;
 use bray_checker::{
@@ -12,9 +12,7 @@ use bray_checker::{
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
-use super::super::support::{
-    bind_unit, check_patterns, expression_candidates, map_binding_error, unit_walk_failure,
-};
+use super::super::support::{bind_unit, check_patterns, expression_candidates, map_binding_error, unit_walk_failure};
 use super::super::view::{ExpressionTypesView, LiteralValuesView, SemanticSelectionsView};
 use crate::compilation::binder::{bind_declared_value_type_templates, binding_query_error};
 use crate::compilation::checker::checker_result;

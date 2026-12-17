@@ -1,17 +1,17 @@
 use bray_binder::{
-    BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable,
-    bind_callable_body, bind_constant_template, bind_constraint, bind_contract_clause, bind_embedded_constant,
-    bind_predicate_definition, bind_runtime_default, bind_target_gate,
+    BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable, bind_callable_body,
+    bind_constant_template, bind_constraint, bind_contract_clause, bind_embedded_constant, bind_predicate_definition,
+    bind_runtime_default, bind_target_gate,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
     AnyBoundNodeId, BoundUnit, BoundUnitKey, BoundUnitKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
-    DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
+    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns, DeclaredValueTypeTemplates, StoragePlan,
+    walk_bound_unit_view,
 };
 use bray_checker::{
-    DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput,
-    PatternChecker, SemanticUnitContext, StoragePlanner,
+    DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput, PatternChecker, SemanticUnitContext,
+    StoragePlanner,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 

@@ -67,7 +67,7 @@ impl<T> CheckerOutcome<T> {
 
 #[cfg(test)]
 mod tests {
-        use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 
     use super::CheckerOutcome;
 

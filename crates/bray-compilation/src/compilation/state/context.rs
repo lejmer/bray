@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_bound_tree::{
-    BoundUnit, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations,
-    CheckedPatterns, DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
+    BoundUnit, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
+    DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
 };
 use bray_checker::{TargetValidity, TargetValidityRequest};
 use bray_codegen::{CodegenConfiguration, CodegenOutcome};
