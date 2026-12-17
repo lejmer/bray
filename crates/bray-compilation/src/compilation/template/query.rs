@@ -110,14 +110,6 @@ impl Compilation {
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
             behavior
-                .effects()
-                .iter()
-                .map(|requirement| bray_bound_tree::CheckedTemplateEffect::new(requirement.declaration())),
-            behavior
-                .capabilities()
-                .iter()
-                .map(|requirement| bray_bound_tree::CheckedTemplateCapability::new(requirement.declaration())),
-            behavior
                 .trusted_capabilities()
                 .iter()
                 .map(|requirement| bray_bound_tree::CheckedTemplateTrustedObligation::new((*requirement).into())),
@@ -128,7 +120,6 @@ impl Compilation {
                 cancellation_behavior,
             )
             .with_certification(properties, constant_eligible, may_unwind),
-            behavior.lifecycle_obligations().iter().copied(),
             dependency,
             *result_dependencies.value(),
             [],

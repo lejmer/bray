@@ -46,8 +46,7 @@ pub use contract::{
 pub use default::{
     CallableParameterDefaultSurface, CallableParameterDefaultValue, CheckedCallableParameterDefault,
     CheckedStructFieldDefault, CheckedUnionPayloadDefault, ErrorCallableParameterDefault, ErrorStructFieldDefault,
-    ErrorUnionPayloadDefault, RuntimeDefaultBehavior, RuntimeDefaultCapabilityRequirement,
-    RuntimeDefaultEffectRequirement, RuntimeDefaultGenericArguments, RuntimeDefaultGenericContext,
+    ErrorUnionPayloadDefault, RuntimeDefaultBehavior, RuntimeDefaultGenericArguments, RuntimeDefaultGenericContext,
     RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
     RuntimeDefaultTrustedObligation, StructFieldDefaultSurface, StructFieldDefaultValue, UnionPayloadDefaultSurface,
     UnionPayloadDefaultValue,
@@ -57,8 +56,7 @@ pub use directive::{
     DirectiveSurface, DirectiveTemplate,
 };
 pub use execution::{
-    CallFacts, CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement,
-    CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
+    CallFacts, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
 };
 
 pub use execution::{

@@ -276,11 +276,8 @@ const fn diagnostic_callable_behavior_component(
     value: CallableBehaviorComponent,
 ) -> DiagnosticCallableBehaviorComponent {
     match value {
-        CallableBehaviorComponent::Effects => DiagnosticCallableBehaviorComponent::Effects,
-        CallableBehaviorComponent::Capabilities => DiagnosticCallableBehaviorComponent::Capabilities,
         CallableBehaviorComponent::TrustedCapabilities => DiagnosticCallableBehaviorComponent::TrustedCapabilities,
         CallableBehaviorComponent::ExecutionRequirements => DiagnosticCallableBehaviorComponent::ExecutionRequirements,
-        CallableBehaviorComponent::LifecycleObligations => DiagnosticCallableBehaviorComponent::LifecycleObligations,
         CallableBehaviorComponent::Dependencies => DiagnosticCallableBehaviorComponent::Dependencies,
     }
 }

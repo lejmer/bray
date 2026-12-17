@@ -4,9 +4,8 @@ use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_target::TargetIdentity;
 
 use crate::{
-    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId, LifecycleObligationKind,
-    SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, SymbolKey,
-    TypeExpressionTemplate,
+    DependencyContractTemplateId, GenericSubstitutionId, IdMap, ImplementationInstanceId, SemanticDecoder, SemanticIds,
+    SemanticValue, SemanticVisitor, StaticSymbolId, SymbolIds, SymbolKey, TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
@@ -138,7 +137,6 @@ pub struct StaticInstanceTemplate {
     declared_type: TypeExpressionTemplate,
     dependency_contract: DependencyContractTemplateId,
     lifecycle_dependencies: Arc<[StaticSymbolId]>,
-    lifecycle_obligations: Arc<[LifecycleObligationKind]>,
     witness_requirements: Arc<[SymbolKey]>,
 }
 
@@ -150,7 +148,6 @@ impl StaticInstanceTemplate {
         declared_type: TypeExpressionTemplate,
         dependency_contract: DependencyContractTemplateId,
         lifecycle_dependencies: impl IntoIterator<Item = StaticSymbolId>,
-        lifecycle_obligations: impl IntoIterator<Item = LifecycleObligationKind>,
         witness_requirements: impl IntoIterator<Item = SymbolKey>,
     ) -> Self {
         Self {
@@ -159,7 +156,6 @@ impl StaticInstanceTemplate {
             declared_type,
             dependency_contract,
             lifecycle_dependencies: sorted_unique_shared_slice(lifecycle_dependencies),
-            lifecycle_obligations: sorted_unique_shared_slice(lifecycle_obligations),
             witness_requirements: sorted_unique_shared_slice(witness_requirements),
         }
     }
@@ -187,11 +183,6 @@ impl StaticInstanceTemplate {
     /// Returns static instances that must remain alive until this instance completes cleanup.
     pub fn lifecycle_dependencies(&self) -> &[StaticSymbolId] {
         &self.lifecycle_dependencies
-    }
-
-    /// Returns lifecycle obligations attached after materialization.
-    pub fn lifecycle_obligations(&self) -> &[LifecycleObligationKind] {
-        &self.lifecycle_obligations
     }
 
     /// Returns selected-witness requirements in canonical declaration order.

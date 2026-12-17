@@ -243,10 +243,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(SemanticSelection::Call(call)) => {
                 let behavior = call.phase_behaviors().invocation();
 
-                behavior.effects().is_empty()
-                    && behavior.capabilities().is_empty()
-                    && behavior.trusted_capabilities().is_empty()
-                    && self.predicate_invocation_inputs_fit(state, expression)
+                behavior.trusted_capabilities().is_empty() && self.predicate_invocation_inputs_fit(state, expression)
             }
             Some(SemanticSelection::Operation(SelectedOperation::Construction(_))) => {
                 self.predicate_invocation_inputs_fit(state, expression)

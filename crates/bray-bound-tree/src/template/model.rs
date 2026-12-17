@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols::{
-    AnySymbolId, CurrentRunCancellation, LifecycleObligationKind, SemanticIds, SemanticValue, SymbolIds, SymbolKind,
-    SymbolOrdinal,
+    AnySymbolId, CurrentRunCancellation, SemanticIds, SemanticValue, SymbolIds, SymbolKind, SymbolOrdinal,
 };
 
 use super::{CheckedTemplateNodeId, CheckedTemplateOperation};
@@ -143,14 +142,6 @@ macro_rules! define_stable_requirement {
 }
 
 define_stable_requirement!(
-    CheckedTemplateEffect,
-    "One checked effect required or produced while evaluating a template."
-);
-define_stable_requirement!(
-    CheckedTemplateCapability,
-    "One checked capability required while evaluating a template."
-);
-define_stable_requirement!(
     CheckedTemplateTrustedObligation,
     "One checked trusted obligation retained by a template."
 );
@@ -234,14 +225,8 @@ define_stable_requirement!(
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
     #[semantic(set)]
-    effects: Arc<[CheckedTemplateEffect<I>]>,
-    #[semantic(set)]
-    capabilities: Arc<[CheckedTemplateCapability<I>]>,
-    #[semantic(set)]
     trusted_obligations: Arc<[CheckedTemplateTrustedObligation<I>]>,
     execution: CheckedTemplateExecution<I>,
-    #[semantic(set)]
-    lifecycle_obligations: Arc<[LifecycleObligationKind]>,
     dependency_contract: I::DependencyContract,
     result_dependencies: I::DependencyContract,
     #[semantic(set)]
@@ -250,26 +235,16 @@ pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
 
 impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Creates portable behavior as canonical sorted semantic sets.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "portable behavior retains independent effects, authority, lifecycle and dependency sets"
-    )]
     pub fn new(
-        effects: impl IntoIterator<Item = CheckedTemplateEffect<I>>,
-        capabilities: impl IntoIterator<Item = CheckedTemplateCapability<I>>,
         trusted_obligations: impl IntoIterator<Item = CheckedTemplateTrustedObligation<I>>,
         execution: CheckedTemplateExecution<I>,
-        lifecycle_obligations: impl IntoIterator<Item = LifecycleObligationKind>,
         dependency_contract: I::DependencyContract,
         result_dependencies: I::DependencyContract,
         witnesses: impl IntoIterator<Item = CheckedTemplateWitness<I>>,
     ) -> Self {
         Self {
-            effects: sorted_unique_shared_slice(effects),
-            capabilities: sorted_unique_shared_slice(capabilities),
             trusted_obligations: sorted_unique_shared_slice(trusted_obligations),
             execution,
-            lifecycle_obligations: sorted_unique_shared_slice(lifecycle_obligations),
             dependency_contract,
             result_dependencies,
             witnesses: sorted_unique_shared_slice(witnesses),
@@ -281,16 +256,6 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
         &self.execution
     }
 
-    /// Returns checked effects in canonical semantic-set order.
-    pub fn effects(&self) -> &[CheckedTemplateEffect<I>] {
-        &self.effects
-    }
-
-    /// Returns checked capabilities in canonical semantic-set order.
-    pub fn capabilities(&self) -> &[CheckedTemplateCapability<I>] {
-        &self.capabilities
-    }
-
     /// Returns trusted obligations in canonical semantic-set order.
     pub fn trusted_obligations(&self) -> &[CheckedTemplateTrustedObligation<I>] {
         &self.trusted_obligations
@@ -299,11 +264,6 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Returns execution-lane requirements in canonical semantic-set order.
     pub fn execution_requirements(&self) -> &[CheckedTemplateExecutionRequirement<I>] {
         self.execution.requirements()
-    }
-
-    /// Returns lifecycle obligations in canonical semantic-set order.
-    pub fn lifecycle_obligations(&self) -> &[LifecycleObligationKind] {
-        &self.lifecycle_obligations
     }
 
     /// Returns the normalized portable dependency contract.
@@ -546,7 +506,7 @@ impl<I: SemanticIds> CheckedTemplate<I> {
         read
     }
 
-    /// Returns effects, capabilities, dependencies, and implementation witnesses.
+    /// Returns trust, execution, dependencies and implementation witnesses.
     pub const fn behavior(&self) -> &CheckedTemplateBehavior<I> {
         &self.behavior
     }
@@ -554,14 +514,11 @@ impl<I: SemanticIds> CheckedTemplate<I> {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{
-        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, LifecycleObligationKind, SemanticValueStore,
-        SymbolId,
-    };
+    use bray_symbols::{AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, SymbolId};
 
     use super::{
-        CheckedTemplateBehavior, CheckedTemplateCapability, CheckedTemplateEffect, CheckedTemplateExecution,
-        CheckedTemplateExecutionRequirement, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+        CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
+        CheckedTemplateTrustedObligation, CheckedTemplateWitness,
     };
 
     #[test]
@@ -573,16 +530,6 @@ mod tests {
 
         let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
             [
-                CheckedTemplateEffect::new(second),
-                CheckedTemplateEffect::new(first),
-                CheckedTemplateEffect::new(first),
-            ],
-            [
-                CheckedTemplateCapability::new(second),
-                CheckedTemplateCapability::new(first),
-                CheckedTemplateCapability::new(second),
-            ],
-            [
                 CheckedTemplateTrustedObligation::new(first),
                 CheckedTemplateTrustedObligation::new(second),
                 CheckedTemplateTrustedObligation::new(first),
@@ -595,11 +542,6 @@ mod tests {
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [
-                LifecycleObligationKind::Joining,
-                LifecycleObligationKind::Destruction,
-                LifecycleObligationKind::Joining,
-            ],
             dependencies,
             dependencies,
             [
@@ -611,14 +553,6 @@ mod tests {
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
             [
-                CheckedTemplateEffect::new(first),
-                CheckedTemplateEffect::new(second),
-            ],
-            [
-                CheckedTemplateCapability::new(first),
-                CheckedTemplateCapability::new(second),
-            ],
-            [
                 CheckedTemplateTrustedObligation::new(second),
                 CheckedTemplateTrustedObligation::new(first),
             ],
@@ -629,10 +563,6 @@ mod tests {
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [
-                LifecycleObligationKind::Destruction,
-                LifecycleObligationKind::Joining,
-            ],
             dependencies,
             dependencies,
             [
@@ -642,11 +572,8 @@ mod tests {
         );
 
         assert_eq!(repeated, canonical);
-        assert_eq!(repeated.effects().len(), 2);
         assert_eq!(repeated.execution_requirements().len(), 2);
-        assert_eq!(repeated.capabilities().len(), 2);
         assert_eq!(repeated.trusted_obligations().len(), 2);
-        assert_eq!(repeated.lifecycle_obligations().len(), 2);
         assert_eq!(repeated.witnesses().len(), 2);
     }
 

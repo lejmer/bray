@@ -226,14 +226,6 @@ fn phase_behavior(
         None,
     );
 
-    for (index, effect) in behavior.effects().iter().enumerate() {
-        parts.symbol(format!("{role}_effect[{index}]"), effect.declaration(), symbols);
-    }
-
-    for (index, capability) in behavior.capabilities().iter().enumerate() {
-        parts.symbol(format!("{role}_capability[{index}]"), capability.declaration(), symbols);
-    }
-
     for (index, requirement) in behavior.execution_requirements().iter().enumerate() {
         parts.symbol(
             format!("{role}_execution_requirement[{index}]"),

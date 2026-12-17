@@ -5,8 +5,7 @@ mod proof;
 mod property;
 
 pub use behavior::{
-    CallableCapabilityRequirement, CallableEffectRequirement, CallableExecutionRequirement, CallablePhaseBehavior,
-    CallablePhaseBehaviors, CurrentRunCancellation,
+    CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
 };
 pub use call::CallFacts;
 pub use contract::{

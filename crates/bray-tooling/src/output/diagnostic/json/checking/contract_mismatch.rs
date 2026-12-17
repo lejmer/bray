@@ -112,11 +112,8 @@ pub(in crate::output::diagnostic::json) const fn callable_behavior_component_key
     value: bray_diagnostics::DiagnosticCallableBehaviorComponent,
 ) -> &'static str {
     match value {
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::Effects => "effects",
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::Capabilities => "capabilities",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::TrustedCapabilities => "trusted_capabilities",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution_requirements",
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::LifecycleObligations => "lifecycle_obligations",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
     }
 }

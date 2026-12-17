@@ -219,13 +219,9 @@ mod tests {
                 CallablePhaseBehavior::empty(dependency),
                 CallablePhaseBehavior::empty(dependency),
             )
-            .with_predicates([original], [original])
-            .with_receiver_cleanup([source]);
+            .with_predicates([original], [original]);
 
-            let expected_phases = phases
-                .clone()
-                .with_predicates([expected], [expected])
-                .with_receiver_cleanup([target]);
+            let expected_phases = phases.clone().with_predicates([expected], [expected]);
 
             assert_eq!(
                 store
