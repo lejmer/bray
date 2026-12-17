@@ -5,10 +5,7 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_lowering::LoweredUnit;
-use bray_symbols::{
-    CallableContractSet, CallableContractsQuery, CallableResultDependenciesQuery, CallableSymbolId,
-    DependencyContractTemplateId, SymbolQueryRequest,
-};
+use bray_symbols::{CallableContractSet, CallableContractsQuery, CallableSymbolId, SymbolQueryRequest};
 
 use super::Compilation;
 use super::diagnostics::UnitDiagnosticOrder;
@@ -29,9 +26,6 @@ pub(in crate::compilation) struct SourceOutputUnit {
     pub(in crate::compilation) diagnostics: Box<[DiagnosticBag]>,
     pub(in crate::compilation) nested: Box<[UnitDiagnosticOrder]>,
     pub(in crate::compilation) callable_contract: Option<Arc<DiagnosticResult<CallableContractSet>>>,
-    pub(in crate::compilation) result_dependencies: Option<Arc<DiagnosticResult<DependencyContractTemplateId>>>,
-    /// The target facts that the exported result relies on.
-    pub(in crate::compilation) result_targets: Option<bray_symbols::TargetInputs>,
 }
 
 impl SourceOutputUnit {
@@ -42,10 +36,6 @@ impl SourceOutputUnit {
                 .as_ref()
                 .is_some_and(|contract| contract.diagnostics().has_errors())
             || self.lowered.as_ref().is_some_and(|lowered| lowered.diagnostics().has_errors())
-            || self
-                .result_dependencies
-                .as_ref()
-                .is_some_and(|dependencies| dependencies.diagnostics().has_errors())
     }
 
     pub(in crate::compilation) fn diagnostic_bag(&self) -> DiagnosticBag {
@@ -53,8 +43,7 @@ impl SourceOutputUnit {
             self.diagnostics
                 .iter()
                 .chain(self.callable_contract.iter().map(|contract| contract.diagnostics()))
-                .chain(self.lowered.iter().map(|lowered| lowered.diagnostics()))
-                .chain(self.result_dependencies.iter().map(|dependencies| dependencies.diagnostics())),
+                .chain(self.lowered.iter().map(|lowered| lowered.diagnostics())),
         )
     }
 }
@@ -169,27 +158,11 @@ impl Compilation {
                     )?)
                 };
 
-                let exported = callable.filter(|_| !has_errors && self.package_interface_export_request().is_some());
-
-                let result_dependencies = exported
-                    .map(|callable| {
-                        binder
-                            .resolve_symbol_query(SymbolQueryRequest::<CallableResultDependenciesQuery>::new(callable))
-                            .map_err(super::binder::binding_query_error)
-                    })
-                    .transpose()?;
-
-                let result_targets = exported
-                    .map(|callable| self.result_target_inputs(callable.into_any()))
-                    .transpose()?;
-
                 Ok(Arc::new(SourceOutputUnit {
                     lowered,
                     diagnostics: diagnostics.into_boxed_slice(),
                     nested: nested.into_boxed_slice(),
                     callable_contract,
-                    result_dependencies,
-                    result_targets,
                 }))
             },
         )?;
@@ -422,7 +395,6 @@ mod tests {
             .source_output_unit(key, &updated.state.cancellation)
             .expect("unchanged source output must remain available");
 
-        assert!(original.result_dependencies.is_none());
         assert!(Arc::ptr_eq(&original, &reused));
     }
 

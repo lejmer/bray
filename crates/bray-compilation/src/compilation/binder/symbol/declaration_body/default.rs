@@ -176,12 +176,7 @@ fn checked_runtime_default(
                 .body_behavior_with_cancellation(key, context.cancellation())
                 .map_err(super::super::binding::binder_error)?;
 
-            let behavior = runtime_default_behavior(
-                context,
-                checked.result,
-                checked.result_dependencies,
-                body_behavior.result().value(),
-            )?;
+            let behavior = runtime_default_behavior(context, checked.result, body_behavior.result().value())?;
 
             let syntax_diagnostics = syntax_diagnostics(context, expression.syntax());
 
@@ -371,13 +366,12 @@ fn runtime_default_declaration(
 fn runtime_default_behavior(
     context: &CompilationBindingContext<'_>,
     result: TypeId,
-    result_dependencies: bray_symbols::DependencyContractTemplateId,
     body: &bray_bound_tree::CheckedBodyBehavior,
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
     let ownership = runtime_default_ownership(context, result);
     let dependency = default_dependency_contract(context, body)?;
 
-    Ok(RuntimeDefaultBehavior::new(ownership, dependency, result_dependencies))
+    Ok(RuntimeDefaultBehavior::new(ownership, dependency))
 }
 
 /// Returns what a default value depends on: the statics that it and its callees use.
@@ -401,11 +395,7 @@ fn imported_runtime_default_behavior(
     let behavior = template.behavior();
     let ownership = runtime_default_ownership(context, result);
 
-    Ok(RuntimeDefaultBehavior::new(
-        ownership,
-        behavior.dependency_contract(),
-        behavior.result_dependencies(),
-    ))
+    Ok(RuntimeDefaultBehavior::new(ownership, behavior.dependency_contract()))
 }
 
 fn runtime_default_ownership(context: &CompilationBindingContext<'_>, result: TypeId) -> RuntimeDefaultOwnership {
@@ -473,12 +463,10 @@ mod tests {
     use std::sync::Arc;
 
     use bray_symbols::{
-        BorrowKind, CallableParameterDefaultValue, DependencyRequirementKind, RuntimeDefaultOwnership,
-        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, StructFieldDefaultValue, SymbolOrigin,
-        UnionPayloadDefaultValue,
+        BorrowKind, CallableParameterDefaultValue, RuntimeDefaultOwnership, RuntimeDefaultProviderInput,
+        RuntimeDefaultTemplateReference, StructFieldDefaultValue, SymbolOrigin, UnionPayloadDefaultValue,
     };
 
-    use super::super::super::test_support::assert_parameter_dependency_contract;
     use crate::test_support::compilation;
 
     #[test]
@@ -655,62 +643,6 @@ mod tests {
             surface.behavior().ownership(),
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
         );
-    }
-
-    #[test]
-    fn expression_created_borrow_defaults_keep_the_borrowed_input() {
-        for source in [
-            r#"
-                module app;
-
-                func choose(first: i32, second: &i32 = &first)
-                {
-                }
-            "#,
-            r#"
-                module app;
-
-                struct Holder
-                {
-                    value: i32;
-                }
-
-                impl Holder
-                {
-                    static func choose(first: Self, second: &Self = &first)
-                    {
-                    }
-                }
-            "#,
-        ] {
-            let compilation = compilation(source);
-
-            let symbols = compilation
-                .symbol_graph()
-                .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
-
-            let parameter = symbols
-                .callable_parameters()
-                .iter()
-                .filter(|parameter| parameter.origin() == SymbolOrigin::Source)
-                .nth(1)
-                .unwrap_or_else(|| panic!("defaulted source parameter must exist"));
-
-            let default = compilation
-                .callable_parameter_default(parameter.id())
-                .unwrap_or_else(|error| panic!("borrowed parameter default must publish: {error:?}"));
-
-            let CallableParameterDefaultValue::Valid(surface) = default.value().value() else {
-                panic!("borrowed parameter default must be valid");
-            };
-
-            assert_parameter_dependency_contract(
-                &compilation,
-                surface.behavior().result_dependencies(),
-                0,
-                &[DependencyRequirementKind::StorageAlive],
-            );
-        }
     }
 
     #[test]

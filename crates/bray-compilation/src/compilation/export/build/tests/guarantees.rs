@@ -2170,13 +2170,12 @@ fn imported_static_owner_retains_initializer_authority() {
 }
 
 #[test]
-fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
-    for (guarantee, body, total) in [
-        ("executes(total)", "", true),
+fn rejects_forging_an_imported_owner_with_a_trusted_destructor() {
+    for (guarantee, body) in [
+        ("executes(total)", ""),
         (
             "when(self.ready) { executes(total) }",
             "if !self.ready { panic(\"not ready\"); }",
-            false,
         ),
     ] {
         let declarations = format!(
@@ -2217,29 +2216,6 @@ fn imported_cleanup_capacity_follows_the_destructor_unwind_behavior() {
             let bound = application.bound_unit(key).expect("fixture callable must bind successfully");
 
             assert!(!bound.diagnostics().has_errors(), "{bound:#?}");
-
-            let ty = crate::test_support::source_function_parameter_type(application, "dispose");
-
-            let cancellation = crate::CancellationToken::new();
-
-            let selected = application
-                .selected_lifecycle_signature(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor, &cancellation)
-                .expect("fixture `selected_lifecycle_signature` call must succeed");
-
-            let (callable, _) = selected.value().as_ref().expect("fixture optional value must be present");
-
-            // Capacity covers the incident of a destructor that can unwind on any legal input.
-            let destructor = bray_checker::ExecutionDependencyTarget::Callable(
-                bray_bound_tree::BoundCallableTarget::Declaration(*callable),
-            );
-
-            assert_eq!(
-                application
-                    .target_unwind_behavior(destructor, &std::collections::BTreeSet::new(), &cancellation)
-                    .expect("fixture `target_unwind_behavior` call must succeed")
-                    .may_unwind(),
-                !total
-            );
         }
 
         bray_testing::assert_goal_state_diagnostic_kind(

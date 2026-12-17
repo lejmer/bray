@@ -9,9 +9,6 @@ use bray_symbols::{GenericArgument, TypeData, TypeExpressionTemplate, TypeId};
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
-/// A concrete cleanup subject with its optional represented subpart.
-pub(crate) type ResolvedCleanupPart = (TypeId, Option<bray_bound_tree::StorageCleanupPart>);
-
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub(crate) struct CleanupShape {
     pub(in crate::asynchronous) cancellation: bool,
@@ -100,8 +97,6 @@ where
     pub(crate) cleanup_types: BTreeMap<TypeId, StorageCleanupType>,
     pub(in crate::asynchronous) recursive_cleanup: bool,
     pub(in crate::asynchronous) expanded_types: BTreeSet<TypeId>,
-    pub(in crate::asynchronous) full_parts:
-        BTreeMap<TypeId, std::sync::Arc<[crate::asynchronous::ResolvedCleanupPart]>>,
     pub(crate) requirements: Option<std::sync::Arc<super::StorageCleanupRequirements>>,
     limit_exceeded: bool,
     // Query diagnostics are cloned because the cleanup result owns them independently.
@@ -119,7 +114,6 @@ where
             cleanup_types: BTreeMap::new(),
             recursive_cleanup: false,
             expanded_types: BTreeSet::new(),
-            full_parts: BTreeMap::new(),
             requirements: None,
             limit_exceeded: false,
             diagnostics: DiagnosticBag::new(),
@@ -147,48 +141,6 @@ where
         self.cleanup_types.entry(ty).or_insert_with(|| shape.cleanup_type(ty));
 
         Ok(cleanup_requirement(shape))
-    }
-
-    /// Whether cleanup of `ty` can retain incidents: finalization, quiescence, or a destructor
-    /// that reports. Open parameters resolve to every phase, so a constructed open type that
-    /// retains none keeps that answer under every substitution.
-    pub(crate) fn can_retain_incidents(&mut self, ty: TypeId) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        let shape = self.resolve(ty)?;
-
-        if shape.graceful || shape.cancellation || shape.suspending || shape.recovered {
-            return Ok(true);
-        }
-
-        let parts = super::super::parts::full_cleanup_parts(self, ty, self.request.unit().key().source(), false)?;
-
-        self.diagnostics.add_range(parts.diagnostics().iter().cloned());
-
-        for (part, _) in parts.value() {
-            let selected = self
-                .request
-                .context()
-                .lifecycle_callable(*part, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
-
-            self.diagnostics.add_range(selected.diagnostics().iter().cloned());
-
-            let Some((target, _)) = selected.value() else {
-                continue;
-            };
-
-            let template = self
-                .request
-                .callable_result_dependencies(target.definition().callable_symbol())?;
-
-            let data = self.request.semantic_values().dependency_contract_template_data(template);
-
-            if data.completion_reports().is_some_and(|reports| !reports.is_empty())
-                || data.abnormal_reports().is_some_and(|reports| !reports.is_empty())
-            {
-                return Ok(true);
-            }
-        }
-
-        Ok(false)
     }
 
     pub(crate) fn prepare_lowering_types(

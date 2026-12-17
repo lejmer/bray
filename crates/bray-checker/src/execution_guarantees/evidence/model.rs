@@ -51,28 +51,9 @@ pub(crate) struct ExecutionFailureRow {
     pub(crate) guard: Option<Condition>,
 }
 
-/// The memory input obligation established before the operation commits its effects.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(crate) enum MemoryAccessProof {
-    Initialized,
-    ProtectedCellInitialized,
-    EmptyCopy,
-}
-
-impl ExecutionFailureRow {
-    pub(crate) fn covers(&self, kind: DependencyFailureKind) -> bool {
-        self.kind.is_none_or(|selected| selected == kind)
-    }
-}
-
-/// The raw and the borrowed escape bounds of a call's arguments.
-pub(crate) type ArgumentRegions = (Arc<[bray_bound_tree::StorageTarget]>, Arc<[bray_bound_tree::StorageTarget]>);
-
 /// Values captured at a selected call's entry, before callee mutation can occur.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExecutionCallEvidence {
-    /// Actual normal publications formed from this admitted environment.
-    pub(crate) outputs: super::super::ExecutionOutputs,
     /// Portable failure rows admitted against the same evaluated entry arguments.
     pub(crate) failure_rows: Option<Arc<[ExecutionFailureRow]>>,
     pub(crate) implementation_witnesses: Arc<[bray_symbols::ImplementationInstanceId]>,
@@ -99,7 +80,6 @@ pub struct ExecutionCallEvidence {
     pub(crate) pending_execution: bool,
     /// The reached normal transition left storage observations unchanged.
     pub(crate) storage_unchanged: bool,
-    pub(crate) memory_access: Option<MemoryAccessProof>,
     pub(crate) arguments: std::collections::BTreeMap<super::super::ValueName, super::super::ExecutionCondition>,
     pub(crate) assumptions: super::super::ExecutionAssumptions,
     pub(crate) trusted_assumptions: super::super::ExecutionAssumptions,

@@ -308,44 +308,6 @@ func main(pos value: &(Guard?, Guard?)) -> usize
 }
 
 #[test]
-fn nullable_projection_refinements_are_established_by_body_analysis() {
-    let compilation = compilation(
-        r#"module app;
-
-struct Guard
-{
-    id: usize;
-}
-
-func main(pos value: &Guard?) -> usize
-{
-    return match value
-    {
-        case ?guard { yield guard.id; }
-        case none { yield 0; }
-    };
-}
-"#,
-    );
-
-    assert!(compilation.check_diagnostics().is_empty());
-
-    let key = source_function_body_key(&compilation, "main");
-
-    let refinements = compilation
-        .refinements(key.clone())
-        .expect("fixture callable must have checked refinements");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert!(!refinements.value().is_recovered());
-    assert!(!refinements.value().occurrences().is_empty());
-    assert!(!flow.value().is_recovered());
-}
-
-#[test]
 fn storage_plans_retain_recovery_without_panicking() {
     let compilation = compilation(concat!(
         "module app;\n",
@@ -372,12 +334,9 @@ fn storage_plans_retain_recovery_without_panicking() {
 
     assert!(plan.value().accesses().iter().any(bray_bound_tree::StorageAccess::is_recovered));
 
-    let liveness = match compilation.liveness(key) {
-        Ok(liveness) => liveness,
-        Err(error) => panic!("recovered liveness analysis must publish: {error:?}"),
-    };
-
-    assert!(liveness.value().is_recovered());
+    if let Err(error) = compilation.lowered_unit(key) {
+        panic!("recovered body checking must publish: {error:?}");
+    }
 }
 
 #[test]

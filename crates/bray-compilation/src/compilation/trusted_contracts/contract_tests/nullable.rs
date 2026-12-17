@@ -1,4 +1,3 @@
-use crate::compilation::result_dependencies::source_function_dependencies;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
@@ -253,18 +252,6 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         let application =
             crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
-        if route == "await" {
-            let published = source_function_dependencies(&application, "forward_owner");
-
-            assert!(
-                published.owned_result().transfers().any(|transfer| {
-                    transfer.output().is_empty()
-                        && transfer.preservation() == &bray_symbols::DependencyValuePreservation::all()
-                }),
-                "checked extraction preserves the complete inline value, including its nullable tag: {published:?}"
-            );
-        }
-
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         let diagnostics = checked.diagnostics();
@@ -272,8 +259,7 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         assert_eq!(
             !diagnostics.has_errors(),
             valid,
-            "deferred={deferred} promise={promise} source={source_owner} route={route}: {diagnostics:#?}; forward ownership: {:?}",
-            source_function_dependencies(&application, "forward_owner").owned_result(),
+            "deferred={deferred} promise={promise} source={source_owner} route={route}: {diagnostics:#?}"
         );
 
         if !valid {
@@ -766,14 +752,6 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
         assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
         let diagnostics = application.check_diagnostics();
-
-        let relay = source_function_dependencies(&application, "relay");
-        let values = application.semantic_value_store().expect("fixture semantic store");
-
-        assert!(relay.owned_result().transfers().any(|transfer| {
-            matches!(values.constant_term_data(transfer.input()),
-                bray_symbols::ConstantTermData::CallableArgument(ordinal) if *ordinal == bray_symbols::SymbolOrdinal::new(0))
-        }), "forwarding through nullable adaptation must publish the complete input owner: {relay:?}");
 
         bray_testing::assert_error_free(diagnostics, valid, &source);
 

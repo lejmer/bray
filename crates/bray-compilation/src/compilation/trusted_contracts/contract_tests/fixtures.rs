@@ -303,11 +303,7 @@ pub(super) fn assert_production_probes(
 }
 
 pub(super) fn check_probe_storage(compilation: &Compilation, key: BoundUnitKey) -> DiagnosticBag {
-    let checked = compilation
-        .storage_flow(key)
-        .expect("production probe reaches the storage checker");
-
-    checked.diagnostics().clone()
+    lowered_probe_diagnostics(compilation, key)
 }
 
 fn production_probe_diagnostics(

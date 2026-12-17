@@ -88,31 +88,6 @@ impl InterfaceSemantics {
             return Err(broken_declaration_rule(Rule::SignatureOwnerNotCallable, subject));
         }
 
-        let result_dependencies =
-            &self.dependency_contracts[record.result_dependencies.to_index().expect("validated dependency index")];
-
-        self.validate_captured_execution(result_dependencies, record.input_count(), surface)?;
-
-        for condition in result_dependencies
-            .captured_values()
-            .iter()
-            .flat_map(|row| row.ownership.conditions())
-        {
-            self.validate_execution_term(*condition, record.input_count(), true, surface)?;
-        }
-
-        for transfer in result_dependencies
-            .captured_values()
-            .iter()
-            .flat_map(|row| row.ownership.transfers())
-        {
-            self.validate_owned_transfer(transfer, record.input_count(), surface)?;
-        }
-
-        for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
-            self.validate_execution_term(carrier.guarantee(), record.input_count(), true, surface)?;
-        }
-
         let callable_type = *signature.callable_type();
 
         let crate::InterfaceType::Callable(callable) = self.type_at(callable_type)? else {
@@ -128,21 +103,6 @@ impl InterfaceSemantics {
 
         if callable.result() != *signature.result() {
             return Err(broken_declaration_rule(Rule::SignatureResultMismatch, subject));
-        }
-
-        let input_types = signature
-            .receiver()
-            .map(|receiver| receiver.ty())
-            .into_iter()
-            .chain(callable.parameters().iter().map(|parameter| parameter.ty()))
-            .collect::<Vec<_>>();
-
-        for transfer in result_dependencies
-            .captured_values()
-            .iter()
-            .flat_map(|row| row.ownership.transfers())
-        {
-            self.validate_owned_preservation(transfer, &input_types, surface)?;
         }
 
         if let Some(receiver) = signature.receiver() {

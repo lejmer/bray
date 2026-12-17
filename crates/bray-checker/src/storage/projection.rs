@@ -3,150 +3,6 @@ use bray_bound_tree::StorageProjection;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{DependencyProjection, TypeData, TypeId};
 
-/// Tests separation of the actual backing selected from two admitted buffer owners.
-pub(crate) fn buffer_backings_disjoint(
-    values: &bray_symbols::SemanticValueStore,
-    storage: &bray_bound_tree::StoragePlan,
-    left: &bray_bound_tree::StorageTarget,
-    right: &bray_bound_tree::StorageTarget,
-) -> bool {
-    use bray_bound_tree::{StorageOrigin, StoragePath, StorageRelationship};
-    use bray_symbols::{BorrowKind, DependencyReferenceKind};
-
-    if !left.is_exact() || !right.is_exact() {
-        return false;
-    }
-
-    if left.relationship_in_slots(right, storage.identities()) == StorageRelationship::Disjoint {
-        return true;
-    }
-
-    let exclusive_input = |target: &bray_bound_tree::StorageTarget| {
-        let StorageOrigin::Entry {
-            reference,
-            layer: 1,
-            kind: DependencyReferenceKind::Borrow,
-            projections,
-        } = &target.origin
-        else {
-            return None;
-        };
-
-        let (StorageProjection::OwnedTarget, owner_path) = projections.split_last()? else {
-            return None;
-        };
-
-        let ty = storage.storage_type(reference.root)?;
-
-        (reference.projections.is_empty()
-            && StoragePath::inline_projections(owner_path)
-            && matches!(values.type_data(ty), TypeData::Borrow { kind: BorrowKind::Mutable, .. }))
-        .then_some(reference.root)
-    };
-
-    // Entry permissions separate the inline owners. The selected backings belong
-    // to those linear owners and preserve that separation across the relocation.
-    matches!((exclusive_input(left), exclusive_input(right)), (Some(left), Some(right)) if left != right)
-}
-
-pub(crate) fn static_subject_type<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    root: bray_symbols::DependencySubjectRoot,
-) -> crate::CheckerQueryResult<Option<TypeId>, C::UpstreamError> {
-    let values = request.semantic_values();
-
-    let Some(declaration) = root.static_declaration(values) else {
-        return Ok(None);
-    };
-
-    let declared = request.context().storage_declaration_type(declaration.into())?;
-    let constants = request.checked_constant_terms(declared.value())?;
-    let ty = crate::constant::resolve_type_expression_template(values, declared.value(), constants.value());
-
-    if let (Some(ty), bray_symbols::DependencySubjectRoot::StaticInstance(reference, _)) = (ty, root) {
-        let selected = values.static_reference(reference);
-
-        let ty = values
-            .substitute_type(ty, selected.substitution())
-            .expect("selected static type retains its checked specialization");
-
-        return Ok(Some(ty));
-    }
-
-    Ok(ty)
-}
-
-/// Selects a pattern component relative to its already evaluated expression.
-pub(crate) fn expression_storage_projections(
-    storage: &bray_bound_tree::StoragePlan,
-    expression: bray_bound_tree::BoundExpressionId,
-    access: bray_bound_tree::StorageAccessId,
-) -> Option<&[StorageProjection]> {
-    let source = storage
-        .node_plans(expression.into())
-        .filter(|source| storage.access_contains(source.access(), access))
-        .max_by_key(|source| storage.resolved_projections(source.access()).map_or(0, <[_]>::len));
-
-    let source_path = source
-        .and_then(|source| storage.resolved_projections(source.access()))
-        .unwrap_or_default();
-
-    storage.resolved_projections(access)?.strip_prefix(source_path)
-}
-
-/// The present-value projections introduced by a checked nullable adaptation.
-pub(crate) fn nullable_wrapping(
-    values: &bray_symbols::SemanticValueStore,
-    source: TypeId,
-    mut target: TypeId,
-) -> Option<Vec<StorageProjection>> {
-    let mut projections = Vec::new();
-
-    while target != source {
-        let data = values.type_data(target);
-
-        let TypeData::Nullable(inner) = data else {
-            return None;
-        };
-
-        projections.push(StorageProjection::NullableValue);
-        target = *inner;
-    }
-
-    Some(projections)
-}
-
-/// Selects caller storage through the wrappers introduced by a checked input conversion.
-/// Selecting the whole new wrapper retains the underlying value's dependencies.
-pub(crate) fn unadapted_projections<'p>(
-    values: &bray_symbols::SemanticValueStore,
-    conversion: Option<&bray_bound_tree::SelectedConversion>,
-    mut projections: &'p [DependencyProjection],
-) -> Option<&'p [DependencyProjection]> {
-    let Some(conversion) = conversion
-        .filter(|conversion| matches!(conversion.target(), bray_bound_tree::ConversionTarget::NullablePresent))
-    else {
-        return Some(projections);
-    };
-
-    let mut target = conversion.target_type();
-
-    while target != conversion.source_type() {
-        let TypeData::Nullable(inner) = *values.type_data(target) else {
-            panic!("checked nullable adaptation retains its introduced layers: {conversion:?}");
-        };
-
-        if projections.is_empty() {
-            return Some(projections);
-        }
-
-        projections = projections.strip_prefix(&[DependencyProjection::NullableValue])?;
-        target = inner;
-    }
-
-    Some(projections)
-}
-
 /// Resolves one checked value projection while preserving declaration diagnostics and substitution.
 pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -261,16 +117,6 @@ pub(crate) fn reference_path<C: CheckerRequestContext + ?Sized>(
     prepare_reference_path(request, ty, projections, reached, None)
 }
 
-/// A portable effect records the exact number and position of descriptor reads.
-pub(crate) fn effect_reference_path<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-    projections: std::sync::Arc<[StorageProjection]>,
-    reads: &[u32],
-) -> crate::CheckerQueryResult<Option<(TypeId, bray_bound_tree::StorageReferencePath)>, C::UpstreamError> {
-    prepare_reference_path(request, ty, projections, None, Some(reads))
-}
-
 fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     mut ty: TypeId,
@@ -333,7 +179,7 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
             };
 
             if *projection == StorageProjection::OwnedTarget {
-                let pointer = crate::representation::raw_buffer_fields(request, ty)?.map(|fields| fields.pointer);
+                let pointer = crate::representation::raw_buffer_pointer(request, ty)?;
 
                 steps.push(StorageReferenceStep::Backing { index, target: projected, pointer });
             }
@@ -378,25 +224,6 @@ fn address_target_type<C: CheckerRequestContext + ?Sized>(
     crate::representation::reference_target_type(request, ty)
 }
 
-/// Selects the storage components that a path through an owned value names.
-pub(crate) fn owned_storage_projections(
-    projections: &[bray_symbols::ConstantProjectionKind],
-) -> Vec<StorageProjection> {
-    projections.iter().map(owned_storage_projection).collect()
-}
-
-pub(crate) fn owned_storage_preservation(
-    preservation: &bray_symbols::DependencyValuePreservation<bray_symbols::ConstantProjectionKind>,
-) -> bray_symbols::DependencyValuePreservation<StorageProjection> {
-    preservation
-        .try_map_projections(&mut |projection| Ok::<_, std::convert::Infallible>(owned_storage_projection(projection)))
-        .unwrap_or_else(|error| match error {})
-}
-
-fn owned_storage_projection(projection: &bray_symbols::ConstantProjectionKind) -> StorageProjection {
-    constant_storage_projection(*projection).expect("checked transfer contains only owning projections")
-}
-
 /// Selects the storage component that a component of a constant term names.
 pub(crate) fn constant_storage_projection(
     projection: bray_symbols::ConstantProjectionKind,
@@ -429,74 +256,6 @@ pub(crate) fn constant_projection(projection: StorageProjection) -> Option<bray_
         StorageProjection::ElementFromStart(index) => ConstantProjectionKind::ArrayElementOrdinal(index),
         _ => return None,
     })
-}
-
-/// Selects the storage components that a portable path names.
-/// An element whose index is not constant has no such component.
-pub(crate) fn storage_projections(
-    values: &bray_symbols::SemanticValueStore,
-    projections: &[DependencyProjection],
-) -> Option<Vec<StorageProjection>> {
-    projections
-        .iter()
-        .map(|projection| storage_projection(values, *projection))
-        .collect()
-}
-
-/// Selects storage components like [`storage_projections`], and keeps an element that a call input selects.
-pub(crate) fn effect_projections(
-    values: &bray_symbols::SemanticValueStore,
-    projections: &[DependencyProjection],
-) -> Option<Vec<StorageProjection>> {
-    projections
-        .iter()
-        .map(|projection| match *projection {
-            DependencyProjection::Element(term)
-                if let bray_symbols::ConstantTermData::CallableArgument(ordinal) = *values.constant_term_data(term) =>
-            {
-                Some(StorageProjection::ElementFromInput(ordinal))
-            }
-            projection => storage_projection(values, projection),
-        })
-        .collect()
-}
-
-pub(crate) fn storage_projection(
-    values: &bray_symbols::SemanticValueStore,
-    projection: DependencyProjection,
-) -> Option<StorageProjection> {
-    Some(match projection {
-        DependencyProjection::ProductField(field) => StorageProjection::ProductField(field),
-        DependencyProjection::TupleElement(index) => StorageProjection::TupleElement(index),
-        DependencyProjection::NullableValue => StorageProjection::NullableValue,
-        DependencyProjection::OwnedTarget => StorageProjection::OwnedTarget,
-        DependencyProjection::UninitPayload => StorageProjection::UninitPayload,
-        DependencyProjection::AnyElement => StorageProjection::AnyElement,
-        DependencyProjection::AddressTarget => StorageProjection::AddressTarget,
-        DependencyProjection::UnionPayloadField { variant, field } => {
-            StorageProjection::ActiveUnionPayloadField { variant, field }
-        }
-        DependencyProjection::Element(term) => StorageProjection::ElementFromStart(constant_index(values, term)?),
-    })
-}
-
-/// The element ordinal that a constant array selector names.
-fn constant_index(
-    values: &bray_symbols::SemanticValueStore,
-    term: bray_symbols::ConstantTermId,
-) -> Option<bray_symbols::SymbolOrdinal> {
-    let bray_symbols::ConstantTermData::Value(value) = values.constant_term_data(term) else {
-        return None;
-    };
-
-    let bray_symbols::ConstantValueKind::Integer(index) = values.constant_value_data(*value).kind() else {
-        return None;
-    };
-
-    index
-        .to_u64()
-        .and_then(|index| u32::try_from(index).ok())
-        .map(bray_symbols::SymbolOrdinal::new)
 }
 
 /// Resolves a checked storage component using its established declaration and substitution.
@@ -568,57 +327,5 @@ pub(super) fn element_projection<C: CheckerRequestContext + ?Sized>(
     match index {
         Some(index) => StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index)),
         None => StorageProjection::Element(selector),
-    }
-}
-
-pub(crate) fn dependency_projections<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    projections: &[StorageProjection],
-) -> Option<Vec<DependencyProjection>> {
-    projections
-        .iter()
-        .copied()
-        .map(|projection| dependency_projection(request, projection))
-        .collect()
-}
-
-/// Returns the portable path component of an actual evaluated value.
-pub(crate) fn dependency_projection<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    projection: StorageProjection,
-) -> Option<DependencyProjection> {
-    match projection {
-        StorageProjection::ProductField(field) => Some(DependencyProjection::ProductField(field)),
-        StorageProjection::TupleElement(index) => Some(DependencyProjection::TupleElement(index)),
-        StorageProjection::NullableValue => Some(DependencyProjection::NullableValue),
-        StorageProjection::ActiveUnionPayloadField { variant, field } => {
-            Some(DependencyProjection::UnionPayloadField { variant, field })
-        }
-        StorageProjection::OwnedTarget => Some(DependencyProjection::OwnedTarget),
-        StorageProjection::UninitPayload => Some(DependencyProjection::UninitPayload),
-        StorageProjection::AddressTarget => Some(DependencyProjection::AddressTarget),
-        StorageProjection::AnyElement => Some(DependencyProjection::AnyElement),
-        StorageProjection::ElementFromStart(index) => {
-            let values = request.semantic_values();
-
-            let value = values
-                .intern_constant_value(bray_symbols::ConstantValueData::new(
-                    crate::representation::representation_type(
-                        request,
-                        bray_compiler_known::RepresentationRole::ScalarUsize,
-                    ),
-                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(u64::from(
-                        index.raw(),
-                    ))),
-                ))
-                .expect("checked array index belongs to the same semantic store");
-
-            let term = values
-                .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
-                .expect("checked array selector belongs to the same semantic store");
-
-            Some(DependencyProjection::Element(term))
-        }
-        _ => None,
     }
 }

@@ -4,7 +4,6 @@ use hashbrown::{HashMap, HashSet};
 
 use super::super::ExecutionCondition;
 use super::graph::Graph;
-use super::range::Range;
 use super::types::ValueTypes;
 
 type Fact = (ExecutionCondition, bool);
@@ -13,7 +12,6 @@ type Fact = (ExecutionCondition, bool);
 struct Group {
     graph: Graph,
     answers: HashMap<ExecutionCondition, Option<bool>>,
-    ranges: HashMap<ExecutionCondition, Option<Range>>,
 }
 
 /// A group that the states with the same facts share and extend.
@@ -50,11 +48,7 @@ impl FactGroups {
 
         let graph = Graph::new(facts, Arc::clone(&self.types));
 
-        let group = Arc::new(Mutex::new(Group {
-            graph,
-            answers: HashMap::new(),
-            ranges: HashMap::new(),
-        }));
+        let group = Arc::new(Mutex::new(Group { graph, answers: HashMap::new() }));
 
         Arc::clone(self.groups.lock().expect(POISONED).entry(key).or_insert(group))
     }
@@ -194,22 +188,6 @@ impl Facts {
         group
     }
 
-    /// The integers that a value can be, or nothing when the facts contradict each other.
-    pub(crate) fn range(&self, value: &ExecutionCondition, cache: &FactGroups) -> Option<Range> {
-        let group = self.group_of(value, cache);
-        let mut group = group.lock().expect(POISONED);
-
-        if let Some(range) = group.ranges.get(value) {
-            return range.clone();
-        }
-
-        let range = group.graph.range(value);
-
-        group.ranges.insert(value.clone(), range.clone());
-
-        range
-    }
-
     pub(crate) fn decide(&self, goal: &ExecutionCondition, cache: &FactGroups) -> Option<bool> {
         let group = self.group_of(goal, cache);
         let mut group = group.lock().expect(POISONED);
@@ -229,21 +207,6 @@ impl Facts {
     /// there.
     pub(crate) fn prove(&self, goal: &ExecutionCondition, cache: &FactGroups) -> bool {
         self.decide(goal, cache) == Some(true) || self.contradict(cache)
-    }
-
-    /// Every condition that the facts mention and decide.
-    pub(crate) fn known(&self, cache: &FactGroups) -> std::collections::BTreeSet<Fact> {
-        (0..self.groups.len())
-            .flat_map(|group| {
-                let group = self.group(group, cache).lock().expect(POISONED);
-
-                group
-                    .graph
-                    .known()
-                    .map(|(condition, holds)| (condition.clone(), holds))
-                    .collect::<Vec<_>>()
-            })
-            .collect()
     }
 
     /// Whether the facts contradict each other, so that no execution gets here.

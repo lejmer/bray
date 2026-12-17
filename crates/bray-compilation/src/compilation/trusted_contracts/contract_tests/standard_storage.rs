@@ -1,10 +1,9 @@
 use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
 use crate::test_support::source_function_body_key;
 use bray_diagnostics::DiagnosticKind;
-use bray_symbols::{DependencyMutationKind, DependencyStorageEffect};
 
 #[test]
-fn production_byte_copy_does_not_publish_its_input_addresses() {
+fn production_byte_copy_lowers_its_checked_overlapping_copy() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
@@ -21,20 +20,6 @@ fn production_byte_copy_does_not_publish_its_input_addresses() {
         bray_ir::MirOperationKind::Memory(memory) if matches!(memory.kind(),
             bray_bound_tree::CheckedMemoryOperationKind::Copy { kind: bray_bound_tree::MemoryCopyKind::Overlapping, .. }))),
         "the production wrapper must execute its checked byte copy");
-
-    let dependencies =
-        crate::compilation::result_dependencies::source_function_dependencies(&compilation, "copy_spare_raw_bytes");
-
-    assert!(
-        !dependencies.effects().iter().any(|effect| matches!(
-            effect,
-            DependencyStorageEffect::Escape
-                | DependencyStorageEffect::Direct { kind: DependencyMutationKind::Escape, .. }
-                | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Escape, .. }
-        )),
-        "{:?}",
-        dependencies.effects()
-    );
 }
 
 #[test]
@@ -112,41 +97,17 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 }
 
 #[test]
-fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
+fn production_awaited_writer_checks_without_errors() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "into_sink_async");
 
     let lowered = compilation
-        .lowered_unit(key.clone())
+        .lowered_unit(key)
         .expect("the consuming async writer publishes its checked completion");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("the writer publishes its portable reports");
-
-    let dependencies = flow.value().dependencies();
-
-    for reports in dependencies
-        .captured_values()
-        .iter()
-        .filter_map(|outcome| outcome.report.as_deref())
-        .chain(
-            dependencies
-                .failure_outcomes()
-                .into_iter()
-                .flatten()
-                .filter_map(|row| row.report.as_deref()),
-        )
-    {
-        assert!(!reports.iter().any(|requirement| matches!(requirement,
-            bray_symbols::DependencyRequirement::Direct { subject, kind: bray_symbols::DependencyRequirementKind::StorageAlive }
-                if subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver)),
-            "a completed writer must not export its invocation receiver loan: {reports:?}");
-    }
 }
 
 #[test]
@@ -384,21 +345,6 @@ fn production_byte_reads_keep_their_loop_entry_evidence() {
 }
 
 #[test]
-fn bounded_collection_storage_effects_keep_their_physical_scope() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
-    for name in ["hash_table_clear_storage", "ordered_tree_clear_storage"] {
-        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
-
-        assert!(!dependencies.effects().iter().any(|effect| matches!(effect,
-            bray_symbols::DependencyStorageEffect::UnboundedMutation { kind, ambient, .. }
-                if !*ambient || !matches!(kind, bray_symbols::DependencyMutationKind::Dispose(_) | bray_symbols::DependencyMutationKind::Cleanup(_)))),
-            "{name}: {:?}", dependencies.effects());
-    }
-}
-
-#[test]
 fn production_collection_destructors_release_transferred_backing() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
@@ -439,25 +385,11 @@ fn production_collection_destructors_release_transferred_backing() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn production_buffer_views_keep_nested_allocations_bounded() {
+fn production_buffer_views_with_nested_allocations_check_without_errors() {
     let compilation = production_host_compilation("module app;");
 
     for name in ["slot_at", "record"] {
-        let key = source_function_body_key(&compilation, name);
-
-        let flow = compilation
-            .storage_flow(key)
-            .expect("production getter retains its storage analysis");
-
-        assert!(!flow.diagnostics().has_errors(), "{name}: {:?}", flow.diagnostics());
-
-        assert!(!flow.value().is_recovered(), "{name}: {:?}", flow.value());
-
-        assert!(
-            flow.value().dependencies().preserves_storage_on_normal_return(),
-            "{name}: {:?}",
-            flow.value().dependencies()
-        );
+        assert_lowers_without_errors(&compilation, name);
     }
 }
 

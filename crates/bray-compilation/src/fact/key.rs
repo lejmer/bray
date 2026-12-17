@@ -511,19 +511,9 @@ pub(crate) enum CompilationFactKey {
     VisibleBody(BoundUnitKey),
     /// Selected calls and local effects before correlated body flow.
     SelectedBodyBehavior(BoundUnitKey),
-    /// Immutable selected graph and cleanup shapes before contextual analysis.
-    PreparedBodyAnalysis(BoundUnitKey),
-    /// Jointly settled result dependency summaries for one demanded call component.
-    ResultDependencyComponent(BoundUnitKey),
-    /// Correlated immutable flow, storage, dependency, async, and behavior semantics.
-    BodySemantics(BoundUnitKey),
     ConstantBodyTemplate(BoundUnitKey),
     /// The normalized entries of one contract clause, with their assertions.
     ContractClauseEntries(BoundUnitKey),
-    /// Body-local unwind behavior and dependencies, independent of termination.
-    UnwindCandidate(BoundUnitKey),
-    /// Transitive checked unwind behavior for a callable body.
-    UnwindBehavior(BoundUnitKey),
     /// Reachable normalized behavior of one checked semantic body.
     CheckedBodyBehavior(BoundUnitKey),
     /// The lowering result for one exact checked semantic unit.
@@ -681,14 +671,9 @@ impl CompilationFactKey {
             | Self::StorageCleanup(key)
             | Self::MemoryOperations(key)
             | Self::VisibleBody(key)
-            | Self::UnwindCandidate(key)
-            | Self::UnwindBehavior(key)
             | Self::ConstantBodyTemplate(key)
             | Self::ContractClauseEntries(key)
             | Self::SelectedBodyBehavior(key)
-            | Self::PreparedBodyAnalysis(key)
-            | Self::ResultDependencyComponent(key)
-            | Self::BodySemantics(key)
             | Self::CheckedBodyBehavior(key)
             | Self::LoweredUnit(key)
             | Self::SourceOutputUnit(key)

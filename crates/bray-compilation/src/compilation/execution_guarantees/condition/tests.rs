@@ -1341,7 +1341,7 @@ fn completion_evidence_follows_the_returned_value_and_rejects_false_callee_promi
 }
 
 #[test]
-fn nonreturning_recursion_cannot_supply_a_runtime_completion_witness() {
+fn mutually_recursive_completion_claims_without_normal_outcomes_are_accepted() {
     let compilation = compilation(
         r#"
             module app;
@@ -1367,18 +1367,12 @@ fn nonreturning_recursion_cannot_supply_a_runtime_completion_witness() {
     );
 
     // Partial correctness applies only to normal outcomes. This cycle has none,
-    // so its completion claims supply no result to a caller and prove no termination.
+    // so its completion claims hold without supplying a result to a caller.
     assert!(
         !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );
-
-    for name in ["first", "second"] {
-        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
-
-        assert!(!dependencies.normal_completion());
-    }
 }
 
 #[test]

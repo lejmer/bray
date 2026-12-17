@@ -18,9 +18,6 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::TemplateExecutionRequirementOrder => {
             "lists template execution requirements out of strictly increasing order"
         }
-        Rule::TemplateImplementationEvidenceOrder => {
-            "lists the implementations that a template relies on out of strictly increasing order"
-        }
         Rule::InputKindDuplicate => "gives two template inputs the same kind",
         Rule::StateOutputOutsideConstantBody => {
             "gives a template input a state output outside a constant callable body"

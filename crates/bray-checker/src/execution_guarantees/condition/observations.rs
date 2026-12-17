@@ -1,5 +1,4 @@
 use super::ExecutionCondition;
-use super::retention::Set;
 use super::traversal::{NodeIdentity, visit_once};
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::collections::HashSet;
@@ -60,78 +59,6 @@ impl ExecutionCondition {
             }
             ObservationKind::Reference => Self::reference_value(owner().borrowed(), selected),
         }
-    }
-
-    /// Expires one finite evaluation while retaining independent owned snapshots.
-    pub(crate) fn without_evaluation(&self, mutation: bray_bound_tree::StorageMutation) -> Self {
-        if !self.depends_on(mutation) {
-            return self.clone();
-        }
-
-        use crate::ExecutionConditionKind as Kind;
-
-        let rewritten = match self.kind() {
-            Kind::DeferredValue { .. }
-            | Kind::CapturedValue { .. }
-            | Kind::StorageValue(..)
-            | Kind::Constructed(..)
-            | Kind::Discriminant(_)
-            | Kind::Descriptor(..)
-            | Kind::Present(_)
-            | Kind::Tagged(..) => self.map_children(|value| value.without_evaluation(mutation)),
-            Kind::Observation { owner, kind, .. }
-                if *kind == ObservationKind::Owned
-                    || *kind == ObservationKind::Reference && !owner.depends_on(mutation) =>
-            {
-                self.map_children(|value| value.without_evaluation(mutation))
-            }
-            // Scalar and proof terms cannot preserve their meaning after any
-            // contributing evaluation expires. A retired reference also loses
-            // its reached view, which never independently owned those contents.
-            _ => ExecutionCondition::unknown(),
-        };
-
-        self.reuse_unchanged(rewritten)
-    }
-
-    /// Closed memory predicates observe pointer descriptors and current scalar extents.
-    pub(crate) fn pointer_observations(
-        &self,
-        predicates: &std::collections::BTreeMap<bray_symbols::PredicateDefinitionSymbolId, &'static [usize]>,
-    ) -> Self {
-        let rewritten = match self.kind() {
-            crate::ExecutionConditionKind::Trusted(_) => {
-                self.map_children(|value| value.pointer_observations(predicates))
-            }
-            crate::ExecutionConditionKind::Operation(operator, operands) => {
-                ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-                    *operator,
-                    operands.iter().map(|value| value.pointer_observations(predicates)).collect(),
-                ))
-            }
-            crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments)
-                if let Some(pointers) = predicates.get(predicate) =>
-            {
-                Self::predicate(
-                    *predicate,
-                    *substitution,
-                    arguments
-                        .iter()
-                        .enumerate()
-                        .map(|(index, argument)| {
-                            if !pointers.contains(&index) {
-                                return argument.computed_value().clone();
-                            }
-
-                            argument.descriptor_identity().clone()
-                        })
-                        .collect(),
-                )
-            }
-            _ => self.clone(),
-        };
-
-        self.reuse_unchanged(rewritten)
     }
 
     /// The copied descriptor, independently of its scalar slot and reached contents.
@@ -238,20 +165,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Whether current observations belong to the same owned value or loan.
-    pub(crate) fn has_same_owner(&self, other: &Self) -> bool {
-        self.owner_match_key() == other.owner_match_key()
-    }
-
-    pub(super) fn owner_match_key(&self) -> (bool, &Self) {
-        let owner = self.owner_identity();
-
-        match owner.kind() {
-            crate::ExecutionConditionKind::Borrowed(referent) => (true, referent.owner_identity()),
-            _ => (false, owner),
-        }
-    }
-
     pub(crate) fn observation_path(&self) -> Option<(Self, Vec<bray_bound_tree::StorageProjection>)> {
         let mut value = self;
         let mut path = Vec::new();
@@ -323,7 +236,7 @@ impl ExecutionCondition {
         }
 
         if role == ObservationKind::Reference {
-            return matches!((Set::indexed_path(self), Set::indexed_path(owner)),
+            return matches!((indexed_path(self), indexed_path(owner)),
                 (Some((root, path)), Some((other, prefix))) if root == other && path.starts_with(&prefix));
         }
 
@@ -379,89 +292,6 @@ impl ExecutionCondition {
         inputs
     }
 
-    /// Component paths explicitly retained by this snapshot.
-    pub(crate) fn component_projections(&self) -> std::collections::BTreeSet<bray_bound_tree::StorageProjection> {
-        let mut value = self.computed_value();
-
-        while let Some(snapshot) = value.nullable_payload_snapshot() {
-            value = snapshot.computed_value();
-        }
-
-        match value.kind() {
-            crate::ExecutionConditionKind::Constructed(_, fields) => fields.iter().map(|(field, _)| *field).collect(),
-            crate::ExecutionConditionKind::Present(_) => [bray_bound_tree::StorageProjection::NullableValue].into(),
-            crate::ExecutionConditionKind::Literal(value)
-                if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent) =>
-            {
-                [bray_bound_tree::StorageProjection::NullableValue].into()
-            }
-            _ => Default::default(),
-        }
-    }
-
-    pub(crate) fn owned_components(&self) -> impl Iterator<Item = &Self> {
-        let present = match self.kind() {
-            crate::ExecutionConditionKind::Observation { contents: value, kind: ObservationKind::Owned, .. }
-                if !self
-                    .ownership_identity()
-                    .is_some_and(|(role, _)| role == ObservationKind::Reference) =>
-            {
-                Some(value.as_ref())
-            }
-            crate::ExecutionConditionKind::Present(value)
-            | crate::ExecutionConditionKind::CapturedValue { value, .. }
-            | crate::ExecutionConditionKind::DeferredValue { value, .. }
-            | crate::ExecutionConditionKind::Tagged(_, value) => Some(value.as_ref()),
-            crate::ExecutionConditionKind::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
-                if self
-                    .ownership_identity()
-                    .is_some_and(|(role, _)| role == ObservationKind::Owned) =>
-            {
-                self.nullable_payload_snapshot()
-            }
-            _ => None,
-        };
-
-        let fields = match self.kind() {
-            crate::ExecutionConditionKind::Constructed(_, fields) => fields.as_ref(),
-            _ => &[],
-        };
-
-        let prefix = match self.kind() {
-            crate::ExecutionConditionKind::StorageValue(
-                bray_symbols::CapturedValueOperation::Append | bray_symbols::CapturedValueOperation::OwningStorage(_),
-                values,
-            ) => values.as_ref(),
-            _ => &[],
-        };
-
-        let backing = match self.kind() {
-            crate::ExecutionConditionKind::Observation { contents, kind: ObservationKind::Reference, .. }
-            | crate::ExecutionConditionKind::Borrowed(contents) => contents.owning_storage_components(),
-            _ => Vec::new(),
-        };
-
-        let captures = match self.kind() {
-            crate::ExecutionConditionKind::DeferredValue { frame, .. } => {
-                Some(frame.producers.values().flat_map(|producer| {
-                    producer
-                        .entry
-                        .owned_inputs
-                        .iter()
-                        .filter_map(|ordinal| producer.entry.arguments.get(&crate::ValueName::argument(*ordinal)))
-                }))
-            }
-            _ => None,
-        };
-
-        present
-            .into_iter()
-            .chain(fields.iter().map(|(_, value)| value))
-            .chain(prefix.iter())
-            .chain(backing)
-            .chain(captures.into_iter().flatten())
-    }
-
     /// Returns independent clauses while preserving the guards within each clause.
     pub fn conjuncts(&self) -> impl Iterator<Item = &Self> {
         let mut pending = vec![self];
@@ -479,57 +309,6 @@ impl ExecutionCondition {
                 }
             }
         })
-    }
-
-    /// Whether every observed value is in the established unchanged set.
-    pub(crate) fn observes_only(&self, stable: impl Fn(&Self) -> bool) -> bool {
-        let mut pending = vec![self];
-        let mut visited = HashSet::new();
-
-        while let Some(value) = pending.pop() {
-            if !visit_once(&mut visited, NodeIdentity(value), !pending.is_empty()) {
-                continue;
-            }
-
-            if stable(value) {
-                continue;
-            }
-
-            match value.kind() {
-                crate::ExecutionConditionKind::ValueAlias(left, right)
-                | crate::ExecutionConditionKind::Element(left, right) => {
-                    pending.extend([left.as_ref(), right.as_ref()])
-                }
-                // A path name says how execution reached a join, which no later write changes.
-                crate::ExecutionConditionKind::Boolean(_)
-                | crate::ExecutionConditionKind::Literal(_)
-                | crate::ExecutionConditionKind::Variant(_)
-                | crate::ExecutionConditionKind::JoinPath(_)
-                | crate::ExecutionConditionKind::InitializedSnapshot(_, _, _)
-                | crate::ExecutionConditionKind::Entry { captured: true, .. }
-                | crate::ExecutionConditionKind::Descriptor(..) => {}
-                crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push(condition),
-                crate::ExecutionConditionKind::Borrowed(_)
-                | crate::ExecutionConditionKind::Observation { kind: ObservationKind::Reference, .. } => return false,
-                crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
-                    pending.extend([owner.as_ref(), value.as_ref()])
-                }
-                crate::ExecutionConditionKind::CapturedValue { value, .. }
-                | crate::ExecutionConditionKind::DeferredValue { value, .. }
-                | crate::ExecutionConditionKind::Tagged(_, value)
-                | crate::ExecutionConditionKind::VariantTest(_, value)
-                | crate::ExecutionConditionKind::Projection(_, value)
-                | crate::ExecutionConditionKind::Trusted(value)
-                | crate::ExecutionConditionKind::Present(value) => pending.push(value),
-                crate::ExecutionConditionKind::StorageValue(_, values)
-                | crate::ExecutionConditionKind::Predicate(_, _, values)
-                | crate::ExecutionConditionKind::Call(_, _, _, values, _)
-                | crate::ExecutionConditionKind::Operation(_, values) => pending.extend(values.iter()),
-                _ => return false,
-            }
-        }
-
-        true
     }
 
     fn push_observations<'a>(&'a self, pending: &mut Vec<&'a Self>) {
@@ -586,27 +365,9 @@ impl ExecutionCondition {
         })
     }
 
-    /// Whether every identified value in this condition is the same one.
-    pub(crate) fn observes_one_value(&self) -> bool {
-        // Different values can share a root bit, so one bit is not enough.
-        self.roots().count_ones() <= 1 && {
-            let mut values = self.observations().filter(|value| value.kind().root_bit() != 0);
-            let first = values.next();
-
-            values.all(|value| Some(value) == first)
-        }
-    }
-
     pub(crate) fn observes(&self, value: &Self) -> bool {
         self.observations()
             .any(|condition| condition == value || condition.overlaps_observation(value))
-    }
-
-    /// Observes an access subject through trusted claims, excluding ordinary guards.
-    pub(crate) fn observes_trusted(&self, value: &Self) -> bool {
-        self.observations().any(|condition| {
-            matches!(condition.kind(), crate::ExecutionConditionKind::Trusted(_)) && condition.observes(value)
-        })
     }
 
     /// Reports whether a completion clause observes its result. Unknown meaning
@@ -693,83 +454,19 @@ impl ExecutionCondition {
     }
 }
 
-/// Shares completed subtree answers for pure predicates over one immutable observation context.
-pub(crate) fn memoize_observations(
-    matches: impl Fn(&ExecutionCondition) -> bool,
-    exclude: impl Fn(&ExecutionCondition) -> bool,
-) -> impl Fn(&ExecutionCondition) -> bool {
-    let memo = std::cell::RefCell::new(hashbrown::HashMap::new());
+/// The root and component path that an observation of `value` names.
+fn indexed_path(value: &ExecutionCondition) -> Option<(ExecutionCondition, Vec<bray_bound_tree::StorageProjection>)> {
+    match value.kind() {
+        // Retaining a borrow preserves that view and its projections. It
+        // cannot retain or retire the referent's ownership on its own.
+        crate::ExecutionConditionKind::Borrowed(referent) => {
+            let (root, path) = referent.observation_path()?;
 
-    move |root| {
-        let remember = |value: &ExecutionCondition, result| {
-            // Retain the small immutable handle while this query scope owns its answer.
-            memo.borrow_mut().insert(value.clone(), result);
-        };
-
-        let mut parents = Vec::new();
-        let mut current = root;
-
-        'descend: loop {
-            let cached = memo.borrow().get(current).copied();
-
-            let result = if let Some(result) = cached {
-                result
-            } else {
-                let result = if exclude(current) {
-                    false
-                } else if matches(current) {
-                    true
-                } else {
-                    let mut children = Vec::new();
-
-                    current.push_observations(&mut children);
-
-                    if let Some(child) = children.pop() {
-                        parents.push((current, children));
-                        current = child;
-
-                        continue;
-                    }
-
-                    false
-                };
-
-                remember(current, result);
-
-                result
-            };
-
-            while let Some((parent, mut children)) = parents.pop() {
-                if !result && let Some(child) = children.pop() {
-                    parents.push((parent, children));
-                    current = child;
-
-                    continue 'descend;
-                }
-
-                remember(parent, result);
-            }
-
-            return result;
+            Some((root.borrowed(), path))
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ExecutionCondition;
-
-    #[test]
-    fn a_path_named_clause_observes_only_the_storage_of_its_claim() {
-        let claimed = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::slot(0)));
-        let path = ExecutionCondition::new(crate::ExecutionConditionKind::JoinPath(1));
-
-        let claim =
-            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(claimed.clone())));
-
-        let clause = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalOr, vec![path, claim]);
-
-        // A call that keeps the claimed value keeps the clause, because no write changes how a join was reached.
-        assert!(clause.observes_only(|value| *value == claimed));
+        _ if matches!(value.owner_identity().kind(), crate::ExecutionConditionKind::Borrowed(_)) => {
+            indexed_path(value.owner_identity())
+        }
+        _ => value.observation_path(),
     }
 }

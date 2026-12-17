@@ -1,5 +1,5 @@
 use crate::call_requirements::unproven_calls;
-use crate::test_support::source_function_body_key;
+use crate::test_support::source_function_diagnostics;
 use bray_compilation::{Compilation, CompilationRequest};
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::PackageIdentity;
@@ -118,13 +118,9 @@ fn assert_standard_memory_body_has_no_conflicting_borrow(source: &str) {
 fn assert_standard_memory_body_has_no_diagnostic(source: &str, diagnostic: DiagnosticKind) -> Compilation {
     let compilation = standard_memory_compilation(source);
 
-    let key = source_function_body_key(&compilation, "main");
+    let diagnostics = source_function_diagnostics(&compilation, "main");
 
-    let analysis = compilation
-        .storage_flow(key)
-        .unwrap_or_else(|error| panic!("storage-flow checking must publish: {error:?}"));
-
-    assert!(analysis.diagnostics().by_kind(diagnostic).next().is_none(), "{analysis:#?}");
+    assert!(diagnostics.by_kind(diagnostic).next().is_none(), "{diagnostics:#?}");
 
     compilation
 }

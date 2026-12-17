@@ -102,21 +102,12 @@ pub enum RuntimeDefaultOwnership {
 pub struct RuntimeDefaultBehavior {
     ownership: RuntimeDefaultOwnership,
     dependency_contract: DependencyContractTemplateId,
-    result_dependencies: DependencyContractTemplateId,
 }
 
 impl RuntimeDefaultBehavior {
     /// Creates the complete checked behavior retained by a runtime-default provider.
-    pub fn new(
-        ownership: RuntimeDefaultOwnership,
-        dependency_contract: DependencyContractTemplateId,
-        result_dependencies: DependencyContractTemplateId,
-    ) -> Self {
-        Self {
-            ownership,
-            dependency_contract,
-            result_dependencies,
-        }
+    pub fn new(ownership: RuntimeDefaultOwnership, dependency_contract: DependencyContractTemplateId) -> Self {
+        Self { ownership, dependency_contract }
     }
 
     /// Returns the produced value's ownership and borrowing disposition.
@@ -127,11 +118,6 @@ impl RuntimeDefaultBehavior {
     /// Returns evaluation requirements and `ValueDependencies` carried by the produced value.
     pub const fn dependency_contract(&self) -> DependencyContractTemplateId {
         self.dependency_contract
-    }
-
-    /// Returns dependencies retained by the produced value after evaluation completes.
-    pub const fn result_dependencies(&self) -> DependencyContractTemplateId {
-        self.result_dependencies
     }
 }
 
@@ -414,11 +400,7 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let behavior = RuntimeDefaultBehavior::new(
-            RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared),
-            dependencies,
-            dependencies,
-        );
+        let behavior = RuntimeDefaultBehavior::new(RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared), dependencies);
 
         let owner = CallableParameterSymbolId::from_symbol_id(SymbolId::new(4));
         let earlier = CallableParameterSymbolId::from_symbol_id(SymbolId::new(3));

@@ -726,54 +726,6 @@ fn general_generator_retains_its_partial_owner_on_panic() {
     );
 
     let key = source_function_body_key(&compilation, "main");
-    let unit = compilation.bound_unit(key.clone()).expect("generator has one checked body");
-
-    let storage = compilation
-        .storage_plan(key.clone())
-        .expect("staged element has planned storage");
-
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("generator growth has a checked failure exit");
-
-    let mut growth_failures = flow
-        .value()
-        .exits()
-        .iter()
-        .filter_map(|exit| {
-            let bray_bound_tree::AnyBoundNodeId::Expression(expression) = exit.exit() else {
-                return None;
-            };
-
-            let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) =
-                unit.value().view().expression(expression)
-            else {
-                return None;
-            };
-
-            if transfer.kind() != bray_bound_tree::BoundControlTransferKind::Yield {
-                return None;
-            }
-
-            let element = storage
-                .value()
-                .value_slot(transfer.operand()?)
-                .expect("yield has an evaluated element");
-
-            Some((exit, element))
-        })
-        .peekable();
-
-    assert!(growth_failures.peek().is_some(), "rejected growth exits the yield's scope");
-
-    assert!(
-        growth_failures.any(|(exit, staged)| exit
-            .lifecycle_resolution()
-            .iter()
-            .any(|access| { storage.value().root_identity(*access) == Some(staged) })),
-        "rejected growth disposes the evaluated element"
-    );
-
     let lowered = compilation.lowered_unit(key).expect("generator must lower");
     let mir = lowered_mir(&lowered);
 
@@ -996,7 +948,7 @@ fn generator_iteration_lowers_selected_cursor_operations() {
 }
 
 #[test]
-fn iteration_sources_preserve_termination_and_normal_completion() {
+fn completing_and_panicking_iteration_sources_check_and_lower() {
     let consumers = [
         "for value in produce() {}",
         "for value in move produce() {}",
@@ -1011,7 +963,7 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
         ("Range<i32>", "return 0..2;", &consumers[..4]),
     ] {
         for statement in statements {
-            for (production, completes) in [(ready, true), ("panic(\"source failure\");", false)] {
+            for production in [ready, "panic(\"source failure\");"] {
                 for execution in ["", "async "] {
                     let source = format!(
                         r#"
@@ -1044,11 +996,6 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
                         "{source}: {:?}",
                         compilation.check_diagnostics()
                     );
-
-                    let summary =
-                        crate::compilation::result_dependencies::source_function_dependencies(&compilation, "main");
-
-                    assert_eq!(summary.normal_completion(), completes, "{source}: {summary:?}");
 
                     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -1254,7 +1201,7 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
 }
 
 #[test]
-fn shared_generator_values_keep_their_original_reference_dependency() {
+fn references_yielded_by_shared_generators_can_be_returned() {
     let checked = compilation(
         r#"
         module app;
@@ -1283,58 +1230,6 @@ fn shared_generator_values_keep_their_original_reference_dependency() {
             return original;
         }
     "#,
-    );
-
-    let step = crate::test_support::source_function_storage_flow(&checked, "step");
-
-    let [bray_symbols::DependencyRequirement::FixedPoint { definitions, .. }] =
-        step.value().dependencies().requirements()
-    else {
-        panic!("generic iteration retains its symbolic result equation");
-    };
-
-    let input = definitions
-        .iter()
-        .flat_map(|definition| definition.iter())
-        .find_map(|requirement| {
-            if let bray_symbols::DependencyRequirement::ResultCall { inputs, .. } = requirement {
-                inputs.first()
-            } else {
-                None
-            }
-        })
-        .expect("the iterator result has its supplied receiver");
-
-    let parameter = bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-        bray_symbols::SymbolOrdinal::new(0),
-    ));
-
-    assert_eq!(
-        input.values(),
-        &[bray_symbols::DependencyRequirement::direct(
-            parameter.clone(),
-            bray_symbols::DependencyRequirementKind::ValueDependencies
-        ),]
-    );
-
-    assert_eq!(
-        input.storage(),
-        &[bray_symbols::DependencyRequirement::direct(
-            parameter,
-            bray_symbols::DependencyRequirementKind::StorageAlive
-        ),]
-    );
-
-    let flow = crate::test_support::source_function_storage_flow(&checked, "first_cursor");
-
-    assert_eq!(
-        flow.value().dependencies().requirements(),
-        &[bray_symbols::DependencyRequirement::direct(
-            bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(0)
-            )),
-            bray_symbols::DependencyRequirementKind::ValueDependencies,
-        ),]
     );
 
     assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());

@@ -459,36 +459,6 @@ pub const fn implementation_hook_may_propagate_synchronous_panic(hook: Option<Im
     )
 }
 
-pub(crate) fn exclude_impossible_call_outcomes<C: CheckerRequestContext + ?Sized>(
-    graph: &super::model::ControlFlowGraph,
-    request: crate::CheckerUnitView<'_, C>,
-    excluded: &mut std::collections::BTreeSet<super::id::AnalysisEdgeId>,
-) {
-    excluded.extend(graph.edges().iter().filter_map(|edge| {
-        let (invocation, kind) = match edge.refinement()? {
-            super::model::AnalysisRefinement::InvocationFailure(invocation, kind) => (invocation, kind),
-            // Scoped exit admission is keyed by its scope expression, like an owner's construction.
-            super::model::AnalysisRefinement::CleanupAdmissionFailure(invocation) => (
-                bray_bound_tree::BoundExecutionSite::Node(invocation.node()),
-                bray_symbols::DependencyFailureKind::Panic,
-            ),
-            _ => return None,
-        };
-
-        let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) =
-            invocation
-        else {
-            return None;
-        };
-
-        (match kind {
-            bray_symbols::DependencyFailureKind::Cancellation => request.call_cannot_cancel(expression),
-            bray_symbols::DependencyFailureKind::Panic => request.call_cannot_unwind(expression),
-        })
-        .then_some(edge.id())
-    }));
-}
-
 #[cfg(test)]
 mod tests {
     use bray_compiler_known::ImplementationHook;

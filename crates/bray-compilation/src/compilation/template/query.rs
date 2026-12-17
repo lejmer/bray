@@ -33,9 +33,6 @@ impl Compilation {
             cancellation,
         )?;
 
-        let result_dependencies = crate::compilation::binder::expression_result_dependencies(&context, &key)
-            .map_err(crate::compilation::binder::binding_query_error)?;
-
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
         let body = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
@@ -44,7 +41,6 @@ impl Compilation {
             bound.result().diagnostics(),
             semantics.result().diagnostics(),
             declared.result().diagnostics(),
-            result_dependencies.diagnostics(),
             patterns.result().diagnostics(),
             body.result().diagnostics(),
         ] {
@@ -79,8 +75,6 @@ impl Compilation {
             ))
             .with_constant_eligibility(constant_eligible),
             dependency,
-            *result_dependencies.value(),
-            [],
         );
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;

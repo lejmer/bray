@@ -178,35 +178,18 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
         &self.requirements
     }
 }
-define_stable_requirement!(
-    CheckedTemplateWitness,
-    "One selected implementation required by a checked template."
-);
 
 /// Portable checked behavior retained at a declaration boundary.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
     execution: CheckedTemplateExecution<I>,
     dependency_contract: I::DependencyContract,
-    result_dependencies: I::DependencyContract,
-    #[semantic(set)]
-    witnesses: Arc<[CheckedTemplateWitness<I>]>,
 }
 
 impl<I: SemanticIds> CheckedTemplateBehavior<I> {
-    /// Creates portable behavior as canonical sorted semantic sets.
-    pub fn new(
-        execution: CheckedTemplateExecution<I>,
-        dependency_contract: I::DependencyContract,
-        result_dependencies: I::DependencyContract,
-        witnesses: impl IntoIterator<Item = CheckedTemplateWitness<I>>,
-    ) -> Self {
-        Self {
-            execution,
-            dependency_contract,
-            result_dependencies,
-            witnesses: sorted_unique_shared_slice(witnesses),
-        }
+    /// Creates portable behavior.
+    pub const fn new(execution: CheckedTemplateExecution<I>, dependency_contract: I::DependencyContract) -> Self {
+        Self { execution, dependency_contract }
     }
 
     /// Returns the complete checked execution behavior of this template.
@@ -222,16 +205,6 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Returns the normalized portable dependency contract.
     pub const fn dependency_contract(&self) -> I::DependencyContract {
         self.dependency_contract
-    }
-
-    /// Returns selected implementation witnesses in canonical semantic-set order.
-    pub fn witnesses(&self) -> &[CheckedTemplateWitness<I>] {
-        &self.witnesses
-    }
-
-    /// Returns dependencies retained by the produced value after evaluation completes.
-    pub const fn result_dependencies(&self) -> I::DependencyContract {
-        self.result_dependencies
     }
 }
 
@@ -464,9 +437,7 @@ impl<I: SemanticIds> CheckedTemplate<I> {
 mod tests {
     use bray_symbols::{AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, SymbolId};
 
-    use super::{
-        CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateWitness,
-    };
+    use super::{CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement};
 
     #[test]
     fn behavior_sets_are_canonical_across_permutations_and_duplicates() {
@@ -482,12 +453,6 @@ mod tests {
                 CheckedTemplateExecutionRequirement::new(second),
             ]),
             dependencies,
-            dependencies,
-            [
-                CheckedTemplateWitness::new(second),
-                CheckedTemplateWitness::new(first),
-                CheckedTemplateWitness::new(second),
-            ],
         );
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
@@ -496,16 +461,10 @@ mod tests {
                 CheckedTemplateExecutionRequirement::new(second),
             ]),
             dependencies,
-            dependencies,
-            [
-                CheckedTemplateWitness::new(first),
-                CheckedTemplateWitness::new(second),
-            ],
         );
 
         assert_eq!(repeated, canonical);
         assert_eq!(repeated.execution_requirements().len(), 2);
-        assert_eq!(repeated.witnesses().len(), 2);
     }
 
     fn dependencies() -> bray_symbols::DependencyContractTemplateId {

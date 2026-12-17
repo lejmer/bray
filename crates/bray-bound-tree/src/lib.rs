@@ -136,7 +136,7 @@ pub use template::{
     CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput,
     CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateLoopBody,
     CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
-    CheckedTemplateTemporary, CheckedTemplateTemporaryId, CheckedTemplateWitness,
+    CheckedTemplateTemporary, CheckedTemplateTemporaryId,
 };
 pub use tree::{
     BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalkControl, BoundWalkEvent,

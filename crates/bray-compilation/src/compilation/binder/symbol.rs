@@ -11,11 +11,6 @@ mod environment;
 mod imported;
 mod initializer;
 mod module_surface;
-mod result_dependencies;
-pub(in crate::compilation) use result_dependencies::{
-    BodyAnalysis, anonymous_result_dependencies, default_result_dependencies, expression_result_dependencies,
-    source_body_semantics, static_result_dependencies,
-};
 mod static_storage;
 pub(in crate::compilation) use module_surface::using_path_candidates;
 pub(in crate::compilation) use static_storage::static_dependencies_from_contract;
@@ -33,9 +28,9 @@ pub(in crate::compilation) use contract::{
     contract_target_inputs, own_entry_count, trusted_capability_use_errors,
 };
 pub(in crate::compilation) use declaration_body::{
-    ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_clause_header,
-    callable_postcondition_sources, callable_requirement_source, checked_callable_type_contracts, clause_header,
-    clauses_in_force, default_dependency_contract, extend_dependency_contract_with_statics, static_dependency_root,
+    ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,
+    callable_requirement_source, checked_callable_type_contracts, clause_header, clauses_in_force,
+    default_dependency_contract, extend_dependency_contract_with_statics,
 };
 pub(in crate::compilation) use directive::bind_module_part_directives_for_selection;
 pub(in crate::compilation) use environment::{

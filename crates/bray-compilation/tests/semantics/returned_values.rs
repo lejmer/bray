@@ -1,3 +1,4 @@
+use crate::support::fixtures::assert_storage_flow_error_free;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -907,7 +908,7 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
 
         let key = source_function_body_key(&compilation, "good");
 
-        let flow = compilation.storage_flow(key).expect("storage flow must publish");
+        let flow = compilation.lowered_unit(key).expect("storage flow must publish");
 
         assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
     }
@@ -1087,16 +1088,15 @@ fn compound_assignments_install_through_their_destination_loan() {
 }
 
 #[test]
-fn normal_exit_references_follow_constructed_fields_and_nullable_conversion() {
-    for (result_type, body, depth) in [
-        ("&bool", "return value;", 0),
-        ("(&bool)?", "return value;", 1),
-        ("(&bool, bool)", "return (value, true);", 1),
-        ("Holder", "return { reference = value, flag = true };", 1),
+fn returned_borrows_may_pass_through_constructed_fields_and_nullable_conversion() {
+    for (result_type, body) in [
+        ("&bool", "return value;"),
+        ("(&bool)?", "return value;"),
+        ("(&bool, bool)", "return (value, true);"),
+        ("Holder", "return { reference = value, flag = true };"),
         (
             "Holder?",
             "let holder: Holder = { reference = value, flag = true }; return holder;",
-            2,
         ),
     ] {
         let source = format!(
@@ -1109,36 +1109,16 @@ fn normal_exit_references_follow_constructed_fields_and_nullable_conversion() {
         "#
         );
 
-        let application = compilation(&source);
-
-        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
-
-        assert!(!flow.diagnostics().has_errors(), "{source}\n{flow:#?}");
-
-        let references = flow.value().dependencies().borrows();
-
-        assert_eq!(references.len(), 1, "{source}\n{references:?}");
-
-        assert_eq!(
-            references[0].entry().expect("input origin"),
-            &bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(0)
-            ))
-        );
-
-        assert_eq!(references[0].exit().projections().len(), depth, "{source}");
+        assert_storage_flow_error_free(&compilation(&source), "returned");
     }
 }
 
 #[test]
-fn normal_exit_references_keep_original_stored_inputs() {
-    for (body, expected_parameter) in [
-        ("return holder.reference;", 0),
-        ("holder.reference = replacement; return holder.reference;", 1),
-        (
-            "let original = holder.reference; holder.reference = replacement; return original;",
-            0,
-        ),
+fn returning_a_stored_borrow_after_replacing_it_is_accepted() {
+    for body in [
+        "return holder.reference;",
+        "holder.reference = replacement; return holder.reference;",
+        "let original = holder.reference; holder.reference = replacement; return original;",
     ] {
         let source = format!(
             r#"
@@ -1150,31 +1130,12 @@ fn normal_exit_references_keep_original_stored_inputs() {
         "#
         );
 
-        let application = compilation(&source);
-
-        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
-
-        assert!(!flow.diagnostics().has_errors(), "{source}\n{:?}", flow.diagnostics());
-
-        let borrows = flow.value().dependencies().borrows();
-
-        let references = borrows
-            .iter()
-            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
-            .collect::<Vec<_>>();
-
-        assert_eq!(references.len(), 1, "{source}\n{references:?}");
-
-        assert_eq!(
-            references[0].entry().expect("input origin").subject_root(),
-            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(expected_parameter)),
-            "{source}"
-        );
+        assert_storage_flow_error_free(&compilation(&source), "returned");
     }
 }
 
 #[test]
-fn absent_return_payload_does_not_invent_a_conflicting_reference() {
+fn returning_none_or_a_borrow_as_a_nullable_is_accepted() {
     let application = compilation(
         r#"
         module app;
@@ -1185,118 +1146,7 @@ fn absent_return_payload_does_not_invent_a_conflicting_reference() {
     "#,
     );
 
-    let flow = crate::test_support::source_function_storage_flow(&application, "returned");
-
-    assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
-
-    assert_eq!(
-        flow.value().dependencies().borrows().as_ref(),
-        &[bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(
-                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-            )),
-            bray_symbols::DependencySubject::new(
-                bray_symbols::DependencySubjectRoot::Result,
-                [bray_symbols::DependencyProjection::NullableValue]
-            ),
-            bray_symbols::DependencyReferenceKind::Borrow,
-        )]
-    );
-}
-
-#[test]
-fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
-    let application = compilation(
-        r#"
-        module app;
-        struct Cell { mut value: bool; }
-        struct Pair { mut first: Cell; mut second: Cell; }
-        func caller(pos left: &mut Pair, pos right: &mut Pair) -> bool {
-            left.first.value = false;
-            return left.second.value && right.second.value;
-        }
-    "#,
-    );
-
-    let key = source_function_body_key(&application, "caller");
-
-    let storage = application
-        .storage_plan(key.clone())
-        .expect("fixture callable must have a storage plan");
-
-    let flow = application
-        .storage_flow(key)
-        .expect("fixture callable must have checked storage flow");
-
-    let storage = storage.value();
-
-    let (_, mutation) = flow.value().operation_invalidations().find(|(_, invalidation)| {
-        matches!(invalidation, bray_bound_tree::StorageInvalidation::Observed { accesses, .. } if !accesses.is_empty())
-    }).expect("assignment publishes resolved observations");
-
-    let bray_bound_tree::StorageInvalidation::Observed { accesses, .. } = mutation else {
-        unreachable!()
-    };
-
-    let mut checked_left = false;
-    let mut checked_right = false;
-    let mut checked_mutated = false;
-
-    for (access, _) in storage.access_entries() {
-        let Some(path) = storage.logical_path(access) else {
-            continue;
-        };
-
-        if path.projections.len() != 2 {
-            continue;
-        }
-
-        let Some(bray_bound_tree::StorageIdentity::Parameter(parameter)) = storage.identity(path.root) else {
-            continue;
-        };
-
-        let graph = application
-            .symbol_graph()
-            .expect("fixture compilation must build its symbol graph");
-
-        let parameter = graph
-            .callable_parameter(parameter)
-            .expect("fixture `callable_parameter` call must succeed");
-
-        let bray_bound_tree::StorageProjection::ProductField(field) = path.projections[0] else {
-            continue;
-        };
-
-        let field_name = graph
-            .member_name(field.into())
-            .expect("fixture `member_name` call must succeed");
-
-        if field_name.as_str() == "first" && parameter.ordinal() == 0 {
-            assert!(accesses.contains_key(&access), "the changed component is invalidated: {path:?}");
-
-            checked_mutated = true;
-            continue;
-        }
-
-        if field_name.as_str() != "second" {
-            continue;
-        }
-
-        if parameter.ordinal() == 0 {
-            assert!(!accesses.contains_key(&access), "same referent sibling is disjoint: {path:?}");
-
-            checked_left = true;
-        } else {
-            assert!(
-                !accesses.contains_key(&access),
-                "distinct exclusive input referents are disjoint: {path:?}"
-            );
-
-            checked_right = true;
-        }
-    }
-
-    assert!(checked_left && checked_right && checked_mutated);
+    assert_storage_flow_error_free(&application, "returned");
 }
 
 #[test]
@@ -1405,8 +1255,8 @@ fn mutable_callable_values_do_not_reuse_the_initial_anonymous_body() {
 }
 
 #[test]
-fn construction_inputs_preserve_exact_nullable_reference_origins() {
-    for (input, field, depth) in [("&bool", "(&bool)?", 2), ("(&bool)?", "((&bool)?)?", 3)] {
+fn construction_may_wrap_a_borrow_in_nested_nullables() {
+    for (input, field) in [("&bool", "(&bool)?"), ("(&bool)?", "((&bool)?)?")] {
         let source = format!(
             r#"
             module app;
@@ -1415,27 +1265,7 @@ fn construction_inputs_preserve_exact_nullable_reference_origins() {
         "#
         );
 
-        let application = compilation(&source);
-
-        let flow = crate::test_support::source_function_storage_flow(&application, "returned");
-
-        assert!(!flow.diagnostics().has_errors(), "{source}\n{flow:#?}");
-
-        let borrows = flow.value().dependencies().borrows();
-
-        let references = borrows
-            .iter()
-            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
-            .collect::<Vec<_>>();
-
-        assert_eq!(references.len(), 1, "{source}\n{references:?}");
-
-        assert_eq!(
-            references[0].entry().expect("input origin").subject_root(),
-            bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-        );
-
-        assert_eq!(references[0].exit().projections().len(), depth, "{source}\n{references:?}");
+        assert_storage_flow_error_free(&compilation(&source), "returned");
     }
 }
 

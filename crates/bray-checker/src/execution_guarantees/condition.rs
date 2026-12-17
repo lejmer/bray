@@ -7,8 +7,6 @@ mod observations;
 mod operands;
 mod ordering;
 mod proof;
-mod retained;
-mod retention;
 mod storage;
 mod substitution;
 mod tags;
@@ -24,12 +22,6 @@ pub use model::{
 };
 
 pub(crate) use context::{ExecutionProof, ExecutionProofCache};
-pub(crate) use retained::RetainedSnapshots;
-pub(crate) use retention::Set as ObservationSet;
-pub(crate) use substitution::{ExecutionSubstitution, GuardSubstitution, SnapshotSubstitution};
+pub(crate) use substitution::ExecutionSubstitution;
 
 pub use operands::ExecutionOperands;
-
-pub(crate) use memo::memoize_condition;
-
-pub(crate) use observations::memoize_observations;

@@ -1,5 +1,5 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundStructuredExpressionKind,
+    BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -183,22 +183,6 @@ pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     };
 
     request.source(expression.origin().source_anchor()).snippet()
-}
-
-pub(crate) fn bound_node_origin<C>(request: CheckerUnitView<'_, C>, node: AnyBoundNodeId) -> Option<BoundNodeOrigin>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match node {
-        AnyBoundNodeId::Expression(expression) => request.view().expression(expression).map(BoundExpression::origin),
-        AnyBoundNodeId::Pattern(pattern) => request.view().pattern(pattern).map(bray_bound_tree::BoundPattern::origin),
-        AnyBoundNodeId::Block(block) => request.view().block(block).map(bray_bound_tree::BoundBlock::origin),
-        AnyBoundNodeId::CallableBody(body) => request
-            .view()
-            .callable_body(body)
-            .copied()
-            .map(bray_bound_tree::BoundCallableBody::origin),
-    }
 }
 
 pub(crate) fn pattern_span<C>(request: CheckerUnitView<'_, C>, pattern: BoundPatternId) -> SourceSpan

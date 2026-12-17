@@ -129,44 +129,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
-    fn callable_result_dependencies(
-        &self,
-        callable: bray_symbols::CallableSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
-        self.binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
-                callable,
-            ))
-            .map(|result| *result.value())
-            .map_err(checker_binder_error)
-    }
-
-    fn anonymous_result_dependencies(
-        &self,
-        key: &bray_bound_tree::BoundUnitKey,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
-        crate::compilation::binder::anonymous_result_dependencies(&self.binding_context, key)
-            .map(|result| *result.value())
-            .map_err(checker_binder_error)
-    }
-
-    fn static_result_dependencies(
-        &self,
-        declaration: bray_symbols::StaticSymbolId,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
-        crate::compilation::binder::static_result_dependencies(&self.binding_context, declaration)
-            .map(|result| *result.value())
-            .map_err(checker_binder_error)
-    }
-
-    fn default_result_dependencies(
-        &self,
-        provider: bray_symbols::DefaultValueProvider,
-    ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
-        crate::compilation::binder::default_result_dependencies(&self.binding_context, provider)
-            .map_err(checker_binder_error)
-    }
-
     fn semantic_values(&self) -> &SemanticValueStore {
         self.binding_context.semantic_values()
     }

@@ -101,7 +101,7 @@ fn destructor_guarantees_hold_for_what_a_borrow_in_the_value_leads_to() {
 }
 
 #[test]
-fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
+fn initialized_moves_require_the_cleanup_write_on_every_path() {
     for (cleanup, valid) in [
         ("{ let writer: Writer = { slot = &mut slot }; }", true),
         (
@@ -143,31 +143,6 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
         let diagnostics = application.check_diagnostics();
 
         bray_testing::assert_error_free(diagnostics, valid, &source);
-
-        let flow = crate::test_support::source_function_storage_flow(&application, "caller");
-
-        let decision = flow
-            .value()
-            .memory_operations()
-            .iter()
-            .find(|decision| {
-                matches!(
-                    flow.value()
-                        .checked_memory_operation(decision.expression())
-                        .map(|operation| operation.kind()),
-                    Some(bray_bound_tree::CheckedMemoryOperationKind::UninitMove { .. })
-                )
-            })
-            .expect("caller retains its protected move operation");
-
-        assert_eq!(
-            decision.status(),
-            if valid {
-                bray_bound_tree::MemoryOperationStatus::Valid
-            } else {
-                bray_bound_tree::MemoryOperationStatus::MissingTrustedEvidence
-            }
-        );
     }
 }
 
@@ -308,11 +283,7 @@ fn conditional_cleanup_cannot_publish_unconditional_guarantees() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
-    use bray_symbols::{
-        DependencyMutationKind, DependencyProjection, DependencyStorageEffect, DependencySubjectRoot, SymbolOrdinal,
-    };
-
+fn finalizer_replaced_addresses_reach_destructors_only_when_proven() {
     let application = production_sync_compilation(
         r#"
         trusted module app;
@@ -444,40 +415,26 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
         "#,
     );
 
-    let cancellation = crate::CancellationToken::new();
-    let binding = application.binding_context(&cancellation).expect("fixture symbols bind");
-
-    let atomic = |effect: &DependencyStorageEffect| {
-        matches!(
-            effect,
-            DependencyStorageEffect::Atomic
-                | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Atomic, .. }
-                | DependencyStorageEffect::UnboundedMutation { kind: DependencyMutationKind::Atomic, .. }
-        )
-    };
-
     let cases = [
-        ("dispose_present", Some(0)),
-        ("dispose_optional", Some(1)),
-        ("dispose_parent", Some(0)),
-        ("dispose_optional_parent", Some(1)),
-        ("dispose_nested_optional_parent", Some(2)),
-        ("dispose_installed_child", None),
-        ("dispose_empty_child", None),
+        "dispose_present",
+        "dispose_optional",
+        "dispose_parent",
+        "dispose_optional_parent",
+        "dispose_nested_optional_parent",
+        "dispose_installed_child",
+        "dispose_empty_child",
     ]
-    .map(|(name, nullable_boundaries)| {
+    .map(|name| {
         let key = source_function_body_key(&application, name);
 
-        let lowered = application
-            .lowered_unit(key.clone())
-            .expect("fixture callable reaches lowering");
+        let lowered = application.lowered_unit(key).expect("fixture callable reaches lowering");
 
-        (name, nullable_boundaries, key, lowered)
+        (name, lowered)
     });
 
     let failed_lowering = cases
         .iter()
-        .filter_map(|(name, _, _, lowered)| {
+        .filter_map(|(name, lowered)| {
             (lowered.value().is_none() || lowered.diagnostics().has_errors()).then_some((*name, lowered.diagnostics()))
         })
         .collect::<Vec<_>>();
@@ -492,94 +449,6 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
         unproven.diagnostics(),
         DiagnosticKind::CheckingTrustedObligationNotProven,
     );
-
-    for (name, nullable_boundaries, key, _) in cases {
-        if nullable_boundaries.is_none() {
-            let dependencies = application
-                .dependency_contracts(key.clone())
-                .expect("the installer has checked lifecycle contracts");
-
-            let finalizer = dependencies
-                .value()
-                .lifecycle_dependencies()
-                .iter()
-                .find(|(instance, _)| {
-                    instance.definition().callable_symbol().kind() == bray_symbols::SymbolKind::Finalizer
-                })
-                .expect("the installer selects a finalizer")
-                .1;
-
-            assert!(
-                !finalizer.effects().iter().any(atomic),
-                "installing into the empty slot cannot invoke the child's destructor inside the finalizer: {finalizer:#?}"
-            );
-        }
-
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
-
-        let observed = summary.effects().iter().filter(|effect| atomic(effect)).collect::<Vec<_>>();
-
-        if name == "dispose_empty_child" {
-            assert!(
-                observed.is_empty(),
-                "the empty child performs no destructor effects: {summary:#?}"
-            );
-
-            continue;
-        }
-
-        let [DependencyStorageEffect::Indirect { addressed: true, reference, .. }] = observed.as_slice() else {
-            if nullable_boundaries.is_none() {
-                let flow = application.storage_flow(key).expect("the installer publishes reached cleanup");
-
-                panic!(
-                    "{name} performs one atomic store through the installed descriptor: {summary:#?} with flow {:#?}",
-                    flow.value()
-                );
-            }
-
-            panic!("{name} performs one atomic store through the installed descriptor: {summary:#?}");
-        };
-
-        assert_eq!(
-            reference.subject_root(),
-            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))
-        );
-
-        let Some(nullable_boundaries) = nullable_boundaries else {
-            assert!(
-                reference.projections().is_empty(),
-                "the installed child uses the caller's reference"
-            );
-
-            continue;
-        };
-
-        let field = match (nullable_boundaries, reference.projections()) {
-            (0, [DependencyProjection::ProductField(field)])
-            | (
-                1,
-                [
-                    DependencyProjection::NullableValue,
-                    DependencyProjection::ProductField(field),
-                ],
-            )
-            | (
-                2,
-                [
-                    DependencyProjection::NullableValue,
-                    DependencyProjection::ProductField(_),
-                    DependencyProjection::NullableValue,
-                    DependencyProjection::ProductField(field),
-                ],
-            ) => *field,
-            _ => panic!("{name} retains the original field supplying the replacement: {reference:?}"),
-        };
-
-        let name = binding.member_name(field.into()).expect("fixture field name");
-
-        assert_eq!(name.map(|name| name.as_str()), Some("replacement"));
-    }
 }
 
 #[test]

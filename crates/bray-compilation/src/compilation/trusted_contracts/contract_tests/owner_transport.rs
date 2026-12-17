@@ -1,5 +1,4 @@
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
-use crate::compilation::result_dependencies::source_function_dependencies;
 use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
@@ -192,13 +191,6 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
             let application = crate::test_support::production_standard_library_compilation(
                 crate::SelectedTarget::baseline(),
                 &source,
-            );
-
-            let published = source_function_dependencies(&application, "take_owned_report");
-
-            assert!(
-                !published.owned_result().is_empty(),
-                "the fixture must publish checked extraction lineage: {published:?}"
             );
 
             let checked = crate::test_support::source_function_lowering(&application, "caller");

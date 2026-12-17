@@ -1562,17 +1562,6 @@ fn witness_ownership_survives_imported_control_flow() {
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let contract =
-        crate::compilation::result_dependencies::source_function_dependencies(&provider, "create_owned_tuple_inferred");
-
-    let values = provider.semantic_value_store().expect("provider semantic values");
-
-    assert!(contract.common_carriers().iter().any(|carrier|
-        matches!(carrier.path(), [bray_symbols::DependencyProjection::TupleElement(index)] if index.raw() == 1)
-            && matches!(bray_checker::execution_condition_from_type_term(values, carrier.guarantee(), 1).expect("carrier guarantee is an execution condition").kind(),
-                bray_checker::ExecutionConditionKind::Trusted(_))),
-        "a whole nullable guarantee is independent of payload presence: {contract:#?}");
-
     let consumer = crate::test_support::compilation_with_dependencies("module app;", [execution_dependency(&provider)]);
 
     assert!(

@@ -1,66 +1,22 @@
-use bray_bound_tree::{BoundUnitId, ControlCompletion, ControlCompletionKind};
-use std::collections::BTreeSet;
+use bray_bound_tree::{ControlCompletion, ControlCompletionKind};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::fixed_point::{FixedPointDomain, FixedPointOutcome, FlowDirection, solve_fixed_point};
-use super::id::{AnalysisBlockId, AnalysisEdgeId};
+use super::id::AnalysisBlockId;
 use super::model::{
     AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, ControlFlowGraph,
 };
 
-pub(crate) struct ReachabilityResult {
-    unit: BoundUnitId,
-    reachable_blocks: Box<[bool]>,
-    reachable_edges: Box<[bool]>,
-    completion: ControlCompletion,
-}
-
-impl ReachabilityResult {
-    pub(super) fn is_block_reachable(&self, block: AnalysisBlockId) -> bool {
-        if block.unit() != self.unit {
-            return false;
-        }
-
-        block
-            .to_index()
-            .and_then(|index| self.reachable_blocks.get(index))
-            .copied()
-            .unwrap_or(false)
-    }
-
-    pub(super) fn is_edge_reachable(&self, edge: AnalysisEdgeId) -> bool {
-        if edge.unit() != self.unit {
-            return false;
-        }
-
-        edge.to_index()
-            .and_then(|index| self.reachable_edges.get(index))
-            .copied()
-            .unwrap_or(false)
-    }
-
-    pub(crate) const fn completion(&self) -> ControlCompletion {
-        self.completion
-    }
-}
-
+/// How the unit can complete, or nothing when the check was cancelled.
 pub(crate) fn analyze_reachability<C>(
     graph: &ControlFlowGraph,
     request: CheckerUnitView<'_, C>,
-) -> Option<ReachabilityResult>
+) -> Option<ControlCompletion>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    analyze_reachability_excluding(graph, request, &BTreeSet::new())
-}
-
-pub(crate) fn analyze_reachability_excluding<C: CheckerRequestContext + ?Sized>(
-    graph: &ControlFlowGraph,
-    request: CheckerUnitView<'_, C>,
-    excluded: &BTreeSet<AnalysisEdgeId>,
-) -> Option<ReachabilityResult> {
-    let forward_domain = ReachabilityDomain { graph, excluded };
+    let forward_domain = ReachabilityDomain { graph };
     let forward = solve_fixed_point(graph, &forward_domain, &request);
 
     let forward = match forward {
@@ -71,33 +27,7 @@ pub(crate) fn analyze_reachability_excluding<C: CheckerRequestContext + ?Sized>(
         }
     };
 
-    let reachable_blocks = graph
-        .blocks()
-        .iter()
-        .map(|block| state_is_reachable(&forward, block.id()))
-        .collect::<Box<[_]>>();
-
-    let reachable_edges = graph
-        .edges()
-        .iter()
-        .map(|edge| !excluded.contains(&edge.id()) && state_is_reachable(&forward, edge.source()))
-        .collect::<Box<[_]>>();
-
-    let completion = collect_completion(graph, &forward);
-
-    Some(ReachabilityResult {
-        unit: graph.unit(),
-        reachable_blocks,
-        reachable_edges,
-        completion,
-    })
-}
-
-fn state_is_reachable(
-    result: &super::fixed_point::FixedPointResult<ReachabilityState>,
-    block: AnalysisBlockId,
-) -> bool {
-    result.state(block).is_some_and(ReachabilityState::is_reachable)
+    Some(collect_completion(graph, &forward))
 }
 
 fn collect_completion(
@@ -160,10 +90,6 @@ impl ReachabilityState {
         self.recovered
     }
 
-    const fn is_reachable(&self) -> bool {
-        self.clean || self.recovered
-    }
-
     const fn after_recovery(self) -> Self {
         Self {
             clean: false,
@@ -174,7 +100,6 @@ impl ReachabilityState {
 
 pub(super) struct ReachabilityDomain<'a> {
     graph: &'a ControlFlowGraph,
-    excluded: &'a BTreeSet<AnalysisEdgeId>,
 }
 
 impl ReachabilityDomain<'_> {
@@ -219,10 +144,6 @@ impl FixedPointDomain for ReachabilityDomain<'_> {
     }
 
     fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
-        if self.excluded.contains(&edge.id()) {
-            return false;
-        }
-
         let incoming = if edge.kind() == AnalysisEdgeKind::Recovery {
             source.after_recovery()
         } else {
@@ -248,29 +169,4 @@ fn merge_state(target: &mut ReachabilityState, incoming: ReachabilityState) -> b
     *target = merged;
 
     changed
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_bound_tree::BoundUnitId;
-
-    use super::ReachabilityResult;
-    use crate::analysis::id::{AnalysisBlockId, AnalysisEdgeId};
-
-    #[test]
-    fn reachability_masks_reject_foreign_unit_ids() {
-        let unit = BoundUnitId::new(4);
-
-        let result = ReachabilityResult {
-            unit,
-            reachable_blocks: [true].into(),
-            reachable_edges: [true].into(),
-            completion: Default::default(),
-        };
-
-        let foreign = BoundUnitId::new(5);
-
-        assert!(!result.is_block_reachable(AnalysisBlockId::from_slot(foreign, 0)));
-        assert!(!result.is_edge_reachable(AnalysisEdgeId::from_slot(foreign, 0)));
-    }
 }

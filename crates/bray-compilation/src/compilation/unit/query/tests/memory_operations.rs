@@ -52,21 +52,14 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
 
     assert!(matches!(operation.kind(), CheckedMemoryOperationKind::Null { .. }));
 
-    let repeated = match compilation.memory_operations(key) {
+    let repeated = match compilation.memory_operations(key.clone()) {
         Ok(operations) => operations,
         Err(error) => panic!("repeated memory operations must publish: {error:?}"),
     };
 
     assert!(Arc::ptr_eq(&first, &repeated));
 
-    let flow = match compilation.storage_flow(source_callable_body_key(&compilation)) {
-        Ok(flow) => flow,
-        Err(error) => panic!("storage flow must publish: {error:?}"),
-    };
+    let lowered = compilation.lowered_unit(key).expect("null pointer body must lower");
 
-    let [decision] = flow.value().memory_operations() else {
-        panic!("storage flow must retain the null operation decision");
-    };
-
-    assert_eq!(decision.status(), bray_bound_tree::MemoryOperationStatus::Valid);
+    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }

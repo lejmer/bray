@@ -1,5 +1,6 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::{compilation, lowered_mir, source_function_diagnostics, source_function_lowering};
 
+use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -36,9 +37,9 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
 
             assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
 
-            let lowered = crate::test_support::source_function_lowering(&compilation, "main");
+            let lowered = source_function_lowering(&compilation, "main");
 
-            let mir = crate::test_support::lowered_mir(&lowered);
+            let mir = lowered_mir(&lowered);
 
             let calls = mir
                 .operations()
@@ -52,7 +53,7 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
 }
 
 #[test]
-fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
+fn singleton_member_moves_are_rejected_only_when_the_container_has_cleanup() {
     for (lifecycle, whole_value_cleanup) in [
         ("", false),
         ("destruct() {}", true),
@@ -74,96 +75,21 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
             );
 
             let compilation = compilation(&source);
-            let key = source_function_body_key(&compilation, "unpack");
+            let diagnostics = source_function_diagnostics(&compilation, "unpack");
 
-            let storage = compilation
-                .storage_plan(key.clone())
-                .expect("fixture callable must have a storage plan");
-
-            let flow = compilation
-                .storage_flow(key.clone())
-                .expect("fixture callable must complete storage-flow analysis");
-
-            if !whole_value_cleanup {
-                assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
+            if whole_value_cleanup {
+                assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingIncompleteLifecycleStorage);
             } else {
-                assert_goal_state_diagnostic_kind(
-                    flow.diagnostics(),
-                    DiagnosticKind::CheckingIncompleteLifecycleStorage,
-                );
-            }
-
-            let root = storage
-                .value()
-                .identity_entries()
-                .find_map(|(id, identity)| {
-                    matches!(identity, bray_bound_tree::StorageIdentity::Parameter(_)).then_some(id)
-                })
-                .expect("fixture selection must find its expected value");
-
-            assert!(
-                flow.value().operations().iter().any(|operation| {
-                    operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-                        && operation.purpose() == bray_bound_tree::StorageAccessPurpose::Move
-                        && storage.value().root_identity(operation.access()) == Some(root)
-                        && !storage.value().is_root_access(operation.access())
-                }),
-                "{source}"
-            );
-
-            if !whole_value_cleanup {
-                assert!(
-                    flow.value().exits().iter().all(|exit| !exit.initialization().is_live(root)),
-                    "{source}"
-                );
-            } else {
-                assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .any(|exit| exit.initialization().moves(Some(root)).next().is_some()),
-                    "{source}"
-                );
-
-                assert!(
-                    !flow
-                        .value()
-                        .exits()
-                        .iter()
-                        .any(|exit| exit.initialization().is_fully_moved(root)),
-                    "{source}"
-                );
-
-                let analysis = compilation
-                    .async_analysis(key)
-                    .expect("fixture callable must complete async analysis");
-
-                bray_testing::assert_goal_state_diagnostic_kind(
-                    analysis.diagnostics(),
-                    DiagnosticKind::CheckingIncompleteLifecycleStorage,
-                );
-
-                assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .flat_map(|exit| exit.cleanup_recoveries())
-                        .any(|decision| decision.identity() == root
-                            && decision.disposition()
-                                == bray_bound_tree::AsyncStorageExitDisposition::Recovered(
-                                    bray_bound_tree::AsyncStorageExitRecoveryCause::UnavailablePartialCleanup
-                                )),
-                    "{source}: {:?}",
-                    flow.value().exits()
-                );
+                assert!(!diagnostics.has_errors(), "{source}: {diagnostics:?}");
             }
         }
     }
 }
 
 #[test]
-fn cleanup_mutation_does_not_fold_branches_using_old_contents() {
-    let source = r#"
+fn cleanup_mutation_keeps_later_branches_reachable() {
+    let compilation = compilation(
+        r#"
         module example;
         struct Counter { mut value: i32; }
         struct Guard { counter: &mut Counter; destruct() { self.counter.value = 1; } }
@@ -174,25 +100,8 @@ fn cleanup_mutation_does_not_fold_branches_using_old_contents() {
             counter.value = 2;
             return 0;
         }
-    "#;
-
-    let compilation = compilation(source);
-    let key = source_function_body_key(&compilation, "main");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
-
-    let writes = flow
-        .value()
-        .operations()
-        .iter()
-        .filter(|operation| operation.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
-        .collect::<Vec<_>>();
-
-    assert_eq!(writes.len(), 1);
-
-    assert_eq!(writes[0].status(), bray_bound_tree::StorageOperationStatus::Valid, "{flow:?}");
+    "#,
+    );
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -202,56 +111,7 @@ fn cleanup_mutation_does_not_fold_branches_using_old_contents() {
 }
 
 #[test]
-fn literal_string_cleanup_publishes_its_proven_empty_effect() {
-    let compilation = compilation(
-        r#"
-        module example;
-        func main()
-        {
-            let value = "retained literal";
-        }
-        "#,
-    );
-
-    let key = source_function_body_key(&compilation, "main");
-
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
-
-    let mut checked = 0;
-
-    for plan in flow.value().exits() {
-        for access in plan.lifecycle_resolution() {
-            let occurrence = bray_bound_tree::BoundExecutionSite::Cleanup(plan.exit());
-            let mut mutations = flow.value().opaque_cleanup_mutations(occurrence, *access).peekable();
-
-            assert!(mutations.peek().is_some(), "scheduled literal cleanup must reach a mutation");
-
-            for (_, part, invalidation) in mutations {
-                assert_eq!(part, 0);
-
-                assert!(matches!(
-                    invalidation,
-                    bray_bound_tree::StorageInvalidation::Observed { accesses, .. } if accesses.is_empty()
-                ));
-
-                checked += 1;
-            }
-        }
-    }
-
-    assert!(checked > 0, "literal cleanup must publish a selected transition");
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
-}
-
-#[test]
-fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
+fn reinitializing_a_moved_destination_lowers_valid_mir() {
     for body in [
         "take(value); value = Value { value = false };",
         "value = identity(value);",
@@ -280,42 +140,12 @@ fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
             "#,
         ));
 
-        let key = source_function_body_key(&compilation, "main");
-
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("fixture callable must complete storage-flow analysis");
-
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
-
-        assert_eq!(flow.value().replacements().len(), 1, "{body}: {flow:?}");
-
-        assert_eq!(
-            flow.value().replacements()[0].state(),
-            bray_bound_tree::StorageReplacementState::Absent
-        );
-
-        assert_eq!(
-            compilation
-                .lowered_unit(key)
-                .expect("fixture callable must lower successfully")
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR")
-                .validate(),
-            Ok(())
-        );
+        assert_main_lowers_valid_mir(&compilation, body);
     }
 }
 
 #[test]
-fn replacement_cleanup_retains_the_previous_nullable_presence() {
+fn replacing_a_nullable_with_a_finalizer_lowers_valid_mir() {
     for initializer in ["none", "Value { value = true }"] {
         let compilation = compilation(&format!(
             r#"
@@ -336,41 +166,12 @@ fn replacement_cleanup_retains_the_previous_nullable_presence() {
             "#,
         ));
 
-        let key = source_function_body_key(&compilation, "main");
-
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("fixture callable must complete storage-flow analysis");
-
-        let decisions = flow.value().replacements();
-
-        assert_eq!(decisions.len(), 1);
-
-        assert_eq!(decisions[0].definitely_absent().is_empty(), initializer != "none");
-
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{initializer}: {:?}",
-            compilation.check_diagnostics()
-        );
-
-        assert_eq!(
-            compilation
-                .lowered_unit(key)
-                .expect("fixture callable must lower successfully")
-                .value()
-                .as_ref()
-                .expect("fixture optional value must be present")
-                .mir()
-                .expect("fixture instance must retain its MIR")
-                .validate(),
-            Ok(())
-        );
+        assert_main_lowers_valid_mir(&compilation, initializer);
     }
 }
 
 #[test]
-fn replacement_cleanup_retains_the_previous_union_variant() {
+fn replacing_a_union_variant_with_a_finalizer_lowers_valid_mir() {
     let compilation = compilation(
         r#"
         module example;
@@ -402,39 +203,11 @@ fn replacement_cleanup_retains_the_previous_union_variant() {
         "#,
     );
 
-    let key = source_function_body_key(&compilation, "main");
-
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
-
-    let decisions = flow.value().replacements();
-
-    assert_eq!(decisions.len(), 1);
-    assert!(!decisions[0].definitely_absent().is_empty());
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
-
-    assert_eq!(
-        compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully")
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .validate(),
-        Ok(())
-    );
+    assert_main_lowers_valid_mir(&compilation, "union replacement");
 }
 
 #[test]
-fn compound_assignment_publishes_replacement_after_the_operation_completes() {
+fn compound_assignment_lowers_valid_mir() {
     let compilation = compilation(
         r#"
         module example;
@@ -447,36 +220,11 @@ fn compound_assignment_publishes_replacement_after_the_operation_completes() {
         "#,
     );
 
-    let key = source_function_body_key(&compilation, "main");
-
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
-
-    assert_eq!(flow.value().replacements().len(), 1);
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
-
-    assert_eq!(
-        compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully")
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .validate(),
-        Ok(())
-    );
+    assert_main_lowers_valid_mir(&compilation, "compound assignment");
 }
 
 #[test]
-fn compound_assignment_retains_its_async_replacement_cleanup() {
+fn compound_assignment_with_an_async_finalizer_lowers_valid_mir() {
     let compilation = compilation(
         r#"
         module example;
@@ -506,37 +254,17 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert_main_lowers_valid_mir(&compilation, "async compound assignment");
+}
 
-    let key = source_function_body_key(&compilation, "main");
+/// Asserts that a compilation has no diagnostics and that its `main` lowers to valid MIR.
+#[track_caller]
+fn assert_main_lowers_valid_mir(compilation: &Compilation, case: &str) {
+    let diagnostics = compilation.check_diagnostics();
 
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
+    assert!(diagnostics.is_empty(), "{case}: {diagnostics:?}");
 
-    let replacement = flow.value().replacements()[0].expression();
+    let lowered = source_function_lowering(compilation, "main");
 
-    assert!(
-        flow.value()
-            .suspensions()
-            .iter()
-            .any(|snapshot| snapshot.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
-    );
-
-    assert_eq!(
-        compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully")
-            .value()
-            .as_ref()
-            .expect("fixture optional value must be present")
-            .mir()
-            .expect("fixture instance must retain its MIR")
-            .validate(),
-        Ok(())
-    );
+    assert_eq!(lowered_mir(&lowered).validate(), Ok(()), "{case}");
 }

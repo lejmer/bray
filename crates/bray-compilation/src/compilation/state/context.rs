@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_bound_tree::{
-    BoundUnit, CheckedBodyBehavior, CheckedBodySemantics, CheckedControlFlow, CheckedExpressionSemantics,
-    CheckedMemoryOperations, CheckedPatterns, DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
+    BoundUnit, CheckedBodyBehavior, CheckedControlFlow, CheckedExpressionSemantics, CheckedMemoryOperations,
+    CheckedPatterns, DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
 };
 use bray_checker::{TargetValidity, TargetValidityRequest};
 use bray_codegen::{CodegenConfiguration, CodegenOutcome};
@@ -148,22 +148,10 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) storage_cleanup: UnitQueryCache<bray_bound_tree::CheckedStorageCleanup>,
     pub(in crate::compilation) memory_operations: UnitQueryCache<CheckedMemoryOperations>,
     pub(in crate::compilation) visible_bodies: UnitQueryCache<Option<VisibleBody>>,
-    pub(in crate::compilation) unwind_candidates: UnitQueryCache<bray_checker::UnwindCandidate>,
-    pub(in crate::compilation) unwind_behavior: UnitQueryCache<bray_bound_tree::UnwindBehavior>,
     pub(in crate::compilation) constant_body_templates: UnitQueryCache<Option<bray_bound_tree::CheckedTemplate>>,
     pub(in crate::compilation) contract_clause_entries:
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
     pub(in crate::compilation) selected_body_behavior: UnitQueryCache<bray_bound_tree::BodyBehaviorContributions>,
-    // Membership belongs to this immutable compilation snapshot. Do not reuse it across edits.
-    pub(in crate::compilation) result_dependency_membership:
-        Mutex<BTreeMap<bray_checker::ResultDependencyOwner, Arc<[bray_checker::ResultDependencyOwner]>>>,
-    #[cfg(test)]
-    pub(in crate::compilation) result_dependency_discoveries: std::sync::atomic::AtomicUsize,
-    pub(in crate::compilation) result_dependency_components: UnitQueryCache<
-        std::collections::BTreeMap<bray_checker::ResultDependencyOwner, crate::compilation::binder::BodyAnalysis>,
-    >,
-    pub(in crate::compilation) prepared_body_analysis: UnitQueryCache<bray_checker::PreparedBodyAnalysis>,
-    pub(in crate::compilation) body_semantics: UnitQueryCache<Arc<CheckedBodySemantics>>,
     pub(in crate::compilation) checked_body_behaviors: UnitQueryCache<CheckedBodyBehavior>,
     pub(in crate::compilation) lowered_units: UnitQueryCache<Option<bray_lowering::LoweredUnit>>,
     pub(in crate::compilation) source_outputs: crate::compilation::source_output::SourceOutputs,

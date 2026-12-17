@@ -252,64 +252,6 @@ impl ExecutionCondition {
 
         Self::new(K::Element(Arc::new(self), Arc::new(index)))
     }
-
-    /// Update retained data along a checked storage path without losing its selectors.
-    pub(crate) fn with_component(&self, path: &[bray_bound_tree::StorageProjection], value: Self) -> Self {
-        if path.is_empty() {
-            return value;
-        }
-
-        self.replace_component_data(path, value.into_component_data())
-    }
-
-    fn replace_component_data(&self, path: &[bray_bound_tree::StorageProjection], value: Self) -> Self {
-        use bray_bound_tree::StorageProjection;
-
-        let Some((projection, rest)) = path.split_first() else {
-            return value;
-        };
-
-        if let K::CapturedValue { value: current, storage } = self.kind() {
-            let updated = storage.with_component(path, value.inline_captured_storage());
-
-            return current.replace_component_data(path, value).captured_value(updated);
-        }
-
-        if let Some(data) = self.current_referent() {
-            return self.with_referent(data.replace_component_data(path, value));
-        }
-
-        if let K::Observation { owner, contents, kind } = self.kind() {
-            return Self::observation(owner.as_ref().clone(), contents.replace_component_data(path, value), *kind);
-        }
-
-        if let Some(snapshot) = self.nullable_payload_snapshot() {
-            let updated = snapshot.replace_component_data(path, value);
-
-            if updated == *snapshot {
-                return self.clone();
-            }
-
-            let K::Projection(_, owner) = self.kind() else {
-                unreachable!("a nullable payload snapshot retains its owner projection");
-            };
-
-            return owner
-                .replace_component_data(&[StorageProjection::NullableValue], updated)
-                .project(StorageProjection::NullableValue);
-        }
-
-        // Stored components contain payload data. The extraction view retains
-        // its owner separately and must not become its own payload's backing.
-        let previous = self.clone().project(*projection).into_component_data();
-        let child = previous.replace_component_data(rest, value);
-
-        if child == previous {
-            return self.clone();
-        }
-
-        Self::constructed(self.clone(), Arc::from([(*projection, child)]))
-    }
 }
 
 #[cfg(test)]

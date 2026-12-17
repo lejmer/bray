@@ -151,7 +151,7 @@ fn production_observer_keeps_authority_through_conditional_protocol_changes() {
                 name,
             );
 
-            let flow = compilation.storage_flow(key).expect("production observer storage flow");
+            let flow = compilation.lowered_unit(key).expect("production observer storage flow");
 
             assert!(!flow.diagnostics().has_errors(), "{target:?}: {:?}", flow.diagnostics());
         }

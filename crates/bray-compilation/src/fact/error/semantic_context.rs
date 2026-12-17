@@ -215,16 +215,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "visible_body"
         }
-        Fact::UnwindCandidate(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "unwind_candidate"
-        }
-        Fact::UnwindBehavior(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "unwind_behavior"
-        }
         Fact::ConstantBodyTemplate(unit) => {
             push_bound_unit_key(fields, unit);
 
@@ -239,21 +229,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             push_bound_unit_key(fields, unit);
 
             "selected_body_behavior"
-        }
-        Fact::PreparedBodyAnalysis(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "prepared_body_analysis"
-        }
-        Fact::ResultDependencyComponent(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "result_dependency_component"
-        }
-        Fact::BodySemantics(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "body_semantics"
         }
         Fact::CheckedBodyBehavior(unit) => {
             push_bound_unit_key(fields, unit);

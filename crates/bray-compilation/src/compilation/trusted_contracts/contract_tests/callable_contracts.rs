@@ -1,5 +1,4 @@
-use super::fixtures::{assert_lowers_without_errors, production_host_compilation, production_sync_compilation};
-use crate::compilation::result_dependencies::callable_dependencies;
+use super::fixtures::production_host_compilation;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
@@ -79,51 +78,6 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
             &source,
         );
     }
-}
-
-#[test]
-fn invoking_a_callable_does_not_publish_its_code_address() {
-    let application = production_sync_compilation(
-        r#"
-        trusted module app;
-        using core.memory;
-        using std.memory;
-        callable Callback = @abi(c) func();
-        trusted func invoke(pos pointer: FunctionPointer<Callback>)
-            requires(trusted core.memory.callable_address_valid<Callback>(pointer = pointer))
-            uses(layout_reinterpret, foreign_call)
-        {
-            let operation = trusted std.memory.callable_from_pointer<Callback>(pointer);
-            operation();
-        }
-    "#,
-    );
-
-    assert_lowers_without_errors(&application, "invoke");
-
-    let callable = crate::test_support::source_function(&application, "invoke");
-    let template = callable_dependencies(&application, callable.into());
-
-    assert!(
-        !template.effects().iter().any(|effect| matches!(
-            effect,
-            bray_symbols::DependencyStorageEffect::Escape
-                | bray_symbols::DependencyStorageEffect::Direct {
-                    kind: bray_symbols::DependencyMutationKind::Escape,
-                    ..
-                }
-                | bray_symbols::DependencyStorageEffect::Indirect {
-                    kind: bray_symbols::DependencyMutationKind::Escape,
-                    ..
-                }
-        )),
-        "capture-free invocation must not publish its code address: {template:#?}"
-    );
-
-    assert!(
-        !template.preserves_storage_on_normal_return(),
-        "foreign invocation still has opaque effects"
-    );
 }
 
 #[test]

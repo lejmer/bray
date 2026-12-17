@@ -795,7 +795,7 @@ const API: &str = r"
 ";
 
 #[test]
-fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
+fn matching_a_returned_choice_relies_only_on_its_proven_shape() {
     let declarations = r#"
         trusted module api;
         struct Marker {}
@@ -870,13 +870,6 @@ fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
                     bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
                 );
             }
-
-            if ensures_empty {
-                let completion =
-                    crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
-
-                assert!(completion.normal_completion());
-            }
         }
     }
 }
@@ -945,39 +938,6 @@ fn two_input_owner_selection_keeps_only_the_selected_witness() {
                     bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
                 );
             }
-        }
-    }
-
-    let values = provider.semantic_value_store().expect("provider semantic values");
-
-    let expected = [0, 1]
-        .map(|ordinal| {
-            values
-                .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-                    bray_symbols::SymbolOrdinal::new(ordinal),
-                ))
-                .expect("formal selection input")
-        })
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
-
-    for name in ["select", "nested"] {
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
-
-        let actual = summary
-            .owned_result()
-            .transfers()
-            .map(|transfer| transfer.input())
-            .collect::<std::collections::BTreeSet<_>>();
-
-        if actual != expected
-            || !summary.owned_result().guaranteed_transfers().is_empty()
-            || summary
-                .owned_result()
-                .transfers()
-                .any(|transfer| !transfer.preservation().preserves_value())
-        {
-            failures.push(format!("{name} must retain both possible inputs and their ordinary contents without unconditionally selecting either: {:?}", summary.owned_result()));
         }
     }
 
@@ -2440,26 +2400,6 @@ fn check(provider: &crate::Compilation, imported: bool, name: &str, body: &str, 
         ));
     }
 
-    let completion = match name {
-        "only_return_False"
-        | "only_deferred_False"
-        | "impossible_choice"
-        | "scalar_impossible_completion"
-        | "captured_false_selector" => Some(false),
-        "only_return_True"
-        | "only_deferred_True"
-        | "possible_choice"
-        | "inactive_never_returning_future"
-        | "captured_true_selector" => Some(true),
-        _ => None,
-    };
-
-    if let Some(completion) = completion {
-        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
-
-        assert_eq!(dependencies.normal_completion(), completion, "{name}, imported={imported}");
-    }
-
     None
 }
 
@@ -2892,8 +2832,7 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
                 assert_eq!(
                     !diagnostics.has_errors(),
                     valid,
-                    "guard={guard}, published={published}, imported={imported}: {source}\n{diagnostics:#?}\n{:#?}",
-                    crate::compilation::result_dependencies::source_function_dependencies(&provider, "make")
+                    "guard={guard}, published={published}, imported={imported}: {source}\n{diagnostics:#?}"
                 );
 
                 if !valid {
@@ -3330,7 +3269,6 @@ trusted func acquire() -> Lease
     };
 }
 
-
 struct Entries
 {
     mut counter: u32;
@@ -3378,7 +3316,6 @@ func inspect(pos owner: &Owner)
     requires(trusted retained(owner = owner))
 {
 }
-
 
 async func pause()
 {

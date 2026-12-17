@@ -218,10 +218,10 @@ fn production_retirement_owner_preserves_its_frozen_row_and_lock() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
+fn lease_holders_can_terminate_but_target_abort_is_not_total_execution() {
     let variants = [
-        ("abort", "core.target.abort();", false),
-        ("panic", "panic(\"lease invariant failed\");", true),
+        ("abort", "core.target.abort();"),
+        ("panic", "panic(\"lease invariant failed\");"),
     ];
 
     let mut caller = String::from(
@@ -230,7 +230,7 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
         "#,
     );
 
-    for (name, operation, _) in variants {
+    for (name, operation) in variants {
         let (modifier, capabilities) = if name == "abort" {
             ("trusted ", "uses(intrinsic)")
         } else {
@@ -263,26 +263,14 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
 
     let compilation = production_host_compilation(&caller);
 
-    for (name, operation, cleans_up) in variants {
-        let checked = compilation
-            .lowered_unit(source_function_body_key(&compilation, &format!("guarded_{name}")))
-            .expect("target termination must retain its checked result");
+    for (name, operation) in variants {
+        for function in [format!("guarded_{name}"), format!("terminal_{name}")] {
+            let checked = compilation
+                .lowered_unit(source_function_body_key(&compilation, &function))
+                .expect("target termination must retain its checked result");
 
-        assert!(!checked.diagnostics().has_errors(), "{operation}: {checked:#?}");
-
-        let key = source_function_body_key(&compilation, &format!("terminal_{name}"));
-
-        let checked = compilation
-            .storage_flow(key)
-            .expect("terminal operation must publish reached cleanup");
-
-        assert!(!checked.diagnostics().has_errors(), "{operation}: {checked:#?}");
-
-        assert_eq!(
-            checked.value().exits().iter().any(|exit| exit.has_cleanup()),
-            cleans_up,
-            "{operation}: {checked:#?}"
-        );
+            assert!(!checked.diagnostics().has_errors(), "{operation}: {checked:#?}");
+        }
     }
 
     let compilation = crate::test_support::compilation(
@@ -304,7 +292,7 @@ fn catastrophic_abort_skips_lease_cleanup_without_continuing() {
         &source_function_body_key(&compilation, "production_probe"),
     );
 
-    assert!(!!checked.has_errors());
+    assert!(checked.has_errors());
 
     bray_testing::assert_goal_state_diagnostic_kind(&checked, DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 }

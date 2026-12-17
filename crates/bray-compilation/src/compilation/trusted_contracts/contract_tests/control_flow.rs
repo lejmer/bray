@@ -54,7 +54,7 @@ fn published_boolean_selects_the_initialized_extent() {
         ("uninitialized", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
     ] {
         let key = crate::test_support::source_function_body_key(&compilation, name);
-        let checked = compilation.storage_flow(key).expect("callers reach storage checking");
+        let checked = compilation.lowered_unit(key).expect("callers reach storage checking");
 
         bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, name);
     }

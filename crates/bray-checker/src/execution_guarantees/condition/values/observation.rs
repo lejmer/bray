@@ -41,63 +41,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Refresh reached data while retaining the reference value and its existing access.
-    pub(crate) fn with_referent(&self, contents: Self) -> Self {
-        if let K::CapturedValue { value, storage } = self.kind() {
-            return value.with_referent(contents).captured_value(storage.clone());
-        }
-
-        if self == &contents {
-            return self.clone();
-        }
-
-        let identity = self.owner_identity();
-
-        if *identity == ExecutionCondition::unknown() {
-            return ExecutionCondition::unknown();
-        }
-
-        // The observed physical context survives a contents update. The enclosing
-        // reference retains access to that context without acquiring ownership.
-        let previous = match self.kind() {
-            K::Borrowed(contents) | K::Observation { contents, kind: ObservationKind::Reference, .. } => {
-                contents.as_ref().clone()
-            }
-            _ => self.clone(),
-        };
-
-        if previous.has_same_owner(&contents) && previous.inline_contents() == contents.inline_contents() {
-            return self.clone();
-        }
-
-        let contents = match previous.value_inside_capture().kind() {
-            K::Observation { owner, kind: ObservationKind::Owned, .. } if owner.as_ref() == identity => contents,
-            K::Observation {
-                owner,
-                kind: kind @ (ObservationKind::Owned | ObservationKind::Scalar),
-                ..
-            } => Self::observation(owner.as_ref().clone(), contents, *kind),
-            _ => contents,
-        };
-
-        Self::reference_value(identity.clone(), contents)
-    }
-
-    /// Replaces current contents without reclassifying the actual descriptor.
-    pub(crate) fn with_current_contents(&self, contents: Self) -> Self {
-        // A lifted nullable has its payload's identity, not a separate whole-input
-        // context. Its retained children already carry the surviving authority.
-        if self.observation_kind().is_none() && !self.is_reference() && self.known_presence().is_some() {
-            return contents;
-        }
-
-        match self.ownership_identity() {
-            Some((ObservationKind::Reference, _)) => self.with_referent(contents),
-            Some((ObservationKind::Owned, identity)) => Self::owned_value(identity.clone(), contents),
-            _ => Self::scalar_observation(self.owner_identity().clone(), contents),
-        }
-    }
-
     /// Structural overlays retain the existing value's identity and ownership role.
     pub(crate) fn constructed(base: Self, fields: Arc<[(bray_bound_tree::StorageProjection, Self)]>) -> Self {
         Self::construct_retaining(base, fields, None)
@@ -190,11 +133,6 @@ impl ExecutionCondition {
 
     pub(crate) fn reference_value(owner: Self, contents: Self) -> Self {
         Self::observation(owner, contents, ObservationKind::Reference)
-    }
-
-    /// Data produced without a known scalar payload still has its defining identity.
-    pub(crate) fn opaque_scalar(identity: Self) -> Self {
-        Self::scalar_observation(identity.clone(), ExecutionCondition::new(K::ScalarValue(Arc::new(identity))))
     }
 
     pub(crate) fn value_alias(left: Self, right: Self) -> Self {
@@ -356,15 +294,6 @@ impl ExecutionCondition {
                     },
                 )
             })
-    }
-
-    /// The immutable data retained by a scalar copy, independent of its source slot.
-    pub(crate) fn retained_scalar_data(&self) -> Option<Self> {
-        let (_, contents) = self.storage_contents()?;
-
-        let copied = contents.clone().argument_value(false);
-
-        (!copied.is_unknown()).then_some(copied)
     }
 
     pub(crate) fn value_inside_capture(&self) -> &Self {

@@ -54,33 +54,10 @@ impl StorageCleanupRequirements {
         }
     }
 
-    pub(crate) fn entries(&self) -> &[AsyncStorageRequirement] {
-        &self.entries
-    }
-
     pub(crate) fn get(&self, identity: StorageIdentityId) -> Option<&AsyncStorageRequirement> {
         self.entries
             .get(usize::try_from(identity.ordinal()).ok()?)
             .filter(|requirement| requirement.identity() == identity)
-    }
-
-    pub(crate) fn ends_at_last_use(&self, identity: StorageIdentityId) -> bool {
-        self.early_retirement.contains(&identity)
-    }
-
-    pub(crate) fn early_retirement_slots(&self) -> impl Iterator<Item = StorageIdentityId> + '_ {
-        self.early_retirement.iter().copied()
-    }
-
-    pub(crate) fn replacement(&self, access: StorageAccessId) -> AsyncStorageCleanupRequirement {
-        *self
-            .replacements
-            .get(&access)
-            .expect("planned assignment retains its destination cleanup")
-    }
-
-    pub(crate) fn replacement_accesses(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
-        self.replacements.keys().copied()
     }
 
     pub(crate) fn scope_candidates(
@@ -104,14 +81,6 @@ impl StorageCleanupRequirements {
             .flat_map(|scope| scope.cleanup.iter().copied())
             .chain(abandoned)
     }
-
-    pub(crate) fn retiring_storage(&self, scope: StorageScope) -> &[StorageIdentityId] {
-        self.scopes.get(&scope).map_or(&[], |scope| scope.retiring.as_slice())
-    }
-
-    pub(crate) fn retiring_scopes(&self) -> impl Iterator<Item = (StorageScope, &[StorageIdentityId])> {
-        self.scopes.iter().map(|(&scope, storage)| (scope, storage.retiring.as_slice()))
-    }
 }
 
 /// The cleanup that a storage control-flow graph models.
@@ -121,84 +90,6 @@ pub(crate) struct GraphCleanup {
     pub(crate) cleanup_free_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
     /// Constructions whose owner admits cleanup capacity before publication.
     pub(crate) admitting_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
-}
-
-pub(crate) fn graph_cleanup_requirements<C>(
-    cleanup_shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
-    request: CheckerUnitView<'_, C>,
-    storage: &StoragePlan,
-    selections: &bray_bound_tree::CheckedSemanticSelections,
-) -> crate::CheckerQueryResult<GraphCleanup, C::UpstreamError>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let requirements = cleanup_shapes.storage_requirements(storage)?;
-
-    let mut cleanup_free_operations = BTreeSet::new();
-
-    for requirement in requirements.entries() {
-        if requirement.owner().is_some()
-            && requirement.cleanup() == AsyncStorageCleanupRequirement::None
-            && let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) =
-                storage.identity(requirement.identity())
-            && !matches!(
-                request.unit().tree().expression(expression),
-                Some(bray_bound_tree::BoundExpression::Assignment(_))
-            )
-        {
-            cleanup_free_operations.insert(expression);
-        }
-    }
-
-    let mut replacements = BTreeMap::new();
-
-    for plan in storage
-        .access_plans()
-        .iter()
-        .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
-    {
-        let free = requirements.replacement(plan.access()) == AsyncStorageCleanupRequirement::None;
-
-        replacements
-            .entry(plan.expression())
-            .and_modify(|previous| *previous &= free)
-            .or_insert(free);
-    }
-
-    cleanup_free_operations.extend(
-        replacements
-            .into_iter()
-            .filter_map(|(expression, free)| free.then_some(expression)),
-    );
-
-    // Lowering secures an owner's cleanup capacity before publishing the constructed value.
-    // Static formation admits its materialized owners separately.
-    let mut admitting_operations = BTreeSet::new();
-
-    if !request.unit().key().is_static_initializer() {
-        for entry in selections.entries() {
-            let ty =
-                match entry.selection() {
-                    bray_bound_tree::SemanticSelection::Operation(
-                        bray_bound_tree::SelectedOperation::Construction(construction),
-                    ) => construction.result_type(),
-                    bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
-                        member,
-                    )) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)) => member.result_type(),
-                    _ => continue,
-                };
-
-            if cleanup_shapes.requirement(ty)? != AsyncStorageCleanupRequirement::None {
-                admitting_operations.insert(entry.expression());
-            }
-        }
-    }
-
-    Ok(GraphCleanup {
-        requirements,
-        cleanup_free_operations,
-        admitting_operations,
-    })
 }
 
 /// Plans what each storage identity of a unit needs when it leaves its scope, and the cleanup of each type that

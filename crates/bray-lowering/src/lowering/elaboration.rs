@@ -17,6 +17,11 @@ pub fn record_raw_accesses(unit: MirUnit, accesses: impl IntoIterator<Item = (Mi
     unit.with_accessed_places(MirConstructionCapability::obtain(), accesses)
 }
 
+/// Records the properties of the target that the body check relied on when it decided about a lowered body.
+pub fn record_assumed_targets(unit: MirUnit, targets: bray_symbols::TargetInputs) -> MirUnit {
+    unit.with_assumed_targets(MirConstructionCapability::obtain(), targets)
+}
+
 /// Leaves in a lowered body only the asserted checks whose result the body check did not prove.
 pub fn record_decided_checks(unit: MirUnit, results: &BTreeMap<MirBlockId, bool>) -> MirUnit {
     unit.with_decided_checks(MirConstructionCapability::obtain(), results)

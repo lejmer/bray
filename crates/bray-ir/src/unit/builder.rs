@@ -711,6 +711,7 @@ impl MirUnitBuilder {
             operations: self.operations.into(),
             storages: self.storages.into(),
             values: self.values.into(),
+            assumed_targets: bray_symbols::TargetInputs::EMPTY,
         }
     }
 

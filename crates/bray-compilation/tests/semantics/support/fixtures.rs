@@ -4,7 +4,7 @@ use bray_bound_tree::CheckedPatterns;
 use bray_compilation::Compilation;
 use bray_diagnostics::{DiagnosticKind, DiagnosticResult, SeverityKind};
 
-use crate::test_support::{compilation, source_callable_body_key, source_function_storage_flow};
+use crate::test_support::{compilation, source_callable_body_key, source_function_diagnostics};
 
 /// Returns the errors of some source with the text that each one points at, in source order.
 pub(crate) fn source_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
@@ -90,7 +90,7 @@ pub(crate) fn assert_exhaustive_single_match(compilation: &Compilation) {
 /// Asserts that storage-flow analysis of a source function reports no errors.
 #[track_caller]
 pub(crate) fn assert_storage_flow_error_free(compilation: &Compilation, function: &str) {
-    let flow = source_function_storage_flow(compilation, function);
+    let diagnostics = source_function_diagnostics(compilation, function);
 
-    assert!(!flow.diagnostics().has_errors(), "{function}: {:?}", flow.diagnostics());
+    assert!(!diagnostics.has_errors(), "{function}: {diagnostics:?}");
 }

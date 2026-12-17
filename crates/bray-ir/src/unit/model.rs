@@ -242,6 +242,8 @@ pub struct MirUnit {
     pub(super) operations: Arc<[MirOperation]>,
     pub(super) storages: Arc<[MirStorage]>,
     pub(super) values: Arc<[MirValue]>,
+    /// The properties of the target that the body check relied on when it decided about the body.
+    pub(super) assumed_targets: bray_symbols::TargetInputs,
 }
 
 impl MirUnit {
@@ -327,6 +329,23 @@ impl MirUnit {
         let length = self.scope_ends[start..].partition_point(|end| end.block() == block);
 
         &self.scope_ends[start..start + length]
+    }
+
+    /// Returns the properties of the target that the body check relied on when it decided about the body.
+    pub const fn assumed_targets(&self) -> &bray_symbols::TargetInputs {
+        &self.assumed_targets
+    }
+
+    /// Records the properties of the target that the body check relied on.
+    #[must_use]
+    pub fn with_assumed_targets(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        targets: bray_symbols::TargetInputs,
+    ) -> Self {
+        self.assumed_targets = targets;
+
+        self
     }
 
     /// Ends the body check: each block in `results` continues where the proven result of its check leads,

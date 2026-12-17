@@ -12,27 +12,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// Name new contents by the existing value, independently of an alias slot.
-    /// Replaying a mutation retains the defining identity instead of nesting epochs.
-    pub(crate) fn post_state(mutation: bray_bound_tree::StorageMutation, identity: Self) -> Self {
-        match identity.owner_identity().kind() {
-            K::Unknown => ExecutionCondition::unknown(),
-            K::Projection(projection, owner) => Self::post_state(mutation, owner.as_ref().clone()).project(*projection),
-            K::Input(name) if !name.projections.is_empty() => {
-                let root = ExecutionCondition::new(K::Input(crate::ValueName {
-                    root: name.root.clone(),
-                    projections: Arc::new([]),
-                }));
-
-                name.projections
-                    .iter()
-                    .fold(Self::post_state(mutation, root), |owner, projection| owner.project(*projection))
-            }
-            K::PostState(_, identity) => ExecutionCondition::new(K::PostState(mutation, Arc::clone(identity))),
-            _ => ExecutionCondition::new(K::PostState(mutation, Arc::new(identity.owner_identity().clone()))),
-        }
-    }
-
     /// Retain this descriptor observation through later input substitution.
     pub(crate) fn descriptor(&self, kind: super::super::ExecutionDescriptorKind) -> Self {
         let source = match kind {
@@ -172,34 +151,6 @@ impl ExecutionCondition {
         }
     }
 
-    /// The active tag established by this produced value, through inline data wrappers.
-    /// Recognizes an ordinary comparison that establishes nullable absence.
-    pub(crate) fn nullable_absence(&self, holds: bool) -> Option<(&Self, &Arc<bray_symbols::ConstantValueData>)> {
-        let K::Operation(operator, operands) = self.kind() else {
-            return None;
-        };
-
-        if !matches!(
-            (operator, holds),
-            (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)
-        ) {
-            return None;
-        }
-
-        match operands.as_ref() {
-            [left, right] => {
-                let (subject, absent) = match (left.kind(), right.kind()) {
-                    (_, K::Literal(absent)) => (left, absent),
-                    (K::Literal(absent), _) => (right, absent),
-                    _ => return None,
-                };
-
-                matches!(absent.kind(), bray_symbols::ConstantValueKind::NullableAbsent).then_some((subject, absent))
-            }
-            _ => None,
-        }
-    }
-
     /// Reads nullable payload contents while retaining the extraction's owning observation.
     pub(crate) fn nullable_payload_snapshot(&self) -> Option<&Self> {
         let K::Projection(bray_bound_tree::StorageProjection::NullableValue, owner) = self.kind() else {
@@ -214,30 +165,6 @@ impl ExecutionCondition {
             .iter()
             .find(|(field, _)| *field == bray_bound_tree::StorageProjection::NullableValue)
             .map(|(_, value)| value)
-    }
-
-    /// Reads inline component data with its evaluated physical information.
-    pub(crate) fn into_component_data(self) -> Self {
-        self.component_data_replacement().unwrap_or(self)
-    }
-
-    fn component_data_replacement(&self) -> Option<Self> {
-        use bray_symbols::CapturedValueOperation;
-
-        Some(match self.kind() {
-            K::CapturedValue { value, storage } => value.component_data_replacement()?.captured_value(storage.clone()),
-            K::DeferredValue { value, frame } => {
-                value.component_data_replacement()?.with_deferred_value(Arc::clone(frame))
-            }
-            K::Observation { owner, contents, kind } => {
-                Self::observation(owner.as_ref().clone(), contents.component_data_replacement()?, *kind)
-            }
-            K::StorageValue(CapturedValueOperation::Inline, operands) => Self::storage_value(
-                CapturedValueOperation::Inline,
-                vec![operands[0].component_data_replacement()?].into(),
-            ),
-            _ => return self.nullable_payload_snapshot().cloned(),
-        })
     }
 
     /// Returns the elements of a sequence that are all this value.
@@ -307,77 +234,5 @@ mod tests {
             assert_eq!(observed, current.descriptor(Kind::Value));
             assert_eq!(observed == original.descriptor(Kind::Value), current == original);
         }
-    }
-
-    #[test]
-    fn descriptor_selection_survives_substitution_without_observing_reached_contents() {
-        let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
-        let template = input(0).descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference);
-        let owner = input(1);
-
-        for contents in [input(2), ExecutionCondition::unknown()] {
-            let view = ExecutionCondition::reference_value(owner.clone().borrowed(), contents);
-            let copied = ExecutionCondition::scalar_observation(input(3), view.clone());
-
-            assert_eq!(copied.clone().borrowed(), view);
-
-            for actual in [view, copied.clone(), copied.borrowed()] {
-                let observed = template.substitute(&|_| actual.clone(), &ExecutionCondition::unknown());
-
-                assert_eq!(
-                    observed,
-                    owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)
-                );
-
-                assert_eq!(
-                    observed.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-                    observed
-                );
-
-                assert!(!observed.contains_unknown());
-                assert!(!observed.observes_live(None));
-                assert_eq!(observed.ownership_identity(), None);
-            }
-        }
-
-        assert_ne!(
-            owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-            input(4).descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-            "replacement does not retain the old descriptor"
-        );
-
-        assert_eq!(
-            ExecutionCondition::unknown().descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-            ExecutionCondition::unknown()
-        );
-
-        assert_eq!(
-            ExecutionCondition::reference_value(ExecutionCondition::unknown(), input(2))
-                .descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-            ExecutionCondition::unknown(),
-            "known pointee data cannot supply a missing descriptor identity"
-        );
-
-        let observed = owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference);
-        let contents = [(owner.clone(), input(2))].into();
-        let identities = [(owner.clone(), input(4))].into();
-
-        assert_eq!(
-            observed.with_equalities(&contents),
-            observed,
-            "equal data cannot equate descriptor identities"
-        );
-
-        assert_eq!(
-            observed.with_joined_values(&contents, &Default::default()),
-            observed,
-            "replacing reached contents cannot replace the observed descriptor"
-        );
-
-        assert_eq!(
-            observed.with_joined_values(&contents, &identities),
-            input(4).descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
-            "a real identity transfer must follow the identity map rather than new contents"
-        );
     }
 }

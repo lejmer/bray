@@ -59,15 +59,6 @@ pub struct TrustedContractInputs {
 }
 
 impl TrustedContractInputs {
-    /// The declared guarantees that require proof from this body.
-    pub(crate) fn proof_guarantees(&self) -> &[(ExecutionCondition, bray_source::SourceSpan)] {
-        if self.declared_guarantees_are_authoritative {
-            &[]
-        } else {
-            &self.declared_guarantees
-        }
-    }
-
     /// Marks the body as evaluated at compile time. It can't check a requirement, so each call
     /// in it must establish its asserted requirements like its ordinary ones.
     pub fn evaluate_at_compile_time(&mut self) {

@@ -7,10 +7,8 @@ mod asynchronous;
 mod atomic;
 mod behavior;
 pub mod body;
-mod body_semantics;
 mod constant;
 mod context;
-mod dependency;
 mod diagnostic;
 mod execution_guarantees;
 mod expression;
@@ -21,8 +19,11 @@ mod memory_diagnostics;
 mod numeric;
 mod outcome;
 pub use numeric::{normalize_numeric_phase_requirements, normalize_numeric_requirements};
+pub use portable_condition::portable_condition;
 pub use predicate::predicate_block_diagnostics;
+pub use storage::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
 mod pattern;
+mod portable_condition;
 mod predicate;
 mod representation;
 pub use representation::{integer_conversion_representations, representation_type_for_context};
@@ -50,10 +51,6 @@ pub use trusted_contracts::{
 #[cfg(test)]
 mod test_support;
 
-pub use analysis::implementation_hook_may_propagate_synchronous_panic;
-pub use analysis::{PreparedBodyAnalysis, prepare_body_analysis};
-pub use analysis::{UnwindCall, UnwindCandidate, check_unwind_candidate, portable_condition};
-pub use analysis::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
 pub use asynchronous::plan_storage_cleanup;
 pub use atomic::atomic_target_representation;
 pub use constant::{
@@ -72,7 +69,6 @@ pub use context::{
     CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
     GenericConstraintScope, ImplementationHookResolution,
 };
-pub use dependency::generator_result_dependencies;
 pub use diagnostic::{declaration_path, diagnostic_borrow_kind, diagnostic_type};
 pub use execution_guarantees::{
     ComponentPath, DeclaredExecutionProperty, ExecutionCallEvidence, ExecutionCallProof, ExecutionCallResult,
@@ -111,12 +107,11 @@ pub use semantic_context::{
     AnonymousCallableContext, ContractClauseContext, DeclaredUnitContext, SemanticUnitContext, semantic_unit_context,
 };
 pub use service::{
-    BodyBehaviorCollector, BodySemanticChecker, ConstantChecker, ConstantEvaluator, ControlFlowChecker,
-    DefaultBodyBehaviorCollector, DefaultBodySemanticChecker, DefaultConstantChecker, DefaultConstantEvaluator,
-    DefaultControlFlowChecker, DefaultExpressionSemanticChecker, DefaultExpressionTypeChecker,
-    DefaultMemoryOperationChecker, DefaultPatternChecker, DefaultSemanticSelector, DefaultStoragePlanner,
-    DefaultTargetValidityChecker, ExpressionSemanticChecker, ExpressionTypeChecker, MemoryOperationChecker,
-    PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
+    BodyBehaviorCollector, ConstantChecker, ConstantEvaluator, ControlFlowChecker, DefaultBodyBehaviorCollector,
+    DefaultConstantChecker, DefaultConstantEvaluator, DefaultControlFlowChecker, DefaultExpressionSemanticChecker,
+    DefaultExpressionTypeChecker, DefaultMemoryOperationChecker, DefaultPatternChecker, DefaultSemanticSelector,
+    DefaultStoragePlanner, DefaultTargetValidityChecker, ExpressionSemanticChecker, ExpressionTypeChecker,
+    MemoryOperationChecker, PatternChecker, SemanticSelector, StoragePlanner, TargetValidityChecker,
 };
 pub use target::{
     TargetAbiValue, TargetAggregateAbi, TargetCallableAbiRequirement, TargetLayoutRequirement, TargetLayoutUse,
@@ -128,4 +123,4 @@ pub use type_representation::{
     DeclaredStorageMember, DeclaredStorageMemberIdentity, DeclaredTypeDefinition, DeclaredUnionVariant,
     RepresentationIntegerType, TypeRepresentationContext, check_declared_type_representation,
 };
-pub use unit::{CheckerUnitRoot, CheckerUnitView, ResultDependencyOwner};
+pub use unit::{CheckerUnitRoot, CheckerUnitView};

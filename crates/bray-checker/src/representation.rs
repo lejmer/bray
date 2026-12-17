@@ -51,39 +51,26 @@ pub(crate) fn reference_kind<C: CheckerRequestContext + ?Sized>(
     }
 }
 
-/// Field identities of one authoritatively recognized, substituted buffer representation.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct RawBufferFields {
-    pub(crate) element: TypeId,
-    pub(crate) pointer: bray_symbols::StructFieldSymbolId,
-    pub(crate) capacity: bray_symbols::StructFieldSymbolId,
-    pub(crate) initialized: bray_symbols::StructFieldSymbolId,
-}
-
-pub(crate) fn raw_buffer_fields<C: CheckerRequestContext + ?Sized>(
+/// The pointer field of a recognized buffer representation, or nothing when `ty` isn't one.
+pub(crate) fn raw_buffer_pointer<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     ty: TypeId,
-) -> Result<Option<RawBufferFields>, CheckerQueryError<C::UpstreamError>> {
+) -> Result<Option<bray_symbols::StructFieldSymbolId>, CheckerQueryError<C::UpstreamError>> {
     let data = request.semantic_values().type_data(ty);
 
     let TypeData::Named { definition, substitution } = *data else {
         return Ok(None);
     };
 
-    let Some(element) = request.context().raw_buffer_element(definition, substitution)? else {
+    if request.context().raw_buffer_element(definition, substitution)?.is_none() {
         return Ok(None);
-    };
+    }
 
     let NamedTypeSymbolId::Struct(structure) = definition else {
         panic!("recognized raw buffer {ty:?} has a struct representation");
     };
 
-    Ok(Some(RawBufferFields {
-        element,
-        pointer: struct_field(request.context(), structure, "pointer")?,
-        capacity: struct_field(request.context(), structure, "capacity")?,
-        initialized: struct_field(request.context(), structure, "initialized")?,
-    }))
+    Ok(Some(struct_field(request.context(), structure, "pointer")?))
 }
 
 /// Resolve a field of an already recognized ordinary struct representation.
@@ -203,17 +190,6 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     type_representation_for_context(request.context(), ty)
-}
-
-/// The integers that a type contains.
-pub(crate) fn integer_range<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<Range>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    representation_range(
-        type_representation(request, ty)?,
-        request.selected_target().machine().pointer_width_bits().get(),
-    )
 }
 
 /// The integers that a representation contains on a target with pointers of `pointer_bits`.

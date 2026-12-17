@@ -1,6 +1,5 @@
-use crate::support::fixtures::custom_index_storage_compilation;
+use crate::support::fixtures::{assert_storage_flow_error_free, custom_index_storage_compilation};
 use crate::test_support::{compilation, source_callable_body_key};
-use bray_bound_tree::{BoundDependencySubject, StorageAccessPurpose};
 use bray_diagnostics::{
     DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStorageProjection,
     DiagnosticStorageRoot,
@@ -73,7 +72,7 @@ fn storage_errors_in_both_branches_publish_in_graph_order() {
 }
 
 #[test]
-fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
+fn scoped_exit_requirements_check_the_borrow_assigned_before_an_early_return() {
     let source = r#"
         module app;
 
@@ -131,56 +130,7 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
         );
 
         let compilation = compilation(&source);
-        let key = crate::test_support::source_function_body_key(&compilation, "caller");
-        let checked = compilation.storage_flow(key.clone()).expect("fixture caller checks storage");
-
-        assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
-
-        let origins = checked
-            .value()
-            .input_admissions()
-            .flat_map(|(_, _, captures)| captures)
-            .flat_map(|capture| {
-                capture.value.component_projections().filter_map(move |projection| {
-                    capture
-                        .value
-                        .project(projection)
-                        .known_address()
-                        .map(|address| address.origin.clone())
-                })
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
-        let plan = compilation.storage_plan(key.clone()).expect("fixture caller plans its inputs");
-        let values = compilation.semantic_value_store().expect("fixture types are checked");
-
-        let endpoints = plan
-            .value()
-            .identity_entries()
-            .filter_map(|(id, identity)| {
-                if !matches!(identity, bray_bound_tree::StorageIdentity::Parameter(_)) {
-                    return None;
-                }
-
-                let ty = plan.value().identity_type(id).expect("parameter has its checked type");
-
-                matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. }).then(|| {
-                    bray_bound_tree::StorageOrigin::entry(
-                        bray_bound_tree::StoragePath::root(id),
-                        bray_symbols::DependencyReferenceKind::Borrow,
-                    )
-                })
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-
-        assert_eq!(endpoints.len(), 2);
-        assert_eq!(origins, endpoints);
-
-        let execution = compilation.check_diagnostics();
-
-        assert_eq!(!execution.has_errors(), !expected);
-
-        let errors = execution.errors().collect::<Vec<_>>();
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
 
         if expected {
             let [error] = errors.as_slice() else {
@@ -201,56 +151,6 @@ fn repeated_scoped_exit_operations_capture_the_actual_borrow_separately() {
             assert!(errors.is_empty(), "{errors:?}");
         }
     }
-}
-
-#[test]
-fn a_panicking_call_keeps_its_checked_inputs_without_a_normal_completion() {
-    let compilation = compilation(
-        r#"
-        module app;
-
-        func stop(pos value: &i32)
-        {
-            _ = value;
-            panic("stop");
-        }
-
-        func caller(pos input: &i32)
-        {
-            stop(input);
-        }
-        "#,
-    );
-
-    let key = crate::test_support::source_function_body_key(&compilation, "caller");
-    let bound = compilation.bound_unit(key.clone()).expect("fixture caller binds");
-
-    let invocation = bound
-        .value()
-        .tree()
-        .expressions()
-        .find_map(|(expression, bound)| {
-            matches!(bound, bray_bound_tree::BoundExpression::Call(_)).then_some(expression.into())
-        })
-        .expect("fixture caller invokes stop");
-
-    let checked = compilation.storage_flow(key).expect("fixture caller checks storage");
-
-    assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
-
-    let flow = checked.value();
-
-    assert!(!flow.invocation_completes(invocation));
-
-    assert!(
-        flow.input_admissions().any(|(_, producer, captures)| {
-            producer.is_none()
-                && matches!(captures, [capture]
-            if capture.input == bray_symbols::SymbolOrdinal::new(0)
-                && capture.value.known_address().is_some())
-        }),
-        "the reached call retains its evaluated input"
-    );
 }
 
 #[test]
@@ -604,7 +504,7 @@ fn storage_flow_rejects_mutation_without_parameter_authority() {
 
     let key = source_callable_body_key(&compilation);
 
-    let analysis = match compilation.storage_flow(key) {
+    let analysis = match compilation.lowered_unit(key) {
         Ok(analysis) => analysis,
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
@@ -633,7 +533,7 @@ fn storage_flow_rejects_mutable_borrow_without_parameter_authority() {
 
     let key = source_callable_body_key(&compilation);
 
-    let analysis = match compilation.storage_flow(key) {
+    let analysis = match compilation.lowered_unit(key) {
         Ok(analysis) => analysis,
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
@@ -657,22 +557,7 @@ fn storage_flow_accepts_mutation_through_mutable_borrow_parameter() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.storage_flow(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("storage-flow checking must publish: {error:?}"),
-    };
-
-    assert!(!analysis.diagnostics().has_errors(), "{analysis:?}");
-
-    assert!(
-        analysis.value().operations().iter().any(|operation| {
-            operation.purpose() == StorageAccessPurpose::Assignment
-                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-        }),
-        "{analysis:?}"
-    );
+    assert_storage_flow_error_free(&compilation, "main");
 }
 
 #[test]
@@ -687,7 +572,7 @@ fn storage_flow_rejects_mutation_through_shared_borrow_parameter() {
 
     let key = source_callable_body_key(&compilation);
 
-    let analysis = match compilation.storage_flow(key) {
+    let analysis = match compilation.lowered_unit(key) {
         Ok(analysis) => analysis,
         Err(error) => panic!("storage-flow checking must publish: {error:?}"),
     };
@@ -782,7 +667,7 @@ fn storage_flow_rejects_moving_a_value_through_a_shared_borrow() {
     );
 
     let flow = compilation
-        .storage_flow(source_callable_body_key(&compilation))
+        .lowered_unit(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("borrowed move storage flow must publish: {error:?}"));
 
     assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingMissingStorageOwnership);
@@ -920,46 +805,11 @@ fn storage_flow_allows_assignment_to_reinitialize_moved_storage() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let plan = compilation.storage_plan(key.clone()).expect("resource has checked storage");
-
-    let analysis = match compilation.storage_flow(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("storage-flow checking must publish: {error:?}"),
-    };
-
-    assert!(!analysis.diagnostics().has_errors(), "{analysis:?}");
-
-    let operations = analysis.value().operations();
-
-    let assignment = operations
-        .iter()
-        .find(|operation| {
-            operation.purpose() == StorageAccessPurpose::Assignment
-                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-        })
-        .expect("assignment reinitializes the moved owner");
-
-    let root = plan
-        .value()
-        .root_identity(assignment.access())
-        .expect("assignment targets local storage");
-
-    for purpose in [StorageAccessPurpose::Move, StorageAccessPurpose::Copy] {
-        assert!(
-            operations.iter().any(|operation| {
-                operation.purpose() == purpose
-                    && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
-                    && plan.value().root_identity(operation.access()) == Some(root)
-            }),
-            "{purpose:?}: {analysis:?}"
-        );
-    }
+    assert_storage_flow_error_free(&compilation, "main");
 }
 
 #[test]
-fn storage_flow_copies_copyable_value_transfers() {
+fn storage_flow_accepts_reuse_of_copied_values() {
     let compilation = compilation(concat!(
         "module app;\n",
         "func main(value: i32) -> i32\n",
@@ -970,145 +820,7 @@ fn storage_flow_copies_copyable_value_transfers() {
         "}\n",
     ));
 
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.storage_flow(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("storage-flow checking must publish: {error:?}"),
-    };
-
-    assert!(
-        analysis
-            .value()
-            .operations()
-            .iter()
-            .any(|operation| operation.purpose() == StorageAccessPurpose::Copy),
-        "{analysis:?}"
-    );
-
-    assert!(
-        analysis
-            .value()
-            .operations()
-            .iter()
-            .all(|operation| operation.status() != bray_bound_tree::StorageOperationStatus::Moved),
-        "{analysis:?}"
-    );
-}
-
-#[test]
-fn liveness_converges_conservatively_across_branches_and_loops() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main(pos condition: bool, pos value: i32) -> i32\n",
-        "{\n",
-        "    let selected: i32 = if condition\n",
-        "    {\n",
-        "        yield value;\n",
-        "    }\n",
-        "    else\n",
-        "    {\n",
-        "        yield value;\n",
-        "    };\n",
-        "    loop\n",
-        "    {\n",
-        "        if condition\n",
-        "        {\n",
-        "            break;\n",
-        "        }\n",
-        "        value;\n",
-        "    }\n",
-        "    return selected;\n",
-        "}\n",
-    ));
-
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.liveness(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("cyclic liveness analysis must converge: {error:?}"),
-    };
-
-    assert!(!analysis.value().last_uses().is_empty(), "{analysis:#?}");
-}
-
-#[test]
-fn liveness_retains_storage_required_beyond_nested_scope_exits() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main(value: i32) -> i32\n",
-        "{\n",
-        "    {\n",
-        "        value;\n",
-        "    }\n",
-        "    return value;\n",
-        "}\n",
-    ));
-
-    let key = source_callable_body_key(&compilation);
-
-    let analysis = match compilation.liveness(key) {
-        Ok(analysis) => analysis,
-        Err(error) => panic!("scope liveness analysis must publish: {error:?}"),
-    };
-
-    assert!(
-        analysis
-            .value()
-            .live_across_scopes()
-            .iter()
-            .any(|entry| { matches!(entry.subject(), BoundDependencySubject::Storage(_)) })
-    );
-}
-
-#[test]
-fn native_callbacks_consume_only_their_implicit_report_outputs() {
-    for native in [false, true] {
-        let source = r#"
-            NativeTrust module app;
-
-            NativeTrust func invoke(pos callback: NativeAbi func(pos value: u32) -> u32, pos value: u32) -> u32 NativeCapability
-            {
-                return callback(value);
-            }
-        "#.replace("NativeTrust ", if native { "trusted " } else { "" })
-            .replace("NativeAbi", if native { "@abi(c)" } else { "" })
-            .replace("NativeCapability", if native { "uses(foreign_call)" } else { "" });
-
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        assert!(!diagnostics.has_errors(), "native={native}: {diagnostics:#?}");
-
-        let contracts = application
-            .dependency_contracts(crate::test_support::source_function_body_key(&application, "invoke"))
-            .expect("fixture `dependency_contracts` call must succeed");
-
-        let calls = contracts
-            .value()
-            .calls()
-            .iter()
-            .filter_map(|(occurrence, call)| {
-                matches!(
-                    occurrence,
-                    bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(_))
-                )
-                .then_some(call)
-            })
-            .collect::<Vec<_>>();
-
-        let [call] = calls.as_slice() else {
-            panic!("callback body retains its explicit invocation contract");
-        };
-
-        assert_eq!(call.reports().completed().next().is_none(), native);
-        assert_eq!(call.reports().abnormal().next().is_none(), native);
-
-        assert!(
-            !call.result().requirements().is_empty(),
-            "explicit result dependencies remain visible: {call:#?}"
-        );
-    }
+    assert_storage_flow_error_free(&compilation, "main");
 }
 
 #[test]
@@ -1269,70 +981,6 @@ fn explicit_conversions_consume_noncopyable_source_storage() {
                 .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUseOfMovedStorage),
             "conversion must consume its owned source: {source} {diagnostics:#?}"
         );
-    }
-}
-
-#[test]
-fn assignment_publication_distinguishes_owned_slots_from_borrowed_input_referents() {
-    let compilation = compilation(
-        r#"
-            module app;
-
-            struct Counter
-            {
-                mut count: u8;
-            }
-
-            func borrowed(pos value: &mut Counter)
-            {
-                value.count = 1;
-            }
-
-            func owned(pos mut value: Counter)
-            {
-                value.count = 1;
-            }
-        "#,
-    );
-
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    for (name, borrowed) in [("borrowed", true), ("owned", false)] {
-        let key = crate::test_support::source_function_body_key(&compilation, name);
-
-        let bound = compilation
-            .bound_unit(key.clone())
-            .expect("fixture callable must bind successfully");
-
-        let flow = compilation
-            .storage_flow(key)
-            .expect("fixture callable must complete storage-flow analysis");
-
-        let assignment = bound
-            .value()
-            .tree()
-            .expressions()
-            .find_map(|(id, expression)| {
-                matches!(expression, bray_bound_tree::BoundExpression::Assignment(_)).then_some(id)
-            })
-            .expect("fixture selection must find its expected value");
-
-        let target = flow
-            .value()
-            .assignment_target(assignment)
-            .expect("a settled assignment must retain its established origin");
-
-        assert_eq!(
-            matches!(target.origin, bray_bound_tree::StorageOrigin::Entry { layer: 1, .. }),
-            borrowed
-        );
-
-        assert_eq!(target.storage_path().is_none(), borrowed);
-        assert!(!target.previous);
     }
 }
 

@@ -17,8 +17,8 @@ use bray_symbols::{AnySymbolId, ConstantTermId, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
-use crate::analysis::{condition_over, portable_condition};
 use crate::diagnostic::{expression_category, expression_snippet};
+use crate::portable_condition::{condition_over, portable_condition};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the errors for the requirements of calls that a body doesn't establish. `compile_time` says whether the body

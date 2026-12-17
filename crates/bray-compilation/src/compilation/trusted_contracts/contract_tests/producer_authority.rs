@@ -1,4 +1,4 @@
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -428,7 +428,7 @@ fn safe_forwarders_preserve_existing_witnesses() {
 
 #[test]
 fn asserted_producer_requirements_guard_trusted_guarantees() {
-    for (value, completes) in [("1", true), ("0", false), ("epoch", true)] {
+    for value in ["1", "0", "epoch"] {
         let compilation = compilation(&format!(
             r#"
             trusted module app;
@@ -461,10 +461,5 @@ fn asserted_producer_requirements_guard_trusted_guarantees() {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(!diagnostics.has_errors(), "{value}: {diagnostics:?}");
-
-        let caller = source_function_body_key(&compilation, "caller");
-        let flow = compilation.storage_flow(caller).expect("caller storage flow");
-
-        assert_eq!(flow.value().dependencies().normal_completion(), completes, "{value}");
     }
 }

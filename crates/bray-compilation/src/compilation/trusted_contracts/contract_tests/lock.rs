@@ -1,5 +1,4 @@
 use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
-use crate::compilation::result_dependencies::callable_dependencies;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -183,45 +182,6 @@ using core.target;
 
 #[test]
 #[ignore = "tier:proof"]
-fn consuming_guard_release_keeps_its_destructors_reference_effects() {
-    let application = production_sync_compilation("module app;");
-
-    let symbols = application
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
-
-    let callable = symbols
-        .type_callable_members()
-        .iter()
-        .find(|member| {
-            symbols
-                .containing_symbol(member.id().into())
-                .and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| name.as_str() == "SpinLockGuard")
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|name| name.as_str() == "unlock")
-        })
-        .expect("production spin-lock guard release")
-        .id();
-
-    let template = callable_dependencies(&application, callable.into());
-
-    assert!(
-        matches!(
-            template.effects(),
-            [bray_symbols::DependencyStorageEffect::Indirect {
-                kind: bray_symbols::DependencyMutationKind::Atomic,
-                ..
-            }]
-        ),
-        "{:?}",
-        template.effects()
-    );
-}
-
-#[test]
-#[ignore = "tier:proof"]
 fn independent_production_guards_keep_their_authority() {
     let compilation = production_sync_compilation(
         r#"
@@ -292,72 +252,6 @@ fn production_condition_variable_releases_and_reacquires_authority() {
     );
 
     assert_lowers_without_errors(&compilation, "production_probe");
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn production_guard_borrow_origin_reaches_the_protected_payload() {
-    let application = production_sync_compilation("module app;");
-
-    let symbols = application
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
-
-    let callable = symbols
-        .type_callable_members()
-        .iter()
-        .find(|member| {
-            symbols
-                .containing_symbol(member.id().into())
-                .and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| name.as_str() == "SpinLockGuard")
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|name| name.as_str() == "get")
-        })
-        .expect("production guard get member")
-        .id();
-
-    let template = callable_dependencies(&application, callable.into());
-
-    let borrows = template.borrows();
-
-    let relation = borrows
-        .iter()
-        .find(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
-        .unwrap_or_else(|| panic!("production payload borrow must have a checked origin: {template:#?}"));
-
-    assert_eq!(
-        relation.entry().expect("input origin").subject_root(),
-        bray_symbols::DependencySubjectRoot::Receiver
-    );
-
-    assert_eq!(relation.entry().expect("input origin").projections().len(), 1, "{relation:#?}");
-
-    let [
-        bray_symbols::DependencyProjection::ProductField(prepared),
-        bray_symbols::DependencyProjection::ProductField(storage),
-        bray_symbols::DependencyProjection::UninitPayload,
-        bray_symbols::DependencyProjection::ProductField(value),
-        bray_symbols::DependencyProjection::UninitPayload,
-    ] = relation.target_projections()
-    else {
-        panic!("guard origin must reach its prepared storage and actual payload: {relation:#?}");
-    };
-
-    for (field, expected) in [
-        (prepared, "prepared"),
-        (storage, "storage"),
-        (value, "value"),
-    ] {
-        assert_eq!(
-            symbols
-                .member_name((*field).into())
-                .expect("fixture `member_name` call must succeed")
-                .as_str(),
-            expected
-        );
-    }
 }
 
 #[test]

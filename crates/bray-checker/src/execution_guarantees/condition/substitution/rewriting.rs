@@ -1,5 +1,4 @@
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
-use bray_bound_tree::BoundOperator;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -20,12 +19,6 @@ impl ExecutionCondition {
             },
             &ConditionMemo::default(),
         )
-    }
-
-    /// Inserts predecessor snapshots once. A snapshot can contain the same
-    /// surviving owner, so recursively resolving it as an equality would cycle.
-    pub(crate) fn with_snapshots(&self, snapshots: &BTreeMap<Self, Self>) -> Self {
-        super::scope::SnapshotSubstitution::new(snapshots).apply(self)
     }
 
     pub(super) fn substitute_values(
@@ -92,64 +85,6 @@ impl ExecutionCondition {
         self.reuse_unchanged(rewritten)
     }
 
-    pub(crate) fn equalities<'a>(
-        facts: impl Iterator<Item = &'a (Self, bool)>,
-        expiring: Option<bray_bound_tree::BoundExpressionId>,
-    ) -> BTreeMap<Self, Self> {
-        let mut replacements = BTreeMap::new();
-
-        for (condition, value) in facts {
-            let (left, right) = match condition.kind() {
-                K::ValueAlias(left, right) if *value => (left.as_ref(), right.as_ref()),
-                K::Operation(operator, operands)
-                    if matches!(
-                        (operator, value),
-                        (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)
-                    ) =>
-                {
-                    let [left, right] = operands.as_ref() else {
-                        continue;
-                    };
-
-                    (left, right)
-                }
-                _ => continue,
-            };
-
-            if left == &Self::unknown() || right == &Self::unknown() {
-                continue;
-            }
-
-            let left = resolve_equality(left, &replacements);
-            let right = resolve_equality(right, &replacements);
-
-            // An explicit exit transfer must name the surviving value rather than an alias
-            // whose scoped authority is ending. Otherwise a value never names a deeper one,
-            // so rewriting always ends.
-            let left_order = (
-                expiring
-                    .is_some_and(|scope| left.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))),
-                left.depth(),
-                &left,
-            );
-
-            let right_order = (
-                expiring
-                    .is_some_and(|scope| right.depends_on(bray_bound_tree::StorageMutation::Operation(scope.into()))),
-                right.depth(),
-                &right,
-            );
-
-            if left_order < right_order {
-                replacements.insert(right, left);
-            } else if right_order < left_order {
-                replacements.insert(left, right);
-            }
-        }
-
-        replacements
-    }
-
     pub(crate) fn with_equalities(&self, replacements: &BTreeMap<Self, Self>) -> Self {
         EqualityRewrite {
             values: RewriteMap::new(replacements),
@@ -158,43 +93,6 @@ impl ExecutionCondition {
         }
         .value(self)
     }
-
-    pub(crate) fn with_joined_values(
-        &self,
-        replacements: &BTreeMap<Self, Self>,
-        identities: &BTreeMap<Self, Self>,
-    ) -> Self {
-        super::scope::ExecutionSubstitution::new(replacements, identities).value(self)
-    }
-}
-
-pub(super) fn snapshot_value(
-    condition: &ExecutionCondition,
-    snapshots: &BTreeMap<ExecutionCondition, ExecutionCondition>,
-) -> Option<ExecutionCondition> {
-    if let Some(value) = snapshots.get(condition) {
-        return Some(value.clone());
-    }
-
-    let crate::ExecutionConditionKind::Input(name) = condition.kind() else {
-        return None;
-    };
-
-    for length in (0..name.projections.len()).rev() {
-        let mut prefix = name.clone();
-
-        prefix.projections = name.projections[..length].into();
-
-        if let Some(value) = snapshots.get(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix))) {
-            return Some(
-                name.projections[length..]
-                    .iter()
-                    .fold(value.clone(), |value, field| value.project(*field)),
-            );
-        }
-    }
-
-    None
 }
 
 /// Follows replacements to the value that stands for all its equals. Replacements never form a cycle.
@@ -250,25 +148,6 @@ impl EqualityRewrite<'_> {
         }
 
         self.rewrite(value, MapRole::Value)
-    }
-
-    pub(super) fn joined_owner(&self, value: &ExecutionCondition) -> ExecutionCondition {
-        let owner = value.owner_identity();
-
-        let component = matches!(owner.kind(), K::Projection(_, _))
-            || matches!(owner.kind(), K::Input(name) if !name.projections.is_empty());
-
-        let role = if component {
-            MapRole::Value
-        } else {
-            MapRole::Owner
-        };
-
-        if !self.changes(role) {
-            return owner.clone();
-        }
-
-        self.rewrite(owner, role).owner_identity().clone()
     }
 
     fn changes(&self, role: MapRole) -> bool {

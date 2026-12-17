@@ -222,7 +222,7 @@ impl<'a> SemanticExporter<'a> {
             )],
             [],
             CheckedTemplateNodeId::new(0),
-            CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), empty, empty, []),
+            CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), empty),
         ))
     }
 

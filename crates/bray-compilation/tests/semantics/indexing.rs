@@ -1,8 +1,8 @@
 use crate::support::fixtures::custom_index_storage_compilation;
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{
-    BoundDependencyRequirement, BoundDependencySubject, BoundExpression, ConversionTarget, IndexTarget,
-    SelectedOperation, SemanticSelection, StorageAccessRoot, StorageIdentity,
+    BoundExpression, ConversionTarget, IndexTarget, SelectedOperation, SemanticSelection, StorageAccessRoot,
+    StorageIdentity,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
@@ -170,79 +170,6 @@ fn live_mutable_custom_index_borrow_conflicts_with_shared_indexing() {
     assert!(access.projections().is_empty());
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
-}
-
-#[test]
-fn custom_index_result_contract_retains_the_receiver_borrow_lifetime() {
-    let compilation = custom_index_storage_compilation(
-        r#"func select(pos values: Values)
-{
-    let selected: &Item = &values[0];
-    _ = selected;
-}
-"#,
-    );
-
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
-
-    let key = source_callable_body_key(&compilation);
-
-    let storage = compilation
-        .storage_plan(key.clone())
-        .unwrap_or_else(|error| panic!("custom index storage must publish: {error:?}"));
-
-    let capability = storage
-        .value()
-        .accesses()
-        .iter()
-        .find_map(|access| match access.root() {
-            StorageAccessRoot::BorrowedStorage { capability, .. } => Some(capability),
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("custom index borrow capability must be retained"));
-
-    let unit = compilation
-        .bound_unit(key.clone())
-        .unwrap_or_else(|error| panic!("custom index unit must publish: {error:?}"));
-
-    let expression = unit
-        .value()
-        .tree()
-        .expressions()
-        .find_map(|(id, expression)| match expression {
-            BoundExpression::Structured(structured)
-                if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
-            {
-                Some(id)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("custom index expression must be bound"));
-
-    let contracts = compilation
-        .dependency_contracts(key)
-        .unwrap_or_else(|error| panic!("custom index contracts must publish: {error:?}"));
-
-    let contract = contracts
-        .value()
-        .expression(expression)
-        .and_then(|contract| contracts.value().contract(contract))
-        .unwrap_or_else(|| panic!("custom index result contract must be available"));
-
-    assert!(
-        contract.requirements().iter().any(|requirement| matches!(
-            requirement,
-            BoundDependencyRequirement::Direct {
-                subject: BoundDependencySubject::BorrowCapability(actual),
-                ..
-            } if *actual == capability
-        )),
-        "{contract:?}"
-    );
 }
 
 #[test]
