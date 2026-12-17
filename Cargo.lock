@@ -2301,6 +2301,7 @@ dependencies = [
  "bray-formatter",
  "bray-llvm-toolchain",
  "bray-source",
+ "bray-target",
  "prose-style",
  "regex-lite",
  "rust-style",

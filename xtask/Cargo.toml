@@ -8,13 +8,14 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
-# Keep compiler libraries other than the parser and formatter out of this package. Source style, formatting and test
-# running must not rebuild the checker, code generation or LLVM bindings after a compiler edit. Tasks that need the
-# compiler live in `xtask-compiler`.
+# Keep compiler libraries other than the target model, parser and formatter out of this package. Source style,
+# formatting and test running must not rebuild the checker, code generation or LLVM bindings after a compiler edit.
+# Tasks that need the compiler live in `xtask-compiler`.
 [dependencies]
 bray-formatter = { path = "../crates/bray-formatter" }
 bray-llvm-toolchain = { path = "../tools/llvm-toolchain" }
 bray-source = { path = "../crates/bray-source" }
+bray-target = { path = "../crates/bray-target" }
 prose-style = { path = "../tools/prose-style" }
 rust-style = { path = "../tools/rust-style" }
 serde = { version = "1", features = ["derive"] }

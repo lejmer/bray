@@ -14,22 +14,22 @@ user-facing commands.
 | Check Bray formatting without changing files       | `cargo xtask format check`                    |
 | Run structural readiness audits                    | `cargo xtask readiness`                       |
 | Exercise native products                           | `cargo xtask composition`                     |
-| Build the VS Code extension                        | `cargo xtask editor build`                    |
-| Package the VS Code extension                      | `cargo xtask editor package`                  |
-| Generate the extension's TextMate grammar          | `cargo xtask editor grammar`                  |
+| Set up VS Code with the language server            | `cargo xtask editor vscode install`           |
+| Build the VS Code extension                        | `cargo xtask editor vscode build`             |
+| Package the VS Code extension                      | `cargo xtask editor vscode package`           |
 | Check a pull request event against the PR rules    | `cargo xtask pull-request check <event.json>` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
-the root and `fuzz` workspaces, applies the structural fixes and formats Bray source. Bray formatting covers the standard
-library, its tests, examples, runtime sources, and fixtures. A covered source with syntax errors fails formatting. See
-[coding conventions](coding-conventions.md) for the enforced rules and [testing](testing.md) for choosing coverage.
-Default readiness audits exclude native execution.
+the root and `fuzz` workspaces, applies the structural fixes, regenerates the editor TextMate grammar and formats Bray
+source. Bray formatting covers the standard library, its tests, examples, runtime sources, and fixtures. A covered
+source with syntax errors fails formatting. See [coding conventions](coding-conventions.md) for the enforced rules and
+[testing](testing.md) for choosing coverage. Default readiness audits exclude native execution.
 
 ## Tasks with and without the compiler
 
-Repository tasks live in two packages. The `xtask` package runs `style`, `format`, and `test`. Of the compiler crates,
-it uses only the parser and formatter. It does not depend on the checker, code generation, or LLVM bindings, so these
-tasks start in seconds after an edit to those crates.
+Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, and `editor`. Of the
+compiler crates, it uses only the target model, the parser and the formatter. It does not depend on the checker, code
+generation, or LLVM bindings, so these tasks start in seconds after an edit to those crates.
 
 The `xtask-compiler` package runs every task that links the compiler, such as `readiness`, `runtime-artifact`,
 `standard-library`, and `performance`. `cargo xtask` hands these tasks to the `xtask-compiler` executable, which Cargo

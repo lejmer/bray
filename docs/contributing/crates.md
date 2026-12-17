@@ -202,8 +202,8 @@ Contributor-only development tools.
 Repository automation.
 
 - `xtask`
-    - The `cargo xtask` entry point, Rust source style, Bray formatting, the compiler test runner, and helpers shared by
-      repository tasks.
+    - The `cargo xtask` entry point, Rust source style, Bray formatting, the compiler test runner, editor setup, and
+      helpers shared by repository tasks.
 
 - `xtask-compiler`
     - Repository tasks that link the compiler, including generated-source, readiness, runtime, standard-library,

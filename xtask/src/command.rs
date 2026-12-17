@@ -133,7 +133,14 @@ pub fn run() -> ExitCode {
         Some("pull-request") => crate::pull_request::run(arguments),
         Some("style") => crate::style::run(arguments),
         Some("test") => crate::testing::run(arguments),
-        Some(task) if COMPILER_TASKS.contains(&task) => run_compiler_task(task, arguments),
+        Some(task) if COMPILER_TASKS.contains(&task) => match run_compiler_task(task, arguments) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+
+                ExitCode::FAILURE
+            }
+        },
         _ => {
             eprintln!("{USAGE}");
 
@@ -146,19 +153,14 @@ pub fn run() -> ExitCode {
 ///
 /// This executable does not link the compiler, so source style, formatting and test running never wait for a
 /// compiler rebuild.
-fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> ExitCode {
-    let root = match crate::workspace::root() {
-        Ok(root) => root,
-        Err(error) => {
-            eprintln!("{error}");
-
-            return ExitCode::FAILURE;
-        }
-    };
+pub(crate) fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> Result<(), String> {
+    let root = crate::workspace::root()?;
 
     // Keep the caller's directory so relative path arguments resolve as typed. The root manifest is virtual, so Cargo
     // still selects the default members and keeps their shared feature set.
-    let status = Command::new("cargo")
+    let mut command = Command::new("cargo");
+
+    command
         .arg("run")
         .arg("--manifest-path")
         .arg(root.join("Cargo.toml"))
@@ -170,17 +172,21 @@ fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> Exi
             "--",
             task,
         ])
-        .args(arguments)
-        .status();
+        .args(arguments);
 
-    match status {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(_) => ExitCode::FAILURE,
-        Err(error) => {
-            eprintln!("could not start xtask-compiler: {error}");
+    require_status(command, "xtask-compiler")
+}
 
-            ExitCode::FAILURE
-        }
+/// Runs a command with inherited standard streams, so its own progress reaches the terminal.
+pub(crate) fn require_status(mut command: Command, operation: &str) -> Result<(), String> {
+    let status = command
+        .status()
+        .map_err(|error| format!("could not start {operation}: {error}"))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{operation} failed with status {status}"))
     }
 }
 
