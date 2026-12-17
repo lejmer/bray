@@ -89,18 +89,6 @@ impl Compilation {
             )));
         }
 
-        if let Some(value) = self.built_in_trait_constant_default(definition, cancellation)? {
-            let values = self.semantic_value_store()?;
-
-            let term = values
-                .intern_constant_term(ConstantTermData::Value(value))
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            return Ok(DiagnosticResult::without_diagnostics(ConstantDefinitionState::Defined(
-                ConstantDefinition::new(values.constant_value_data(value).ty(), term),
-            )));
-        }
-
         let Some(key) = self.constant_template_key(definition)? else {
             let binding_context = self.binding_context(cancellation)?;
 
@@ -275,27 +263,59 @@ impl Compilation {
         )
     }
 
-    /// Returns the default of a built-in trait constant, which has no source to evaluate.
-    pub(in crate::compilation) fn built_in_trait_constant_default(
-        &self,
-        definition: AnyConstantDefinitionId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<bray_symbols::ConstantValueId>, FactQueryError> {
-        let AnyConstantDefinitionId::TraitMember(member) = definition else {
-            return Ok(None);
-        };
-
-        Ok(bray_checker::built_in_trait_constant_default(
-            &self.checker_context(cancellation)?,
-            member,
-        ))
-    }
-
     pub(in crate::compilation) fn constant_template_key(
         &self,
         definition: AnyConstantDefinitionId,
     ) -> Result<Option<BoundUnitKey>, FactQueryError> {
-        self.declared_unit_key(definition.into_any(), BoundUnitKind::ConstantTemplate)
+        match self.declared_unit_key(definition.into_any(), BoundUnitKind::ConstantTemplate)? {
+            Some(key) => Ok(Some(key)),
+            None => self.built_in_constant_template_key(definition),
+        }
+    }
+
+    /// Returns the unit of a built-in constant's initializer, which lies in the constant's catalog syntax.
+    fn built_in_constant_template_key(
+        &self,
+        definition: AnyConstantDefinitionId,
+    ) -> Result<Option<BoundUnitKey>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let symbol = definition.into_any();
+
+        let Some(declaration) = symbols.compiler_known_provider().declaration_semantics_for_symbol(symbol) else {
+            return Ok(None);
+        };
+
+        let fragment = self
+            .syntax_tree()
+            .generated_shared()
+            .fragment(declaration.surface().source_id())
+            .expect("the syntax tree resolves every built-in declaration");
+
+        let mut initializer = None;
+
+        bray_syntax::walk_direct_child_nodes(&fragment.root(), |child| {
+            if child.kind() == bray_syntax::SyntaxKind::Expression {
+                initializer = Some(bray_declarations::SyntaxAnchor::from_node(&child));
+
+                return bray_syntax::SyntaxWalkControl::Stop;
+            }
+
+            bray_syntax::SyntaxWalkControl::Continue
+        });
+
+        let Some(initializer) = initializer else {
+            return Ok(None);
+        };
+
+        let owner = symbols
+            .symbol_key(symbol)
+            .expect("a built-in constant has a symbol key")
+            .clone();
+
+        Ok(BoundUnitKey::constant_template(
+            owner,
+            bray_bound_tree::BoundSourceAnchor::new(initializer, fragment.source().version()),
+        ))
     }
 
     pub(in crate::compilation) fn constant_definition_span(

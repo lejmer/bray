@@ -60,7 +60,7 @@ impl Compilation {
 
         let syntax = occurrence.key().syntax();
 
-        let source = self.source(syntax.source_id()).ok_or_else(|| {
+        let source = self.syntax_source(syntax.source_id()).ok_or_else(|| {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
                 SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),

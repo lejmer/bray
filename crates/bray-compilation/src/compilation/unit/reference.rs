@@ -227,7 +227,7 @@ impl Compilation {
     ) -> Result<bray_diagnostics::Diagnostic, FactQueryError> {
         let anchor = name.origin().source_anchor().syntax();
 
-        let Some(source) = self.source(anchor.source_id()) else {
+        let Some(source) = self.syntax_source(anchor.source_id()) else {
             panic!("bound name reference {anchor:?} must belong to a compilation source");
         };
 

@@ -32,7 +32,7 @@ impl Compilation {
         &self,
         anchor: bray_declarations::SyntaxAnchor,
     ) -> Result<bray_bound_tree::BoundSourceAnchor, FactQueryError> {
-        let source = self.source(anchor.source_id()).ok_or_else(|| {
+        let source = self.syntax_source(anchor.source_id()).ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Source(anchor.source_id()),
                 crate::compilation::SemanticQueryViolation::Missing(

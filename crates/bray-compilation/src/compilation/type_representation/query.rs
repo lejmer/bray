@@ -311,7 +311,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
     fn source(&self, syntax: SyntaxAnchor) -> CheckerSource<'_> {
         let source_id = syntax.source_id();
 
-        let Some(source) = self.compilation.source(source_id) else {
+        let Some(source) = self.compilation.syntax_source(source_id) else {
             panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
         };
 

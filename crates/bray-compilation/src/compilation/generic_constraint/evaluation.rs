@@ -457,37 +457,15 @@ impl Compilation {
             )
         })?;
 
-        let version = if syntax.source_id().is_generated() {
-            let declaration = symbols
-                .compiler_known_provider()
-                .declaration_semantics_for_symbol(owner)
-                .expect("generated constraint syntax belongs to its compiler-owned declaration");
+        let source = self.syntax_source(syntax.source_id()).ok_or_else(|| {
+            SemanticQueryFailure::located_contract(
+                SemanticQueryContext::Symbol(owner),
+                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
+                SourceSpan::new(syntax.source_id(), syntax.range()),
+            )
+        })?;
 
-            let fragment = declaration
-                .surface()
-                .syntax_fragment()
-                .expect("compiler-owned constraint surface has valid preparsed syntax");
-
-            assert_eq!(
-                syntax.source_id(),
-                fragment.source().source_id(),
-                "constraint source matches its owning catalog fragment"
-            );
-
-            fragment.source().version()
-        } else {
-            self.source(syntax.source_id())
-                .ok_or_else(|| {
-                    SemanticQueryFailure::located_contract(
-                        SemanticQueryContext::Symbol(owner),
-                        SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                        SourceSpan::new(syntax.source_id(), syntax.range()),
-                    )
-                })?
-                .version()
-        };
-
-        let source = BoundSourceAnchor::new(syntax, version);
+        let source = BoundSourceAnchor::new(syntax, source.version());
 
         BoundUnitKey::constraint(owner_key.clone(), source).ok_or_else(|| {
             SemanticQueryFailure::located_contract(

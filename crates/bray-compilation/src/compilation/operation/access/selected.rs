@@ -374,7 +374,7 @@ impl Compilation {
         let anchor = reference.origin().source_anchor().syntax();
 
         let source = self
-            .source(anchor.source_id())
+            .syntax_source(anchor.source_id())
             .expect("bound trait qualifier belongs to a compilation source");
 
         let arguments = reference

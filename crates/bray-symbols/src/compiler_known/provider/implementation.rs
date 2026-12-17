@@ -379,6 +379,15 @@ impl CompilerKnownSymbolProvider {
         self.next_symbol_index
     }
 
+    /// Returns the syntax of every built-in declaration.
+    pub fn declaration_syntax(&self) -> bray_syntax::GeneratedSyntax {
+        bray_syntax::GeneratedSyntax::new(self.catalog.declaration_surfaces().iter().map(|surface| {
+            surface
+                .syntax_fragment()
+                .unwrap_or_else(|cause| panic!("a catalog surface has valid preparsed syntax: cause={cause:?}"))
+        }))
+    }
+
     pub(in crate::compiler_known) const fn catalog(&self) -> &'static CompilerKnownCatalog {
         self.catalog
     }

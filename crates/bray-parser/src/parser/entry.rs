@@ -49,6 +49,15 @@ impl SyntaxTreeResult {
         )
     }
 
+    /// Returns this result with generated syntax that its tree resolves besides its source units.
+    #[must_use]
+    pub fn with_generated(self, generated: std::sync::Arc<bray_syntax::GeneratedSyntax>) -> Self {
+        Self {
+            syntax_tree: self.syntax_tree.with_generated(generated),
+            ..self
+        }
+    }
+
     /// Returns the immutable syntax tree.
     pub const fn syntax_tree(&self) -> &SyntaxTree {
         &self.syntax_tree

@@ -86,6 +86,13 @@ impl CatalogDeclarationSurfaceSyntax {
         preparsed_fragment(self.surface.anchor(), &self.elements)
     }
 
+    /// Returns the generated source ID of this surface's syntax.
+    pub fn source_id(&self) -> SourceId {
+        surface_source_ordinal(self.surface.anchor())
+            .and_then(SourceId::generated)
+            .expect("a generated catalog surface has a representable source ID")
+    }
+
     /// Returns signature-owned child metadata derived from the generated syntax tree.
     pub fn signature(&self) -> CatalogDeclarationSignature {
         declaration_signature(&self.elements)
@@ -193,11 +200,28 @@ impl CatalogTypeSurfaceSyntax {
     }
 }
 
+/// Bits of a catalog surface's generated source ordinal that hold its start offset in its catalog file.
+const SURFACE_START_BITS: u32 = 20;
+
+/// Returns the generated source ordinal of one surface. Each surface is its own generated source, named by its catalog
+/// file and the offset where it starts there, so an anchor in its syntax names exactly one node of one surface.
+fn surface_source_ordinal(anchor: CatalogSourceAnchor) -> Option<u32> {
+    let start = u32::from(anchor.range().start());
+
+    let file = anchor
+        .source()
+        .raw()
+        .checked_mul(1 << SURFACE_START_BITS)
+        .filter(|_| start < 1 << SURFACE_START_BITS)?;
+
+    Some(file | start)
+}
+
 fn preparsed_fragment(
     anchor: CatalogSourceAnchor,
     elements: &[CatalogSurfaceElement],
 ) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
-    let source = anchor.source().raw();
+    let source = surface_source_ordinal(anchor).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
     let source_id = SourceId::generated(source).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 

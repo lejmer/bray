@@ -130,7 +130,7 @@ pub use syntax::{
 };
 pub use text::SyntaxText;
 pub use token::{SyntaxToken, SyntaxTokenPresence};
-pub use tree::SyntaxTree;
+pub use tree::{GeneratedSyntax, SyntaxTree};
 pub use trivia::SyntaxTrivia;
 pub use walk::{
     SyntaxCast, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, syntax_node_view,

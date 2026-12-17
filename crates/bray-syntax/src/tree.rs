@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::{self, Write};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
@@ -7,21 +7,153 @@ use bray_source::{SourceId, TextRange, TextSize};
 
 use crate::green::GreenNode;
 use crate::{
-    CompilationUnitSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView, SyntaxText,
-    SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+    CompilationUnitSyntax, PreparsedSyntaxFragment, SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNodeView,
+    SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
-/// Immutable syntax tree rooted at a compilation unit.
+/// Pre-parsed syntax fragments that a compilation reads besides its source units, each with its own generated source
+/// ID. It numbers their nodes in a fixed order, so a node has the same ordinal in every compilation.
+#[derive(Debug, Default)]
+pub struct GeneratedSyntax {
+    fragments: BTreeMap<SourceId, PreparsedSyntaxFragment>,
+    ordinals: OnceLock<HashMap<SyntaxNodeKey, u32>>,
+}
+
+impl GeneratedSyntax {
+    /// Collects fragments by their source IDs. Each fragment has to have its own generated source ID.
+    pub fn new(fragments: impl IntoIterator<Item = PreparsedSyntaxFragment>) -> Self {
+        let mut collected = BTreeMap::new();
+
+        for fragment in fragments {
+            let source_id = fragment.source().source_id();
+
+            assert!(
+                source_id.is_generated(),
+                "generated syntax has a generated source ID: {source_id:?}"
+            );
+
+            let previous = collected.insert(source_id, fragment);
+
+            assert!(
+                previous.is_none(),
+                "each generated fragment has its own source ID: {source_id:?}"
+            );
+        }
+
+        Self { fragments: collected, ordinals: OnceLock::new() }
+    }
+
+    /// Returns the fragment with one generated source ID.
+    pub fn fragment(&self, source_id: SourceId) -> Option<&PreparsedSyntaxFragment> {
+        self.fragments.get(&source_id)
+    }
+
+    /// Returns the fragments in source ID order.
+    pub fn fragments(&self) -> impl Iterator<Item = &PreparsedSyntaxFragment> {
+        self.fragments.values()
+    }
+
+    /// Returns the ordinal of one node among the nodes of every fragment, in source ID order and then in source order.
+    pub fn node_ordinal(
+        &self,
+        source_id: SourceId,
+        kind: SyntaxKind,
+        full_range: TextRange,
+        is_recovered: bool,
+    ) -> Option<u32> {
+        self.ordinals
+            .get_or_init(|| self.numbered_nodes())
+            .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+            .copied()
+    }
+
+    fn numbered_nodes(&self) -> HashMap<SyntaxNodeKey, u32> {
+        let mut ordinals = HashMap::new();
+
+        for fragment in self.fragments.values() {
+            walk_syntax_node(&fragment.root(), |event| {
+                if let SyntaxWalkEvent::EnterNode(node) = event {
+                    let ordinal = u32::try_from(ordinals.len()).expect("generated syntax has fewer than 2^32 nodes");
+
+                    ordinals
+                        .entry(SyntaxNodeKey {
+                            source_id: node.source().source_id(),
+                            kind: node.kind(),
+                            full_range: node.full_range(),
+                            is_recovered: node.is_recovered(),
+                        })
+                        .or_insert(ordinal);
+                }
+
+                SyntaxWalkControl::Continue
+            });
+        }
+
+        ordinals
+    }
+
+    fn find_node(
+        &self,
+        source_id: SourceId,
+        kind: SyntaxKind,
+        full_range: TextRange,
+        is_recovered: bool,
+    ) -> Option<SyntaxNodeView<'_>> {
+        let mut found = None;
+
+        // Fragments are small, so this walks the one fragment instead of indexing views.
+        crate::walk::walk_node(self.fragment(source_id)?.root(), &mut |event| {
+            if let SyntaxWalkEvent::EnterNode(node) = event
+                && node.kind() == kind
+                && node.full_range() == full_range
+                && node.is_recovered() == is_recovered
+            {
+                found = Some(node);
+
+                return SyntaxWalkControl::Stop;
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        found
+    }
+}
+
+impl PartialEq for GeneratedSyntax {
+    fn eq(&self, other: &Self) -> bool {
+        self.fragments == other.fragments
+    }
+}
+
+/// Immutable syntax tree rooted at a compilation unit. It also resolves nodes of the generated syntax that the
+/// compilation reads besides its source units, such as built-in declarations.
 #[derive(Clone)]
 pub struct SyntaxTree {
     root: CompilationUnitSyntax,
+    generated: Arc<GeneratedSyntax>,
     nodes: OnceLock<Arc<HashMap<SyntaxNodeKey, IndexedSyntaxNode>>>,
 }
 
 impl SyntaxTree {
     /// Creates a syntax tree from a compilation-unit root node.
     pub fn new(root: CompilationUnitSyntax) -> Self {
-        Self { root, nodes: OnceLock::new() }
+        Self {
+            root,
+            generated: Arc::default(),
+            nodes: OnceLock::new(),
+        }
+    }
+
+    /// Returns this tree with generated syntax that it resolves besides its source units.
+    #[must_use]
+    pub fn with_generated(self, generated: Arc<GeneratedSyntax>) -> Self {
+        Self { generated, ..self }
+    }
+
+    /// Returns the generated syntax that this tree resolves besides its source units.
+    pub const fn generated_shared(&self) -> &Arc<GeneratedSyntax> {
+        &self.generated
     }
 
     /// Creates a syntax tree from source-unit child nodes.
@@ -49,6 +181,10 @@ impl SyntaxTree {
         full_range: TextRange,
         is_recovered: bool,
     ) -> Option<SyntaxNodeView<'_>> {
+        if source_id.is_generated() {
+            return self.generated.find_node(source_id, kind, full_range, is_recovered);
+        }
+
         self.nodes
             .get_or_init(|| Arc::new(indexed_nodes(&self.root)))
             .get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
@@ -64,7 +200,7 @@ impl fmt::Debug for SyntaxTree {
 
 impl PartialEq for SyntaxTree {
     fn eq(&self, other: &Self) -> bool {
-        self.root == other.root
+        self.root == other.root && self.generated == other.generated
     }
 }
 
@@ -83,7 +219,7 @@ impl SyntaxText for SyntaxTree {
     }
 }
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct SyntaxNodeKey {
     source_id: SourceId,
     kind: SyntaxKind,
