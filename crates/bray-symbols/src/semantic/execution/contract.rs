@@ -6,9 +6,6 @@ use bray_symbols_derive::SemanticValue;
 
 use crate::{ExecutionProperty, PredicateSemanticSummary, SemanticIds, SymbolIds, SymbolOrdinal};
 
-/// Maximum condition traversal shared by proof normalization and portable validation.
-pub const EXECUTION_CONDITION_WORK_LIMIT: usize = 128;
-
 /// An exact execution promise identified in its owning callable's contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(instance(C = SymbolOrdinal))]

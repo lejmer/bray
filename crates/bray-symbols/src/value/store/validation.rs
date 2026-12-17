@@ -249,16 +249,6 @@ pub(super) fn validate_dependency_template_data(
                     "source"
                 }
             );
-
-            assert!(
-                u64::from(endpoint.dereferences()) <= crate::EXECUTION_CONDITION_WORK_LIMIT as u64,
-                "stored value {} borrow depth exceeds the work limit: {root:?}",
-                if destination {
-                    "destination"
-                } else {
-                    "source"
-                }
-            );
         }
     }
 

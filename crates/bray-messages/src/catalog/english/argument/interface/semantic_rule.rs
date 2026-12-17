@@ -115,9 +115,6 @@ pub(super) const fn format_english_interface_semantic_rule(rule: Rule) -> &'stat
         Rule::StoredValueSourceRoot => {
             "stores a value from a source rooted outside the receiver, the parameters and the statics"
         }
-        Rule::StoredValueDereferenceLimit => {
-            "follows more dereferences in a stored value path than the fixed work limit allows"
-        }
         Rule::TransferOutputSelectsElement => "transfers ownership through an output that selects array elements",
         Rule::PreservationMaskSelectsElement => "preserves ownership through a path that selects array elements",
         Rule::CleanupRequirementKind => {

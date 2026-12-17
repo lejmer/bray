@@ -441,9 +441,6 @@ impl ExecutionCondition {
 }
 
 impl ExecutionCondition {
-    // Limits walks over values, owners and joined paths. Proofs have no such limit.
-    pub(crate) const WORK_LIMIT: usize = bray_symbols::EXECUTION_CONDITION_WORK_LIMIT;
-
     pub(crate) fn is_unknown(&self) -> bool {
         let mut condition = self;
 

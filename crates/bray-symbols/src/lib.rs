@@ -142,7 +142,7 @@ pub use semantic::{
     DeclaredLayoutMode, DeclaredStorageShape, DeclaredStructStorageMember, DeclaredTypeRepresentation,
     DeclaredUnionStorageMember, DeclaredUnionStorageVariant, DeclaredUnionTag, DirectiveArgumentName,
     DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind, DirectiveSurface, DirectiveTemplate,
-    EXECUTION_CONDITION_WORK_LIMIT, ErrorCallableParameterDefault, ErrorConstantDefinition, ErrorStructFieldDefault,
+    ErrorCallableParameterDefault, ErrorConstantDefinition, ErrorStructFieldDefault,
     ErrorUnionPayloadDefault, ExecutionProperty, ForeignCallableContract, ForeignCallableDirection,
     ForeignStaticContract, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery,
     GenericConstraintObligationKey, GenericConstraintSatisfactionQuery, GenericConstraintSet,

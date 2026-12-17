@@ -145,8 +145,6 @@ define_interface_rules! {
         StoredValueDestinationRoot => "stored_value_destination_root";
         /// A stored value source is rooted outside the receiver, a parameter or a static.
         StoredValueSourceRoot => "stored_value_source_root";
-        /// A stored value path follows more dereferences than the fixed work limit.
-        StoredValueDereferenceLimit => "stored_value_dereference_limit";
         /// An owned transfer output selects array elements.
         TransferOutputSelectsElement => "transfer_output_selects_element";
         /// An owned transfer preservation mask selects array elements.
