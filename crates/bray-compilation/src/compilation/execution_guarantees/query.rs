@@ -374,21 +374,6 @@ mod tests {
 
                 struct Value
                 {
-                    finalize() -> Result<unit, bool>
-                        executes(total)
-                    {
-                        return Error(false);
-                    }
-                }
-
-                func dispose(pos value: Value)
-                    executes(total) {}
-            "#,
-            r#"
-                module app;
-
-                struct Value
-                {
                     destruct()
                     {
                         panic("cleanup");

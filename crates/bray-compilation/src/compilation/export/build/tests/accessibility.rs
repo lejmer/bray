@@ -40,6 +40,7 @@ fn imported_internal_declarations_require_lexical_acknowledgement() {
             struct Value
             {
                 internal func read<T>(pos input: T) -> i32
+                    with(disposable<T>())
                 {
                     return 1;
                 }

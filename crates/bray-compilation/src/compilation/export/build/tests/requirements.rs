@@ -883,7 +883,7 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
         }
 
         func generic<T>(pos left: T, pos right: T, different: bool = left != right, less: bool = left < right)
-            with(T: Equatable<T>, T: Comparable<T>) {}
+            with(T: Equatable<T>, T: Comparable<T>, disposable<T>()) {}
     "#,
     );
 

@@ -510,7 +510,7 @@ module app;
 
 using api;
 
-func run<api>(pos value: api) {}
+func run<api>(pos value: api) with(disposable<api>()) {}
 "#,
     ]);
 

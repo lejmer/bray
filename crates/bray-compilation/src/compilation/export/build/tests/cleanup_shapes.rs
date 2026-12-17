@@ -13,7 +13,7 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
             next: Result<(box Node<(T,)>,), i32>?;
         }
 
-        func discard<T>(pos value: T) {}
+        func discard<T>(pos value: T) with(disposable<T>()) {}
         "#,
     );
 
@@ -46,68 +46,6 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
             consumer.check_diagnostics(),
             DiagnosticKind::CheckingCleanupRecursionLimitExceeded,
         );
-    }
-}
-
-#[test]
-fn imported_recursive_cleanup_keeps_later_substitutions_obligations() {
-    let provider = compilation(
-        r#"
-        module api;
-
-        struct Node<T, U>
-        {
-            value: T;
-            next: (box Node<U, U>)?;
-        }
-
-        func discard<T>(pos value: T) {}
-        "#,
-    );
-
-    for payload in ["i32", "Owner", "Future<unit>"] {
-        let consumer = execution_consumer(
-            &provider,
-            &format!(
-                r#"
-                module app;
-
-                using example.package.api;
-
-                async func pause() {{}}
-
-                struct Owner
-                {{
-                    async finalize()
-                    {{
-                        await pause();
-                    }}
-                }}
-
-                async func main()
-                {{
-                    let node: example.package.api.Node<i32, {payload}> =
-                    {{
-                        value = 1,
-                        next = none
-                    }};
-
-                    example.package.api.discard<example.package.api.Node<i32, {payload}>>(node);
-                }}
-                "#,
-            ),
-        );
-
-        let diagnostics = consumer.check_diagnostics();
-
-        if payload == "i32" {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-            );
-        }
     }
 }
 

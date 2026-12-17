@@ -838,6 +838,7 @@ struct Guard
 struct Receiver<T>
 {
     async func receive(pos value: T) -> Choice<T>
+        with(disposable<T>())
     {
         let guard: Guard = Guard {};
 

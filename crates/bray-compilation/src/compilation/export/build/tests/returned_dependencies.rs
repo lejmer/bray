@@ -1453,6 +1453,7 @@ func touch<T>(pos value: &mut T)
 }
 
 func take<T>(pos value: T)
+    with(disposable<T>())
 {
 }
 
@@ -1888,7 +1889,7 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
                 case Error(_) { fail(); }
             }
         }
-        func choose<T>(pos first: T, pos second: T, pos choice: bool) -> T {
+        func choose<T>(pos first: T, pos second: T, pos choice: bool) -> T with(disposable<T>()) {
             if choice { return first; }
             return second;
         }
@@ -2068,6 +2069,7 @@ fn terminal_destructor_checks_imported_generic_replacement_types() {
         module api;
 
         func replace<T>(pos destination: &mut T, pos value: T)
+            with(disposable<T>())
         {
             destination = value;
         }
@@ -2164,6 +2166,7 @@ fn terminal_destructor_can_clear_an_owner_through_an_imported_generic_helper() {
         module api;
 
         func clear<T>(pos destination: &mut T?)
+            with(disposable<T>())
         {
             destination = none;
         }
