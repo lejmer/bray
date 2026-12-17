@@ -220,7 +220,7 @@ impl Compilation {
     ) -> Result<T, FactQueryError> {
         let BodyAnalysis { mir, facts, loans, terms, predicates, .. } = *analysis;
         let constants = self.semantic_value_store()?;
-        let ended = self.ended_types(mir, facts, cancellation)?;
+        let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
         let compile_time = self.proves_requirements(key, cancellation)?;
 
         let own_clauses = self.own_clauses(key, loans.declared_writes(), cancellation)?;
@@ -394,6 +394,9 @@ impl Compilation {
             None => None,
         };
 
+        let reached =
+            self.reached_unreachable_errors(key, mir, obligations, cleanup.as_ref(), storage, cancellation)?;
+
         let changed = proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants));
 
         let errors = match exposed {
@@ -407,6 +410,8 @@ impl Compilation {
             }
             None => self.contract_errors(key, proofs, changed, cancellation)?,
         };
+
+        let errors = errors.merged(&reached);
 
         if !errors.is_empty() {
             return Ok(Err(errors));
@@ -464,18 +469,6 @@ impl Compilation {
             errors = errors.merged(&unproven);
         }
 
-        let reached = obligations
-            .reached_unreachable_blocks()
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        if !reached.is_empty() {
-            let reached = self.check_unit(key, cancellation, |request| {
-                Ok(reached_unreachable_diagnostics(request, &reached))
-            })?;
-
-            errors = errors.merged(&reached);
-        }
-
         let unfollowed = obligations
             .unfollowed_requirements()
             .map_err(FactQueryError::SemanticValueStore)?;
@@ -500,6 +493,56 @@ impl Compilation {
         }
 
         Ok(errors)
+    }
+
+    /// Returns the errors for the blocks that control must never reach, where what the body knows doesn't rule them out.
+    /// Before the cleanup plan, a cleanup that ends nothing can still fail, so only the blocks that the body still reaches
+    /// once the plan replaces its cleanup count.
+    fn reached_unreachable_errors(
+        &self,
+        key: &BoundUnitKey,
+        mir: &MirUnit,
+        obligations: &Obligations<'_>,
+        cleanup: Option<&(MirCleanupPlan, MirCleanupScalars)>,
+        storage: &StoragePlan,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut reached = obligations
+            .reached_unreachable_blocks()
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if let Some((plan, scalars)) = cleanup.filter(|_| !reached.is_empty()) {
+            let calls = EndCalls::new();
+
+            let planned =
+                bray_lowering::expose_end_calls(mir, plan, scalars, self.semantic_value_store()?, storage, &calls)
+                    .map_err(FactQueryError::MirCapacity)?;
+
+            let checked = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
+            let planned = self.prune_lowered_cleanup(planned, checked.result().value(), cancellation)?;
+
+            reached = self
+                .analyze_body(planned, &calls, key, cancellation, |analysis| {
+                    self.with_proofs(analysis, key, cancellation, |proofs| {
+                        proofs
+                            .obligations
+                            .reached_unreachable_blocks()
+                            .map_err(FactQueryError::SemanticValueStore)
+                    })
+                })?
+                .1;
+        }
+
+        if reached.is_empty() {
+            return Ok(DiagnosticBag::new());
+        }
+
+        let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+        let result = expressions.result().value().types().callable_result_type();
+
+        self.check_unit(key, cancellation, |request| {
+            reached_unreachable_diagnostics(request, &reached, result)
+        })
     }
 
     /// Asks a question about the source of a body.

@@ -318,6 +318,16 @@ impl ValueEnds<'_> {
         }
     }
 
+    /// Whether the finalizer of a value adds nothing that keeps the value from ending where it does: its step is
+    /// complete, or it returns no error there and doesn't have to wait.
+    fn settles(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+        match (self.types.finalizer)(place.ty()) {
+            Some(promise) => Ok(self.obligations.finalizer_completes(at, place, &promise)?
+                || (!promise.waits && self.obligations.finalizer_succeeds(at, place, &promise)?)),
+            None => Ok(false),
+        }
+    }
+
     /// Whether trusted evidence says that the end of a value can't return an error.
     fn is_finished(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
         match self.types.finished {
@@ -639,15 +649,17 @@ impl ValueEnds<'_> {
         // value in an element loop or an owned target has no name the obligations know, so its finalizer step always runs.
         let complete = phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
 
-        // An unfinished value can't end where the code goes on normally. A complete finalizer step leaves the parts. A
-        // part known to be `none`, or the payload of a variant that a union doesn't hold, holds nothing that ends. A part
-        // whose own finalizer is known to complete is finished.
+        // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
+        // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
+        // doesn't hold, holds nothing that ends. A part whose own finalizer settles is finished.
         if let Some(exit) = self.successful
             && phase == MirCleanupPhase::LifecycleResolution
             && !self.is_part(at, place)?
             && !self.is_finished(at, place)?
         {
-            for path in (self.types.unfinished_parts)(place.ty(), !complete) {
+            let settled = complete || (self.depth == 0 && self.settles(at, place)?);
+
+            for path in (self.types.unfinished_parts)(place.ty(), !settled) {
                 let part = MirPlace::new(
                     place.storage(),
                     place.projections().iter().chain(&path).cloned(),
@@ -657,7 +669,7 @@ impl ValueEnds<'_> {
                 // A value in an element loop or an owned target has no name the obligations know.
                 let ends = self.depth == 0
                     && (self.holds_nothing(at, flag, &part)?
-                        || self.completes(at, &part)?
+                        || self.settles(at, &part)?
                         || self.obligations.holds_result_of(at, &part, self.types.waitless_futures));
 
                 if !ends {
@@ -1416,7 +1428,13 @@ mod tests {
         });
 
         let types = CleanupTypes {
-            finalizer: &|_| Some(FinalizerPromise { contract: Arc::clone(&contract), success: None }),
+            finalizer: &|_| {
+                Some(FinalizerPromise {
+                    contract: Arc::clone(&contract),
+                    success: None,
+                    waits: false,
+                })
+            },
             ..plain()
         };
 

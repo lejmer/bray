@@ -21,7 +21,7 @@ pub(super) struct EndedTypes {
     /// The parts of those that end part by part.
     pub(super) parts: HashMap<TypeId, Vec<MirProjection>>,
     pub(super) owners: BTreeSet<TypeId>,
-    /// What the finalizers promise that can have nothing to do.
+    /// What the finalizers promise that can have nothing to do, or that can be known to return no error.
     pub(super) finalizers: HashMap<TypeId, FinalizerPromise>,
 }
 
@@ -31,6 +31,7 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         facts: &BodyFacts,
+        can_wait: bool,
         cancellation: &CancellationToken,
     ) -> Result<EndedTypes, FactQueryError> {
         // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
@@ -83,7 +84,7 @@ impl Compilation {
         let mut finalizers = HashMap::new();
 
         for ty in &owners {
-            if let Some(finalizer) = self.completable_finalizer(*ty, cancellation)? {
+            if let Some(finalizer) = self.completable_finalizer(*ty, can_wait, cancellation)? {
                 finalizers.insert(*ty, finalizer);
             }
         }
@@ -92,10 +93,12 @@ impl Compilation {
     }
 
     /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and
-    /// total always runs, so it has none here.
+    /// total, and whose declaration says nothing about a `Result` it returns, has none here. `can_wait` says whether the
+    /// body can wait for an async finalizer.
     pub(super) fn completable_finalizer(
         &self,
         ty: TypeId,
+        can_wait: bool,
         cancellation: &CancellationToken,
     ) -> Result<Option<FinalizerPromise>, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -108,16 +111,6 @@ impl Compilation {
 
         let contract = self.declared_execution_contract(*callable, cancellation)?;
 
-        let completable = contract.domains.iter().any(|domain| {
-            [ExecutionProperty::Pure, ExecutionProperty::Total]
-                .iter()
-                .all(|property| domain.properties.contains(property))
-        });
-
-        if !completable {
-            return Ok(None);
-        }
-
         let finalizer = LifecycleCallable::from_signature(values, symbols, *callable, signature)
             .map_err(FactQueryError::SemanticValueStore)?;
 
@@ -126,7 +119,27 @@ impl Compilation {
             .and_then(|_| symbols.result_representation())
             .map(|result| result.success_variant());
 
-        Ok(Some(FinalizerPromise { contract: Arc::new(contract), success }))
+        let completable = contract.domains.iter().any(|domain| {
+            [ExecutionProperty::Pure, ExecutionProperty::Total]
+                .iter()
+                .all(|property| domain.properties.contains(property))
+        });
+
+        let can_succeed = success.is_some() && contract.domains.iter().any(|domain| !domain.postconditions.is_empty());
+
+        if !completable && !can_succeed {
+            return Ok(None);
+        }
+
+        let TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
+            panic!("a finalizer has a callable type");
+        };
+
+        Ok(Some(FinalizerPromise {
+            contract: Arc::new(contract),
+            success,
+            waits: callable.execution() == CallableExecution::Asynchronous && !can_wait,
+        }))
     }
 
     /// Whether a body can wait for an end, because it is async.

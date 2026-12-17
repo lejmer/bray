@@ -86,6 +86,12 @@ fn callable_results_reject_reachable_fallthrough() {
 
             async func missing() -> bool {}
         "#,
+        r#"
+            module app;
+
+            func missing() -> bool
+                executes(pure, total) {}
+        "#,
     ] {
         let compilation = compilation(source);
 
@@ -267,28 +273,6 @@ fn callable_results_render_source_context() {
         rendered.labels()[0].message(),
         "a reachable path ends without returning a result"
     );
-}
-
-#[test]
-fn callable_results_invalidate_execution_certificates() {
-    let compilation = compilation(
-        r#"
-            module app;
-
-            func missing() -> bool
-                executes(pure, total) {}
-        "#,
-    );
-
-    let key = crate::test_support::source_function_body_key(&compilation, "missing");
-
-    let proof = compilation
-        .execution_properties(key)
-        .expect("fixture callable must resolve its execution properties");
-
-    assert!(proof.value().properties.is_empty());
-
-    assert_goal_state_diagnostic_kind(proof.diagnostics(), DiagnosticKind::CheckingCallableResultRequired);
 }
 
 #[test]

@@ -179,9 +179,7 @@ fn imported_finalizers_use_verified_entry_conditions() {
 
             assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
-            let selected = selected_cleanup(&consumer);
-
-            assert_eq!(!selected.is_empty(), completed);
+            assert_eq!(skips_finalizer(&consumer), completed);
 
             let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
@@ -234,9 +232,7 @@ fn imported_finalizers_preserve_known_successful_results() {
 
             assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
-            let selected = selected_cleanup(&consumer);
-
-            assert_eq!(!selected.is_empty(), completed, "{execution}{result}");
+            assert_eq!(skips_finalizer(&consumer), completed, "{execution}{result}");
         }
     }
 }
@@ -281,7 +277,7 @@ fn imported_finalizer_postcondition_proves_infallibility_without_total() {
         if valid {
             assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
-            assert!(selected_cleanup(&consumer).is_empty(), "infallible invocation still executes");
+            assert!(!skips_finalizer(&consumer), "infallible invocation still executes");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 consumer.check_diagnostics(),
@@ -339,9 +335,7 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
                 );
             }
 
-            let selected = selected_cleanup(&consumer);
-
-            assert_eq!(!selected.is_empty(), completed, "{execution}{condition}");
+            assert_eq!(skips_finalizer(&consumer), completed, "{execution}{condition}");
         }
     }
 }
@@ -1114,16 +1108,13 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
     }
 }
 
-fn selected_cleanup(consumer: &Compilation) -> std::collections::BTreeSet<bray_bound_tree::CompletedFinalizer> {
-    let key = source_function_body_key(consumer, "root");
-    let cancellation = crate::CancellationToken::new();
+/// Whether the root's cleanup skips the finalizer step of its input, which leaves no cleanup phase to run.
+fn skips_finalizer(consumer: &Compilation) -> bool {
+    let lowered = crate::test_support::source_function_lowering(consumer, "root");
 
-    consumer
-        .completed_unit_cleanup(&key, &cancellation)
-        .expect("fixture completed unit must resolve cleanup")
-        .result()
-        .value()
-        .clone()
+    crate::test_support::executing_operations(crate::test_support::lowered_mir(&lowered))
+        .iter()
+        .all(|operation| !matches!(operation, bray_ir::MirOperationKind::Cleanup { .. }))
 }
 
 #[test]

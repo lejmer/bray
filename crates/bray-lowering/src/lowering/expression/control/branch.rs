@@ -158,7 +158,7 @@ impl Lowerer<'_> {
                 self.builder
                     .set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable);
 
-                self.builder.mark_required_unreachable(current);
+                self.builder.mark_required_unreachable(current, bray_ir::MirOmission::ElseBody);
 
                 LoweredExpression::terminated(Self::retained_source(&source))
             }

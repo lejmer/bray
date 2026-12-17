@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit, MirValueId,
+    MirBlockId, MirOmission, MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
+    MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId, ExecutionProperty,
@@ -100,6 +101,8 @@ pub struct FinalizerPromise {
     pub contract: Arc<CallableExecutionContract>,
     /// The variant of a successful `Result`. `None` means that the finalizer returns `unit`.
     pub success: Option<UnionVariantSymbolId>,
+    /// Whether the finalizer is async and the body can't wait for it.
+    pub waits: bool,
 }
 
 /// Whether a body must prove something before one of its calls.
@@ -462,11 +465,11 @@ impl<'body> Obligations<'body> {
     }
 
     /// Returns the source of each block that control must never reach, where what is known on the way doesn't rule it
-    /// out.
-    pub fn reached_unreachable_blocks(&self) -> Result<Vec<BoundSourceAnchor>, SemanticValueStoreError> {
+    /// out, with what the block stands in for.
+    pub fn reached_unreachable_blocks(&self) -> Result<Vec<(BoundSourceAnchor, MirOmission)>, SemanticValueStoreError> {
         let mut reached = Vec::new();
 
-        for block in self.premises.unit.required_unreachable() {
+        for (block, omission) in self.premises.unit.required_unreachable() {
             if self.premises.facts.position(*block).is_none() {
                 continue;
             }
@@ -475,9 +478,10 @@ impl<'body> Obligations<'body> {
             let location = BodyLocation::Terminator(*block);
 
             if !self.holds(location, &ExecutionCondition::boolean(false))? {
-                reached.push(
+                reached.push((
                     source(self.premises.unit, location).expect("only source requires a block to be unreachable"),
-                );
+                    *omission,
+                ));
             }
         }
 
@@ -514,6 +518,29 @@ impl<'body> Obligations<'body> {
         owner: &MirPlace,
         promise: &FinalizerPromise,
     ) -> Result<bool, SemanticValueStoreError> {
+        self.finalizer_domain_holds(location, owner, promise, &[ExecutionProperty::Pure, ExecutionProperty::Total])
+    }
+
+    /// Whether a finalizer that runs for `owner` at `location` is known to return no error: the entry of some declared
+    /// domain holds for the owner there, and its postconditions give a successful result.
+    pub fn finalizer_succeeds(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        promise: &FinalizerPromise,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.finalizer_domain_holds(location, owner, promise, &[])
+    }
+
+    /// Whether some declared domain of a finalizer that promises `properties` applies to `owner` at `location`, and its
+    /// postconditions give a successful result.
+    fn finalizer_domain_holds(
+        &self,
+        location: BodyLocation,
+        owner: &MirPlace,
+        promise: &FinalizerPromise,
+        properties: &[ExecutionProperty],
+    ) -> Result<bool, SemanticValueStoreError> {
         let receiver = [self.premises.terms.operand_at(location, &MirOperand::Copy(owner.clone()))];
 
         let succeeded = promise.success.map(|variant| {
@@ -526,10 +553,7 @@ impl<'body> Obligations<'body> {
         let mut facts = self.facts_at(location)?;
 
         for domain in promise.contract.domains.iter() {
-            if ![ExecutionProperty::Pure, ExecutionProperty::Total]
-                .iter()
-                .all(|property| domain.properties.contains(property))
-            {
+            if !properties.iter().all(|property| domain.properties.contains(property)) {
                 continue;
             }
 
@@ -934,7 +958,9 @@ mod tests {
             body.end(entry, branch_on(positive, done, impossible));
             body.end(done, RETURN);
             body.end(impossible, MirTerminatorKind::Unreachable);
-            body.builder.mark_required_unreachable(impossible);
+
+            body.builder
+                .mark_required_unreachable(impossible, bray_ir::MirOmission::ElseBody);
 
             let ty = body.ty;
 
@@ -1203,7 +1229,11 @@ mod tests {
             };
 
         let completes = |block, contract: &CallableExecutionContract, success| {
-            let promise = FinalizerPromise { contract: Arc::new(contract.clone()), success };
+            let promise = FinalizerPromise {
+                contract: Arc::new(contract.clone()),
+                success,
+                waits: false,
+            };
 
             obligations
                 .finalizer_completes(BodyLocation::Terminator(block), &owner, &promise)

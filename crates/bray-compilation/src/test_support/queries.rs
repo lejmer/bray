@@ -199,3 +199,30 @@ pub(crate) fn diagnostic_source_fragments(
         })
         .collect()
 }
+
+/// Returns the operations a body can reach once it runs. An async body first checks for cancellation, which ends its
+/// captures as they were when it was called.
+pub(crate) fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&bray_ir::MirOperationKind> {
+    let block = |id| mir.block(id).expect("fixture MIR block must exist");
+
+    let mut pending = vec![match block(mir.entry()).terminator().kind() {
+        bray_ir::MirTerminatorKind::Branch { else_edge, .. } if *mir.kind() != bray_ir::MirUnitKind::Synchronous => {
+            else_edge.target()
+        }
+        _ => mir.entry(),
+    }];
+
+    let mut visited = std::collections::BTreeSet::new();
+
+    while let Some(id) = pending.pop() {
+        if visited.insert(id) {
+            block(id).terminator().kind().for_each_successor(|target| pending.push(target));
+        }
+    }
+
+    visited
+        .into_iter()
+        .flat_map(|id| block(id).operations())
+        .map(|id| mir.operation(*id).expect("fixture MIR operation must exist").kind())
+        .collect()
+}

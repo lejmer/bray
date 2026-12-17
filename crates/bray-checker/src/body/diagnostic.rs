@@ -5,13 +5,15 @@ use bray_bound_tree::{
     CheckedSemanticSelections, SemanticSelection,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation,
-    DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticId,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
+    DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
+    DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
+use bray_ir::MirOmission;
 use bray_source::{SourceSpan, TextRange, TextSize};
-use bray_symbols::{AnySymbolId, ConstantTermId};
+use bray_symbols::{AnySymbolId, ConstantTermId, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
@@ -119,30 +121,63 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
-/// Creates the errors for the blocks that control must never reach and that the body doesn't rule out. Only a conditional
-/// that yields a value without an else body has one.
+/// Creates the errors for the blocks that control must never reach and that the body doesn't rule out: a conditional that
+/// yields a value without an else body, and the end of a body that has to return a result. `result` is the body's result
+/// type.
 pub fn reached_unreachable_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    reached: &[BoundSourceAnchor],
-) -> DiagnosticBag {
+    reached: &[(BoundSourceAnchor, MirOmission)],
+    result: Option<TypeId>,
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for source in reached {
+    for (source, omission) in reached {
         let span = request.source(*source).span();
+        let id = DiagnosticId::from_index(diagnostics.len());
 
-        diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingElseBodyRequired,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody)),
-        );
+        let diagnostic = match omission {
+            MirOmission::ElseBody => Diagnostic::new(id, DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody)),
+            MirOmission::Result => {
+                // A result type that is already wrong has its own error.
+                let result = result.expect("a body that has to return a result has a result type");
+
+                let expected = match crate::diagnostic::diagnostic_type(request.context(), result)? {
+                    DiagnosticType::Error => continue,
+                    expected => expected,
+                };
+
+                let anchor = request.unit().key().source().syntax();
+                let span = SourceSpan::new(anchor.source_id(), anchor.range());
+
+                let name = request
+                    .containing_callable()
+                    .and_then(|callable| request.symbols().member_name(callable.into_any()))
+                    .map_or_else(
+                        || {
+                            DiagnosticArg::new(
+                                DiagnosticArgName::DeclarationName,
+                                DiagnosticArgValue::SyntaxKind(anchor.syntax_kind()),
+                            )
+                        },
+                        |name| DiagnosticArg::declaration_name(DiagnosticName::of(&name)),
+                    );
+
+                Diagnostic::new(id, DiagnosticKind::CheckingCallableResultRequired, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_arg(name)
+                    .with_arg(DiagnosticArg::expected_type(expected))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableResultRequired, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult))
+            }
+        };
+
+        diagnostics.add(diagnostic);
     }
 
-    diagnostics
+    Ok(diagnostics)
 }
 
 /// Creates the errors for what the types of values require and the body that creates or changes them doesn't establish.

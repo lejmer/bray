@@ -167,9 +167,9 @@ fn keep_marks(
     let required_unreachable = unit
         .required_unreachable()
         .iter()
-        .filter(|block| !terminators.contains_key(block))
-        .filter_map(|block| mappings.block(*block))
-        .collect::<BTreeSet<_>>();
+        .filter(|(block, _)| !terminators.contains_key(block))
+        .filter_map(|(block, omission)| Some((mappings.block(*block)?, *omission)))
+        .collect::<BTreeMap<_, _>>();
 
     let scope_end = |end: &MirScopeEnd| {
         let block = mappings.block(end.block())?;

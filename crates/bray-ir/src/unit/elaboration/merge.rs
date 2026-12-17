@@ -170,7 +170,22 @@ impl<'unit> Merge<'unit> {
     }
 
     fn rebuild(&self) -> Result<MirUnit, MirCapacityError> {
-        let joined = rebuild_unit(self.unit, &self.runs, |_| true, &BTreeSet::new(), &BTreeMap::new(), self)?;
+        let mut joined = rebuild_unit(self.unit, &self.runs, |_| true, &BTreeSet::new(), &BTreeMap::new(), self)?;
+
+        // A joined block ends the way the last block of its run did.
+        joined.required_unreachable = self
+            .runs
+            .iter()
+            .filter_map(|run| {
+                let last = run.last().expect("a run has a block");
+
+                self.unit
+                    .required_unreachable()
+                    .iter()
+                    .find(|(block, _)| block == last)
+                    .map(|(_, omission)| (self.blocks[&run[0]], *omission))
+            })
+            .collect();
 
         if let Err(error) = joined.validate() {
             panic!("joining blocks must produce a valid unit for {:?}: {error}", self.unit.key());

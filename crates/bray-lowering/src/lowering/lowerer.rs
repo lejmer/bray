@@ -203,8 +203,7 @@ impl<'unit> Lowerer<'unit> {
         };
 
         if let Some(block) = completion.block {
-            // Ordinary checking proves required callable results cannot fall through.
-            // Conservative cleanup branches can still leave this end block in MIR.
+            // A body that has to return a result must not reach its end, which the body check proves.
             let required_result = matches!(
                 root,
                 BoundUnitRoot::CallableBody { .. } | BoundUnitRoot::AnonymousCallable { .. }
@@ -213,9 +212,15 @@ impl<'unit> Lowerer<'unit> {
                 None => false,
             };
 
-            if required_result || !self.builder.is_reachable(entry, block) {
+            let reachable = self.builder.is_reachable(entry, block);
+
+            if required_result || !reachable {
                 self.builder
                     .set_terminator(block, completion.source, MirTerminatorKind::Unreachable);
+
+                if required_result && reachable {
+                    self.builder.mark_required_unreachable(block, bray_ir::MirOmission::Result);
+                }
             } else if self.input.unit_kind().protected_frame().is_some() {
                 let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
                     panic!(

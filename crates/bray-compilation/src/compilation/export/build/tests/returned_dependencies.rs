@@ -3042,10 +3042,10 @@ fn imported_unknown_call_effects_do_not_claim_only_retirement() {
         "#,
     );
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        consumer.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingUnprovedDestructorEffects,
-    );
+    // The call can write only an `i32` into the receiver, which needs no cleanup.
+    let diagnostics = consumer.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -3542,10 +3542,9 @@ fn compound_assignment_preserves_operator_effects_at_terminal_and_imported_bound
 
             let diagnostics = consumer.check_diagnostics();
 
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                bray_diagnostics::DiagnosticKind::CheckingUnprovedDestructorEffects,
-            );
+            // Nothing that the call can write into the container needs cleanup. A child behind a raw pointer isn't a
+            // part of the receiver, so the destructor stays terminal.
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
         }
     }
 }
