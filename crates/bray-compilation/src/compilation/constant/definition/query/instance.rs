@@ -92,13 +92,6 @@ impl Compilation {
             )));
         }
 
-        if let Some(value) = self.built_in_trait_constant_default(instance.definition(), cancellation)? {
-            return Ok(DiagnosticResult::without_diagnostics(EvaluatedConstantCall::new(
-                value,
-                bray_checker::ConstantEvaluationUsage::default(),
-            )));
-        }
-
         let Some(key) = self.constant_template_key(instance.definition())? else {
             return self.compute_imported_constant_instance(instance, limits, cancellation);
         };

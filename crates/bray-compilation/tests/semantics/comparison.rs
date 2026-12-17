@@ -101,6 +101,79 @@ fn built_in_comparisons_state_whether_their_order_is_total() {
 }
 
 #[test]
+fn type_forms_order_totally_when_their_parts_do() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        const NULLABLE: bool = total<u32?>();
+        const NULLABLE_REAL: bool = total<r64?>();
+        const ARRAY: bool = total<[Version; 2]>();
+        const SLICE_REAL: bool = total<[r32]>();
+        const BORROW: bool = total<&u8>();
+        const NESTED_REAL: bool = total<[r64?; 3]>();
+    "#
+    ));
+
+    assert_boolean_constants(
+        &compilation,
+        &[
+            ("NULLABLE", true),
+            ("NULLABLE_REAL", false),
+            ("ARRAY", true),
+            ("SLICE_REAL", false),
+            ("BORROW", true),
+            ("NESTED_REAL", false),
+        ],
+    );
+}
+
+#[test]
+fn type_form_comparisons_promise_what_their_parts_promise() {
+    // Whether a function that promises `properties` may compare two values of `ty` with `operator`.
+    let promised = |ty: &str, operator: &str, properties: &str| {
+        let source = format!(
+            r#"{VERSIONS}
+            struct Loose
+            {{
+                value: u32;
+            }}
+
+            impl Loose(Equatable<Loose>)
+            {{
+                func equals(pos rhs: &Loose) -> bool
+                {{
+                    return self.value == rhs.value;
+                }}
+            }}
+
+            func compare(pos left: {ty}, pos right: {ty}) -> bool executes({properties})
+            {{
+                return left {operator} right;
+            }}
+        "#
+        );
+
+        let errors = source_errors(&source);
+
+        assert!(
+            errors
+                .iter()
+                .all(|(kind, _)| *kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            "{errors:#?}"
+        );
+
+        errors.is_empty()
+    };
+
+    assert!(promised("u32?", "==", "pure, total"));
+    assert!(promised("[u32; 2]", "<", "pure, total"));
+    assert!(promised("&Version?", "==", "total"));
+    assert!(promised("[Version?; 2]", "!=", "total"));
+    assert!(!promised("Loose", "==", "total"));
+    assert!(!promised("Loose?", "==", "total"));
+    assert!(!promised("[Loose; 2]", "==", "total"));
+}
+
+#[test]
 fn relational_operators_test_the_ordering_and_are_false_without_one() {
     let compilation = compilation(&format!(
         r#"{VERSIONS}

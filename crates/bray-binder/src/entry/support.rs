@@ -58,9 +58,11 @@ where
         return PathBindingContext::new(scope, module.id(), module.owner(), NameAccess::Local);
     }
 
-    assert_eq!(
-        symbols.symbol_origin(symbol),
-        Some(bray_symbols::SymbolOrigin::CompilerKnown),
+    assert!(
+        matches!(
+            symbols.symbol_origin(symbol),
+            Some(bray_symbols::SymbolOrigin::CompilerKnown | bray_symbols::SymbolOrigin::CompilerProvided)
+        ),
         "source and imported bound owners retain their lexical module: {symbol:?}"
     );
 

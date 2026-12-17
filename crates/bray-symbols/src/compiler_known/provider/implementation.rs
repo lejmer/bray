@@ -379,6 +379,15 @@ impl CompilerKnownSymbolProvider {
         self.next_symbol_index
     }
 
+    /// Returns the syntax of every built-in declaration.
+    pub fn declaration_syntax(&self) -> bray_syntax::GeneratedSyntax {
+        bray_syntax::GeneratedSyntax::new(self.catalog.declaration_surfaces().iter().map(|surface| {
+            surface
+                .syntax_fragment()
+                .unwrap_or_else(|cause| panic!("a catalog surface has valid preparsed syntax: cause={cause:?}"))
+        }))
+    }
+
     pub(in crate::compiler_known) const fn catalog(&self) -> &'static CompilerKnownCatalog {
         self.catalog
     }
@@ -648,6 +657,24 @@ fn build_declarations(
 
     for (declaration, symbol, identity) in signature_declarations {
         relationships.add_symbol(symbol, identity.containing_symbol());
+
+        // As in source, a generic parameter is a name in the scope of the declaration it belongs to.
+        if matches!(
+            symbol,
+            AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)
+        ) && let Some(name) = identity.inferred_name()
+        {
+            member_entries
+                .entry(identity.containing_symbol())
+                .or_default()
+                .push(MemberEntry::new(
+                    symbol,
+                    name.clone(),
+                    MemberVisibility::Public,
+                    MemberValidity::Valid,
+                ));
+        }
+
         identities.push((declaration, symbol, identity));
     }
 

@@ -1,15 +1,11 @@
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{
-    CompilerKnownDeclarationKey, CompilerKnownOperationRole, IntegerRepresentation, NumericRepresentationKind,
-    RepresentationRole,
+    CompilerKnownOperationRole, IntegerRepresentation, NumericRepresentationKind, RepresentationRole,
 };
-use bray_symbols::{
-    ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, TraitApplicationId,
-    TraitConstantMemberSymbolId, TypeId,
-};
+use bray_symbols::{GenericArgument, TraitApplicationId, TypeId};
 
 use crate::CheckerRequestContext;
-use crate::representation::{representation_type_for_context, type_representation_for_context};
+use crate::representation::type_representation_for_context;
 
 use super::conversion::built_in_conversion_plan_for_context;
 
@@ -55,40 +51,6 @@ where
 {
     type_representation_for_context(request, subject)
         .is_some_and(|role| representation_supports_operator(role, operator, unary))
-}
-
-/// Returns the default of a built-in trait constant, which an implementation has when it doesn't set the constant.
-///
-/// `Comparable.TOTAL_ORDER` defaults to `true`.
-pub fn built_in_trait_constant_default<C>(request: &C, member: TraitConstantMemberSymbolId) -> Option<ConstantValueId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    is_total_order(request, member).then(|| boolean_value(request, true))
-}
-
-fn is_total_order<C>(request: &C, member: TraitConstantMemberSymbolId) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let key = CompilerKnownDeclarationKey::try_new("ComparableTotalOrder").expect("the TOTAL_ORDER key is valid");
-
-    request
-        .available_compiler_known_symbols()
-        .declaration_symbol::<TraitConstantMemberSymbolId>(&key)
-        == Some(member)
-}
-
-fn boolean_value<C>(request: &C, value: bool) -> ConstantValueId
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let boolean = representation_type_for_context(request, RepresentationRole::ScalarBool);
-
-    request
-        .semantic_values()
-        .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(value)))
-        .unwrap_or_else(|error| panic!("a built-in boolean constant must intern: {error:?}"))
 }
 
 /// Returns whether a representation supplies one source operator directly. `unary` selects the prefix form of `-`.

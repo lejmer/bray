@@ -60,7 +60,7 @@ impl Compilation {
         let anchor = name.origin().source_anchor().syntax();
 
         let source = self
-            .source(anchor.source_id())
+            .syntax_source(anchor.source_id())
             .expect("bound type qualifier belongs to a compilation source");
 
         let arguments = name.generic_argument_list().map(|anchor| {

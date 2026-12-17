@@ -270,7 +270,7 @@ fn walk_source_unit_inner<'syntax>(
     walk_node(root, visitor)
 }
 
-fn walk_node<'syntax>(
+pub(crate) fn walk_node<'syntax>(
     root: SyntaxNodeView<'syntax>,
     visitor: &mut impl FnMut(SyntaxWalkEvent<'syntax>) -> SyntaxWalkControl,
 ) -> bool {

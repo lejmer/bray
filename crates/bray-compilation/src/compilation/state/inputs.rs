@@ -22,6 +22,13 @@ pub(super) fn shared_catalog() -> Arc<CompilerKnownSymbolProvider> {
     Arc::clone(provider)
 }
 
+/// Returns the syntax of the shared catalog's declarations, which every compilation's syntax tree resolves.
+pub(super) fn shared_catalog_syntax() -> Arc<bray_syntax::GeneratedSyntax> {
+    static SYNTAX: OnceLock<Arc<bray_syntax::GeneratedSyntax>> = OnceLock::new();
+
+    Arc::clone(SYNTAX.get_or_init(|| Arc::new(shared_catalog().declaration_syntax())))
+}
+
 impl Compilation {
     /// Returns the source package identity selected for this compilation.
     pub fn package_identity(&self) -> &PackageIdentity {
@@ -83,6 +90,20 @@ impl Compilation {
         self.record_input(CompilationInputKey::Source(source_id));
 
         self.state.sources.get(source_id)
+    }
+
+    /// Returns the source snapshot with `source_id`, also for generated syntax. The syntax of a built-in declaration
+    /// comes from the catalog, which the syntax tree resolves, not from a loaded source.
+    pub(in crate::compilation) fn syntax_source(&self, source_id: SourceId) -> Option<&SourceSnapshot> {
+        if source_id.is_generated() {
+            return self
+                .syntax_tree()
+                .generated_shared()
+                .fragment(source_id)
+                .map(bray_syntax::PreparsedSyntaxFragment::source);
+        }
+
+        self.source(source_id)
     }
 
     /// Returns the loaded source text for `source_id`.

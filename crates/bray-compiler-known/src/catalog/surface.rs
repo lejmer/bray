@@ -86,6 +86,13 @@ impl CatalogDeclarationSurfaceSyntax {
         preparsed_fragment(self.surface.anchor(), &self.elements)
     }
 
+    /// Returns the generated source ID of this surface's syntax.
+    pub fn source_id(&self) -> SourceId {
+        surface_source_ordinal(self.surface.anchor())
+            .and_then(SourceId::generated)
+            .expect("a generated catalog surface has a representable source ID")
+    }
+
     /// Returns signature-owned child metadata derived from the generated syntax tree.
     pub fn signature(&self) -> CatalogDeclarationSignature {
         declaration_signature(&self.elements)
@@ -193,11 +200,28 @@ impl CatalogTypeSurfaceSyntax {
     }
 }
 
+/// Bits of a catalog surface's generated source ordinal that hold its start offset in its catalog file.
+const SURFACE_START_BITS: u32 = 20;
+
+/// Returns the generated source ordinal of one surface. Each surface is its own generated source, named by its catalog
+/// file and the offset where it starts there, so an anchor in its syntax names exactly one node of one surface.
+fn surface_source_ordinal(anchor: CatalogSourceAnchor) -> Option<u32> {
+    let start = u32::from(anchor.range().start());
+
+    let file = anchor
+        .source()
+        .raw()
+        .checked_mul(1 << SURFACE_START_BITS)
+        .filter(|_| start < 1 << SURFACE_START_BITS)?;
+
+    Some(file | start)
+}
+
 fn preparsed_fragment(
     anchor: CatalogSourceAnchor,
     elements: &[CatalogSurfaceElement],
 ) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
-    let source = anchor.source().raw();
+    let source = surface_source_ordinal(anchor).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
     let source_id = SourceId::generated(source).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
@@ -232,8 +256,6 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
     let mut depth = 0_u32;
     let mut generic_list_depth = None;
     let mut generic_parameter = None;
-    let mut generic_argument_depth = None;
-    let mut implementation_parameter_kind = None;
     let mut parameter_list_depth = None;
     let mut predicate_parameter_list_depth = None;
     let mut callable_parameter_depth = None;
@@ -252,19 +274,6 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
 
                 match (*kind, depth) {
                     (SyntaxKind::GenericParameterList, 2) => generic_list_depth = Some(depth),
-                    (SyntaxKind::GenericArgument, _) if is_implementation => {
-                        generic_argument_depth = Some(depth);
-                    }
-                    (SyntaxKind::TypeExpression, _)
-                        if generic_argument_depth.is_some() && implementation_parameter_kind.is_none() =>
-                    {
-                        implementation_parameter_kind = Some((CatalogGenericParameterKind::Type, depth));
-                    }
-                    (SyntaxKind::Expression, _)
-                        if generic_argument_depth.is_some() && implementation_parameter_kind.is_none() =>
-                    {
-                        implementation_parameter_kind = Some((CatalogGenericParameterKind::Const, depth));
-                    }
                     (SyntaxKind::ParameterList, 2) => parameter_list_depth = Some(depth),
                     (SyntaxKind::PredicateParameterList, 2) => {
                         predicate_parameter_list_depth = Some(depth);
@@ -310,9 +319,7 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     predicate_parameter_depth = None;
                 }
 
-                let candidate_kind = implementation_parameter_kind
-                    .map(|(kind, _)| kind)
-                    .or_else(|| is_implementation.then(|| subject_parameter_kind(&nodes)).flatten());
+                let candidate_kind = is_implementation.then(|| implementation_parameter_kind(&nodes)).flatten();
 
                 if token.is_identifier()
                     && let Some(kind) = candidate_kind
@@ -353,15 +360,6 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     mutable_modifier_depth = None;
                 }
 
-                if *kind == SyntaxKind::GenericArgument && generic_argument_depth == Some(depth) {
-                    generic_argument_depth = None;
-                    implementation_parameter_kind = None;
-                }
-
-                if implementation_parameter_kind.is_some_and(|(_, parameter_depth)| parameter_depth == depth) {
-                    implementation_parameter_kind = None;
-                }
-
                 if generic_parameter.is_some_and(|(_, parameter_depth)| parameter_depth == depth) {
                     generic_parameter = None;
                 }
@@ -383,13 +381,15 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
     }
 }
 
-/// Returns the parameter kind of a name written in an implementation subject, such as `T` in `T?` or `N` in
-/// `[T; N]`. Only a type path or a name in a constant counts: a callable parameter name or a member name is not a
-/// parameter.
-fn subject_parameter_kind(nodes: &[SyntaxKind]) -> Option<CatalogGenericParameterKind> {
-    let subject = nodes.iter().position(|kind| *kind == SyntaxKind::ImplementationSubject)?;
+/// Returns the parameter kind of a name written in an implementation subject or a generic argument, such as `T` in
+/// `T?` or `N` in `[T; N]`. Only a type path or a name in a constant counts: a callable parameter name or a member
+/// name is not a parameter.
+fn implementation_parameter_kind(nodes: &[SyntaxKind]) -> Option<CatalogGenericParameterKind> {
+    let region = nodes
+        .iter()
+        .position(|kind| matches!(kind, SyntaxKind::ImplementationSubject | SyntaxKind::GenericArgument))?;
 
-    match &nodes[subject + 1..] {
+    match &nodes[region + 1..] {
         [.., SyntaxKind::TypeExpression, SyntaxKind::Path] => Some(CatalogGenericParameterKind::Type),
         inside @ [.., SyntaxKind::AccessExpression] if inside.contains(&SyntaxKind::Expression) => {
             Some(CatalogGenericParameterKind::Const)
@@ -545,7 +545,9 @@ mod tests {
             CatalogSurfaceElement::EnterNode(SyntaxKind::NamedTraitImplementationDeclaration),
             CatalogSurfaceElement::EnterNode(SyntaxKind::GenericArgument),
             CatalogSurfaceElement::EnterNode(SyntaxKind::TypeExpression),
+            CatalogSurfaceElement::EnterNode(SyntaxKind::Path),
             token(SyntaxKind::IdentifierToken, "T"),
+            CatalogSurfaceElement::ExitNode(SyntaxKind::Path),
             CatalogSurfaceElement::ExitNode(SyntaxKind::TypeExpression),
             CatalogSurfaceElement::ExitNode(SyntaxKind::GenericArgument),
             CatalogSurfaceElement::ExitNode(SyntaxKind::NamedTraitImplementationDeclaration),

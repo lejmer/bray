@@ -10,6 +10,7 @@ use super::{FactQueryError, FactRuntimeFailure};
 #[derive(Debug)]
 pub(crate) struct BoundUnitIdentityMap {
     source_ordinals: BTreeMap<BoundSourceAnchor, u32>,
+    generated: std::sync::Arc<bray_syntax::GeneratedSyntax>,
     claimed_units: Mutex<BTreeMap<BoundUnitId, BoundUnitKey>>,
 }
 
@@ -44,19 +45,41 @@ impl BoundUnitIdentityMap {
 
         Ok(Self {
             source_ordinals,
+            generated: std::sync::Arc::clone(syntax.generated_shared()),
             claimed_units: Mutex::new(BTreeMap::new()),
         })
     }
 
     pub(crate) fn unit_id(&self, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {
-        // Identity failures escape this borrowed lookup and therefore own their exact unit keys.
-        let Some(source_ordinal) = self.source_ordinals.get(&key.source()).copied() else {
-            panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
+        let syntax = key.source().syntax();
+
+        // Generated syntax, such as a built-in declaration, lies outside the package's source units. Its fixed node
+        // ordinal names it, in identities above those of package syntax.
+        let (base, source_ordinal) = if syntax.source_id().is_generated() {
+            let Some(ordinal) = self.generated.node_ordinal(
+                syntax.source_id(),
+                syntax.syntax_kind(),
+                syntax.full_range(),
+                syntax.is_recovered(),
+            ) else {
+                panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
+            };
+
+            (GENERATED_UNIT_BASE, ordinal)
+        } else {
+            // Identity failures escape this borrowed lookup and therefore own their exact unit keys.
+            let Some(source_ordinal) = self.source_ordinals.get(&key.source()).copied() else {
+                panic!("query runtime UnknownUnitSource contract failed: unit={:?}", key);
+            };
+
+            (0, source_ordinal)
         };
 
         let Some(raw) = source_ordinal
             .checked_mul(UNIT_KIND_COUNT)
-            .and_then(|base| base.checked_add(unit_kind_ordinal(key.kind())))
+            .and_then(|identity| identity.checked_add(unit_kind_ordinal(key.kind())))
+            .filter(|identity| *identity < GENERATED_UNIT_BASE)
+            .map(|identity| base | identity)
         else {
             return Err(FactRuntimeFailure::UnitIdentityCapacityExhausted { unit: key.clone(), source_ordinal }.into());
         };
@@ -87,6 +110,9 @@ impl BoundUnitIdentityMap {
 }
 
 const UNIT_KIND_COUNT: u32 = 9;
+
+/// The first identity of a unit in generated syntax. Package syntax uses the identities below it.
+const GENERATED_UNIT_BASE: u32 = 1 << 31;
 
 const fn unit_kind_ordinal(kind: BoundUnitKind) -> u32 {
     match kind {
@@ -120,6 +146,7 @@ mod tests {
 
         let identities = BoundUnitIdentityMap {
             source_ordinals: BTreeMap::new(),
+            generated: std::sync::Arc::default(),
             claimed_units: Mutex::new(BTreeMap::new()),
         };
 
@@ -137,6 +164,7 @@ mod tests {
 
         let identities = BoundUnitIdentityMap {
             source_ordinals: BTreeMap::from([(key.source(), u32::MAX)]),
+            generated: std::sync::Arc::default(),
             claimed_units: Mutex::new(BTreeMap::new()),
         };
 
@@ -165,6 +193,7 @@ mod tests {
 
         let identities = BoundUnitIdentityMap {
             source_ordinals: BTreeMap::from([(requested.source(), 0)]),
+            generated: std::sync::Arc::default(),
             claimed_units: Mutex::new(BTreeMap::from([(BoundUnitId::new(0), existing.clone())])),
         };
 
@@ -182,6 +211,7 @@ mod tests {
 
         let identities = BoundUnitIdentityMap {
             source_ordinals: BTreeMap::from([(key.source(), 0)]),
+            generated: std::sync::Arc::default(),
             claimed_units: Mutex::new(BTreeMap::new()),
         };
 

@@ -564,6 +564,34 @@ impl CallableSignature {
         Ok(self)
     }
 
+    /// Replaces the promises of body execution. A call that doesn't promise `total` may unwind.
+    pub fn with_body_execution_properties(
+        mut self,
+        values: &SemanticValueStore,
+        properties: Vec<crate::ExecutionProperty>,
+    ) -> Result<Self, crate::SemanticValueStoreError> {
+        let TypeData::Callable(callable) = values.type_data(self.callable_type) else {
+            panic!("checked callable signature must retain its callable type");
+        };
+
+        let phases = callable.phase_behaviors();
+
+        if phases.body().execution_properties() == properties.as_slice() {
+            return Ok(self);
+        }
+
+        let total = properties.contains(&crate::ExecutionProperty::Total);
+
+        let phases = phases
+            .clone()
+            .with_execution_properties(properties)
+            .with_invocation_may_unwind(phases.invocation().may_unwind() || !total);
+
+        self.callable_type = values.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))?;
+
+        Ok(self)
+    }
+
     /// Retains conditional execution promises on an exposed callable value.
     pub fn with_execution_promises(
         mut self,

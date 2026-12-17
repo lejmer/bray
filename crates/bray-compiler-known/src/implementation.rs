@@ -322,6 +322,10 @@ define_catalog_enum! {
         ScalarEquals => "ScalarEquals",
         /// Orders two scalar values, with no ordering when either real operand is NaN.
         ScalarCompare => "ScalarCompare",
+        /// Compares two values of a type form for equality through the equality of their parts.
+        TypeFormEquals => "TypeFormEquals",
+        /// Orders two values of a type form through the order of their parts, from left to right.
+        TypeFormCompare => "TypeFormCompare",
         /// Converts an integer to another integer type, giving an error when the value doesn't fit.
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
@@ -402,6 +406,12 @@ impl ImplementationHook {
                 | Self::ScalarEquals
                 | Self::ScalarCompare
         )
+    }
+
+    /// Whether this hook is a built-in implementation of `Equatable` or `Comparable` for a type form, which compares
+    /// through the implementations of its parts. It promises an execution property only where those do.
+    pub const fn is_type_form_comparison(self) -> bool {
+        matches!(self, Self::TypeFormEquals | Self::TypeFormCompare)
     }
 
     /// Whether this hook is a built-in implementation of `Equatable` or `Comparable` for `string`.
@@ -652,6 +662,8 @@ mod tests {
             ImplementationHook::ScalarNegate,
             ImplementationHook::ScalarEquals,
             ImplementationHook::ScalarCompare,
+            ImplementationHook::TypeFormEquals,
+            ImplementationHook::TypeFormCompare,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,

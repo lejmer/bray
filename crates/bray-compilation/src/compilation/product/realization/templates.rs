@@ -78,6 +78,7 @@ impl Compilation {
                     && (hook.hook().is_numeric_policy()
                         || hook.hook().is_scalar_operator()
                         || hook.hook().is_string_comparison()
+                        || hook.hook().is_type_form_comparison()
                         || hook.hook().is_generator_iteration())
             })
             .map(|hook| hook.hook()))
@@ -135,6 +136,21 @@ impl Compilation {
             .map_err(Into::into);
         }
 
+        if hook.is_type_form_comparison() {
+            return bray_lowering::lower_type_form_comparison(
+                self.semantic_value_store()?,
+                self.available_compiler_known_symbols(),
+                unit,
+                callable,
+                hook,
+                &parameters,
+                result,
+                instance.key().target(),
+                self.codegen_type_form_part(callable, cancellation)?,
+            )
+            .map_err(Into::into);
+        }
+
         let checks = match integer_operator(hook) {
             Some((operator, unary)) => {
                 let checker = self.checker_context(cancellation)?;
@@ -156,6 +172,25 @@ impl Compilation {
             &checks,
         )
         .map_err(Into::into)
+    }
+
+    /// Returns the part that a built-in comparison of a type form calls.
+    fn codegen_type_form_part(
+        &self,
+        callable: bray_symbols::CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<bray_lowering::TypeFormPart, CodegenPreparationError> {
+        let binding_context = self.binding_context(cancellation)?;
+
+        let part = self
+            .type_form_part(&binding_context, callable)?
+            .expect("a type form comparison has a part");
+
+        if part.diagnostics().has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(part.diagnostics().clone()));
+        }
+
+        Ok(*part.value())
     }
 
     fn codegen_external_callable_template(

@@ -339,6 +339,7 @@ impl Compilation {
             });
 
             SyntaxTreeResult::from_source_unit_results(source_units)
+                .with_generated(super::inputs::shared_catalog_syntax())
         })
     }
 
