@@ -1149,15 +1149,16 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
 
 #[test]
 fn native_generator_default_reuses_its_checked_observation() {
-    for (yielded, requirement, elided) in [
-        ("item < count", "requires(observed(count))", true),
-        ("fail()", "", false),
+    // Only an ordinary function's default can call a function that isn't `const`.
+    for (constness, yielded, requirement, elided) in [
+        ("const ", "item < count", "requires(observed(count))", true),
+        ("", "fail()", "", false),
     ] {
         let source = format!(
             r#"
             module app;
             func fail() -> bool {{ panic("default production"); }}
-            const func observed(pos count: i32,
+            {constness}func observed(pos count: i32,
                 complete: bool = all({{ each item in 0..count {{ yield {yielded}; }} }})) -> bool {{
                 return complete;
             }}

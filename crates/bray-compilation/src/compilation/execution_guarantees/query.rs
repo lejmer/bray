@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::semantic_unit_context;
 use bray_checker::{
@@ -41,7 +42,32 @@ impl Compilation {
 
                 Ok(lambda.callable_modifiers().const_token().is_some())
             }
-            bray_bound_tree::BoundUnitKind::RuntimeDefault => Ok(false),
+            bray_bound_tree::BoundUnitKind::RuntimeDefault => {
+                let context = self.binding_context(cancellation)?;
+
+                let provider = self
+                    .symbol_graph()?
+                    .symbol_for_key(key.declared_owner())
+                    .expect("runtime default retains its provider");
+
+                // Only the defaults of a `const` function's parameters are checked in constant-evaluation context.
+                let Some(bray_symbols::AnySymbolId::CallableParameter(parameter)) = context
+                    .runtime_default_subject(provider)
+                    .map_err(crate::compilation::binder::binding_query_error)?
+                else {
+                    return Ok(false);
+                };
+
+                let parameter = context
+                    .callable_parameter(parameter)
+                    .map_err(crate::compilation::binder::binding_query_error)?
+                    .expect("default parameter retains its declaration");
+
+                let definition = bray_symbols::CallableDefinitionId::try_new(parameter.owner().into_any())
+                    .expect("parameter owner is callable");
+
+                self.declares_constant_callable(definition, cancellation)
+            }
             _ => Ok(true),
         }
     }

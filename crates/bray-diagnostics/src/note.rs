@@ -108,6 +108,8 @@ pub enum DiagnosticNoteKind {
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
     ConstantExpressionMustBeEvaluable,
+    /// Recovery guidance for a default that a `const` function's caller may evaluate at compile time.
+    ConstantDefaultMustBeEvaluable,
     /// Constant-evaluation resource-limit recovery guidance.
     ConstantEvaluationMustFitLimits,
     /// Recovery guidance for unbounded recursive generic cleanup checking.
@@ -312,6 +314,7 @@ impl DiagnosticNoteKind {
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
+            Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
             Self::SimplifyRecursiveCleanup => "simplify_recursive_cleanup",
             Self::TypeLayoutDirectiveForms => "type_layout_directive_forms",

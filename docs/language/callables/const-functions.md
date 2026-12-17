@@ -14,7 +14,7 @@ const func max(pos a: i32, pos b: i32) -> i32
 }
 ```
 
-`const func` means the callable body is valid in constant-evaluation context.
+`const func` means the callable body and the defaults of its parameters are valid in constant-evaluation context.
 
 A const function is valid in constant expressions, predicate expressions, contract expressions, and static constraint
 contexts when its arguments are valid in that context and its ordinary callable contract is satisfied.
@@ -37,7 +37,7 @@ A const function cannot change storage outside its write set, read changing ambi
 await, suspend, catch or raise panics as runtime behavior, use effectful runtime dynamic dispatch, or depend on
 runtime identity.
 
-The body of a const function is checked in constant-evaluation context.
+The body of a const function is checked in constant-evaluation context. So are the defaults of its parameters.
 
 Every reachable result-producing path must use only expressions, operations, and calls valid in constant-evaluation
 context.
