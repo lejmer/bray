@@ -496,14 +496,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let ordinal = u32::try_from(ordinal).expect("formal ordinal fits u32");
 
-            let target = self
-                .flow
-                .invocation_input_target(expression.into(), bray_symbols::SymbolOrdinal::new(ordinal))
-                .expect("admitted mutable input retains its exact checked referent");
-
-            let path = target
-                .inline_state_path()
-                .expect("admitted mutable input stays within its inline observation frame");
+            let path = self
+                .input_path(expression, bray_symbols::SymbolOrdinal::new(ordinal))
+                .expect("a constant body lends only local inline storage mutably");
 
             paths.insert(ordinal, path);
         }

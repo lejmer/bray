@@ -1,4 +1,3 @@
-use bray_binder::BindingQueryContext;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
@@ -292,20 +291,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             panic!("checked assignment has its destination and source");
         };
 
-        let target_path = self
-            .flow
-            .assignment_target(expression)
-            .expect("admitted assignment retains its checked target");
-
-        assert_ne!(
-            target_path.mutation_scope(self.storage, self.context.semantic_values()),
-            bray_bound_tree::StorageMutationScope::Unbounded,
-            "admitted assignment stays within its observation frame"
-        );
-
-        let path = target_path
-            .inline_state_path()
-            .expect("admitted template assignment has its exact inline state");
+        let path = self
+            .assignment_path(expression)
+            .expect("a constant body assigns only local inline storage");
 
         let target = path.root;
 
