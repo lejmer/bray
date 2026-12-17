@@ -397,16 +397,11 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(BindingQueryError::SemanticValue)?;
-
     let predicates = normalized
         .into_iter()
         .map(|entry| {
             bray_checker::execution_condition_term(context.semantic_values(), &entry.condition, &inputs, boolean)
-                .map(|term| PredicateSemanticSummary::new(dependency).with_condition(term, entry.domain))
+                .map(|term| PredicateSemanticSummary::new().with_condition(term, entry.domain))
                 .map_err(BindingQueryError::SemanticValue)
         })
         .collect::<BindingQueryResult<Vec<_>>>()?;

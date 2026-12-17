@@ -1179,8 +1179,8 @@ mod tests {
                 panic!("fixture type is callable")
             };
 
-            let predicate = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
-                .with_condition(Some(term), bray_symbols::PredicateDomain::Value);
+            let predicate =
+                PredicateSemanticSummary::new().with_condition(Some(term), bray_symbols::PredicateDomain::Value);
 
             let phase_behaviors = CallablePhaseBehaviors::synchronous(callable.phase_behaviors().invocation().clone())
                 .with_execution_promises([CallableExecutionPromise::new(
@@ -1249,7 +1249,7 @@ mod tests {
         let provenance = InterfaceSourceProvenance::try_new(function_reference.clone(), "source.bray", 4, 12)
             .unwrap_or_else(|rule| panic!("ordered source provenance must be valid: {rule:?}"));
 
-        let predicate = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0));
+        let predicate = PredicateSemanticSummary::new();
 
         let deferred = CallablePhaseBehavior::new(
             [],

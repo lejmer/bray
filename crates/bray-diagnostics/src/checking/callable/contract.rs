@@ -101,8 +101,8 @@ pub enum DiagnosticGenericConstraintMismatch {
         /// Category declared by the fulfillment.
         provided: DiagnosticConstraintCategory,
     },
-    /// Predicate dependencies differ at this zero-based index.
-    PredicateDependencies(u64),
+    /// The predicate condition differs at this zero-based index.
+    Predicate(u64),
     /// Trait subject or application differs at this zero-based index.
     TraitSatisfaction(u64),
     /// One side of a type equality differs at this zero-based index.

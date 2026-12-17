@@ -192,14 +192,11 @@ mod tests {
             PredicateDomain::Trusted,
             PredicateDomain::Execution,
         ] {
-            let original =
-                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(source, argument)), domain);
+            let original = PredicateSemanticSummary::new().with_condition(Some(condition(source, argument)), domain);
 
-            let expected =
-                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(target, argument)), domain);
+            let expected = PredicateSemanticSummary::new().with_condition(Some(condition(target, argument)), domain);
 
-            let different =
-                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(target, other)), domain);
+            let different = PredicateSemanticSummary::new().with_condition(Some(condition(target, other)), domain);
 
             assert_eq!(
                 store

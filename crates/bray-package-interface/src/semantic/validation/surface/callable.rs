@@ -494,9 +494,7 @@ fn validate_callable_parameter_default(
 mod tests {
     #[test]
     fn execution_domains_require_the_actual_compiler_predicate() {
-        use crate::{
-            InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract, InterfaceDependencyContractId,
-        };
+        use crate::{InterfaceConstantTerm, InterfaceConstantTermId, InterfaceDependencyContract};
 
         use bray_symbols::{PredicateDomain, PredicateSemanticSummary, SymbolOrdinal};
 
@@ -582,8 +580,8 @@ mod tests {
             (Some(6), PredicateDomain::Execution, Ok(())),
             (Some(7), PredicateDomain::Execution, arguments()),
         ] {
-            let summary = PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
-                .with_condition(term.map(InterfaceConstantTermId::new), domain);
+            let summary =
+                PredicateSemanticSummary::new().with_condition(term.map(InterfaceConstantTermId::new), domain);
 
             assert_eq!(semantics.validate_predicate_summary(summary), expected, "{term:?} {domain:?}");
         }
@@ -593,7 +591,7 @@ mod tests {
     fn assertion_messages_are_strings() {
         use crate::{
             InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDependencyContract,
-            InterfaceDependencyContractId, InterfaceTypeId,
+            InterfaceTypeId,
         };
 
         let string = bray_symbols::SymbolKey::compiler_known_declaration(
@@ -644,7 +642,7 @@ mod tests {
                 )),
             ),
         ] {
-            let summary = bray_symbols::PredicateSemanticSummary::new(InterfaceDependencyContractId::new(0))
+            let summary = bray_symbols::PredicateSemanticSummary::new()
                 .with_assertion(assertion.map(|message| message.map(InterfaceConstantValueId::new)));
 
             assert_eq!(semantics.validate_predicate_summary(summary), expected, "{assertion:?}");

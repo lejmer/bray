@@ -389,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn callable_contracts_retain_checked_predicate_dependencies() {
+    fn callable_contracts_retain_checked_predicate_meaning() {
         let compilation = compilation(
             r#"
             module app;
@@ -409,12 +409,7 @@ mod tests {
             panic!("requires clause must retain predicate meaning");
         };
 
-        let dependency = compilation
-            .semantic_value_store()
-            .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"))
-            .dependency_contract_template_data(predicate.dependency_contract());
-
-        assert!(!dependency.requirements().is_empty());
+        assert!(predicate.condition().is_some());
     }
 
     #[test]

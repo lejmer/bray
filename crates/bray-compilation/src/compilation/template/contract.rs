@@ -199,7 +199,7 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, predicate.into_parts().1));
         }
 
-        let predicate = predicate.into_parts().0.expect("checked contract entry retains its meaning");
+        predicate.into_parts().0.expect("checked contract entry retains its meaning");
 
         let generic = if let Some(owner) = GenericOwnerId::try_new(owner) {
             let generic = binding
@@ -229,7 +229,7 @@ impl Compilation {
             CheckedTemplateKind::CallableContract,
             expression.expression().syntax(),
             callable_template_inputs(self, signature.value(), generic)?,
-            predicate.dependency_contract(),
+            self.semantic_value_store()?.empty_dependency_contract_template()?,
             cancellation,
         )
     }

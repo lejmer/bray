@@ -204,9 +204,8 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         kind: CheckedTemplateKind,
         expression: CheckedConstantExpression,
-        dependency_contract: bray_symbols::DependencyContractTemplateId,
     ) -> Result<InterfaceCheckedTemplate, PackageInterfaceExportError> {
-        let result_dependencies = self
+        let empty = self
             .values
             .empty_dependency_contract_template()
             .unwrap_or_else(|error| panic!("constant templates need an empty dependency contract: {error:?}"));
@@ -223,12 +222,7 @@ impl<'a> SemanticExporter<'a> {
             )],
             [],
             CheckedTemplateNodeId::new(0),
-            CheckedTemplateBehavior::new(
-                CheckedTemplateExecution::new([]),
-                dependency_contract,
-                result_dependencies,
-                [],
-            ),
+            CheckedTemplateBehavior::new(CheckedTemplateExecution::new([]), empty, empty, []),
         ))
     }
 

@@ -1002,7 +1002,7 @@ mod tests {
 
         let ty = InterfaceTypeId::new(1);
         let application = InterfaceTraitApplicationId::new(2);
-        let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(4));
+        let predicate = PredicateSemanticSummary::new();
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
 
         assert_eq!(
@@ -1078,7 +1078,7 @@ mod tests {
         let clause = CallableContractClause::new(
             SymbolOrdinal::new(0),
             CallableContractClauseKind::Requires,
-            PredicateSemanticSummary::new(dependency),
+            PredicateSemanticSummary::new(),
         );
 
         let contract = CallableContractSet::new([clause], CallablePhaseBehavior::empty(dependency), None);
@@ -1086,14 +1086,14 @@ mod tests {
 
         assert_eq!(decode_words(&valid), Ok(contract));
 
-        // No execution domains, then one clause of ordinal, kind, tag and predicate.
-        assert_eq!(valid[..6], [0, 1, 0, 1, 1, 4]);
+        // No execution domains, then one clause of ordinal, kind, tag and the predicate's absent condition and domain.
+        assert_eq!(valid[..7], [0, 1, 0, 1, 1, 0, 1]);
 
         for (word, value, defect) in [
             // A postcondition among the preconditions.
             (3, 2, Defect::ContractClauseRole),
             // A clause whose predicate the invocation phase does not retain.
-            (5, 5, Defect::ContractPhasePredicates),
+            (6, 2, Defect::ContractPhasePredicates),
         ] {
             let mut words = valid.clone();
 

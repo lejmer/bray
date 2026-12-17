@@ -12,7 +12,7 @@ use crate::fact::FactQueryError;
 use super::check::CompatibilityContext;
 use super::check::{fulfillment_self_context, resolve_query};
 use super::mismatch::{CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch};
-use super::types::{dependency_contracts_are_compatible, phase_dependencies_are_compatible};
+use super::types::phase_dependencies_are_compatible;
 
 pub(super) fn callable_contract_mismatch(
     context: &CompatibilityContext<'_, '_>,
@@ -249,14 +249,7 @@ fn trusted_requirement_is_stated(
             continue;
         };
 
-        if trusted_predicates_are_compatible(context, generic_substitution, input_count, required, provided)?
-            && dependency_contracts_are_compatible(
-                context,
-                generic_substitution,
-                required.dependency_contract(),
-                provided.dependency_contract(),
-            )?
-        {
+        if trusted_predicates_are_compatible(context, generic_substitution, input_count, required, provided)? {
             return Ok(true);
         }
     }
@@ -265,7 +258,7 @@ fn trusted_requirement_is_stated(
 }
 
 /// Writes a trait member's condition for the implementation member, where `Self` is the implementation's.
-fn substitute_requirement_term(
+pub(super) fn substitute_requirement_term(
     context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     own_self: bray_symbols::TypeId,

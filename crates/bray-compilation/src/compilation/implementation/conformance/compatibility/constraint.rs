@@ -5,8 +5,9 @@ use bray_symbols::{
 use crate::fact::FactQueryError;
 
 use super::check::CompatibilityContext;
+use super::contract::substitute_requirement_term;
 use super::mismatch::{ConstraintCategory, GenericConstraintMismatch};
-use super::types::{dependency_contracts_are_compatible, substitute_requirement_type};
+use super::types::substitute_requirement_type;
 
 pub(super) fn constraints_are_compatible(
     context: &CompatibilityContext<'_, '_>,
@@ -33,13 +34,8 @@ pub(super) fn constraints_are_compatible(
 
         let mismatch = match (requirement.kind(), fulfillment.kind()) {
             (CheckedConstraintKind::Predicate(requirement), CheckedConstraintKind::Predicate(fulfillment)) => {
-                (!dependency_contracts_are_compatible(
-                    context,
-                    Some(generic_substitution),
-                    requirement.dependency_contract(),
-                    fulfillment.dependency_contract(),
-                )?)
-                .then_some(GenericConstraintMismatch::PredicateDependencies { index })
+                (!predicate_constraints_are_compatible(context, generic_substitution, requirement, fulfillment)?)
+                    .then_some(GenericConstraintMismatch::Predicate { index })
             }
             (
                 CheckedConstraintKind::TraitSatisfaction {
@@ -95,6 +91,22 @@ const fn constraint_category(kind: &CheckedConstraintKind) -> ConstraintCategory
         CheckedConstraintKind::TypeEquality { .. } => ConstraintCategory::TypeEquality,
         CheckedConstraintKind::Condition { .. } => ConstraintCategory::Condition,
     }
+}
+
+/// Whether the implementation member's predicate constraint states the trait member's condition.
+fn predicate_constraints_are_compatible(
+    context: &CompatibilityContext<'_, '_>,
+    generic_substitution: GenericSubstitutionId,
+    requirement: bray_symbols::PredicateSemanticSummary,
+    fulfillment: bray_symbols::PredicateSemanticSummary,
+) -> Result<bool, FactQueryError> {
+    let (Some(required), Some(provided)) = (requirement.condition(), fulfillment.condition()) else {
+        return Ok(false);
+    };
+
+    let required = substitute_requirement_term(context, Some(generic_substitution), context.subject, required)?;
+
+    Ok(required == provided && requirement.domain() == fulfillment.domain())
 }
 
 pub(super) fn substitute_requirement_trait_application(

@@ -337,7 +337,7 @@ fn template_semantics(
     let required_predicate = local_by_kind(surface, SymbolKind::TraitPredicateMember);
     let defined_predicate = local_by_kind(surface, SymbolKind::TraitPredicateFulfillment);
 
-    let predicate = PredicateSemanticSummary::new(crate::InterfaceDependencyContractId::new(0));
+    let predicate = PredicateSemanticSummary::new();
     let invocation_behavior = callable_phase_behavior();
     let declaration_templates = declaration_templates(&owner, &defined_predicate, &implementation, &generic_type);
 

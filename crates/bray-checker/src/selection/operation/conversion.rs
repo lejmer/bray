@@ -499,7 +499,7 @@ mod tests {
                 ] {
                     for guarantee in [false, true] {
                         let phase = |domain| {
-                            let condition = PredicateSemanticSummary::new(dependency).with_condition(condition, domain);
+                            let condition = PredicateSemanticSummary::new().with_condition(condition, domain);
 
                             let (requirements, guarantees) = if guarantee {
                                 (Vec::new(), vec![condition])

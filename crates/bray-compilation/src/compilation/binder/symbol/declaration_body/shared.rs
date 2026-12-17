@@ -4,7 +4,6 @@ use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedExpressionS
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{CallableExecutionRequirement, DependencyContractTemplateId, TypeId};
 
-use super::dependency::portable_dependency_contract;
 use crate::compilation::binder::CompilationBindingContext;
 
 pub(super) fn checked_bound_contract(
@@ -170,37 +169,15 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .expression_semantics_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let storage = compilation
-        .storage_plan_with_cancellation(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
-    let body = compilation
-        .body_semantics_with_cancellation(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
     let boolean = compilation
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependencies = body.result().value().dependencies();
     let entries = clause.result().value();
     let mut predicates = Vec::new();
     let mut execution_requirements = Vec::new();
 
     for entry in &entries.entries {
-        let contract = dependencies
-            .expression(entry.expression)
-            .and_then(|contract| dependencies.contract(contract));
-
-        let Some(contract) = contract else {
-            panic!(
-                "checked predicate {:?} in {key:?} retains its dependency contract",
-                entry.expression
-            );
-        };
-
-        let dependency = portable_dependency_contract(context, storage.result().value(), contract)?;
-
         let term = bray_checker::execution_condition_term(
             context.semantic_values(),
             &entry.condition,
@@ -210,7 +187,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
 
         predicates.push(
-            bray_symbols::PredicateSemanticSummary::new(dependency)
+            bray_symbols::PredicateSemanticSummary::new()
                 .with_condition(term, entry.domain)
                 .with_assertion(entry.message),
         );

@@ -1072,9 +1072,8 @@ mod tests {
                         let phases = crate::test_support::empty_callable_phase_behaviors();
 
                         let phases = if guarded {
-                            let predicate =
-                                bray_symbols::PredicateSemanticSummary::new(phases.dependency_contracts().invocation())
-                                    .with_condition(Some(truth), bray_symbols::PredicateDomain::Value);
+                            let predicate = bray_symbols::PredicateSemanticSummary::new()
+                                .with_condition(Some(truth), bray_symbols::PredicateDomain::Value);
 
                             phases.with_execution_promises([bray_symbols::CallableExecutionPromise::new(
                                 [predicate],

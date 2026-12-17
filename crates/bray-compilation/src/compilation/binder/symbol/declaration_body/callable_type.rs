@@ -62,11 +62,6 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(BindingQueryError::SemanticValue)?;
-
     let owner_key = context.symbols().symbol_key(owner).expect("contract type has a lexical owner");
     let header = BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&syntax), syntax.source().version());
 
@@ -86,7 +81,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 
         for (entry, term, domain) in callable_clause_conditions(context, entries, boolean)? {
-            let predicate = PredicateSemanticSummary::new(dependency)
+            let predicate = PredicateSemanticSummary::new()
                 .with_condition(term, domain)
                 .with_assertion(entry.message);
 

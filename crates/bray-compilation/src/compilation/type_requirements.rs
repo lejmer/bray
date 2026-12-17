@@ -120,11 +120,6 @@ impl Compilation {
         let owner = symbols.symbol_key(declaration).expect("a declared type has a key");
         let boolean = self.target_property_type(TargetPropertyKind::ScalarBool)?;
 
-        let dependencies = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .map_err(FactQueryError::SemanticValueStore)?;
-
         for clause in clauses {
             let key = BoundUnitKey::contract_clause(owner.clone(), self.bound_source(clause)?)
                 .expect("a type or a trait owns its requirements");
@@ -144,7 +139,7 @@ impl Compilation {
             requirements.extend(
                 conditions
                     .into_iter()
-                    .map(|(_, term, domain)| PredicateSemanticSummary::new(dependencies).with_condition(term, domain)),
+                    .map(|(_, term, domain)| PredicateSemanticSummary::new().with_condition(term, domain)),
             );
         }
 

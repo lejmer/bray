@@ -48,7 +48,7 @@ pub(super) fn export_predicate_semantics(
         export.value(&definition)?,
     ));
 
-    let PredicateDefinitionState::Defined(meaning) = definition else {
+    let PredicateDefinitionState::Defined(_) = definition else {
         return Ok(());
     };
 
@@ -89,7 +89,7 @@ pub(super) fn export_predicate_semantics(
         kind,
         expression,
         inputs,
-        meaning.dependency_contract(),
+        super::declarations::empty_dependency_contract(export),
     )?;
 
     push_declaration_template(export, symbol, SymbolOrdinal::new(0), template, semantics)

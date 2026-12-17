@@ -1003,9 +1003,7 @@ mod tests {
                 [],
                 [InterfacePredicateDefinition::new(
                     PredicateSignatureTemplate::new(symbol_reference(surface, SymbolKind::Predicate), [], false),
-                    PredicateDefinitionState::Defined(PredicateSemanticSummary::new(
-                        crate::InterfaceDependencyContractId::new(0),
-                    )),
+                    PredicateDefinitionState::Defined(PredicateSemanticSummary::new()),
                 )],
             )
             .with_templates(declarations)
