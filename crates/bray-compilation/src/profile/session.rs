@@ -1187,7 +1187,7 @@ mod tests {
                 .find(|query| {
                     report
                         .query_descriptor(query.id)
-                        .is_some_and(|descriptor| descriptor.name == "body_semantics")
+                        .is_some_and(|descriptor| descriptor.name == "lowered_unit")
                 })
                 .expect("fixture lookup must find its expected value");
 
