@@ -17,7 +17,7 @@ use bray_bound_tree::{
 };
 
 use super::constraints::{
-    candidate_constraint_outcome, generic_constraint_implementation_selections, is_integer_policy,
+    candidate_constraint_outcome, disproven_candidate_hint, generic_constraint_implementation_selections,
 };
 use super::expectation::{defer_callable_selection, nested_callable_target};
 use super::materialize::dependency_progress;
@@ -34,8 +34,9 @@ pub(super) struct PreparedCall {
     pub(super) generic_candidates: Vec<CallableCandidateTemplate>,
     pub(super) values: Vec<CallableValueCandidateTemplate>,
     pub(super) anonymous_target: Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
-    /// Whether an integer arithmetic policy was left out because its type argument isn't an integer type.
-    pub(super) rejects_integer_policy: bool,
+    /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
+    /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
+    pub(super) rejection_hint: Option<bray_diagnostics::DiagnosticNoteKind>,
 }
 
 pub(in crate::expression) struct PreparedExpressions {
@@ -130,7 +131,7 @@ where
                 let mut generic_candidates = Vec::new();
                 let mut values = Vec::new();
                 let mut defer_call = false;
-                let mut rejects_integer_policy = false;
+                let mut rejection_hint = None;
 
                 // Deferred inference retains these Arc-backed templates after this borrowed input.
                 for candidate in candidates.iter() {
@@ -164,7 +165,7 @@ where
                                 request,
                                 materialized,
                                 &mut resolved,
-                                &mut rejects_integer_policy,
+                                &mut rejection_hint,
                                 &mut diagnostics,
                             )?;
                         }
@@ -180,7 +181,7 @@ where
                                 request,
                                 materialized,
                                 &mut resolved,
-                                &mut rejects_integer_policy,
+                                &mut rejection_hint,
                                 &mut diagnostics,
                             )?;
                         }
@@ -204,7 +205,7 @@ where
                             nested_callables,
                             &immutable_initializers,
                         )?,
-                        rejects_integer_policy,
+                        rejection_hint,
                     });
                 }
             }
@@ -217,7 +218,7 @@ where
                 generic_candidates: Vec::new(),
                 values: Vec::new(),
                 anonymous_target: None,
-                rejects_integer_policy: false,
+                rejection_hint: None,
             }),
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent {
                 expression,
@@ -236,7 +237,7 @@ where
                         bray_bound_tree::CallableCandidateTemplateState::Visible,
                     )],
                     anonymous_target: None,
-                    rejects_integer_policy: false,
+                    rejection_hint: None,
                 });
             }
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent { expression, .. }) => {
@@ -282,7 +283,7 @@ fn prepare_resolved_candidate<C>(
     request: CheckerUnitView<'_, C>,
     materialized: TemplateResolution<CallableCandidate>,
     resolved: &mut Vec<CallableCandidate>,
-    rejects_integer_policy: &mut bool,
+    rejection_hint: &mut Option<bray_diagnostics::DiagnosticNoteKind>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
 where
@@ -304,7 +305,9 @@ where
             Ok(false)
         }
         ProofOutcome::Disproven => {
-            *rejects_integer_policy |= is_integer_policy(request, &candidate)?;
+            if rejection_hint.is_none() {
+                *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
+            }
 
             Ok(false)
         }

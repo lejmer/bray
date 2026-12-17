@@ -83,8 +83,8 @@ where
     };
 
     let note = if matches!(selection, CandidateSelection::Failed(_)) {
-        match compares_present_with_uncopyable_value(request, types, expression) {
-            CheckerOutcome::Complete(result) => result.value().then_some(DiagnosticNoteKind::ComparePresentValue),
+        match failed_comparison_note(request, types, expression) {
+            CheckerOutcome::Complete(result) => *result.value(),
             CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
             CheckerOutcome::UpstreamFailure(error) => return CheckerOutcome::UpstreamFailure(error),
         }
@@ -95,19 +95,21 @@ where
     complete(request, expression, diagnostic_selection_kind(kind), selection, note)
 }
 
-/// Whether `expression` compares a nullable value with a plain value of its contents whose type can't be copied, as
-/// `first == other` does for `first: Version?` and `other: Version`. The plain value would adapt to `Version?` only
-/// through a copy.
-fn compares_present_with_uncopyable_value<C>(
+/// Returns the hint for a comparison that found no implementation, or nothing for any other failed operation.
+///
+/// A trait view or a callable on the left has no equality or order. A nullable value on the left of a plain value of its
+/// contents, as in `first == other` for `first: Version?` and `other: Version`, adapts the plain value to `Version?`
+/// only through a copy, so the hint suggests comparing the present value when the type can't be copied.
+fn failed_comparison_note<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: bray_bound_tree::BoundExpressionId,
-) -> CheckerOutcome<bool, C::UpstreamError>
+) -> CheckerOutcome<Option<DiagnosticNoteKind>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(BoundExpression::Binary(binary)) = request.view().expression(expression) else {
-        return CheckerOutcome::without_diagnostics(false);
+        return CheckerOutcome::without_diagnostics(None);
     };
 
     if !matches!(
@@ -119,7 +121,7 @@ where
             | BoundOperator::Greater
             | BoundOperator::GreaterEqual
     ) {
-        return CheckerOutcome::without_diagnostics(false);
+        return CheckerOutcome::without_diagnostics(None);
     }
 
     let operand_type = |operand| {
@@ -134,16 +136,28 @@ where
     };
 
     let (Some(left), Some(right)) = (operand_type(left), operand_type(right)) else {
-        return CheckerOutcome::without_diagnostics(false);
+        return CheckerOutcome::without_diagnostics(None);
     };
 
-    if request.semantic_values().type_data(left) != &TypeData::Nullable(right) {
-        return CheckerOutcome::without_diagnostics(false);
+    let values = request.semantic_values();
+
+    if matches!(
+        values.type_data(values.unborrowed_type(left)),
+        TypeData::TraitView(_) | TypeData::Callable(_)
+    ) {
+        return CheckerOutcome::without_diagnostics(Some(DiagnosticNoteKind::CompareWhatViewOrCallableGives));
+    }
+
+    if values.type_data(left) != &TypeData::Nullable(right) {
+        return CheckerOutcome::without_diagnostics(None);
     }
 
     match crate::type_is_copyable(request, right) {
-        CheckerOutcome::Complete(copyable) => CheckerOutcome::without_diagnostics(!*copyable.value()),
-        outcome => outcome,
+        CheckerOutcome::Complete(copyable) => {
+            CheckerOutcome::without_diagnostics((!*copyable.value()).then_some(DiagnosticNoteKind::ComparePresentValue))
+        }
+        CheckerOutcome::Cancelled => CheckerOutcome::Cancelled,
+        CheckerOutcome::UpstreamFailure(error) => CheckerOutcome::UpstreamFailure(error),
     }
 }
 

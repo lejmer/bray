@@ -229,10 +229,13 @@ where
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
-                if materialized.rejects_integer_policy {
-                    diagnostics.extend(selection_diagnostics.into_iter().map(with_integer_policy_hint));
-                } else {
-                    diagnostics.add_range(selection_diagnostics);
+                match materialized.rejection_hint {
+                    Some(hint) => diagnostics.extend(
+                        selection_diagnostics
+                            .into_iter()
+                            .map(|diagnostic| with_rejection_hint(diagnostic, hint)),
+                    ),
+                    None => diagnostics.add_range(selection_diagnostics),
                 }
 
                 if let CandidateSelection::Selected(selection) = selection {
@@ -254,15 +257,16 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
-/// Explains a call that found no candidate because an integer arithmetic policy got a type that isn't an integer type.
-fn with_integer_policy_hint(diagnostic: bray_diagnostics::Diagnostic) -> bray_diagnostics::Diagnostic {
+/// Explains a call that found no candidate because the constraints of a candidate were disproven.
+fn with_rejection_hint(
+    diagnostic: bray_diagnostics::Diagnostic,
+    hint: bray_diagnostics::DiagnosticNoteKind,
+) -> bray_diagnostics::Diagnostic {
     if diagnostic.kind() != bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate {
         return diagnostic;
     }
 
-    diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
-        bray_diagnostics::DiagnosticNoteKind::IntegerPolicyNeedsIntegerType,
-    ))
+    diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(hint))
 }
 
 fn select_prepared_call<C>(

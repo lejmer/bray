@@ -2316,6 +2316,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection
         | DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
+        | DiagnosticNoteKind::CompareWhatViewOrCallableGives
+        | DiagnosticNoteKind::UseTotallyOrderedType
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
@@ -3385,6 +3387,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
+        )]),
+        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
+        )]),
+        DiagnosticNoteKind::UseTotallyOrderedType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "This type has values that can't be ordered, so its `TOTAL_ORDER` is `false`, and the declaration requires `TOTAL_ORDER`. Use a type whose values can all be ordered, for example a wrapper whose `compare` always returns an ordering.",
         )]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",

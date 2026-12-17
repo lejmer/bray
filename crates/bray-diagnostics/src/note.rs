@@ -185,6 +185,10 @@ pub enum DiagnosticNoteKind {
     /// Compare the present value of a nullable operand, because a plain value whose type can't be copied doesn't adapt to
     /// the nullable type.
     ComparePresentValue,
+    /// Compare a value that a trait view or callable gives access to, because these types have no equality or order.
+    CompareWhatViewOrCallableGives,
+    /// Use a type whose values can all be ordered where a declaration requires a `TOTAL_ORDER` of `true`.
+    UseTotallyOrderedType,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
@@ -355,6 +359,8 @@ impl DiagnosticNoteKind {
             Self::TargetSelectionNeedsIndirection => "target_selection_needs_indirection",
             Self::ParenthesizeComparison => "parenthesize_comparison",
             Self::ComparePresentValue => "compare_present_value",
+            Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
+            Self::UseTotallyOrderedType => "use_totally_ordered_type",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",

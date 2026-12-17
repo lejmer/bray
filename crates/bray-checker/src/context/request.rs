@@ -383,6 +383,13 @@ pub trait CheckerRequestContext: Sync {
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>, Self::UpstreamError>;
 
+    /// Evaluates a closed constant term of type `ty`, or returns nothing when it has no value yet.
+    fn evaluate_closed_constant(
+        &self,
+        term: bray_symbols::ConstantTermId,
+        ty: TypeId,
+    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::ConstantValueId>>, Self::UpstreamError>;
+
     /// Materializes a closed generic constant in its instantiated declared type.
     /// Open terms or declared types retain their symbolic identity.
     fn normalize_constant_argument(

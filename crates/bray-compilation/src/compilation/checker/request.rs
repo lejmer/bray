@@ -397,6 +397,23 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         }))
     }
 
+    fn evaluate_closed_constant(
+        &self,
+        term: bray_symbols::ConstantTermId,
+        ty: TypeId,
+    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_symbols::ConstantValueId>>> {
+        let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
+            self.binding_context.compilation(),
+            self.binding_context.cancellation(),
+        )
+        .with_implementation_witnesses(&self.implementation_witnesses);
+
+        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, ty, &resolver, None))
+            .map_err(checker_query_error)?;
+
+        Ok(evaluated.map(|evaluated| evaluated.map(|evaluated| evaluated.value())))
+    }
+
     fn normalize_constant_argument(
         &self,
         parameter: bray_symbols::GenericConstParameterSymbolId,
