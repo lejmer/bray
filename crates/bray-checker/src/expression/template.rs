@@ -133,17 +133,14 @@ where
         BoundCallResult::Immediate(result),
     );
 
-    Ok(TemplateResolution::Resolved(
-        CallableCandidate::predicate(
-            template.key().clone(),
-            resolution,
-            callable_type,
-            result,
-            substitution,
-            candidate_state(template.state()),
-        )
-        .with_generic_constraints(template.generic().constraints().iter().cloned()),
-    ))
+    Ok(TemplateResolution::Resolved(CallableCandidate::predicate(
+        template.key().clone(),
+        resolution,
+        callable_type,
+        result,
+        substitution,
+        candidate_state(template.state()),
+    )))
 }
 
 fn open_generic_arguments<C>(
@@ -337,8 +334,7 @@ where
                         _ => None,
                     }),
             )
-            .with_contract(template.contract().clone())
-            .with_generic_constraints(template.generic().constraints().iter().cloned()),
+            .with_contract(template.contract().clone()),
     )))
 }
 

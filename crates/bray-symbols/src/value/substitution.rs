@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_symbols_derive::SemanticValue;
 
-use crate::{AnySymbolId, GenericParameterSymbolId, SemanticIds, SymbolIds, UncheckedIds};
+use crate::{AnySymbolId, GenericParameterSymbolId, SelfTypeContext, SemanticIds, SymbolIds, TypeId, UncheckedIds};
 
 /// A validated symbol that owns an ordered generic parameter list.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -122,6 +122,8 @@ pub enum GenericSubstitutionShapeError {
 pub struct GenericSubstitutionData<I: SemanticIds = SymbolIds> {
     owner: I::Symbol<GenericOwnerId>,
     bindings: Arc<[GenericBinding<I>]>,
+    /// The type that a trait's `Self` stands for in a member that the trait declares.
+    contextual_self: Option<(I::Symbol<SelfTypeContext>, I::Ty)>,
 }
 
 impl<I: SemanticIds> GenericSubstitutionData<I> {
@@ -133,6 +135,11 @@ impl<I: SemanticIds> GenericSubstitutionData<I> {
     /// Returns the ordered parameter-to-argument bindings.
     pub fn bindings(&self) -> &[GenericBinding<I>] {
         &self.bindings
+    }
+
+    /// Returns the `Self` context that this substitution replaces, with its replacement.
+    pub fn contextual_self(&self) -> Option<(I::Symbol<SelfTypeContext>, I::Ty)> {
+        self.contextual_self.clone()
     }
 }
 
@@ -148,6 +155,7 @@ impl<I: UncheckedIds> GenericSubstitutionData<I> {
                 .into_iter()
                 .map(|(parameter, argument)| GenericBinding { parameter, argument })
                 .collect(),
+            contextual_self: None,
         }
     }
 }
@@ -185,7 +193,7 @@ impl GenericSubstitutionData {
             .map(|(parameter, argument)| GenericBinding { parameter, argument })
             .collect();
 
-        Self { owner, bindings }.checked()
+        Self { owner, bindings, contextual_self: None }.checked()
     }
 
     /// Rejects an argument whose category differs from its parameter's.
@@ -210,8 +218,20 @@ impl GenericSubstitutionData {
             .map(|binding| binding.argument)
     }
 
+    /// Returns this substitution with `Self` of `context` standing for `subject`.
+    #[must_use]
+    pub fn with_contextual_self(mut self, context: SelfTypeContext, subject: TypeId) -> Self {
+        self.contextual_self = Some((context, subject));
+
+        self
+    }
+
     pub(super) fn with_owner(&self, owner: GenericOwnerId) -> Self {
-        Self { owner, bindings: Arc::clone(&self.bindings) }
+        Self {
+            owner,
+            bindings: Arc::clone(&self.bindings),
+            contextual_self: self.contextual_self,
+        }
     }
 }
 

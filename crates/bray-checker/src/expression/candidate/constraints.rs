@@ -13,7 +13,7 @@ use crate::{
     CheckerUnitView,
 };
 
-pub(super) fn candidate_constraint_outcome<C>(
+fn candidate_constraint_outcome<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
     diagnostics: &mut DiagnosticBag,
@@ -24,14 +24,9 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    if candidate.generic_constraints().is_empty() {
-        return Ok(ProofOutcome::Proven);
-    }
-
+    // A callable value that names no declaration has no constraints.
     let Some(substitution_id) = candidate.generic_substitution() else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in generic_constraint_outcome"
-        );
+        return Ok(ProofOutcome::Proven);
     };
 
     let substitution = request.semantic_values().generic_substitution_data(substitution_id);
@@ -41,11 +36,43 @@ where
     generic_constraint_outcome(request, obligation, diagnostics)
 }
 
+/// Keeps a candidate whose constraints hold, with the implementations they select. A candidate whose constraints are
+/// disproven can give the hint for the error when no candidate remains. A constraint that nothing decides doesn't hold.
+pub(super) fn admit_candidate<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: CallableCandidate,
+    admitted: &mut Vec<CallableCandidate>,
+    rejection_hint: &mut Option<DiagnosticNoteKind>,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<(), C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    match candidate_constraint_outcome(request, &candidate, diagnostics)? {
+        ProofOutcome::Proven => {
+            let selections = generic_constraint_implementation_selections(request, &candidate, diagnostics)?;
+
+            admitted.push(candidate.with_implementation_selections(selections));
+        }
+        ProofOutcome::Disproven => {
+            if rejection_hint.is_none() {
+                *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
+            }
+        }
+        ProofOutcome::Recovered | ProofOutcome::Unknown => {}
+    }
+
+    Ok(())
+}
+
 /// Returns the hint for a candidate whose constraints were disproven, or nothing when none applies.
 ///
 /// A recognized integer arithmetic policy has one constraint, that its type argument is an integer type. Any other
 /// candidate gets a hint when one of its constraints reads `X(Comparable<X>).TOTAL_ORDER` and that is `false`.
-pub(super) fn disproven_candidate_hint<C>(
+fn disproven_candidate_hint<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
     diagnostics: &mut DiagnosticBag,
@@ -386,7 +413,7 @@ where
     Ok(active)
 }
 
-pub(super) fn generic_constraint_implementation_selections<C>(
+fn generic_constraint_implementation_selections<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
     diagnostics: &mut DiagnosticBag,
@@ -397,14 +424,8 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    if candidate.generic_constraints().is_empty() {
-        return Ok(Vec::new());
-    }
-
     let Some(substitution) = candidate.generic_substitution() else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in generic_constraint_implementation_selections"
-        );
+        return Ok(Vec::new());
     };
 
     let substitution_data = request.semantic_values().generic_substitution_data(substitution);
@@ -414,7 +435,7 @@ where
 
     diagnostics.extend(constraints.diagnostics().iter().cloned());
 
-    if constraints.diagnostics().has_errors() {
+    if constraints.diagnostics().has_errors() || constraints.value().constraints().is_empty() {
         return Ok(Vec::new());
     }
 

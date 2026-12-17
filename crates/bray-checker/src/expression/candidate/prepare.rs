@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, SelectionKind, SemanticSelection, SemanticSelectionEntry};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, ProofOutcome};
+use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery};
 
 use super::super::built_in_operator::PreparedBuiltInOperator;
 use super::super::template::{TemplateResolution, resolve_declaration_candidate, resolve_predicate_candidate};
@@ -16,9 +16,7 @@ use bray_bound_tree::{
     ExpressionCandidateSet,
 };
 
-use super::constraints::{
-    candidate_constraint_outcome, disproven_candidate_hint, generic_constraint_implementation_selections,
-};
+use super::constraints::admit_candidate;
 use super::expectation::{defer_callable_selection, nested_callable_target};
 use super::materialize::dependency_progress;
 
@@ -296,24 +294,9 @@ where
         return Ok(true);
     };
 
-    match candidate_constraint_outcome(request, &candidate, diagnostics)? {
-        ProofOutcome::Proven => {
-            let selections = generic_constraint_implementation_selections(request, &candidate, diagnostics)?;
+    admit_candidate(request, candidate, resolved, rejection_hint, diagnostics)?;
 
-            resolved.push(candidate.with_implementation_selections(selections));
-
-            Ok(false)
-        }
-        ProofOutcome::Disproven => {
-            if rejection_hint.is_none() {
-                *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
-            }
-
-            Ok(false)
-        }
-        // A constraint that nothing decides is not satisfied.
-        ProofOutcome::Recovered | ProofOutcome::Unknown => Ok(false),
-    }
+    Ok(false)
 }
 
 fn member_callee<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<BoundExpressionId>

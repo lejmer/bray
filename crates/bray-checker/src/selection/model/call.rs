@@ -6,7 +6,7 @@ use bray_bound_tree::{
 };
 use bray_symbols::{
     CallableContractTemplate, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
-    GenericConstraintTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection, TypeId,
+    GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection, TypeId,
 };
 
 use super::SelectionCandidateKey;
@@ -96,7 +96,6 @@ pub struct CallableCandidate {
     contract: Option<Arc<CallableContractTemplate>>,
     result: TypeId,
     defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
-    generic_constraints: Arc<[GenericConstraintTemplate]>,
     generic_substitution: Option<GenericSubstitutionId>,
     implementation_selections: Arc<[ImplementationSelectionEvidence]>,
     state: CallableCandidateState,
@@ -130,7 +129,6 @@ impl CallableCandidate {
             parameter_borrows: None,
             contract: None,
             defaults: defaults.into(),
-            generic_constraints: Arc::new([]),
             generic_substitution: substitution,
             implementation_selections: Arc::new([]),
             state,
@@ -154,7 +152,6 @@ impl CallableCandidate {
             contract: None,
             result,
             defaults: Arc::new([]),
-            generic_constraints: Arc::new([]),
             generic_substitution: None,
             implementation_selections: Arc::new([]),
             state,
@@ -202,7 +199,6 @@ impl CallableCandidate {
             contract: None,
             result,
             defaults: Arc::new([]),
-            generic_constraints: Arc::new([]),
             generic_substitution: Some(substitution),
             implementation_selections: Arc::new([]),
             state,
@@ -223,16 +219,6 @@ impl CallableCandidate {
         self.parameter_borrows.as_deref()
     }
 
-    /// Supplies declaration constraints retained with this candidate's substitution.
-    pub(crate) fn with_generic_constraints(
-        mut self,
-        constraints: impl IntoIterator<Item = GenericConstraintTemplate>,
-    ) -> Self {
-        self.generic_constraints = shared_slice(constraints);
-
-        self
-    }
-
     pub(crate) const fn with_generic_substitution(mut self, substitution: GenericSubstitutionId) -> Self {
         self.generic_substitution = Some(substitution);
 
@@ -246,19 +232,42 @@ impl CallableCandidate {
         self
     }
 
-    /// Preserves abstract member dispatch after generic arguments are inferred.
-    pub(crate) fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
+    /// Preserves abstract member dispatch, whose subject is what the trait's `Self` stands for in the member.
+    pub(crate) fn with_trait_dispatch(
+        mut self,
+        values: &bray_symbols::SemanticValueStore,
+        dispatch: bray_symbols::ImplementationRequirementKey,
+    ) -> Self {
         self.resolution = self.resolution.with_trait_dispatch(dispatch);
+
+        if let Some(substitution) = self.generic_substitution {
+            let trait_definition = values.trait_application_data(dispatch.trait_application()).definition();
+
+            let substitution = values
+                .generic_substitution_data(substitution)
+                .clone()
+                .with_contextual_self(bray_symbols::SelfTypeContext::Trait(trait_definition), dispatch.subject());
+
+            self.generic_substitution = Some(
+                values
+                    .intern_generic_substitution(substitution)
+                    .expect("a dispatched member's substitution interns with its receiver type"),
+            );
+        }
 
         self
     }
 
-    /// Supplies typed implementation-selection results used by the callable target.
+    /// Adds typed implementation-selection results used by the callable target.
     pub fn with_implementation_selections(
         mut self,
         selections: impl IntoIterator<Item = ImplementationSelectionEvidence>,
     ) -> Self {
         let mut selections = selections.into_iter().collect::<Vec<_>>();
+
+        if selections.is_empty() {
+            return self;
+        }
 
         let witnesses = self
             .resolution
@@ -273,7 +282,9 @@ impl CallableCandidate {
             }))
             .collect::<Vec<_>>();
 
+        selections.extend(self.implementation_selections.iter().cloned());
         selections.sort_unstable_by_key(ImplementationSelectionEvidence::requirement);
+        selections.dedup();
 
         self.resolution = self.resolution.clone().with_implementation_witnesses(witnesses);
 
@@ -322,10 +333,6 @@ impl CallableCandidate {
     /// Returns this candidate's non-type participation state.
     pub const fn state(&self) -> CallableCandidateState {
         self.state
-    }
-
-    pub(crate) fn generic_constraints(&self) -> &[GenericConstraintTemplate] {
-        &self.generic_constraints
     }
 
     pub(crate) const fn generic_substitution(&self) -> Option<GenericSubstitutionId> {
