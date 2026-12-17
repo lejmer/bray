@@ -657,6 +657,24 @@ fn build_declarations(
 
     for (declaration, symbol, identity) in signature_declarations {
         relationships.add_symbol(symbol, identity.containing_symbol());
+
+        // As in source, a generic parameter is a name in the scope of the declaration it belongs to.
+        if matches!(
+            symbol,
+            AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)
+        ) && let Some(name) = identity.inferred_name()
+        {
+            member_entries
+                .entry(identity.containing_symbol())
+                .or_default()
+                .push(MemberEntry::new(
+                    symbol,
+                    name.clone(),
+                    MemberVisibility::Public,
+                    MemberValidity::Valid,
+                ));
+        }
+
         identities.push((declaration, symbol, identity));
     }
 

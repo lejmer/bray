@@ -1,3 +1,4 @@
+mod comparison;
 mod context;
 mod error;
 mod generator;
@@ -7,6 +8,7 @@ mod lifecycle;
 mod numeric;
 mod operator;
 
+pub use comparison::{TypeFormPart, lower_type_form_comparison};
 pub use context::{DestructionBody, SyntheticLoweringContext};
 pub use error::SyntheticLoweringError;
 pub(crate) use generator::GeneratorIterationLowerer;

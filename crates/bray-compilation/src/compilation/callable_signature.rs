@@ -3,7 +3,7 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{resolve_callable_signature_template, resolve_type_expression_template};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableInstanceData, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest, TypeId,
+    CallableInstanceData, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -223,7 +223,22 @@ impl Compilation {
             bray_checker::normalize_callable_signature(checker, signature, Some(instance.substitution()), diagnostics)
                 .map_err(FactQueryError::from)?;
 
-        Ok(Some(signature))
+        let TypeData::Callable(callable) = binding_context.semantic_values().type_data(signature.callable_type())
+        else {
+            panic!("a callable signature has a callable type");
+        };
+
+        // A built-in comparison of a type form promises only what its part promises.
+        let declared = callable.phase_behaviors().body().execution_properties();
+
+        let Some(kept) = self.type_form_promises(binding_context, instance, declared)? else {
+            return Ok(Some(signature));
+        };
+
+        signature
+            .with_body_execution_properties(binding_context.semantic_values(), kept)
+            .map(Some)
+            .map_err(FactQueryError::SemanticValueStore)
     }
 }
 

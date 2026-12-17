@@ -35,18 +35,36 @@ impl Compilation {
     ) -> Result<CallableExecutionContract, FactQueryError> {
         let symbol = callable.definition().symbol();
 
-        let Some(owner) = self.execution_contract_owner(symbol)? else {
+        let mut contract = match self.execution_contract_owner(symbol)? {
+            Some(owner) => {
+                let contract = CallableExecutionContract {
+                    domains: self.declared_domains(symbol, &owner, cancellation)?.into_parts().0.into(),
+                };
+
+                self.semantic_value_store()?
+                    .substitute_value(&contract, callable.substitution())
+                    .map_err(FactQueryError::SemanticValueStore)?
+            }
             // The package that declares the callable reports the problems of its contract.
-            return self.imported_execution_contract(callable, &mut DiagnosticBag::new(), cancellation);
+            None => self.imported_execution_contract(callable, &mut DiagnosticBag::new(), cancellation)?,
         };
 
-        let contract = CallableExecutionContract {
-            domains: self.declared_domains(symbol, &owner, cancellation)?.into_parts().0.into(),
-        };
+        // A built-in comparison of a type form promises only what its part promises.
+        let binding_context = self.binding_context(cancellation)?;
 
-        self.semantic_value_store()?
-            .substitute_value(&contract, callable.substitution())
-            .map_err(FactQueryError::SemanticValueStore)
+        let mut domains = Vec::with_capacity(contract.domains.len());
+
+        for domain in contract.domains.iter() {
+            let Some(kept) = self.type_form_promises(&binding_context, callable, &domain.properties)? else {
+                return Ok(contract);
+            };
+
+            domains.push(CallableExecutionDomain { properties: kept.into(), ..domain.clone() });
+        }
+
+        contract.domains = domains.into();
+
+        Ok(contract)
     }
 
     /// Returns the execution promises of the declarations that a package exports. A declaration that promises

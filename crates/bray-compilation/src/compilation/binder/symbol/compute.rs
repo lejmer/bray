@@ -141,6 +141,17 @@ impl CompilationSymbolQueryEvaluator<GenericConstParameterDeclaredTypeQuery> for
                 )
             })?;
 
+        // A source or built-in implementation infers a parameter that its header names without declaring.
+        if context.symbols().symbol_key(symbol).is_some_and(|key| {
+            matches!(
+                key.data(),
+                bray_symbols::SymbolKeyData::Synthesized(key)
+                    if key.role() == bray_symbols::SynthesizedSymbolRole::InferredImplementationConstParameter
+            )
+        }) {
+            return inferred_constant_parameter_type(context, parameter);
+        }
+
         match origin {
             SymbolOrigin::Source => bind_declaration_type::<GenericConstParameterSyntax>(context, symbol, |syntax| {
                 syntax.typed_identifier().type_expression()
@@ -150,8 +161,7 @@ impl CompilationSymbolQueryEvaluator<GenericConstParameterDeclaredTypeQuery> for
 
                 type_binder(context, symbol)?.bind_type_expression(&syntax.typed_identifier().type_expression())
             }
-            SymbolOrigin::Synthesized => inferred_constant_parameter_type(context, parameter),
-            SymbolOrigin::Imported => Err(query_contract(
+            SymbolOrigin::Synthesized | SymbolOrigin::Imported => Err(query_contract(
                 symbol,
                 GenericConstParameterDeclaredTypeQuery::KIND,
                 SemanticQueryViolation::Unsupported(SemanticDataKind::SymbolQuery(
@@ -166,12 +176,12 @@ fn inferred_constant_parameter_type(
     context: &CompilationBindingContext<'_>,
     parameter: GenericConstParameterSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::TypeExpressionTemplate>> {
-    let parameter = context
+    let record = context
         .symbols()
         .generic_const_parameter(parameter)
         .expect("inferred constant parameter retains its symbol");
 
-    let owner = ImplementationSymbolId::try_from_any(parameter.owner().symbol())
+    let owner = ImplementationSymbolId::try_from_any(record.owner().symbol())
         .expect("inferred constant parameter belongs to an implementation");
 
     let subject = context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
@@ -189,11 +199,7 @@ fn inferred_constant_parameter_type(
     );
 
     for occurrence in occurrences {
-        let syntax = occurrence.key().syntax();
-
-        if !parameter.inference_sources().iter().any(|source| {
-            source.source_id() == syntax.source_id() && syntax.full_range().contains_range(source.full_range())
-        }) {
+        if !infers_constant_parameter(context, record, occurrence.key().syntax()) {
             continue;
         }
 
@@ -229,6 +235,28 @@ fn inferred_constant_parameter_type(
         bray_symbols::TypeExpressionTemplate::Resolved(ty),
         diagnostics,
     ))
+}
+
+/// Returns whether a constant expression in a type is a place where an implementation infers a constant parameter. A
+/// source implementation records those places. A built-in implementation infers the parameter wherever its catalog
+/// surface writes the parameter's name, as in `[T; N]`.
+fn infers_constant_parameter(
+    context: &CompilationBindingContext<'_>,
+    parameter: &bray_symbols::GenericConstParameterSymbol,
+    syntax: bray_declarations::SyntaxAnchor,
+) -> bool {
+    if !syntax.source_id().is_generated() {
+        return parameter.inference_sources().iter().any(|source| {
+            source.source_id() == syntax.source_id() && syntax.full_range().contains_range(source.full_range())
+        });
+    }
+
+    let written = context
+        .compilation()
+        .syntax_source(syntax.source_id())
+        .and_then(|source| source.text_slice(syntax.range()));
+
+    parameter.inferred_name().is_some_and(|name| written == Some(name.as_str()))
 }
 
 fn compiler_known_generic_const_parameter(

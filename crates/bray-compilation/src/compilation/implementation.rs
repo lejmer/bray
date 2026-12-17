@@ -9,6 +9,7 @@ mod participation;
 mod query;
 mod requirements;
 mod selection;
+mod type_form;
 
 pub(in crate::compilation) use conformance::{FulfilledMember, inherited_contract_clauses};
 pub(in crate::compilation) use dispatch::witness_callable;
