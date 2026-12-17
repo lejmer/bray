@@ -828,7 +828,7 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
         bray_testing::assert_goal_state_diagnostic_kind(
-            &compilation.check_diagnostics(),
+            compilation.check_diagnostics(),
             bray_diagnostics::DiagnosticKind::CheckingCallableResultRequired,
         );
     }

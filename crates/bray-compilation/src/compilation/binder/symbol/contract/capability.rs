@@ -92,104 +92,115 @@ impl DeclaredTrustedCapability {
     }
 }
 
-pub(in crate::compilation) fn validate_trusted_capabilities(
+/// Reports the capabilities that a declaration lists in `uses(...)` although it isn't `trusted`.
+pub(in crate::compilation) fn validate_declared_trusted_capabilities(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     trust: CallableTrust,
     declared: &[DeclaredTrustedCapability],
-    used: Option<&[bray_bound_tree::TrustedCapabilityUse]>,
-    is_recovered: bool,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<()> {
-    let has_body = used.is_some();
-    let mut declared_by_capability = BTreeMap::<_, BTreeSet<_>>::new();
+    if trust == CallableTrust::Trusted || declared.is_empty() {
+        return Ok(());
+    }
+
+    let anchor = declaration_anchor(context, owner)?;
+
+    for (capability, origins) in by_capability(declared) {
+        diagnostics.add(trusted_capability_diagnostic(
+            context,
+            origins,
+            anchor,
+            DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable,
+            capability,
+        )?);
+    }
+
+    Ok(())
+}
+
+/// Returns the errors for the trusted capabilities that a callable's body uses, each with where the body uses it, against
+/// the ones that its declaration lists in `uses(...)`. A `trusted` declaration lists exactly what its body uses, and any
+/// other declaration uses none.
+pub(in crate::compilation) fn trusted_capability_use_errors(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+    trust: CallableTrust,
+    used: &BTreeMap<TrustedCapabilitySymbolId, BTreeSet<bray_declarations::SyntaxAnchor>>,
+) -> BindingQueryResult<DiagnosticBag> {
+    let mut diagnostics = DiagnosticBag::new();
+    let declared = bind_declared_trusted_capabilities(context, owner)?;
+
+    // The contract reports a broken `uses(...)`, and what it lists is unknown.
+    if declared.diagnostics().has_errors() {
+        return Ok(diagnostics);
+    }
+
+    let declared = by_capability(declared.value());
+
+    if declared.is_empty() && used.is_empty() {
+        return Ok(diagnostics);
+    }
+
+    let anchor = declaration_anchor(context, owner.into_any())?;
+
+    let undeclared = if trust == CallableTrust::Trusted {
+        DiagnosticKind::CheckingUndeclaredTrustedCapability
+    } else {
+        DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable
+    };
+
+    for (capability, origins) in used.iter().filter(|(capability, _)| !declared.contains_key(capability)) {
+        diagnostics.add(trusted_capability_diagnostic(
+            context,
+            origins.iter().copied(),
+            anchor,
+            undeclared,
+            *capability,
+        )?);
+    }
+
+    if trust == CallableTrust::Trusted {
+        for (capability, origins) in declared.into_iter().filter(|(capability, _)| !used.contains_key(capability)) {
+            diagnostics.add(trusted_capability_diagnostic(
+                context,
+                origins,
+                anchor,
+                DiagnosticKind::CheckingUnusedTrustedCapability,
+                capability,
+            )?);
+        }
+    }
+
+    Ok(diagnostics)
+}
+
+fn by_capability(
+    declared: &[DeclaredTrustedCapability],
+) -> BTreeMap<TrustedCapabilitySymbolId, BTreeSet<bray_declarations::SyntaxAnchor>> {
+    let mut by_capability = BTreeMap::<_, BTreeSet<_>>::new();
 
     for capability in declared {
-        declared_by_capability
+        by_capability
             .entry(capability.capability())
             .or_default()
             .insert(capability.source());
     }
 
-    let used_by_capability = used
-        .unwrap_or_default()
-        .iter()
-        .map(|use_| (use_.capability(), use_))
-        .collect::<BTreeMap<_, _>>();
+    by_capability
+}
 
-    let declared = declared_by_capability.keys().copied().collect::<BTreeSet<_>>();
-
-    let used = used_by_capability.keys().copied().collect::<BTreeSet<_>>();
-
-    if declared.is_empty() && used.is_empty() {
-        return Ok(());
-    }
-
-    if trust != CallableTrust::Trusted {
-        let anchor = context.symbols.declaration_syntax_anchor(owner).ok_or_else(|| {
-            query_contract(
-                owner,
-                CallableContractsQuery::KIND,
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-            )
-        })?;
-
-        for capability in declared.union(&used) {
-            diagnostics.add(trusted_capability_diagnostic(
-                context,
-                trusted_capability_origins(*capability, &declared_by_capability, &used_by_capability),
-                anchor,
-                DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable,
-                *capability,
-            )?);
-        }
-
-        return Ok(());
-    }
-
-    if !has_body {
-        return Ok(());
-    }
-
-    let anchor = context.symbols.declaration_syntax_anchor(owner).ok_or_else(|| {
+fn declaration_anchor(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+) -> BindingQueryResult<bray_declarations::SyntaxAnchor> {
+    context.symbols.declaration_syntax_anchor(owner).ok_or_else(|| {
         query_contract(
             owner,
             CallableContractsQuery::KIND,
             SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
         )
-    })?;
-
-    for capability in used.difference(&declared) {
-        diagnostics.add(trusted_capability_diagnostic(
-            context,
-            used_by_capability
-                .get(capability)
-                .into_iter()
-                .flat_map(|use_| use_.sources().iter().map(|source| source.syntax())),
-            anchor,
-            DiagnosticKind::CheckingUndeclaredTrustedCapability,
-            *capability,
-        )?);
-    }
-
-    if is_recovered {
-        return Ok(());
-    }
-
-    for capability in declared.difference(&used) {
-        diagnostics.add(trusted_capability_diagnostic(
-            context,
-            declared_by_capability
-                .get(capability)
-                .into_iter()
-                .flat_map(|origins| origins.iter().copied()),
-            anchor,
-            DiagnosticKind::CheckingUnusedTrustedCapability,
-            *capability,
-        )?);
-    }
-
-    Ok(())
+    })
 }
 
 fn trusted_capability_diagnostic(
@@ -234,20 +245,4 @@ fn trusted_capability_diagnostic(
     }
 
     Ok(diagnostic)
-}
-
-fn trusted_capability_origins<'a>(
-    capability: TrustedCapabilitySymbolId,
-    declared: &'a BTreeMap<TrustedCapabilitySymbolId, BTreeSet<bray_declarations::SyntaxAnchor>>,
-    used: &'a BTreeMap<TrustedCapabilitySymbolId, &bray_bound_tree::TrustedCapabilityUse>,
-) -> impl Iterator<Item = bray_declarations::SyntaxAnchor> + 'a {
-    declared
-        .get(&capability)
-        .into_iter()
-        .flat_map(|origins| origins.iter().copied())
-        .chain(
-            used.get(&capability)
-                .into_iter()
-                .flat_map(|use_| use_.sources().iter().map(|source| source.syntax())),
-        )
 }

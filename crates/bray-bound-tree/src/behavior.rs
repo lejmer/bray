@@ -2,7 +2,7 @@ use bray_symbols::DefaultValueProvider;
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
-use bray_symbols::{CallableExecutionRequirement, StaticSymbolId, TrustedCapabilitySymbolId};
+use bray_symbols::{CallableExecutionRequirement, StaticSymbolId};
 
 use crate::{BoundCallableTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
 
@@ -78,33 +78,6 @@ pub struct BodyBehaviorContributions {
     is_recovered: bool,
 }
 
-/// One trusted capability reached by source-backed calls in a checked body.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct TrustedCapabilityUse {
-    capability: TrustedCapabilitySymbolId,
-    sources: Arc<[BoundSourceAnchor]>,
-}
-
-impl TrustedCapabilityUse {
-    /// Creates one use summary with canonical, duplicate-free source origins.
-    pub fn new(capability: TrustedCapabilitySymbolId, sources: impl IntoIterator<Item = BoundSourceAnchor>) -> Self {
-        Self {
-            capability,
-            sources: sorted_unique_shared_slice(sources),
-        }
-    }
-
-    /// Returns the trusted capability required by the selected calls.
-    pub const fn capability(&self) -> TrustedCapabilitySymbolId {
-        self.capability
-    }
-
-    /// Returns every retained source call that requires this capability.
-    pub fn sources(&self) -> &[BoundSourceAnchor] {
-        &self.sources
-    }
-}
-
 impl BodyBehaviorContributions {
     /// Creates direct contributions in deterministic semantic order.
     pub fn new(
@@ -172,8 +145,6 @@ impl BodyBehaviorContributions {
 pub struct CheckedBodyBehavior {
     unit: BoundUnitId,
     kind: BoundUnitKind,
-    trusted_capabilities: Arc<[TrustedCapabilitySymbolId]>,
-    trusted_capability_uses: Arc<[TrustedCapabilityUse]>,
     execution_requirements: Arc<[CallableExecutionRequirement]>,
     static_dependencies: Arc<[StaticSymbolId]>,
     is_recovered: bool,
@@ -185,29 +156,18 @@ impl CheckedBodyBehavior {
         Self {
             unit,
             kind,
-            trusted_capabilities: Arc::from([]),
-            trusted_capability_uses: Arc::from([]),
             execution_requirements: Arc::from([]),
             static_dependencies: Arc::from([]),
             is_recovered,
         }
     }
 
-    /// Returns checked behavior with normalized declaration-backed requirements.
-    pub fn with_requirements(
+    /// Returns checked behavior with normalized execution requirements.
+    pub fn with_execution_requirements(
         mut self,
-        trusted_capabilities: impl IntoIterator<Item = TrustedCapabilitySymbolId>,
         execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
     ) -> Self {
-        self.trusted_capabilities = sorted_unique_shared_slice(trusted_capabilities);
         self.execution_requirements = sorted_unique_shared_slice(execution_requirements);
-
-        self
-    }
-
-    /// Returns checked behavior with source origins for direct trusted-capability use.
-    pub fn with_trusted_capability_uses(mut self, uses: impl IntoIterator<Item = TrustedCapabilityUse>) -> Self {
-        self.trusted_capability_uses = uses.into_iter().collect();
 
         self
     }
@@ -229,16 +189,6 @@ impl CheckedBodyBehavior {
         self.kind
     }
 
-    /// Returns trusted implementation capabilities in canonical semantic order.
-    pub fn trusted_capabilities(&self) -> &[TrustedCapabilitySymbolId] {
-        &self.trusted_capabilities
-    }
-
-    /// Returns source-correlated trusted-capability uses in capability order.
-    pub fn trusted_capability_uses(&self) -> &[TrustedCapabilityUse] {
-        &self.trusted_capability_uses
-    }
-
     /// Returns execution-context requirements in canonical semantic order.
     pub fn execution_requirements(&self) -> &[CallableExecutionRequirement] {
         &self.execution_requirements
@@ -257,9 +207,7 @@ impl CheckedBodyBehavior {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{
-        AnySymbolId, CallableExecutionRequirement, FunctionSymbolId, SymbolId, TrustedCapabilitySymbolId,
-    };
+    use bray_symbols::{AnySymbolId, CallableExecutionRequirement, FunctionSymbolId, SymbolId};
 
     use super::CheckedBodyBehavior;
     use crate::{BoundUnitId, BoundUnitKind};
@@ -267,18 +215,13 @@ mod tests {
     #[test]
     fn checked_body_behavior_normalizes_semantic_sets() {
         let declaration = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(4)));
-        let trusted_capability = TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(5));
 
         let behavior = CheckedBodyBehavior::new(BoundUnitId::new(2), BoundUnitKind::CallableBody, false)
-            .with_requirements(
-                [trusted_capability, trusted_capability],
-                [
-                    CallableExecutionRequirement::new(declaration),
-                    CallableExecutionRequirement::new(declaration),
-                ],
-            );
+            .with_execution_requirements([
+                CallableExecutionRequirement::new(declaration),
+                CallableExecutionRequirement::new(declaration),
+            ]);
 
-        assert_eq!(behavior.trusted_capabilities().len(), 1);
         assert_eq!(behavior.execution_requirements().len(), 1);
     }
 }

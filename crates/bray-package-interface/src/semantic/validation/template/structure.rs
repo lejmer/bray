@@ -357,15 +357,9 @@ fn validate_template(
     let behavior = template.behavior();
 
     for symbol in behavior
-        .trusted_obligations()
+        .execution_requirements()
         .iter()
-        .map(|obligation| obligation.declaration())
-        .chain(
-            behavior
-                .execution_requirements()
-                .iter()
-                .map(|requirement| requirement.declaration()),
-        )
+        .map(|requirement| requirement.declaration())
     {
         validate_symbol(symbol, symbol_count, dependency_count)?;
     }
@@ -673,9 +667,7 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
         return None;
     }
 
-    if !behavior.trusted_obligations().is_empty() {
-        Some(Rule::ConstantTemplateTrustedObligations)
-    } else if !behavior.execution_requirements().is_empty() {
+    if !behavior.execution_requirements().is_empty() {
         Some(Rule::ConstantTemplateExecutionRequirements)
     } else if behavior.execution().properties()
         != [
@@ -692,8 +684,6 @@ fn constant_template_rule(behavior: &crate::semantic::model::InterfaceCheckedTem
 fn behavior_order_rule(behavior: &crate::semantic::model::InterfaceCheckedTemplateBehavior) -> Option<Rule> {
     if !is_strictly_sorted(behavior.execution().properties()) {
         Some(Rule::TemplatePropertyOrder)
-    } else if !is_strictly_sorted(behavior.trusted_obligations()) {
-        Some(Rule::TemplateTrustedObligationOrder)
     } else if !is_strictly_sorted(behavior.execution_requirements()) {
         Some(Rule::TemplateExecutionRequirementOrder)
     } else if !is_strictly_sorted(behavior.witnesses()) {

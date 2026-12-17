@@ -257,7 +257,6 @@ fn repeated_allocation_site_preserves_incarnations_in_source_and_imported_calls(
             using {module};
 
             trusted func forward() -> (DataPointer<u8>, DataPointer<u8>)
-                uses(manual_alloc)
             {{
                 return {module}.allocate_pair();
             }}

@@ -101,10 +101,6 @@ impl Compilation {
         let may_unwind = !properties.contains(&bray_checker::ExecutionProperty::Total);
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
-            behavior
-                .trusted_capabilities()
-                .iter()
-                .map(|requirement| bray_bound_tree::CheckedTemplateTrustedObligation::new((*requirement).into())),
             bray_bound_tree::CheckedTemplateExecution::new(behavior.execution_requirements().iter().map(
                 |requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration()),
             ))

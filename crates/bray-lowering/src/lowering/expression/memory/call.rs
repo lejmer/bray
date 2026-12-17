@@ -292,9 +292,11 @@ impl Lowerer<'_> {
                     bray_ir::MirCleanupPhase::TaskCancellation => {
                         MirOperationKind::Cleanup { collection: None, phase, place: place.clone() }
                     }
-                    bray_ir::MirCleanupPhase::LifecycleResolution => {
-                        MirOperationKind::ReleaseBuffer { collection: None, place: place.clone() }
-                    }
+                    bray_ir::MirCleanupPhase::LifecycleResolution => MirOperationKind::ReleaseBuffer {
+                        collection: None,
+                        place: place.clone(),
+                        contract: memory.contract().cloned().map(Box::new),
+                    },
                 },
                 None,
             )?;
@@ -319,12 +321,20 @@ impl Lowerer<'_> {
             self.builder.push_operation(
                 current,
                 Self::retained_source(source),
-                MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                    memory.kind().clone(),
-                    [MirOperand::Copy(buffer), memory.operands()[1].clone()],
-                    memory.operand_types().iter().copied(),
-                    None,
-                ))),
+                MirOperationKind::Memory(Box::new(
+                    MirMemoryOperation::new(
+                        memory.kind().clone(),
+                        [MirOperand::Copy(buffer), memory.operands()[1].clone()],
+                        memory.operand_types().iter().copied(),
+                        None,
+                    )
+                    .with_contract(
+                        memory
+                            .contract()
+                            .expect("a buffer replacement comes from a call to its declaration")
+                            .clone(),
+                    ),
+                )),
                 None,
             )?;
         }

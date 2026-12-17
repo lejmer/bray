@@ -11,9 +11,9 @@ use bray_symbols::{
     ErrorUnionPayloadDefault, ExactSymbolId, GenericOwnerId, GenericParameterSymbolId, RuntimeDefaultBehavior,
     RuntimeDefaultGenericContext, RuntimeDefaultOwnership, RuntimeDefaultTemplateReference, StructFieldDefaultQuery,
     StructFieldDefaultSurface, StructFieldDefaultTemplateQuery, StructFieldDefaultValue, StructFieldSymbolId,
-    SymbolQueryRequest, TrustedCapabilitySymbolId, TypeData, TypeId, UnevaluatedDefaultTemplate,
-    UnionPayloadDefaultSurface, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
-    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId,
+    SymbolQueryRequest, TypeData, TypeId, UnevaluatedDefaultTemplate, UnionPayloadDefaultSurface,
+    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
+    UnionPayloadFieldSymbolId,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
@@ -380,15 +380,7 @@ fn runtime_default_behavior(
 
     let dependency = extend_dependency_contract_with_statics(context, dependency, body.static_dependencies())?;
 
-    Ok(RuntimeDefaultBehavior::new(
-        ownership,
-        body.trusted_capabilities()
-            .iter()
-            .copied()
-            .map(bray_symbols::RuntimeDefaultTrustedObligation::new),
-        dependency,
-        result_dependencies,
-    ))
+    Ok(RuntimeDefaultBehavior::new(ownership, dependency, result_dependencies))
 }
 
 fn imported_runtime_default_behavior(
@@ -397,32 +389,10 @@ fn imported_runtime_default_behavior(
     result: TypeId,
 ) -> BindingQueryResult<RuntimeDefaultBehavior> {
     let behavior = template.behavior();
-
-    let trusted = behavior
-        .trusted_obligations()
-        .iter()
-        .map(|requirement| {
-            let symbol = *requirement.declaration();
-
-            let trusted = TrustedCapabilitySymbolId::try_from_any(symbol).ok_or_else(|| {
-                binding_contract(
-                    crate::compilation::SemanticQueryContext::Symbol(symbol),
-                    crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {
-                        expected: crate::compilation::SemanticSymbolCategory::TrustedCapability,
-                        actual: symbol.kind(),
-                    },
-                )
-            })?;
-
-            Ok(bray_symbols::RuntimeDefaultTrustedObligation::new(trusted))
-        })
-        .collect::<BindingQueryResult<Vec<_>>>()?;
-
     let ownership = runtime_default_ownership(context, result);
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
-        trusted,
         behavior.dependency_contract(),
         behavior.result_dependencies(),
     ))

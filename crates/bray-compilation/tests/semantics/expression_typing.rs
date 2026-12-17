@@ -222,7 +222,7 @@ fn yielded_diverging_calls_preserve_never_at_a_value_join() {
             r#"trusted module app;
 
 using core.target;
-trusted func choose(pos choice: bool) -> usize {{ return {expression}; }}"#
+trusted func choose(pos choice: bool) -> usize uses(intrinsic) {{ return {expression}; }}"#
         );
 
         let compilation = compilation(&source);

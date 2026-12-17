@@ -1,5 +1,6 @@
 mod asynchronous;
 mod borrows;
+mod capabilities;
 mod compiler_known;
 mod control_flow;
 mod lifecycle;

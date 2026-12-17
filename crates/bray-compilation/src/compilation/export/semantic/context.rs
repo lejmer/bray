@@ -224,7 +224,6 @@ impl<'a> SemanticExporter<'a> {
             [],
             CheckedTemplateNodeId::new(0),
             CheckedTemplateBehavior::new(
-                [],
                 CheckedTemplateExecution::new([]),
                 dependency_contract,
                 result_dependencies,

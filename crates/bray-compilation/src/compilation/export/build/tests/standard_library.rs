@@ -417,14 +417,15 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
 #[test]
 fn raw_buffer_views_share_the_owners_declared_backing_type() {
     let compilation = memory_library_compilation([r#"
-            module app;
+            trusted module app;
 
             using std.memory;
 
-            func inspect(
+            trusted func inspect(
                 pos buffer: std.memory.RawBuffer<u8>,
                 pos use_slice: bool,
             ) -> std.memory.RawBuffer<u8>
+                uses(raw_memory)
             {
                 if use_slice
                 {
@@ -442,6 +443,59 @@ fn raw_buffer_views_share_the_owners_declared_backing_type() {
     let checked = crate::test_support::source_function_lowering(&compilation, "inspect");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
+}
+
+#[test]
+fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
+    for (call, capabilities, expected) in [
+        (
+            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "uses(manual_alloc)",
+            None,
+        ),
+        (
+            "trusted std.memory.raw_buffer_release<u8>(&mut buffer);",
+            "",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
+        ),
+        (
+            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "uses(manual_alloc)",
+            None,
+        ),
+        (
+            "trusted std.memory.raw_buffer_replace<u8>(&mut buffer, replacement);",
+            "",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredTrustedCapability),
+        ),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using std.memory;
+
+            trusted func renew(
+                pos source: std.memory.RawBuffer<u8>,
+                pos replacement: std.memory.RawBuffer<u8>,
+            ) -> std.memory.RawBuffer<u8>
+                {capabilities}
+            {{
+                let mut buffer = source;
+
+                {call}
+
+                return buffer;
+            }}
+        "#
+        );
+
+        let compilation = memory_library_compilation([source.as_str()]);
+
+        let checked = crate::test_support::source_function_lowering(&compilation, "renew");
+
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
+    }
 }
 
 #[test]

@@ -258,7 +258,6 @@ pub(crate) enum SemanticSymbolCategory {
     RuntimeDefaultSubject,
     StructField,
     UnionPayloadField,
-    TrustedCapability,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

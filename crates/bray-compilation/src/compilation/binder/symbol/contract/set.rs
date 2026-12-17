@@ -18,7 +18,7 @@ use crate::compilation::binder::{
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
 use crate::fact::SymbolQueryCache;
 
-use super::capability::{bind_trusted_capability_clauses, validate_trusted_capabilities};
+use super::capability::{bind_trusted_capability_clauses, validate_declared_trusted_capabilities};
 use super::predicate::{ContractClauseSyntax, bind_declared_execution_requirements, direct_contract_clauses};
 
 impl CompilationSymbolQueryEvaluator<CallableContractsQuery> for CompilationSymbolSemantics {
@@ -168,14 +168,6 @@ fn bind_callable_contracts(
             .map_or(&[], |body| body.result().value().static_dependencies()),
     )?;
 
-    let used_capabilities = body_behavior
-        .as_ref()
-        .map(|behavior| behavior.result().value().trusted_capability_uses());
-
-    let capability_recovered = body_behavior
-        .as_ref()
-        .is_some_and(|behavior| behavior.result().value().is_recovered());
-
     let (invocation_behavior, deferred_execution_behavior) = callable_phase_behaviors(
         execution,
         abi,
@@ -187,15 +179,7 @@ fn bind_callable_contracts(
         body_behavior.as_ref().map(|behavior| behavior.result().value()),
     );
 
-    validate_trusted_capabilities(
-        context,
-        owner.into_any(),
-        trust,
-        capabilities.value(),
-        used_capabilities,
-        capability_recovered,
-        &mut diagnostics,
-    )?;
+    validate_declared_trusted_capabilities(context, owner.into_any(), trust, capabilities.value(), &mut diagnostics)?;
 
     Ok(DiagnosticResult::new(
         CallableContractSet::new(predicates, invocation_behavior, deferred_execution_behavior),
@@ -303,22 +287,20 @@ fn bind_callable_static_constraints(
 mod tests {
     use std::sync::Arc;
 
-    use bray_base::NonEmptySharedStr;
     use bray_binder::SymbolQueryProvider;
     use bray_bound_tree::SemanticSelection;
     use bray_compiler_known::ImplementationHook;
-    use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticRelatedLocationKind};
+    use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{
         CallableContractTemplate, CallableContractsQuery, CallablePhaseBehavior, CallableSymbolId,
-        DeclarationPredicateClauseKind, NativeLinkKind, NativeLinkRequirement, SymbolQueryRequest,
+        DeclarationPredicateClauseKind, SymbolQueryRequest,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
+    use crate::Compilation;
     use crate::test_support::{
-        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, compilation_with_options, diagnostic_kinds,
-        only_call_selection, source_callable_body_key, source_function,
+        compilation, diagnostic_kinds, only_call_selection, source_callable_body_key, source_function,
     };
-    use crate::{Compilation, CompilationOptions, WorkerBudget};
 
     #[test]
     fn conjunctive_contracts_keep_trust_on_its_exact_operand() {
@@ -371,102 +353,6 @@ mod tests {
     }
 
     #[test]
-    fn trusted_callable_contracts_require_every_used_capability() {
-        let compilation = trusted_capability_compilation("");
-
-        let contracts = callable_contracts(&compilation, "outer");
-
-        assert_eq!(
-            diagnostic_kinds(contracts.diagnostics()),
-            [DiagnosticKind::CheckingUndeclaredTrustedCapability]
-        );
-
-        let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
-
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::referenced_name(
-                bray_testing::diagnostic_name("foreign_call")
-            )]
-        );
-
-        assert!(diagnostic.primary_span().is_some());
-
-        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUndeclaredTrustedCapability);
-
-        let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
-
-        assert_eq!(
-            rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
-            ["Add 'foreign_call' to the declaration's `uses(...)` clause."]
-        );
-    }
-
-    #[test]
-    fn callable_value_invocations_preserve_implementation_and_boundary_authority() {
-        for (abi, declaration, expected) in [
-            ("", "", None),
-            ("", "uses(raw_memory)", Some(DiagnosticKind::CheckingUnusedTrustedCapability)),
-            ("@abi(c)", "uses(foreign_call)", None),
-            ("@abi(c)", "", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
-        ] {
-            let compilation = compilation(&format!(
-                r#"
-                trusted module app;
-
-                trusted func outer(
-                    pos entry: {abi} trusted func() -> u32 uses(raw_memory),
-                )
-                    {declaration}
-                {{
-                    _ = trusted entry();
-                }}
-                "#
-            ));
-
-            let contracts = callable_contracts(&compilation, "outer");
-
-            assert_eq!(
-                diagnostic_kinds(contracts.diagnostics()),
-                expected.into_iter().collect::<Vec<_>>()
-            );
-        }
-    }
-
-    #[test]
-    fn trusted_callable_contracts_reject_unused_capabilities() {
-        let compilation = compilation(
-            r#"
-            trusted module app;
-
-            trusted func unused()
-                uses(foreign_call) {}
-        "#,
-        );
-
-        let contracts = callable_contracts(&compilation, "unused");
-
-        assert_eq!(
-            diagnostic_kinds(contracts.diagnostics()),
-            [DiagnosticKind::CheckingUnusedTrustedCapability]
-        );
-
-        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUnusedTrustedCapability);
-
-        let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
-
-        assert_eq!(
-            diagnostic
-                .primary_span()
-                .unwrap_or_else(|| panic!("unused capability must retain its declaration"))
-                .range()
-                .len()
-                .bytes(),
-            12
-        );
-    }
-
-    #[test]
     fn trusted_capabilities_require_trusted_callable_declarations() {
         let compilation = compilation(
             r#"
@@ -500,59 +386,6 @@ mod tests {
                 .bytes(),
             12
         );
-    }
-
-    #[test]
-    fn undeclared_capability_retains_every_causative_call_origin() {
-        let compilation = trusted_capability_compilation_with_body(
-            "",
-            "    native_call();\n    native_call();\n    native_call();\n",
-        );
-
-        let contracts = callable_contracts(&compilation, "outer");
-
-        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUndeclaredTrustedCapability);
-
-        let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
-
-        assert_eq!(diagnostic.related_locations().len(), 2);
-
-        assert!(
-            diagnostic
-                .related_locations()
-                .iter()
-                .all(|related| { related.kind() == DiagnosticRelatedLocationKind::RequirementOrigin })
-        );
-    }
-
-    #[test]
-    fn exact_trusted_capability_contracts_validate_without_diagnostics() {
-        let compilation = trusted_capability_compilation("    uses(foreign_call)\n");
-
-        let contracts = callable_contracts(&compilation, "outer");
-
-        assert!(contracts.diagnostics().is_empty());
-    }
-
-    #[test]
-    fn package_diagnostics_request_callable_contract_validation() {
-        let compilation = trusted_capability_compilation("");
-
-        assert!(
-            compilation
-                .semantic_diagnostics()
-                .iter()
-                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingUndeclaredTrustedCapability })
-        );
-    }
-
-    #[test]
-    fn wrappers_do_not_inherit_callee_implementation_capabilities() {
-        let compilation = compilation(TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE);
-
-        let contracts = callable_contracts(&compilation, "outer");
-
-        assert!(contracts.diagnostics().is_empty());
     }
 
     #[test]
@@ -734,41 +567,6 @@ mod tests {
             "{:#?}",
             contracts.diagnostics()
         );
-    }
-
-    fn trusted_capability_compilation(outer_contract: &str) -> Compilation {
-        trusted_capability_compilation_with_body(outer_contract, "    native_call();\n")
-    }
-
-    fn trusted_capability_compilation_with_body(outer_contract: &str, body: &str) -> Compilation {
-        let source = format!(
-            r#"
-                trusted module app;
-                @link(name = "native")
-                @symbol(name = "native_call")
-                @abi(c)
-                extern trusted func native_call()
-                    uses(foreign_call);
-                trusted func outer()
-                {outer_contract}{{
-                {body}}}
-            "#,
-            outer_contract = outer_contract,
-            body = body,
-        );
-
-        let Some(link) = NonEmptySharedStr::try_new("native") else {
-            panic!("test link name must be valid");
-        };
-
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            crate::SelectedTarget::baseline(),
-        )
-        .with_native_link_inputs([NativeLinkRequirement::new(link, NativeLinkKind::Dynamic)]);
-
-        compilation_with_options(&source, options)
     }
 
     fn callable_contracts(

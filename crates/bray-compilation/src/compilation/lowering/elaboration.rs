@@ -195,8 +195,20 @@ impl Compilation {
             self.assert_single_owners(analysis.mir, key, cancellation)?;
         }
 
-        self.with_proofs(analysis, key, cancellation, |proofs| {
+        let checked = self.with_proofs(analysis, key, cancellation, |proofs| {
             self.check_proofs(analysis, proofs, key, storage, cancellation)
+        })?;
+
+        let Some(own) = analysis.own else {
+            return Ok(checked);
+        };
+
+        let capabilities = self.capability_errors(analysis.mir, own, cancellation)?;
+
+        Ok(match checked {
+            Ok(_) if capabilities.has_errors() => Err(capabilities),
+            Err(errors) => Err(errors.merged(&capabilities)),
+            checked => checked,
         })
     }
 

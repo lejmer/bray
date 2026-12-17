@@ -3,23 +3,22 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallableTarget, BoundSourceAnchor,
-    BoundUnitKey, CheckedBodyBehavior, TrustedCapabilityUse,
+    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallableTarget, BoundUnitKey,
+    CheckedBodyBehavior,
 };
-use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
     CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
     CallablePhaseBehavior, CallableSymbolId, RuntimeDefaultBehavior, StaticSymbolId, StructFieldDefaultQuery,
-    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolOrigin, SymbolQueryRequest,
-    TrustedCapabilitySymbolId, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
+    StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    UnevaluatedDefaultTemplate, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery,
 };
 
 use super::binder::{
-    CompilationBindingContext, bind_declared_execution_requirements, bind_declared_trusted_capabilities,
-    binding_query_error, static_dependencies_from_contract,
+    CompilationBindingContext, bind_declared_execution_requirements, binding_query_error,
+    static_dependencies_from_contract,
 };
 use super::state::Compilation;
 use crate::compilation::{
@@ -29,7 +28,6 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 
 #[derive(Default)]
 struct BodyBehaviorBuilder {
-    trusted_capabilities: BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
     execution_requirements: BTreeSet<CallableExecutionRequirement>,
     static_dependencies: BTreeSet<StaticSymbolId>,
     is_recovered: bool,
@@ -60,10 +58,6 @@ impl BodyBehaviorBuilder {
         behavior: &RuntimeDefaultBehavior,
         context: &CompilationBindingContext<'_>,
     ) -> Result<(), FactQueryError> {
-        for obligation in behavior.trusted_obligations() {
-            self.trusted_capabilities.entry(obligation.declaration()).or_default();
-        }
-
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
         );
@@ -78,26 +72,11 @@ impl BodyBehaviorBuilder {
     }
 
     fn finish(self, key: &BoundUnitKey, unit: bray_bound_tree::BoundUnitId) -> CheckedBodyBehavior {
-        let capability_uses = self
-            .trusted_capabilities
-            .iter()
-            .map(|(capability, sources)| TrustedCapabilityUse::new(*capability, sources.iter().copied()))
-            .collect::<Vec<_>>();
-
-        let trusted_capabilities = self.trusted_capabilities.keys().copied().collect::<Vec<_>>();
-
         CheckedBodyBehavior::new(unit, key.kind(), self.is_recovered)
-            .with_requirements(trusted_capabilities, self.execution_requirements)
-            .with_trusted_capability_uses(capability_uses)
+            .with_execution_requirements(self.execution_requirements)
             .with_static_dependencies(self.static_dependencies)
     }
 }
-
-type DirectTrustedCapabilityUses = (
-    BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
-    DiagnosticBag,
-    bool,
-);
 
 impl Compilation {
     /// Returns normalized effects and obligations for one checked semantic body.
@@ -126,128 +105,6 @@ impl Compilation {
                 Ok((DiagnosticResult::new(behavior, diagnostics), Box::new([])))
             },
         )
-    }
-
-    fn direct_trusted_capability_use_with_cancellation(
-        &self,
-        key: BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<DirectTrustedCapabilityUses, FactQueryError> {
-        let contributions = self.body_semantics_with_cancellation(key, cancellation)?;
-
-        let mut capabilities = BTreeMap::<_, BTreeSet<_>>::new();
-        let mut diagnostics = DiagnosticBag::new();
-        let mut is_recovered = contributions.result().value().behavior().is_recovered();
-        let binding_context = self.binding_context(cancellation)?;
-        let symbols = self.symbol_graph()?;
-
-        for call in contributions.result().value().behavior().calls() {
-            if let BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } = call.target() {
-                let data = binding_context.semantic_values().type_data(ty);
-
-                let TypeData::Callable(callable) = data else {
-                    panic!("checked indirect invocation retains its callable type: {ty:?}");
-                };
-
-                if callable.abi() != bray_symbols::CallableAbi::Bray {
-                    let capability = super::foreign::foreign_call_capability(self)
-                        .expect("foreign callable entry retains its compiler-known boundary capability");
-
-                    record_trusted_capability_use(&mut capabilities, call.source(), [capability]);
-                }
-
-                continue;
-            }
-
-            let BoundCallableTarget::Declaration(instance) = call.target() else {
-                continue;
-            };
-
-            let callable = instance.definition().callable_symbol();
-
-            let imported_symbols = binding_context.imported_symbols().map_err(binding_query_error)?;
-
-            let origin = symbols.callable_origin(callable).or_else(|| {
-                imported_symbols
-                    .and_then(|symbols| symbols.symbol_key(callable.into_any()))
-                    .map(|_| SymbolOrigin::Imported)
-            });
-
-            // A Bray implementation owns its uses clause even across an interface or catalog.
-            // Intrinsics and foreign ABI calls remain direct uses of trusted authority.
-            if self
-                .available_compiler_known_symbols()
-                .symbol_implementation(callable.into_any())
-                .is_none()
-                && has_bray_implementation(&binding_context, callable)?
-            {
-                continue;
-            }
-
-            match origin {
-                Some(SymbolOrigin::Source) => {
-                    let CallableSymbolId::Function(function) = callable else {
-                        continue;
-                    };
-
-                    let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
-
-                    diagnostics = diagnostics.merged(foreign.diagnostics());
-
-                    if foreign.value().is_none()
-                        && self
-                            .checker_context(cancellation)?
-                            .implementation_hook(callable.into_any())
-                            .map_err(FactQueryError::from)?
-                            .is_none()
-                    {
-                        continue;
-                    }
-
-                    let declared =
-                        bind_declared_trusted_capabilities(&binding_context, CallableSymbolId::Function(function))
-                            .map_err(binding_query_error)?;
-
-                    diagnostics = diagnostics.merged(declared.diagnostics());
-                    is_recovered |= declared.diagnostics().has_errors();
-
-                    record_trusted_capability_use(
-                        &mut capabilities,
-                        call.source(),
-                        declared.value().iter().map(|capability| *capability.requirement().capability()),
-                    );
-                }
-                Some(SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided | SymbolOrigin::Imported) => {
-                    let contract = binding_context
-                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
-                        .map_err(binding_query_error)?;
-
-                    diagnostics = diagnostics.merged(contract.diagnostics());
-                    is_recovered |= contract.diagnostics().has_errors();
-
-                    if let Some(behavior) = phase_behavior(contract.value(), call.phase()) {
-                        record_trusted_capability_use(
-                            &mut capabilities,
-                            call.source(),
-                            behavior
-                                .trusted_capabilities()
-                                .iter()
-                                .map(|requirement| *requirement.capability()),
-                        );
-                    }
-                }
-                Some(SymbolOrigin::Synthesized) => {}
-                None => {
-                    return Err(SemanticQueryFailure::contract(
-                        SemanticQueryContext::Symbol(callable.into_any()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                    )
-                    .into());
-                }
-            }
-        }
-
-        Ok((capabilities, diagnostics, is_recovered))
     }
 
     fn compute_reachable_body_behavior(
@@ -313,13 +170,6 @@ impl Compilation {
                 )?;
             }
         }
-
-        let (trusted_capabilities, capability_diagnostics, capability_recovered) =
-            self.direct_trusted_capability_use_with_cancellation(root.clone(), cancellation)?;
-
-        diagnostics = diagnostics.merged(&capability_diagnostics);
-        builder.trusted_capabilities = trusted_capabilities;
-        builder.is_recovered |= capability_recovered;
 
         Ok((builder.finish(root, root_bound.result().value().unit()), diagnostics))
     }
@@ -605,33 +455,6 @@ fn runtime_default_subject(
         })
 }
 
-fn record_trusted_capability_use(
-    capabilities: &mut BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
-    source: Option<BoundSourceAnchor>,
-    used: impl IntoIterator<Item = TrustedCapabilitySymbolId>,
-) {
-    for capability in used {
-        let origins = capabilities.entry(capability).or_default();
-
-        if let Some(source) = source {
-            origins.insert(source);
-        }
-    }
-}
-
-fn has_bray_implementation(
-    binding_context: &CompilationBindingContext<'_>,
-    callable: CallableSymbolId,
-) -> Result<bool, FactQueryError> {
-    let signature = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable))
-        .map_err(binding_query_error)?;
-
-    // `@abi(...)` does not change trusted capability rules. A Bray body compiled as a native ABI
-    // entry, such as a platform service, still owns its uses clause.
-    Ok(!signature.diagnostics().has_errors() && signature.value().has_body())
-}
-
 fn callable_execution(
     binding_context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
@@ -699,8 +522,8 @@ mod tests {
 
     use super::Compilation;
     use crate::test_support::{
-        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE,
-        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, source_callable_body_key,
+        AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE, compilation,
+        source_callable_body_key,
     };
 
     #[test]
@@ -858,19 +681,6 @@ mod tests {
     }
 
     #[test]
-    fn source_calls_do_not_propagate_implementation_capabilities() {
-        let compilation = compilation(TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE);
-
-        let key = source_callable_body_key(&compilation);
-
-        let behavior = compilation
-            .body_behavior(key)
-            .unwrap_or_else(|error| panic!("called behavior must summarize: {error:?}"));
-
-        assert!(behavior.value().trusted_capabilities().is_empty());
-    }
-
-    #[test]
     fn imported_bray_wrappers_do_not_propagate_implementation_capabilities() {
         // A Bray body owns its uses clause under every callable ABI.
         for wrapper in ["wrapper", "native_abi_wrapper"] {
@@ -881,12 +691,6 @@ mod tests {
             let diagnostics = compilation.check_diagnostics();
 
             assert!(diagnostics.is_empty(), "{wrapper}: {diagnostics:?}");
-
-            let behavior = compilation
-                .body_behavior(source_callable_body_key(&compilation))
-                .expect("fixture `body_behavior` call must succeed");
-
-            assert!(behavior.value().trusted_capabilities().is_empty(), "{wrapper}: {behavior:?}");
         }
     }
 
@@ -897,12 +701,6 @@ mod tests {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-
-        let behavior = compilation
-            .body_behavior(source_callable_body_key(&compilation))
-            .expect("fixture `body_behavior` call must succeed");
-
-        assert!(behavior.value().trusted_capabilities().is_empty(), "{behavior:?}");
     }
 
     #[test]
@@ -1044,20 +842,12 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         let invoked = async_caller_compilation("    delayed();\n");
         let invoked_key = source_callable_body_key(&invoked);
 
-        let invocation = invoked
-            .body_behavior(invoked_key)
-            .unwrap_or_else(|error| panic!("async invocation must summarize: {error:?}"));
-
-        assert!(invocation.value().trusted_capabilities().is_empty());
+        assert_uses_no_capability(&invoked, invoked_key);
 
         let awaited = async_caller_compilation("    await delayed();\n");
         let awaited_key = source_callable_body_key(&awaited);
 
-        let direct_await = awaited
-            .body_behavior(awaited_key)
-            .unwrap_or_else(|error| panic!("direct await must summarize: {error:?}"));
-
-        assert!(direct_await.value().trusted_capabilities().is_empty());
+        assert_uses_no_capability(&awaited, awaited_key);
     }
 
     #[test]
@@ -1065,20 +855,12 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         let invoked = async_anonymous_caller_compilation(false);
         let invoked_key = source_callable_body_key(&invoked);
 
-        let invocation = invoked
-            .body_behavior(invoked_key)
-            .unwrap_or_else(|error| panic!("async lambda invocation must summarize: {error:?}"));
-
-        assert!(invocation.value().trusted_capabilities().is_empty());
+        assert_uses_no_capability(&invoked, invoked_key);
 
         let awaited = async_anonymous_caller_compilation(true);
         let awaited_key = source_callable_body_key(&awaited);
 
-        let direct_await = awaited
-            .body_behavior(awaited_key)
-            .unwrap_or_else(|error| panic!("direct lambda await must summarize: {error:?}"));
-
-        assert!(direct_await.value().trusted_capabilities().is_empty());
+        assert_uses_no_capability(&awaited, awaited_key);
     }
 
     #[test]
@@ -1163,6 +945,23 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
             "#,
             expression = expression,
         ))
+    }
+
+    /// Asserts that a caller of a Bray body doesn't use the capabilities that the body lists.
+    fn assert_uses_no_capability(compilation: &Compilation, key: bray_bound_tree::BoundUnitKey) {
+        let lowered = compilation
+            .lowered_unit(key)
+            .unwrap_or_else(|error| panic!("the caller lowers: {error:?}"));
+
+        assert!(
+            !lowered.diagnostics().iter().any(|diagnostic| matches!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingUndeclaredTrustedCapability
+                    | DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable
+            )),
+            "{:?}",
+            lowered.diagnostics()
+        );
     }
 
     fn assert_body_execution_requirement(compilation: &Compilation, expected: ImplementationHook) {

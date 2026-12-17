@@ -458,7 +458,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
@@ -688,7 +687,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
@@ -797,7 +795,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
@@ -867,7 +864,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
@@ -932,7 +928,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty dependency contract must intern: {error:?}"));
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
@@ -1070,7 +1065,6 @@ mod tests {
             .expect("fixture dependency contract must be interned");
 
         let behavior = CheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,

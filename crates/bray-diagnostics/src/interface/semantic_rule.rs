@@ -367,8 +367,6 @@ define_interface_rules! {
         TemplateOrder => "template_order";
         /// A template that may unwind promises totality.
         UnwindingTotalTemplate => "unwinding_total_template";
-        /// A constant-eligible template has trusted obligations.
-        ConstantTemplateTrustedObligations => "constant_template_trusted_obligations";
         /// A constant-eligible template has execution requirements.
         ConstantTemplateExecutionRequirements => "constant_template_execution_requirements";
         /// A constant-eligible template has execution properties other than exactly pure and total.
@@ -377,8 +375,6 @@ define_interface_rules! {
         TemplateWithoutNodes => "template_without_nodes";
         /// Template execution properties are not in strictly increasing order.
         TemplatePropertyOrder => "template_property_order";
-        /// Template trusted obligations are not in strictly increasing order.
-        TemplateTrustedObligationOrder => "template_trusted_obligation_order";
         /// Template execution requirements are not in strictly increasing order.
         TemplateExecutionRequirementOrder => "template_execution_requirement_order";
         /// The implementations that a template relies on are not in strictly increasing order.
