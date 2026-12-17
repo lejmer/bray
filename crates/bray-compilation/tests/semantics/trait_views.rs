@@ -801,9 +801,10 @@ fn borrowed_trait_view_checks_cleanup_of_unused_default_providers() {
                 application.check_diagnostics()
             );
         } else {
+            // `Value<Owner>` doesn't meet the trait's `with(disposable<T>())`, where the view type is written.
             bray_testing::assert_goal_state_diagnostic_kind(
                 application.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+                bray_diagnostics::DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied,
             );
         }
     }
