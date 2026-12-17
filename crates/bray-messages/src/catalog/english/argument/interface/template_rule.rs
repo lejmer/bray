@@ -13,13 +13,8 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::TemplateOrder => {
             "is not in strictly increasing owner, kind and ordinal order after the previous template"
         }
-        Rule::UnwindingTotalTemplate => "lets a template that promises totality unwind",
         Rule::ConstantTemplateExecutionRequirements => "gives a constant-eligible template execution requirements",
-        Rule::ConstantTemplateProperties => {
-            "gives a constant-eligible template execution properties other than exactly pure and total"
-        }
         Rule::TemplateWithoutNodes => "gives a template no nodes",
-        Rule::TemplatePropertyOrder => "lists template execution properties out of strictly increasing order",
         Rule::TemplateExecutionRequirementOrder => {
             "lists template execution requirements out of strictly increasing order"
         }

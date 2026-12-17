@@ -48,7 +48,6 @@ impl Compilation {
             result_dependencies.diagnostics(),
             patterns.result().diagnostics(),
             body.result().diagnostics(),
-            checked_body.result().diagnostics(),
         ] {
             diagnostics.add_range(bag.clone());
         }
@@ -71,41 +70,15 @@ impl Compilation {
         )
         .map_err(crate::compilation::binder::binding_query_error)?;
 
-        let mut properties = Vec::new();
-        let mut constant_eligible = false;
-
-        if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
-            // The body check holds the default of a `const` function's parameter to constant evaluation.
-            constant_eligible = self.unit_requires_constant_evaluation(&key, cancellation)?;
-
-            for property in [
-                bray_checker::ExecutionProperty::Pure,
-                bray_checker::ExecutionProperty::Total,
-            ] {
-                if constant_eligible
-                    || self
-                        .certify_execution_obligation(
-                            &key,
-                            bray_checker::ExecutionObligation::Property(property, None),
-                            &mut DiagnosticBag::new(),
-                            false,
-                            cancellation,
-                        )?
-                        .0
-                        .is_none()
-                {
-                    properties.push(property);
-                }
-            }
-        }
-
-        let may_unwind = !properties.contains(&bray_checker::ExecutionProperty::Total);
+        // The body check holds the default of a `const` function's parameter to constant evaluation.
+        let constant_eligible = key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault
+            && self.unit_requires_constant_evaluation(&key, cancellation)?;
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
             bray_bound_tree::CheckedTemplateExecution::new(behavior.execution_requirements().iter().map(
                 |requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration()),
             ))
-            .with_certification(properties, constant_eligible, may_unwind),
+            .with_constant_eligibility(constant_eligible),
             dependency,
             *result_dependencies.value(),
             [],
@@ -130,13 +103,7 @@ impl Compilation {
             }
         }
 
-        let execution_goal = if kind == CheckedTemplateKind::ConstantCallableBody
-            && !self.unit_requires_constant_evaluation(&key, cancellation)?
-        {
-            bray_checker::ExecutionObligation::Termination
-        } else {
-            bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None)
-        };
+        let execution_goal = bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None);
 
         let execution = if matches!(
             key.kind(),
@@ -196,10 +163,8 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<(), FactQueryError> {
-        let declaration = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
         let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
-        diagnostics.add_range(declaration.result().diagnostics().clone());
         diagnostics.add_range(body.result().diagnostics().clone());
 
         Ok(())

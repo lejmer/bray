@@ -213,17 +213,22 @@ impl Compilation {
                     return Ok(UnwindBehavior::NONE);
                 }
 
-                let imported = self.checked_default_template(provider, cancellation)?;
+                let context = self.binding_context(cancellation)?;
 
-                return Ok(imported
-                    .value()
-                    .as_ref()
-                    .filter(|_| !imported.diagnostics().has_errors())
-                    .map_or(UnwindBehavior::ANY, |template| {
-                        let execution = template.behavior().execution();
+                let facts = match context
+                    .imported_semantic_address(provider.symbol())
+                    .map_err(crate::compilation::binder::binding_query_error)?
+                {
+                    Some(address) => crate::compilation::binder::imported_call_facts(&context, address)
+                        .map_err(crate::compilation::binder::binding_query_error)?,
+                    None => None,
+                };
 
-                        UnwindBehavior::new(execution.may_unwind(), execution.may_unwind())
-                    }));
+                return Ok(facts.map_or(UnwindBehavior::ANY, |facts| {
+                    let may_unwind = !facts.keeps(bray_symbols::ExecutionProperty::Total);
+
+                    UnwindBehavior::new(may_unwind, may_unwind)
+                }));
             }
         };
 

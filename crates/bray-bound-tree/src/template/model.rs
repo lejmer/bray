@@ -147,10 +147,7 @@ define_stable_requirement!(
 /// Execution-context behavior retained by a checked template.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateExecution<I: SemanticIds = SymbolIds> {
-    #[semantic(set)]
-    properties: Arc<[bray_symbols::ExecutionProperty]>,
     constant_eligible: bool,
-    may_unwind: bool,
     #[semantic(set)]
     requirements: Arc<[CheckedTemplateExecutionRequirement<I>]>,
 }
@@ -159,40 +156,21 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
     /// Creates normalized execution-context behavior.
     pub fn new(requirements: impl IntoIterator<Item = CheckedTemplateExecutionRequirement<I>>) -> Self {
         Self {
-            properties: Arc::from([]),
             constant_eligible: false,
-            may_unwind: true,
             requirements: sorted_unique_shared_slice(requirements),
         }
     }
 
-    /// Retains universal execution proofs established by the owning analysis.
-    pub fn with_certification(
-        mut self,
-        properties: impl IntoIterator<Item = bray_symbols::ExecutionProperty>,
-        constant_eligible: bool,
-        may_unwind: bool,
-    ) -> Self {
-        self.properties = sorted_unique_shared_slice(properties);
+    /// Marks a template that constant evaluation can use, because its declaration holds it to constant evaluation.
+    pub const fn with_constant_eligibility(mut self, constant_eligible: bool) -> Self {
         self.constant_eligible = constant_eligible;
-        self.may_unwind = may_unwind;
 
         self
     }
 
-    /// Returns certified ordinary execution properties in semantic-set order.
-    pub fn properties(&self) -> &[bray_symbols::ExecutionProperty] {
-        &self.properties
-    }
-
-    /// Whether the owning analysis established the stricter constant-evaluation restrictions.
+    /// Whether the declaration holds the template to constant evaluation.
     pub const fn constant_eligible(&self) -> bool {
         self.constant_eligible
-    }
-
-    /// Whether evaluation can propagate panic or cancellation.
-    pub const fn may_unwind(&self) -> bool {
-        self.may_unwind
     }
 
     /// Returns execution-lane requirements in canonical semantic-set order.
