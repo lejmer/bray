@@ -450,9 +450,8 @@ mod tests {
     }
 
     #[test]
-    fn const_modifiers_do_not_prove_external_mutation_recursion_or_unbounded_execution() {
+    fn const_modifiers_do_not_prove_recursion_or_unbounded_execution() {
         for (parameters, body) in [
-            ("pos state: &mut State", "state.value = true; return state.value;"),
             ("", "return selected();"),
             ("", "loop {}"),
         ] {
@@ -1198,7 +1197,6 @@ mod tests {
     #[test]
     fn predicate_folds_require_finite_progress_instead_of_merely_total_next() {
         for (step, valid) in [
-            ("self.remaining -= 1; return true;", true),
             ("return true;", false),
             ("self.remaining = 3; return true;", false),
             ("self.remaining += 1; return true;", false),

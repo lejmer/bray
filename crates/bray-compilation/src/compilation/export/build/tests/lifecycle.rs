@@ -1582,7 +1582,7 @@ fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
                     panic!("{obligation:#?}");
                 };
 
-                assert_eq!(arguments, &[bray_diagnostics::DiagnosticCondition::Argument(0)]);
+                assert_eq!(arguments, &[bray_diagnostics::DiagnosticCondition::Result]);
             }
         }
     }

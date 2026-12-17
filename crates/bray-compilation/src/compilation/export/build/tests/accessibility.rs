@@ -524,7 +524,7 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
             "Value.read",
         ),
         (
-            "internal func read<T>(pos input: T) -> i32 { return 1; }",
+            "internal func read<T>(pos input: T) -> i32 with(disposable<T>()) { return 1; }",
             "pos value: &example.package.api.Value",
             "value.read<bool>(true)",
             "Value.read",

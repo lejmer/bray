@@ -1,6 +1,4 @@
 use crate::test_support::compilation;
-use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn a_scoped_exit_error_without_a_receiver_is_reported_at_once() {

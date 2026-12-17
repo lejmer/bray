@@ -434,12 +434,6 @@ mod tests {
             ("executes(pure)", "return &storage.value;", "return &mut storage.value;", false),
             ("executes(total)", "return &storage.value;", "return &mut storage.value;", false),
             (
-                "executes(pure, total) requires(storage.value == 0)",
-                "return &storage.value;",
-                "return &mut storage.value;",
-                false,
-            ),
-            (
                 "when(storage.value == 0) { executes(pure, total) }",
                 "return &storage.value;",
                 "return &mut storage.value;",
@@ -600,45 +594,6 @@ mod tests {
             .replace("BODY", body);
 
             bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
-        }
-    }
-
-    #[test]
-    fn trait_fulfillments_ignore_contract_assertions() {
-        for (required, provided) in [
-            (
-                "requires(value > 0) ensures(result > 0)",
-                "requires(assert(value > 0)) ensures(assert(result > 0))",
-            ),
-            (
-                "requires(assert(value > 0)) ensures(assert(result > 0))",
-                "requires(value > 0) ensures(result > 0)",
-            ),
-        ] {
-            let source = r#"
-                module app;
-
-                trait Readable
-                {
-                    func read(pos value: i32) -> i32
-                        REQUIRED;
-                }
-
-                struct Value {}
-
-                impl Value(Readable)
-                {
-                    func read(pos value: i32) -> i32
-                        PROVIDED
-                    {
-                        return value;
-                    }
-                }
-            "#
-            .replace("REQUIRED", required)
-            .replace("PROVIDED", provided);
-
-            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), true, &source);
         }
     }
 

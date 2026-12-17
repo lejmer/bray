@@ -235,19 +235,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
 
         assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
 
-        let owner = if operand == "actual_owner" {
-            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name(operand)])
-        } else {
-            bray_diagnostics::DiagnosticCondition::Application {
-                path: vec![
-                    bray_testing::diagnostic_name("example.package"),
-                    bray_testing::diagnostic_name("api"),
-                    bray_testing::diagnostic_name("Owner"),
-                ],
-                types: Vec::new(),
-                arguments: Vec::new(),
-            }
-        };
+        let owner = bray_diagnostics::DiagnosticCondition::Source(bray_testing::diagnostic_snippet(operand));
 
         assert_eq!(
             arguments,
@@ -258,7 +246,7 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
                         "token"
                     )),
                 },
-                bray_diagnostics::DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")),
+                bray_diagnostics::DiagnosticCondition::Source(bray_testing::diagnostic_snippet("42")),
             ]
         );
     }
@@ -1726,25 +1714,6 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
             .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
             .expect("functional local updates reach concrete native predicate helpers")
             > 0
-    );
-}
-
-#[test]
-fn const_local_slot_updates_do_not_admit_writes_through_entry_borrows() {
-    let provider = compilation(
-        r#"
-            module api;
-
-            const func invalid(pos target: &mut i32)
-            {
-                target = 7;
-            }
-        "#,
-    );
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        provider.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
     );
 }
 

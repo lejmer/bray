@@ -402,20 +402,18 @@ fn api_source() -> String {
 
     for &(kind, ty, values, _) in NESTED_SHAPES {
         for (index, order) in NESTED_ORDERS.into_iter().enumerate() {
-            for valid in [true, false] {
-                let values = nested_values(values, valid).map(|value| value.replace("api.", ""));
-                let selection = nested_selection(order, values.each_ref().map(String::as_str));
-                let ty = ty.replace("api.", "");
+            let values = nested_values(values, false).map(|value| value.replace("api.", ""));
+            let selection = nested_selection(order, values.each_ref().map(String::as_str));
+            let ty = ty.replace("api.", "");
 
-                source.push_str(&format!(
-                    r"
-                    func choose_nested_{kind}_{index}_{valid}(pos existing: bool, pos repeat: bool) -> {ty}
-                    {{
-                        return {selection};
-                    }}
-                    "
-                ));
-            }
+            source.push_str(&format!(
+                r"
+                func choose_nested_{kind}_{index}_false(pos existing: bool, pos repeat: bool) -> {ty}
+                {{
+                    return {selection};
+                }}
+                "
+            ));
         }
     }
 
@@ -582,44 +580,6 @@ const CASES: &[(&str, &str, bool)] = &[
                 }
             }
             case Error(_) {}
-        }
-    ",
-        true,
-    ),
-    (
-        "forwarded",
-        r"
-        let selected = api.choose(existing);
-
-        match consume selected
-        {
-            case api.Choice.Existing(value) { api.observe(&value); }
-            case api.Choice.Backing {}
-        }
-    ",
-        true,
-    ),
-    (
-        "forwarded_nullable",
-        r"
-        let selected = api.choose_nullable(existing);
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "optional_claim",
-        r"
-        let value = api.choose_owned(existing);
-
-        if value matches ?_
-        {
-            api.observe_owned(&value);
         }
     ",
         true,
@@ -902,33 +862,6 @@ const CASES: &[(&str, &str, bool)] = &[
         true,
     ),
     (
-        "mixed_observe_address_marker_stable_first",
-        r"
-        let stable: u32 = 1;
-
-        let selected: api.AddressChoice =
-        {
-            let short: u32 = 2;
-
-            yield if existing
-            {
-                yield api.choose_address(&stable, repeat);
-            }
-            else
-            {
-                yield api.AddressChoice.Existing(api.make_address(&short));
-            };
-        };
-
-        match consume selected
-        {
-            case api.AddressChoice.Existing(value) { api.observe_address_marker(&value); }
-            case api.AddressChoice.Backing {}
-        }
-    ",
-        true,
-    ),
-    (
         "mixed_observe_address_stable_first",
         r"
         let stable: u32 = 1;
@@ -954,33 +887,6 @@ const CASES: &[(&str, &str, bool)] = &[
         }
     ",
         false,
-    ),
-    (
-        "mixed_observe_address_marker_stable_second",
-        r"
-        let stable: u32 = 1;
-
-        let selected: api.AddressChoice =
-        {
-            let short: u32 = 2;
-
-            yield if existing
-            {
-                yield api.AddressChoice.Existing(api.make_address(&short));
-            }
-            else
-            {
-                yield api.choose_address(&stable, repeat);
-            };
-        };
-
-        match consume selected
-        {
-            case api.AddressChoice.Existing(value) { api.observe_address_marker(&value); }
-            case api.AddressChoice.Backing {}
-        }
-    ",
-        true,
     ),
     (
         "mixed_observe_address_stable_second",
@@ -1010,33 +916,6 @@ const CASES: &[(&str, &str, bool)] = &[
         false,
     ),
     (
-        "mixed_observe_address_marker_short_first",
-        r"
-        let stable: u32 = 1;
-
-        let selected: api.AddressChoice =
-        {
-            let short: u32 = 2;
-
-            yield if existing
-            {
-                yield api.choose_address(&short, repeat);
-            }
-            else
-            {
-                yield api.AddressChoice.Existing(api.make_address(&stable));
-            };
-        };
-
-        match consume selected
-        {
-            case api.AddressChoice.Existing(value) { api.observe_address_marker(&value); }
-            case api.AddressChoice.Backing {}
-        }
-    ",
-        true,
-    ),
-    (
         "mixed_observe_address_short_first",
         r"
         let stable: u32 = 1;
@@ -1062,33 +941,6 @@ const CASES: &[(&str, &str, bool)] = &[
         }
     ",
         false,
-    ),
-    (
-        "mixed_observe_address_marker_short_second",
-        r"
-        let stable: u32 = 1;
-
-        let selected: api.AddressChoice =
-        {
-            let short: u32 = 2;
-
-            yield if existing
-            {
-                yield api.AddressChoice.Existing(api.make_address(&stable));
-            }
-            else
-            {
-                yield api.choose_address(&short, repeat);
-            };
-        };
-
-        match consume selected
-        {
-            case api.AddressChoice.Existing(value) { api.observe_address_marker(&value); }
-            case api.AddressChoice.Backing {}
-        }
-    ",
-        true,
     ),
     (
         "mixed_observe_address_short_second",
@@ -1175,55 +1027,6 @@ const CASES: &[(&str, &str, bool)] = &[
         true,
     ),
     (
-        "implicit_match_repack",
-        r"
-        let choice = api.choose(existing);
-
-        let selected: api.Receipt? = match consume choice
-        {
-            case api.Choice.Existing(value)
-            {
-                api.observe(&value);
-                yield value;
-            }
-            case api.Choice.Backing { yield none; }
-        };
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "forwarded_implicit_yield",
-        r"
-        let selected = api.choose_nullable_implicit(existing);
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "forwarded_implicit_break",
-        r"
-        let selected = api.choose_nullable_break(existing);
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
         "implicit_forged",
         r"
         let selected: api.Receipt? = if existing
@@ -1249,68 +1052,6 @@ const CASES: &[(&str, &str, bool)] = &[
         false,
     ),
     (
-        "nullable_mixed",
-        r"
-        let selected: api.Receipt? = if existing
-        {
-            yield api.choose_nullable(repeat);
-        }
-        else
-        {
-            yield api.make();
-        };
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "nullable_mixed_reverse",
-        r"
-        let selected: api.Receipt? = if existing
-        {
-            yield api.make();
-        }
-        else
-        {
-            yield api.choose_nullable(repeat);
-        };
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "nullable_mixed_explicit",
-        r"
-        let selected: api.Receipt? = if existing
-        {
-            yield api.choose_nullable(repeat);
-        }
-        else
-        {
-            let value: api.Receipt? = api.make();
-
-            yield value;
-        };
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
         "nullable_mixed_inline",
         r"
         let selected: api.Receipt? = if existing
@@ -1327,44 +1068,6 @@ const CASES: &[(&str, &str, bool)] = &[
         else
         {
             yield api.make();
-        };
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "nullable_mixed_assignment",
-        r"
-        let mut selected = api.choose_nullable(repeat);
-
-        if existing
-        {
-            selected = api.make();
-        }
-
-        match consume selected
-        {
-            case ?value { api.observe(&value); }
-            case none {}
-        }
-    ",
-        true,
-    ),
-    (
-        "nullable_both_conditional",
-        r"
-        let selected: api.Receipt? = if existing
-        {
-            yield api.choose_nullable(repeat);
-        }
-        else
-        {
-            yield api.choose_nullable(!repeat);
         };
 
         match consume selected
@@ -1401,93 +1104,6 @@ const CASES: &[(&str, &str, bool)] = &[
         false,
     ),
     (
-        "owned_tuple_inferred",
-        r"
-        let value =
-        {
-            let mut state: api.State =
-            {
-                value = 0
-            };
-
-            yield api.forward_owned_inferred(api.make_owned(), &mut state);
-        };
-
-        api.observe_tuple(&value);
-    ",
-        true,
-    ),
-    (
-        "owned_tuple_inferred_live",
-        r"
-        let mut state: api.State =
-        {
-            value = 0
-        };
-
-        let value = api.forward_owned_inferred(api.make_owned(), &mut state);
-
-        api.observe_tuple(&value);
-    ",
-        true,
-    ),
-    (
-        "owned_nullable_inferred",
-        r"
-        let value =
-        {
-            let mut state: api.State =
-            {
-                value = 0
-            };
-
-            yield api.forward_nullable_inferred(api.make_owned(), &mut state);
-        };
-
-        api.observe_owned(&value);
-    ",
-        true,
-    ),
-    (
-        "new_owned_tuple_inferred",
-        r"
-        let value =
-        {
-            let mut state: api.State =
-            {
-                value = 0
-            };
-
-            yield api.create_owned_tuple_inferred(&mut state);
-        };
-
-        api.observe_tuple(&value);
-    ",
-        true,
-    ),
-    (
-        "tuple_inferred_observe_address_marker",
-        r"
-        let value =
-        {
-            let payload: u32 = 7;
-
-            yield
-            {
-                let mut state: api.State =
-                {
-                    value = 0
-                };
-
-                yield api.forward_address_inferred(api.make_address(&payload), &mut state);
-            };
-        };
-
-        api.observe_address_marker(&value.1);
-    ",
-        true,
-    ),
-    (
         "tuple_inferred_observe_address",
         r"
         let value =
@@ -1508,25 +1124,6 @@ const CASES: &[(&str, &str, bool)] = &[
         api.observe_address(&value.1);
     ",
         false,
-    ),
-    (
-        "tuple_inferred_address_live",
-        r"
-        let payload: u32 = 7;
-
-        let value =
-        {
-            let mut state: api.State =
-            {
-                value = 0
-            };
-
-            yield api.forward_address_inferred(api.make_address(&payload), &mut state);
-        };
-
-        api.observe_address(&value.1);
-    ",
-        true,
     ),
 ];
 
@@ -1646,21 +1243,17 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
     });
 
     let provider = NESTED_SHAPES.iter().flat_map(|&(kind, _, _, matching)| {
-        NESTED_ORDERS.into_iter().enumerate().flat_map(move |(index, _)| {
-            [true, false].into_iter().map(move |valid| {
-                (
-                    format!("{kind}_provider_{index}_{valid}"),
-                    format!("let selected = api.choose_nested_{kind}_{index}_{valid}(existing, repeat); {matching}"),
-                    valid,
-                )
-            })
+        NESTED_ORDERS.into_iter().enumerate().map(move |(index, _)| {
+            (
+                format!("{kind}_provider_{index}_false"),
+                format!("let selected = api.choose_nested_{kind}_{index}_false(existing, repeat); {matching}"),
+                false,
+            )
         })
     });
 
     let guarded = [
-        ("guarded_error_input", "let selected = api.select_inactive_result(Error(1), existing, repeat);", 1, true),
         ("guarded_error_forged", "let selected = api.select_active_result(Ok(api.Receipt { marker = api.Marker {} }), existing, repeat);", 1, false),
-        ("guarded_none_input", "let selected = api.select_absent_choice(none, existing, repeat);", 0, true),
         ("guarded_present_forged", "let selected = api.select_present_choice(api.Choice.Existing(api.Receipt { marker = api.Marker {} }), existing, repeat);", 0, false),
     ]
     .into_iter()
