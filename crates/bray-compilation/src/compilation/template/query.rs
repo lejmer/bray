@@ -98,27 +98,16 @@ impl Compilation {
             }
         }
 
-        let total = properties.contains(&bray_checker::ExecutionProperty::Total);
-
-        let may_unwind = !total && self.unwind_behavior(key.clone(), cancellation)?.result().value().may_unwind();
-
-        let cancellation_behavior = if total {
-            bray_symbols::CurrentRunCancellation::NotEntered
-        } else {
-            behavior.current_run_cancellation()
-        };
+        let may_unwind = !properties.contains(&bray_checker::ExecutionProperty::Total);
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
             behavior
                 .trusted_capabilities()
                 .iter()
                 .map(|requirement| bray_bound_tree::CheckedTemplateTrustedObligation::new((*requirement).into())),
-            bray_bound_tree::CheckedTemplateExecution::new(
-                behavior.execution_requirements().iter().map(|requirement| {
-                    bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())
-                }),
-                cancellation_behavior,
-            )
+            bray_bound_tree::CheckedTemplateExecution::new(behavior.execution_requirements().iter().map(
+                |requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration()),
+            ))
             .with_certification(properties, constant_eligible, may_unwind),
             dependency,
             *result_dependencies.value(),

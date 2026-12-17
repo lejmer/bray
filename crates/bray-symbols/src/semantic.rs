@@ -55,9 +55,7 @@ pub use directive::{
     CallableTypeDirectiveKey, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind,
     DirectiveSurface, DirectiveTemplate,
 };
-pub use execution::{
-    CallFacts, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
-};
+pub use execution::{CallFacts, CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors};
 
 pub use execution::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,

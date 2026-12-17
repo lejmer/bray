@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
-use bray_symbols::{
-    AnySymbolId, CurrentRunCancellation, SemanticIds, SemanticValue, SymbolIds, SymbolKind, SymbolOrdinal,
-};
+use bray_symbols::{AnySymbolId, SemanticIds, SemanticValue, SymbolIds, SymbolKind, SymbolOrdinal};
 
 use super::{CheckedTemplateNodeId, CheckedTemplateOperation};
 
@@ -159,21 +157,16 @@ pub struct CheckedTemplateExecution<I: SemanticIds = SymbolIds> {
     may_unwind: bool,
     #[semantic(set)]
     requirements: Arc<[CheckedTemplateExecutionRequirement<I>]>,
-    current_run_cancellation: CurrentRunCancellation,
 }
 
 impl<I: SemanticIds> CheckedTemplateExecution<I> {
     /// Creates normalized execution-context behavior.
-    pub fn new(
-        requirements: impl IntoIterator<Item = CheckedTemplateExecutionRequirement<I>>,
-        current_run_cancellation: CurrentRunCancellation,
-    ) -> Self {
+    pub fn new(requirements: impl IntoIterator<Item = CheckedTemplateExecutionRequirement<I>>) -> Self {
         Self {
             properties: Arc::from([]),
             constant_eligible: false,
             may_unwind: true,
             requirements: sorted_unique_shared_slice(requirements),
-            current_run_cancellation,
         }
     }
 
@@ -209,11 +202,6 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
     /// Returns execution-lane requirements in canonical semantic-set order.
     pub fn requirements(&self) -> &[CheckedTemplateExecutionRequirement<I>] {
         &self.requirements
-    }
-
-    /// Returns whether evaluation can enter cancellation for its current run.
-    pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
-        self.current_run_cancellation
     }
 }
 define_stable_requirement!(
@@ -269,11 +257,6 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Returns the normalized portable dependency contract.
     pub const fn dependency_contract(&self) -> I::DependencyContract {
         self.dependency_contract
-    }
-
-    /// Returns whether evaluation can enter cancellation for its current run.
-    pub const fn current_run_cancellation(&self) -> CurrentRunCancellation {
-        self.execution.current_run_cancellation()
     }
 
     /// Returns selected implementation witnesses in canonical semantic-set order.
@@ -534,14 +517,11 @@ mod tests {
                 CheckedTemplateTrustedObligation::new(second),
                 CheckedTemplateTrustedObligation::new(first),
             ],
-            CheckedTemplateExecution::new(
-                [
-                    CheckedTemplateExecutionRequirement::new(second),
-                    CheckedTemplateExecutionRequirement::new(first),
-                    CheckedTemplateExecutionRequirement::new(second),
-                ],
-                bray_symbols::CurrentRunCancellation::MayEnter,
-            ),
+            CheckedTemplateExecution::new([
+                CheckedTemplateExecutionRequirement::new(second),
+                CheckedTemplateExecutionRequirement::new(first),
+                CheckedTemplateExecutionRequirement::new(second),
+            ]),
             dependencies,
             dependencies,
             [
@@ -556,13 +536,10 @@ mod tests {
                 CheckedTemplateTrustedObligation::new(second),
                 CheckedTemplateTrustedObligation::new(first),
             ],
-            CheckedTemplateExecution::new(
-                [
-                    CheckedTemplateExecutionRequirement::new(first),
-                    CheckedTemplateExecutionRequirement::new(second),
-                ],
-                bray_symbols::CurrentRunCancellation::MayEnter,
-            ),
+            CheckedTemplateExecution::new([
+                CheckedTemplateExecutionRequirement::new(first),
+                CheckedTemplateExecutionRequirement::new(second),
+            ]),
             dependencies,
             dependencies,
             [

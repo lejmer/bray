@@ -4,9 +4,7 @@ mod contract;
 mod proof;
 mod property;
 
-pub use behavior::{
-    CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors, CurrentRunCancellation,
-};
+pub use behavior::{CallableExecutionRequirement, CallablePhaseBehavior, CallablePhaseBehaviors};
 pub use call::CallFacts;
 pub use contract::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,

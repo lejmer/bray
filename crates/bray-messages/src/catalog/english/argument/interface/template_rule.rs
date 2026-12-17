@@ -16,7 +16,6 @@ pub(super) const fn format_english_interface_template_rule(rule: Rule) -> &'stat
         Rule::UnwindingTotalTemplate => "lets a template that promises totality unwind",
         Rule::ConstantTemplateTrustedObligations => "gives a constant-eligible template trusted obligations",
         Rule::ConstantTemplateExecutionRequirements => "gives a constant-eligible template execution requirements",
-        Rule::ConstantTemplateCancellation => "lets a constant-eligible template enter current-run cancellation",
         Rule::ConstantTemplateProperties => {
             "gives a constant-eligible template execution properties other than exactly pure and total"
         }

@@ -14,7 +14,7 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 /// Restricts behavior reached through cleanup admission, which fails only by panicking.
 fn admitted_unwind(behavior: UnwindBehavior, admission: bool) -> UnwindBehavior {
     if admission {
-        UnwindBehavior::new(behavior.may_unwind(), bray_symbols::CurrentRunCancellation::NotEntered)
+        UnwindBehavior::new(behavior.may_unwind(), false)
     } else {
         behavior
     }
@@ -222,7 +222,7 @@ impl Compilation {
                     .map_or(UnwindBehavior::ANY, |template| {
                         let execution = template.behavior().execution();
 
-                        UnwindBehavior::new(execution.may_unwind(), execution.current_run_cancellation())
+                        UnwindBehavior::new(execution.may_unwind(), execution.may_unwind())
                     }));
             }
         };
@@ -286,16 +286,12 @@ impl Compilation {
         };
 
         if let Some(hook) = hook.filter(|hook| *hook != ImplementationHook::AtomicWait) {
-            let cancellation = if matches!(
+            let cancellation = matches!(
                 hook,
                 ImplementationHook::CurrentRunCancellationPropagation
                     | ImplementationHook::TaskYield
                     | ImplementationHook::TaskEventWait
-            ) {
-                bray_symbols::CurrentRunCancellation::MayEnter
-            } else {
-                bray_symbols::CurrentRunCancellation::NotEntered
-            };
+            );
 
             let may_unwind = hook == ImplementationHook::TestingFail
                 || bray_checker::implementation_hook_may_propagate_synchronous_panic(Some(hook));
@@ -354,7 +350,7 @@ impl Compilation {
             {
                 UnwindBehavior::NONE
             } else {
-                UnwindBehavior::new(behavior.may_unwind(), behavior.current_run_cancellation())
+                UnwindBehavior::new(behavior.may_unwind(), behavior.may_unwind())
             }
         }))
     }
@@ -453,11 +449,7 @@ impl Compilation {
         let non_cancelling = candidate
             .calls()
             .iter()
-            .filter(|(_, call)| {
-                call.dependencies().iter().all(|target| {
-                    behaviors[target].current_run_cancellation() == bray_symbols::CurrentRunCancellation::NotEntered
-                })
-            })
+            .filter(|(_, call)| call.dependencies().iter().all(|target| !behaviors[target].may_cancel()))
             .map(|(expression, _)| *expression)
             .collect();
 
@@ -488,20 +480,16 @@ mod tests {
     #[test]
     fn unwind_inference_separates_nontermination_from_failure() {
         for (body, expected, cancellation) in [
-            ("while true {}", false, bray_symbols::CurrentRunCancellation::NotEntered),
-            ("root();", false, bray_symbols::CurrentRunCancellation::NotEntered),
+            ("while true {}", false, false),
+            ("root();", false, false),
             (
                 "if false { let outcome: RunResult<unit> = Cancelled; try outcome; }",
                 false,
-                bray_symbols::CurrentRunCancellation::NotEntered,
+                false,
             ),
-            ("panic(\"stop\");", true, bray_symbols::CurrentRunCancellation::NotEntered),
-            ("let x = divide(2);", true, bray_symbols::CurrentRunCancellation::NotEntered),
-            (
-                "let outcome: RunResult<unit> = Cancelled; try outcome;",
-                true,
-                bray_symbols::CurrentRunCancellation::MayEnter,
-            ),
+            ("panic(\"stop\");", true, false),
+            ("let x = divide(2);", true, false),
+            ("let outcome: RunResult<unit> = Cancelled; try outcome;", true, true),
         ] {
             let compilation = compilation(&format!(
                 r#"
@@ -533,7 +521,7 @@ mod tests {
 
             assert_eq!(result.result().value().may_unwind(), expected, "{body}");
 
-            assert_eq!(result.result().value().current_run_cancellation(), cancellation, "{body}");
+            assert_eq!(result.result().value().may_cancel(), cancellation, "{body}");
 
             assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
@@ -706,11 +694,7 @@ mod tests {
 
             assert_eq!(result.result().value().may_unwind(), expected, "{declarations}");
 
-            assert_eq!(
-                result.result().value().current_run_cancellation(),
-                bray_symbols::CurrentRunCancellation::NotEntered,
-                "{declarations}"
-            );
+            assert!(!result.result().value().may_cancel(), "{declarations}");
         }
     }
 }

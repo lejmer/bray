@@ -631,10 +631,7 @@ mod tests {
         CallableContractClause, CallableContractClauseKind, CallableContractSet, GenericConstraintSet,
         PredicateDefinitionState, PredicateSemanticSummary, ProofOutcome,
     };
-    use crate::{
-        CallablePhaseBehavior, CurrentRunCancellation, DependencyContractTemplateData, SemanticValueStore,
-        SymbolOrdinal,
-    };
+    use crate::{CallablePhaseBehavior, DependencyContractTemplateData, SemanticValueStore, SymbolOrdinal};
 
     #[test]
     fn empty_constraint_sets_are_stable() {
@@ -675,7 +672,7 @@ mod tests {
 
         let predicate: PredicateSemanticSummary = PredicateSemanticSummary::new(dependencies);
 
-        let behavior = CallablePhaseBehavior::new([], [], dependencies, CurrentRunCancellation::MayEnter);
+        let behavior = CallablePhaseBehavior::new([], [], dependencies);
 
         let contract = CallableContractSet::new(
             [
@@ -702,10 +699,8 @@ mod tests {
         );
 
         assert_eq!(
-            contract
-                .deferred_execution_behavior()
-                .map(CallablePhaseBehavior::current_run_cancellation),
-            Some(CurrentRunCancellation::MayEnter)
+            contract.deferred_execution_behavior().map(CallablePhaseBehavior::may_unwind),
+            Some(true)
         );
     }
     #[test]

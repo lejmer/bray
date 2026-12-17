@@ -2235,7 +2235,8 @@ fn exact_borrow_origin_survives_generic_export_and_import() {
 }
 
 #[test]
-fn inferred_unwind_behavior_survives_export_and_import() {
+fn declared_unwind_behavior_survives_export_and_import() {
+    // Only a declared `total` keeps a panic or a cancellation in, whatever the body does.
     let provider = compilation(
         r#"
         module api;
@@ -2245,6 +2246,10 @@ fn inferred_unwind_behavior_survives_export_and_import() {
             while true
             {
             }
+        }
+
+        func done() executes(total)
+        {
         }
 
         func fail()
@@ -2271,11 +2276,12 @@ fn inferred_unwind_behavior_survives_export_and_import() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-    for (callee, expected, cancellation) in [
-        ("spin", false, bray_symbols::CurrentRunCancellation::NotEntered),
-        ("fail", true, bray_symbols::CurrentRunCancellation::NotEntered),
-        ("cancel", true, bray_symbols::CurrentRunCancellation::MayEnter),
-        ("with_default", true, bray_symbols::CurrentRunCancellation::MayEnter),
+    for (callee, expected) in [
+        ("spin", true),
+        ("done", false),
+        ("fail", true),
+        ("cancel", true),
+        ("with_default", true),
     ] {
         let consumer = execution_consumer(
             &provider,
@@ -2307,7 +2313,7 @@ fn inferred_unwind_behavior_survives_export_and_import() {
 
         assert_eq!(summary.result().value().may_unwind(), expected, "{callee}");
 
-        assert_eq!(summary.result().value().current_run_cancellation(), cancellation, "{callee}");
+        assert_eq!(summary.result().value().may_cancel(), expected, "{callee}");
 
         let lowered = consumer.lowered_unit(key).expect("fixture callable must lower successfully");
 

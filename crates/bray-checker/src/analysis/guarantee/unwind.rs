@@ -227,7 +227,7 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         Ok(true) => {}
         Ok(false) => {
             may_unwind = true;
-            cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+            cancellation = true;
         }
         Err(error) => return CheckerOutcome::from_query_error(error),
     }
@@ -245,18 +245,15 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Local unwinding and run cancellation that the reachable exits and suspensions establish.
-fn local_exit_behavior(
-    graph: &ControlFlowGraph,
-    reachable: &ReachabilityResult,
-) -> (bool, bray_symbols::CurrentRunCancellation) {
+fn local_exit_behavior(graph: &ControlFlowGraph, reachable: &ReachabilityResult) -> (bool, bool) {
     let mut may_unwind = false;
-    let mut cancellation = bray_symbols::CurrentRunCancellation::NotEntered;
+    let mut cancellation = false;
 
     for exit in graph.exits().iter().filter(|exit| reachable.is_block_reachable(exit.block())) {
         match exit.kind() {
             AnalysisExitKind::Cancellation | AnalysisExitKind::Recovery => {
                 may_unwind = true;
-                cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+                cancellation = true;
             }
             AnalysisExitKind::Panic => may_unwind = true,
             _ => {}
@@ -270,7 +267,7 @@ fn local_exit_behavior(
             && reachable.is_block_reachable(edge.source())
     }) {
         may_unwind = true;
-        cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+        cancellation = true;
     }
 
     (may_unwind, cancellation)

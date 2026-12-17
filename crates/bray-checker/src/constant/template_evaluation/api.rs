@@ -408,9 +408,9 @@ mod tests {
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
         CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantValueData,
-        ConstantValueKind, CurrentRunCancellation, DependencyContractTemplateData, FunctionSymbolId, GenericOwnerId,
-        GenericSubstitutionData, StaticInstanceKey, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId,
-        SymbolId, SymbolOrdinal, TypeData,
+        ConstantValueKind, DependencyContractTemplateData, FunctionSymbolId, GenericOwnerId, GenericSubstitutionData,
+        StaticInstanceKey, StaticReferenceSelection, StaticSymbolId, StructFieldSymbolId, SymbolId, SymbolOrdinal,
+        TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -459,7 +459,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],
@@ -689,7 +689,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],
@@ -798,7 +798,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],
@@ -868,7 +868,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],
@@ -933,7 +933,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],
@@ -1071,7 +1071,7 @@ mod tests {
 
         let behavior = CheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             dependency_contract,
             dependency_contract,
             [],

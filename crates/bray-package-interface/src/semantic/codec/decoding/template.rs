@@ -398,7 +398,7 @@ mod tests {
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
             [],
-            CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
+            CheckedTemplateExecution::new([]),
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [],
@@ -957,7 +957,7 @@ mod tests {
 
             let behavior = InterfaceCheckedTemplateBehavior::new(
                 [],
-                CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
+                CheckedTemplateExecution::new([]),
                 crate::InterfaceDependencyContractId::new(0),
                 crate::InterfaceDependencyContractId::new(1),
                 witnesses,
@@ -1272,13 +1272,10 @@ mod tests {
                 surface,
                 SymbolKind::Function,
             ))],
-            CheckedTemplateExecution::new(
-                [CheckedTemplateExecutionRequirement::new(symbol_reference(
-                    surface,
-                    SymbolKind::Function,
-                ))],
-                bray_symbols::CurrentRunCancellation::MayEnter,
-            ),
+            CheckedTemplateExecution::new([CheckedTemplateExecutionRequirement::new(symbol_reference(
+                surface,
+                SymbolKind::Function,
+            ))]),
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
             [CheckedTemplateWitness::new(implementation)],

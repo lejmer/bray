@@ -13,9 +13,8 @@ use bray_package_interface::{
     InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, CurrentRunCancellation, ExternalSymbolKey,
-    GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeData,
-    TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericSubstitutionId,
+    ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -226,7 +225,7 @@ impl<'a> SemanticExporter<'a> {
             CheckedTemplateNodeId::new(0),
             CheckedTemplateBehavior::new(
                 [],
-                CheckedTemplateExecution::new([], CurrentRunCancellation::NotEntered),
+                CheckedTemplateExecution::new([]),
                 dependency_contract,
                 result_dependencies,
                 [],

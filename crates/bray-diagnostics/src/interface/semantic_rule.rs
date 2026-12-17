@@ -371,8 +371,6 @@ define_interface_rules! {
         ConstantTemplateTrustedObligations => "constant_template_trusted_obligations";
         /// A constant-eligible template has execution requirements.
         ConstantTemplateExecutionRequirements => "constant_template_execution_requirements";
-        /// A constant-eligible template enters current-run cancellation.
-        ConstantTemplateCancellation => "constant_template_cancellation";
         /// A constant-eligible template has execution properties other than exactly pure and total.
         ConstantTemplateProperties => "constant_template_properties";
         /// A template has no nodes.
