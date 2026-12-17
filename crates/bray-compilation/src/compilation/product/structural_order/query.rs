@@ -27,27 +27,13 @@ impl Compilation {
         let encoder = OrderEncoder { compilation: self, context: &context };
 
         let declaration = instance.template().declaration();
-        let template = self.static_instance_template(declaration)?;
-        let requirements = template.value().witness_requirements();
 
-        assert_eq!(
-            requirements.len(),
-            instance.selected_witnesses().len(),
-            "closed static witness arity must match its template"
-        );
-
-        let mut witnesses = requirements
+        // The selected witnesses follow the declaration's constraints in order.
+        let witnesses = instance
+            .selected_witnesses()
             .iter()
-            .zip(instance.selected_witnesses())
-            .map(|(requirement, implementation)| {
-                Ok(sequence([
-                    encoder.symbol_key(requirement)?,
-                    encoder.implementation(*implementation)?,
-                ]))
-            })
+            .map(|implementation| encoder.implementation(*implementation))
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
-
-        witnesses.sort_unstable();
 
         // The selected package configuration validates the complete target profile once.
         // Its terms are equal throughout this cleanup domain and need no per-static copy.

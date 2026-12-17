@@ -1,15 +1,11 @@
 use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_error as binding_contract};
 use bray_binder::{BindingQueryContext, BindingQueryError};
-use bray_bound_tree::{
-    BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedBodySemantics, CheckedExpressionSemantics, SemanticSelection,
-    StoragePlan,
-};
+use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedExpressionSemantics, SemanticSelection};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{CallableExecutionRequirement, DependencyContractTemplateId, TypeId};
 
 use super::dependency::portable_dependency_contract;
 use crate::compilation::binder::CompilationBindingContext;
-use crate::fact::PublishedUnitResult;
 
 pub(super) fn checked_bound_contract(
     context: &CompilationBindingContext<'_>,
@@ -93,7 +89,6 @@ pub(super) fn checked_bound_contract(
 
 pub(in crate::compilation) struct CheckedSourceExpression {
     pub(in crate::compilation) result: TypeId,
-    pub(in crate::compilation) dependency_contract: DependencyContractTemplateId,
     pub(in crate::compilation) result_dependencies: DependencyContractTemplateId,
     pub(in crate::compilation) diagnostics: DiagnosticBag,
     pub(in crate::compilation) is_recovered: bool,
@@ -130,10 +125,6 @@ pub(in crate::compilation) fn checked_source_expression(
         .storage_plan_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let body = compilation
-        .body_semantics_with_cancellation(key.clone(), context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
-
     let result = semantics.result().value().types().expression(root).ok_or_else(|| {
         binding_contract(
             crate::compilation::SemanticQueryContext::Expression { unit: key.clone(), expression: root },
@@ -148,25 +139,20 @@ pub(in crate::compilation) fn checked_source_expression(
         )
     })?;
 
-    let dependencies = body.result().value().dependencies();
-
-    let contract = dependencies
-        .expression(root)
-        .and_then(|contract| dependencies.contract(contract))
-        .unwrap_or_else(|| panic!("checked expression {root:?} in {key:?} retains its dependency contract"));
-
-    let dependency_contract = portable_dependency_contract(context, storage.result().value(), contract)?;
-
     let returned = super::super::result_dependencies::expression_result_dependencies(context, &key)?;
 
-    let diagnostics = checked_source_diagnostics(&bound, &semantics, &storage, &body).merged(returned.diagnostics());
+    let diagnostics = DiagnosticBag::merged_all([
+        bound.result().diagnostics(),
+        semantics.result().diagnostics(),
+        storage.result().diagnostics(),
+        returned.diagnostics(),
+    ]);
 
     Ok(CheckedSourceExpression {
         result: result.ty(),
-        dependency_contract,
         result_dependencies: *returned.value(),
         diagnostics,
-        is_recovered: expression.is_recovered() || result.is_recovered() || dependencies.is_recovered(),
+        is_recovered: expression.is_recovered() || result.is_recovered(),
     })
 }
 
@@ -359,20 +345,6 @@ fn execution_requirement(selection: Option<&SemanticSelection>) -> Option<Callab
     };
 
     Some(CallableExecutionRequirement::new(instance.definition().into_any()))
-}
-
-fn checked_source_diagnostics(
-    bound: &PublishedUnitResult<BoundUnit>,
-    semantics: &PublishedUnitResult<CheckedExpressionSemantics>,
-    storage: &PublishedUnitResult<StoragePlan>,
-    body: &PublishedUnitResult<std::sync::Arc<CheckedBodySemantics>>,
-) -> DiagnosticBag {
-    DiagnosticBag::merged_all([
-        bound.result().diagnostics(),
-        semantics.result().diagnostics(),
-        storage.result().diagnostics(),
-        body.result().diagnostics(),
-    ])
 }
 
 pub(super) fn syntax_diagnostics(
