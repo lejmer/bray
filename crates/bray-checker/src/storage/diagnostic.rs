@@ -186,6 +186,58 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     diagnostics
 }
 
+/// Creates the errors for what a destructor's body does that could give its receiver a graceful-cleanup obligation again.
+/// The error points at the operation and names the type of a value that the body puts into the receiver.
+pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    unit: &bray_ir::MirUnit,
+    breaches: &[crate::body::TerminalBreach],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for breach in breaches {
+        let (operation, kind, note) = match *breach {
+            crate::body::TerminalBreach::Introduced { operation, .. } => (
+                operation,
+                DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+                DiagnosticNoteKind::StoreCleanupValueElsewhere,
+            ),
+            crate::body::TerminalBreach::Unproven { operation } => (
+                operation,
+                DiagnosticKind::CheckingUnprovedDestructorEffects,
+                DiagnosticNoteKind::LimitDestructorCallEffects,
+            ),
+        };
+
+        let source = unit.operation(operation).expect("a breach belongs to its body").source();
+
+        let bray_ir::MirSourceAnchor::Source(source) = source else {
+            panic!("an operation of a destructor's body has source, but it is {source:?}");
+        };
+
+        let span = request.source(source.source_anchor()).span();
+
+        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::DestructorOwnershipOperation,
+                span,
+            ))
+            .with_note(DiagnosticNote::new(note));
+
+        if let crate::body::TerminalBreach::Introduced { ty, .. } = breach {
+            diagnostic = diagnostic.with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                request.context(),
+                *ty,
+            )?));
+        }
+
+        diagnostics.add(diagnostic);
+    }
+
+    Ok(diagnostics)
+}
+
 /// Creates the errors for values that an async body keeps across an `await` although they can't move to another thread.
 /// The error points at the definition of the value and names the `await`.
 pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(

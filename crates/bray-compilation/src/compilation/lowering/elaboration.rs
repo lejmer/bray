@@ -1,14 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
-    BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, CleanupTypes, Obligations,
-    PredicateCondition, UnfinishedEnd, UnprovenClauses, accesses_union_payload, calls_with_requirements,
-    calls_with_trusted_guarantees, calls_with_trusted_requirements, changed_inputs, changed_types, cleanup_plan,
-    escaping_borrows, evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes,
-    mutually_borrowing_owners, raw_accesses, reached_unreachable_diagnostics, rejected_accesses,
-    unproven_requirement_diagnostics, unproven_value_diagnostics,
+    BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
+    UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
+    calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
+    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
+    reached_unreachable_diagnostics, rejected_accesses, unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -23,9 +22,8 @@ use bray_ir::{
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    BorrowKind, CallFacts, CallableSymbolId, ConstantValueData, ConstantValueKind, DeclaredCopyContract,
-    ExecutionProperty, IntegerConstant, NamedTypeSymbolId, SemanticValueStoreError, StructSymbolId, SymbolGraph,
-    TypeData, TypeId,
+    CallFacts, CallableSymbolId, DeclaredCopyContract, ExecutionProperty, NamedTypeSymbolId, StructSymbolId,
+    SymbolGraph, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -56,8 +54,8 @@ pub(super) struct BodyProofs<'a> {
     has_postconditions: bool,
     /// Whether the body runs at compile time, so it proves even the asserted requirements of its calls.
     compile_time: bool,
-    ended: &'a EndedTypes,
-    ownership: &'a BodyOwnership<'a>,
+    pub(super) ended: &'a EndedTypes,
+    pub(super) ownership: &'a BodyOwnership<'a>,
     pub(super) obligations: &'a Obligations<'a>,
 }
 
@@ -361,6 +359,12 @@ impl Compilation {
                 .map(Err);
         }
 
+        let terminal = self.terminal_errors(key, analysis, ownership, cancellation)?;
+
+        if terminal.has_errors() {
+            return Ok(Err(terminal));
+        }
+
         let kept = self.untransferable_kept_values(key, ownership, mir, cancellation)?;
 
         if !kept.is_empty() {
@@ -423,151 +427,6 @@ impl Compilation {
         let checks = obligations.decided_checks().map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Ok(Elaboration { checks, cleanup }))
-    }
-
-    /// Returns the constants and the type that the cleanup of a body is elaborated with.
-    fn cleanup_scalars(&self) -> Result<MirCleanupScalars, FactQueryError> {
-        let constants = self.semantic_value_store()?;
-        let length = self.scalar_type(RepresentationRole::ScalarUsize)?;
-
-        let integer = |value| {
-            constants
-                .intern_constant_value(ConstantValueData::new(
-                    length,
-                    ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
-                ))
-                .map(|value| MirOperand::Constant { value, ty: length })
-                .map_err(FactQueryError::SemanticValueStore)
-        };
-
-        Ok(MirCleanupScalars {
-            flag: self.scalar_type(RepresentationRole::ScalarBool)?,
-            zero: integer(0)?,
-            one: integer(1)?,
-        })
-    }
-
-    /// Decides which values end where a body leaves their scopes, with the values that can't end on a successful exit
-    /// where they do. A body without such values has no plan.
-    pub(super) fn planned_cleanup(
-        &self,
-        key: &BoundUnitKey,
-        mir: &MirUnit,
-        proofs: &BodyProofs<'_>,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<(MirCleanupPlan, Vec<UnfinishedEnd>)>, FactQueryError> {
-        if mir.cleanup_candidates().is_empty() {
-            return Ok(None);
-        }
-
-        let constants = self.semantic_value_store()?;
-        let known = self.available_compiler_known_symbols();
-        let premises = self.stated_type_conditions(key, cancellation)?;
-
-        let can_wait = self.can_wait(key, cancellation)?;
-
-        // The parts of each value that ends whose end can fail, as a whole and, after a complete finalizer step, by its
-        // parts alone.
-        let unfinished = proofs
-            .ended
-            .owners
-            .iter()
-            .map(|ty| {
-                let whole = self.unfinished_parts(*ty, true, &premises, can_wait, cancellation)?;
-
-                let parts = match proofs.ended.finalizers.contains_key(ty) {
-                    true => Some(self.unfinished_parts(*ty, false, &premises, can_wait, cancellation)?),
-                    false => None,
-                };
-
-                Ok((*ty, (whole, parts)))
-            })
-            .collect::<Result<BTreeMap<_, _>, FactQueryError>>()?;
-
-        // A part that can end unfinished is finished when its own finalizer is known to complete.
-        let mut finalizers = proofs.ended.finalizers.clone();
-
-        let unfinished_types = unfinished
-            .values()
-            .flat_map(|(whole, parts)| whole.iter().chain(parts.iter().flatten()))
-            .filter_map(|path| path.last().map(MirProjection::result_type))
-            .collect::<BTreeSet<_>>();
-
-        for ty in &unfinished_types {
-            if !finalizers.contains_key(ty)
-                && let Some(finalizer) = self.completable_finalizer(*ty, cancellation)?
-            {
-                finalizers.insert(*ty, finalizer);
-            }
-        }
-
-        let unfinished_parts = |ty: TypeId, whole: bool| {
-            let (whole_parts, parts) = unfinished.get(&ty).unwrap_or_else(|| {
-                panic!("the body check asks what of a value can end unfinished only for values that end, not {ty:?}")
-            });
-
-            match whole {
-                true => whole_parts.clone(),
-                false => parts
-                    .clone()
-                    .expect("only a finalizer step that can be complete leaves the parts alone"),
-            }
-        };
-
-        let error_variant = |ty: TypeId| {
-            (known.type_representation(constants, ty) == Some(RepresentationRole::Result))
-                .then(|| known.result_representation().expect("a Result type has its representation"))
-                .map(|result| result.error_variant())
-        };
-
-        let parts = |ty: TypeId| -> Vec<MirProjection> {
-            proofs.ended.parts.get(&ty).cloned().unwrap_or_else(|| {
-                panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
-            })
-        };
-
-        let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
-
-        let finalizer = |ty: TypeId| {
-            assert!(
-                proofs.ended.owners.contains(&ty) || unfinished_types.contains(&ty),
-                "the body check asks only for finalizers of values that end and of their parts that can end unfinished"
-            );
-
-            finalizers.get(&ty).cloned()
-        };
-
-        let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {
-            let TypeData::Array { length, .. } = constants.type_data(array) else {
-                panic!("a body names the elements of a fixed array only, not of {array:?}");
-            };
-
-            constants.intern_type(TypeData::Array { element: entry, length: *length })
-        };
-
-        let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
-
-        let waitless_futures = match can_wait {
-            true => Vec::new(),
-            false => self.waitless_futures(mir, &premises, cancellation)?,
-        };
-
-        let types = CleanupTypes {
-            finalizer: &finalizer,
-            parts: &parts,
-            needs_cleanup: &needs_cleanup,
-            unfinished_parts: &unfinished_parts,
-            waitless_futures: &waitless_futures,
-            error_variant: &error_variant,
-            flag: self.scalar_type(RepresentationRole::ScalarBool)?,
-            flags: &flags,
-            borrow: &borrow,
-            finished: self.compiler_known_predicate("Finished"),
-        };
-
-        cleanup_plan(proofs.ownership, proofs.obligations, &types, self.cleanup_receiver(key, mir)?)
-            .map(Some)
-            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't

@@ -46,12 +46,12 @@ pub(super) struct Reach {
 }
 
 /// A loan that a location may write through.
-pub(super) struct WrittenLoan {
-    pub(super) loan: LoanId,
+pub(in crate::body) struct WrittenLoan {
+    pub(in crate::body) loan: LoanId,
     /// The parts of the borrowed place that no write at the location changes.
     pub(super) kept: Option<Arc<[StorageProjection]>>,
     /// Whether the borrowed value itself stays, so that only what its references reach can change.
-    pub(super) is_settled: bool,
+    pub(in crate::body) is_settled: bool,
     /// Whether the loan is a shared borrow of a reference, so that the write changes what the reference reaches.
     is_reached: bool,
     /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
@@ -78,7 +78,7 @@ impl WrittenLoan {
     }
 
     /// Returns the place that the location writes to.
-    pub(super) fn place(&self, loans: &Loans<'_>) -> MirPlace {
+    pub(in crate::body) fn place(&self, loans: &Loans<'_>) -> MirPlace {
         let place = loans.loan(self.loan).place();
 
         match loans.values().type_data(place.ty()) {

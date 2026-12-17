@@ -2,6 +2,7 @@ mod borrows;
 mod bounds;
 mod capabilities;
 mod clauses;
+mod cleanup;
 mod conditions;
 mod constants;
 mod declared_inputs;
@@ -15,6 +16,7 @@ mod receiver;
 mod recursion;
 mod reports;
 mod requirements;
+mod terminal;
 mod trusted_types;
 mod visible;
 
