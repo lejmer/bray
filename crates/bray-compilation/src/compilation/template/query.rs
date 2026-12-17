@@ -103,27 +103,6 @@ impl Compilation {
             }
         }
 
-        let execution_goal = bray_checker::ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None);
-
-        let execution = if matches!(
-            key.kind(),
-            bray_bound_tree::BoundUnitKind::RuntimeDefault
-                | bray_bound_tree::BoundUnitKind::PredicateDefinition
-                | bray_bound_tree::BoundUnitKind::ContractClause
-                | bray_bound_tree::BoundUnitKind::Constraint
-        ) || (matches!(
-            key.kind(),
-            bray_bound_tree::BoundUnitKind::CallableBody | bray_bound_tree::BoundUnitKind::AnonymousCallable
-        )) {
-            Some(self.execution_candidates_with_cancellation(key.clone(), cancellation)?)
-        } else {
-            None
-        };
-
-        let execution = execution
-            .as_ref()
-            .and_then(|execution| execution.result().value().get(&execution_goal).map(std::sync::Arc::as_ref));
-
         if kind == CheckedTemplateKind::ConstantCallableBody {
             self.add_constant_body_errors(&key, &mut diagnostics, cancellation)?;
 
@@ -147,7 +126,6 @@ impl Compilation {
                 flow: checked_body.result().value().storage_flow(),
                 expression,
                 inputs,
-                execution,
                 behavior: native_behavior,
             },
         )?;

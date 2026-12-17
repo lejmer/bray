@@ -243,12 +243,6 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         block: BoundBlockId,
         ty: TypeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        if self.execution.is_some_and(|execution| !execution.is_reachable(block.into())) {
-            self.path = TemplatePath::Unreachable;
-
-            return Ok(self.unreachable_node(ty));
-        }
-
         let block = self.unit.view().block(block).expect("checked template block exists");
 
         let boundary =

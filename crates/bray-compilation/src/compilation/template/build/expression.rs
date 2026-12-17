@@ -7,6 +7,7 @@ use bray_bound_tree::{
 use bray_symbols::{ConstantBinaryOperation, TypeId};
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
+use crate::compilation::template::control::TemplatePath;
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
     pub(super) fn pattern_test(
@@ -100,19 +101,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expression_id: BoundExpressionId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        if self
-            .execution
-            .is_some_and(|execution| !execution.is_reachable(expression_id.into()))
-        {
-            let ty = self
-                .types
-                .expression(expression_id)
-                .expect("excluded checked expression retains its type")
-                .ty();
-
-            return Ok(self.unreachable_node(ty));
-        }
-
         // Consume the owning alias analysis for value reads. An alias binding's initializer
         // is not a new snapshot of the storage reached by subsequent accesses.
         if self.types.expression(expression_id).is_some_and(|ty| {
@@ -132,7 +120,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             {
                 let value = self.project_path(root, &path.projections)?;
 
-                return self.bounded_integer_node(expression_id, value);
+                return Ok(value);
             }
         }
 
@@ -145,7 +133,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         };
 
         if let Some(node) = target.and_then(|target| self.reference_value(target)) {
-            return self.bounded_integer_node(expression_id, node);
+            return Ok(node);
         }
 
         if let Some((node, _)) = self.expression_nodes.get(&expression_id) {
@@ -188,8 +176,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let node = self.push_node(operation, node_ty);
 
-        let node = self.bounded_integer_node(expression_id, node)?;
-
         self.expression_nodes.insert(expression_id, (node, None));
 
         Ok(node)
@@ -209,32 +195,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         self.nodes.push(CheckedTemplateNode::new(operation, target));
 
         Ok(node)
-    }
-
-    pub(super) fn bounded_integer_node(
-        &mut self,
-        expression: BoundExpressionId,
-        node: CheckedTemplateNodeId,
-    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let Some(maximum) = self.execution.and_then(|execution| execution.integer_maxima().get(&expression)) else {
-            return Ok(node);
-        };
-
-        let bits =
-            u16::try_from((u64::BITS - maximum.leading_zeros()).max(1)).expect("u64 upper bound has at most 64 bits");
-
-        let bits = std::num::NonZeroU8::new(u8::try_from(bits).expect("u64 width fits u8"))
-            .expect("integer bound has a nonzero width");
-
-        let ty = self.nodes[usize::try_from(node.raw()).expect("checked node fits host")].ty();
-        let bounded = CheckedTemplateNodeId::new(index(self.nodes.len()));
-
-        self.nodes.push(
-            CheckedTemplateNode::new(CheckedTemplateOperation::Convert { value: node, target: ty }, ty)
-                .with_unsigned_integer_bits(Some(bits)),
-        );
-
-        Ok(bounded)
     }
 
     pub(in crate::compilation::template) fn operation(
@@ -375,6 +335,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         .ok_or_else(|| incomplete("missing_trust_boundary_operation"))?;
 
                     Ok(operation)
+                }
+                BoundStructuredExpressionKind::Panic => {
+                    // A templated body is total for valid inputs, so the body check proved that no panic runs.
+                    self.path = TemplatePath::Unreachable;
+
+                    Ok(CheckedTemplateOperation::Unreachable)
                 }
                 _ => Err(incomplete("unsupported_structured_expression")),
             },
