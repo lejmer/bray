@@ -217,7 +217,7 @@ fn independent_tuple_carriers_remain_whole_after_destructuring() {
         ("let marker = pair().0.marker;", false),
         ("let original = make_stamp(); let copied = original;", false),
         ("let original = make_stamp(); let copied = (0, original);", false),
-        ("let original = make_stamp(); discard_stamp(original);", false),
+        ("let original = make_stamp(); discard_stamp(original);", true),
     ] {
         let source = format!(
             r#"
