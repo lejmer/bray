@@ -269,8 +269,6 @@ The recognized declarations under `std.memory` are:
 - `assume_initialized<T>(storage)`,
 - `move_initialized<T>(storage)`,
 - `destroy_initialized<T>(storage)`,
-- `borrow_from<T, Owner>(owner, pointer)`,
-- `borrow_mut_from<T, Capability>(capability, pointer)`,
 - `MemoryLayout` and its `bytes` and `align` fields,
 - `MemoryLayoutError` and its `SizeOverflow` and `UnsupportedAlignment` variants,
 - `size_of<T>()`,

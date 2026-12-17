@@ -388,16 +388,27 @@ the address, `p[i]` names the `T` at element offset `i`, and `p[a..b]` names the
 but not including, element `b`. Raw pointers still have no arithmetic syntax and no implicit field access.
 
 A use of a raw place is a raw memory access. It needs the `raw_memory` capability, like the built-in operations, and
-has the [trusted caller obligations](../contracts-and-trust/trusted-caller-obligations.md) of the matching operation for
-the storage it names:
+these [trusted caller obligations](../contracts-and-trust/trusted-caller-obligations.md), stated with the [raw memory
+predicates](../targets-layout-abi-and-raw-memory/raw-memory-predicates-and-capabilities.md) for the pointer to the
+element that the place starts at:
 
-- Observing it, by copy or move, needs the requirements of
+- Observing `p.*` or `p[i]`, by copy or move, needs the requirements of
   [`read`](../targets-layout-abi-and-raw-memory/raw-memory-access-and-copying.md).
-- Assigning to it needs `valid_write`, `aligned_for` and `initialized_as`, and disposes the old value. Initializing
-  uninitialized storage still uses `write`.
-- Borrowing it needs the requirements of the anchored borrow operations `borrow_from` and `borrow_mut_from`, as
-  [anchored borrows](../targets-layout-abi-and-raw-memory/uninitialized-storage-and-anchored-borrows.md) describes.
-  The borrow depends on the root of `p`.
+- Assigning to `p.*` or `p[i]` needs `valid_write`, `aligned_for` and `initialized_as`, and disposes the old value.
+  Initializing uninitialized storage still uses `write`.
+- A field of a raw place, such as `p.*.f`, needs the same as the whole target when it is observed, assigned or
+  borrowed.
+- A shared borrow of `p.*` or `p[i]` needs `valid_read`, `aligned_for`, `initialized_as`, `shared_alias_valid`,
+  `epoch_current`, `synchronized_access`, `movement_stable` and `finalization_pending`, each with the count 1. A mutable
+  borrow needs `valid_write` and `exclusive_alias_valid` in place of `valid_read` and `shared_alias_valid`. Borrowing
+  also needs the `unchecked_alias` capability.
+- A borrow of `p[a..b]` needs `a <= b` and the same conditions for the pointer to element `a`, with the count `b - a`
+  in place of 1, and `initialized_range_as` in place of `initialized_as`.
+
+A borrow of a raw place depends on the root of `p`. A trusted declaration can also return such a borrow, or a value
+that holds one. Its result then depends on what the declaration says its result can depend on, as [result
+dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) describe, and the declaration
+vouches that the target lives that long.
 
 For `values: DataPointer<u32>`:
 
