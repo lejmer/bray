@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use bray_bound_tree::StorageProjection;
 use bray_ir::MirBlockId;
 use bray_symbols::TypeData;
 
@@ -9,7 +10,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{ForwardAnalysis, ForwardResults, leave_block};
 use crate::body::dense::DenseIndex;
 use crate::body::facts::block_index;
-use crate::body::parts::{overlay, part_of, step_component, with_elements};
+use crate::body::parts::{overlay, part_of, step_component, with_elements, with_part};
 use crate::body::paths::MovePathId;
 
 /// What a loop changes between its start and the paths back to it.
@@ -21,11 +22,26 @@ struct Changes {
 }
 
 /// What a loop changes about a path.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Eq, PartialEq)]
 enum Changed {
     /// The elements of a slice, which stays the same slice.
     Elements,
+    /// Parts that the body doesn't name, each by the steps that lead to it. The rest of the value stays the same.
+    Parts(BTreeSet<Vec<StorageProjection>>),
     Whole,
+}
+
+impl Changed {
+    /// Returns what a loop changes about a path that it changes in both ways, when that is more than `self`.
+    fn grown(&self, other: Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Whole, _) | (Self::Elements, Self::Elements) => None,
+            (Self::Parts(known), Self::Parts(other)) => {
+                (!other.is_subset(known)).then(|| Self::Parts(known.union(&other).cloned().collect()))
+            }
+            _ => Some(Self::Whole),
+        }
+    }
 }
 
 impl TermAnalysis<'_> {
@@ -96,9 +112,12 @@ impl TermAnalysis<'_> {
         let mut grown = false;
 
         for (path, changed) in found {
-            let known = changes.paths.get(&path).copied();
+            let changed = match changes.paths.get(&path) {
+                Some(known) => known.grown(changed),
+                None => Some(changed),
+            };
 
-            if known < Some(changed) {
+            if let Some(changed) = changed {
                 changes.paths.insert(path, changed);
                 grown = true;
             }
@@ -152,6 +171,7 @@ impl TermAnalysis<'_> {
             .collect::<BTreeMap<_, _>>();
 
         let mut changed = Vec::new();
+        let mut unnamed = Some(BTreeSet::new());
 
         for part in parts
             .iter()
@@ -165,14 +185,21 @@ impl TermAnalysis<'_> {
                 continue;
             }
 
-            // Only a part that the body names can have a name of its own.
-            let Some(child) = children.get(&part) else {
-                found.push((path, Changed::Whole));
+            // Only a part that the body names can have a name of its own. Another part takes its name from the whole.
+            match children.get(&part) {
+                Some(child) => self.find_changes(*child, &term, &incoming, &mut changed),
+                None => {
+                    unnamed = unnamed.and_then(|mut unnamed| {
+                        changed_parts(&mut vec![part], &term, &incoming, &mut unnamed).then_some(unnamed)
+                    })
+                }
+            }
+        }
 
-                return;
-            };
-
-            self.find_changes(*child, &term, &incoming, &mut changed);
+        match unnamed {
+            None => found.push((path, Changed::Whole)),
+            Some(unnamed) if unnamed.is_empty() => {}
+            Some(unnamed) => found.push((path, Changed::Parts(unnamed))),
         }
 
         found.extend(changed);
@@ -197,6 +224,11 @@ impl TermAnalysis<'_> {
             let term = match changed {
                 Changed::Whole => name,
                 Changed::Elements => with_elements(&self.part(state, root, &parts), name),
+                Changed::Parts(changed) => changed.iter().fold(self.part(state, root, &parts), |term, steps| {
+                    let part = steps.iter().fold(name.clone(), |term, step| part_of(&term, *step));
+
+                    with_part(&term, steps, part)
+                }),
             };
 
             self.replace(state, root, &parts, term);
@@ -213,4 +245,49 @@ impl TermAnalysis<'_> {
 
         matches!(self.constants.type_data(reached), TypeData::Slice(_))
     }
+}
+
+/// Adds the parts of a part that the body doesn't name that differ between two terms of it, each by the steps from the
+/// named value, which `steps` has for the part. Returns whether terms can name each changed part apart from the rest. A
+/// slice's elements change together, and so does a value that the loop replaces whole.
+fn changed_parts(
+    steps: &mut Vec<StorageProjection>,
+    term: &ExecutionCondition,
+    incoming: &ExecutionCondition,
+    found: &mut BTreeSet<Vec<StorageProjection>>,
+) -> bool {
+    if term == incoming {
+        return true;
+    }
+
+    let ((base, parts), (incoming_base, incoming_parts)) = (overlay(term), overlay(incoming));
+
+    if base != incoming_base || (parts.is_empty() && incoming_parts.is_empty()) {
+        found.insert(steps.clone());
+
+        return true;
+    }
+
+    for part in parts
+        .iter()
+        .chain(incoming_parts)
+        .map(|(part, _)| *part)
+        .collect::<BTreeSet<_>>()
+    {
+        if part == StorageProjection::AnyElement {
+            return false;
+        }
+
+        steps.push(part);
+
+        let named = changed_parts(steps, &part_of(term, part), &part_of(incoming, part), found);
+
+        steps.pop();
+
+        if !named {
+            return false;
+        }
+    }
+
+    true
 }
