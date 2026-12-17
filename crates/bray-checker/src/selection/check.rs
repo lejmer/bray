@@ -1,5 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall,
+    BoundExpression, BoundOperator, BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall,
     SelectedOperation, SelectionKind,
 };
 use bray_diagnostics::{
@@ -10,7 +10,7 @@ use bray_diagnostics::{
     DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
     DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, SeverityKind,
 };
-use bray_symbols::AnySymbolId;
+use bray_symbols::{AnySymbolId, TypeData};
 
 use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -59,7 +59,7 @@ where
     Error: Into<CheckerQueryError<C::UpstreamError>>,
 {
     match result {
-        Ok(Some(selection)) => complete(request, expression, DiagnosticSelectionKind::Callable, selection),
+        Ok(Some(selection)) => complete(request, expression, DiagnosticSelectionKind::Callable, selection, None),
         Ok(None) => CheckerOutcome::Cancelled,
         Err(error) => CheckerOutcome::from_query_error(error),
     }
@@ -76,10 +76,74 @@ where
     let expression = input.expression();
     let kind = input.kind();
 
-    match super::operation::select(request, types, input) {
-        Ok(Some(selection)) => complete(request, expression, diagnostic_selection_kind(kind), selection),
-        Ok(None) => CheckerOutcome::Cancelled,
-        Err(error) => CheckerOutcome::from_query_error(error),
+    let selection = match super::operation::select(request, types, input) {
+        Ok(Some(selection)) => selection,
+        Ok(None) => return CheckerOutcome::Cancelled,
+        Err(error) => return CheckerOutcome::from_query_error(error),
+    };
+
+    let note = if matches!(selection, CandidateSelection::Failed(_)) {
+        match compares_present_with_uncopyable_value(request, types, expression) {
+            CheckerOutcome::Complete(result) => result.value().then_some(DiagnosticNoteKind::ComparePresentValue),
+            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+            CheckerOutcome::UpstreamFailure(error) => return CheckerOutcome::UpstreamFailure(error),
+        }
+    } else {
+        None
+    };
+
+    complete(request, expression, diagnostic_selection_kind(kind), selection, note)
+}
+
+/// Whether `expression` compares a nullable value with a plain value of its contents whose type can't be copied, as
+/// `first == other` does for `first: Version?` and `other: Version`. The plain value would adapt to `Version?` only
+/// through a copy.
+fn compares_present_with_uncopyable_value<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    expression: bray_bound_tree::BoundExpressionId,
+) -> CheckerOutcome<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Binary(binary)) = request.view().expression(expression) else {
+        return CheckerOutcome::without_diagnostics(false);
+    };
+
+    if !matches!(
+        binary.operator(),
+        BoundOperator::Equal
+            | BoundOperator::NotEqual
+            | BoundOperator::Less
+            | BoundOperator::LessEqual
+            | BoundOperator::Greater
+            | BoundOperator::GreaterEqual
+    ) {
+        return CheckerOutcome::without_diagnostics(false);
+    }
+
+    let operand_type = |operand| {
+        types
+            .expression(operand)
+            .filter(|result| !result.is_recovered())
+            .map(|result| result.ty())
+    };
+
+    let [left, right] = *binary.operands() else {
+        panic!("binary expression {expression:?} has two operands");
+    };
+
+    let (Some(left), Some(right)) = (operand_type(left), operand_type(right)) else {
+        return CheckerOutcome::without_diagnostics(false);
+    };
+
+    if request.semantic_values().type_data(left) != &TypeData::Nullable(right) {
+        return CheckerOutcome::without_diagnostics(false);
+    }
+
+    match crate::type_is_copyable(request, right) {
+        CheckerOutcome::Complete(copyable) => CheckerOutcome::without_diagnostics(!*copyable.value()),
+        outcome => outcome,
     }
 }
 
@@ -95,6 +159,7 @@ where
         input.expression(),
         DiagnosticSelectionKind::IterationSource,
         super::iteration::select(input),
+        None,
     )
 }
 
@@ -103,6 +168,7 @@ fn complete<C, T>(
     expression: bray_bound_tree::BoundExpressionId,
     kind: DiagnosticSelectionKind,
     selection: CandidateSelection<T>,
+    note: Option<DiagnosticNoteKind>,
 ) -> CheckerOutcome<CandidateSelection<T>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -219,6 +285,9 @@ where
             if calls_local_with_generic_arguments(request, expression) =>
         {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ParenthesizeComparison));
+        }
+        SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) if let Some(note) = note => {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
         }
         SelectionFailure::Inaccessible { .. } => {}
         SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) | SelectionFailure::Recovered => {}

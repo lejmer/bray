@@ -2315,6 +2315,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::SeparateStarFromTargetSelection
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection
         | DiagnosticNoteKind::ParenthesizeComparison
+        | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
@@ -3381,6 +3382,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
+        )]),
+        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
         )]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",

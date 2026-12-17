@@ -182,6 +182,9 @@ pub enum DiagnosticNoteKind {
     TargetSelectionNeedsIndirection,
     /// Put a comparison in parentheses when `<` was read as the start of a generic argument list.
     ParenthesizeComparison,
+    /// Compare the present value of a nullable operand, because a plain value whose type can't be copied doesn't adapt to
+    /// the nullable type.
+    ComparePresentValue,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
@@ -351,6 +354,7 @@ impl DiagnosticNoteKind {
             Self::SeparateStarFromTargetSelection => "separate_star_from_target_selection",
             Self::TargetSelectionNeedsIndirection => "target_selection_needs_indirection",
             Self::ParenthesizeComparison => "parenthesize_comparison",
+            Self::ComparePresentValue => "compare_present_value",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",

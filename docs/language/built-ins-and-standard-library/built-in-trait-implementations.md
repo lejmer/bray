@@ -87,7 +87,8 @@ The parts are compared from left to right, and the comparison stops at the first
 the whole `compare` return no value.
 
 Both operands have the same type, so a literal or a plain value on the right adapts to the type of the left operand.
-A value adapts only when its type can be copied, because a comparison doesn't consume its operands.
+Adapting a plain value wraps it into the nullable type, which needs the value itself. A comparison doesn't consume its
+operands, so it wraps a copy, and a plain value adapts only when its type [can be copied](../types/copy-contracts.md).
 
 - **Nullable types.** `T?(Equatable<T?>)` exists when `T: Equatable<T>`. Two absent values are equal, two present values
   are equal when their contents are, and an absent value is unequal to a present one. `T?(Comparable<T?>)` puts an

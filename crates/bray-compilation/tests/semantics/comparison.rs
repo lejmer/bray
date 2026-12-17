@@ -196,20 +196,47 @@ fn right_operands_adapt_to_the_type_of_the_left_operand() {
             return first < 7 && first == limit && values == [1, 2, 3] && (limit, "one") == (1, "one");
         }}
 
-        func consumes(pos version: Version?) -> bool
+        func compares_present(pos version: Version?, pos other: Version) -> bool
         {{
-            return version != Version {{ major = 1 }};
+            if let ?present = version && present == other
+            {{
+                return true;
+            }}
+
+            return false;
         }}
     "#
     ));
 
-    // A value that can't be copied doesn't adapt, because the comparison doesn't consume it.
-    assert_eq!(
-        errors,
-        [(
-            DiagnosticKind::CheckingNoApplicableCandidate,
-            "version != Version { major = 1 }".to_owned()
-        )],
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn a_value_that_cannot_be_copied_does_not_adapt() {
+    let compilation = compilation(&format!(
+        r#"{VERSIONS}
+        func compares(pos version: Version?, pos other: Version) -> bool
+        {{
+            return version != other;
+        }}
+    "#
+    ));
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+
+    let selection = diagnostics
+        .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+        .next()
+        .expect("a value that can't be copied has no comparison with its nullable type");
+
+    assert!(
+        selection
+            .notes()
+            .iter()
+            .any(|note| note.kind() == DiagnosticNoteKind::ComparePresentValue),
+        "{selection:?}"
     );
 }
 
