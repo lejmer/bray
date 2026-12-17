@@ -3991,3 +3991,30 @@ fn a_part_whose_finalizer_completes_ends_with_its_owner_on_a_successful_exit() {
         );
     }
 }
+
+#[test]
+fn async_finalizers_that_always_promise_pure_and_total_are_disposable() {
+    for (finalizer, valid) in [
+        ("async finalize() executes(pure, total) {}", true),
+        ("async finalize() when(self.ready) { executes(pure, total) } {}", false),
+        ("async finalize() {}", false),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+            struct Owner {{ ready: bool; {finalizer} }}
+            func discard<T>(pos value: T) with(disposable<T>()) {{}}
+            func root() {{ discard<Owner>({{ ready = true }}); }}
+            "#
+        );
+
+        let checked = compilation(&source);
+
+        assert_eq!(
+            !checked.check_diagnostics().has_errors(),
+            valid,
+            "{finalizer}: {:#?}",
+            checked.check_diagnostics()
+        );
+    }
+}

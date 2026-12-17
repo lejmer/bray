@@ -858,7 +858,7 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
         func discard<T>(pos value: T) with(disposable<T>()) {}
         struct Container<T, const Ready: bool> {
             value: T;
-            async finalize() when(Ready) { executes(pure, total) } {}
+            async finalize() executes(pure, total) {}
         }
         func forward<T, const Ready: bool>(pos value: T) with(disposable<T>()) {
             let wrapped: Container<T, Ready && true> = { value = value };
