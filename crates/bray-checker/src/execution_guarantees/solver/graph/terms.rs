@@ -65,10 +65,7 @@ impl Graph {
             let has_arguments = is_argument
                 || match value.kind() {
                     K::Operation(operator, _) => super::super::types::is_arithmetic(*operator),
-                    K::ValueAlias(..)
-                    | K::Trusted(_)
-                    | K::Entry { .. }
-                    | K::CapturedValue { .. } => false,
+                    K::ValueAlias(..) | K::Trusted(_) | K::Entry { .. } | K::CapturedValue { .. } => false,
                     _ => true,
                 };
 
@@ -102,9 +99,9 @@ impl Graph {
     fn new_literal(&mut self, condition: &ExecutionCondition) -> Literal {
         match condition.kind() {
             K::Boolean(value) => Literal { holds: *value, ..TRUE },
-            K::CapturedValue { value, .. }
-            | K::Borrowed(value)
-            | K::Observation { contents: value, .. } => self.literal(value),
+            K::CapturedValue { value, .. } | K::Borrowed(value) | K::Observation { contents: value, .. } => {
+                self.literal(value)
+            }
             K::Entry { condition: value, captured } => {
                 let part = self.literal(value);
 

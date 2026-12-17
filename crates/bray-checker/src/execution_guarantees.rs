@@ -36,4 +36,3 @@ pub use clause::ExecutionClauseId;
 #[cfg(test)]
 pub(crate) use solver::ScalarType;
 pub(crate) use solver::{Dependence, FactGroups, Facts, Range, ValueTypes, is_arithmetic, only_type_argument};
-

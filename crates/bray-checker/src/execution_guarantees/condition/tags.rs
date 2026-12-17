@@ -49,9 +49,9 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 K::Constructed(base, _) | K::Discriminant(base) => value = base,
-                K::CapturedValue { value: contents, .. }
-                | K::Observation { contents, .. }
-                | K::Borrowed(contents) => value = contents,
+                K::CapturedValue { value: contents, .. } | K::Observation { contents, .. } | K::Borrowed(contents) => {
+                    value = contents
+                }
                 _ => return value,
             }
         }
@@ -60,9 +60,9 @@ impl ExecutionCondition {
     pub(crate) fn matches_variant(self, variant: bray_symbols::UnionVariantSymbolId) -> Self {
         match self.kind() {
             K::Unknown => self,
-            K::CapturedValue { value, .. }
-            | K::Borrowed(value)
-            | K::Observation { contents: value, .. } => value.as_ref().clone().matches_variant(variant),
+            K::CapturedValue { value, .. } | K::Borrowed(value) | K::Observation { contents: value, .. } => {
+                value.as_ref().clone().matches_variant(variant)
+            }
             K::Literal(value) if let bray_symbols::ConstantValueKind::Union { variant: active, .. } = value.kind() => {
                 Self::boolean(*active == variant)
             }

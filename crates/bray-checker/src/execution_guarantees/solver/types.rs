@@ -445,9 +445,7 @@ impl ValueTypes {
 
     pub(crate) fn type_of(&self, value: &ExecutionCondition) -> Option<TypeId> {
         match value.kind() {
-            K::CapturedValue { value, .. }
-            | K::ScalarValue(value)
-            | K::PostState(_, value) => self.type_of(value),
+            K::CapturedValue { value, .. } | K::ScalarValue(value) | K::PostState(_, value) => self.type_of(value),
             // A value with some parts replaced has the type of the value that it was.
             K::Constructed(base, _) => self.type_of(base),
             K::Result => self.result,

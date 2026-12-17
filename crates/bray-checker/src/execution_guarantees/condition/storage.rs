@@ -49,9 +49,7 @@ impl ExecutionCondition {
             return self.clone();
         }
 
-        self.without_storage_memo(|value| {
-            Self::map_value_metadata(Self::contains_storage, false)(value)
-        })
+        self.without_storage_memo(|value| Self::map_value_metadata(Self::contains_storage, false)(value))
     }
 
     /// Reads the predicate's data observation without altering the current carrier tree.
@@ -62,10 +60,7 @@ impl ExecutionCondition {
         )(self)
     }
 
-    fn map_value_metadata(
-        visit: impl Fn(&Self) -> bool,
-        canonical_references: bool,
-    ) -> impl FnMut(&Self) -> Self {
+    fn map_value_metadata(visit: impl Fn(&Self) -> bool, canonical_references: bool) -> impl FnMut(&Self) -> Self {
         use std::collections::HashMap;
 
         // Retain each original while its address indexes this traversal.

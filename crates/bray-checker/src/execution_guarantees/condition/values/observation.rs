@@ -256,9 +256,9 @@ impl ExecutionCondition {
 
         loop {
             match value.kind() {
-                K::Borrowed(contents)
-                | K::Observation { contents, .. }
-                | K::CapturedValue { value: contents, .. } => value = contents,
+                K::Borrowed(contents) | K::Observation { contents, .. } | K::CapturedValue { value: contents, .. } => {
+                    value = contents
+                }
                 _ => return value,
             }
         }
@@ -309,9 +309,7 @@ impl ExecutionCondition {
     /// Observe the current reached value. Only checked ownership transitions may move it.
     pub(crate) fn into_referent(self) -> Self {
         match self.kind() {
-            K::CapturedValue { value, .. } if value.is_reference() => {
-                value.as_ref().clone().into_referent()
-            }
+            K::CapturedValue { value, .. } if value.is_reference() => value.as_ref().clone().into_referent(),
             K::Borrowed(value)
             | K::Observation {
                 contents: value, kind: ObservationKind::Reference, ..
