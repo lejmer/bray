@@ -67,6 +67,19 @@ impl BodyClauses<'_> {
         self.ensures.iter().any(|promise| promise.trusted)
     }
 
+    /// Whether a condition that holds where the body starts or completes has a trusted part, which is then evidence.
+    pub fn state_trusted_entry(&self, values: &SemanticValueStore) -> Result<bool, SemanticValueStoreError> {
+        let established = self.completion.map_or(&[][..], |completion| completion.established);
+
+        for term in self.requires.iter().chain(self.constraints).chain(established) {
+            if crate::execution_condition_from_type_term(values, *term, self.inputs.len())?.contains_trusted() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// Whether a type of the body's values requires something of them that only trusted evidence can prove.
     pub fn require_trusted_of_values(&self) -> bool {
         self.types.values().any(|requirement| !requirement.trusted.is_empty())

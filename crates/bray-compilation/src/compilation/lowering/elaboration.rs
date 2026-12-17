@@ -297,6 +297,7 @@ impl Compilation {
                 || evaluates_trusted(constants, predicates.values())
                 || clauses.promise_trusted_conditions()
                 || clauses.require_trusted_of_values()
+                || clauses.state_trusted_entry(constants).map_err(FactQueryError::SemanticValueStore)?
                 || limits_writes(clauses.promises)
                 || gets_trusted_evidence(mir, &callees)
             {
