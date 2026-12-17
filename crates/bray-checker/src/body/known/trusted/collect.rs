@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use bray_bound_tree::BoundOperator;
-use bray_ir::{MirOperation, MirOperationId};
+use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind};
 use bray_symbols::{
     ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError, TypeId,
 };
@@ -53,6 +53,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             requirements: Vec::new(),
             edges: HashMap::new(),
             held: HeldValues::default(),
+            frames: HashMap::new(),
         };
 
         conditions.add_entry(owners)?;
@@ -68,7 +69,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             premises.terms.visit_block(*block, |location, terms| {
                 if result.is_ok() {
-                    result = conditions.visit(location, terms, &owned, &mut started);
+                    result = conditions.visit(*block, location, terms, &owned, &mut started);
                 }
             });
 
@@ -195,6 +196,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
     fn visit(
         &mut self,
+        block: MirBlockId,
         location: BodyLocation,
         terms: &TermsAt<'_>,
         owned: &HashMap<MirOperationId, CallInputs>,
@@ -225,9 +227,18 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
             if let Some(call) = ContractCall::of(operation) {
                 self.start_call(id, &call, &call_started, &owned[&id])?;
+
+                if !call.completes {
+                    self.frames.insert(id, call_started.clone());
+                }
             }
 
             *started = Some(call_started);
+        } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) = operation.kind()
+            && let Some(frame) = self.premises.awaited.get(&block)
+            && let Some(call) = self.frames.get(frame)
+        {
+            *started = Some(call.awaited(id));
         }
 
         let changes = self.origins.changes(id, operation, terms);
@@ -304,7 +315,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         let premises = self.premises;
 
         let promised = match ContractCall::of(premises.operation(call.operation)) {
-            Some(contract) if !contract.completes => return Ok(()),
+            Some(contract) if !contract.completes && call.completion() == call.operation => return Ok(()),
             Some(contract) => {
                 let guarantees = contract.behaviors.body().predicate_guarantees().iter();
 
@@ -372,7 +383,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         found.extend(self.add_required_evidence(required));
 
-        let step = self.steps.entry(BodyLocation::Operation(call.operation)).or_default();
+        let step = self.steps.entry(BodyLocation::Operation(call.completion())).or_default();
 
         step.completed.extend(found);
         step.awaits_cleanup = premises.awaits_cleanup(call.operation);
@@ -573,8 +584,9 @@ impl BodyPremises<'_> {
             )
             .any(is_required);
 
-        let promises =
-            call.completes && (call.behaviors.body().predicate_guarantees().iter().any(is_trusted) || gives_required);
+        // The call of an async callable promises where the body awaits its frame.
+        let promises = call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
+            || (call.completes && gives_required);
 
         requires || promises
     }
