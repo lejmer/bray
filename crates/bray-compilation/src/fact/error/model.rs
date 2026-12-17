@@ -65,9 +65,7 @@ fn canonical_cycle(facts: Box<[CompilationFactKey]>) -> Box<[CompilationFactKey]
 mod tests {
     use bray_diagnostics::{DiagnosticFailureValue, DiagnosticSemanticValueFailure};
     use bray_source::SourceId;
-    use bray_symbols::{
-        GenericSubstitutionShapeError, SemanticValueKind, SemanticValueStoreCreateError, SemanticValueStoreError,
-    };
+    use bray_symbols::{SemanticValueKind, SemanticValueStoreCreateError, SemanticValueStoreError};
 
     use super::{CompilationFactKey, FactCycle, FactQueryError, ImportedQueryFailure};
     use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryError, ProductQueryFailure};
@@ -139,9 +137,9 @@ mod tests {
 
     #[test]
     fn product_query_errors_box_and_retain_exact_private_causes() {
-        let cause = ProductQueryFailure::GenericSubstitution {
-            substitution: None,
-            cause: GenericSubstitutionShapeError::OrdinalOverflow,
+        let cause = ProductQueryFailure::SourceIndex {
+            source: SourceId::new(7),
+            cause: bray_source::TextSizeOverflow::new(usize::MAX),
         };
 
         let error = ProductQueryError::from(cause.clone());
@@ -189,16 +187,6 @@ mod tests {
         assert!(message.contains("CallableParameters"));
         assert!(message.contains("expected=1"));
         assert!(message.contains("actual=2"));
-
-        let invalid_substitution = std::panic::catch_unwind(|| {
-            ProductQueryError::from(ProductQueryFailure::GenericSubstitution {
-                substitution: None,
-                cause: GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 1, argument_count: 2 },
-            })
-        })
-        .expect_err("compiler invariant must panic");
-
-        assert!(bray_testing::panic_payload_text(invalid_substitution.as_ref()).contains("ArgumentCountMismatch"));
     }
 }
 

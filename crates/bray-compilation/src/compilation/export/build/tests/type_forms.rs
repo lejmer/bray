@@ -30,6 +30,7 @@ fn type_forms_compare_through_their_parts() {
             assert(first != second);
             assert(first < second);
             assert(left < right);
+            assert(left == [1, 2]);
             assert(left[..] != right[..]);
             assert(same<u32?>(&first, &second) == false);
             assert(same<[u8; 2]>(&left, &right) == false);
@@ -53,7 +54,8 @@ fn type_forms_compare_through_their_parts() {
 
     // Each comparison of a type form reaches code generation with a valid body: `equals` of the nullable, array, slice,
     // borrow and tuple, and `compare` of the nullable, array and tuple. A plain value on the right of a nullable
-    // comparison becomes present and uses the same bodies.
+    // comparison becomes present and uses the same bodies. The array `equals` called directly and through `same` is one
+    // body.
     let bodies = compilation
         .codegen_instance_count_for_test(|key| {
             matches!(key, MirUnitKey::CompilerProvidedCallable(definition)

@@ -32,15 +32,7 @@ impl std::fmt::Display for ProductQueryError {
 impl std::error::Error for ProductQueryError {}
 
 impl From<ProductQueryFailure> for ProductQueryError {
-    #[track_caller]
     fn from(cause: ProductQueryFailure) -> Self {
-        if let ProductQueryFailure::GenericSubstitution { cause: shape, .. } = &cause {
-            assert!(
-                matches!(shape, bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow),
-                "product substitution construction failed: {cause:?}"
-            );
-        }
-
         Self { cause: Box::new(cause) }
     }
 }
@@ -223,13 +215,6 @@ pub(crate) enum ProductQueryFailure {
         value: ConstantValueId,
         /// The retained constant value category.
         kind: ConstantValueKind,
-    },
-    /// A generic substitution violated its exact ordered parameter and argument contract.
-    GenericSubstitution {
-        /// The substitution being specialized when reconstruction failed, when already interned.
-        substitution: Option<GenericSubstitutionId>,
-        /// The exact rejected substitution relationship.
-        cause: bray_symbols::GenericSubstitutionShapeError,
     },
     /// A source line index exceeded the compiler's compact text-offset range.
     SourceIndex {

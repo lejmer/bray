@@ -1,10 +1,13 @@
 use super::context::{Substitution, SubstitutionMap};
 
 use super::super::{
-    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId, SemanticValueStore,
-    SemanticValueStoreError, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
+    GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, TargetSizedIntegerType, TypeData, TypeId,
 };
-use crate::{GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, StaticReferenceSelection};
+use crate::{
+    GenericOwnerId, GenericParameterSymbolId, IdMap, SelfTypeContext, SemanticValue, StaticReferenceSelection,
+    SymbolIds,
+};
 
 impl SemanticValueStore {
     /// Applies one generic substitution throughout a canonical semantic type.
@@ -27,6 +30,17 @@ impl SemanticValueStore {
         let substitution = self.generic_substitution_data(substitution);
 
         self.substitute_constant_term_data(term, &Substitution::Generic(substitution))
+    }
+
+    /// Replaces every target-sized integer literal in a value, nested ones included, with a value of the selected
+    /// target's `isize` or `usize` type.
+    pub fn realize_target_integers<T: SemanticValue<SymbolIds>>(
+        &self,
+        value: &T,
+        isize: TypeId,
+        usize: TypeId,
+    ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
+        self.substitute_value_data(value, &Substitution::TargetIntegers { isize, usize })
     }
 
     /// Applies one generic substitution throughout a materializable constant value.
@@ -158,6 +172,20 @@ impl SemanticValueStore {
                 substitution.argument_for(GenericParameterSymbolId::Const(*parameter))
         {
             return Ok(argument);
+        }
+
+        if let ConstantTermData::IntegerLiteral { ty, value } = data
+            && let Substitution::TargetIntegers { isize, usize } = substitution
+        {
+            let ty = match ty {
+                TargetSizedIntegerType::Isize => *isize,
+                TargetSizedIntegerType::Usize => *usize,
+            };
+
+            let value =
+                self.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(value.clone())))?;
+
+            return self.intern_constant_term(ConstantTermData::Value(value));
         }
 
         let substituted = self.substitute_value_data(data, substitution)?;
@@ -405,6 +433,59 @@ mod tests {
         let substituted = store.type_data(substituted);
 
         assert_eq!(substituted, &TypeData::Array { element: target_type, length: target_const });
+    }
+
+    #[test]
+    fn target_integers_become_values_of_the_target_type_in_nested_types() {
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
+
+        let intern_type = |data| {
+            store
+                .intern_type(data)
+                .unwrap_or_else(|error| panic!("type interning failed: {error:?}"))
+        };
+
+        let intern_term = |data| {
+            store
+                .intern_constant_term(data)
+                .unwrap_or_else(|error| panic!("constant term interning failed: {error:?}"))
+        };
+
+        let element = intern_type(TypeData::Tuple(Arc::from([])));
+        let isize = intern_type(TypeData::Tuple(Arc::from([element])));
+        let usize = intern_type(TypeData::Tuple(Arc::from([element, element])));
+
+        let literal = |length| {
+            intern_term(ConstantTermData::IntegerLiteral {
+                ty: crate::TargetSizedIntegerType::Usize,
+                value: crate::IntegerConstant::from_u64(length),
+            })
+        };
+
+        let value = |length| {
+            let value = store
+                .intern_constant_value(ConstantValueData::new(
+                    usize,
+                    ConstantValueKind::Integer(crate::IntegerConstant::from_u64(length)),
+                ))
+                .unwrap_or_else(|error| panic!("constant value interning failed: {error:?}"));
+
+            intern_term(ConstantTermData::Value(value))
+        };
+
+        // `[[(); 2]; 3]` spelled with literals and with values.
+        let inner = intern_type(TypeData::Array { element, length: literal(2) });
+        let written = TypeData::Array { element: inner, length: literal(3) };
+
+        let inner = intern_type(TypeData::Array { element, length: value(2) });
+        let evaluated = TypeData::Array { element: inner, length: value(3) };
+
+        let realized = store
+            .realize_target_integers(&written, isize, usize)
+            .unwrap_or_else(|error| panic!("target integer realization failed: {error:?}"));
+
+        assert_eq!(realized, evaluated);
     }
 
     #[test]

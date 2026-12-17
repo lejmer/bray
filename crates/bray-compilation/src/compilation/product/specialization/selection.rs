@@ -298,7 +298,7 @@ impl Compilation {
 
         let application = substitute_contextual_self_in_application(values, application, contextual_self)?;
 
-        let requirement = ImplementationRequirementKey::new(subject, application);
+        let requirement = self.realize_codegen_requirement(ImplementationRequirementKey::new(subject, application))?;
 
         let mut witnesses =
             self.concrete_codegen_demand_witnesses(demand.witnesses(), Some(owner_substitution), contextual_self)?;
