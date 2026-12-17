@@ -227,14 +227,15 @@ fn completed_empty_reports_do_not_copy_or_reset_the_incoming_context() {
 
     assert!(!completed.is_empty(), "{ir}");
 
-    // A call that leaves no report passes one branch and touches neither its outcome nor the report.
+    // A call outcome carries no stored report, so the completed route passes one branch and touches
+    // neither the outcome nor a report.
     for route in completed {
         assert!(!route.contains("memcpy") && !route.contains("store "), "{route}");
         assert!(!route.contains("report.ownership"), "{route}");
     }
 
-    assert!(ir.contains("call.reported:"), "{ir}");
-    assert!(ir.contains("call.outcome.report"), "{ir}");
+    assert!(!ir.contains("call.reported"), "{ir}");
+    assert!(!ir.contains("call.outcome.report"), "{ir}");
 }
 
 #[test]
