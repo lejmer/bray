@@ -68,10 +68,9 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         };
 
         match kind {
-            MirOperationKind::Unary { operator, operand } => MirOperationKind::Unary {
-                operator: *operator,
-                operand: staged(operand),
-            },
+            MirOperationKind::Unary { operator, operand } => {
+                MirOperationKind::Unary { operator: *operator, operand: staged(operand) }
+            }
             MirOperationKind::Binary { operator, left, right } => MirOperationKind::Binary {
                 operator: *operator,
                 left: staged(left),
