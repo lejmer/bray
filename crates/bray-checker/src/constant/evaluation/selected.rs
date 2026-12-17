@@ -6,7 +6,7 @@ use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
     CallableInstanceData, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantValueId, ConstantValueKind, ImplementationInstanceId, NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
+    ConstantUnaryOperation, ConstantValueId, ConstantValueKind, ImplementationInstanceId, NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -65,7 +65,7 @@ where
     }
 
     /// Evaluates an operator that a trait implementation carries out. A relational operator tests the ordering that
-    /// `compare` returns, and is false when it returns none.
+    /// `compare` returns, and is false when it returns none. `!=` is the opposite of `equals`.
     fn evaluate_trait_operator(
         &mut self,
         expression: BoundExpressionId,
@@ -110,6 +110,19 @@ where
                     }
                     kind => panic!("`compare` at {expression:?} returns an `Ordering?`, actual: {kind:?}"),
                 }
+            }
+            BoundOperator::NotEqual => {
+                let equal = self.evaluate_call(expression, fulfillment, Some(witness), operands, ty)?;
+
+                return match self.term_value(equal).map(|equal| values.constant_value_data(equal).kind()) {
+                    Some(ConstantValueKind::Boolean(equal)) => {
+                        Ok(self.intern_value_term(ty, ConstantValueKind::Boolean(!equal)))
+                    }
+                    _ => self.intern_typed_term(
+                        ty,
+                        ConstantTermData::Unary { operation: ConstantUnaryOperation::LogicalNot, operand: equal },
+                    ),
+                };
             }
             _ => return self.evaluate_call(expression, fulfillment, Some(witness), operands, ty),
         };

@@ -188,6 +188,33 @@ fn tuples_need_comparable_elements_of_the_same_count() {
 }
 
 #[test]
+fn not_equal_is_the_opposite_of_equals_in_constants() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Code
+        {
+            value: u32;
+        }
+
+        impl Code(Equatable<Code>)
+        {
+            const func equals(pos rhs: &Code) -> bool
+            {
+                return self.value == rhs.value;
+            }
+        }
+
+        const DIFFERENT: bool = Code { value = 1 } != Code { value = 2 };
+        const SAME: bool = Code { value = 1 } != Code { value = 1 };
+    "#,
+    );
+
+    assert_boolean_constants(&compilation, &[("DIFFERENT", true), ("SAME", false)]);
+}
+
+#[test]
 fn type_form_comparisons_promise_what_their_parts_promise() {
     // Whether a function that promises `properties` may compare two values of `ty` with `operator`.
     let promised = |ty: &str, operator: &str, properties: &str| {
