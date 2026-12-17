@@ -121,33 +121,13 @@ pub(super) fn constructed_condition(
                 return None;
             };
 
-            let ty = semantics.types().expression(expression)?.ty();
-
-            let count = crate::constant::known_array_length(values, ty)?.min(ExecutionCondition::WORK_LIMIT);
-
             let element = semantics
                 .types()
                 .expression(*operand)
                 .expect("checked repeated element retains its value type")
                 .ty();
 
-            let value = value(*operand).coerce(values, element, element);
-
-            let fields = (0..count)
-                .map(|index| {
-                    (
-                        bray_bound_tree::StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(
-                            u32::try_from(index).expect("bounded repeat index must fit"),
-                        )),
-                        value.clone(),
-                    )
-                })
-                .collect::<Vec<_>>();
-
-            Some(ExecutionCondition::constructed(
-                ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
-                fields.into(),
-            ))
+            Some(value(*operand).coerce(values, element, element).repeated())
         }
         _ => None,
     }

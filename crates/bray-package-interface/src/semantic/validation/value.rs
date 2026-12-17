@@ -153,10 +153,6 @@ impl InterfaceSemantics {
                 }
 
                 limits.check(InterfaceLimit::SemanticTypeDepth, u64::from(endpoint.dereferences()))?;
-
-                if u64::from(endpoint.dereferences()) > bray_symbols::EXECUTION_CONDITION_WORK_LIMIT as u64 {
-                    return Err(broken_rule(Rule::StoredValueDereferenceLimit, None));
-                }
             }
         }
 

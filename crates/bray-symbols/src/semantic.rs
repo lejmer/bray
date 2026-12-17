@@ -57,7 +57,7 @@ pub use execution::{CallFacts, CallableExecutionRequirement, CallablePhaseBehavi
 
 pub use execution::{
     CallableExecutionContract, CallableExecutionDomain, CallableExecutionObligation, CallableExecutionPromise,
-    CallableExecutionTarget, EXECUTION_CONDITION_WORK_LIMIT, ExecutionProperty,
+    CallableExecutionTarget, ExecutionProperty,
 };
 pub use foreign::{
     ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, NativeLinkKind, NativeLinkRequirement,
