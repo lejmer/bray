@@ -1009,6 +1009,7 @@ mod tests {
             addition("c64"),
             equality("bool"),
             equality("string"),
+            equality("(u32, bool)"),
         ] {
             let duplicate = compilation(&source);
 

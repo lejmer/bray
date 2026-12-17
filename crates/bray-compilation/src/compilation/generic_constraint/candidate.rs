@@ -86,6 +86,25 @@ impl Compilation {
             return Ok(true);
         }
 
+        // The constraints of a built-in implementation for tuples hold for each pair of elements.
+        for substitution in
+            self.element_substitutions(candidate.implementation().into_any(), candidate.substitution())?
+        {
+            if !self.candidate_constraints_are_established_under(candidate, substitution, evidence, cancellation)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
+    fn candidate_constraints_are_established_under(
+        &self,
+        candidate: &ImplementationCandidate,
+        substitution: bray_symbols::GenericSubstitutionId,
+        evidence: ConstraintEvidence<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         for constraint in candidate.constraints() {
@@ -93,17 +112,17 @@ impl Compilation {
                 GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
                     CheckedConstraintKind::TraitSatisfaction { subject, application } => {
                         let subject = values
-                            .substitute_type(subject, candidate.substitution())
+                            .substitute_type(subject, substitution)
                             .map_err(FactQueryError::SemanticValueStore)?;
 
                         let application = values
-                            .substitute_trait_application(application, candidate.substitution())
+                            .substitute_trait_application(application, substitution)
                             .map_err(FactQueryError::SemanticValueStore)?;
 
                         (subject, application)
                     }
                     CheckedConstraintKind::Predicate(predicate) => {
-                        if !evidence.declares_predicate(self, predicate, candidate.substitution())? {
+                        if !evidence.declares_predicate(self, predicate, substitution)? {
                             return Ok(false);
                         }
 
@@ -114,12 +133,8 @@ impl Compilation {
                     }
                 },
                 GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
-                    let resolved = self.resolve_trait_satisfaction_constraint(
-                        subject,
-                        application,
-                        candidate.substitution(),
-                        cancellation,
-                    )?;
+                    let resolved =
+                        self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
 
                     let Some(resolved) = resolved.value() else {
                         return Ok(false);
@@ -130,9 +145,7 @@ impl Compilation {
                 GenericConstraintTemplate::Source { ordinal, .. } => {
                     let declared =
                         match self.source_constraint_predicate(candidate, *ordinal, evidence, cancellation)? {
-                            Some(predicate) => {
-                                evidence.declares_predicate(self, predicate, candidate.substitution())?
-                            }
+                            Some(predicate) => evidence.declares_predicate(self, predicate, substitution)?,
                             None => false,
                         };
 

@@ -26,9 +26,10 @@ pub struct TypeFormPart {
     pub requirement: ImplementationRequirementKey,
 }
 
-/// Builds the body of a built-in `equals` or `compare` for a nullable type, an array, a slice or a borrow. The body
-/// compares the parts from left to right through `part` and stops at the first pair that decides the result. `compare`
-/// returns no value as soon as a pair has no order.
+/// Builds the body of a built-in `equals` or `compare` for a nullable type, an array, a slice, a borrow or a tuple.
+/// The body compares the parts from left to right through `parts` and stops at the first pair that decides the
+/// result. `compare` returns no value as soon as a pair has no order. A tuple has one part for each element, and every
+/// other type form has one part.
 #[expect(
     clippy::too_many_arguments,
     reason = "the body joins the semantic stores, its checked callable types, its target and the part it compares"
@@ -42,7 +43,7 @@ pub fn lower_type_form_comparison(
     parameters: &[TypeId],
     result: TypeId,
     target: &MirTargetContract,
-    part: TypeFormPart,
+    parts: &[TypeFormPart],
 ) -> Result<MirUnit, SyntheticLoweringError> {
     let source = MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
@@ -101,7 +102,7 @@ pub fn lower_type_form_comparison(
         report: representation(RepresentationRole::PanicReport)?,
         result,
         ordering,
-        part,
+        parts,
     };
 
     body.lower(entry, left?, right?)?;
@@ -130,7 +131,7 @@ struct Body<'a> {
     result: TypeId,
     /// The `Ordering` representation and type for `compare`, and nothing for `equals`.
     ordering: Option<(CompilerKnownOrderingRepresentation, TypeId)>,
-    part: TypeFormPart,
+    parts: &'a [TypeFormPart],
 }
 
 impl Body<'_> {
@@ -147,11 +148,14 @@ impl Body<'_> {
                     right_value.project(MirProjectionKind::Dereference, *right_part),
                 ];
 
-                let (block, value) = self.call_part(entry, parts)?;
+                let (block, value) = self.call_part(entry, self.part(), parts)?;
 
                 self.ret(block, value);
 
                 Ok(())
+            }
+            (TypeData::Tuple(left_elements), TypeData::Tuple(right_elements)) => {
+                self.lower_tuple(entry, [left, right], [left_elements, right_elements])
             }
             (TypeData::Nullable(left_part), TypeData::Nullable(right_part)) => {
                 let parts = [
@@ -202,7 +206,7 @@ impl Body<'_> {
 
         let [only_right, both_absent] = self.branch(left_absent, MirOperand::Copy(right))?;
 
-        let (block, value) = self.call_part(both_present, parts)?;
+        let (block, value) = self.call_part(both_present, self.part(), parts)?;
 
         self.ret(block, value);
         self.decide(only_left, Decided::Greater)?;
@@ -305,7 +309,7 @@ impl Body<'_> {
                 .project(MirProjectionKind::Index(MirOperand::Copy(index.clone())), elements[side])
         });
 
-        let (block, value) = self.call_part(body, parts)?;
+        let (block, value) = self.call_part(body, self.part(), parts)?;
 
         let next = self.continue_when_equal(block, value)?;
 
@@ -344,11 +348,55 @@ impl Body<'_> {
         self.decide(same, Decided::Equal)
     }
 
+    /// Compares the elements by position.
+    fn lower_tuple(
+        &mut self,
+        entry: MirBlockId,
+        operands: [MirPlace; 2],
+        elements: [&[TypeId]; 2],
+    ) -> Result<(), SyntheticLoweringError> {
+        assert!(
+            elements[0].len() == self.parts.len() && elements[1].len() == self.parts.len(),
+            "a tuple comparison has one part for each pair of elements"
+        );
+
+        let mut block = entry;
+
+        for (position, part) in self.parts.iter().copied().enumerate() {
+            let field = u32::try_from(position).expect("a tuple position fits in u32");
+
+            let places = [0, 1].map(|side| {
+                let operand: &MirPlace = &operands[side];
+                let tuple = self.borrowed(operand.ty());
+
+                operand
+                    .project(MirProjectionKind::Dereference, tuple)
+                    .project(MirProjectionKind::TupleField(field), elements[side][position])
+            });
+
+            let (completed, value) = self.call_part(block, part, places)?;
+
+            block = self.continue_when_equal(completed, value)?;
+        }
+
+        self.decide(block, Decided::Equal)
+    }
+
+    /// The one part of a type form other than a tuple.
+    fn part(&self) -> TypeFormPart {
+        let [part] = self.parts else {
+            panic!("a type form other than a tuple has one part, not {:?}", self.parts);
+        };
+
+        *part
+    }
+
     /// Calls the part's `equals` or `compare` on borrows of two part places, and forwards a panic or cancellation of
     /// the call. Returns the block where the call completed and its result.
     fn call_part(
         &mut self,
         block: MirBlockId,
+        part: TypeFormPart,
         parts: [MirPlace; 2],
     ) -> Result<(MirBlockId, MirOperand), SyntheticLoweringError> {
         let [left, right] = parts.map(|place| {
@@ -361,12 +409,12 @@ impl Body<'_> {
         });
 
         let call = MirCall::protocol(
-            MirCallTarget::Direct(MirCallableReference::new(self.part.member, CallableAbi::Bray)),
+            MirCallTarget::Direct(MirCallableReference::new(part.member, CallableAbi::Bray)),
             BoundCallResult::Immediate(self.result),
             [left?, right?],
             [],
         )
-        .with_trait_dispatch(self.part.requirement);
+        .with_trait_dispatch(part.requirement);
 
         let value = self.value(block, MirOperationKind::Call(call), self.result)?;
 

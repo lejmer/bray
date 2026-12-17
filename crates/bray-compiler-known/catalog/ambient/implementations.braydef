@@ -1583,6 +1583,38 @@ scope Ambient at ambient {
         surface { func compare(pos rhs: &[U]) -> Ordering? borrows() executes(pure, total) {} }
     }
 
+    declaration TupleEquatableImplementation {
+        implementation TupleElements;
+
+        surface { impl TupleEquatable = T(Equatable<U>) with(T: Equatable<U>) {} }
+    }
+
+    declaration TupleEquatableCall {
+        owner TupleEquatableImplementation;
+        implementation TypeFormEquals;
+
+        surface { func equals(pos rhs: &U) -> bool borrows() executes(pure, total) {} }
+    }
+
+    declaration TupleComparableImplementation {
+        implementation TupleElements;
+
+        surface { impl TupleComparable = T(Comparable<U>) with(T: Comparable<U>) {} }
+    }
+
+    declaration TupleComparableTotalOrder {
+        owner TupleComparableImplementation;
+
+        surface { const TOTAL_ORDER: bool = T(Comparable<U>).TOTAL_ORDER; }
+    }
+
+    declaration TupleComparableCall {
+        owner TupleComparableImplementation;
+        implementation TypeFormCompare;
+
+        surface { func compare(pos rhs: &U) -> Ordering? borrows() executes(pure, total) {} }
+    }
+
     declaration SharedBorrowEquatableImplementation {
         surface { impl SharedBorrowEquatable = &T(Equatable<&U>) with(T: Equatable<U>) {} }
     }

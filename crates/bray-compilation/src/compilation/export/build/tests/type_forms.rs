@@ -23,6 +23,8 @@ fn type_forms_compare_through_their_parts() {
             let large: u8 = 2;
             let near: &u8 = &small;
             let far: &u8 = &large;
+            let low: (u8, bool) = (1, true);
+            let high: (u8, bool) = (1, false);
 
             assert(first != second);
             assert(first < second);
@@ -31,6 +33,8 @@ fn type_forms_compare_through_their_parts() {
             assert(same<u32?>(&first, &second) == false);
             assert(same<[u8; 2]>(&left, &right) == false);
             assert(same<&u8>(&near, &far) == false);
+            assert(low > high);
+            assert(same<(u8, bool)>(&low, &high) == false);
         }
     "#;
 
@@ -44,8 +48,8 @@ fn type_forms_compare_through_their_parts() {
 
     let symbols = compilation.available_compiler_known_symbols();
 
-    // Each comparison of a type form reaches code generation with a valid body: `equals` of the nullable, array, slice and
-    // borrow, and `compare` of the nullable and array.
+    // Each comparison of a type form reaches code generation with a valid body: `equals` of the nullable, array, slice,
+    // borrow and tuple, and `compare` of the nullable, array and tuple.
     let bodies = compilation
         .codegen_instance_count_for_test(|key| {
             matches!(key, MirUnitKey::CompilerProvidedCallable(definition)
@@ -55,5 +59,5 @@ fn type_forms_compare_through_their_parts() {
         })
         .expect("the program must reach code generation");
 
-    assert_eq!(bodies, 6);
+    assert_eq!(bodies, 8);
 }

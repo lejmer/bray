@@ -148,7 +148,7 @@ fn resolve_kind(
         validate_context(context, kind, anchor, diagnostics);
 
         if let Some(hook) = declarations[index].implementation_hook
-            && !implementation_kind(kind)
+            && !hook_accepts(hook, kind)
         {
             diagnostics.push(CatalogDiagnostic::new(
                 anchor,
@@ -219,7 +219,13 @@ fn validate_context(
     }
 }
 
-fn implementation_kind(kind: CatalogDeclarationKind) -> bool {
+/// Whether a declaration of `kind` can carry `hook`. A trait implementation carries only the hook that describes its
+/// parameters. Every other hook implements a callable.
+fn hook_accepts(hook: crate::ImplementationHook, kind: CatalogDeclarationKind) -> bool {
+    if hook == crate::ImplementationHook::TupleElements {
+        return kind == CatalogDeclarationKind::NamedTraitImplementation;
+    }
+
     matches!(
         kind,
         CatalogDeclarationKind::Function

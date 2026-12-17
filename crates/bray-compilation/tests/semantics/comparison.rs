@@ -110,6 +110,10 @@ fn type_forms_order_totally_when_their_parts_do() {
         const SLICE_REAL: bool = total<[r32]>();
         const BORROW: bool = total<&u8>();
         const NESTED_REAL: bool = total<[r64?; 3]>();
+        const TUPLE: bool = total<(u32, Version, bool)>();
+        const TUPLE_REAL: bool = total<(u32, r64)>();
+        const SINGLE_REAL: bool = total<(r32,)>();
+        const NESTED_TUPLE: bool = total<((u8, char), [Version; 2])>();
     "#
     ));
 
@@ -122,7 +126,64 @@ fn type_forms_order_totally_when_their_parts_do() {
             ("SLICE_REAL", false),
             ("BORROW", true),
             ("NESTED_REAL", false),
+            ("TUPLE", true),
+            ("TUPLE_REAL", false),
+            ("SINGLE_REAL", false),
+            ("NESTED_TUPLE", true),
         ],
+    );
+}
+
+#[test]
+fn tuples_compare_through_their_elements() {
+    let errors = source_errors(&format!(
+        r#"{VERSIONS}
+        func same<T>(pos left: &T, pos right: &T) -> bool with(T: Equatable<T>)
+        {{
+            return left == right;
+        }}
+
+        func ordered<T>(pos left: &T, pos right: &T) -> bool with(T: Comparable<T>)
+        {{
+            return left < right;
+        }}
+
+        func check(pos left: (u32, Version), pos right: (u32, Version)) -> bool
+        {{
+            let pair: (u32, string) = (1, "one");
+            let other: (u32, string) = (2, "two");
+
+            return left == right
+                && left <= right
+                && same<(u32, string)>(&pair, &other)
+                && ordered<(u32, string)>(&pair, &other);
+        }}
+    "#
+    ));
+
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn tuples_need_comparable_elements_of_the_same_count() {
+    let errors = source_errors(&format!(
+        r#"{VERSIONS}
+        func mixed(pos left: (u32, Unordered), pos right: (u32, Unordered)) -> bool
+        {{
+            return left == right;
+        }}
+
+        func lengths(pos left: (u32, u32), pos right: (u32, u32, u32)) -> bool
+        {{
+            return left == right;
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
+        ["left == right", "left == right"],
+        "{errors:#?}"
     );
 }
 
@@ -171,6 +232,9 @@ fn type_form_comparisons_promise_what_their_parts_promise() {
     assert!(!promised("Loose", "==", "total"));
     assert!(!promised("Loose?", "==", "total"));
     assert!(!promised("[Loose; 2]", "==", "total"));
+    assert!(promised("(u32, bool)", "<", "pure, total"));
+    assert!(promised("(u32, Version?)", "==", "total"));
+    assert!(!promised("(u32, Loose)", "==", "total"));
 }
 
 #[test]
