@@ -321,9 +321,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
     #[test]
     fn only_unwinding_lifecycles_require_outgoing_capacity() {
-        // A destructor that cannot unwind never produces an incident, even when it is not total.
+        // A destructor declared total never produces an incident.
         for (destructor, capacity) in [
-            ("destruct() { while true {} }", 0),
+            ("destruct() executes(total) {}", 0),
+            ("destruct() {}", 1),
             ("destruct() { panic(\"cleanup\"); }", 1),
         ] {
             let source =
