@@ -118,13 +118,11 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
     diagnostics.add_range(capabilities.diagnostics().iter().cloned());
 
-    super::super::contract::validate_trusted_capabilities(
+    super::super::contract::validate_declared_trusted_capabilities(
         context,
         owner,
         callable.trust(),
         capabilities.value(),
-        None,
-        false,
         &mut diagnostics,
     )?;
 

@@ -47,9 +47,8 @@ pub use default::{
     CallableParameterDefaultSurface, CallableParameterDefaultValue, CheckedCallableParameterDefault,
     CheckedStructFieldDefault, CheckedUnionPayloadDefault, ErrorCallableParameterDefault, ErrorStructFieldDefault,
     ErrorUnionPayloadDefault, RuntimeDefaultBehavior, RuntimeDefaultGenericArguments, RuntimeDefaultGenericContext,
-    RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
-    RuntimeDefaultTrustedObligation, StructFieldDefaultSurface, StructFieldDefaultValue, UnionPayloadDefaultSurface,
-    UnionPayloadDefaultValue,
+    RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, StructFieldDefaultSurface,
+    StructFieldDefaultValue, UnionPayloadDefaultSurface, UnionPayloadDefaultValue,
 };
 pub use directive::{
     CallableTypeDirectiveKey, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveAttachment, DirectiveKind,

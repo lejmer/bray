@@ -427,13 +427,14 @@ fn raw_writes_invalidate_only_the_reached_witness_observations() {
 
 #[test]
 fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
-    for (parameter, observed, operation, expected) in [
-        ("Owner", "&owner", "", None),
-        ("&Owner", "&owner.*", "", None),
+    for (parameter, observed, operation, capabilities, expected) in [
+        ("Owner", "&owner", "", "manual_alloc", None),
+        ("&Owner", "&owner.*", "", "manual_alloc", None),
         (
             "Owner",
             "&owner",
             "_ = trusted core.memory.read<u8>(owner.pointer);",
+            "manual_alloc, raw_memory",
             Some(DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
     ] {
@@ -472,7 +473,7 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
                     trusted core.memory.aligned_for<u8>(pointer = owner.pointer),
                     trusted core.memory.initialized_as<u8>(pointer = owner.pointer)
                 )
-                uses(manual_alloc, raw_memory)
+                uses(CAPABILITIES)
             {
                 trusted core.memory.deallocate(allocation, bytes = 1, align = 1);
                 READ_POINTEE
@@ -481,7 +482,8 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
         "#
         .replace("PARAMETER", parameter)
         .replace("OBSERVED", observed)
-        .replace("READ_POINTEE", operation);
+        .replace("READ_POINTEE", operation)
+        .replace("CAPABILITIES", capabilities);
 
         let application = compilation(&source);
 
@@ -565,7 +567,7 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
                 trusted core.memory.valid_write<Value>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<Value>(pointer = pointer)
             )
-            uses(manual_alloc, raw_memory, unchecked_init)
+            uses(raw_memory, unchecked_init)
         {
             trusted core.memory.write<Value>(pointer, { payload = 1 });
             _ = trusted take(pointer);

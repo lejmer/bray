@@ -36,9 +36,7 @@ pub use asynchronous::{
     AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause, AsyncStorageRequirement, AsyncSuspensionKind,
     AsyncSuspensionPoint, AsyncTaskOperationKind, CheckedAsync,
 };
-pub use behavior::{
-    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, CheckedBodyBehavior, TrustedCapabilityUse,
-};
+pub use behavior::{BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, CheckedBodyBehavior};
 pub use bound_unit::{BoundUnit, BoundUnitRoot};
 pub use control::{CheckedControlFlow, ControlCompletion, ControlCompletionKind};
 pub use declared_type::{
@@ -138,7 +136,7 @@ pub use template::{
     CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateIndexCall, CheckedTemplateInput,
     CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateLoopBody,
     CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
-    CheckedTemplateTemporary, CheckedTemplateTemporaryId, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+    CheckedTemplateTemporary, CheckedTemplateTemporaryId, CheckedTemplateWitness,
 };
 pub use tree::{
     BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalkControl, BoundWalkEvent,

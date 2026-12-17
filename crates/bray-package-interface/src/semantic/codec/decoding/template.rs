@@ -62,7 +62,7 @@ mod tests {
         CheckedTemplateDispatch, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
         CheckedTemplateIndexCall, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind,
         CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind, CheckedTemplateTemporary,
-        CheckedTemplateTemporaryId, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+        CheckedTemplateTemporaryId, CheckedTemplateWitness,
     };
     use bray_symbols::{
         CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, ConstantSymbolId, ExternalSymbolKey,
@@ -397,7 +397,6 @@ mod tests {
         let (surface, semantics) = template_fixture();
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
-            [],
             CheckedTemplateExecution::new([]),
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
@@ -956,7 +955,6 @@ mod tests {
                 .then(|| CheckedTemplateWitness::new(symbol_reference(surface, SymbolKind::InherentImplementation)));
 
             let behavior = InterfaceCheckedTemplateBehavior::new(
-                [],
                 CheckedTemplateExecution::new([]),
                 crate::InterfaceDependencyContractId::new(0),
                 crate::InterfaceDependencyContractId::new(1),
@@ -1268,10 +1266,6 @@ mod tests {
         ));
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
-            [CheckedTemplateTrustedObligation::new(symbol_reference(
-                surface,
-                SymbolKind::Function,
-            ))],
             CheckedTemplateExecution::new([CheckedTemplateExecutionRequirement::new(symbol_reference(
                 surface,
                 SymbolKind::Function,

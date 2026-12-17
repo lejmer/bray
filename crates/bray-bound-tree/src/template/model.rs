@@ -140,10 +140,6 @@ macro_rules! define_stable_requirement {
 }
 
 define_stable_requirement!(
-    CheckedTemplateTrustedObligation,
-    "One checked trusted obligation retained by a template."
-);
-define_stable_requirement!(
     CheckedTemplateExecutionRequirement,
     "One checked execution-lane predicate required while evaluating a template."
 );
@@ -212,8 +208,6 @@ define_stable_requirement!(
 /// Portable checked behavior retained at a declaration boundary.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
-    #[semantic(set)]
-    trusted_obligations: Arc<[CheckedTemplateTrustedObligation<I>]>,
     execution: CheckedTemplateExecution<I>,
     dependency_contract: I::DependencyContract,
     result_dependencies: I::DependencyContract,
@@ -224,14 +218,12 @@ pub struct CheckedTemplateBehavior<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Creates portable behavior as canonical sorted semantic sets.
     pub fn new(
-        trusted_obligations: impl IntoIterator<Item = CheckedTemplateTrustedObligation<I>>,
         execution: CheckedTemplateExecution<I>,
         dependency_contract: I::DependencyContract,
         result_dependencies: I::DependencyContract,
         witnesses: impl IntoIterator<Item = CheckedTemplateWitness<I>>,
     ) -> Self {
         Self {
-            trusted_obligations: sorted_unique_shared_slice(trusted_obligations),
             execution,
             dependency_contract,
             result_dependencies,
@@ -242,11 +234,6 @@ impl<I: SemanticIds> CheckedTemplateBehavior<I> {
     /// Returns the complete checked execution behavior of this template.
     pub const fn execution(&self) -> &CheckedTemplateExecution<I> {
         &self.execution
-    }
-
-    /// Returns trusted obligations in canonical semantic-set order.
-    pub fn trusted_obligations(&self) -> &[CheckedTemplateTrustedObligation<I>] {
-        &self.trusted_obligations
     }
 
     /// Returns execution-lane requirements in canonical semantic-set order.
@@ -500,8 +487,7 @@ mod tests {
     use bray_symbols::{AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, SemanticValueStore, SymbolId};
 
     use super::{
-        CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
-        CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+        CheckedTemplateBehavior, CheckedTemplateExecution, CheckedTemplateExecutionRequirement, CheckedTemplateWitness,
     };
 
     #[test]
@@ -512,11 +498,6 @@ mod tests {
             [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
 
         let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [
-                CheckedTemplateTrustedObligation::new(first),
-                CheckedTemplateTrustedObligation::new(second),
-                CheckedTemplateTrustedObligation::new(first),
-            ],
             CheckedTemplateExecution::new([
                 CheckedTemplateExecutionRequirement::new(second),
                 CheckedTemplateExecutionRequirement::new(first),
@@ -532,10 +513,6 @@ mod tests {
         );
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [
-                CheckedTemplateTrustedObligation::new(second),
-                CheckedTemplateTrustedObligation::new(first),
-            ],
             CheckedTemplateExecution::new([
                 CheckedTemplateExecutionRequirement::new(first),
                 CheckedTemplateExecutionRequirement::new(second),
@@ -550,7 +527,6 @@ mod tests {
 
         assert_eq!(repeated, canonical);
         assert_eq!(repeated.execution_requirements().len(), 2);
-        assert_eq!(repeated.trusted_obligations().len(), 2);
         assert_eq!(repeated.witnesses().len(), 2);
     }
 

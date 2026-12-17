@@ -139,7 +139,6 @@ fn static_initializers_preserve_only_established_owner_authority() {
             extern func change();
             extern func publish(pos pointer: DataPointer<Owner>);
             trusted func caller()
-                uses(raw_memory)
             {{
                 {mutation} observe(&OWNER);
             }}

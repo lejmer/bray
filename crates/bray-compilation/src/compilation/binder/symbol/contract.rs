@@ -4,7 +4,7 @@ mod predicate;
 mod set;
 
 pub(in crate::compilation) use capability::{
-    bind_declared_trusted_capabilities, bind_trusted_capability_clauses, validate_trusted_capabilities,
+    bind_trusted_capability_clauses, trusted_capability_use_errors, validate_declared_trusted_capabilities,
 };
 pub(in crate::compilation) use predicate::{
     ContractClauseSyntax, bind_declared_execution_requirements, compiler_known_type_requirements,

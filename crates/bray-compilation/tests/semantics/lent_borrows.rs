@@ -601,8 +601,7 @@ fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the
 
                 extern trusted func lend<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
                     ensures(result.length() == buffer.count && buffer.count > 0)
-                    {clause}
-                    uses(raw_memory);
+                    {clause};
 
                 func fill(pos buffer: &mut Buffer<u32>)
                     ensures(buffer.count > 0)

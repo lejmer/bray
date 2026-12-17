@@ -417,14 +417,15 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
 #[test]
 fn raw_buffer_views_share_the_owners_declared_backing_type() {
     let compilation = memory_library_compilation([r#"
-            module app;
+            trusted module app;
 
             using std.memory;
 
-            func inspect(
+            trusted func inspect(
                 pos buffer: std.memory.RawBuffer<u8>,
                 pos use_slice: bool,
             ) -> std.memory.RawBuffer<u8>
+                uses(raw_memory)
             {
                 if use_slice
                 {

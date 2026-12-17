@@ -6,8 +6,8 @@ use bray_declarations::SyntaxAnchor;
 use crate::{
     AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
     DependencyContractTemplateId, ExternalSymbolKey, GenericParameterSymbolId, GenericSubstitutionId,
-    ImportedInterfaceId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, StructFieldSymbolId,
-    TrustedCapabilitySymbolId, TypeId, UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId,
+    ImportedInterfaceId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, StructFieldSymbolId, TypeId,
+    UnionPayloadDefaultProviderSymbolId, UnionPayloadFieldSymbolId,
 };
 
 /// One explicit callable input available while evaluating a parameter default.
@@ -97,27 +97,10 @@ pub enum RuntimeDefaultOwnership {
     Borrowed(BorrowKind),
 }
 
-/// One trusted implementation capability retained by a runtime-default provider.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct RuntimeDefaultTrustedObligation(TrustedCapabilitySymbolId);
-
-impl RuntimeDefaultTrustedObligation {
-    /// Creates a requirement for one exact trusted capability.
-    pub const fn new(declaration: TrustedCapabilitySymbolId) -> Self {
-        Self(declaration)
-    }
-
-    /// Returns the exact trusted capability that defines the requirement.
-    pub const fn declaration(self) -> TrustedCapabilitySymbolId {
-        self.0
-    }
-}
-
-/// Ownership, trust and dependencies of a runtime default.
+/// Ownership and dependencies of a runtime default.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RuntimeDefaultBehavior {
     ownership: RuntimeDefaultOwnership,
-    trusted_obligations: Arc<[RuntimeDefaultTrustedObligation]>,
     dependency_contract: DependencyContractTemplateId,
     result_dependencies: DependencyContractTemplateId,
 }
@@ -126,13 +109,11 @@ impl RuntimeDefaultBehavior {
     /// Creates the complete checked behavior retained by a runtime-default provider.
     pub fn new(
         ownership: RuntimeDefaultOwnership,
-        trusted_obligations: impl IntoIterator<Item = RuntimeDefaultTrustedObligation>,
         dependency_contract: DependencyContractTemplateId,
         result_dependencies: DependencyContractTemplateId,
     ) -> Self {
         Self {
             ownership,
-            trusted_obligations: shared_slice(trusted_obligations),
             dependency_contract,
             result_dependencies,
         }
@@ -141,11 +122,6 @@ impl RuntimeDefaultBehavior {
     /// Returns the produced value's ownership and borrowing disposition.
     pub const fn ownership(&self) -> RuntimeDefaultOwnership {
         self.ownership
-    }
-
-    /// Returns trusted obligations in canonical semantic order.
-    pub fn trusted_obligations(&self) -> &[RuntimeDefaultTrustedObligation] {
-        &self.trusted_obligations
     }
 
     /// Returns evaluation requirements and `ValueDependencies` carried by the produced value.
@@ -379,9 +355,8 @@ mod tests {
         AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterDefaultSurface,
         CallableParameterDefaultValue, CallableParameterSymbolId, DependencyContractTemplateData, FunctionSymbolId,
         ImportedInterfaceId, ReceiverParameterSymbolId, RuntimeDefaultBehavior, RuntimeDefaultGenericContext,
-        RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
-        RuntimeDefaultTrustedObligation, SemanticValueStore, StructFieldDefaultProviderSymbolId,
-        StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TrustedCapabilitySymbolId, TypeData,
+        RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference, SemanticValueStore,
+        StructFieldDefaultProviderSymbolId, StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TypeData,
         UnionPayloadDefaultProviderSymbolId, UnionPayloadDefaultValue, UnionPayloadFieldSymbolId,
     };
 
@@ -439,11 +414,8 @@ mod tests {
             panic!("empty dependency contract must be valid");
         };
 
-        let trusted = RuntimeDefaultTrustedObligation::new(TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(2)));
-
         let behavior = RuntimeDefaultBehavior::new(
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared),
-            [trusted],
             dependencies,
             dependencies,
         );
@@ -482,8 +454,6 @@ mod tests {
             surface.behavior().ownership(),
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
         );
-
-        assert_eq!(surface.behavior().trusted_obligations(), &[trusted]);
 
         assert_eq!(surface.behavior().dependency_contract(), dependencies);
         assert_eq!(surface.template_reference(), &interface_template());
