@@ -593,9 +593,14 @@ impl BodyPremises<'_> {
 }
 
 /// Returns a condition with each trusted part taken as false.
-pub(super) fn without_trusted(condition: &ExecutionCondition) -> ExecutionCondition {
+fn without_trusted(condition: &ExecutionCondition) -> ExecutionCondition {
+    with_trusted(condition, false)
+}
+
+/// Returns a condition with each trusted part taken as `value`.
+pub(super) fn with_trusted(condition: &ExecutionCondition, value: bool) -> ExecutionCondition {
     replace(condition, &|part| match part.kind() {
-        ExecutionConditionKind::Trusted(_) => Some(ExecutionCondition::boolean(false)),
+        ExecutionConditionKind::Trusted(_) => Some(ExecutionCondition::boolean(value)),
         _ => None,
     })
 }

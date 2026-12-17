@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use bray_ir::{MirOperand, MirOperationKind};
+use bray_ir::{MirAggregateKind, MirOperand, MirOperationId, MirOperationKind};
 use bray_symbols::TypeData;
 
 use super::carriers::part_within;
-use super::collect::without_trusted;
+use super::collect::with_trusted;
 use super::flow::EvidenceFlow;
 use super::model::{FoundEvidence, TrustedConditions};
 use crate::body::accesses::source;
@@ -40,7 +40,7 @@ impl TrustedConditions<'_, '_> {
             };
 
             let copies = self.premises.block(*block).operations().iter().any(|id| {
-                let mut copies = false;
+                let mut copies = self.repeated_element(*id).is_some();
 
                 self.premises.operation(*id).kind().for_each_operand(|operand| copies |= copies_value(operand));
 
@@ -70,20 +70,22 @@ impl TrustedConditions<'_, '_> {
                     return;
                 }
 
-                let mut guarantee = None;
+                let mut copied_values = Vec::new();
 
                 kind.for_each_operand(|operand| {
-                    let MirOperand::Copy(place) = operand else {
-                        return;
-                    };
-
-                    if guarantee.is_some() || !copies_value(operand) {
-                        return;
+                    if let MirOperand::Copy(place) = operand
+                        && copies_value(operand)
+                    {
+                        copied_values.push(terms.place(place));
                     }
+                });
 
-                    let value = terms.place(place);
+                if let Some(element) = self.repeated_element(id) {
+                    copied_values.push(terms.operand(element));
+                }
 
-                    guarantee = standing.evidence.iter().find_map(|(evidence, names)| {
+                let guarantee = copied_values.iter().find_map(|value| {
+                    standing.evidence.iter().find_map(|(evidence, names)| {
                         let evidence = &self.evidence[evidence.index()];
 
                         let is_witness = evidence.by_type.is_none() && !self.speaks_of_memory(&evidence.condition);
@@ -95,21 +97,24 @@ impl TrustedConditions<'_, '_> {
 
                             add_subjects(&evidence.condition, &mut subjects);
 
-                            subjects.iter().any(|subject| part_within(&value, subject).is_some())
+                            subjects.iter().any(|subject| part_within(value, subject).is_some())
                         } else {
-                            names.iter().any(|name| part_within(&value, name).is_some())
+                            names.iter().any(|name| part_within(value, name).is_some())
                         };
 
                         if !is_witness || !is_copied {
                             return None;
                         }
 
-                        // Evidence that holds on this path without its trusted part carries nothing here.
+                        // Evidence that holds on this path whatever its trusted parts say carries nothing here.
                         let mut facts = self.premises.at(&self.known, location);
-                        let is_vacuous = self.premises.decide(&mut facts, &without_trusted(&evidence.condition)) == Some(true);
+
+                        let is_vacuous = [false, true].into_iter().all(|value| {
+                            self.premises.decide(&mut facts, &with_trusted(&evidence.condition, value)) == Some(true)
+                        });
 
                         (!is_vacuous).then(|| evidence.condition.clone())
-                    });
+                    })
                 });
 
                 if let Some(guarantee) = guarantee {
@@ -122,6 +127,29 @@ impl TrustedConditions<'_, '_> {
         }
 
         copied
+    }
+
+    /// Returns the element that an operation repeats into an array of at least one element, which copies it.
+    fn repeated_element(&self, id: MirOperationId) -> Option<&MirOperand> {
+        let operation = self.premises.operation(id);
+
+        let MirOperationKind::Aggregate(aggregate) = operation.kind() else {
+            return None;
+        };
+
+        if aggregate.kind() != MirAggregateKind::RepeatedArray {
+            return None;
+        }
+
+        let result = operation.result().expect("an array construction has a result");
+        let ty = self.premises.unit.value(result).expect("a result is a value of its body").ty();
+        let constants = self.premises.constants;
+
+        let TypeData::Array { length, .. } = constants.type_data(ty) else {
+            panic!("a repeated array has an array type");
+        };
+
+        (!constants.constant_term_integer(*length).is_some_and(|length| length.is_zero())).then(|| &aggregate.operands()[0])
     }
 }
 
