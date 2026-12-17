@@ -25,30 +25,19 @@ use crate::tack::toolchain::Toolchain;
 /// Runs Bray Tack using independently installed toolchain executables.
 pub fn run_tack(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let interactive = io::stderr().is_terminal();
-    let mut protocol_output = Vec::new();
 
+    // The language server's protocol output goes straight to standard output, so the editor receives each message
+    // while the server runs.
     let result = run_tack_result_with_input_and_output(
         arguments,
         &NativeToolExecutor,
         Box::new(io::stdin()),
-        &mut protocol_output,
+        &mut io::stdout(),
         interactive,
     );
 
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
-
-    if let Err(error) = stdout.write_all(&protocol_output) {
-        write_tack_output_failure(
-            DiagnosticProjectOperation::LanguageServerProtocolOutput,
-            error.kind(),
-            FailedTackStream::StandardOutput,
-            &mut stdout,
-            &mut stderr,
-        );
-
-        return ExitCode::FAILURE;
-    }
 
     if let Err(error) = stderr.write_all(result.stderr().as_bytes()) {
         write_tack_output_failure(

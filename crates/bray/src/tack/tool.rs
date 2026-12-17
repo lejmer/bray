@@ -183,6 +183,8 @@ pub(crate) enum ToolExecutionError {
     },
     /// The running executable, whose directory holds the sibling tools, could not be located.
     CurrentExecutable(std::io::ErrorKind),
+    /// Writing the language server's protocol output to the editor failed.
+    ProtocolOutput(std::io::ErrorKind),
 }
 
 pub(crate) struct NativeToolExecutor;
@@ -279,16 +281,13 @@ impl ToolExecutor for NativeToolExecutor {
             child_error.read_to_end(&mut bytes).map(|_| bytes)
         });
 
-        if let Err(error) = std::io::copy(&mut child_output, output) {
+        if let Err(error) = forward_protocol_output(&mut child_output, output) {
             let _ = child.terminate();
             let _ = child.wait();
 
             let _ = error_thread.join().unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 
-            return Err(ToolExecutionError::StreamIo {
-                stream: ToolStream::StandardOutput,
-                error: error.kind(),
-            });
+            return Err(error);
         }
 
         let status = child.wait();
@@ -331,6 +330,31 @@ fn native_command(request: &ToolRequest) -> Result<(NativeProcessCommand, PathBu
     }
 
     Ok((command, program))
+}
+
+/// Copies the server's output to `output` as it arrives. A protocol message does not end with a line break, so each
+/// chunk is flushed at once. Otherwise a line-buffered output would hold back the message until the next one.
+fn forward_protocol_output(input: &mut impl Read, output: &mut dyn Write) -> Result<(), ToolExecutionError> {
+    let mut buffer = [0_u8; 8 * 1024];
+
+    loop {
+        let read = match input.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => {
+                return Err(ToolExecutionError::StreamIo {
+                    stream: ToolStream::StandardOutput,
+                    error: error.kind(),
+                });
+            }
+        };
+
+        output
+            .write_all(&buffer[..read])
+            .and_then(|()| output.flush())
+            .map_err(|error| ToolExecutionError::ProtocolOutput(error.kind()))?;
+    }
 }
 
 fn cleanup_child(child: &mut NativeChildProcess) {
@@ -467,10 +491,72 @@ fn executable_file_name(name: &str) -> OsString {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
+    use std::rc::Rc;
 
-    use super::{ToolIdentityError, executable_file_name, resolved_tool_path_from_selection};
+    use super::{ToolIdentityError, executable_file_name, forward_protocol_output, resolved_tool_path_from_selection};
+
+    /// Delivers only the bytes it has been asked to flush, like a line-buffered standard output.
+    struct BufferedOutput {
+        pending: Vec<u8>,
+        delivered: Rc<RefCell<Vec<u8>>>,
+    }
+
+    impl std::io::Write for BufferedOutput {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.pending.extend_from_slice(bytes);
+
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.delivered.borrow_mut().append(&mut self.pending);
+
+            Ok(())
+        }
+    }
+
+    /// A server that sends one message and then waits. Its next read records what the editor has received by then.
+    struct ServerOutput {
+        message: Option<&'static [u8]>,
+        delivered: Rc<RefCell<Vec<u8>>>,
+        delivered_while_waiting: Option<Vec<u8>>,
+    }
+
+    impl std::io::Read for ServerOutput {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(message) = self.message.take() {
+                buffer[..message.len()].copy_from_slice(message);
+
+                return Ok(message.len());
+            }
+
+            self.delivered_while_waiting = Some(self.delivered.borrow().clone());
+
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn protocol_messages_reach_the_editor_while_the_server_runs() {
+        let message: &'static [u8] = b"Content-Length: 2\r\n\r\n{}";
+        let delivered = Rc::new(RefCell::new(Vec::new()));
+
+        let mut server = ServerOutput {
+            message: Some(message),
+            delivered: Rc::clone(&delivered),
+            delivered_while_waiting: None,
+        };
+
+        let mut output = BufferedOutput { pending: Vec::new(), delivered };
+
+        forward_protocol_output(&mut server, &mut output)
+            .unwrap_or_else(|_| panic!("forwarding to an in-memory output must succeed"));
+
+        assert_eq!(server.delivered_while_waiting.as_deref(), Some(message));
+    }
 
     #[test]
     fn explicit_missing_tool_path_is_preserved_in_identity_failure() {

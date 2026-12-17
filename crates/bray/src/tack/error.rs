@@ -77,6 +77,10 @@ pub(crate) fn tool_execution_failure(
             operation: DiagnosticProjectOperation::ToolchainExecutable,
             error: DiagnosticIoErrorKind::from(error),
         },
+        ToolExecutionError::ProtocolOutput(error) => DiagnosticProjectCommandFailure::HostIo {
+            operation: DiagnosticProjectOperation::LanguageServerProtocolOutput,
+            error: DiagnosticIoErrorKind::from(error),
+        },
     }
 }
 
