@@ -536,15 +536,8 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
         ("", "", "", "executes(total)", 1),
         ("", "", "", "", 1),
         ("async ", "", "", "executes(pure, total)", 0),
-        ("", "-> Result<unit, bool>", "return Ok(unit);", "executes(pure, total)", 0),
-        (
-            "async ",
-            "-> Result<unit, bool>",
-            "return Ok(unit);",
-            "executes(pure, total)",
-            0,
-        ),
-        ("", "-> Result<unit, bool>", "return Error(true);", "executes(pure, total)", 1),
+        // A declared Result can be an error, whatever the body returns.
+        ("", "-> Result<unit, bool>", "return Ok(unit);", "executes(pure, total)", 1),
     ] {
         let compilation = compilation(&format!(
             r#"

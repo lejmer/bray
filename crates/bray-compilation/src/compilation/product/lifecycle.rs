@@ -326,13 +326,10 @@ impl Compilation {
                 .lifecycle_callable(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?
                 .expect("selected finalization retains its concrete callable");
 
+            let known = self.available_compiler_known_symbols();
+
             if finalizer.result.execution() == bray_symbols::CallableExecution::Asynchronous
-                && !self.finalizer_is_complete(
-                    finalizer.callable,
-                    finalizer.result.completion_type(),
-                    None,
-                    cancellation,
-                )?
+                && !finalizer.always_completes(self.semantic_value_store()?, known)
             {
                 needs = needs.with(CodegenLifecycleNeeds::SUSPEND);
             }

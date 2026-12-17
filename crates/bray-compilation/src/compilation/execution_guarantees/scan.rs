@@ -165,17 +165,8 @@ impl Compilation {
                 diagnostics.add_range(self.check_execution_declaration_conditions(&key, declared, cancellation)?);
             }
 
-            let declared_const = self.unit_requires_constant_evaluation(&key, cancellation)?;
-
-            if !declared.clauses().is_empty()
-                || declared_const
-                || declared.domains().iter().any(|domain| !domain.postconditions.is_empty())
-            {
-                diagnostics.add_range(self.execution_properties(key)?.diagnostics().clone());
-            } else {
-                // Without a certificate, the declaration's own diagnostics still reach the source.
-                diagnostics.add_range(declaration.diagnostics().clone());
-            }
+            // The body check proves what the declaration promises, so only the declaration's own errors come from here.
+            diagnostics.add_range(declaration.diagnostics().clone());
         }
 
         Ok(diagnostics)

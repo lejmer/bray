@@ -523,9 +523,10 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
                 compilation.check_diagnostics()
             );
         } else {
+            // The buffer's own bound is an ordinary type requirement.
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven,
             );
         }
     }
