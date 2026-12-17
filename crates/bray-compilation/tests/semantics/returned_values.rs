@@ -1170,7 +1170,9 @@ fn nullable_yield_context_does_not_adapt_an_incompatible_borrow() {
 #[test]
 fn anonymous_results_retain_only_the_inputs_used_by_their_bodies() {
     // The lambda lends both borrows, so only a change of the borrowed storage is checked here.
-    for (mutation, valid) in [("kept = 3;", false)] {
+    {
+        let (mutation, valid) = ("kept = 3;", false);
+
         let source = r#"
             module app;
 

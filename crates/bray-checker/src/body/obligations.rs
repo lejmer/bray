@@ -593,7 +593,13 @@ impl<'body> Obligations<'body> {
 
                 let mut known = Facts::new([]);
 
-                for fact in postconditions.iter().chain(entry.iter().map(|condition| (condition.clone(), true)).collect::<Vec<_>>().iter()) {
+                for fact in postconditions.iter().chain(
+                    entry
+                        .iter()
+                        .map(|condition| (condition.clone(), true))
+                        .collect::<Vec<_>>()
+                        .iter(),
+                ) {
                     self.premises.add(&mut known, fact);
                 }
 

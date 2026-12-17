@@ -451,10 +451,7 @@ mod tests {
 
     #[test]
     fn const_modifiers_do_not_prove_recursion_or_unbounded_execution() {
-        for (parameters, body) in [
-            ("", "return selected();"),
-            ("", "loop {}"),
-        ] {
+        for (parameters, body) in [("", "return selected();"), ("", "loop {}")] {
             let source = format!(
                 r#"
                 module app;

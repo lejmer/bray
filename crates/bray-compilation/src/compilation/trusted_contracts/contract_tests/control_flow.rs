@@ -200,8 +200,8 @@ fn cursor_witness_survives_observation_and_independent_loop_counters() {
 
 #[test]
 fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
-    for (helper, valid) in [
-        (
+    {
+        let (helper, valid) = (
             r#"
                 trusted func boundary(pos stop: bool)
                     uses(intrinsic)
@@ -213,8 +213,8 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
                 }
             "#,
             true,
-        ),
-    ] {
+        );
+
         let compilation = compilation(&format!(
             r#"
             trusted module app;

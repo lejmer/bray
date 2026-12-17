@@ -156,6 +156,7 @@ impl<'unit> FrameCalls<'unit> {
                         [value] => value,
                         _ => return None,
                     };
+
                     passed += 1;
                 }
                 _ => return None,

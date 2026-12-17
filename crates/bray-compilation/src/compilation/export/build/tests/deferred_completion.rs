@@ -966,4 +966,3 @@ super::matrix::cases! {
     copied_real_equality_unknown = 58,
     copied_real_alias_equality_unknown = 59,
 }
-

@@ -565,10 +565,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
 
     let application = compilation(source);
 
-    for (name, valid) in [
-        ("caller_unmarked", false),
-        ("caller_move_unmarked", false),
-    ] {
+    for (name, valid) in [("caller_unmarked", false), ("caller_move_unmarked", false)] {
         let checked = crate::test_support::source_function_lowering(&application, name);
 
         bray_testing::assert_error_free(checked.diagnostics(), valid, name);

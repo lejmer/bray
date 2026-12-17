@@ -1,7 +1,8 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace, MirValueId,
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
+    MirValueId,
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
@@ -96,7 +97,11 @@ impl StartedCall {
                     completion: Some(storage), ..
                 }),
             ) => {
-                let ty = premises.unit.storage(*storage).expect("a result storage belongs to its body").ty();
+                let ty = premises
+                    .unit
+                    .storage(*storage)
+                    .expect("a result storage belongs to its body")
+                    .ty();
 
                 terms.observed(&MirOperand::Copy(MirPlace::new(*storage, [], ty)))
             }

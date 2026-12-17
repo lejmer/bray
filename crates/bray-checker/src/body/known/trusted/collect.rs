@@ -585,8 +585,8 @@ impl BodyPremises<'_> {
             .any(is_required);
 
         // The call of an async callable promises where the body awaits its frame.
-        let promises = call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
-            || (call.completes && gives_required);
+        let promises =
+            call.behaviors.body().predicate_guarantees().iter().any(is_trusted) || (call.completes && gives_required);
 
         requires || promises
     }

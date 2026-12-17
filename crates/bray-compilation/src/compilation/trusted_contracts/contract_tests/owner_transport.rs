@@ -568,7 +568,9 @@ fn returned_tuple_owner_keeps_its_predicate_after_scalar_field_reads() {
 
 #[test]
 fn owned_return_does_not_preserve_changed_boolean_contents() {
-    for (mutation, valid) in [("flags.ready = false;", false)] {
+    {
+        let (mutation, valid) = ("flags.ready = false;", false);
+
         let source = format!(
             r#"
             module app;

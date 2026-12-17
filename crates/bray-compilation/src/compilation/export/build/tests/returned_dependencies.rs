@@ -1468,8 +1468,8 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
     "#,
     );
 
-    for (body, valid) in [
-        (
+    {
+        let (body, valid) = (
             r#"
             let mut pointer = core.memory.null<u8>();
             {
@@ -1479,8 +1479,8 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
             return core.memory.read<u8>(pointer);
         "#,
             false,
-        ),
-    ] {
+        );
+
         let consumer = execution_consumer(
             &provider,
             &format!(
@@ -2020,11 +2020,7 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            diagnostics,
-            None,
-            operation,
-        );
+        bray_testing::assert_goal_state_diagnostic_outcome(diagnostics, None, operation);
     }
 }
 

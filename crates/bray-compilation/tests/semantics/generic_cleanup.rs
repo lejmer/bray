@@ -855,4 +855,3 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
         }
     }
 }
-

@@ -78,7 +78,9 @@ fn copied_pointer_bounds_survive_contents_writes() {
 
 #[test]
 fn returned_address_components_retain_their_distinct_storage_owners() {
-    for (observed, valid) in [("left", false)] {
+    {
+        let (observed, valid) = ("left", false);
+
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -350,7 +352,9 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
         "return values;",
         "return { left = core.memory.offset<u32>(values.left, elements = 0), right = core.memory.offset<u32>(values.right, elements = 0) };",
     ] {
-        for (field, valid) in [("left", false)] {
+        {
+            let (field, valid) = ("left", false);
+
             let application = compilation(&format!(
                 r#"
                 trusted module app;
@@ -428,7 +432,9 @@ fn input_address_postconditions_preserve_independent_field_origins() {
         ),
         ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
-        for (field, valid) in [("left", false)] {
+        {
+            let (field, valid) = ("left", false);
+
             let body = if returned {
                 format!(
                     "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});"

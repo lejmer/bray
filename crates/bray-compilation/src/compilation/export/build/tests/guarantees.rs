@@ -3094,9 +3094,7 @@ fn imported_input_address_postconditions_preserve_independent_field_origins() {
         let field = "left";
 
         let body = if returned {
-            format!(
-                "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});"
-            )
+            format!("let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});")
         } else {
             format!(
                 "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} observe(values.{field});"

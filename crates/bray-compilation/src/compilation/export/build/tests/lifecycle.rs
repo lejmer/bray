@@ -2311,7 +2311,11 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
     ] {
         let provider = compilation(&format!("module api; {body}"));
 
-        assert!(!provider.check_diagnostics().has_errors(), "{body}: {:?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            provider.check_diagnostics()
+        );
 
         let consumer = execution_consumer(
             &provider,
