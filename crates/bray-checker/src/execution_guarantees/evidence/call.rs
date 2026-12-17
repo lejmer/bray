@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::super::ExecutionCondition as Condition;
-use super::model::{ExecutionCallEvidence, ExecutionFailureRow, UnprovenExecutionCondition};
+use super::model::{ExecutionCallEvidence, ExecutionFailureRow};
 
 impl ExecutionCallEvidence {
     pub(crate) fn try_map_failure_guards<E>(
@@ -51,52 +51,6 @@ impl ExecutionCallEvidence {
             .chain(self.trusted_assumptions.iter().map(|(condition, _)| condition))
     }
 
-    /// Reads the logical facts of the admitted invocation without physical capture metadata.
-    pub(crate) fn proof_facts(
-        facts: &std::collections::BTreeSet<(super::super::ExecutionCondition, bool)>,
-    ) -> impl Iterator<Item = (super::super::ExecutionCondition, bool)> + '_ {
-        facts
-            .iter()
-            .map(|(condition, holds)| (condition.without_captured_storage(), *holds))
-    }
-
-    /// Captures only constant argument values, with no trusted authority or runtime execution lane.
-    pub fn from_constants(
-        values: &bray_symbols::SemanticValueStore,
-        arguments: &[bray_symbols::ConstantValueId],
-    ) -> Self {
-        Self {
-            arguments: arguments
-                .iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    (
-                        super::super::ValueName::argument(bray_symbols::SymbolOrdinal::new(
-                            u32::try_from(index).expect("constant call argument index fits its signature"),
-                        )),
-                        super::super::ExecutionCondition::from_constant(values, *value),
-                    )
-                })
-                .collect(),
-            ..Self::default()
-        }
-    }
-
-    /// Retains the implementation choices selected for this invocation.
-    pub fn with_implementation_witnesses(
-        mut self,
-        witnesses: impl IntoIterator<Item = bray_symbols::ImplementationInstanceId>,
-    ) -> Self {
-        self.implementation_witnesses = witnesses.into_iter().collect::<Vec<_>>().into();
-
-        self
-    }
-
-    /// Returns the selected invocation's implementation choices.
-    pub fn implementation_witnesses(&self) -> &[bray_symbols::ImplementationInstanceId] {
-        &self.implementation_witnesses
-    }
-
     /// Instantiates call identities in captured values without changing the reusable entry snapshot.
     pub(crate) fn try_map_conditions<E>(
         &self,
@@ -116,7 +70,11 @@ impl ExecutionCallEvidence {
             ..Self::default()
         };
 
-        mapped.arguments = super::super::call_proof::map_arguments(&self.arguments, &mut map)?;
+        mapped.arguments = self
+            .arguments
+            .iter()
+            .map(|(place, value)| Ok((place.clone(), map(value)?)))
+            .collect::<Result<_, E>>()?;
 
         mapped.witness_inputs = self
             .witness_inputs
@@ -153,74 +111,5 @@ impl ExecutionCallEvidence {
         mapped.trusted_assumptions = self.trusted_assumptions.try_map(&mut map)?;
 
         Ok(mapped)
-    }
-
-    /// Exact local callable body established by the entry value flow, if known.
-    pub fn anonymous_target(&self) -> Option<&bray_bound_tree::BoundUnitKey> {
-        self.anonymous_target.as_ref()
-    }
-    /// Borrows the inputs that obligation selection reads.
-    pub fn proof_inputs(&self) -> super::super::ExecutionCallProof<'_> {
-        super::super::ExecutionCallProof::new(self, None)
-    }
-
-    /// Proves every entry condition, retaining the first condition and its actual arguments on failure.
-    pub fn prove_requirements<'a>(
-        &self,
-        conditions: impl IntoIterator<Item = &'a super::super::ExecutionCondition>,
-    ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs().prove_requirements(conditions)
-    }
-
-    /// Proves every trusted obligation from the captured live evidence.
-    pub fn prove_trusted_requirements(
-        &self,
-        conditions: &[super::super::ExecutionCondition],
-    ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs().prove_trusted_requirements(conditions)
-    }
-
-    /// Checks a declaration's own inputs against captured receiver-first arguments.
-    pub fn prove_trusted_with_inputs(
-        &self,
-        conditions: &[super::super::ExecutionCondition],
-        inputs: &[bray_bound_tree::BoundReferenceTarget],
-    ) -> Result<(), UnprovenExecutionCondition> {
-        self.proof_inputs().prove_trusted_with_inputs(conditions, inputs)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::{ExecutionCondition, ValueName};
-
-    use super::super::ExecutionCallEvidence;
-
-    #[test]
-    fn failed_entry_proofs_retain_the_requirement_and_actual_value() {
-        let input = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
-        let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
-
-        for actual in [
-            ExecutionCondition::boolean(false),
-            ExecutionCondition::unknown(),
-        ] {
-            let mut entry = ExecutionCallEvidence::default();
-
-            entry.arguments.insert(input.clone(), actual.clone());
-
-            let failure = entry
-                .prove_requirements([&required])
-                .expect_err("unproven input cannot supply authority");
-
-            assert_eq!(failure.required(), &required);
-            assert_eq!(failure.actual(), &actual);
-        }
-
-        let mut entry = ExecutionCallEvidence::default();
-
-        entry.arguments.insert(input, ExecutionCondition::boolean(true));
-
-        assert!(entry.prove_requirements([&required]).is_ok());
     }
 }

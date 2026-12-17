@@ -1,4 +1,4 @@
 mod call;
 mod model;
 
-pub use model::{ExecutionCallEvidence, UnprovenExecutionCondition};
+pub use model::ExecutionCallEvidence;

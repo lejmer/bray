@@ -48,8 +48,8 @@ pub use dependency::{
 };
 pub use dependency_table::{
     BoundCallDependencyContracts, BoundCallFailure, BoundCallReference, BoundCallReport, BoundCallReports,
-    BoundCallStorage, BoundDeferredCallable, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts,
-    ConditionCallReferences, DependencyContractsBuildError,
+    BoundCallStorage, BoundReturnedValue, CallReportOutput, CheckedDependencyContracts, ConditionCallReferences,
+    DependencyContractsBuildError,
 };
 pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};

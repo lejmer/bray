@@ -559,7 +559,7 @@ mod tests {
         assert!(instance_is_published(&compilation, second));
         assert!(!instance_is_published(&compilation, unrelated));
 
-        assert_eq!(compilation.state.expression_semantics.is_published(&second_unit), Ok(false));
+        assert_eq!(compilation.state.storage_plans.is_published(&second_unit), Ok(false));
     }
 
     #[test]

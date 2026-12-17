@@ -21,7 +21,6 @@ pub use model::{
     ExecutionObservationKind,
 };
 
-pub(crate) use context::{ExecutionProof, ExecutionProofCache};
-pub(crate) use substitution::ExecutionSubstitution;
+pub(crate) use context::ExecutionProof;
 
 pub use operands::ExecutionOperands;

@@ -1,5 +1,4 @@
 mod assumptions;
-mod call_proof;
 mod clause;
 mod condition;
 mod declaration;
@@ -16,23 +15,19 @@ mod witness;
 pub(crate) use assumptions::ExecutionAssumptions;
 
 pub use bray_symbols::ExecutionProperty;
-pub use call_proof::ExecutionCallProof;
 pub use condition::{
     ExecutionCallResult, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind, ExecutionJoinSite,
     ExecutionObservationKind, ExecutionOperands,
 };
-pub(crate) use condition::{ExecutionProof, ExecutionProofCache, ExecutionSubstitution};
 pub use declaration::declared_execution_properties;
-pub use deferred::{ExecutionDeferredInvocation, ExecutionDeferredValue};
-pub use evidence::{ExecutionCallEvidence, UnprovenExecutionCondition};
+pub(crate) use deferred::ExecutionDeferredValue;
+pub(crate) use evidence::ExecutionCallEvidence;
 pub use implication::{
     execution_condition_follows, execution_condition_is_implied, map_execution_condition_references,
     remap_execution_condition_inputs, substitute_execution_condition,
 };
 pub use model::{
-    DeclaredExecutionProperty, ExecutionCandidate, ExecutionCleanup, ExecutionCompletionContract,
-    ExecutionCompletionDependency, ExecutionDeclaration, ExecutionDependency, ExecutionDependencyTarget,
-    ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
+    DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
 };
 pub(crate) use normalize::{PatternMeaning, array_length, sequence_length};
 pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
