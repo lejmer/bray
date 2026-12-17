@@ -205,7 +205,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         let checkpoint = self.state_changes.len();
         let evaluation = self.evaluation;
-        let right = self.expression(*right)?;
+        let mut right = self.expression(*right)?;
+
+        if matches!(
+            operator,
+            BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate
+        ) && !self.unit.key().kind().uses_machine_arithmetic()
+        {
+            right = self.bounded_count(right);
+        }
 
         if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
             self.evaluation = evaluation;

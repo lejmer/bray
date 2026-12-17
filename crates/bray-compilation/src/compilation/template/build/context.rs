@@ -38,7 +38,6 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) flow: &'a bray_bound_tree::StorageFlow,
     pub(in crate::compilation) expression: SyntaxAnchor,
     pub(in crate::compilation) inputs: Vec<SourceTemplateInput>,
-    pub(in crate::compilation) execution: Option<&'a bray_checker::ExecutionCandidate>,
     pub(in crate::compilation) behavior: CheckedTemplateBehavior,
 }
 
@@ -155,7 +154,6 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
     pub(super) literals: &'unit CheckedLiteralValues,
     pub(in crate::compilation::template) storage: &'unit bray_bound_tree::StoragePlan,
     pub(in crate::compilation::template) flow: &'unit bray_bound_tree::StorageFlow,
-    pub(in crate::compilation::template) execution: Option<&'unit bray_checker::ExecutionCandidate>,
     pub(in crate::compilation::template) inputs: Vec<CheckedTemplateInput>,
     pub(in crate::compilation::template) input_ids: BTreeMap<BoundReferenceTarget, CheckedTemplateInputId>,
     pub(in crate::compilation::template) nodes: Vec<CheckedTemplateNode>,
@@ -255,7 +253,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             literals: request.literals,
             storage: request.storage,
             flow: request.flow,
-            execution: request.execution,
             inputs,
             input_ids,
             nodes,
