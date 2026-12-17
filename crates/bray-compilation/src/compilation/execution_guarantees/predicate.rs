@@ -800,6 +800,27 @@ mod tests {
     }
 
     #[test]
+    fn repeated_arrays_in_clauses_know_every_element() {
+        for (argument, valid) in [("7", true), ("6", false)] {
+            let source = format!(
+                r"
+                module app;
+
+                func pick(pos value: u8) -> u8 requires([value; 200][150] == 7) {{
+                    return value;
+                }}
+
+                func main() {{
+                    _ = pick({argument});
+                }}
+            "
+            );
+
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
+        }
+    }
+
+    #[test]
     fn total_functions_allow_operators_whose_operands_are_in_range() {
         for (ty, body, valid) in [
             ("u32", "return left / 7;", true),
