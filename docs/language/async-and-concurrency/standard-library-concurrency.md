@@ -353,8 +353,11 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
 
 The messages of a channel must be transferable and self-contained. `Sender<T>` and `Receiver<T>` state both conditions
 about `T` in their `with(...)` clauses, so code that has one can rely on them. A receiver owns the messages that are
-waiting in the channel and ends them when it ends. A sender does not own them, so a message can contain a sender of its
-own channel type.
+waiting in the channel and ends them when it ends. It holds the channel's storage as a `core.memory.SharedOwner`, so a
+message type can't contain a receiver of its own channel type, as [types that contain themselves through a shared
+owner](../types/type-declarations.md#types-that-contain-themselves-through-a-shared-owner) describe. Such a receiver
+could never be received, and it and the messages behind it would never end. A sender does not own the messages. It
+holds the storage as a `core.memory.SharedPointer`, so a message can contain a sender of its own channel type.
 
 `bounded(capacity)` accepts every `usize` capacity. Capacity zero creates a rendezvous channel in which a send commits
 only when it is paired with a receive. A positive capacity is the maximum number of committed messages that can await
