@@ -27,7 +27,11 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     continue;
                 };
 
-                if !numberable_scalar_expression(operation.kind()) {
+                // An operator check reads its operands from places that are stored once, and the operation reads them
+                // there too. Such an operand is the value that was stored.
+                let kind = self.staged_operands(operation.kind());
+
+                if !numberable_scalar_expression(&kind) {
                     continue;
                 }
 
@@ -43,7 +47,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     concrete
                 };
 
-                let key = (operation.kind().clone(), concrete_type);
+                let key = (kind, concrete_type);
 
                 if let Some(previous) = seen.get(&key) {
                     aliases.insert(result, *previous);
@@ -54,6 +58,32 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         }
 
         Ok(aliases)
+    }
+
+    /// Returns `kind` with each operand that copies a once-stored scalar replaced by that scalar.
+    fn staged_operands(&self, kind: &MirOperationKind) -> MirOperationKind {
+        let staged = |operand: &MirOperand| match operand {
+            MirOperand::Copy(place) => self.staged_scalar(place).unwrap_or_else(|| operand.clone()),
+            _ => operand.clone(),
+        };
+
+        match kind {
+            MirOperationKind::Unary { operator, operand } => MirOperationKind::Unary {
+                operator: *operator,
+                operand: staged(operand),
+            },
+            MirOperationKind::Binary { operator, left, right } => MirOperationKind::Binary {
+                operator: *operator,
+                left: staged(left),
+                right: staged(right),
+            },
+            MirOperationKind::NumericConversion { kind, operand, contract } => MirOperationKind::NumericConversion {
+                kind: *kind,
+                operand: staged(operand),
+                contract: contract.clone(),
+            },
+            _ => kind.clone(),
+        }
     }
 
     pub(super) fn dead_scalar_operations(

@@ -382,6 +382,15 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
 
     /// The value a lowered call stored once into an unprojected temporary.
     fn staged_value(&self, place: &bray_ir::MirPlace) -> Option<MirValueId> {
+        match self.staged_scalar(place) {
+            Some(MirOperand::Value(value)) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// The scalar operand stored once into an unprojected temporary. A read of the temporary reads that scalar, because
+    /// the store runs before any read and nothing else writes it.
+    pub(super) fn staged_scalar(&self, place: &bray_ir::MirPlace) -> Option<MirOperand> {
         if !place.projections().is_empty()
             || !self
                 .unit
@@ -399,7 +408,15 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         });
 
         match (stores.next(), stores.next()) {
-            (Some(MirOperand::Value(value)), None) => Some(*value),
+            (
+                Some(
+                    operand @ (MirOperand::Value(_)
+                    | MirOperand::Constant { .. }
+                    | MirOperand::ConstantTerm { .. }
+                    | MirOperand::Immediate { .. }),
+                ),
+                None,
+            ) => Some(operand.clone()),
             _ => None,
         }
     }
