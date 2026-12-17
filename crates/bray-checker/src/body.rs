@@ -66,7 +66,7 @@ pub use loans::{
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, gets_trusted_evidence,
+    calls_with_trusted_requirements, copies_values, gets_trusted_evidence,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{

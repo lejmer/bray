@@ -5,7 +5,7 @@ use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
     UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, changed_inputs, changed_types, copied_witness_diagnostics, escaping_borrows,
+    calls_with_trusted_requirements, changed_inputs, changed_types, copied_witness_diagnostics, copies_values, escaping_borrows,
     evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
     reached_unreachable_diagnostics, rejected_accesses, unproven_requirement_diagnostics, unproven_value_diagnostics,
 };
@@ -235,9 +235,14 @@ impl Compilation {
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
-        // checks, blocks that must be unreachable, union payloads and trusted evidence about the values that end need
-        // proofs, so other bodies skip their clauses.
+        // checks, blocks that must be unreachable, union payloads, trusted evidence about the values that end and copies
+        // of values that the body's trusted requirements speak of need proofs, so other bodies skip their clauses.
         let needs_proofs = own_clauses.needs_proofs()
+            || (copies_values(mir)
+                && own_clauses
+                    .as_body_clauses(compile_time)
+                    .state_trusted_entry(constants)
+                    .map_err(FactQueryError::SemanticValueStore)?)
             || !ended.finalizers.is_empty()
             || !mir.asserted_checks().is_empty()
             || !mir.required_unreachable().is_empty()

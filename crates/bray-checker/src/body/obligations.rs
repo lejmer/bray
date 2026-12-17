@@ -141,7 +141,7 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
 }
 
 /// Whether a body copies a value, by naming its place or by repeating it into an array.
-fn copies_values(unit: &MirUnit) -> bool {
+pub fn copies_values(unit: &MirUnit) -> bool {
     unit.operations().iter().any(|operation| {
         let mut copies = matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
             if aggregate.kind() == MirAggregateKind::RepeatedArray);
