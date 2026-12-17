@@ -103,23 +103,28 @@ impl TrustedConditions<'_, '_> {
                 }
 
                 let guarantee = copied_values.iter().find_map(|value| {
-                    standing.evidence.iter().find_map(|(evidence, names)| {
-                        let evidence = &self.evidence[evidence.index()];
+                    standing.evidence.iter().find_map(|(id, names)| {
+                        let evidence = &self.evidence[id.index()];
 
                         let is_witness =
                             evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
 
                         let names = names.as_deref().unwrap_or_default();
 
+                        // A declaration's result is a witness of what the declaration promises about it. What the
+                        // body requires of a value that it gets is a witness only where it borrows the value, because
+                        // then it speaks of the storage that the body holds.
+                        let by_borrow = self.entry.contains(id);
+                        let mut subjects = Vec::new();
+
+                        add_subjects(&evidence.condition, by_borrow, &mut subjects);
+
                         // Without carriers, the evidence speaks of the values that its predicates take.
                         let is_copied = if names.is_empty() {
-                            let mut subjects = Vec::new();
-
-                            add_subjects(&evidence.condition, &mut subjects);
-
                             subjects.iter().any(|subject| part_within(value, subject).is_some())
                         } else {
-                            names.iter().any(|name| part_within(value, name).is_some())
+                            (!by_borrow || !subjects.is_empty())
+                                && names.iter().any(|name| part_within(value, name).is_some())
                         };
 
                         if !is_witness || !is_copied {
@@ -171,15 +176,30 @@ impl TrustedConditions<'_, '_> {
     }
 }
 
-/// Adds the values that the trusted predicates of a condition speak of, by the names that the values have.
-fn add_subjects(condition: &ExecutionCondition, into: &mut Vec<ExecutionCondition>) {
+/// Adds the values that the trusted predicates of a condition take, or only those that they borrow, by the names that
+/// the values have.
+fn add_subjects(condition: &ExecutionCondition, by_borrow: bool, into: &mut Vec<ExecutionCondition>) {
     match condition.kind() {
         ExecutionConditionKind::Trusted(claimed) => {
             if let ExecutionConditionKind::Predicate(_, _, arguments) = claimed.kind() {
-                into.extend(arguments.iter().map(as_value));
+                into.extend(
+                    arguments
+                        .iter()
+                        .filter(|argument| !by_borrow || is_borrowed(argument))
+                        .map(as_value),
+                );
             }
         }
-        _ => condition.children().for_each(|part| add_subjects(part, into)),
+        _ => condition.children().for_each(|part| add_subjects(part, by_borrow, into)),
+    }
+}
+
+/// Whether a predicate argument reaches a value through a borrow, instead of being the value itself.
+fn is_borrowed(term: &ExecutionCondition) -> bool {
+    match term.kind() {
+        ExecutionConditionKind::Borrowed(_) | ExecutionConditionKind::BodyOwner(..) => true,
+        ExecutionConditionKind::Projection(_, whole) => is_borrowed(whole),
+        _ => false,
     }
 }
 

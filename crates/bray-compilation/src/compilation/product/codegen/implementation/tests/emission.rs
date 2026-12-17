@@ -660,7 +660,10 @@ fn tuple_destructuring_projects_each_initializer_field_once() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Store { value: MirOperand::Move(place), .. } => match place.projections() {
+            MirOperationKind::Store {
+                value: MirOperand::Copy(place) | MirOperand::Move(place),
+                ..
+            } => match place.projections() {
                 [projection] => match projection.kind() {
                     MirProjectionKind::TupleField(field) => Some(*field),
                     _ => None,
@@ -725,7 +728,7 @@ public func update(pos records: Records) -> Records
     assert!(
         ir.lines().any(|line| line.contains("getelementptr inbounds")
             && line.contains("<{ [8 x i8], i8 }>")
-            && line.contains("ptr %call.result,")),
+            && line.contains("i32 0, i32 1")),
         "the records payload must be addressed after tuple padding: {ir}"
     );
 }

@@ -462,6 +462,29 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
 }
 
 #[test]
+fn a_value_that_the_body_gets_is_a_witness_only_where_its_requirements_borrow_it() {
+    for (requirement, valid) in [
+        ("trusted live(value)", true),
+        ("trusted held(&value)", false),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+            trusted predicate live(value: DataPointer<u8>);
+            trusted predicate held(value: &DataPointer<u8>);
+            trusted func keep(pos value: DataPointer<u8>)
+                requires({requirement})
+            {{
+                let copy = value;
+            }}
+        "#
+        );
+
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
+    }
+}
+
+#[test]
 fn negative_entry_evidence_retains_witness_copy_obligations() {
     let compilation = compilation(
         r#"
