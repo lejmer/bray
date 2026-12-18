@@ -815,7 +815,7 @@ fn asserted_postconditions_check_each_normal_return() {
                 return;
             }}
 
-            value = opaque(1);
+            value.* = opaque(1);
         }}
 
         func forward(pos value: Result<i32, i32>, pos early: bool) -> Result<i32, i32>
@@ -1028,7 +1028,7 @@ fn guarded_asserted_postconditions_evaluate_their_guard_once_at_entry() {
             when(value == 0) {{ ensures(assert(result == 1, "reset")) }}
         {{
             if value == 0 {{
-                value = 1;
+                value.* = 1;
 
                 return opaque(0);
             }}
@@ -1161,7 +1161,7 @@ fn anonymous_asserted_postconditions_check_each_normal_return() {
                 when(value == 0) {{ ensures(assert(result == 1, "reset")) }}
             {{
                 if value == 0 {{
-                    value = 1;
+                    value.* = 1;
 
                     return opaque(0);
                 }}

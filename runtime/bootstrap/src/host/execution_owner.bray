@@ -198,7 +198,7 @@ trusted internal func enter_attachment_execution(pos owner: &mut(ExecutionOwner?
     let bind = selected.bind;
     let entered = trusted bind(selected);
 
-    owner = entered;
+    owner.* = entered;
 }
 
 trusted internal func retire_attachment_execution(pos owner: ExecutionOwner?, pos scope: &AttachmentExit) -> u32

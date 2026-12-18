@@ -248,8 +248,8 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
         r#"
                 func replace(pos mut result: Holder, pos second: &bool) -> Holder
                 {
-                    let mut owner = &mut result;
-                    owner = Holder { value = second };
+                    let owner = &mut result;
+                    owner.* = Holder { value = second };
 
                     return result;
                 }

@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind, OperatorTarget, SelectedOperation, SemanticSelection, StorageAccessId,
     StorageAccessPurpose, StorageIdentity, StorageValueConsumptionPhase,
 };
-use bray_symbols::{BorrowKind, TypeData};
+use bray_symbols::BorrowKind;
 
 use super::super::plan::{PlanError, Planner, missing_node};
 use super::access::MemberStorage;
@@ -312,8 +312,6 @@ where
 
         let destination_access = self.plan_expression(*destination, None)?;
 
-        let destination_access = self.assignment_destination_access(*destination, destination_access)?;
-
         if operator.binary_operator().is_some() {
             let purpose = self.operator_operand_purpose(id);
 
@@ -369,23 +367,6 @@ where
                 StorageAccessPurpose::Borrow(BorrowKind::Shared)
             }
             Some(OperatorTarget::BuiltIn(_)) | None => StorageAccessPurpose::Read,
-        }
-    }
-
-    fn assignment_destination_access(
-        &mut self,
-        destination: BoundExpressionId,
-        access: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let destination_type = self.expression_type(destination);
-
-        let data = self.request.semantic_values().type_data(destination_type.ty());
-
-        match data {
-            TypeData::Borrow { kind: BorrowKind::Mutable, target } => {
-                self.access_with_reached_type(destination, access, *target)
-            }
-            _ => Ok(access),
         }
     }
 

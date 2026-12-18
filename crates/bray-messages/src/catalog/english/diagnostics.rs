@@ -2151,6 +2151,10 @@ const NOTE_MAKE_STORAGE_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Declare the binding with `let mut` or as a `mut` parameter, or take a `&mut` borrow instead of a shared one.",
 )];
 
+const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "To change the value that the binding borrows, assign through the borrow with `.*`, as in `name.* = value`.",
+)];
+
 const NOTE_TAKE_OWNERSHIP_OR_COPY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Work on a copy of the value, or take ownership of it, for example by taking the parameter by value instead of as a borrow.",
 )];
@@ -2343,6 +2347,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::FinishBorrowBeforeAccess
         | DiagnosticNoteKind::LetOneValueBorrowTheOther
         | DiagnosticNoteKind::MakeStorageMutable
+        | DiagnosticNoteKind::WriteThroughBorrow
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::CheckActiveVariant
         | DiagnosticNoteKind::KeepAwaitDependencyAvailable
@@ -3422,6 +3427,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
+        DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
         DiagnosticNoteKind::KeepAwaitDependencyAvailable => MessageTemplate::new(NOTE_KEEP_AWAIT_DEPENDENCY_AVAILABLE),

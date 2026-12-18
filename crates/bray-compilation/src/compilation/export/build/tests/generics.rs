@@ -617,7 +617,7 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
                 let text: string = example.package.types.Factory<i32>.identity<string>("ok");
                 let value_ref: &mut i32 = guard.get();
 
-                value_ref += 1;
+                value_ref.* += 1;
             }
         "#,
     );

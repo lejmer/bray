@@ -1001,14 +1001,14 @@ mod tests {
             internal func transfer_result(pos count: i32, progress: &mut i32) -> i32
             {
                 if count < 0 { return -1; }
-                progress = count;
+                progress.* = count;
                 return 0;
             }
 
             trusted func read(pos length: i32, progress: &mut i32) -> i32
                 uses(foreign_call)
             {
-                progress = 0;
+                progress.* = 0;
                 if length == 0 { return 0; }
                 let count: i32 = native_read(request_length(length));
                 return transfer_result(count, progress = progress);
@@ -1017,7 +1017,7 @@ mod tests {
             trusted func write(pos length: i32, progress: &mut i32) -> i32
                 uses(foreign_call)
             {
-                progress = 0;
+                progress.* = 0;
                 if length == 0 { return 0; }
                 let count: i32 = native_write(request_length(length));
                 return transfer_result(count, progress = progress);

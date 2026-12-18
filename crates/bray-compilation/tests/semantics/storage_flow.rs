@@ -387,7 +387,7 @@ fn storage_flow_accepts_mutation_through_mutable_borrow_parameter() {
         "module app;\n",
         "func main(value: & mut i32)\n",
         "{\n",
-        "    value = 2;\n",
+        "    value.* = 2;\n",
         "}\n",
     ));
 

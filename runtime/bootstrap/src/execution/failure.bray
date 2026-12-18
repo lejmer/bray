@@ -45,7 +45,7 @@ trusted internal func record_clock_failure(
 
         if failure.stage == 0
         {
-            failure =
+            failure.* =
             {
                 stage = 9,
                 category = status.category,

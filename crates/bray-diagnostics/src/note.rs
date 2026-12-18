@@ -254,6 +254,8 @@ pub enum DiagnosticNoteKind {
     FinishBorrowBeforeAccess,
     LetOneValueBorrowTheOther,
     MakeStorageMutable,
+    /// Assign through a binding's borrow with `.*` to change the value that it borrows.
+    WriteThroughBorrow,
     TakeOwnershipOrCopy,
     CheckActiveVariant,
     KeepAwaitDependencyAvailable,
@@ -395,6 +397,7 @@ impl DiagnosticNoteKind {
             Self::FinishBorrowBeforeAccess => "finish_borrow_before_access",
             Self::LetOneValueBorrowTheOther => "let_one_value_borrow_the_other",
             Self::MakeStorageMutable => "make_storage_mutable",
+            Self::WriteThroughBorrow => "write_through_borrow",
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::CheckActiveVariant => "check_active_variant",
             Self::KeepAwaitDependencyAvailable => "keep_await_dependency_available",

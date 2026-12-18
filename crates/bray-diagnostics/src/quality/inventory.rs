@@ -1023,7 +1023,13 @@ impl DiagnosticKind {
             ),
             Self::CheckingMissingMutationAuthority => Self::quality_source(
                 &[StorageAccess],
-                note_components!(&[StorageAccess], DiagnosticNoteKind::MakeStorageMutable),
+                note_components!(
+                    &[StorageAccess],
+                    [
+                        DiagnosticNoteKind::MakeStorageMutable,
+                        DiagnosticNoteKind::WriteThroughBorrow
+                    ]
+                ),
             ),
             Self::CheckingMissingStorageOwnership => Self::quality_source(
                 &[StorageAccess],

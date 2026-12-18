@@ -83,8 +83,8 @@ fn an_assignment_evaluates_the_call_that_returns_its_destination() {
         r#"
             func first(pos pair: &mut Pair) -> &mut u32 { return &mut pair.first; }
 
-            func assigned(pos pair: &mut Pair) requires(pair.first > 5) { first(pair) = 1; high(pair.first); }
-            func added(pos other: &mut Pair) requires(other.first > 5) { first(other) += 1; high(other.first); }
+            func assigned(pos pair: &mut Pair) requires(pair.first > 5) { first(pair).* = 1; high(pair.first); }
+            func added(pos other: &mut Pair) requires(other.first > 5) { first(other).* += 1; high(other.first); }
         "#,
         &["high(pair.first)", "high(other.first)"],
     );

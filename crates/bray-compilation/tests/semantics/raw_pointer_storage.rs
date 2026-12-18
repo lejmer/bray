@@ -265,7 +265,7 @@ fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
 
             func increment(pos value: &mut i32)
             {{
-                value += 1;
+                value.* += 1;
             }}
 
             struct Owner

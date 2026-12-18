@@ -260,7 +260,7 @@ trusted internal func deliver_one(
 
     if status == 0 && callback_status != 0
     {
-        status = callback_status;
+        status.* = callback_status;
     }
 
     return remaining;

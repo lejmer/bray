@@ -382,7 +382,7 @@ trusted internal func prepare_directory(
 {
     let allocation = catch trusted bray.runtime.bootstrap.heap.try_buffer<DirectoryEntry>(capacity);
 
-    prepared = match consume allocation
+    prepared.* = match consume allocation
     {
         case Ok(value) { yield value; }
         case Error(_) { yield none; }

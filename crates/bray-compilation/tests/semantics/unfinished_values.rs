@@ -153,7 +153,7 @@ fn a_value_known_to_be_none_holds_nothing_that_ends() {
         {
             assert(slot.is_absent());
 
-            slot = session;
+            slot.* = session;
         }";
 
     assert_eq!(errors(asserted), []);

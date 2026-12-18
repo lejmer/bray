@@ -96,7 +96,7 @@ func reset_zero(pos value: &mut i32) -> i32
 {
     if value == 0
     {
-        value = 1;
+        value.* = 1;
 
         return opaque_zero();
     }

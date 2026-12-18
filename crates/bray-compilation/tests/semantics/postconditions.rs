@@ -11,7 +11,7 @@ const DECLARATIONS: &str = r#"
 
     func above() -> u32 ensures(result > 5) { return 9; }
     func unknown() -> u32 { return 9; }
-    func clear(pos value: &mut u32) ensures(value == 0) { value = 0; }
+    func clear(pos value: &mut u32) ensures(value == 0) { value.* = 0; }
 
     trusted predicate admitted(value: u32);
 
@@ -119,13 +119,13 @@ fn a_group_promises_something_only_when_its_guard_held_at_entry() {
             func reset(pos value: &mut u32, pos limit: u32)
                 when(value > limit) { ensures(value == 0) }
             {
-                if value > limit { value = 0; }
+                if value > limit { value.* = 0; }
             }
 
             func too_late(pos value: &mut u32, pos limit: u32)
                 when(value > limit) { ensures(value == 0) }
             {
-                value = limit;
+                value.* = limit;
             }
 
             func nested(pos first: bool, pos second: bool) -> u32
@@ -160,7 +160,7 @@ fn a_borrowed_input_is_seen_as_the_body_leaves_it() {
             func unseen(pos value: &mut u32)
                 ensures(value == 0)
             {
-                value = 1;
+                value.* = 1;
             }
         "#,
         &[("pair.second == 4", &["}"]), ("value == 0", &["}"])],
@@ -365,7 +365,7 @@ fn code_after_a_catch_keeps_what_held_before_it() {
         r#"
             func stop(pos code: u32, pos at: u32) { if code == at { panic("stopped"); } }
             func pick(pos code: u32) -> u32 when(code == 3) { ensures(result == 1) } { return 1; }
-            func change(pos value: &mut u32) { value = 7; }
+            func change(pos value: &mut u32) { value.* = 7; }
 
             func kept(pos code: u32) -> u32
                 ensures(result < 10)

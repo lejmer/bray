@@ -259,7 +259,7 @@ trusted func borrowed_list_iteration_preserves_access() -> Result<unit, std.memo
         let item: (&mut i32)? = cursor(Iterator).next();
         let value: &mut i32 = std.testing.assert_present(item);
 
-        value = 9;
+        value.* = 9;
     }
 
     let items: &[i32] = values.as_slice();
@@ -410,11 +410,11 @@ trusted func deque_wraparound_growth_and_end_access() -> Result<unit, std.memory
 
     let mutable_front: &mut i32 = std.testing.assert_present(values.front_mut());
 
-    mutable_front = 10;
+    mutable_front.* = 10;
 
     let mutable_back: &mut i32 = std.testing.assert_present(values.back_mut());
 
-    mutable_back = 60;
+    mutable_back.* = 60;
 
     let observed_front: &i32 = std.testing.assert_present(values.front());
     let observed_back: &i32 = std.testing.assert_present(values.back());
@@ -471,7 +471,7 @@ trusted func deque_iteration_preserves_wrapped_logical_order() -> Result<unit, s
 
         let value: &mut i32 = std.testing.assert_present(first);
 
-        value = 30;
+        value.* = 30;
     }
 
     let mut cursor: std.collection.DequeMoveCursor<i32> = values(Iterable).iterate();
@@ -584,7 +584,7 @@ trusted func stack_and_queue_are_explicit_deque_adapters() -> Result<unit, std.m
 
     let mutable_top: &mut i32 = std.testing.assert_present(stack.peek_mut());
 
-    mutable_top = 20;
+    mutable_top.* = 20;
 
     let observed_top: &i32 = std.testing.assert_present(stack.peek());
 
@@ -610,7 +610,7 @@ trusted func stack_and_queue_are_explicit_deque_adapters() -> Result<unit, std.m
 
     let mutable_front: &mut i32 = std.testing.assert_present(queue.peek_mut());
 
-    mutable_front = 30;
+    mutable_front.* = 30;
 
     let remaining: std.collection.Deque<i32> = queue.into_deque();
     let mut cleared: std.collection.Queue<i32> = std.collection.Queue<i32>.from_deque(remaining);
@@ -761,7 +761,7 @@ trusted func hash_map_supports_entry_insertion_and_mutation() -> Result<unit, st
         let mut entry: std.collection.Entry<u64, u64> = try trusted map.entry(3);
         let inserted: &mut u64 = trusted entry.or_insert(30);
 
-        inserted += 1;
+        inserted.* += 1;
     }
 
     {
@@ -793,7 +793,7 @@ trusted func hash_map_produces_mutable_iteration_entries() -> Result<unit, std.m
 
         let value: &mut u64 = entry.value;
 
-        value += 1;
+        value.* += 1;
     }
 
     let first: &u64 = std.testing.assert_present(map.get(&1));

@@ -136,7 +136,7 @@ fn sibling_mutation_preserves_a_returned_component_witness() {
 fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
     for (continuation, valid) in [
         ("let right = trusted take_marker(pair, true); consume_marker(right);", true),
-        ("pair = replacement;", true),
+        ("pair.* = replacement;", true),
         ("trusted change_owner(&mut left);", false),
     ] {
         let source = format!(

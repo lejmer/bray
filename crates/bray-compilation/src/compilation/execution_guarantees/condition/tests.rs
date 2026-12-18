@@ -167,7 +167,7 @@ fn completion_observation_publishes_its_checked_result_meaning() {
 fn completion_after_opaque_execution_requires_a_terminal_state() {
     for (call, completion, valid) in [
         ("opaque(&mut value.*);", "value.open = false;", false),
-        ("opaque(&mut value.*);", "value = { open = false, pending = false };", true),
+        ("opaque(&mut value.*);", "value.* = { open = false, pending = false };", true),
         ("opaque_unrelated();", "value.open = false;", true),
     ] {
         let source = format!(
@@ -1822,7 +1822,7 @@ fn condition_spelling_does_not_distinguish_asserted_callable_types() {
 }
 
 #[test]
-fn postconditions_do_not_grant_rebinding_borrowed_parameters() {
+fn postconditions_cannot_mention_a_borrow_parameter_that_the_body_replaces() {
     let source = r#"
             module app;
 
@@ -1834,9 +1834,11 @@ fn postconditions_do_not_grant_rebinding_borrowed_parameters() {
             }
         "#;
 
+    // The parameter holds the borrow, and the body replaces it. So the postcondition would describe a borrow that the
+    // caller never sees.
     bray_testing::assert_goal_state_diagnostic_outcome(
         compilation(source).check_diagnostics(),
-        Some(DiagnosticKind::CheckingMissingMutationAuthority),
+        Some(DiagnosticKind::CheckingPostconditionChangedOwnedInput),
         source,
     );
 }
@@ -2047,13 +2049,13 @@ fn postcondition_guards_read_inputs_at_entry() {
     // holds at entry exactly when the body returns zero.
     let entry_guard = [
         ("pos mut n: i32", "n == 0", "if n == 0 { return 0; } n = 0; return 1;"),
-        ("pos x: &mut i32", "x == 0", "if x == 0 { return 0; } x = 0; return 1;"),
+        ("pos x: &mut i32", "x == 0", "if x == 0 { return 0; } x.* = 0; return 1;"),
     ];
 
     // Each body returns one when its guard holds at entry, after making the guard false.
     let changed_guard = [
         ("pos mut n: i32", "n == 0", "if n == 0 { n = 1; return 1; } return 0;"),
-        ("pos x: &mut i32", "x == 0", "if x == 0 { x = 1; return 1; } return 0;"),
+        ("pos x: &mut i32", "x == 0", "if x == 0 { x.* = 1; return 1; } return 0;"),
     ];
 
     for (cases, error) in [
