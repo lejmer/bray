@@ -204,6 +204,7 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
         let (helper, valid) = (
             r#"
                 trusted func boundary(pos stop: bool)
+                    writes()
                     uses(intrinsic)
                 {
                     if stop
