@@ -345,7 +345,7 @@ using core.memory;
 struct Pair { mut first: u32; mut second: u32; }
 
 func high(pos value: u32) requires(value > 5) {}
-func other_code() {}
+func reach(pos pointer: DataPointer<u32>) {}
 
 trusted func local() uses(raw_memory, unchecked_init)
 {
@@ -353,7 +353,7 @@ trusted func local() uses(raw_memory, unchecked_init)
     let pointer = core.memory.address_of_mut<u32>(&mut pair.first);
 
     trusted core.memory.write<u32>(pointer, 1);
-    other_code();
+    reach(pointer);
     high(pair.second);
     high(pair.first);
 }
@@ -364,7 +364,7 @@ trusted func borrowed(pos input: &mut Pair) requires(input.first > 5, input.seco
     let pointer = core.memory.address_of_mut<u32>(&mut input.first);
 
     trusted core.memory.write<u32>(pointer, 1);
-    other_code();
+    reach(pointer);
     high(input.second);
     high(input.first);
 }
@@ -375,7 +375,7 @@ trusted func element() uses(raw_memory, unchecked_init)
     let pointer = core.memory.address_of_mut<u32>(&mut values[0]);
 
     trusted core.memory.write<u32>(pointer, 1);
-    other_code();
+    reach(pointer);
     high(values[1]);
 }
 "#;

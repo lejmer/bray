@@ -41,10 +41,16 @@ fn broken_promises(body: &str) -> Vec<(String, String)> {
 
         let promise = diagnostic.primary_span().expect("the promise has a source");
 
+        // An operation that can fail names its unproven condition, and anything else names why the proof fails.
         let reason = diagnostic
             .labels()
             .iter()
-            .find(|label| label.kind() == DiagnosticLabelKind::ExecutionProofFailure)
+            .find(|label| {
+                matches!(
+                    label.kind(),
+                    DiagnosticLabelKind::ExecutionProofFailure | DiagnosticLabelKind::UnprovenContractCondition
+                )
+            })
             .expect("a broken promise has a reason");
 
         broken.push((promise.range().start(), text(promise), text(reason.span())));

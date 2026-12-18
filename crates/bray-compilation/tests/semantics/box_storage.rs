@@ -99,8 +99,9 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
         }
     }
 
+    // `take` doesn't promise `total`, so its call can also end by cancellation.
     assert!(
-        normal && body_panic && !body_cancellation,
+        normal && body_panic && body_cancellation,
         "release reachability: normal={normal}, body_panic={body_panic}, body_cancellation={body_cancellation}; {mir:?}"
     );
 
