@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::BoundSourceAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
-use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace};
+use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
 use bray_symbols::{CallFacts, CallableInstanceData, ConstantTermId, ExecutionProperty};
 
 use crate::body::dataflow::BodyLocation;
@@ -91,8 +91,9 @@ pub enum EndingPromise {
 pub enum EndingGuard {
     /// The value meets the entry conditions of a domain in which its destructor promises to keep the limit.
     Promised(PromisedEntries),
-    /// The value matches none of these patterns. What it holds when it does could break the limit.
-    Unmatched(Vec<MirPatternPredicate>),
+    /// The part of the value at each path, its fields from the value on, doesn't match the pattern. What the part holds
+    /// when it does could break the limit.
+    Unmatched(Vec<(Vec<MirProjection>, MirPatternPredicate)>),
 }
 
 /// The entry conditions of each domain in which a callable promises a property, over its inputs.

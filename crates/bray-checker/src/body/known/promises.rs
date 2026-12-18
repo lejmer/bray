@@ -224,10 +224,12 @@ impl<'body> BodyPremises<'body> {
                 conditions.push(ExecutionCondition::operation(BoundOperator::LogicalOr, domains));
             }
             EndingGuard::Unmatched(patterns) => {
-                let subject = MirOperand::Copy(place.clone());
+                conditions.extend(patterns.iter().map(|(path, pattern)| {
+                    let part = path.iter().fold(place.clone(), |part, field| {
+                        part.project(field.kind().clone(), field.result_type())
+                    });
 
-                conditions.extend(patterns.iter().map(|pattern| {
-                    self.pattern_test(location, &subject, *pattern)
+                    self.pattern_test(location, &MirOperand::Copy(part), *pattern)
                         .map_or_else(ExecutionCondition::unknown, not)
                 }));
             }

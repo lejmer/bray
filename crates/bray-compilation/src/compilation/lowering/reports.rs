@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
 use bray_checker::body::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
-use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirUnit};
+use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_symbols::{
     CallableExecution, CallableInstanceData, CallableSignature, ExecutionProperty, TypeAssociatedLifecycleSlot,
@@ -204,15 +204,32 @@ impl Compilation {
         let mut breaking = Vec::new();
 
         for part in self.cleanup_parts(ty)? {
-            if !keeps(part.result_type())? {
-                let Some(pattern) = part.kind().required_pattern() else {
-                    return Ok(EndingPromise::Missing);
-                };
-
-                if !breaking.contains(&pattern) {
-                    breaking.push(pattern);
-                }
+            if keeps(part.result_type())? {
+                continue;
             }
+
+            if let Some(pattern) = part.kind().required_pattern() {
+                breaking.push((Vec::new(), pattern));
+
+                continue;
+            }
+
+            // A field that the value holds in place keeps the limit while its own parts don't match their patterns.
+            if !matches!(part.kind(), MirProjectionKind::Field(_) | MirProjectionKind::TupleField(_)) {
+                return Ok(EndingPromise::Missing);
+            }
+
+            let promise = self.ending_promise(part.result_type(), ValueEnding::Whole, effect, checked, cancellation)?;
+
+            let EndingPromise::Guarded(EndingGuard::Unmatched(inside)) = promise else {
+                return Ok(EndingPromise::Missing);
+            };
+
+            breaking.extend(inside.into_iter().map(|(mut path, pattern)| {
+                path.insert(0, part.clone());
+
+                (path, pattern)
+            }));
         }
 
         let destructor = TypeAssociatedLifecycleSlot::Destructor;
