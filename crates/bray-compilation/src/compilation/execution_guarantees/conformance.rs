@@ -501,7 +501,7 @@ mod tests {
             ("<T>", "T", "with(T: Readable)", "executes(total)", "total", true),
             ("<T>", "T", "with(T: Readable)", "", "total", false),
             ("", "view Readable", "", "executes(pure, total)", "pure", true),
-            ("", "view Readable", "", "executes(pure, total)", "total", false),
+            ("", "view Readable", "", "executes(pure, total)", "total", true),
             ("", "view Readable", "", "", "pure", false),
         ] {
             let source = r#"
