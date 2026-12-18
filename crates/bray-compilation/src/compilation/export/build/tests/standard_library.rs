@@ -914,6 +914,51 @@ func conflict<S>(pos pair: &mut Pair<S>)
 }
 
 #[test]
+fn values_from_guard_helpers_keep_what_the_guard_requires() {
+    let sources = [
+        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
+        include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
+        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
+        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
+        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
+    ];
+
+    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
+        module app;
+
+        using std.sync;
+
+        struct State { mut count: i32; }
+
+        func state(pos guard: &mut std.sync.SpinLockGuard<State>) -> &mut State
+            requires(trusted std.sync.spin_lock.acquired(&guard.acquisition))
+            ensures(trusted std.sync.spin_lock.acquired(&guard.acquisition))
+            borrows(guard)
+        {
+            return guard.get();
+        }
+
+        func bump(pos state: &mut State) { state.count += 1; }
+
+        func increment(pos lock: &std.sync.SpinLock<State>)
+            requires(trusted std.sync.spin_lock.valid(marker = &lock.prepared.instance))
+        {
+            let mut guard: std.sync.SpinLockGuard<State> = lock.lock();
+            let value = state(&mut guard);
+
+            bump(value);
+            guard.unlock();
+        }
+    "#]));
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
 fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
     let sources = [
         include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
