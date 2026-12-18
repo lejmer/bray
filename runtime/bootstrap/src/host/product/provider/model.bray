@@ -216,6 +216,7 @@ trusted internal func publish_activation(pos slot: &core.atomic.Atomic<usize>, p
 // wire value. it never disposes or overwrites an existing owning destination.
 trusted internal func publish_provider<T>(pos output: DataPointer<T>, pos value: T)
     requires(trusted native_host())
+    writes(output)
     uses(raw_memory, unchecked_init)
 {
     let writable = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>

@@ -82,6 +82,7 @@ trusted internal func access(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )
+    writes()
     uses(raw_memory, unchecked_alias)
 {
     trusted certify(&cursor.*, false);
@@ -103,6 +104,7 @@ trusted internal func root(
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.incoming.report),
     )
+    writes()
     uses(raw_memory, unchecked_alias)
 {
     trusted certify(&cursor.*, true);

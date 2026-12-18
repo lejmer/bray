@@ -121,6 +121,7 @@ trusted internal func compatibility(
 // A present value is the actual Source-owned OS-entry scope, never an ID lookup.
 trusted internal func driver_scope(pos pointer: DataPointer<DataPointer<Scope>>) -> u64?
     requires(trusted bray.runtime.bootstrap.scheduler.driver_entry(scope = pointer))
+    writes()
     uses(intrinsic, raw_memory)
 {
     let authorize = trusted lambda(pos pointer: DataPointer<DataPointer<Scope>>)
