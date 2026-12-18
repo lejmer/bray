@@ -1617,7 +1617,7 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
                     compilation.check_diagnostics(),
                     if target == SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc) && index == 1
                     {
-                        bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven
+                        bray_diagnostics::DiagnosticKind::CheckingIncompleteLifecycleStorage
                     } else {
                         bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                     },

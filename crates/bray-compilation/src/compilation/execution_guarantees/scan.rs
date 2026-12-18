@@ -796,6 +796,12 @@ mod tests {
                 trusted func root(pos flag: bool) -> bool
                     uses(foreign_call)
                     executes(total)
+                {
+                    return native_value(ARGUMENT);
+                }
+
+                trusted func asserted(pos flag: bool) -> bool
+                    uses(foreign_call)
                     ensures(result)
                 {
                     return native_value(ARGUMENT);
@@ -811,6 +817,11 @@ mod tests {
                 assert_goal_state_diagnostic_kind(
                     checked.check_diagnostics(),
                     DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                );
+
+                assert_goal_state_diagnostic_kind(
+                    checked.check_diagnostics(),
+                    DiagnosticKind::CheckingPostconditionNotProven,
                 );
             }
         }

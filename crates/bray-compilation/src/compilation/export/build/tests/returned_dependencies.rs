@@ -1674,11 +1674,11 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
         ),
         (
             "let owner = create(); let forged = api.identity<Owner>(Owner { marker = owner.marker }); observe(&forged);",
-            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            Some(bray_diagnostics::DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
             "let owner = api.unwrap<Owner>(create_box_carrier()); observe(&owner);",
-            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+            Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
             "let owner = api.choose<Owner>(create(), Owner { marker = Marker {} }, false); observe(&owner);",

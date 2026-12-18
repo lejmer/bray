@@ -2831,10 +2831,11 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
             true,
         ),
     ] {
-        let asynchronous = if asynchronous {
-            "async"
+        // The future of the awaited call holds a raw pointer, which isn't transferable.
+        let (asynchronous, requirement) = if asynchronous {
+            ("async", "requires(same_thread_execution())")
         } else {
-            ""
+            ("", "")
         };
 
         let consumer = execution_consumer(
@@ -2844,7 +2845,7 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
             module app;
             using example.package.api;
             using core.memory;
-            {asynchronous} func caller() {{
+            {asynchronous} func caller() {requirement} {{
                 let receipt = {{
                     let payload: u32 = 0;
                     yield trusted {value};
