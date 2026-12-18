@@ -52,6 +52,7 @@ internal func deadlines(
             owner = bray.runtime.bootstrap.deadline.optional_view(&result)
         )
     )
+    writes()
     executes(total)
 {
     let cell = &(trusted domain(owner)).deadlines;

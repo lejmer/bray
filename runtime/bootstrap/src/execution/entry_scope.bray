@@ -121,6 +121,7 @@ trusted internal func native_scope_enter(
 }
 
 trusted internal func validate_native_scope(pos bytes: usize, pos align: usize)
+    writes()
     uses(intrinsic)
 {
     // Check before changing ownership, so an ABI mismatch cannot strand a live

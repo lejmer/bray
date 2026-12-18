@@ -330,7 +330,7 @@ fn failed_conditions_distinguish_staged_owned_arguments() {
 
 #[test]
 fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
-    for (role, cleanup, body) in [
+    for (role, requirement, body) in [
         (
             DiagnosticContractObligationKind::CallRequirement,
             "",
@@ -353,13 +353,8 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             "#,
         ),
         (
-            DiagnosticContractObligationKind::CleanupRequirement,
-            r#"
-                trusted destruct()
-                    requires(trusted live(owner = &self, count = 42))
-                {
-                }
-            "#,
+            DiagnosticContractObligationKind::TypeRequirement,
+            "requires(trusted live(owner = &self, count = 42))",
             r#"
                 func caller()
                 {
@@ -376,9 +371,9 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             trusted module app;
 
             struct Owner
+                {requirement}
             {{
                 value: usize;
-                {cleanup}
             }}
 
             trusted predicate live(owner: &Owner, count: usize);
@@ -445,16 +440,24 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             DiagnosticContractObligationKind::Postcondition => {
                 assert_eq!(arguments[0], DiagnosticCondition::Result);
             }
-            DiagnosticContractObligationKind::CleanupRequirement => {
-                let DiagnosticCondition::Source(subject) = &arguments[0] else {
-                    panic!("cleanup must identify the produced owner: {obligation:#?}");
-                };
+            DiagnosticContractObligationKind::TypeRequirement => {
+                assert!(
+                    matches!(&arguments[0], DiagnosticCondition::Named(path)
+                    if path.iter().map(bray_diagnostics::DiagnosticName::as_str).eq(["self"])),
+                    "{obligation:#?}"
+                );
 
-                assert!(subject.structured_output_source().contains("value = 42"), "{subject}");
+                // The failure points at where the body makes the owner.
+                let range = failure.primary_span().expect("the failure has a source").range();
+                let made = source.find("value = 42").expect("fixture makes the owner");
+                let start = usize::try_from(range.start().bytes()).expect("source offset fits host");
+                let end = usize::try_from(range.end().bytes()).expect("source offset fits host");
+
+                assert!(start <= made && made < end, "{failure:#?}");
             }
             DiagnosticContractObligationKind::ExecutionRequirement
-            | DiagnosticContractObligationKind::TypeRequirement => {
-                unreachable!("this fixture checks the contracts of calls")
+            | DiagnosticContractObligationKind::CleanupRequirement => {
+                unreachable!("this fixture checks the contracts of calls and what types require")
             }
         }
 
@@ -517,7 +520,7 @@ fn invalidated_trusted_conditions_identify_the_argument_change() {
     let change = failure
         .related_locations()
         .iter()
-        .find(|location| location.kind().as_str() == "value_changed")
+        .find(|location| location.kind().as_str() == "trusted_evidence_end")
         .unwrap_or_else(|| panic!("the known argument change must survive: {failure:#?}"));
 
     let operation = source.find("opaque(&mut owner)").expect("fixture has its modifying call");

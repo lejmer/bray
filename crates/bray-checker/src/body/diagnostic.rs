@@ -43,19 +43,20 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let (required, actual) = inputs(request, invocation.map(|(_, selection)| selection))?;
 
-        let described = |inputs: &[DiagnosticCondition]| match requirement.condition {
+        let described = |condition: Option<ConstantTermId>, inputs: &[DiagnosticCondition]| match condition {
             Some(condition) => condition_over(request.context(), condition, inputs),
             None => Ok(DiagnosticCondition::Unknown),
         };
 
+        // The requirement as the callee states it, and the part that the call lacks as the body passes it.
         let obligation = DiagnosticContractObligation {
             kind: if requirement.cleanup {
                 DiagnosticContractObligationKind::CleanupRequirement
             } else {
                 DiagnosticContractObligationKind::CallRequirement
             },
-            required: described(&required)?,
-            actual: described(&actual)?,
+            required: described(requirement.condition, &required)?,
+            actual: described(requirement.missing.or(requirement.condition), &actual)?,
         };
 
         let category = invocation.map_or(DiagnosticExpressionCategory::ControlFlow, |(expression, _)| {

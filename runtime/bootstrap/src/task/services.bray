@@ -49,6 +49,7 @@ trusted internal predicate native_services(owner: &Services);
 trusted internal func borrow_services(pos owner: &DataPointer<Services>) -> &Services
     requires(trusted service_slot(owner = owner))
     ensures(trusted native_services(owner = result))
+    writes()
     uses(raw_memory, unchecked_alias)
 {
     let pointer = trusted std.memory.read<DataPointer<Services>>(std.memory.address_of<DataPointer<Services>>(owner));

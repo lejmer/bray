@@ -374,6 +374,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                     cleanup: call.is_cleanup(),
                     domain: predicate.domain(),
                     condition,
+                    missing: None,
                     evidence_ends: Vec::new(),
                 });
             }

@@ -299,6 +299,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 cleanup: call.is_cleanup(),
                 domain: PredicateDomain::Trusted,
                 condition: predicate.condition(),
+                missing: None,
                 evidence_ends: Vec::new(),
             });
         }
@@ -646,7 +647,7 @@ pub(super) fn with_trusted(condition: &ExecutionCondition, value: bool) -> Execu
 }
 
 /// Returns the conditions that all have to hold for a condition to hold.
-fn conjuncts(values: &SemanticValueStore, condition: ConstantTermId) -> Vec<ConstantTermId> {
+pub(super) fn conjuncts(values: &SemanticValueStore, condition: ConstantTermId) -> Vec<ConstantTermId> {
     match values.constant_term_data(condition) {
         ConstantTermData::Binary {
             operation: ConstantBinaryOperation::LogicalAnd,
