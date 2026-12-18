@@ -135,6 +135,7 @@ impl Compilation {
         let pointers = self.written_pointers(&mir, &declared)?;
 
         let defaults = self.default_values(&mir, key, cancellation)?;
+        let parts = self.default_borrowed_parts(&mir)?;
 
         let ends = self.end_changes(&mir, calls, key, cancellation)?;
 
@@ -152,6 +153,7 @@ impl Compilation {
             shared_changes: &|whole| kept.shared_changes(whole),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
+            holds_part: &|whole, part| parts.get(&(whole, part)).copied().unwrap_or(true),
             end_changes: &|ty| ends[&ty],
             body: own.map(|own| &*declared[&own]),
             call_parts: &call_parts,
