@@ -462,7 +462,7 @@ const BLOCK: &str = "using core.memory;
 fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
     let functions = [
         "func retagged(pos block: &mut Block) { block.tag = 1; }",
-        "func retagged_behind(pos block: &mut Block) { let tag = &mut block.tag; tag = 2; }",
+        "func retagged_behind(pos block: &mut Block) { let tag = &mut block.tag; tag.* = 2; }",
         "func bumped(pos block: &mut Block) {
             let pointer = block.pointer;
             let count = block.bytes;
@@ -483,7 +483,7 @@ fn a_value_built_from_copied_fields_owns_nothing() {
         "func replaced(pos block: &mut Block) {
             let copy: Block = { pointer = block.pointer, bytes = block.bytes, tag = 0 };
             block.tag = 3;
-            block = copy;
+            block.* = copy;
         }",
     ];
 

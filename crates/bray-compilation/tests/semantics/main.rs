@@ -63,6 +63,7 @@ mod real_power;
 mod reborrowing;
 mod recursion;
 mod recursive_dependencies;
+mod reference_bindings;
 mod replacement;
 mod returned_assignments;
 mod returned_values;

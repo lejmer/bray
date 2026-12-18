@@ -53,7 +53,7 @@ fn terminal_destructor_rejects_helper_installation_before_abnormal_exit() {
 
         func replace(pos value: &mut Child, pos fail: bool)
         {
-            value = Child
+            value.* = Child
             {
             };
 
@@ -91,7 +91,7 @@ fn terminal_destructor_allows_scalar_teardown_through_helper() {
 
         func clear(pos value: &mut i32)
         {
-            value = 0;
+            value.* = 0;
         }
 
         struct Owner
@@ -156,7 +156,7 @@ fn terminal_destructor_distinguishes_graceful_dependencies_from_external_ownersh
 
                 destruct()
                 {{
-                    self.child = Child {{}};
+                    self.child.* = Child {{}};
                 }}
             }}
             "#
@@ -215,11 +215,11 @@ fn terminal_destructor_rejects_a_helper_that_may_change_a_part_even_if_it_leaves
 
         func replace_then_clear(pos value: &mut Child?)
         {
-            value = Child
+            value.* = Child
             {
             };
 
-            value = none;
+            value.* = none;
         }
 
         struct Owner
@@ -268,7 +268,7 @@ fn terminal_destructor_checks_branch_aliases() {
                     yield &mut self.right;
                 };
 
-                selected = Child
+                selected.* = Child
                 {
                 };
             }

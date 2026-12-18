@@ -107,7 +107,7 @@ fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
                 }}
                 func advance(pos value: &mut u32)
                 {{
-                    value += 1;
+                    value.* += 1;
                 }}
                 trusted func publish(pos owner: &Owner) -> usize
                     uses(intrinsic)
@@ -191,7 +191,7 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
             extern func replace(pos owner: &mut Owner);
             func advance(pos value: &mut u32)
             {{
-                value += 1;
+                value.* += 1;
             }}
             func observe(pos marker: &Marker)
                 requires(trusted held(owner = marker))

@@ -1822,7 +1822,7 @@ fn terminal_destructor_checks_imported_generic_replacement_types() {
         func replace<T>(pos destination: &mut T, pos value: T)
             with(disposable<T>())
         {
-            destination = value;
+            destination.* = value;
         }
         "#,
     );

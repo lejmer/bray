@@ -390,7 +390,7 @@ fn a_value_keeps_its_condition_while_the_body_waits() {
 
                 let count = &mut guard.count;
 
-                count += 1;
+                count.* += 1;
             }
 
             async func shared_with_a_task()

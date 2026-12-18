@@ -199,7 +199,7 @@ mod tests {
                 func change(pos value: &mut bool)
                     executes(pure)
                 {
-                    value = false;
+                    value.* = false;
                 }
             "#,
             r#"
@@ -208,7 +208,7 @@ mod tests {
                 trusted func change(pos value: &mut bool)
                     executes(pure)
                 {
-                    value = false;
+                    value.* = false;
                 }
             "#,
             r#"

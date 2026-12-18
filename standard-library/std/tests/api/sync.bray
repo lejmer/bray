@@ -16,7 +16,7 @@ internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos ord
     let value: &mut u32 = guard.get();
 
     assert(position == 0);
-    value = 1;
+    value.* = 1;
 }
 
 internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos order: &std.atomic.Atomic<u32>)
@@ -54,7 +54,7 @@ func synchronization_owners_guard_and_publish_values()
         let mut guard: std.sync.SpinLockGuard<i32> = spin.lock();
         let value: &mut i32 = guard.get();
 
-        value = 2;
+        value.* = 2;
     }
 
     {
@@ -69,7 +69,7 @@ func synchronization_owners_guard_and_publish_values()
         let mut guard: std.sync.MutexGuard<i32> = mutex.lock();
         let value: &mut i32 = guard.get();
 
-        value = 5;
+        value.* = 5;
     }
 
     {
@@ -84,7 +84,7 @@ func synchronization_owners_guard_and_publish_values()
         let mut guard: std.sync.RwLockWriteGuard<i32> = lock.write();
         let value: &mut i32 = guard.get();
 
-        value = 11;
+        value.* = 11;
     }
 
     {

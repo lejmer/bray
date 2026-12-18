@@ -89,7 +89,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
     {
         let value: &mut u64 = std.testing.assert_present(map.get_mut(&31));
 
-        value = 310;
+        value.* = 310;
     }
 
     let first: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(map.first());
@@ -154,7 +154,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
 
             let value: &mut u64 = entry.value;
 
-            value += 1;
+            value.* += 1;
         }
     }
 

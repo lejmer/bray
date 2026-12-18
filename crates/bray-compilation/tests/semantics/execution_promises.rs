@@ -356,7 +356,7 @@ fn loops_inside_loops_end_on_their_own() {
 fn a_loop_that_can_start_over_has_no_end() {
     assert_broken(
         r#"
-            func reset(pos value: &mut u64) executes(total) { value = 0; }
+            func reset(pos value: &mut u64) executes(total) { value.* = 0; }
 
             func calls(pos limit: u64) executes(total)
             {

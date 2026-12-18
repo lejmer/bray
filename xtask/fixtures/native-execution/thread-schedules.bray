@@ -177,7 +177,7 @@ internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
             let mut guard: std.sync.MutexGuard<u32> = counter.lock();
             let value: &mut u32 = guard.get();
 
-            value += 1;
+            value.* += 1;
         }
 
         remaining -= 1;
@@ -261,7 +261,7 @@ trusted internal async func increment_spin_lock(pos counter: &std.sync.SpinLock<
 
             let value: &mut u32 = guard.get();
 
-            value += 1;
+            value.* += 1;
         }
 
         remaining -= 1;

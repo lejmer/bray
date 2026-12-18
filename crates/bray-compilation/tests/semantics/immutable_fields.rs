@@ -78,7 +78,7 @@ fn an_immutable_field_stays_while_other_code_changes_the_rest() {
                 requires(slot.id > 5)
                 with(disposable<T>())
             {
-                value<T>(slot) = next;
+                value<T>(slot).* = next;
                 high(slot.id);
             }
         "#,
@@ -100,14 +100,14 @@ fn a_field_is_forgotten_when_other_code_can_change_it() {
             func inside_a_mutable_field(pos outer: &mut Outer)
                 requires(outer.id > 5, outer.open > 5, outer.inner.limit > 5)
             {
-                inner(outer) = { count = 1, limit = 1 };
+                inner(outer).* = { count = 1, limit = 1 };
                 high(outer.inner.limit);
             }
 
             func replaced(pos outer: &mut Outer, pos other: Outer)
                 requires(outer.id > 5)
             {
-                whole(outer) = other;
+                whole(outer).* = other;
                 high(outer.id);
             }
 
@@ -129,7 +129,7 @@ fn a_field_is_forgotten_when_other_code_can_change_it() {
                 requires(second.id > 5)
                 with(disposable<T>())
             {
-                choose<T>(second, other) = next;
+                choose<T>(second, other).* = next;
                 high(second.id);
             }
         "#,

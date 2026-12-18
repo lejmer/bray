@@ -980,7 +980,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
             let value: &mut i32 = guard.get();
 
-            value += 1;
+            value.* += 1;
 
             guard.unlock();
         }
@@ -1026,7 +1026,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
 
                 guard.unlock();
 
-                value += 1;
+                value.* += 1;
             }
         "#,
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
@@ -1054,7 +1054,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 
         internal func update(pos table: &mut HashTable<i32>, index: usize) {
             let value: &mut i32 = trusted hash_table_item_mut(table, index = index);
-            value += 1;
+            value.* += 1;
         }
 
         internal func remove(pos table: &mut HashTable<i32>, index: usize) -> i32 {
@@ -1094,7 +1094,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             internal func use_after_remove(pos table: &mut std.collection.HashTable<i32>, index: usize) {
                 let value: &mut i32 = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
                 let removed: i32 = trusted std.collection.hash_table_take<i32>(table, index = index);
-                value += removed;
+                value.* += removed;
             }
             "#,
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
@@ -1108,7 +1108,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             internal func metadata_while_borrowed(pos table: &mut std.collection.HashTable<i32>, index: usize) {
                 let value = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
                 table.count = 0;
-                value += 1;
+                value.* += 1;
             }
             "#,
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
@@ -1129,7 +1129,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 
         internal func metadata(pos table: &mut std.collection.HashTable<i32>, index: usize) {
             let value = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
-            value += 1;
+            value.* += 1;
             table.count = 0;
         }
         internal func independent(
@@ -1139,7 +1139,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         ) {
             let value = trusted std.collection.hash_table_item_mut<i32>(left, index = index);
             let removed = trusted std.collection.hash_table_take<i32>(right, index = index);
-            value += removed;
+            value.* += removed;
         }
     "#;
 
@@ -3747,7 +3747,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             ensures(trusted std.sync.spin_lock.acquired(&guard.acquisition)) {
             return guard.get();
         }
-        func change(pos value: &mut u32, pos callback: func() -> unit) { callback(); value += 1; }
+        func change(pos value: &mut u32, pos callback: func() -> unit) { callback(); value.* += 1; }
         func caller(pos callback: func() -> unit) {
             let lock = std.sync.SpinLock<u32>(0);
             let mut guard = lock.lock();
@@ -3759,7 +3759,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             let owner: std.sync.SpinLock<u32> = { prepared = moved };
             let mut guard = owner.lock();
             let value = guard.get();
-            value += 1;
+            value.* += 1;
         }
         func reconstructed_preparation() {
             let original = std.sync.SpinLock<u32>.prepare(7);
