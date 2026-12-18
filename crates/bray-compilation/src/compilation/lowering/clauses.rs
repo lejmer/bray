@@ -138,7 +138,10 @@ impl Compilation {
     }
 
     /// Returns the condition that applies a built-in execution predicate, such as `same_thread_execution()`.
-    fn execution_predicate_term(&self, hook: ImplementationHook) -> Result<ConstantTermId, FactQueryError> {
+    pub(in crate::compilation) fn execution_predicate_term(
+        &self,
+        hook: ImplementationHook,
+    ) -> Result<ConstantTermId, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let predicate = self

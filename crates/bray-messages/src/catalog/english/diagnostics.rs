@@ -1263,6 +1263,13 @@ const CHECKING_NATIVE_STATIC_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[Messag
     "native static storage uses a complete foreign data representation or an incomplete pointee type",
 )];
 
+const CHECKING_THREAD_LOCAL_STATIC_MAIN_THREAD_TYPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(
+        " can only exist on the main thread, but a thread-local static has an instance on every thread",
+    ),
+];
+
 const CHECKING_FIXED_LAYOUT_QUERY_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
     MessageTemplatePart::Text(" requires a complete fixed-size type"),
@@ -2207,6 +2214,10 @@ const NOTE_GUARD_SELF_CONTAINED_CONTENT: &[MessageTemplatePart] = &[MessageTempl
     "A static outlives every borrow, so what a `Guarded` in it holds can't hold a borrow. Change the type of the guarded content.",
 )];
 
+const NOTE_KEEP_MAIN_THREAD_STATE_OWNED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Keep main-thread state in a value that the main thread owns, and lend it to the code that needs it.",
+)];
+
 const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Pass arguments that meet every `with(...)` constraint of the static.",
 )];
@@ -2368,6 +2379,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
         | DiagnosticNoteKind::GuardSelfContainedContent
+        | DiagnosticNoteKind::KeepMainThreadStateOwned
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints
         | DiagnosticNoteKind::StateConditionForTypeParameters
@@ -2972,6 +2984,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingExportedStaticSurfaceUnsupported => {
             MessageTemplate::new(CHECKING_EXPORTED_STATIC_SURFACE_UNSUPPORTED)
         }
+        DiagnosticKind::CheckingThreadLocalStaticMainThreadType => {
+            MessageTemplate::new(CHECKING_THREAD_LOCAL_STATIC_MAIN_THREAD_TYPE)
+        }
         DiagnosticKind::CheckingNativeStaticTypeUnsupported => {
             MessageTemplate::new(CHECKING_NATIVE_STATIC_TYPE_UNSUPPORTED)
         }
@@ -3296,6 +3311,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
         | DiagnosticNoteKind::GuardSelfContainedContent
+        | DiagnosticNoteKind::KeepMainThreadStateOwned
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
         DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
@@ -3483,6 +3499,7 @@ const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::MarkStaticThreadLocal => MessageTemplate::new(NOTE_MARK_STATIC_THREAD_LOCAL),
         DiagnosticNoteKind::EndStaticAnywhere => MessageTemplate::new(NOTE_END_STATIC_ANYWHERE),
         DiagnosticNoteKind::GuardSelfContainedContent => MessageTemplate::new(NOTE_GUARD_SELF_CONTAINED_CONTENT),
+        DiagnosticNoteKind::KeepMainThreadStateOwned => MessageTemplate::new(NOTE_KEEP_MAIN_THREAD_STATE_OWNED),
         DiagnosticNoteKind::FixStaticSelfReferenceArguments => {
             MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
         }

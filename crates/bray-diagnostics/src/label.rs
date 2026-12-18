@@ -174,6 +174,8 @@ pub enum DiagnosticLabelKind {
     InvalidDeclaration,
     /// Label for a type condition that doesn't hold.
     UnsatisfiedTypeCondition,
+    /// Label for a written type whose values can only exist on the main thread.
+    MainThreadOnlyType,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
@@ -324,6 +326,7 @@ impl DiagnosticLabelKind {
             Self::DuplicateDeclaration => "duplicate_declaration",
             Self::InvalidDeclaration => "invalid_declaration",
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
+            Self::MainThreadOnlyType => "main_thread_only_type",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",

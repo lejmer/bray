@@ -807,6 +807,10 @@ impl DiagnosticKind {
             Self::CheckingExternStaticSurfaceUnsupported
             | Self::CheckingExportedStaticSurfaceUnsupported
             | Self::CheckingNativeStaticTypeUnsupported => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingThreadLocalStaticMainThreadType => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::KeepMainThreadStateOwned]),
+            ),
             Self::CheckingTargetAbiRepresentationUnsupported => Self::quality_source(
                 &[TargetTriple, CallableAbi, TargetRepresentation],
                 primary_components!(&[TargetTriple, CallableAbi, TargetRepresentation]),
