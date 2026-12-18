@@ -10,7 +10,7 @@ use bray_diagnostics::{
 };
 use bray_ir::MirPlaceEffect;
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, BorrowKind};
+use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
 use crate::body::{AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin};
 use crate::diagnostic::escaping_storage_dependency_diagnostic;
@@ -28,6 +28,21 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
     let source = request.source(record.source());
 
     let (label, hint) = storage_access_label_and_hint(kind);
+
+    // Replacing a whole binding that holds a `&mut` borrow usually means to change what it borrows.
+    let replaces_borrow = matches!(purpose, StorageAccessPurpose::Write | StorageAccessPurpose::Assignment)
+        && record.projections().is_empty()
+        && matches!(
+            request.semantic_values().type_data(record.reached_type()),
+            TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+        );
+
+    let hint = match kind {
+        DiagnosticKind::CheckingMissingMutationAuthority if replaces_borrow => {
+            Some(DiagnosticNoteKind::WriteThroughBorrow)
+        }
+        _ => hint,
+    };
 
     let argument = diagnostic_storage_access(request, storage, access, purpose)?;
 

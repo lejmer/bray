@@ -183,7 +183,7 @@ trusted internal func acquire_worker_ready(
         let mut guard = trusted (trusted context(selected)).pending.lock();
         let pending = trusted guard.get();
 
-        pending = ready;
+        pending.* = ready;
     }
 
     return true;

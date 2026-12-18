@@ -5,7 +5,7 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind, BoundUnitView,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{BorrowKind, GenericArgument, TypeData};
+use bray_symbols::{GenericArgument, TypeData};
 
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -535,11 +535,6 @@ fn propagate_assignment<C>(
     let actual = variables.get(value).copied().and_then(|value| inference.evidence(value));
 
     let expected_data = request.semantic_values().type_data(expected);
-
-    let expected = match expected_data {
-        TypeData::Borrow { kind: BorrowKind::Mutable, target } => *target,
-        _ => expected,
-    };
 
     if assignment.operator().binary_operator().is_some() {
         if actual.is_none() {

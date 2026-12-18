@@ -93,7 +93,7 @@ trusted internal func acquire_ready(pos selected: &Current, pos owner: &Referenc
         let mut guard = trusted value.pending.lock();
         let pending = trusted guard.get();
 
-        pending = ready;
+        pending.* = ready;
     }
 
     return true;
@@ -114,7 +114,7 @@ trusted internal func take_ready(pos value: &Context) -> bray.runtime.bootstrap.
         case none { yield trusted core.target.abort(); }
     };
 
-    pending = none;
+    pending.* = none;
 
     return ready;
 }

@@ -580,7 +580,7 @@ trusted internal func native_directory_next(
     {
         if first != 0
         {
-            first = 0;
+            first.* = 0;
         }
         else if trusted std.os.windows.find_next_file_w(
             native_handle,

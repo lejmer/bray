@@ -499,6 +499,17 @@ where
             return Ok(());
         }
 
+        // A function's parameter is a binding of its own, like a local, and a borrow is a value that it holds. So the
+        // name stands for the binding, and assigning it replaces the borrow.
+        let entry = match target {
+            StorageBindingTarget::Parameter(_) | StorageBindingTarget::AnonymousParameter(_)
+                if !identity.borrows_input_storage(self.request.unit().key().kind()) =>
+            {
+                entry.map(|entry| EntryStorage { borrow: None, ..entry })
+            }
+            _ => entry,
+        };
+
         let storage = self.builder_mut().push_identity(identity).unwrap_or_else(|error| {
             panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
         });

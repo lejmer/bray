@@ -54,11 +54,17 @@ pub fn changed_inputs(
     let mut owned = BTreeMap::new();
 
     for (storage, data) in unit.storages_with_ids() {
+        let holds_borrow = matches!(constants.type_data(data.ty()), TypeData::Borrow { .. });
+
         // A destructor's receiver stays in the storage of its owner, but the body may change it like one of its own.
-        if let MirStorageKind::Parameter(position) | MirStorageKind::BorrowedParameter(position) = data.kind()
-            && !matches!(constants.type_data(data.ty()), TypeData::Borrow { .. })
-        {
-            owned.insert(storage, *position);
+        let position = match data.kind() {
+            MirStorageKind::Parameter(position) => Some(position),
+            MirStorageKind::BorrowedParameter(position) if !holds_borrow => Some(position),
+            _ => None,
+        };
+
+        if let Some(position) = position {
+            owned.insert(storage, (*position, holds_borrow));
         }
     }
 
@@ -70,8 +76,11 @@ pub fn changed_inputs(
 
     let mut add = |storage: MirStorageId, projections: &[MirProjection], effect| {
         // What an input leads to is in other storage.
-        if let Some(position) = owned.get(&storage)
+        // A parameter that holds a borrow changes only when the body replaces the borrow. Moving the borrow on leaves the
+        // value that the caller lent.
+        if let Some((position, holds_borrow)) = owned.get(&storage)
             && let Some(change) = change(effect)
+            && !(*holds_borrow && change == DiagnosticOwnedInputChange::Moved)
             && !is_behind_reference(projections)
         {
             let current = changes.entry(*position).or_insert(change);
