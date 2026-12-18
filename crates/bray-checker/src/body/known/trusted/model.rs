@@ -62,6 +62,8 @@ pub(super) struct Claim {
     /// The type of the values that it speaks of.
     pub(super) value: Option<TypeId>,
     pub(super) is_ownership: bool,
+    /// Whether a predicate of the program makes the claim. It may observe anything that its arguments lead to.
+    pub(super) is_opaque: bool,
 }
 
 /// Memory that a call gave to the body as its owner.

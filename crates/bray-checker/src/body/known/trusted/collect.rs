@@ -511,6 +511,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             memory: Origins::new(),
             value,
             is_ownership: known.is_some_and(|known| known.is_ownership),
+            is_opaque: known.is_none(),
         };
 
         let unless = without_trusted(evidence);
