@@ -1,16 +1,17 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::hash::Hash;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind,
-    MirPlace, MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId, MirValueOrigin,
+    MirPlace, MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::find::BodyPremises;
 use super::lent::lent_operands;
 use super::operations::ContractCall;
+use super::origins::{Origin, Origins};
 use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
@@ -18,59 +19,6 @@ use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, created_parts, evaluates_default};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
-
-/// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum Origin {
-    /// The body allocated the memory.
-    Allocation(MirValueId),
-    /// A call gave the memory to the body with this result. Code outside the body may know it too, unless the call
-    /// promises that the body owns it.
-    Given(MirValueId),
-    /// The memory is a storage of the body itself.
-    Storage(MovePathId),
-    /// What a storage held when the body started, or got from other code, leads to the memory.
-    Reached(MovePathId),
-    /// Code outside the body may know the memory.
-    Outside,
-    /// The memory may be any other memory, because the check doesn't follow which pointer this is.
-    Anywhere,
-}
-
-impl Origin {
-    /// Whether only the body can reach the memory, when nothing in `shared` is handed to other code.
-    fn is_private(self, shared: &Origins) -> bool {
-        matches!(self, Self::Allocation(_) | Self::Storage(_)) && !shared.contains(&self)
-    }
-}
-
-/// Whether a pointer to some memory was made from a pointer that other code got. Other code changes only what it
-/// reaches through the pointers that it got, even where another pointer leads to the same memory.
-pub(super) fn is_handed_over(memory: &Origins, handed: &Origins) -> bool {
-    !memory.is_disjoint(handed)
-        || !memory.is_empty() && handed.contains(&Origin::Anywhere)
-        || !handed.is_empty() && memory.contains(&Origin::Anywhere)
-}
-
-/// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
-pub(super) fn may_overlap(left: &Origins, right: &Origins, shared: &Origins) -> bool {
-    left.iter().any(|left| {
-        right.iter().any(|right| {
-            left == right
-                || [left, right].contains(&&Origin::Anywhere)
-                || !left.is_private(shared) && !right.is_private(shared)
-        })
-    })
-}
-
-/// Whether code outside the body may know memory, after the body has handed `shared` to other code.
-pub(super) fn is_known_outside(origins: &Origins, shared: &Origins) -> bool {
-    origins
-        .iter()
-        .any(|origin| matches!(origin, Origin::Outside | Origin::Anywhere) || shared.contains(origin))
-}
-
-pub(super) type Origins = BTreeSet<Origin>;
 
 /// What an operation does to raw memory.
 pub(super) struct MemoryChange {
@@ -409,6 +357,19 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 &lent_operands(self.premises.terms, kind, |declared, kept| declared.lists_borrows && !kept),
                 terms,
             );
+
+            // A borrow of a place of the body leads to its storage, also where an index chosen at run time leaves the
+            // borrow without a name of its own.
+            if let MirOperationKind::Borrow { place, .. } = kind
+                && !is_behind_reference(place.projections())
+            {
+                let paths = self.premises.facts.move_paths();
+
+                result.insert(match self.reached(paths.root(place.storage())) {
+                    Origin::Reached(root) => Origin::Storage(root),
+                    outside => outside,
+                });
+            }
 
             if self.premises.terms.uses_outside(id) {
                 let outside = given_memory(self.premises.terms, id, operation)

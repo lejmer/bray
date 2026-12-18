@@ -9,9 +9,8 @@ use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
 use crate::body::known::find::CheckedOutcome;
-use crate::body::known::memory::{
-    MemoryChange, MemoryChangeKind, Origin, Origins, is_handed_over, is_known_outside, may_overlap,
-};
+use crate::body::known::memory::{MemoryChange, MemoryChangeKind};
+use crate::body::known::origins::{Origin, Origins, is_handed_over, is_known_outside, may_overlap};
 use crate::body::parts::overlay;
 use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Dependence;
