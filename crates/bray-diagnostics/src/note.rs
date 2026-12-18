@@ -266,6 +266,10 @@ pub enum DiagnosticNoteKind {
     LimitDestructorCallEffects,
     BreakStaticCycle,
     MarkStaticThreadLocal,
+    /// Give a static a type whose values can end anywhere, because no code finishes a static.
+    EndStaticAnywhere,
+    /// Keep borrows out of what a `Guarded` in a static holds, because a static outlives every borrow.
+    GuardSelfContainedContent,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -408,6 +412,8 @@ impl DiagnosticNoteKind {
             Self::LimitDestructorCallEffects => "limit_destructor_call_effects",
             Self::BreakStaticCycle => "break_static_cycle",
             Self::MarkStaticThreadLocal => "mark_static_thread_local",
+            Self::EndStaticAnywhere => "end_static_anywhere",
+            Self::GuardSelfContainedContent => "guard_self_contained_content",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

@@ -481,7 +481,7 @@ impl<'body> Loans<'body> {
     /// Returns whether the result of the body may hold a loan.
     pub(in crate::body) fn may_return(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
-            LoanOrigin::Borrow(_) => self.outlives_body(loan),
+            LoanOrigin::Borrow(_) => self.can_leave_body(loan),
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
@@ -499,7 +499,7 @@ impl<'body> Loans<'body> {
     pub(in crate::body) fn may_store_outside(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
             // An input that the caller keeps is only there for this body to look at.
-            LoanOrigin::Borrow(_) => self.outlives_body(loan) && !self.borrows_lent_storage(loan),
+            LoanOrigin::Borrow(_) => self.can_leave_body(loan) && !self.borrows_lent_storage(loan),
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
@@ -519,6 +519,22 @@ impl<'body> Loans<'body> {
             .expect("a borrowed storage belongs to its body");
 
         !loan.is_behind_reference() && matches!(storage.kind(), MirStorageKind::BorrowedParameter(_))
+    }
+
+    /// Returns whether a loan can leave the body that makes it. A borrow of a thread-local static can't, like a borrow
+    /// of a local, because the thread that the borrow goes to may end before the borrow does.
+    fn can_leave_body(&self, loan: LoanId) -> bool {
+        let storage = self
+            .unit
+            .storage(self.loan(loan).place().storage())
+            .expect("a borrowed storage belongs to its body");
+
+        let thread_local = matches!(
+            storage.kind(),
+            MirStorageKind::Static(selection) if (self.rules.is_thread_local)(selection.template().declaration())
+        );
+
+        self.outlives_body(loan) && (self.loan(loan).is_behind_reference() || !thread_local)
     }
 
     /// Returns whether a loan's storage still exists when the body returns.

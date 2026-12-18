@@ -852,6 +852,8 @@ impl DiagnosticKind {
                     [
                         DiagnosticNoteKind::StateConditionForTypeParameters,
                         DiagnosticNoteKind::ImplementForSatisfyingTypes,
+                        DiagnosticNoteKind::EndStaticAnywhere,
+                        DiagnosticNoteKind::GuardSelfContainedContent,
                     ]
                 ),
             ),

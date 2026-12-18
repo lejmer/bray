@@ -2,7 +2,7 @@
 
 use bray_binder::SymbolQueryProvider;
 use bray_symbols::{
-    CheckedConstraint, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest, TypeCondition, TypeId,
+    AnySymbolId, CheckedConstraint, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest, TypeCondition, TypeId,
 };
 
 use super::Compilation;
@@ -17,12 +17,22 @@ impl Compilation {
         key: &bray_bound_tree::BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
-        let symbols = self.symbol_graph()?;
-        let context = self.binding_context(cancellation)?;
-
-        let own = symbols
+        let own = self
+            .symbol_graph()?
             .symbol_for_key(key.declared_owner())
             .expect("a unit belongs to a declaration");
+
+        self.declared_type_conditions(own, cancellation)
+    }
+
+    /// Returns the type conditions that a declaration and the generic declarations around it state.
+    pub(in crate::compilation) fn declared_type_conditions(
+        &self,
+        own: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let context = self.binding_context(cancellation)?;
 
         let mut conditions = Vec::new();
         let mut equalities = Vec::new();
