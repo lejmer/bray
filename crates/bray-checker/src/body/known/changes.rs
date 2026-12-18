@@ -8,7 +8,7 @@ use bray_symbols::TypeId;
 
 use super::lent::lent_operands;
 use super::memory::MemoryOrigins;
-use super::origins::{Origin, Origins};
+use super::origins::{Extent, Origin, Origins};
 use crate::body::loans::is_behind_reference;
 use crate::body::terms::{TermsAt, evaluates_default};
 
@@ -19,6 +19,8 @@ pub(super) struct MemoryChange {
     pub(super) changed: Origins,
     /// The memory that other code or other memory knows afterwards.
     pub(super) shared: Origins,
+    /// The values that it changes, when it changes them through a pointer.
+    pub(super) reached: Option<Extent>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +65,7 @@ impl MemoryOrigins<'_, '_> {
             kind: MemoryChangeKind::MoveOut,
             changed,
             shared: Origins::new(),
+            reached: None,
         })
     }
 
@@ -78,6 +81,7 @@ impl MemoryOrigins<'_, '_> {
                     kind: MemoryChangeKind::OtherCode { outside: false },
                     changed: Origins::new(),
                     shared: self.of_operands(memory.operands(), terms),
+                    reached: None,
                 });
             }
 
@@ -93,6 +97,7 @@ impl MemoryOrigins<'_, '_> {
                 kind: MemoryChangeKind::OtherCode { outside: false },
                 changed: Origins::new(),
                 shared: self.of_operand(value, terms),
+                reached: None,
             });
         }
 
@@ -102,6 +107,7 @@ impl MemoryOrigins<'_, '_> {
                 kind: MemoryChangeKind::OtherCode { outside: false },
                 changed: self.of_uses(kind, |operand| self.of_operand(operand, terms), terms),
                 shared: Origins::new(),
+                reached: None,
             });
         }
 
@@ -147,6 +153,7 @@ impl MemoryOrigins<'_, '_> {
                 Origins::new()
             },
             changed,
+            reached: None,
         })
     }
 
@@ -154,24 +161,24 @@ impl MemoryOrigins<'_, '_> {
     fn access(&self, memory: &MirMemoryOperation, terms: &TermsAt<'_>) -> Option<MemoryChange> {
         let operands = memory.operands();
 
-        let (kind, pointer, stored) = match memory.kind() {
+        let (kind, pointer, count, stored) = match memory.kind() {
             CheckedMemoryOperationKind::Copy { pointee, .. } => {
-                (MemoryChangeKind::Store(*pointee), 1, Some(&operands[0]))
+                (MemoryChangeKind::Store(*pointee), 1, operands.get(2), Some(&operands[0]))
             }
             CheckedMemoryOperationKind::Write { pointee }
             | CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => {
-                (MemoryChangeKind::Store(*pointee), 0, operands.get(1))
+                (MemoryChangeKind::Store(*pointee), 0, None, operands.get(1))
             }
             // The storage stays a value of its own type, which holds any value of the type that it is for.
             CheckedMemoryOperationKind::UninitWrite { .. } => {
                 let storage = self.premises.constants.unborrowed_type(memory.operand_types()[0]);
 
-                (MemoryChangeKind::Store(storage), 0, operands.get(1))
+                (MemoryChangeKind::Store(storage), 0, None, operands.get(1))
             }
             kind => {
                 kind.moving_read_type()?;
 
-                (MemoryChangeKind::MoveOut, 0, None)
+                (MemoryChangeKind::MoveOut, 0, None, None)
             }
         };
 
@@ -179,6 +186,10 @@ impl MemoryOrigins<'_, '_> {
             kind,
             changed: self.of_operand(&operands[pointer], terms),
             shared: self.of_operands(stored, terms),
+            reached: Some(Extent {
+                pointer: terms.operand(&operands[pointer]),
+                count: count.map(|count| terms.operand(count)),
+            }),
         })
     }
 
@@ -194,6 +205,7 @@ impl MemoryOrigins<'_, '_> {
             kind: MemoryChangeKind::OtherCode { outside: true },
             shared: changed.clone(),
             changed,
+            reached: None,
         })
     }
 }

@@ -79,11 +79,23 @@ fn declaration_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationK
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct MemoryPredicate {
     pub(crate) dependence: Dependence,
-    /// Whether the predicate speaks of as many values from a pointer on as its second argument says. Evidence about
-    /// them is evidence about fewer of them too.
-    pub(crate) has_count: bool,
+    pub(crate) reach: Reach,
     /// Whether the predicate says who owns the memory. Only its owner can end it.
     pub(crate) is_ownership: bool,
+}
+
+/// Which values from a pointer on a predicate about raw memory speaks of.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Reach {
+    /// Values that only the predicate itself knows.
+    Other,
+    /// The one value at its first argument.
+    One,
+    /// As many values from its first argument on as its second argument says. Evidence about them is evidence about
+    /// fewer of them too.
+    Counted,
+    /// Two ranges of values, each a pointer and a count, that share no value.
+    Apart,
 }
 
 /// The types of the values that conditions in one body can mention.
@@ -280,16 +292,20 @@ impl ValueTypes {
                 .provider()
                 .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
 
-            let has_count = matches!(
-                name,
-                "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs"
-            );
+            let reach = match name {
+                "InitializedAs" | "DeviceInitializedAs" => Reach::One,
+                "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs" => {
+                    Reach::Counted
+                }
+                "NonOverlapping" => Reach::Apart,
+                _ => Reach::Other,
+            };
 
             Some((
                 predicate.into(),
                 MemoryPredicate {
                     dependence,
-                    has_count,
+                    reach,
                     is_ownership: name == "OwnedAllocation",
                 },
             ))

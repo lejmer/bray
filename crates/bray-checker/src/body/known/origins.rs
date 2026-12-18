@@ -1,8 +1,11 @@
 use std::collections::BTreeSet;
 
 use bray_ir::MirValueId;
+use bray_symbols::ConstantValueKind;
 
 use crate::body::paths::MovePathId;
+use crate::constant::integer_to_usize;
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -56,3 +59,30 @@ pub(super) fn is_known_outside(origins: &Origins, shared: &Origins) -> bool {
 }
 
 pub(super) type Origins = BTreeSet<Origin>;
+
+/// The values from a pointer on that a claim speaks of or that an access reaches.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Extent {
+    pub(super) pointer: ExecutionCondition,
+    /// How many values, or `None` for one.
+    pub(super) count: Option<ExecutionCondition>,
+}
+
+impl Extent {
+    /// Whether these values include every one of `other`.
+    pub(super) fn covers(&self, other: &Self) -> bool {
+        let known = |extent: &Self| match &extent.count {
+            None => Some(1),
+            Some(count) => match count.kind() {
+                ExecutionConditionKind::Literal(value) => match value.kind() {
+                    ConstantValueKind::Integer(value) => integer_to_usize(value),
+                    _ => None,
+                },
+                _ => None,
+            },
+        };
+
+        self.pointer == other.pointer
+            && (self.count == other.count || known(self).zip(known(other)).is_some_and(|(this, other)| this >= other))
+    }
+}

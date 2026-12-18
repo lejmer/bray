@@ -7,7 +7,7 @@ use super::flow::EvidenceFlow;
 use super::model::{Assumptions, ByType, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
-use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::{Facts, Reach};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about a number of values from a pointer on.
@@ -217,8 +217,7 @@ impl TrustedConditions<'_, '_> {
 
         let known = self.premises.groups.types().memory_predicate(*predicate)?;
 
-        known
-            .has_count
+        (known.reach == Reach::Counted)
             .then(|| arguments.as_ref().try_into().ok())
             .flatten()
             .map(|arguments| ((*predicate, *substitution), arguments))
