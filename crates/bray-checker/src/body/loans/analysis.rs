@@ -4,7 +4,7 @@ use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirFrameInitializer,
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
-    MirProjection, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
+    MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 
@@ -80,11 +80,44 @@ impl<'body> LoanAnalysis<'body> {
     fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> Held {
         let held = state.storage(self.loans, storage);
 
-        if is_behind_reference(projections) {
-            Held::anywhere(state.reached_through(self.loans, &held))
-        } else {
-            held
+        let Some(dereference) =
+            (projections.iter()).position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))
+        else {
+            return held;
+        };
+
+        self.copy_from_borrowed(state, &held, &projections[dereference..])
+            .unwrap_or_else(|| Held::anywhere(state.reached_through(self.loans, &held)))
+    }
+
+    /// Returns the loans that a copy of a place behind a reference may hold, when the reference can lead only to places
+    /// that the body borrowed itself. `held` is what the storage of the reference holds, and `projections` start at the
+    /// dereference. A value that the body reads there holds only what the borrowed place holds, not the borrow of it.
+    fn copy_from_borrowed(&self, state: &LoanState, held: &Held, projections: &[MirProjection]) -> Option<Held> {
+        let (dereference, rest) = projections.split_first().expect("the projections start at a dereference");
+
+        // A reference that holds no loan of the body may lead anywhere.
+        held.own.iter().next()?;
+
+        let mut copied = self.nothing();
+
+        for loan in held.own.iter() {
+            let loan = self.loans.loan(loan);
+
+            // A borrow of a place behind another reference can outlive what that reference leads to now, and a borrow of
+            // a place of another type leads to a part of it or to what lies behind it.
+            if loan.is_behind_reference() || loan.place().ty() != dereference.result_type() {
+                return None;
+            }
+
+            let place = [loan.place().projections(), rest].concat();
+
+            let (storage, place) = self.paths.named(loan.place().storage(), &place);
+
+            copied.add(&self.copy(state, storage, &place));
         }
+
+        Some(copied)
     }
 
     /// Adds the loans an operand's value may hold.
