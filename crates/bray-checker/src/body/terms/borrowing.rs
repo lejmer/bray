@@ -230,7 +230,7 @@ impl<'body> TermAnalysis<'body> {
     }
 
     /// Returns the term of a raw pointer made from a borrow of a place that terms can name, or from another pointer to
-    /// the same address.
+    /// the same address. A raw read through such a pointer copies or moves the value that the place holds.
     pub(super) fn address(
         &self,
         state: &TermState,
@@ -240,6 +240,9 @@ impl<'body> TermAnalysis<'body> {
         let keeps_address = match memory.kind() {
             CheckedMemoryOperationKind::Address { .. } => false,
             CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => true,
+            CheckedMemoryOperationKind::Read { .. } => {
+                return self.place(state, &self.addressed(state, &memory.operands()[0])?);
+            }
             _ => return None,
         };
 
