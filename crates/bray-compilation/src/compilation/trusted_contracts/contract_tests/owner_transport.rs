@@ -26,7 +26,14 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
     let mut failures = Vec::new();
 
     for deferred in [false, true] {
-        for route in ["known", "unknown", "overwrite", "loop", "mutated"] {
+        for route in [
+            "known",
+            "unknown",
+            "overwrite",
+            "loop",
+            "mutated",
+            "mutated_loop",
+        ] {
             let asynchronous = if deferred {
                 "async "
             } else {
@@ -60,8 +67,14 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 }
                 "overwrite" => format!("{first}\nreports.left = replacement;\nconsume_report(previous);"),
                 "mutated" => format!("{first}\nchange_report(&mut previous);\nconsume_report(previous);"),
-                "loop" => {
+                "loop" | "mutated_loop" => {
                     let current = take("current", "choice");
+
+                    let change = if route == "mutated_loop" {
+                        "change_report(&mut current);"
+                    } else {
+                        ""
+                    };
 
                     format!(
                         r#"
@@ -82,6 +95,7 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                                 }}
                             }}
 
+                            {change}
                             previous = current;
                             turn += 1;
                         }}
@@ -186,7 +200,7 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
 
             let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-            let valid = route != "mutated";
+            let valid = !route.starts_with("mutated");
 
             if !checked.diagnostics().has_errors() != valid {
                 failures.push(format!("deferred={deferred} route={route}: {:#?}", checked.diagnostics()));
