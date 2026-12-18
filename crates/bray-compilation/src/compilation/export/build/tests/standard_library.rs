@@ -3686,8 +3686,9 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
 
     let caller = r#"
         trusted module app;
+        using core.atomic;
+        using core.memory;
         using std.sync;
-        using std.memory;
         using internal std.sync.spin_lock;
         static LOCK: std.sync.SpinLock<u32> = { prepared = std.sync.SpinLock<u32>.prepare(0) };
         trusted func acquire() -> std.sync.SpinLockGuard<u32>
@@ -3720,7 +3721,8 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             let owner: std.sync.SpinLock<u32> = {
                 prepared = {
                     instance = original.instance,
-                    storage = std.memory.uninit<std.sync.spin_lock.State<u32>>(),
+                    locked = core.atomic.initialize<u32>(0),
+                    value = core.memory.guarded<u32>(7),
                 },
             };
             _ = owner.lock();
@@ -3729,7 +3731,8 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             let owner: std.sync.SpinLock<u32> = {
                 prepared = {
                     instance = std.sync.spin_lock.Marker {},
-                    storage = std.memory.uninit<std.sync.spin_lock.State<u32>>(),
+                    locked = core.atomic.initialize<u32>(0),
+                    value = core.memory.guarded<u32>(7),
                 },
             };
             _ = owner.lock();
@@ -3743,7 +3746,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         }
         func replaced_storage() {
             let mut owner = std.sync.SpinLock<u32>(7);
-            owner.prepared.storage = std.memory.uninit<std.sync.spin_lock.State<u32>>();
+            owner.prepared.value = core.memory.guarded<u32>(8);
             _ = owner.lock();
         }
     "#;

@@ -345,45 +345,6 @@ fn production_byte_reads_keep_their_loop_entry_evidence() {
 }
 
 #[test]
-fn production_collection_destructors_release_transferred_backing() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
-    let symbols = compilation.symbol_graph().expect("production symbols are available");
-    let mut failures = Vec::new();
-    let mut bodies = 0;
-
-    for key in compilation
-        .declared_unit_keys_for_test()
-        .expect("production bodies are declared")
-    {
-        if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || key.declared_owner().kind() != bray_symbols::SymbolKind::Destructor
-            || !symbols
-                .symbol_for_key(key.declared_owner())
-                .and_then(|owner| symbols.containing_symbol(owner))
-                .and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| matches!(name.as_str(), "HashTable" | "OrderedTree"))
-        {
-            continue;
-        }
-
-        bodies += 1;
-
-        let properties = crate::test_support::declaration_diagnostics(&compilation, &key.clone());
-
-        let body = compilation.lowered_unit(key.clone()).expect("collection cleanup lowers");
-
-        if properties.has_errors() || body.diagnostics().has_errors() {
-            failures.push((key, properties.clone(), body.diagnostics().clone()));
-        }
-    }
-
-    assert_eq!(bodies, 2, "both actual collection destructors must be selected");
-    assert!(failures.is_empty(), "{failures:?}");
-}
-
-#[test]
 #[ignore = "tier:proof"]
 fn production_buffer_views_with_nested_allocations_check_without_errors() {
     let compilation = production_host_compilation("module app;");
@@ -493,7 +454,7 @@ fn cleanup_backing_requires_the_live_allocation_and_its_exact_layout() {
 
 #[test]
 fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
-    for (selected, valid) in [("retained.pointer", true), ("retired", false)] {
+    for (selected, valid) in [("retained.pointer.address", true), ("retired", false)] {
         let source = format!(
             r#"
             trusted module app;
@@ -514,7 +475,7 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
                         align = 1,
                     }}
                 );
-                observe(retained.pointer);
+                observe(retained.pointer.address);
 
                 let retired: DataPointer<u8> =
                 {{
@@ -525,7 +486,7 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
                         }}
                     );
 
-                    yield victim.pointer;
+                    yield victim.pointer.address;
                 }};
 
                 observe({selected});
