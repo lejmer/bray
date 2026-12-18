@@ -285,6 +285,11 @@ impl<'body> TermAnalysis<'body> {
         Some((operator, ExecutionCondition::operation(operator, operands)))
     }
 
+    /// Returns what a predicate evaluates, where a proof can read it.
+    pub(super) fn condition_of(&self, reference: &MirPredicateReference) -> Option<PredicateCondition> {
+        (self.conditions)(reference)
+    }
+
     /// Returns the condition that a predicate call evaluates, over what its arguments hold.
     fn predicate(&self, state: &TermState, call: &MirCall) -> Option<ExecutionCondition> {
         let MirCallTarget::Predicate(reference) = call.target() else {

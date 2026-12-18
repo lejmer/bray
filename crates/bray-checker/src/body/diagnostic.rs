@@ -23,6 +23,32 @@ use crate::diagnostic::{expression_category, expression_snippet};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
+/// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
+/// lacks, or all of it, as the body passes it.
+pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    selections: &CheckedSemanticSelections,
+    source: BoundSourceAnchor,
+    kind: DiagnosticContractObligationKind,
+    condition: Option<ConstantTermId>,
+    missing: Option<ConstantTermId>,
+) -> CheckerQueryResult<DiagnosticContractObligation, C::UpstreamError> {
+    let invocation = invocation(request, selections, source);
+
+    let (required, actual) = inputs(request, invocation.map(|(_, selection)| selection))?;
+
+    let described = |condition: Option<ConstantTermId>, inputs: &[DiagnosticCondition]| match condition {
+        Some(condition) => condition_over(request.context(), condition, inputs),
+        None => Ok(DiagnosticCondition::Unknown),
+    };
+
+    Ok(DiagnosticContractObligation {
+        kind,
+        required: described(condition, &required)?,
+        actual: described(missing.or(condition), &actual)?,
+    })
+}
+
 /// Creates the errors for the requirements of calls that a body doesn't establish. `compile_time` says whether the body
 /// is evaluated at compile time, where no requirement can be checked instead.
 pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
@@ -41,23 +67,14 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = request.source(source).span();
         let invocation = invocation(request, selections, source);
 
-        let (required, actual) = inputs(request, invocation.map(|(_, selection)| selection))?;
-
-        let described = |condition: Option<ConstantTermId>, inputs: &[DiagnosticCondition]| match condition {
-            Some(condition) => condition_over(request.context(), condition, inputs),
-            None => Ok(DiagnosticCondition::Unknown),
+        let kind = if requirement.cleanup {
+            DiagnosticContractObligationKind::CleanupRequirement
+        } else {
+            DiagnosticContractObligationKind::CallRequirement
         };
 
-        // The requirement as the callee states it, and the part that the call lacks as the body passes it.
-        let obligation = DiagnosticContractObligation {
-            kind: if requirement.cleanup {
-                DiagnosticContractObligationKind::CleanupRequirement
-            } else {
-                DiagnosticContractObligationKind::CallRequirement
-            },
-            required: described(requirement.condition, &required)?,
-            actual: described(requirement.missing.or(requirement.condition), &actual)?,
-        };
+        let obligation =
+            call_obligation(request, selections, source, kind, requirement.condition, requirement.missing)?;
 
         let category = invocation.map_or(DiagnosticExpressionCategory::ControlFlow, |(expression, _)| {
             expression_category(

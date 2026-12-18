@@ -127,6 +127,8 @@ pub struct BrokenPromise {
     pub source: Option<BoundSourceAnchor>,
     /// Why it isn't kept.
     pub cause: Cause,
+    /// The asserted requirement of a call, when what breaks the promise is the check of that requirement.
+    pub requirement: Option<ConstantTermId>,
 }
 
 /// What would show that a location keeps a limit after all.

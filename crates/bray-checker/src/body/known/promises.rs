@@ -2,8 +2,8 @@ use std::cell::OnceCell;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageId,
+    MirBinaryOperator, MirBlockId, MirCallTarget, MirOperand, MirOperationKind, MirPlace, MirPredicateReference,
+    MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirValueOrigin,
 };
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueKind, SemanticValueStoreError, TypeId};
 use num_bigint::BigInt;
@@ -87,8 +87,45 @@ impl<'body> BodyPremises<'body> {
                 promise: open.promise,
                 source: source(self.unit, open.location),
                 cause: open.breach.cause,
+                requirement: self.asserted_requirement(open.location),
             })
             .collect())
+    }
+
+    /// Returns the asserted requirement of a call whose check panics in a block, when the block is where the check of
+    /// one fails.
+    fn asserted_requirement(&self, location: BodyLocation) -> Option<ConstantTermId> {
+        let BodyLocation::Terminator(block) = location else {
+            return None;
+        };
+
+        if !matches!(self.unit.block(block)?.terminator().kind(), MirTerminatorKind::Panic { .. }) {
+            return None;
+        }
+
+        self.facts.predecessors(block).iter().find_map(|predecessor| {
+            let MirTerminatorKind::Branch { condition: MirOperand::Value(value), .. } =
+                self.unit.block(*predecessor)?.terminator().kind()
+            else {
+                return None;
+            };
+
+            let MirValueOrigin::Operation(operation) = self.unit.value(*value)?.origin() else {
+                return None;
+            };
+
+            let MirOperationKind::Call(call) = self.operation(operation).kind() else {
+                return None;
+            };
+
+            // Only the check of a call's requirement evaluates a clause or an erased condition there.
+            match call.target() {
+                MirCallTarget::Predicate(
+                    reference @ (MirPredicateReference::Clause { .. } | MirPredicateReference::Condition { .. }),
+                ) => self.terms.condition_of(reference).map(|predicate| predicate.condition),
+                _ => None,
+            }
+        })
     }
 
     /// Whether the facts show that a breach doesn't happen while its promise holds.
