@@ -166,7 +166,7 @@ trusted internal func complete_dispatch(
             let mut guard = trusted lock_cell(reference);
             let control = trusted guard.get();
 
-            yield std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+            yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
                 &mut control.failure_records,
                 bray.runtime.bootstrap.empty_records()
             );
@@ -209,7 +209,7 @@ trusted internal func complete_dispatch(
         let mut guard = trusted lock_cell(current_reference);
         let control = trusted guard.get();
 
-        let mut records = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+        let mut records = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
             &mut control.failure_records,
             bray.runtime.bootstrap.empty_records()
         );

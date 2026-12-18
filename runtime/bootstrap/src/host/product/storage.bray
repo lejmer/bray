@@ -273,7 +273,7 @@ trusted internal func fresh_product(
         failure = none,
         statics = none,
         execution = none,
-        provider = trusted std.memory.take_nullable<LoadedProvider>(provider)
+        provider = std.memory.take<LoadedProvider>(provider)
     };
 }
 

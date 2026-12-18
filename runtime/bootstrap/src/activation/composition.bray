@@ -257,9 +257,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
             )
             uses(intrinsic)
         {
-            let producer = trusted std.memory.take_nullable<bray.runtime.bootstrap.activation.Producer>(
-                &mut owner.request.producer
-            );
+            let producer = std.memory.take<bray.runtime.bootstrap.activation.Producer>(&mut owner.request.producer);
 
             return match consume producer
             {

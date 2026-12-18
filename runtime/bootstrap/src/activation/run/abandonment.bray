@@ -19,7 +19,7 @@ trusted internal func abandon(pos cursor: &mut Cursor) -> usize
     {
         // These outcomes own no initialized result. Keep an incoming report
         // while the existing abandonment path resolves the frame.
-        header.progress = std.memory.replace_value<bray.runtime.bootstrap.activation.Progress>(
+        header.progress = std.memory.replace<bray.runtime.bootstrap.activation.Progress>(
             &mut header.incoming,
             bray.runtime.bootstrap.activation.empty_progress()
         );

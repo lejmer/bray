@@ -180,7 +180,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
         return Error(Growth.Slots(count));
     }
 
-    let backing = trusted std.memory.replace_value<(std.memory.RawBuffer<Slot>?)>(&mut prepared.slots, none);
+    let backing = std.memory.replace<(std.memory.RawBuffer<Slot>?)>(&mut prepared.slots, none);
 
     match consume backing
     {

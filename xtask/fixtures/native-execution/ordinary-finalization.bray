@@ -178,7 +178,7 @@ struct FailingOwner
     {
         await std.task.yield_now();
 
-        let stored: Future<unit>? = std.memory.replace_value(&mut self.pending, none);
+        let stored: Future<unit>? = std.memory.replace(&mut self.pending, none);
 
         match consume stored
         {

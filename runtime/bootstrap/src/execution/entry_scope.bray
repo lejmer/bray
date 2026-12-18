@@ -436,7 +436,7 @@ trusted internal func restore_entry_execution(
         )
         ensures(result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result))
     {
-        return std.memory.replace_value<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, none);
+        return std.memory.replace<(bray.runtime.bootstrap.host.ExecutionOwner?)>(previous, none);
     };
 
     let outgoing = trusted take(previous);

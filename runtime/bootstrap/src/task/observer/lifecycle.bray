@@ -376,7 +376,7 @@ trusted internal func take_outcomes(pos owner: &mut Invocation) -> Outcomes
     let empty = empty_outcomes();
     let outcomes = trusted access_outcomes(owner);
 
-    return trusted std.memory.replace_value<Outcomes>(outcomes, empty);
+    return std.memory.replace<Outcomes>(outcomes, empty);
 }
 
 trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcomes
@@ -422,13 +422,13 @@ trusted internal func take_collected_report(
 {
     if incoming
     {
-        return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
+        return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
             &mut owner.incoming.report,
             bray.runtime.bootstrap.empty_panic_report()
         );
     }
 
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
+    return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
         &mut owner.collection.report,
         bray.runtime.bootstrap.empty_panic_report()
     );

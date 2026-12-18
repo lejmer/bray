@@ -6,11 +6,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
     for (mutation, observed, valid) in [
         ("", "access.lease", true),
         ("access.payload = none;", "access.lease", true),
-        (
-            "let value = trusted std.memory.take_nullable<u64>(&mut access.payload);",
-            "access.lease",
-            true,
-        ),
+        ("let value = std.memory.take<u64>(&mut access.payload);", "access.lease", true),
         ("access.lease = other;", "access.lease", false),
         ("selected = other;", "selected", false),
     ] {
@@ -208,10 +204,10 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
             {{
                 if right
                 {{
-                    return std.memory.replace_value<(Owner?)>(&mut pair.right, none);
+                    return std.memory.replace<(Owner?)>(&mut pair.right, none);
                 }}
 
-                return std.memory.replace_value<(Owner?)>(&mut pair.left, none);
+                return std.memory.replace<(Owner?)>(&mut pair.left, none);
             }}
 
             trusted func caller(pos pair: &mut Pair, pos replacement: Pair)

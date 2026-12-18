@@ -608,7 +608,7 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
 
             async consume mut func take() -> Future<unit>
             {
-                match consume std.memory.replace_value(&mut self.pending, none)
+                match consume std.memory.replace(&mut self.pending, none)
                 {
                     case ?pending { return pending; }
                     case none { panic("taken twice"); }

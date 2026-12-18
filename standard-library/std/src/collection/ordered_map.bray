@@ -130,7 +130,7 @@ struct OrderedMap<Key, Value>
                     index = index,
                 );
 
-                let previous: Value = trusted std.memory.replace_value<Value>(&mut item.value, value);
+                let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
                 let mut replaced: Value? = none;
 

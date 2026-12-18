@@ -61,7 +61,7 @@ struct Owner
 
     finalize() -> Result<unit, Failure>
     {
-        let stored: Future<unit>? = std.memory.replace_value(&mut self.pending, none);
+        let stored: Future<unit>? = std.memory.replace(&mut self.pending, none);
 
         return match consume stored
         {

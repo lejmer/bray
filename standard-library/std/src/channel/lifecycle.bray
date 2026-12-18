@@ -29,7 +29,7 @@ internal struct PendingValue<T>
     mut func take() -> T
         ensures(self.storage matches none)
     {
-        let stored: T? = std.memory.take_nullable<T>(&mut self.storage);
+        let stored: T? = std.memory.take<T>(&mut self.storage);
 
         return match consume stored
         {

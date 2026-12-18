@@ -211,7 +211,7 @@ trusted internal func lookup_from(
             {
                 if remove
                 {
-                    return (trusted std.memory.replace_value<(Reference?)>(&mut rows[index].owner, none), index + 1);
+                    return (std.memory.replace<(Reference?)>(&mut rows[index].owner, none), index + 1);
                 }
 
                 let acquired: Reference? = trusted retain_entry(&rows[index], &lease);

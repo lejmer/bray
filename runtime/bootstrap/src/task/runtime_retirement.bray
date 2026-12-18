@@ -186,7 +186,7 @@ trusted internal func close_runtime_admission(
     control.phase = Phase.Resolved;
     control.retirement = Retirement.Complete;
 
-    let unused = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+    let unused = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         &mut control.failure_records,
         bray.runtime.bootstrap.empty_records()
     );

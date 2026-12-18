@@ -16,7 +16,7 @@ trusted internal func take_registration(pos access: &mut LinkAccess) -> WaitRegi
 {
     let slot = trusted link_slot(access);
 
-    return trusted std.memory.replace_value<(WaitRegistration?)>(&mut slot.registration, none);
+    return std.memory.replace<(WaitRegistration?)>(&mut slot.registration, none);
 }
 
 // Withdrawal uses the admitted previous/next links and never scans waiters.

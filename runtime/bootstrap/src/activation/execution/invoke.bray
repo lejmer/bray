@@ -438,7 +438,7 @@ trusted internal func prepare_outputs(
 
     let resident = trusted access(cursor);
 
-    let records = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+    let records = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         &mut resident.outgoing,
         bray.runtime.bootstrap.empty_records()
     );

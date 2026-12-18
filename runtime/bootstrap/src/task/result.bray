@@ -173,7 +173,7 @@ trusted internal func take_transfer(
     let layout = trusted read_layout(&native.*, destination, layout_pointer);
     let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(destination));
     let source = trusted borrow_transfer_outcome(native, destination, layout_pointer);
-    let value = trusted std.memory.replace_value<bray.runtime.bootstrap.ReportOutcome>(source, staged_outcome());
+    let value = std.memory.replace<bray.runtime.bootstrap.ReportOutcome>(source, staged_outcome());
 
     return
     {
@@ -271,10 +271,7 @@ trusted internal func restore(pos mut owner: Transfer, pos status: u32) -> u32
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &owner.outcome.report)
     )
 {
-    let value = trusted std.memory.replace_value<bray.runtime.bootstrap.ReportOutcome>(
-        &mut owner.outcome,
-        staged_outcome()
-    );
+    let value = std.memory.replace<bray.runtime.bootstrap.ReportOutcome>(&mut owner.outcome, staged_outcome());
 
     owner.source.* = value;
 
@@ -311,7 +308,7 @@ trusted internal func take_report(pos owner: &mut Transfer) -> bray.runtime.boot
     )
     writes(owner)
 {
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
+    return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
         &mut owner.outcome.report,
         bray.runtime.bootstrap.empty_panic_report()
     );

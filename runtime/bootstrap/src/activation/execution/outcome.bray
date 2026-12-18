@@ -248,7 +248,7 @@ trusted internal func take_report(
     )
     writes(progress)
 {
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.PanicReportData>(
+    return std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
         &mut progress.report,
         bray.runtime.bootstrap.empty_panic_report()
     );
@@ -272,7 +272,7 @@ trusted internal func take_terminal(
         trusted core.target.abort();
     }
 
-    return std.memory.replace_value<bray.runtime.bootstrap.activation.Progress>(
+    return std.memory.replace<bray.runtime.bootstrap.activation.Progress>(
         &mut resident.progress,
         bray.runtime.bootstrap.activation.empty_progress()
     );

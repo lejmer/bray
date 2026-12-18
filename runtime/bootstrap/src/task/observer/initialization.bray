@@ -34,7 +34,7 @@ trusted internal func initialize(
         )
     };
 
-    let records = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+    let records = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         &mut owner.records,
         bray.runtime.bootstrap.empty_records()
     );
@@ -165,7 +165,7 @@ trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtim
         trusted core.target.abort();
     }
 
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.task.Reference>(
+    return std.memory.replace<bray.runtime.bootstrap.task.Reference>(
         &mut owner.reference,
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
@@ -187,7 +187,7 @@ trusted internal func take_state_provider(pos owner: &mut State) -> bray.runtime
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = &owner.reference))
     }
 {
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.provider.Reference>(
+    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.provider,
         trusted bray.runtime.bootstrap.provider.resident_reference()
     );

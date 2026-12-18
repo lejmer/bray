@@ -161,19 +161,13 @@ trusted internal func reserve(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Storage((bytes, additional)));
     }
 
-    let mut region = match consume trusted std.memory.replace_value<(std.memory.RawBuffer<u8>?)>(
-        &mut prepared.bytes,
-        none
-    )
+    let mut region = match consume std.memory.replace<(std.memory.RawBuffer<u8>?)>(&mut prepared.bytes, none)
     {
         case ?buffer { yield buffer; }
         case none { return trusted core.target.abort(); }
     };
 
-    let mut entries = match consume trusted std.memory.replace_value<(std.memory.RawBuffer<Slot>?)>(
-        &mut prepared.slots,
-        none
-    )
+    let mut entries = match consume std.memory.replace<(std.memory.RawBuffer<Slot>?)>(&mut prepared.slots, none)
     {
         case ?buffer { yield buffer; }
         case none { return trusted core.target.abort(); }

@@ -240,14 +240,14 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace_value<(Owner?)>(owner, none);
+                return std.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted async func forward_owner(pos owner: &mut(Owner?)) -> Owner?
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace_value<(Owner?)>(owner, none);
+                return std.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted {caller_async}func caller(pos owner: &mut(Owner?), pos other: &mut(Owner?))
@@ -284,7 +284,10 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
 #[test]
 fn type_requirements_follow_values_out_of_nullable_slots() {
     // Only a type requirement says what is true of every value. A marker without one carries nothing out of its slot.
-    for (held, part, valid) in [("Owner", "&value.marker", true), ("Marker", "&value", false)] {
+    for (held, part, valid) in [
+        ("Owner", "&value.marker", true),
+        ("Marker", "&value", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -315,7 +318,7 @@ fn type_requirements_follow_values_out_of_nullable_slots() {
 
             func taken(pos holder: &mut Holder)
             {{
-                match consume std.memory.take_nullable(&mut holder.token)
+                match consume std.memory.take(&mut holder.token)
                 {{
                     case ?value {{ release({part}); }}
                     case none {{}}
