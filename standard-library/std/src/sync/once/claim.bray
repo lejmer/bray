@@ -19,10 +19,9 @@ impl Once<T>
     {
         let state = trusted self.state();
 
-        let thread = &std.sync.once.CURRENT;
-
+        // The address of the thread's own static tells the threads apart.
         let owner = trusted core.target.expose_address<core.atomic.Atomic<u8>>(
-            std.memory.address_of<core.atomic.Atomic<u8>>(thread)
+            std.memory.address_of<core.atomic.Atomic<u8>>(&std.sync.once.CURRENT)
         );
 
         while true
@@ -60,7 +59,6 @@ impl Once<T>
                 let attempt: std.sync.once.Attempt<T> =
                 {
                     once = &self,
-                    thread = thread,
                     acquisition = std.sync.once.Marker {}
                 };
 

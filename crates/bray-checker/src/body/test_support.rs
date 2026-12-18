@@ -444,6 +444,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         default_is_pure: &|_| false,
         holds_part: &|_, _| true,
         end_changes: &|_| EndChanges::Anything,
+        is_thread_local: &|_| false,
         body: None,
         call_parts: &[],
         body_parts: &[],

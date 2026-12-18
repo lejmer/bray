@@ -246,37 +246,7 @@ impl Compilation {
 
         sources.extend(signatures);
 
-        for subject in symbols
-            .structures()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .map(|symbol| NamedTypeSymbolId::from(symbol.id()))
-            .chain(
-                symbols
-                    .unions()
-                    .iter()
-                    .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-                    .map(|symbol| NamedTypeSymbolId::from(symbol.id())),
-            )
-        {
-            sources.push(self.declared_type_representation(subject)?.diagnostics().clone());
-            sources.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
-            sources.push(self.field_type_diagnostics(subject, cancellation)?);
-
-            sources.push(
-                self.declared_type_requirements(subject.into_any(), cancellation)?
-                    .diagnostics()
-                    .clone(),
-            );
-        }
-
-        for subject in symbols.traits().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source) {
-            sources.push(
-                self.declared_type_requirements(subject.id().into(), cancellation)?
-                    .diagnostics()
-                    .clone(),
-            );
-        }
+        sources.extend(self.type_declaration_diagnostics(cancellation)?);
 
         for implementation in symbols
             .unnamed_trait_implementations()
@@ -400,6 +370,57 @@ impl Compilation {
             diagnostics: publish_diagnostics(self.state.fact_runtime.profile(), collections),
             callable_contracts: checked_contracts,
         })
+    }
+
+    /// Checks the declarations of the types and statics of the source.
+    fn type_declaration_diagnostics(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<DiagnosticBag>, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let mut diagnostics = Vec::new();
+
+        for subject in symbols
+            .structures()
+            .iter()
+            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+            .map(|symbol| NamedTypeSymbolId::from(symbol.id()))
+            .chain(
+                symbols
+                    .unions()
+                    .iter()
+                    .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+                    .map(|symbol| NamedTypeSymbolId::from(symbol.id())),
+            )
+        {
+            diagnostics.push(self.declared_type_representation(subject)?.diagnostics().clone());
+            diagnostics.push(self.declared_type_condition_diagnostics(subject, cancellation)?);
+            diagnostics.push(self.field_type_diagnostics(subject, cancellation)?);
+
+            diagnostics.push(
+                self.declared_type_requirements(subject.into_any(), cancellation)?
+                    .diagnostics()
+                    .clone(),
+            );
+        }
+
+        for declaration in symbols
+            .statics()
+            .iter()
+            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+        {
+            diagnostics.push(self.static_type_condition_diagnostics(declaration.id(), cancellation)?);
+        }
+
+        for subject in symbols.traits().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source) {
+            diagnostics.push(
+                self.declared_type_requirements(subject.id().into(), cancellation)?
+                    .diagnostics()
+                    .clone(),
+            );
+        }
+
+        Ok(diagnostics)
     }
 }
 

@@ -2199,6 +2199,14 @@ const NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS: &[MessageTemplatePart] = &[Messa
     "Refer from the initializer only to instances of this static whose arguments are fixed values, or remove the reference.",
 )];
 
+const NOTE_END_STATIC_ANYWHERE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "No code finishes a static, so give it a type whose values end without waiting or returning an error.",
+)];
+
+const NOTE_GUARD_SELF_CONTAINED_CONTENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A static outlives every borrow, so what a `Guarded` in it holds can't hold a borrow. Change the type of the guarded content.",
+)];
+
 const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Pass arguments that meet every `with(...)` constraint of the static.",
 )];
@@ -2358,6 +2366,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LimitDestructorCallEffects
         | DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
+        | DiagnosticNoteKind::EndStaticAnywhere
+        | DiagnosticNoteKind::GuardSelfContainedContent
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints
         | DiagnosticNoteKind::StateConditionForTypeParameters
@@ -3282,6 +3292,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands => constant_note_template(kind),
+        DiagnosticNoteKind::BreakStaticCycle
+        | DiagnosticNoteKind::MarkStaticThreadLocal
+        | DiagnosticNoteKind::EndStaticAnywhere
+        | DiagnosticNoteKind::GuardSelfContainedContent
+        | DiagnosticNoteKind::FixStaticSelfReferenceArguments
+        | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
         DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
         DiagnosticNoteKind::TypeLayoutDirectiveForms => MessageTemplate::new(NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS),
         DiagnosticNoteKind::UnionTagDirectiveForms => MessageTemplate::new(NOTE_UNION_TAG_DIRECTIVE_FORMS),
@@ -3436,12 +3452,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
         DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),
         DiagnosticNoteKind::LimitDestructorCallEffects => MessageTemplate::new(NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS),
-        DiagnosticNoteKind::BreakStaticCycle => MessageTemplate::new(NOTE_BREAK_STATIC_CYCLE),
-        DiagnosticNoteKind::MarkStaticThreadLocal => MessageTemplate::new(NOTE_MARK_STATIC_THREAD_LOCAL),
-        DiagnosticNoteKind::FixStaticSelfReferenceArguments => {
-            MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
-        }
-        DiagnosticNoteKind::MeetStaticConstraints => MessageTemplate::new(NOTE_MEET_STATIC_CONSTRAINTS),
         DiagnosticNoteKind::StateConditionForTypeParameters => {
             MessageTemplate::new(NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS)
         }
@@ -3463,6 +3473,21 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
+    }
+}
+
+/// Returns the notes about statics.
+const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::BreakStaticCycle => MessageTemplate::new(NOTE_BREAK_STATIC_CYCLE),
+        DiagnosticNoteKind::MarkStaticThreadLocal => MessageTemplate::new(NOTE_MARK_STATIC_THREAD_LOCAL),
+        DiagnosticNoteKind::EndStaticAnywhere => MessageTemplate::new(NOTE_END_STATIC_ANYWHERE),
+        DiagnosticNoteKind::GuardSelfContainedContent => MessageTemplate::new(NOTE_GUARD_SELF_CONTAINED_CONTENT),
+        DiagnosticNoteKind::FixStaticSelfReferenceArguments => {
+            MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
+        }
+        DiagnosticNoteKind::MeetStaticConstraints => MessageTemplate::new(NOTE_MEET_STATIC_CONSTRAINTS),
+        _ => panic!("only a note about statics has a template here"),
     }
 }
 

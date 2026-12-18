@@ -9,7 +9,6 @@ struct Attempt<T>
     requires(trusted acquired(&self.acquisition))
 {
     once: &std.sync.Once<T>;
-    thread: &core.atomic.Atomic<u8>;
     acquisition: Marker;
 
     internal trusted func cell() -> &std.sync.Once<T>

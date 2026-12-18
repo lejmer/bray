@@ -17,7 +17,8 @@ use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallImplementation, CallableConstness, CallableContractClauseKind, CallableDefinitionId,
     CallableInstanceData, CallableSymbolId, CheckedConstraintKind, ConstantTermId, ImplementationRequirementKey,
-    SelfTypeContext, SymbolKind, TargetDependency, TargetInput, TargetInputs, TypeData, TypeId,
+    SelfTypeContext, StaticStorageDuration, StaticSymbolId, SymbolKind, TargetDependency, TargetInput, TargetInputs,
+    TypeData, TypeId,
 };
 use bray_target::TargetPropertyKind;
 
@@ -481,6 +482,25 @@ impl Compilation {
         }
 
         Ok(false)
+    }
+
+    /// Returns the statics of a body that have one instance for each thread.
+    pub(super) fn thread_local_statics(&self, mir: &MirUnit) -> Result<BTreeSet<StaticSymbolId>, FactQueryError> {
+        let mut statics = BTreeSet::new();
+
+        for storage in mir.storages() {
+            let MirStorageKind::Static(selection) = storage.kind() else {
+                continue;
+            };
+
+            let declaration = selection.template().declaration();
+
+            if self.static_instance_template(declaration)?.value().duration() == StaticStorageDuration::ExactThread {
+                statics.insert(declaration);
+            }
+        }
+
+        Ok(statics)
     }
 
     /// Returns what the initializers of a body's statics say about them.
