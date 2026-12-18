@@ -1759,10 +1759,9 @@ fn inactive_scoped_protocols_do_not_require_whole_value_cleanup() {
 
 #[test]
 fn static_initializers_cannot_read_runtime_values_through_helpers() {
-    for (modifier, expected) in [
-        ("const ", bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-        ("", bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression),
-    ] {
+    // A const function's body is a constant expression, which can't read a static. Calling a function that isn't const is
+    // not a constant expression either.
+    for (modifier, rejected) in [("const ", "return ROOT"), ("", "read()")] {
         let source = format!(
             r#"
             module api;
@@ -1779,8 +1778,26 @@ fn static_initializers_cannot_read_runtime_values_through_helpers() {
         );
 
         let checked = compilation(&source);
+        let diagnostics = checked.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(checked.check_diagnostics(), expected);
+        let rejections = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+            .map(|diagnostic| {
+                let span = diagnostic.primary_span().expect("the rejection has a source");
+
+                (
+                    diagnostic.kind(),
+                    span.range().slice_str(&source).expect("the span lies in the source"),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            rejections,
+            [(bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression, rejected)],
+            "{diagnostics:#?}"
+        );
     }
 }
 
