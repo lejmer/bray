@@ -2340,7 +2340,7 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
 }
 
 #[test]
-fn imported_generic_panics_end_async_finalized_values_only_in_async_code() {
+fn imported_generic_panics_wait_for_async_finalizers_in_synchronous_code() {
     let provider = compilation("module api; func discard<T>(pos value: T) { panic(\"stop\"); }");
 
     let consumer = execution_consumer(
@@ -2354,10 +2354,9 @@ fn imported_generic_panics_end_async_finalized_values_only_in_async_code() {
     "#,
     );
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        consumer.check_diagnostics(),
-        bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
-    );
+    let diagnostics = consumer.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
