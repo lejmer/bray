@@ -564,6 +564,29 @@ fn embedded_type_equality_extents_do_not_assume_their_unchecked_header() {
 }
 
 #[test]
+fn a_body_treats_types_that_its_premises_equate_as_one_type() {
+    for body in [
+        "func accept<T>(pos value: T) -> bool with (bool == T) { return value; }",
+        "func accept<T>(pos value: bool) -> T with (bool == T) { return value; }",
+        "func accept<T>(pos value: T) -> bool with (T == bool) { let copy: bool = value; return copy; }",
+        "func accept<T>(pos value: bool) -> [T; 2] with (bool == T) { let pair: [T; 2] = [value, value]; return pair; }",
+    ] {
+        let source = format!("module app;\n{body}\n");
+        let compilation = compilation(&source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{body}\n{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        let lowered = crate::test_support::source_function_lowering(&compilation, "accept");
+
+        assert!(lowered.value().is_some(), "{body}\n{:#?}", lowered.diagnostics());
+    }
+}
+
+#[test]
 fn source_predicate_extents_reuse_checked_type_and_trait_headers() {
     for premise in ["T == bool", "T: Copyable"] {
         let source = r#"
