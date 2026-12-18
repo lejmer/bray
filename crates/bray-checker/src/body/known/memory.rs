@@ -358,6 +358,19 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 terms,
             );
 
+            // A borrow of a place of the body leads to its storage, also where an index chosen at run time leaves the
+            // borrow without a name of its own.
+            if let MirOperationKind::Borrow { place, .. } = kind
+                && !is_behind_reference(place.projections())
+            {
+                let paths = self.premises.facts.move_paths();
+
+                result.insert(match self.reached(paths.root(place.storage())) {
+                    Origin::Reached(root) => Origin::Storage(root),
+                    outside => outside,
+                });
+            }
+
             if self.premises.terms.uses_outside(id) {
                 let outside = given_memory(self.premises.terms, id, operation)
                     .into_iter()
