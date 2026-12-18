@@ -2,12 +2,13 @@
 
 use std::collections::BTreeSet;
 
+use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{StaticSymbolId, TypeCondition, TypeData, TypeId};
+use bray_symbols::{StaticStorageDuration, StaticSymbolId, TypeCondition, TypeData, TypeId};
 use bray_syntax::StaticDeclarationSyntax;
 
 use super::Compilation;
@@ -16,7 +17,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Checks the type of a static. No code can finish a static, so its type must be disposable. A static outlives every
-    /// borrow, so what a `Guarded` in it holds must be self-contained.
+    /// borrow, so what a `Guarded` in it holds must be self-contained. A thread-local static has an instance on every
+    /// thread, so no part of its type can require the main thread.
     ///
     /// An extern static names storage that its provider owns and ends, and a `mut` static is reached only through raw
     /// pointers, so the rules about borrows of the storage don't apply to them.
@@ -73,6 +75,26 @@ impl Compilation {
         let written = syntax.type_expression().range();
         let span = SourceSpan::new(anchor.source_id(), written);
         let checker = self.checker_context(cancellation)?;
+
+        if template.value().duration() == StaticStorageDuration::ExactThread
+            && self
+                .held_thread_conditions(&[ty], cancellation)?
+                .contains(&self.execution_predicate_term(ImplementationHook::MainThreadExecution)?)
+        {
+            diagnostics.add(
+                Diagnostic::new(
+                    DiagnosticId::from_index(diagnostics.len()),
+                    DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
+                    SeverityKind::Error,
+                )
+                .with_arg(DiagnosticArg::actual_type(
+                    bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
+                ))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MainThreadOnlyType, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::KeepMainThreadStateOwned)),
+            );
+        }
 
         for (condition, ty, note) in unmet {
             diagnostics.add(

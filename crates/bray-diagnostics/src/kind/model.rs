@@ -405,6 +405,8 @@ define_diagnostic_kinds! {
     CheckingExportedStaticSurfaceUnsupported,
     /// A native static uses a stored type without a supported native data representation.
     CheckingNativeStaticTypeUnsupported,
+    /// A thread-local static holds a value whose type requires the main thread.
+    CheckingThreadLocalStaticMainThreadType,
     /// A target-control operation breaks one exact target-independent contract rule.
     CheckingInvalidTargetControlContract,
     /// A target-control operation requires a facility that the selected target does not provide.
@@ -965,6 +967,7 @@ impl DiagnosticKind {
             Self::CheckingExternStaticSurfaceUnsupported => 7108,
             Self::CheckingExportedStaticSurfaceUnsupported => 7109,
             Self::CheckingNativeStaticTypeUnsupported => 7110,
+            Self::CheckingThreadLocalStaticMainThreadType => 7166,
             Self::CheckingInvalidTargetControlContract => 7096,
             Self::CheckingTargetControlUnsupported => 7148,
             Self::CheckingInvalidAtomicMemoryOrder => 7097,
@@ -1349,6 +1352,7 @@ impl DiagnosticKind {
             Self::CheckingExternStaticSurfaceUnsupported => "checking_extern_static_surface_unsupported",
             Self::CheckingExportedStaticSurfaceUnsupported => "checking_exported_static_surface_unsupported",
             Self::CheckingNativeStaticTypeUnsupported => "checking_native_static_type_unsupported",
+            Self::CheckingThreadLocalStaticMainThreadType => "checking_thread_local_static_main_thread_type",
             Self::CheckingInvalidTargetControlContract => "checking_invalid_target_control_contract",
             Self::CheckingTargetControlUnsupported => "checking_target_control_unsupported",
             Self::CheckingInvalidAtomicMemoryOrder => "checking_invalid_atomic_memory_order",
