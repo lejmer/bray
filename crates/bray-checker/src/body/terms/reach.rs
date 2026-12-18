@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId, MirOperationKind,
-    MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind,
-    MirTerminatorKind, MirUnit,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
+    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
+    MirStorageKind, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableConstness, CallablePhaseBehaviors, ExecutionProperty, SemanticValueStore,
@@ -655,8 +655,8 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
                     .contract()
                     .is_some_and(|contract| contract.constant().is_some() || is_pure(contract.behaviors()))
         }
-        MirOperationKind::Async(_)
-        | MirOperationKind::Host(_)
+        MirOperationKind::Async(operation) => runs_other_code(operation),
+        MirOperationKind::Host(_)
         | MirOperationKind::Quiesce { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. } => true,
@@ -696,9 +696,24 @@ fn uses_outside(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind)
                 !call.phase_behaviors().is_some_and(promises) && !calls_constant(unit, loans.values(), call)
             }
         },
-        MirOperationKind::Async(_) | MirOperationKind::Host(_) => true,
+        MirOperationKind::Async(operation) => runs_other_code(operation),
+        MirOperationKind::Host(_) => true,
         _ => false,
     }
+}
+
+/// Whether an async operation runs code besides the body's own: a frame that it enters or composes, a task that it
+/// starts or a run that it hands a result to. Making or moving an inactive frame, taking the outcome of an awaited one and
+/// observing cancellation run none.
+const fn runs_other_code(operation: &MirAsyncOperation) -> bool {
+    !matches!(
+        operation,
+        MirAsyncOperation::CreateFrame { .. }
+            | MirAsyncOperation::MoveInactiveFrame { .. }
+            | MirAsyncOperation::CommitAwaitedCompletion { .. }
+            | MirAsyncOperation::ObserveFrameCancellation
+            | MirAsyncOperation::ObserveCurrentRunCancellation { .. }
+    )
 }
 
 /// Whether a call with a declared write set may change memory that it reaches through a raw pointer in its inputs.
