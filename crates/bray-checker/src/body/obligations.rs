@@ -171,12 +171,14 @@ pub(super) fn returned_part(kind: &MirTerminatorKind) -> Option<&MirPlace> {
     }
 }
 
-/// Whether an operation moves a part out of a value, by naming its place or by taking it apart with a pattern.
+/// Whether an operation moves a part out of a value, by naming its place, by taking it apart with a pattern or by
+/// reading it out through a raw pointer.
 pub(super) fn moves_a_part(kind: &MirOperationKind) -> bool {
-    let mut moves = matches!(
-        kind,
-        MirOperationKind::PatternProjection { operation: PatternOperation::Consume, .. }
-    );
+    let mut moves = match kind {
+        MirOperationKind::PatternProjection { operation: PatternOperation::Consume, .. } => true,
+        MirOperationKind::Memory(memory) => memory.kind().moving_read_type().is_some(),
+        _ => false,
+    };
 
     kind.for_each_operand(|operand| {
         moves |= matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());

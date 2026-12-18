@@ -281,13 +281,16 @@ impl<'body> TermAnalysis<'body> {
             return None;
         };
 
-        let place = match self.address_name(state, pointer)? {
-            BodyValueName::Address(path) => self.facts.move_paths().place(self.unit.unit(), path),
-            BodyValueName::ReborrowAddress(operation) => self.borrowed_place(operation).clone(),
-            _ => return None,
-        };
+        Some((self.addressed(state, pointer)?, self.operand(state, value)))
+    }
 
-        Some((place, self.operand(state, value)))
+    /// Returns the place of the body that a raw pointer addresses, when it still has the type of that place.
+    pub(super) fn addressed(&self, state: &TermState, pointer: &MirOperand) -> Option<MirPlace> {
+        match self.address_name(state, pointer)? {
+            BodyValueName::Address(path) => Some(self.facts.move_paths().place(self.unit.unit(), path)),
+            BodyValueName::ReborrowAddress(operation) => Some(self.borrowed_place(operation).clone()),
+            _ => None,
+        }
     }
 
     /// Whether code that gets an operand can change what a reference in it reaches.
