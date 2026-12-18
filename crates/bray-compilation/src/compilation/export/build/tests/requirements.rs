@@ -1474,7 +1474,6 @@ fn compound_execution_requirements_do_not_emit_runtime_authority_queries() {
         using example.package.api;
 
         async func rejected()
-            requires(main_thread_execution())
         {
             example.package.api.selected(false);
         }

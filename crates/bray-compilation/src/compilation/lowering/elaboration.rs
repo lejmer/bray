@@ -260,6 +260,10 @@ impl Compilation {
             own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
 
             own_clauses
+                .constraints
+                .extend(self.known_thread(key, &own_clauses.requires, cancellation)?);
+
+            own_clauses
         } else {
             OwnClauses::default()
         };

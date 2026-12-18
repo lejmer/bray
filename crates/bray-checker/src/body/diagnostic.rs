@@ -14,7 +14,7 @@ use bray_diagnostics::{
 };
 use bray_ir::MirOmission;
 use bray_source::{SourceSpan, TextRange, TextSize};
-use bray_symbols::{AnySymbolId, ConstantTermId, TypeId};
+use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{CopiedWitness, Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
@@ -66,8 +66,12 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             )
         });
 
-        let note = if requirement.trusted {
+        let trusted = requirement.domain == PredicateDomain::Trusted;
+
+        let note = if trusted {
             DiagnosticNoteKind::TrustedObligationEvidenceRequired
+        } else if requirement.domain == PredicateDomain::Execution {
+            DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         } else if compile_time {
             DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         } else {
@@ -76,10 +80,10 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let mut diagnostic = Diagnostic::new(
             DiagnosticId::from_index(diagnostics.len()),
-            if requirement.trusted {
-                DiagnosticKind::CheckingTrustedObligationNotProven
-            } else {
-                DiagnosticKind::CheckingRequirementNotProven
+            match requirement.domain {
+                PredicateDomain::Value => DiagnosticKind::CheckingRequirementNotProven,
+                PredicateDomain::Trusted => DiagnosticKind::CheckingTrustedObligationNotProven,
+                PredicateDomain::Execution => DiagnosticKind::CheckingExecutionRequirementNotProven,
             },
             SeverityKind::Error,
         )
@@ -95,7 +99,7 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         if let Some(callable) = requirement.callable {
             let callable = callable.definition().symbol();
 
-            let callable_label = if requirement.trusted {
+            let callable_label = if trusted {
                 DiagnosticLabelKind::TrustedCallable
             } else {
                 DiagnosticLabelKind::RequiringCallable

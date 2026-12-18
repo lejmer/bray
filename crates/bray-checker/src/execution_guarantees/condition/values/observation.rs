@@ -136,12 +136,14 @@ impl ExecutionCondition {
         let left = left.argument_value(false);
         let right = right.argument_value(false);
 
-        if left.contains_unknown() || right.contains_unknown() {
+        // An opaque predicate application, such as `same_thread_execution()`, can flow into a Boolean value, but what it
+        // says about the context is no data that the value shares.
+        if left.contains_unknown() || right.contains_unknown() || left.contains_trusted() || right.contains_trusted() {
             return ExecutionCondition::unknown();
         }
 
         assert!(
-            !left.contains_trusted() && !right.contains_trusted() && !left.is_reference() && !right.is_reference(),
+            !left.is_reference() && !right.is_reference(),
             "data aliases require ordinary copied observations: left={left:?}, right={right:?}"
         );
 

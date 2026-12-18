@@ -308,10 +308,6 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         let mut started = Vec::new();
 
         for predicate in requirements {
-            if predicate.domain() == PredicateDomain::Execution {
-                continue;
-            }
-
             let condition = predicate.condition();
 
             let required = match condition {
@@ -325,7 +321,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                     operation,
                     callable: call.callable(),
                     cleanup: call.is_cleanup(),
-                    trusted: false,
+                    domain: predicate.domain(),
                     condition,
                     evidence_ends: Vec::new(),
                 });

@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind};
 use bray_symbols::{
-    ConstantBinaryOperation, ConstantTermData, ConstantTermId, SemanticValueStore, SemanticValueStoreError, TypeId,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, PredicateDomain, SemanticValueStore,
+    SemanticValueStoreError, TypeId,
 };
 
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
@@ -296,7 +297,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 source: source(self.premises.unit, location),
                 callable: call.callable(),
                 cleanup: call.is_cleanup(),
-                trusted: true,
+                domain: PredicateDomain::Trusted,
                 condition: predicate.condition(),
                 evidence_ends: Vec::new(),
             });
