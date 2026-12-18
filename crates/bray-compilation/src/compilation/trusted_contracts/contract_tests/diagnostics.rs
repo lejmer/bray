@@ -623,6 +623,8 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
 
     assert_eq!(
         arguments,
-        &[DiagnosticCondition::Source(bray_testing::diagnostic_snippet("returned"))]
+        &[DiagnosticCondition::Source(
+            bray_testing::diagnostic_snippet("returned")
+        )]
     );
 }
