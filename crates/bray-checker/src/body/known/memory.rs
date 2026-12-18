@@ -3,8 +3,8 @@ use std::hash::Hash;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind,
-    MirPlace, MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueOrigin,
+    MirAsyncOperation, MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
+    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -16,37 +16,13 @@ use super::paths::MetEdge;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
-use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, created_parts, evaluates_default};
+use crate::body::terms::{BodyTerms, BodyValueName, TermsAt, created_parts};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// What an operation does to raw memory.
-pub(super) struct MemoryChange {
-    pub(super) kind: MemoryChangeKind,
-    /// The memory that it changes.
-    pub(super) changed: Origins,
-    /// The memory that other code or other memory knows afterwards.
-    pub(super) shared: Origins,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum MemoryChangeKind {
-    /// Other code runs with the memory, and may do anything with it. `outside` says whether it may also do anything with
-    /// memory that code outside the body knows.
-    OtherCode {
-        outside: bool,
-    },
-    /// Code that owns the memory may end it.
-    End,
-    /// Values move out of the memory.
-    MoveOut,
-    /// Values of this type are stored in the memory.
-    Store(TypeId),
-}
-
 /// The origins of the pointers in a body.
 pub(super) struct MemoryOrigins<'find, 'body> {
-    premises: &'find BodyPremises<'body>,
+    pub(super) premises: &'find BodyPremises<'body>,
     /// The origins of what the body's operations and merges name. What a name stands for may lead to several memories.
     names: HashMap<BodyValueName, Origins>,
     /// The origins of what the values behind some borrows lead to, without where the borrows themselves point.
@@ -295,13 +271,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         }
     }
 
-    fn is_static(&self, storage: MirStorageId) -> bool {
+    pub(super) fn is_static(&self, storage: MirStorageId) -> bool {
         let storage = self.premises.unit.storage(storage).expect("a place belongs to its body");
 
         matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
     }
 
-    fn of_operand(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+    pub(super) fn of_operand(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
         let mut origins = self.of_term(&terms.operand(operand));
 
         origins.extend(self.of_values(operand, terms));
@@ -310,7 +286,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     }
 
     /// Returns the origins of the pointers in an operand and in what it borrows, without the storage that it borrows.
-    fn of_values(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+    pub(super) fn of_values(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
         if !self.leads_to_memory(self.type_of(operand)) {
             return Origins::new();
         }
@@ -327,7 +303,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
     /// Returns the origins of the memory that code can change because it gets an operand. A shared borrow lets nobody
     /// replace what it borrows by a value of another type.
-    fn changed_through(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
+    pub(super) fn changed_through(&self, operand: &MirOperand, terms: &TermsAt<'_>) -> Origins {
         if self.borrow_kind(self.type_of(operand)) == Some(BorrowKind::Shared) {
             self.of_values(operand, terms)
         } else {
@@ -349,7 +325,11 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         }
     }
 
-    fn of_operands<'a>(&self, operands: impl IntoIterator<Item = &'a MirOperand>, terms: &TermsAt<'_>) -> Origins {
+    pub(super) fn of_operands<'a>(
+        &self,
+        operands: impl IntoIterator<Item = &'a MirOperand>,
+        terms: &TermsAt<'_>,
+    ) -> Origins {
         operands
             .into_iter()
             .flat_map(|operand| self.of_operand(operand, terms))
@@ -472,7 +452,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     }
 
     /// Returns the origins of what the operands and the places of an operation lead to.
-    fn of_uses(
+    pub(super) fn of_uses(
         &self,
         operation: &MirOperationKind,
         of_operand: impl Fn(&MirOperand) -> Origins,
@@ -508,119 +488,6 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         origins
     }
 
-    /// Returns what an operation does to raw memory.
-    pub(super) fn changes(
-        &self,
-        id: MirOperationId,
-        operation: &MirOperation,
-        terms: &TermsAt<'_>,
-    ) -> Vec<MemoryChange> {
-        let emptied = self.emptied(operation.kind());
-
-        self.accessed(id, operation.kind(), terms).into_iter().chain(emptied).collect()
-    }
-
-    /// Returns the change of the body's own storage that loses its value.
-    fn emptied(&self, operation: &MirOperationKind) -> Option<MemoryChange> {
-        let mut changed = Origins::new();
-
-        operation.for_each_place_effect(|storage, projections, effect| {
-            if matches!(effect, MirPlaceEffect::Move | MirPlaceEffect::End) && !is_behind_reference(projections) {
-                changed.insert(Origin::Storage(self.premises.facts.move_paths().root(storage)));
-            }
-        });
-
-        (!changed.is_empty()).then(|| MemoryChange {
-            kind: MemoryChangeKind::MoveOut,
-            changed,
-            shared: Origins::new(),
-        })
-    }
-
-    fn accessed(&self, id: MirOperationId, kind: &MirOperationKind, terms: &TermsAt<'_>) -> Option<MemoryChange> {
-        if let MirOperationKind::Memory(memory) = kind {
-            if let Some(change) = self.access(memory, terms) {
-                return Some(change);
-            }
-
-            // Code that knows the address can make a pointer from it.
-            if let CheckedMemoryOperationKind::ExposeAddress { .. } = memory.kind() {
-                return Some(MemoryChange {
-                    kind: MemoryChangeKind::OtherCode { outside: false },
-                    changed: Origins::new(),
-                    shared: self.of_operands(memory.operands(), terms),
-                });
-            }
-
-            if leaves_memory(memory.kind()) {
-                return None;
-            }
-        }
-
-        if let MirOperationKind::Store { destination, value, .. } = kind
-            && (is_behind_reference(destination.projections()) || self.is_static(destination.storage()))
-        {
-            return Some(MemoryChange {
-                kind: MemoryChangeKind::OtherCode { outside: false },
-                changed: Origins::new(),
-                shared: self.of_operand(value, terms),
-            });
-        }
-
-        // Only the pointers that lead to the memory of the value are lost. Nothing else learns of them.
-        if self.premises.terms.releases_owned(id) {
-            return Some(MemoryChange {
-                kind: MemoryChangeKind::OtherCode { outside: false },
-                changed: self.of_uses(kind, |operand| self.of_operand(operand, terms), terms),
-                shared: Origins::new(),
-            });
-        }
-
-        let writes = self.premises.terms.other_code(id);
-
-        if writes.is_nothing() {
-            return None;
-        }
-
-        let is_memory = matches!(kind, MirOperationKind::Memory(memory)
-            if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. }));
-
-        let outside = writes.reaches_outside() && !is_memory;
-
-        let through = |lent: &[&MirOperand]| {
-            self.of_uses(
-                kind,
-                |operand| {
-                    if evaluates_default(kind) {
-                        self.of_term(&terms.observed(operand))
-                    } else if lent.contains(&operand) {
-                        self.of_values(operand, terms)
-                    } else {
-                        self.changed_through(operand, terms)
-                    }
-                },
-                terms,
-            )
-        };
-
-        let changed = if writes.is_unlimited() {
-            through(&[])
-        } else {
-            self.changed_by_inputs(writes, kind, terms)
-        };
-
-        Some(MemoryChange {
-            kind: MemoryChangeKind::OtherCode { outside },
-            // What code gets to know, it can put wherever it writes, except for a borrow that ends with the call.
-            shared: if outside {
-                through(&lent_operands(self.premises.terms, kind, |_, _| true))
-            } else {
-                Origins::new()
-            },
-            changed,
-        })
-    }
-
     /// Whether the other code that an operation runs can change nothing that it gets.
     fn changes_nothing(&self, id: MirOperationId, operation: &MirOperationKind, terms: &TermsAt<'_>) -> bool {
         let writes = self.premises.terms.other_code(id);
@@ -629,7 +496,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     }
 
     /// Returns the origins of the memory that a call with a limited write set can change through its inputs.
-    fn changed_by_inputs(&self, writes: &WriteSet, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
+    pub(super) fn changed_by_inputs(&self, writes: &WriteSet, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
         let mut changed = Origins::new();
 
         writes.for_each_operand(call, |operand, _| {
@@ -684,53 +551,6 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             Origin::Anywhere => false,
         })
     }
-
-    /// Returns what a raw memory access through a pointer does.
-    fn access(&self, memory: &MirMemoryOperation, terms: &TermsAt<'_>) -> Option<MemoryChange> {
-        let operands = memory.operands();
-
-        let (kind, pointer, stored) = match memory.kind() {
-            CheckedMemoryOperationKind::Copy { pointee, .. } => {
-                (MemoryChangeKind::Store(*pointee), 1, Some(&operands[0]))
-            }
-            CheckedMemoryOperationKind::Write { pointee }
-            | CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => {
-                (MemoryChangeKind::Store(*pointee), 0, operands.get(1))
-            }
-            // The storage stays a value of its own type, which holds any value of the type that it is for.
-            CheckedMemoryOperationKind::UninitWrite { .. } => {
-                let storage = self.premises.constants.unborrowed_type(memory.operand_types()[0]);
-
-                (MemoryChangeKind::Store(storage), 0, operands.get(1))
-            }
-            kind => {
-                kind.moving_read_type()?;
-
-                (MemoryChangeKind::MoveOut, 0, None)
-            }
-        };
-
-        Some(MemoryChange {
-            kind,
-            changed: self.of_operand(&operands[pointer], terms),
-            shared: self.of_operands(stored, terms),
-        })
-    }
-
-    /// Returns what happens to raw memory between a terminator and its successors.
-    pub(super) fn change_between(&self, terminator: &MirTerminatorKind, terms: &TermsAt<'_>) -> Option<MemoryChange> {
-        let changed = match terminator {
-            MirTerminatorKind::Suspend { .. } => Origins::new(),
-            MirTerminatorKind::InlineAssembly(assembly) => self.of_operand(assembly.inputs(), terms),
-            _ => return None,
-        };
-
-        Some(MemoryChange {
-            kind: MemoryChangeKind::OtherCode { outside: true },
-            shared: changed.clone(),
-            changed,
-        })
-    }
 }
 
 /// Adds origins to those of a key, and returns whether some are new.
@@ -741,48 +561,6 @@ fn add<Key: Eq + Hash>(into: &mut HashMap<Key, Origins>, key: Key, origins: Orig
     known.extend(origins);
 
     known.len() > before
-}
-
-/// Whether an operation only reads raw memory, makes pointers to it, or changes it in the way that its contract says.
-const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
-    use CheckedMemoryOperationKind as Kind;
-
-    matches!(
-        operation,
-        Kind::UninitNew { .. }
-            | Kind::UninitFrom { .. }
-            | Kind::UninitPointer { .. }
-            | Kind::BorrowFrom { .. }
-            | Kind::Address { .. }
-            | Kind::Null { .. }
-            | Kind::IsNull { .. }
-            | Kind::Offset { .. }
-            | Kind::ByteAddress { .. }
-            | Kind::Reinterpret { .. }
-            | Kind::CallableFromPointer { .. }
-            | Kind::PointerFromCallable { .. }
-            | Kind::Read { .. }
-            | Kind::VolatileRead { .. }
-            | Kind::LayoutQuery { .. }
-            | Kind::RawAllocate
-            | Kind::RawDeallocate
-            | Kind::Allocate
-            | Kind::Deallocate
-            | Kind::RawBufferAllocate
-            | Kind::RawBufferCapacity
-            | Kind::RawBufferInitializedCount
-            | Kind::RawBufferPointer
-            | Kind::RawBufferInitializedSlice
-            | Kind::RawBufferInitializedSliceMut
-            | Kind::RawBufferSparePointer { .. }
-            | Kind::ByteBufferRead
-            | Kind::SequenceLength
-            | Kind::FromExposedAddress { .. }
-            | Kind::CompareAddress { .. }
-            | Kind::TargetFeatureEnabled { .. }
-            | Kind::SpinLoopHint
-            | Kind::AtomicLoad { .. }
-    )
 }
 
 /// Returns the origin of the memory that a call may give to the body with its result. Code outside the body may know
