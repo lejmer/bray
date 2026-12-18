@@ -279,7 +279,8 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
     for (body, valid) in [
         ("opaque(); observe_slot(&pointer);", true),
         ("overwrite(other); observe_slot(&pointer);", true),
-        ("_ = trusted publish(&pointer); opaque(); observe_slot(&pointer);", false),
+        // An exposed address carries no provenance, so other code gets no authority over `pointer` through it.
+        ("_ = trusted publish(&pointer); opaque(); observe_slot(&pointer);", true),
     ] {
         let source = format!(
             r#"

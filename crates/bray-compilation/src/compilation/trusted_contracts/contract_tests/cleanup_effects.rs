@@ -539,6 +539,7 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
             trusted predicate live(value: &Payload);
             trusted predicate acquired(value: &Guard);
             struct Guard
+                requires(trusted acquired(&self), trusted live(self.reference))
             {{
                 mut reference: &Payload;
                 other: &Payload;
