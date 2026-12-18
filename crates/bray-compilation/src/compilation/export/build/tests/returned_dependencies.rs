@@ -3554,3 +3554,134 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
         }
     }
 }
+
+/// Returns the kinds of the check diagnostics of a source.
+fn diagnostic_kinds(source: &str) -> Vec<bray_diagnostics::DiagnosticKind> {
+    compilation(source)
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind())
+        .collect()
+}
+
+#[test]
+fn results_without_a_place_keep_only_borrows_within_values_of_unknown_types() {
+    let bag = r#"
+        module app;
+
+        struct Bag<T> { items: [T; 3]; }
+        struct BagCursor<T> { values: &Bag<T>; mut index: usize = 0; }
+
+        impl BagCursorIterator = BagCursor<T>(Iterator) with(T: Copyable)
+        {
+            type Element = T;
+
+            mut func next() -> T? borrows()
+            {
+                if self.index >= 3 { return none; }
+                let value: T = self.values.items[self.index];
+                self.index += 1;
+                return value;
+            }
+        }
+
+        impl BagIterable = &Bag<T>(Iterable) with(T: Copyable)
+        {
+            type Element = T;
+            type Cursor = BagCursor<T>;
+
+            consume func iterate() -> BagCursor<T> { return { values = self }; }
+        }
+
+        func first(pos original: &i32) -> &i32
+        {
+            let bag = Bag<&i32> { items = [original, original, original] };
+            ITERATION
+            return original;
+        }
+    "#;
+
+    let reader = r#"
+        module app;
+
+        struct Record { number: i32; }
+        struct Reader<T> { record: &Record; read: func(pos record: &Record) -> T; }
+
+        func number(pos record: &Record) -> &i32 { return &record.number; }
+        func read<T>(pos reader: &Reader<T>) -> T borrows() { return reader.read(reader.record); }
+
+        CALLER
+    "#;
+
+    for (source, rejected) in [
+        (bag.replace("ITERATION", "for reference in bag { return reference; }"), false),
+        (
+            bag.replace(
+                "ITERATION",
+                "let mut cursor = (&bag)(Iterable).iterate(); if let ?reference = cursor(Iterator).next() { return reference; }",
+            ),
+            false,
+        ),
+        (
+            reader.replace(
+                "CALLER",
+                "func first(pos record: &Record) -> &i32 { let reader = Reader<&i32> { record = record, read = number }; return read(&reader); }",
+            ),
+            false,
+        ),
+        (
+            reader.replace(
+                "CALLER",
+                "func first() -> &i32 { let record = Record { number = 1 }; let reader = Reader<&i32> { record = &record, read = number }; return read(&reader); }",
+            ),
+            true,
+        ),
+    ] {
+        let expected = if rejected {
+            vec![bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency]
+        } else {
+            Vec::new()
+        };
+
+        assert_eq!(diagnostic_kinds(&source), expected, "{source}");
+    }
+}
+
+#[test]
+fn entries_through_stored_shared_borrows_name_the_stored_borrow() {
+    for (clause, body, expected) in [
+        ("borrows(cursor.record.*)", "return &cursor.record.*.number;", None),
+        ("borrows(cursor.record.number)", "return &cursor.record.*.number;", None),
+        (
+            "borrows(cursor.record)",
+            "return &cursor.record.*.number;",
+            Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
+        ),
+        (
+            "borrows(cursor.record.*)",
+            "return &cursor.count;",
+            Some(bray_diagnostics::DiagnosticKind::CheckingUndeclaredResultBorrow),
+        ),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Record {{ number: i32; }}
+            struct Cursor {{ record: &Record; count: i32; mut index: usize = 0; }}
+
+            func number(pos cursor: &mut Cursor) -> &i32 {clause} {{ {body} }}
+
+            func caller(pos record: &Record) -> &i32
+            {{
+                let mut cursor = Cursor {{ record = record, count = 0 }};
+                let first = number(&mut cursor);
+                cursor.index = 1;
+                return first;
+            }}
+            "#
+        );
+
+        assert_eq!(diagnostic_kinds(&source), Vec::from_iter(expected), "{clause} {body}");
+    }
+}
