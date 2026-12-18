@@ -65,7 +65,7 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
 fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
     for (observation, after, valid) in [
         ("&result.marker", "observe(&guard);", true),
-        ("&result.marker", "let marker = guard.marker;", true),
+        ("&result.marker", "let marker = guard.marker;", false),
         ("&result", "observe(&guard);", true),
     ] {
         let ty = if observation == "&result" {
