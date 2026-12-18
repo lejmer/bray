@@ -172,7 +172,11 @@ pub fn gets_trusted_evidence(unit: &MirUnit, callees: &KnownCallees) -> bool {
 
 /// Whether the body of a caller must prove what a callee requires.
 pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: bool) -> bool {
-    requirement.domain() == PredicateDomain::Value && (compile_time || requirement.assertion().is_none())
+    match requirement.domain() {
+        PredicateDomain::Value => compile_time || requirement.assertion().is_none(),
+        PredicateDomain::Execution => true,
+        PredicateDomain::Trusted => false,
+    }
 }
 
 /// A requirement of a call that nothing known where the call starts proves.
@@ -186,8 +190,9 @@ pub struct UnprovenRequirement {
     pub callable: Option<CallableInstanceData>,
     /// Whether the call cleans up, so no expression makes it.
     pub cleanup: bool,
-    /// Whether only trusted evidence can establish the requirement.
-    pub trusted: bool,
+    /// What the requirement speaks of: values, trusted conditions that only trusted evidence establishes, or the thread
+    /// that runs the code.
+    pub domain: PredicateDomain,
     /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
     /// read, so nothing proves it.
     pub condition: Option<ConstantTermId>,

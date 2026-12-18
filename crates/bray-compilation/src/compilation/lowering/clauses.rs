@@ -8,6 +8,7 @@ use bray_checker::body::{
     changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
 use bray_checker::contract_argument_names;
+use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticName, DiagnosticOwnedInputChange};
 use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
@@ -16,8 +17,8 @@ use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallableContractTemplate, CallableContractTemplateQuery,
     CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId, CallableTypeData,
     ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState,
-    PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, PredicateSignatureTemplateQuery,
-    SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData, PredicateSemanticSummary,
+    PredicateSignatureTemplateQuery, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -94,7 +95,7 @@ impl Compilation {
                 .invocation()
                 .predicate_requirements()
                 .iter()
-                .filter_map(observed_condition)
+                .filter_map(|predicate| predicate.condition())
                 .collect();
 
             own.ensures = own_promises(guarantees.iter().copied(), is_trusted).collect();
@@ -104,7 +105,7 @@ impl Compilation {
             let clauses = self.predicate_clauses(callable, cancellation)?;
 
             own.requires = predicates(&clauses, CallableContractClauseKind::Requires)
-                .filter_map(|(_, predicate)| observed_condition(&predicate))
+                .filter_map(|(_, predicate)| predicate.condition())
                 .collect();
 
             let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
@@ -117,6 +118,46 @@ impl Compilation {
         }
 
         Ok(own)
+    }
+
+    /// Returns `same_thread_execution()` where it holds for the whole body without a requirement: synchronous code never
+    /// changes thread, and code that runs on the main thread stays there.
+    pub(super) fn known_thread(
+        &self,
+        key: &BoundUnitKey,
+        requires: &[ConstantTermId],
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ConstantTermId>, FactQueryError> {
+        let same_thread = self.execution_predicate_term(ImplementationHook::SameThreadExecution)?;
+
+        let holds = !requires.contains(&same_thread)
+            && (!self.can_wait(key, cancellation)?
+                || requires.contains(&self.execution_predicate_term(ImplementationHook::MainThreadExecution)?));
+
+        Ok(holds.then_some(same_thread))
+    }
+
+    /// Returns the condition that applies a built-in execution predicate, such as `same_thread_execution()`.
+    fn execution_predicate_term(&self, hook: ImplementationHook) -> Result<ConstantTermId, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let predicate = self
+            .available_compiler_known_symbols()
+            .implementation_symbols::<PredicateSymbolId>(hook)
+            .next()
+            .unwrap_or_else(|| panic!("the built-in {hook:?} predicate is declared"));
+
+        let owner = GenericOwnerId::try_new(PredicateDefinitionSymbolId::Predicate(predicate).into_any())
+            .expect("a predicate is a generic owner");
+
+        let substitution = identity_substitution(values, owner, &[])?;
+
+        values
+            .intern_constant_term(ConstantTermData::PredicateCall {
+                predicate: PredicateInstanceData::new(PredicateDefinitionSymbolId::Predicate(predicate), substitution),
+                arguments: Arc::from([]),
+            })
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Adds the types of the inputs of a body, from a receiver on.
@@ -304,7 +345,7 @@ impl Compilation {
 
         let sources =
             self.clause_sources(callable, CallableContractClauseKind::Requires, cancellation, |predicate| {
-                observed_condition(predicate).is_some()
+                predicate.condition().is_some()
             })?;
 
         let unfollowed = unfollowed
@@ -665,11 +706,4 @@ fn is_own_promise(promise: &PredicateSemanticSummary, is_trusted: bool) -> bool 
         PredicateDomain::Trusted => !is_trusted,
         PredicateDomain::Execution => false,
     }
-}
-
-/// Returns the condition of a predicate over values.
-pub(super) fn observed_condition(predicate: &PredicateSemanticSummary) -> Option<ConstantTermId> {
-    (predicate.domain() != PredicateDomain::Execution)
-        .then(|| predicate.condition())
-        .flatten()
 }

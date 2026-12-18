@@ -2,7 +2,7 @@ use bray_symbols::DefaultValueProvider;
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
-use bray_symbols::{CallableExecutionRequirement, StaticSymbolId};
+use bray_symbols::StaticSymbolId;
 
 use crate::{BoundCallableTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
 
@@ -145,7 +145,6 @@ impl BodyBehaviorContributions {
 pub struct CheckedBodyBehavior {
     unit: BoundUnitId,
     kind: BoundUnitKind,
-    execution_requirements: Arc<[CallableExecutionRequirement]>,
     static_dependencies: Arc<[StaticSymbolId]>,
     is_recovered: bool,
 }
@@ -156,20 +155,9 @@ impl CheckedBodyBehavior {
         Self {
             unit,
             kind,
-            execution_requirements: Arc::from([]),
             static_dependencies: Arc::from([]),
             is_recovered,
         }
-    }
-
-    /// Returns checked behavior with normalized execution requirements.
-    pub fn with_execution_requirements(
-        mut self,
-        execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
-    ) -> Self {
-        self.execution_requirements = sorted_unique_shared_slice(execution_requirements);
-
-        self
     }
 
     /// Retains static storage needed by this body and its reachable calls.
@@ -189,11 +177,6 @@ impl CheckedBodyBehavior {
         self.kind
     }
 
-    /// Returns execution-context requirements in canonical semantic order.
-    pub fn execution_requirements(&self) -> &[CallableExecutionRequirement] {
-        &self.execution_requirements
-    }
-
     /// Returns every static declaration needed while this body executes.
     pub fn static_dependencies(&self) -> &[StaticSymbolId] {
         &self.static_dependencies
@@ -207,21 +190,18 @@ impl CheckedBodyBehavior {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{AnySymbolId, CallableExecutionRequirement, FunctionSymbolId, SymbolId};
+    use bray_symbols::{StaticSymbolId, SymbolId};
 
     use super::CheckedBodyBehavior;
     use crate::{BoundUnitId, BoundUnitKind};
 
     #[test]
     fn checked_body_behavior_normalizes_semantic_sets() {
-        let declaration = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(4)));
+        let dependency = StaticSymbolId::from_symbol_id(SymbolId::new(4));
 
         let behavior = CheckedBodyBehavior::new(BoundUnitId::new(2), BoundUnitKind::CallableBody, false)
-            .with_execution_requirements([
-                CallableExecutionRequirement::new(declaration),
-                CallableExecutionRequirement::new(declaration),
-            ]);
+            .with_static_dependencies([dependency, dependency]);
 
-        assert_eq!(behavior.execution_requirements().len(), 1);
+        assert_eq!(behavior.static_dependencies(), [dependency]);
     }
 }

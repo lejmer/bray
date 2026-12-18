@@ -23,7 +23,7 @@ use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_callee};
-use super::clauses::{observed_condition, postcondition, predicates};
+use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_dependencies,
@@ -721,7 +721,7 @@ impl Compilation {
         .map_err(FactQueryError::SemanticValueStore)
     }
 
-    /// Returns the conditions over values that a declaration states, whether they are proven or checked at run time.
+    /// Returns the conditions that a declaration states, whether they are proven or checked at run time.
     fn declared_contract(
         &self,
         callable: CallableSymbolId,
@@ -731,10 +731,10 @@ impl Compilation {
 
         Ok(DeclaredContract {
             requires: predicates(&clauses, CallableContractClauseKind::Requires)
-                .filter_map(|(_, predicate)| observed_condition(&predicate))
+                .filter_map(|(_, predicate)| predicate.condition())
                 .collect(),
             ensures: predicates(&clauses, CallableContractClauseKind::Ensures)
-                .filter(|(_, predicate)| observed_condition(predicate).is_some())
+                .filter(|(_, predicate)| predicate.condition().is_some())
                 .map(|(_, predicate)| postcondition(&predicate))
                 .collect(),
         })
