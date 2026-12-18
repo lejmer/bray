@@ -426,10 +426,8 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
             "let choice: u32? = none; trusted ticket.redeem(choice); observe(&ticket);",
             Some(DiagnosticKind::CheckingUseOfMovedStorage),
         ),
-        (
-            "copy_ticket(ticket);",
-            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-        ),
+        // Passing a witness by value to a call isn't a copy, and the call's declaration says what it keeps.
+        ("copy_ticket(ticket);", None),
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
