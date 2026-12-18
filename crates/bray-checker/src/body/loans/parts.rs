@@ -185,6 +185,24 @@ impl Parts {
             .map(|part| (part.position, part.loan))
     }
 
+    /// Returns the loan of the narrowest part of a body's input that a place lies within, when the part lies behind every
+    /// reference on the way to the place.
+    pub(super) fn behind(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<(u32, LoanId)> {
+        let references = |projections: &[MirProjection]| {
+            projections
+                .iter()
+                .filter(|projection| *projection.kind() == MirProjectionKind::Dereference)
+                .count()
+        };
+
+        self.of_input(storage, projections).filter(|(_, loan)| {
+            self.body
+                .iter()
+                .find(|part| part.loan == *loan)
+                .is_some_and(|part| references(&part.projections) == references(projections))
+        })
+    }
+
     /// Returns the loan of each part of a body's input that the body's declaration names, with whether the body's result
     /// can keep it.
     pub(super) fn of_storage(&self, storage: MirStorageId) -> impl Iterator<Item = (LoanId, bool)> {

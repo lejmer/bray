@@ -12,7 +12,7 @@ use super::super::facts::BodyFacts;
 use super::super::terms::value_id;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges};
 use super::parts::{CallPart, Parts};
-use super::state::is_behind_reference;
+use super::state::{is_behind_reference, reference_depth};
 
 /// One loan of a body.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -393,7 +393,7 @@ impl<'body> Loans<'body> {
             return;
         };
 
-        let (_, whole, _) = self
+        let (_, whole, contents) = self
             .inputs
             .iter()
             .find(|(input, ..)| *input == storage)
@@ -401,6 +401,16 @@ impl<'body> Loans<'body> {
 
         if loans.contains(*whole) {
             loans.remove(*whole);
+            loans.insert(part);
+        }
+
+        // A part behind a reference that the input holds stands for what that reference reaches too.
+        if let Some(contents) = contents
+            && loans.contains(*contents)
+            && self.parts.behind(storage, projections).is_some()
+            && reference_depth(projections) > 1
+        {
+            loans.remove(*contents);
             loans.insert(part);
         }
     }
@@ -433,6 +443,12 @@ impl<'body> Loans<'body> {
 
     /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
     /// the input.
+    /// Returns the loan of the narrowest part of a body's input that a place lies within, when the body's declaration
+    /// names a part behind every reference on the way to the place.
+    pub(in crate::body) fn part_behind(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        self.parts.behind(storage, projections).map(|(_, loan)| loan)
+    }
+
     pub(in crate::body) fn changes_part(&self, loan: LoanId) -> Option<bool> {
         self.parts
             .of_body_loan(loan, self.loan(loan).origin())

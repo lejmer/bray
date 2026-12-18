@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
-    MirValueId,
+    MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirStorageId, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeData};
 
@@ -118,7 +118,13 @@ impl<'body> TermAnalysis<'body> {
             return Some(body_value(BodyValueName::Borrow(path), ty));
         }
 
-        let (_, projections) = paths.named(place.storage(), place.projections());
+        let (storage, projections) = paths.named(place.storage(), place.projections());
+
+        // A borrow through a reference that holds a borrow of a place of the body borrows that place, whatever later
+        // happens to the reference.
+        if let Some(path) = self.through_borrow(state, storage, &projections) {
+            return Some(body_value(BodyValueName::Borrow(path), ty));
+        }
 
         let held = self.place(state, place).filter(|held| !held.is_unknown())?;
 
@@ -140,6 +146,37 @@ impl<'body> TermAnalysis<'body> {
             Some(MirOperationKind::Borrow { place, .. }) => place,
             _ => panic!("{operation:?} borrows a place of its body"),
         }
+    }
+
+    /// Returns the path of the place behind the first reference on the way to a place, when the reference holds a borrow
+    /// of a place of the body and nothing on the way past it is chosen at run time.
+    fn through_borrow(
+        &self,
+        state: &TermState,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Option<MovePathId> {
+        let at = projections
+            .iter()
+            .position(|projection| *projection.kind() == MirProjectionKind::Dereference)?;
+
+        let reference = MirPlace::new(storage, projections[..at].iter().cloned(), projections[at].source_type());
+
+        let Some(BodyValueName::Borrow(path)) = borrow_name(&self.place(state, &reference)?) else {
+            return None;
+        };
+
+        let paths = self.facts.move_paths();
+        let referent = paths.place(self.unit.unit(), path);
+
+        let rest = referent
+            .projections()
+            .iter()
+            .chain(&projections[at + 1..])
+            .cloned()
+            .collect::<Vec<_>>();
+
+        paths.registered(referent.storage(), &rest)
     }
 
     /// Returns the storage with the reference on the way to the place that a term borrows or points to, when there is
