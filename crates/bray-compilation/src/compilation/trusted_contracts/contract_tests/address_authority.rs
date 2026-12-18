@@ -444,9 +444,11 @@ fn opaque_effects_preserve_unexposed_pointer_identity_without_preserving_authori
 
 #[test]
 fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
+    // Memory that the inputs lead to is lent to the body for the call, so a call that writes outside the body doesn't
+    // change it.
     for (write, valid) in [
         ("core.memory.write<DataPointer<u8>>(slot, replacement);", true),
-        ("opaque();", false),
+        ("opaque();", true),
     ] {
         let source = format!(
             r#"

@@ -139,6 +139,48 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         !self.premises.trusted.pointer_free.contains(&ty)
     }
 
+    /// Whether a term names atomic or guarded storage through a shared borrow of memory that the body doesn't have
+    /// alone. Other code that has a shared borrow of the same place can change it.
+    pub(super) fn shares_changes(&self, term: &ExecutionCondition, ty: TypeId) -> bool {
+        let types = self.premises.groups.types();
+
+        // The term itself, or the value that it is a part of, is the shared borrow.
+        let (borrow, changed) = match self.premises.constants.type_data(ty) {
+            TypeData::Borrow { kind: BorrowKind::Shared, target } => (term, *target),
+            TypeData::Borrow { .. } => return false,
+            _ => {
+                let mut whole = term;
+
+                loop {
+                    let ExecutionConditionKind::Projection(_, inner) = whole.kind() else {
+                        return false;
+                    };
+
+                    whole = inner;
+
+                    if types
+                        .type_of(whole)
+                        .is_some_and(|ty| self.borrow_kind(ty) == Some(BorrowKind::Shared))
+                    {
+                        break (whole, ty);
+                    }
+                }
+            }
+        };
+
+        if self.premises.trusted.unchanged_through_shared.contains(&changed) {
+            return false;
+        }
+
+        // What the body borrows from its own storages, only the body has.
+        let reached = self.of_term(borrow);
+
+        reached.is_empty()
+            || reached
+                .iter()
+                .any(|origin| !matches!(origin, Origin::Storage(_) | Origin::Allocation(_)))
+    }
+
     /// Returns the origins of the pointers that a term leads to.
     pub(super) fn of_term(&self, term: &ExecutionCondition) -> Origins {
         let mut origins = Origins::new();

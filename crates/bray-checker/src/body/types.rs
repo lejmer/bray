@@ -28,6 +28,9 @@ pub struct BodyTypes {
 pub(super) struct TrustedTypes {
     /// The types whose values lead to no raw memory. Any other type may.
     pub(super) pointer_free: BTreeSet<TypeId>,
+    /// The types whose values code can't change through a shared borrow, because they hold no atomic or guarded
+    /// storage. Any other type may be changed that way.
+    pub(super) unchanged_through_shared: BTreeSet<TypeId>,
     /// The types whose values can be copied. A value of any other type has one owner.
     pub(super) copyable: BTreeSet<TypeId>,
     /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
@@ -164,12 +167,12 @@ impl BodyTypes {
         })
     }
 
-    /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, and the types of the
-    /// parameters of each trusted predicate.
+    /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't
+    /// change through a shared borrow, and the types of the parameters of each trusted predicate.
     pub fn with_trusted<C: CheckerRequestContext + ?Sized>(
         self,
         request: CheckerUnitView<'_, C>,
-        pointer_free: BTreeSet<TypeId>,
+        (pointer_free, unchanged_through_shared): (BTreeSet<TypeId>, BTreeSet<TypeId>),
         parameters: BTreeMap<PredicateInstanceData, Vec<TypeId>>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = request.semantic_values();
@@ -190,7 +193,12 @@ impl BodyTypes {
             .collect();
 
         Ok(Self {
-            trusted: TrustedTypes { pointer_free, copyable, owned_arguments },
+            trusted: TrustedTypes {
+                pointer_free,
+                unchanged_through_shared,
+                copyable,
+                owned_arguments,
+            },
             ..self
         })
     }

@@ -190,16 +190,12 @@ impl Claim {
     fn ends_at(&self, change: &MemoryChange, shared: &Origins) -> bool {
         let is_reached = match change.kind {
             MemoryChangeKind::OtherCode { outside } => {
-                // Only the owner of memory may end it, but code outside the body may know how to change its contents. A
-                // predicate of the program depends on any change of what an input led to, even one that writes values of
-                // the same type.
+                // Only the owner of memory may end it, but code outside the body may know how to change its contents. What
+                // the inputs lead to is lent to the body for the call, so other code changes it only through pointers that
+                // the body hands over. What a call gave the body, other code may still know.
                 let is_known = is_known_outside(&self.memory, shared)
                     || self.dependence == Dependence::Contents
-                        && self.memory.iter().any(|origin| match origin {
-                            Origin::Given(_) => true,
-                            Origin::Reached(_) => self.is_opaque,
-                            _ => false,
-                        });
+                        && self.memory.iter().any(|origin| matches!(origin, Origin::Given(_)));
 
                 is_handed_over(&self.memory, &change.changed) || outside && is_known
             }

@@ -99,10 +99,15 @@ impl Compilation {
                             .expect("function has a callable definition"),
                     )?
                     .is_none()
+                && !declaration
+                    .syntax_anchor()
+                    .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(self.syntax_tree())
+                    .is_some_and(|syntax| syntax.function_modifiers().trusted_token().is_some())
             {
                 for domain in declared.value().domains() {
                     for property in &domain.properties {
-                        // Without a body, nothing that calls could make the promise.
+                        // Without a body, nothing that calls could make the promise, unless a trusted declaration
+                        // asserts it.
                         diagnostics.add(super::failure::hinted_guarantee_diagnostic(
                             bray_checker::ExecutionObligation::Property(
                                 property.property,
