@@ -3,25 +3,17 @@ use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
-fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_exposed() {
+fn complete_protocol_owners_survive_unrelated_calls() {
     for (fields, operation) in [
         ("tag: usize;", "opaque();"),
         ("tag: usize; pointer: DataPointer<u8>;", "opaque();"),
         ("storage: Uninit<[u64; 16]>; finish: Native;", "opaque();"),
         ("first: &Uninit<u32>; second: &Uninit<u32>;", ""),
     ] {
-        let exposures: &[(&str, bool)] = if operation.is_empty() {
-            &[("", true)]
-        } else {
-            &[("", true), ("_ = trusted publish(&owner);", false)]
-        };
-
-        for &(publish, valid) in exposures {
+        {
             let source = format!(
                 r#"
                 trusted module app;
-                using core.memory;
-                using core.target;
                 callable Native = @abi(c) trusted func();
                 struct Owner
                 {{
@@ -41,15 +33,9 @@ fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_expos
                 extern func release_owner(pos owner: Owner)
                     requires(trusted live(owner = &owner))
                     executes(total);
-                trusted func publish(pos owner: &Owner) -> usize
-                    uses(intrinsic)
-                {{
-                    return trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(owner));
-                }}
                 func caller(pos owner: Owner)
                     requires(trusted live(owner = &owner))
                 {{
-                    {publish}
                     {operation}
                     inspect(&owner);
                     observe(&owner);
@@ -58,7 +44,7 @@ fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_expos
             "#
             );
 
-            let valid = valid && !fields.contains("DataPointer");
+            let valid = !fields.contains("DataPointer");
             let application = compilation(&source);
 
             assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");

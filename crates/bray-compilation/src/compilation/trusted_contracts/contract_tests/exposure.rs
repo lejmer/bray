@@ -146,12 +146,6 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             false,
         ),
     ] {
-        let uses = if body.contains("address_of_mut") {
-            "uses(raw_memory)"
-        } else {
-            ""
-        };
-
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -197,7 +191,6 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             extern trusted func replace_holder(pos holder: Holder);
 
             trusted func caller()
-                {uses}
             {{
                 {body}
             }}

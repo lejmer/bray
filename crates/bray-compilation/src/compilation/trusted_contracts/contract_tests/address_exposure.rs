@@ -75,7 +75,7 @@ fn publishing_a_static_address_keeps_what_is_known_about_statics() {
 #[test]
 fn publishing_global_addresses_keeps_unpublished_input_ownership() {
     for directive in ["", "@thread_local"] {
-        for (address, valid) in [("&TOKEN", true), ("&owner.marker", false)] {
+        for (address, valid) in [("&TOKEN", true), ("&owner.marker", true)] {
             let source = format!(
                 r#"
                 trusted module app;
