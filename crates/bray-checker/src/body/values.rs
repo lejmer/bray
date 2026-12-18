@@ -11,15 +11,15 @@ pub type TypeRequirements = BTreeMap<TypeId, TypeRequirement>;
 pub struct TypeRequirement {
     /// The declaration with the clauses.
     pub declaration: AnySymbolId,
-    /// The ordinary conditions, over the value as their only input. `None` is one that has no form that a body can read,
-    /// so nothing proves it.
+    /// The ordinary conditions, over the value as their only input, and the conditions about the thread that the value
+    /// lives on. `None` is one that has no form that a body can read, so nothing proves it.
     pub conditions: Vec<Option<ConstantTermId>>,
     /// The conditions with a trusted part, in the same form. Only trusted evidence proves them.
     pub trusted: Vec<Option<ConstantTermId>>,
 }
 
 impl TypeRequirement {
-    /// Returns the conditions of a domain. A type has none about the context it runs in yet.
+    /// Returns the conditions of a domain. The conditions about the thread count as ordinary ones.
     pub fn of(&self, domain: PredicateDomain) -> &[Option<ConstantTermId>] {
         match domain {
             PredicateDomain::Value => &self.conditions,

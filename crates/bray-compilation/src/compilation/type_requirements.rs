@@ -57,11 +57,13 @@ impl Compilation {
             let declaration = definition.into_any();
             let declared = self.declared_type_requirements(declaration, cancellation)?;
 
-            let [conditions, trusted] = [PredicateDomain::Value, PredicateDomain::Trusted].map(|domain| {
+            // A condition about the thread, such as `main_thread_execution()`, holds where the value is created, and the
+            // value never leaves that thread, so it is checked and known like a condition over the value.
+            let [conditions, trusted] = [false, true].map(|trusted| {
                 declared
                     .value()
                     .iter()
-                    .filter(|requirement| requirement.domain() == domain)
+                    .filter(|requirement| (requirement.domain() == PredicateDomain::Trusted) == trusted)
                     .map(|requirement| {
                         requirement
                             .condition()

@@ -2260,3 +2260,73 @@ fn a_predicate_of_a_generic_type_takes_the_type_arguments_of_its_call() {
         compilation.check_diagnostics()
     );
 }
+
+#[test]
+fn values_of_main_thread_types_are_created_there_and_keep_the_thread() {
+    use bray_diagnostics::DiagnosticKind::{CheckingExecutionRequirementNotProven, CheckingRequirementNotProven};
+
+    for (declaration, expected) in [
+        ("func make() { let w = Window { id = 1 }; }", Some(CheckingRequirementNotProven)),
+        (
+            "async func make() { let w = Window { id = 1 }; }",
+            Some(CheckingRequirementNotProven),
+        ),
+        (
+            "func make() requires(main_thread_execution()) { let w = Window { id = 1 }; }",
+            None,
+        ),
+        ("func make(pos w: Window) { take(w); }", None),
+        ("func make(pos w: &Window) { show(w); }", None),
+        ("func make(pos state: &App) { show(&state.window); }", None),
+        ("async func make(pos w: &Window) { show(w); await other(); show(w); }", None),
+        (
+            "func make() requires(main_thread_execution()) { let w = open(); show(&w); }",
+            None,
+        ),
+        (
+            "func make() { let w = open(); show(&w); }",
+            Some(CheckingExecutionRequirementNotProven),
+        ),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Window
+                requires(main_thread_execution())
+            {{
+                id: i32;
+            }}
+
+            struct App
+            {{
+                window: Window;
+            }}
+
+            func take(pos w: Window) requires(main_thread_execution()) {{}}
+
+            func show(pos w: &Window) requires(main_thread_execution()) {{}}
+
+            func open() -> Window
+                requires(main_thread_execution())
+            {{
+                return Window {{ id = 1 }};
+            }}
+
+            async func other() {{}}
+
+            {declaration}
+        "#
+        );
+
+        let checked = compilation(&source);
+
+        let kinds = checked
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds, Vec::from_iter(expected), "{declaration}");
+    }
+}

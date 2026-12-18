@@ -11,10 +11,10 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, ExecutionProperty, GenericConstraintTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
-    ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
-    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallableExecution, ConstantTermId, DeclaredStorageShape, ExecutionProperty,
+    GenericConstraintTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
+    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, PredicateDomain, SelfTypeContext,
+    SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
 };
 
 use super::Compilation;
@@ -290,6 +290,27 @@ impl Compilation {
     }
 }
 
+impl Compilation {
+    /// Returns the conditions about the thread, such as `main_thread_execution()`, that the types of values of `types`
+    /// and of their parts require. A value of such a type never leaves the thread where it was created, so a body that
+    /// receives one runs where they hold.
+    pub(in crate::compilation) fn held_thread_conditions(
+        &self,
+        types: &[TypeId],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ConstantTermId>, FactQueryError> {
+        let search = ConditionSearch::new(self, &[], cancellation);
+        let mut visited = BTreeSet::new();
+        let mut found = Vec::new();
+
+        for ty in types {
+            search.thread_conditions(*ty, &mut visited, &mut found)?;
+        }
+
+        Ok(found)
+    }
+}
+
 /// Whether a question is about a value itself or about a shared borrow of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Access {
@@ -550,6 +571,76 @@ impl<'compilation> ConditionSearch<'compilation> {
         };
 
         Ok(Some(holds))
+    }
+
+    /// Adds the conditions about the thread that a type and the types of its parts require. Only what the type shows
+    /// counts, so an open type or a trait view adds nothing.
+    fn thread_conditions(
+        &self,
+        ty: TypeId,
+        visited: &mut BTreeSet<TypeId>,
+        found: &mut Vec<ConstantTermId>,
+    ) -> Result<(), FactQueryError> {
+        if visited.len() >= self.depth || !visited.insert(ty) {
+            return Ok(());
+        }
+
+        let values = self.compilation.semantic_value_store()?;
+
+        let parts = match values.type_data(ty) {
+            TypeData::Error
+            | TypeData::ExactInteger { .. }
+            | TypeData::Callable(_)
+            | TypeData::TraitView(_)
+            | TypeData::Generator(_)
+            | TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(_)
+            | TypeData::TypeValuedMemberProjection { .. } => Vec::new(),
+            TypeData::Tuple(elements) => elements.to_vec(),
+            TypeData::Borrow { target: element, .. }
+            | TypeData::Array { element, .. }
+            | TypeData::FlexibleArray(element)
+            | TypeData::Slice(element)
+            | TypeData::Nullable(element)
+            | TypeData::OwnedIndirection { target: element, .. } => vec![*element],
+            TypeData::Named { definition, substitution } => {
+                let declared = self
+                    .compilation
+                    .declared_type_requirements(definition.into_any(), self.cancellation)?;
+
+                for requirement in declared.value() {
+                    if requirement.domain() != PredicateDomain::Execution {
+                        continue;
+                    }
+
+                    if let Some(condition) = requirement.condition() {
+                        let condition = values
+                            .substitute_constant_term(condition, *substitution)
+                            .map_err(FactQueryError::SemanticValueStore)?;
+
+                        if !found.contains(&condition) {
+                            found.push(condition);
+                        }
+                    }
+                }
+
+                if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
+                    vec![content]
+                } else {
+                    self.fields(*definition, *substitution)?
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|part| part.ty)
+                        .collect()
+                }
+            }
+        };
+
+        for part in parts {
+            self.thread_conditions(part, visited, found)?;
+        }
+
+        Ok(())
     }
 
     /// Returns whether a part of a value of a type may be a trait view. An open type may be one.

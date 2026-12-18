@@ -259,9 +259,12 @@ impl Compilation {
 
             own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
 
-            own_clauses
-                .constraints
-                .extend(self.known_thread(key, &own_clauses.requires, cancellation)?);
+            // What the body receives tells it about the thread it runs on.
+            let held = self.held_thread_conditions(&own_clauses.inputs, cancellation)?;
+            let entry = [&own_clauses.requires[..], &held].concat();
+
+            own_clauses.constraints.extend(held);
+            own_clauses.constraints.extend(self.known_thread(key, &entry, cancellation)?);
 
             own_clauses
         } else {
