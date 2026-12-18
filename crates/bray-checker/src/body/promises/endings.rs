@@ -9,17 +9,22 @@ use bray_symbols::TypeId;
 use super::model::{Breach, EndingGuard, EndingPromise, Excuse, ExecutionPromise, PromisedEffect, ValueEnding};
 use super::scan::PromiseScan;
 use crate::body::dataflow::BodyLocation;
+use crate::body::initialization::{InitializationAnalysis, initialized_before};
 
 /// Decides whether the end of a value of a type keeps a limit.
 pub type EndingRule<'a, E> = dyn FnMut(TypeId, ValueEnding, &PromisedEffect) -> Result<EndingPromise, E> + 'a;
 
-/// Returns the values whose ends keep a limit only under a condition, or `None` when an end doesn't keep it.
+/// The values whose ends keep a limit only under a condition, and those whose ends may break it.
+type EndPromises = (Vec<(MirPlace, EndingGuard)>, Vec<MirPlace>);
+
+/// Returns what the ends of values promise about a limit.
 fn guarded_ends<E>(
     ends: &[MirValueEnd],
     effect: &PromisedEffect,
     rule: &mut EndingRule<'_, E>,
-) -> Result<Option<Vec<(MirPlace, EndingGuard)>>, E> {
+) -> Result<EndPromises, E> {
     let mut guarded = Vec::new();
+    let mut missing = Vec::new();
 
     for end in ends {
         let ty = end.place().ty();
@@ -36,11 +41,11 @@ fn guarded_ends<E>(
         match promise {
             EndingPromise::Kept => {}
             EndingPromise::Guarded(guard) => guarded.push((end.place().clone(), guard)),
-            EndingPromise::Missing => return Ok(None),
+            EndingPromise::Missing => missing.push(end.place().clone()),
         }
     }
 
-    Ok(Some(guarded))
+    Ok((guarded, missing))
 }
 
 /// Returns what the ends inside a value promise. The facts don't name the values there, so no condition helps.
@@ -49,9 +54,9 @@ fn promise_inside<E>(
     effect: &PromisedEffect,
     rule: &mut EndingRule<'_, E>,
 ) -> Result<EndingPromise, E> {
-    let guarded = guarded_ends(ends, effect, rule)?;
+    let (guarded, missing) = guarded_ends(ends, effect, rule)?;
 
-    Ok(if guarded.is_some_and(|guarded| guarded.is_empty()) {
+    Ok(if guarded.is_empty() && missing.is_empty() {
         EndingPromise::Kept
     } else {
         EndingPromise::Missing
@@ -79,21 +84,59 @@ impl PromiseScan<'_> {
                     continue;
                 }
 
-                let excuse = match guarded_ends(exit.ends(), effect, rule)? {
-                    Some(guarded) if guarded.is_empty() => continue,
-                    Some(guarded) => Excuse::Ended(guarded),
-                    None => Excuse::Unreached,
+                let (guarded, missing) = guarded_ends(exit.ends(), effect, rule)?;
+
+                let mut breach = |location, excuse| {
+                    found.push(Breach {
+                        location,
+                        effect: effect.clone(),
+                        cause: Cause::Unproven,
+                        excuse,
+                    });
                 };
 
-                found.push(Breach {
-                    location,
-                    effect: effect.clone(),
-                    cause: Cause::Unproven,
-                    excuse,
-                });
+                if !guarded.is_empty() {
+                    breach(location, Excuse::Ended(guarded));
+                }
+
+                if !missing.is_empty() {
+                    for location in self.held_before(location, &missing) {
+                        breach(location, Excuse::Unreached);
+                    }
+                }
             }
         }
 
         Ok(found)
+    }
+
+    /// Returns points that control reaches on every way to an exit where one of some values ends there. A value that is
+    /// there on some ways only ends on those, so the points are the latest before the exit where the value is there.
+    fn held_before(&self, exit: BodyLocation, values: &[MirPlace]) -> BTreeSet<BodyLocation> {
+        let paths = self.facts.move_paths();
+        let analysis = InitializationAnalysis::new(self.unit, self.facts);
+        let results = &self.loans.initialized;
+        let mut found = BTreeSet::new();
+
+        for value in values {
+            let Some(path) = paths.exact(value.storage(), value.projections()) else {
+                return BTreeSet::from([exit]);
+            };
+
+            let mut state = None;
+
+            results.replay(&analysis, self.unit, self.facts.block(exit), |location, current| {
+                if location == exit {
+                    state = Some(current.own_state(path));
+                }
+            });
+
+            match state.expect("a value ends where control reaches") {
+                (true, true) => found.extend(initialized_before(self.unit, self.facts, &analysis, results, exit, path)),
+                _ => return BTreeSet::from([exit]),
+            }
+        }
+
+        found
     }
 }
