@@ -431,7 +431,8 @@ fn input_referent_mutations_preserve_only_proven_disjoint_component_witnesses() 
         ("right", "&mut Pair", "first", true),
         ("left", "&mut Pair", "second", false),
         ("right", "&mut Pair", "second", true),
-        ("right", "&mut (&mut Pair)", "first", false),
+        // Two active mutable borrows don't overlap, so what `right` reaches through its inner borrow isn't `left`.
+        ("right", "&mut (&mut Pair)", "first", true),
     ] {
         let source = format!(
             r#"

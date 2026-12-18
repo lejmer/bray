@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::{PatternOperation, StorageProjection};
 use bray_diagnostics::DiagnosticWitnessTransferKind as Transfer;
-use bray_ir::{MirAggregateKind, MirOperand, MirOperationId, MirOperationKind, MirStorageKind};
+use bray_ir::{
+    MirAggregateKind, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind,
+};
 use bray_symbols::TypeData;
 
 use super::carriers::part_within;
@@ -16,7 +18,7 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::obligations::{TransferredWitness, moves_a_part, returned_part};
 use crate::body::parts::{part_of, pattern_component};
-use crate::body::terms::BodyTerms;
+use crate::body::terms::{BodyTerms, BodyValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
@@ -152,9 +154,31 @@ impl TrustedConditions<'_, '_> {
                     values.push((Transfer::Copy, terms.operand(element)));
                 }
 
-                let found = values.iter().find_map(|(transfer, value)| {
+                let mut found = values.iter().find_map(|(transfer, value)| {
                     self.transferred_guarantee(location, &standing, *transfer, value)
                         .map(|guarantee| (*transfer, guarantee))
+                });
+
+                // A copy through a reference that the terms can't follow may copy any value of its type in the places
+                // that the reference reaches.
+                kind.for_each_operand(|operand| {
+                    if found.is_none()
+                        && !is_handed_on
+                        && copies_value(operand)
+                        && let MirOperand::Copy(place) = operand
+                        && let Some(reference) = reference_to(place)
+                        && is_opaque(&terms.place(place))
+                    {
+                        let reached = owners
+                            .reached_at(location, &MirOperand::Copy(reference))
+                            .iter()
+                            .map(|reached| terms.place(reached))
+                            .collect::<Vec<_>>();
+
+                        found = self
+                            .copied_through(location, &standing, &reached, place.ty())
+                            .map(|guarantee| (Transfer::Copy, guarantee));
+                    }
                 });
 
                 if let Some((kind, guarantee)) = found {
@@ -228,6 +252,54 @@ impl TrustedConditions<'_, '_> {
         })
     }
 
+    /// Returns a guarantee that stands at a location and speaks of a value that a copy of a value of a type, taken in one
+    /// of the reached places, may duplicate: the value itself, or a value around it within the reached place.
+    fn copied_through(
+        &self,
+        location: BodyLocation,
+        standing: &Standing,
+        reached: &[ExecutionCondition],
+        ty: bray_symbols::TypeId,
+    ) -> Option<ExecutionCondition> {
+        let types = self.premises.groups.types();
+
+        let may_copy = |subject: &ExecutionCondition| {
+            reached.iter().any(|place| {
+                part_within(place, subject).is_some_and(|path| {
+                    (0..=path.len()).any(|depth| {
+                        let part = path[..depth].iter().fold(place.clone(), |whole, part| part_of(&whole, *part));
+
+                        types.type_of(&part) == Some(ty)
+                    })
+                })
+            })
+        };
+
+        standing.evidence.keys().find_map(|id| {
+            let evidence = &self.evidence[id.index()];
+
+            if evidence.by_type.is_some() || self.speaks_only_of_built_ins(&evidence.condition) {
+                return None;
+            }
+
+            let mut subjects = Vec::new();
+
+            add_subjects(&evidence.condition, self.entry.contains(id), &mut subjects);
+
+            if !subjects.iter().any(may_copy) {
+                return None;
+            }
+
+            let mut facts = self.premises.at(&self.known, location);
+
+            let is_vacuous = [false, true]
+                .into_iter()
+                .all(|value| self.premises.decide(&mut facts, &with_trusted(&evidence.condition, value)) == Some(true));
+
+            (!is_vacuous).then(|| evidence.condition.clone())
+        })
+    }
+
     /// Returns the element that an operation repeats into an array of at least one element, which copies it.
     fn repeated_element(&self, id: MirOperationId) -> Option<&MirOperand> {
         let operation = self.premises.operation(id);
@@ -250,6 +322,29 @@ impl TrustedConditions<'_, '_> {
 
         (!constants.constant_term_integer(*length).is_some_and(|length| length.is_zero()))
             .then(|| &aggregate.operands()[0])
+    }
+}
+
+/// Returns the reference that a place reaches its value through first, when it reaches it through one.
+fn reference_to(place: &MirPlace) -> Option<MirPlace> {
+    let depth = place
+        .projections()
+        .iter()
+        .position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))?;
+
+    let ty = place.projections()[depth].source_type();
+
+    Some(MirPlace::new(place.storage(), place.projections()[..depth].iter().cloned(), ty))
+}
+
+/// Whether a value is one that the terms can't follow to a place, such as what a reference that a call returns reaches.
+fn is_opaque(value: &ExecutionCondition) -> bool {
+    match value.kind() {
+        ExecutionConditionKind::Projection(_, whole) => is_opaque(whole),
+        ExecutionConditionKind::BodyValue(name, _) | ExecutionConditionKind::BodyOwner(name, _) => {
+            matches!(name, BodyValueName::Value(_))
+        }
+        _ => value.contains_unknown(),
     }
 }
 

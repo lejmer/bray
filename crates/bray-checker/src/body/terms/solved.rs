@@ -13,7 +13,7 @@ use super::reach::WrittenLoan;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::InitializationAnalysis;
-use crate::body::loans::{BodyLoans, Loans};
+use crate::body::loans::{BodyLoans, LoanAnalysis, Loans};
 use crate::body::paths::MovePathId;
 use crate::body::writes::WriteSet;
 use crate::execution_guarantees::is_arithmetic;
@@ -53,6 +53,25 @@ impl<'body> BodyTerms<'body> {
     /// Returns the loans that the terms follow.
     pub(in crate::body) const fn loans(&self) -> &'body Loans<'body> {
         &self.analysis.body.loans
+    }
+
+    /// Returns the places that the value of an operand may reach through the borrows that it holds at a location.
+    pub(in crate::body) fn reached_at(&self, location: BodyLocation, operand: &MirOperand) -> Vec<MirPlace> {
+        let TermAnalysis { unit, facts, body, .. } = &self.analysis;
+        let analysis = LoanAnalysis::new(unit, facts, &body.loans);
+        let mut reached = Vec::new();
+
+        body.held.replay(&analysis, unit, facts.block(location), |at, state| {
+            if at == location {
+                reached = analysis
+                    .operand(state, operand)
+                    .iter()
+                    .map(|loan| body.loans.loan(loan).place().clone())
+                    .collect();
+            }
+        });
+
+        reached
     }
 
     /// Visits, for each location of a block, the inputs that the body may have moved or ended before it, among those that
