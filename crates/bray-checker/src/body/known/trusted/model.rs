@@ -9,10 +9,11 @@ use bray_symbols::TypeId;
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardResults};
 use crate::body::dense::{DenseIndex, DenseSet};
+use crate::body::known::changes::MemoryChange;
 use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
-use crate::body::known::memory::{MemoryChange, MemoryOrigins};
+use crate::body::known::memory::MemoryOrigins;
 use crate::body::known::operations::StartedCall;
-use crate::body::known::origins::{Origin, Origins};
+use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::paths::MetEdge;
 use crate::body::obligations::UnprovenRequirement;
 use crate::execution_guarantees::Dependence;
@@ -38,6 +39,8 @@ pub(super) struct Evidence {
     pub(super) carriers: Vec<Carrier>,
     /// What the type of a value that the body gets requires of it, when the evidence is that.
     pub(super) by_type: Option<ByType>,
+    /// The ranges of values that the evidence says share no value.
+    pub(super) apart: Vec<[Extent; 2]>,
 }
 
 /// What the type of a value that the body gets, as an input or from a call, requires of it. A call can't make it false,
@@ -63,6 +66,8 @@ pub(super) struct Claim {
     /// The type of the values that it speaks of.
     pub(super) value: Option<TypeId>,
     pub(super) is_ownership: bool,
+    /// The values from a pointer on that it speaks of, when the predicate says which.
+    pub(super) extent: Option<Extent>,
 }
 
 /// Memory that a call gave to the body as its owner.

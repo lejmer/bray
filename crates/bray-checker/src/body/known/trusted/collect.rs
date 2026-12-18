@@ -15,17 +15,18 @@ use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, Owned
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
+use crate::body::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::body::known::find::{BodyPremises, KnownFacts};
 use crate::body::known::inputs::BodyInput;
-use crate::body::known::memory::{MemoryChange, MemoryChangeKind, MemoryOrigins, given_memory};
+use crate::body::known::memory::{MemoryOrigins, given_memory};
 use crate::body::known::merges::replace;
 use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
-use crate::body::known::origins::{Origin, Origins};
+use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{BodyTerms, TermsAt};
 use crate::execution_guarantees::{
-    Dependence, Facts, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument,
+    Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
 };
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -283,6 +284,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     kind: MemoryChangeKind::End,
                     changed: claim.memory.clone(),
                     shared: Origins::new(),
+                    reached: None,
                 });
 
             self.steps.entry(BodyLocation::Operation(id)).or_default().changes.extend(ends);
@@ -517,7 +519,10 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         self.add_claims(&condition, &condition, &mut claims);
 
-        self.evidence.push(Evidence { condition, claims, carriers, by_type: None });
+        let apart = condition.conjuncts().filter_map(|part| self.apart(part)).collect();
+
+        self.evidence
+            .push(Evidence { condition, claims, carriers, by_type: None, apart });
 
         Some(id)
     }
@@ -545,16 +550,28 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             _ => None,
         };
 
+        let arguments = claimed.children().collect::<Vec<_>>();
+
+        let extent = match (known.map(|known| known.reach), arguments.as_slice()) {
+            (Some(Reach::One), [pointer, ..]) => Some(Extent { pointer: (*pointer).clone(), count: None }),
+            (Some(Reach::Counted), [pointer, count, ..]) => Some(Extent {
+                pointer: (*pointer).clone(),
+                count: Some((*count).clone()),
+            }),
+            _ => None,
+        };
+
         let mut claim = Claim {
             dependence: known.map_or(Dependence::Contents, |known| known.dependence),
             memory: Origins::new(),
             value,
             is_ownership: known.is_some_and(|known| known.is_ownership),
+            extent,
         };
 
         let unless = without_trusted(evidence);
 
-        for argument in claimed.children() {
+        for argument in arguments {
             let ty = types.type_of(argument);
 
             if ty.is_some_and(|ty| self.origins.shares_changes(argument, ty)) {
@@ -576,6 +593,30 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         if claim.dependence != Dependence::Nothing && !claim.memory.is_empty() {
             into.push(claim);
         }
+    }
+
+    /// Returns the two ranges of values that a part of evidence says share no value.
+    fn apart(&self, part: &ExecutionCondition) -> Option<[Extent; 2]> {
+        let ExecutionConditionKind::Trusted(claimed) = part.kind() else {
+            return None;
+        };
+
+        let ExecutionConditionKind::Predicate(predicate, _, arguments) = claimed.kind() else {
+            return None;
+        };
+
+        let known = self.premises.groups.types().memory_predicate(*predicate)?;
+
+        let [left, left_count, right, right_count] = arguments.as_ref() else {
+            return None;
+        };
+
+        let extent = |pointer: &ExecutionCondition, count: &ExecutionCondition| Extent {
+            pointer: pointer.clone(),
+            count: Some(count.clone()),
+        };
+
+        (known.reach == Reach::Apart).then(|| [extent(left, left_count), extent(right, right_count)])
     }
 
     /// Returns the memory that the body owns at a pointer, where a claim that holds unless `unless` holds names it. The

@@ -8,9 +8,9 @@ use super::model::{Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing,
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::block_index;
+use crate::body::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::body::known::find::CheckedOutcome;
-use crate::body::known::memory::{MemoryChange, MemoryChangeKind};
-use crate::body::known::origins::{Origin, Origins, is_handed_over, is_known_outside, may_overlap};
+use crate::body::known::origins::{Extent, Origin, Origins, is_handed_over, is_known_outside, may_overlap};
 use crate::body::parts::overlay;
 use crate::body::terms::BodyValueName;
 use crate::execution_guarantees::Dependence;
@@ -79,7 +79,21 @@ impl EvidenceFlow<'_, '_> {
             BodyLocation::Terminator(_) => false,
         };
 
-        for change in self.conditions.steps.get(&location).iter().flat_map(|step| &step.changes) {
+        let changes = self.conditions.steps.get(&location).map_or(&[][..], |step| &step.changes);
+
+        // Evidence that two ranges of values share none tells which claims an access through a pointer leaves.
+        let apart = if changes.iter().any(|change| change.reached.is_some()) {
+            standing
+                .evidence
+                .iter()
+                .filter(|(id, names)| !standing.waiting.contains_key(id) && self.names_as_established(**id, names))
+                .flat_map(|(id, _)| &self.conditions.evidence[id.index()].apart)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        for change in changes {
             let Standing { evidence, shared, .. } = standing;
 
             shared.extend(&change.shared);
@@ -87,17 +101,33 @@ impl EvidenceFlow<'_, '_> {
             let is_kept_by_call = is_call && matches!(change.kind, MemoryChangeKind::OtherCode { .. });
 
             for (id, names) in evidence {
+                // A claim speaks of what its evidence named only while the evidence still has those names.
+                let apart = if self.names_as_established(*id, names) {
+                    &apart[..]
+                } else {
+                    &[]
+                };
+
                 let evidence = &self.conditions.evidence[id.index()];
 
                 if is_kept_by_call && evidence.by_type.is_some() {
                     continue;
                 }
 
-                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared)) {
+                if evidence.claims.iter().any(|claim| claim.ends_at(change, shared, apart)) {
                     *names = None;
                 }
             }
         }
+    }
+
+    /// Whether evidence still has the names that its carriers had where the body established it.
+    fn names_as_established(&self, id: EvidenceId, names: &Option<Rc<[ExecutionCondition]>>) -> bool {
+        let carriers = &self.conditions.evidence[id.index()].carriers;
+
+        names
+            .as_ref()
+            .is_some_and(|names| carriers.iter().map(|carrier| &carrier.value).eq(names.iter()))
     }
 
     /// Applies what an operation itself does, before a scope ends after it.
@@ -186,8 +216,9 @@ impl EvidenceFlow<'_, '_> {
 }
 
 impl Claim {
-    /// Whether a change of raw memory can make the claim false.
-    fn ends_at(&self, change: &MemoryChange, shared: &Origins) -> bool {
+    /// Whether a change of raw memory can make the claim false, where evidence says that the ranges in `apart` share no
+    /// value.
+    fn ends_at(&self, change: &MemoryChange, shared: &Origins, apart: &[&[Extent; 2]]) -> bool {
         let is_reached = match change.kind {
             MemoryChangeKind::OtherCode { outside } => {
                 // Only the owner of memory may end it, but code outside the body may know how to change its contents. What
@@ -199,7 +230,7 @@ impl Claim {
 
                 is_handed_over(&self.memory, &change.changed) || outside && is_known
             }
-            _ => may_overlap(&self.memory, &change.changed, shared),
+            _ => may_overlap(&self.memory, &change.changed, shared) && !self.is_apart(change, apart),
         };
 
         let is_affected = match change.kind {
@@ -210,6 +241,17 @@ impl Claim {
         };
 
         is_reached && is_affected
+    }
+
+    /// Whether the ranges in `apart` show that an access through a pointer reaches none of the values of the claim.
+    fn is_apart(&self, change: &MemoryChange, apart: &[&[Extent; 2]]) -> bool {
+        let (Some(spoken), Some(reached)) = (&self.extent, &change.reached) else {
+            return false;
+        };
+
+        apart.iter().any(|[left, right]| {
+            left.covers(spoken) && right.covers(reached) || left.covers(reached) && right.covers(spoken)
+        })
     }
 }
 
