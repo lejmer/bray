@@ -55,6 +55,20 @@ impl TrustedConditions<'_, '_> {
         assumptions: &Assumptions,
         goals: impl IntoIterator<Item = (usize, &'a Goal)>,
     ) -> Vec<usize> {
+        self.unproven_parts(found, assumptions, goals)
+            .into_iter()
+            .map(|(number, _)| number)
+            .collect()
+    }
+
+    /// Returns the numbers of those goals that no evidence establishes where they have to hold, each with the position
+    /// of the first of its parts that nothing proves.
+    pub(super) fn unproven_parts<'a>(
+        &self,
+        found: &FoundEvidence,
+        assumptions: &Assumptions,
+        goals: impl IntoIterator<Item = (usize, &'a Goal)>,
+    ) -> Vec<(usize, usize)> {
         let flow = found.flow(self, assumptions);
         let mut unproven = Vec::new();
         let mut goals = goals.into_iter().peekable();
@@ -101,8 +115,8 @@ impl TrustedConditions<'_, '_> {
                 let required = &goal.required;
 
                 // A requirement is often evidence word for word, and then needs no proof.
-                let is_unproven = !required.iter().all(|part| conditions.contains(part))
-                    && {
+                let missing = required.iter().position(|part| {
+                    !conditions.contains(part) && {
                         let facts = facts.get_or_insert_with(|| {
                             let mut facts = self.premises.at(&self.known, location);
 
@@ -111,14 +125,15 @@ impl TrustedConditions<'_, '_> {
                             facts
                         });
 
-                        !required.iter().all(|part| self.proves(facts, &conditions, part))
+                        !self.proves(facts, &conditions, part)
                     }
-                    && *is_reached.get_or_insert_with(|| {
-                        // Trusted conditions can't show that no execution gets here, because they don't prove each other.
-                        !self.premises.at(&self.known, location).contradict(&self.premises.groups)
-                    });
+                })?;
 
-                is_unproven.then_some(number)
+                // Trusted conditions can't show that no execution gets here, because they don't prove each other.
+                let is_reached = *is_reached
+                    .get_or_insert_with(|| !self.premises.at(&self.known, location).contradict(&self.premises.groups));
+
+                is_reached.then_some((number, missing))
             }));
         }
 

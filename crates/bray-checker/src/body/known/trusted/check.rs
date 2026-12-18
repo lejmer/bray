@@ -1,5 +1,6 @@
 use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 
+use super::collect::conjuncts;
 use super::completions::Completions;
 use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
@@ -47,10 +48,8 @@ impl BodyPremises<'_> {
 
         let (found, assumptions, unproven) = conditions.prove_goals();
 
-        let mut reported = unproven.clone();
-
         // A call or a completion that needs what an earlier call lacked already says nothing new.
-        if unproven.len() > 1 {
+        let reported = if unproven.len() > 1 {
             let assumptions = Assumptions {
                 kept: assumptions.kept.clone(),
                 goals: unproven.iter().copied().collect(),
@@ -58,8 +57,10 @@ impl BodyPremises<'_> {
 
             let found = conditions.find_evidence(&assumptions);
 
-            reported = conditions.unproven(&found, &assumptions, conditions.numbered(&unproven));
-        }
+            conditions.unproven_parts(&found, &assumptions, conditions.numbered(&unproven))
+        } else {
+            conditions.unproven_parts(&found, &assumptions, conditions.numbered(&unproven))
+        };
 
         let flow = found.flow(&conditions, &assumptions);
 
@@ -70,7 +71,7 @@ impl BodyPremises<'_> {
 
         let mut reported_values = Vec::new();
 
-        for number in reported {
+        for (number, part) in reported {
             let goal = &conditions.goals[number];
 
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
@@ -95,10 +96,20 @@ impl BodyPremises<'_> {
             let evidence_ends = flow.evidence_ends(&found, goal, &owners);
 
             match number.checked_sub(calls) {
-                None => clauses.requirements.push(UnprovenRequirement {
-                    evidence_ends,
-                    ..conditions.requirements[number].clone()
-                }),
+                None => {
+                    let requirement = &conditions.requirements[number];
+
+                    // Naming the part that nothing proves tells more than naming all of a condition with several.
+                    let missing = requirement.condition.and_then(|condition| {
+                        let parts = conjuncts(self.constants, condition);
+
+                        (parts.len() > 1).then(|| parts[part])
+                    });
+
+                    clauses
+                        .requirements
+                        .push(UnprovenRequirement { missing, evidence_ends, ..requirement.clone() });
+                }
                 Some(promise) => clauses.postconditions.push(UnprovenPostcondition {
                     clause: promises[promise % promises.len()].0,
                     source: source(self.unit, goal.location),

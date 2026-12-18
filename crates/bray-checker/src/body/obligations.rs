@@ -229,6 +229,8 @@ pub struct UnprovenRequirement {
     /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
     /// read, so nothing proves it.
     pub condition: Option<ConstantTermId>,
+    /// The part of the condition that nothing proves, when the condition joins several with `&&`.
+    pub missing: Option<ConstantTermId>,
     /// The source of the operations that ended trusted evidence for the requirement before the call.
     pub evidence_ends: Vec<BoundSourceAnchor>,
 }
