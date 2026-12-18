@@ -15,7 +15,8 @@ use bray_symbols::{
 
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitRoot,
-    CheckerUnitView, SemanticUnitContext, resolve_type_expression_template,
+    CheckerUnitView, SemanticUnitContext,
+    expression::{TemplateResolution, resolve_type_template},
 };
 
 #[derive(Clone, Copy)]
@@ -577,19 +578,10 @@ where
         &self,
         template: &TypeExpressionTemplate,
     ) -> Result<Option<EntryStorage>, PlanError<C::UpstreamError>> {
-        let ty = match template {
-            TypeExpressionTemplate::Resolved(ty) => *ty,
-            _ => {
-                let terms = self.request.checked_constant_terms(template)?;
-
-                let Some(ty) =
-                    resolve_type_expression_template(self.request.semantic_values(), template, terms.value())
-                else {
-                    return Ok(None);
-                };
-
-                ty
-            }
+        // The expression check resolves the same declared types and reports their diagnostics.
+        let ty = match resolve_type_template(self.request, template, &mut bray_diagnostics::DiagnosticBag::new())? {
+            TemplateResolution::Resolved(ty) => ty,
+            TemplateResolution::Unsupported => return Ok(None),
         };
 
         let data = self.request.semantic_values().type_data(ty);
