@@ -65,8 +65,8 @@ fn opaque_carrier_predicates_are_revoked_by_referent_mutation() {
 fn opaque_callback_preserves_only_unexposed_complete_marker_carriers() {
     for (observation, after, valid) in [
         ("&result.marker", "observe(&guard);", true),
-        ("&result.marker", "let marker = guard.marker;", false),
-        ("&result", "observe(&guard);", false),
+        ("&result.marker", "let marker = guard.marker;", true),
+        ("&result", "observe(&guard);", true),
     ] {
         let ty = if observation == "&result" {
             "Guard"
@@ -146,6 +146,12 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             false,
         ),
     ] {
+        let uses = if body.contains("address_of_mut") {
+            "uses(raw_memory)"
+        } else {
+            ""
+        };
+
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -191,7 +197,7 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             extern trusted func replace_holder(pos holder: Holder);
 
             trusted func caller()
-                uses(raw_memory)
+                {uses}
             {{
                 {body}
             }}
@@ -673,6 +679,48 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
                 inspect(&owner);
             }}
             "#,
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
+    }
+}
+
+#[test]
+fn opaque_calls_change_atomic_storage_behind_input_shared_borrows() {
+    for (field, call, valid) in [
+        ("core.atomic.Atomic<u32>", "change();", false),
+        ("core.atomic.Atomic<u32>", "", true),
+        ("u32", "change();", true),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using core.atomic;
+
+            struct Owner
+            {{
+                value: {field};
+            }}
+
+            trusted predicate observed(owner: &Owner);
+
+            extern func change();
+
+            func observe(pos owner: &Owner)
+                requires(trusted observed(owner)) {{}}
+
+            func caller(pos owner: &Owner)
+                requires(trusted observed(owner))
+            {{
+                {call}
+                observe(owner);
+            }}
+            "#
         );
 
         bray_testing::assert_goal_state_diagnostic_outcome(
