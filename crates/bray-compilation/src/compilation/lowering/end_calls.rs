@@ -7,7 +7,9 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
 use bray_checker::body::{EndChanges, TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirEndAction, MirUnit};
+use bray_ir::{
+    MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirFrameInitializer, MirOperationKind, MirUnit,
+};
 use bray_lowering::{EndCall, EndCalls, EndedPart, TypeEndCalls};
 use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
@@ -41,7 +43,8 @@ impl Compilation {
         Ok(Some((exposed, calls)))
     }
 
-    /// Returns what the ends of the values in a body may change besides `calls`, which the body makes itself.
+    /// Returns what the ends of the values in a body may change besides `calls`, which the body makes itself. This covers
+    /// the arguments that the futures which the body makes hold, because ending such a future ends them.
     pub(super) fn end_changes(
         &self,
         mir: &MirUnit,
@@ -53,7 +56,23 @@ impl Compilation {
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let checked = cleanup.result().value();
 
-        for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
+        let captured = mir.operations().iter().flat_map(|operation| match operation.kind() {
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            }) => call.arguments(),
+            _ => &[],
+        });
+
+        let captured =
+            captured.map(|argument| mir.operand_type(argument.value()).expect("a captured argument has a type"));
+
+        for ty in mir
+            .operations()
+            .iter()
+            .filter_map(|operation| operation.kind().ended_type())
+            .chain(captured)
+        {
             if let Entry::Vacant(entry) = changes.entry(ty) {
                 let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, cancellation)?;
 

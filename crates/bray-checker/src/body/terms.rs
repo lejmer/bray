@@ -4,6 +4,7 @@ mod analysis;
 mod borrowing;
 mod changes;
 mod construction;
+mod ends;
 mod exposed;
 mod named;
 mod names;

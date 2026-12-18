@@ -11,6 +11,7 @@ use bray_symbols::{
     TypeData, TypeId,
 };
 
+use super::ends::{changes_at_end, made_futures};
 use super::exposed::{ExposedPlaces, pointed_into};
 use super::solved::BodyTerms;
 use super::written::{GivenLoans, WrittenLoan};
@@ -135,6 +136,7 @@ impl Reach {
         let BodyLoans { loans, held, .. } = body;
         let analysis = LoanAnalysis::new(unit, facts, loans);
         let idle = idle_cleanups(unit, facts, body);
+        let futures = made_futures(unit, loans);
 
         let runs_code = |(id, operation): &(MirOperationId, &MirOperation)| {
             let is_pure_default = evaluates_default(operation.kind()) && (loans.rules.default_is_pure)(*id);
@@ -152,7 +154,7 @@ impl Reach {
         let others = unit
             .operations_with_ids()
             .filter(runs_code)
-            .map(|(id, operation)| (id, other_code(unit, loans, operation.kind())))
+            .map(|(id, operation)| (id, other_code(unit, loans, &futures, operation.kind())))
             .filter(|(_, writes)| !writes.is_nothing())
             .collect::<HashMap<_, _>>();
 
@@ -164,7 +166,7 @@ impl Reach {
 
         let releasing = unit
             .operations_with_ids()
-            .filter(|(_, operation)| changes_at_end(loans, operation.kind()) == Some(EndChanges::OwnedMemory))
+            .filter(|(_, operation)| changes_at_end(loans, &futures, operation.kind()) == Some(EndChanges::OwnedMemory))
             .filter(runs_code)
             .map(|(id, _)| id)
             .collect();
@@ -486,7 +488,12 @@ pub(in crate::body) const fn changes(effect: MirPlaceEffect) -> bool {
 }
 
 /// Returns what the other code that an operation runs may change. A write through a raw pointer counts as other code.
-fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -> WriteSet {
+fn other_code(
+    unit: &MirUnit,
+    loans: &Loans<'_>,
+    futures: &HashMap<MirStorageId, EndChanges>,
+    operation: &MirOperationKind,
+) -> WriteSet {
     let changes_anything = match operation {
         MirOperationKind::Call(call) => match call.target() {
             // A predicate only observes.
@@ -506,7 +513,7 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
             }
         },
         MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. } => {
-            changes_at_end(loans, operation) == Some(EndChanges::Anything)
+            changes_at_end(loans, futures, operation) == Some(EndChanges::Anything)
         }
         MirOperationKind::Memory(memory) => {
             !only_observes(memory.kind())
@@ -526,18 +533,6 @@ fn other_code(unit: &MirUnit, loans: &Loans<'_>, operation: &MirOperationKind) -
         WriteSet::anything()
     } else {
         WriteSet::nothing()
-    }
-}
-
-/// Returns what the end of a value that an operation runs may change.
-fn changes_at_end(loans: &Loans<'_>, operation: &MirOperationKind) -> Option<EndChanges> {
-    match operation {
-        // A request to cancel doesn't wait for the task, so the task still holds what it borrows.
-        MirOperationKind::Cleanup {
-            phase: MirCleanupPhase::LifecycleResolution, place, ..
-        }
-        | MirOperationKind::Destroy { place, .. } => Some((loans.rules.end_changes)(place.ty())),
-        _ => None,
     }
 }
 

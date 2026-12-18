@@ -79,8 +79,8 @@ impl DeclaredInputs {
     }
 }
 
-/// What the end of a value may change besides the value itself.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// What the end of a value may change besides the value itself, from the least to the most.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum EndChanges {
     /// Nothing.
     Nothing,
