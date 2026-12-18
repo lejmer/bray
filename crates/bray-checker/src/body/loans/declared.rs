@@ -90,6 +90,15 @@ pub enum EndChanges {
     Anything,
 }
 
+/// What stays the same in a struct when code that gets a value of another type writes to it through a mutable borrow.
+#[derive(Clone, Debug)]
+pub enum KeptParts {
+    /// These immutable fields, which only a write to the whole value changes.
+    Fields(Arc<[StorageProjection]>),
+    /// The whole value, because every field is such a field. Only what its references reach can change.
+    Whole,
+}
+
 /// The paths to the parts of a struct that code can change through a shared borrow.
 pub type SharedChanges = Arc<[Box<[StorageProjection]>]>;
 
@@ -121,9 +130,9 @@ pub struct BorrowRules<'body> {
     /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
-    /// The parts of a value of the first type that stay as they are when code that gets a value of the second type writes
-    /// to it through a mutable borrow. They are immutable fields that only a write to the whole value changes.
-    pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<Arc<[StorageProjection]>>,
+    /// What stays as it is in a value of the first type when code that gets a value of the second type writes to it
+    /// through a mutable borrow.
+    pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<KeptParts>,
     /// The paths to the parts of a struct that code can change through a shared borrow. Only they hold atomic or guarded
     /// storage. `None` for every other type, whose values change whole.
     pub shared_changes: &'body dyn Fn(TypeId) -> Option<SharedChanges>,

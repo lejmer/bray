@@ -60,7 +60,7 @@ pub use facts::BodyFacts;
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
-    BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, Loan, LoanAnalysis, LoanId,
+    BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, Loan, LoanAnalysis, LoanId,
     LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges,
 };
 pub use obligations::{

@@ -5,7 +5,7 @@ use bray_symbols::TypeData;
 use super::analysis::{TermAnalysis, TermState};
 use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name};
-use super::reach::WrittenLoan;
+use super::written::WrittenLoan;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::parts::{component, part_of, with_elements, with_part};

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_checker::body::SharedChanges;
+use bray_checker::body::{KeptParts, SharedChanges};
 use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirUnit};
 use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 
@@ -25,18 +25,18 @@ pub(super) struct KeptFields {
 }
 
 struct LentStruct {
-    fields: Arc<[StorageProjection]>,
+    kept: KeptParts,
     /// Which values let the code that gets them replace the whole struct.
     replacing: TypeContents,
 }
 
 impl KeptFields {
-    /// Returns the fields of a struct that stay when code that gets a value of another type writes to the struct.
-    pub(super) fn kept(&self, whole: TypeId, given: TypeId) -> Option<Arc<[StorageProjection]>> {
+    /// Returns what stays in a struct when code that gets a value of another type writes to the struct.
+    pub(super) fn kept(&self, whole: TypeId, given: TypeId) -> Option<KeptParts> {
         self.structs
             .get(&whole)
             .filter(|lent| !lent.replacing.known(given))
-            .map(|lent| Arc::clone(&lent.fields))
+            .map(|lent| lent.kept.clone())
     }
 
     /// Returns the paths to the parts of a struct that code can change through a shared borrow.
@@ -55,24 +55,22 @@ impl Compilation {
     ) -> Result<KeptFields, FactQueryError> {
         let shared = self.shared_changes(types, cancellation)?;
         let mut structs = HashMap::new();
+        let mut seen = BTreeSet::new();
 
         for operation in mir.operations() {
             if let MirOperationKind::Borrow { kind: BorrowKind::Mutable, place } = operation.kind()
-                && !structs.contains_key(&place.ty())
+                && seen.insert(place.ty())
+                && let Some(kept) = self.immutable_fields(place.ty(), cancellation)?
             {
-                let fields = self.immutable_fields(place.ty(), cancellation)?;
-
                 structs.insert(
                     place.ty(),
                     LentStruct {
-                        fields: fields.into(),
+                        kept,
                         replacing: TypeContents::whole(place.ty(), types.unknown_takes_borrows),
                     },
                 );
             }
         }
-
-        structs.retain(|_, lent| !lent.fields.is_empty());
 
         if structs.is_empty() {
             return Ok(KeptFields { structs, shared });
@@ -163,25 +161,27 @@ impl Compilation {
         Ok(true)
     }
 
-    /// Returns the immutable fields of a struct, without those that lead to something that can change.
+    /// Returns the immutable fields of a struct, without those that lead to something that can change, or the whole
+    /// struct when they are all of its fields. `None` when there are none.
     fn immutable_fields(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<StorageProjection>, FactQueryError> {
+    ) -> Result<Option<KeptParts>, FactQueryError> {
         let TypeData::Named { definition, substitution } = *self.semantic_value_store()?.type_data(ty) else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
 
         let declared = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         let DeclaredStorageShape::Structure(members) = declared.value().storage() else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
 
         let context = self.binding_context(cancellation)?;
         let mut mutable = TypeContents::mutable_borrows();
         let mut fields = Vec::new();
+        let mut all = true;
 
         for member in members.iter() {
             let Some(field) = member.field() else {
@@ -198,11 +198,19 @@ impl Compilation {
 
                 if !self.may_contain(ty, &mut mutable)? {
                     fields.push(StorageProjection::ProductField(field));
+
+                    continue;
                 }
             }
+
+            all = false;
         }
 
-        Ok(fields)
+        Ok(match (fields.is_empty(), all) {
+            (true, _) => None,
+            (false, true) => Some(KeptParts::Whole),
+            (false, false) => Some(KeptParts::Fields(fields.into())),
+        })
     }
 }
 
