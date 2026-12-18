@@ -118,9 +118,9 @@ fn a_live_payload_borrow_preserves_only_its_enclosing_projection() {
             r#"
                 if let ?inner = payload.inner
                 {
-                    let view = &mut inner;
+                    let slot = &mut inner;
                     poke(payload);
-                    view.value = 3;
+                    slot.value = 3;
                 }
             "#,
             false,

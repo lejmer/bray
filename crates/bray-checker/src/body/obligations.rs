@@ -326,6 +326,7 @@ impl<'body> Obligations<'body> {
                 callees: CalleeBodies::new(constants, callees),
                 implied: ImpliedFacts::default(),
                 awaited: crate::body::suspension::awaited_frames(unit),
+                observed: crate::body::suspension::observed_tasks(unit),
             },
             known: OnceCell::new(),
         }

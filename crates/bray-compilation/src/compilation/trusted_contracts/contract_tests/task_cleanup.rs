@@ -435,9 +435,10 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
             &format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"),
             false,
         ),
+        // `expose` keeps no borrow, and a pointer made from a shared borrow gives no permission to write.
         (
-            "expose(&owner); let task = ambient_work().start(); let view = &owner; try await task.join(); observe(view);",
-            false,
+            "expose(&owner); let task = ambient_work().start(); let seen = &owner; try await task.join(); observe(seen);",
+            true,
         ),
     ] {
         let source = format!(

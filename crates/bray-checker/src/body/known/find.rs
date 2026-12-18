@@ -12,6 +12,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
 use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::body::suspension::ObservedTask;
 use crate::body::terms::BodyTerms;
 use crate::body::types::TrustedTypes;
 use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
@@ -97,6 +98,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) implied: ImpliedFacts,
     /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
     pub(in crate::body) awaited: HashMap<MirBlockId, MirOperationId>,
+    /// The call whose task the body observes, by the block where the body goes on after it awaits the observation.
+    pub(in crate::body) observed: HashMap<MirBlockId, ObservedTask>,
 }
 
 impl KnownFacts {
