@@ -16,7 +16,7 @@ use super::exposed::{ExposedPlaces, pointed_into};
 use super::solved::BodyTerms;
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, solve_backward};
-use crate::body::dense::DenseSet;
+use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::{InitializationAnalysis, InitializationStatus};
 use crate::body::liveness::{LivenessAnalysis, LivenessState};
@@ -96,14 +96,17 @@ struct GivenLoans {
     by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
     /// Whether the code can change what a shared borrow leads to, where its storage allows that.
     passes_shared: bool,
+    /// Whether the code can reach storage outside the body, and so other borrows of what the inputs reach.
+    outside: bool,
 }
 
 impl GivenLoans {
-    fn new(loans: &Loans<'_>, passes_shared: bool) -> Self {
+    fn new(loans: &Loans<'_>, passes_shared: bool, outside: bool) -> Self {
         Self {
             len: loans.len(),
             by_type: Vec::new(),
             passes_shared,
+            outside,
         }
     }
 
@@ -154,11 +157,13 @@ impl GivenLoans {
             }
         }
 
-        // Code can change what an input reaches behind a shared borrow, where its storage allows that.
+        // Code can change what an input reaches behind a shared borrow, where its storage allows that. Code that reaches
+        // outside the body can do it through other borrows of the same storage, so it needn't get the input.
         shared.extend(
             self.by_type
                 .iter()
                 .flat_map(|(_, given)| given.iter())
+                .chain((0..loans.len()).map(LoanId::from_index).filter(|_| self.outside))
                 .filter(|loan| self.passes_shared && changes_reached(loans, *loan)),
         );
 
@@ -313,7 +318,8 @@ impl Reach {
                         settled = settled_receiver(unit, loans, operation);
 
                         let given_to = |writes: &WriteSet| {
-                            let mut given = GivenLoans::new(loans, writes.passes_shared_borrows());
+                            let mut given =
+                                GivenLoans::new(loans, writes.passes_shared_borrows(), writes.reaches_outside());
 
                             if evaluates_default(operation) && (loans.rules.default_changes_inputs)(id) {
                                 let reached = given.with(None);
@@ -353,7 +359,7 @@ impl Reach {
                             }
                         }
 
-                        let mut given = writes.map_or_else(|| GivenLoans::new(loans, false), given_to);
+                        let mut given = writes.map_or_else(|| GivenLoans::new(loans, false, false), given_to);
 
                         // The operands say what a call with a declared write set gets.
                         let by_others = writes.is_some_and(|writes| !writes.is_listed());
@@ -376,7 +382,7 @@ impl Reach {
                         let terminator = unit.block(block).expect("an ordered block belongs to its body").terminator();
 
                         // Other tasks can also change atomic and guarded storage through a shared borrow.
-                        let mut given = GivenLoans::new(loans, true);
+                        let mut given = GivenLoans::new(loans, true, true);
 
                         // Other tasks run meanwhile, and they may hold any borrow that is still in use.
                         if let Some(live) = stops.get(&block) {
