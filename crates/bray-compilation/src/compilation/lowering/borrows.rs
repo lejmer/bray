@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
 use bray_bound_tree::BoundUnitKey;
@@ -61,6 +62,8 @@ enum Content {
         /// Whether a value of a type that the body doesn't know can hold a borrow that the body makes.
         unknown_takes_borrows: bool,
     },
+    /// A value of this type as a part of the value. What lies behind a borrow is no part of it.
+    Part(TypeId),
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
@@ -162,6 +165,11 @@ impl TypeContents {
     /// Answers whether code that gets a value can replace a struct of a type as a whole.
     pub(super) fn whole(ty: TypeId, unknown_takes_borrows: bool) -> Self {
         Self::of(Content::Whole { ty, unknown_takes_borrows })
+    }
+
+    /// Answers whether a value can hold a value of a type as a part of it.
+    pub(super) fn part(ty: TypeId) -> Self {
+        Self::of(Content::Part(ty))
     }
 
     fn of(content: Content) -> Self {
@@ -315,6 +323,44 @@ impl Compilation {
         Ok(false)
     }
 
+    /// Returns, for each argument that a default value of a body borrows and the type that the default's result borrows,
+    /// whether a value of the argument's type can hold a value of the result's type as a part.
+    pub(super) fn default_borrowed_parts(
+        &self,
+        mir: &MirUnit,
+    ) -> Result<HashMap<(TypeId, TypeId), bool>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let target = |ty| match values.type_data(ty) {
+            TypeData::Borrow { target, .. } => Some(*target),
+            _ => None,
+        };
+
+        let mut parts = HashMap::new();
+
+        for operation in mir.operations() {
+            let MirOperationKind::Call(call) = operation.kind() else {
+                continue;
+            };
+
+            let (MirCallTarget::DefaultValue { .. }, Some(result)) = (call.target(), target(call.result().ty())) else {
+                continue;
+            };
+
+            for argument in call.arguments() {
+                let Some(whole) = mir.operand_type(argument.value()).and_then(target) else {
+                    continue;
+                };
+
+                if let Entry::Vacant(entry) = parts.entry((whole, result)) {
+                    entry.insert(self.may_contain(whole, &mut TypeContents::part(result))?);
+                }
+            }
+        }
+
+        Ok(parts)
+    }
+
     /// Returns whether a value of a type can contain what `known` is about.
     pub(super) fn may_contain(&self, ty: TypeId, known: &mut TypeContents) -> Result<bool, FactQueryError> {
         self.may_contain_within(ty, &mut BTreeSet::new(), known)
@@ -333,9 +379,13 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let available = self.available_compiler_known_symbols();
 
-        if let Content::Whole { ty: whole, .. } = known.content
-            && may_be_struct(values, ty, whole)
-        {
+        let is_whole = match known.content {
+            Content::Whole { ty: whole, .. } => may_be_struct(values, ty, whole),
+            Content::Part(part) => ty == part,
+            _ => false,
+        };
+
+        if is_whole {
             known.types.insert(ty, true);
 
             return Ok(true);
@@ -350,7 +400,7 @@ impl Compilation {
                 Content::Borrow | Content::LentBorrow => true,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
-                Content::Completion | Content::UnknownPart => false,
+                Content::Completion | Content::UnknownPart | Content::Part(_) => false,
                 Content::Whole { .. } => {
                     *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
@@ -489,7 +539,8 @@ impl Compilation {
                 | Content::StoredBorrow
                 | Content::RawPointer
                 | Content::UnknownPart
-                | Content::SharedChange => true,
+                | Content::SharedChange
+                | Content::Part(_) => true,
                 Content::LentBorrow
                 | Content::StoredLentBorrow
                 | Content::Completion

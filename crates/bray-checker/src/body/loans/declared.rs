@@ -119,6 +119,9 @@ pub struct BorrowRules<'body> {
     pub default_changes_inputs: &'body dyn Fn(MirOperationId) -> bool,
     /// Whether the default value that an operation evaluates is `pure`.
     pub default_is_pure: &'body dyn Fn(MirOperationId) -> bool,
+    /// Whether a value of the first type can hold a value of the second type as a part, for an argument that a default
+    /// value borrows and the type that the default's result borrows.
+    pub holds_part: &'body dyn Fn(TypeId, TypeId) -> bool,
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
     /// What the body's own declaration says. Without one, every input counts as owned.
