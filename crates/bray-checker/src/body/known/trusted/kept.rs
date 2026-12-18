@@ -23,8 +23,9 @@ impl TrustedConditions<'_, '_> {
     ///
     /// A merge keeps a condition that every path to it establishes for the value that the path brings there. For the
     /// start of a loop, those are the entry and every path back. The search assumes such a condition once a path from
-    /// before the merge may establish it. It drops those that some path doesn't establish until the rest establish each
-    /// other.
+    /// before the merge may establish it, or once a path back may establish a condition that a goal needs there. The
+    /// entry may establish that condition without evidence, as when it holds for an absent nullable. The search drops
+    /// the conditions that some path doesn't establish until the rest establish each other.
     pub(super) fn find_with_merges(
         &mut self,
         mut found: FoundEvidence,
@@ -265,6 +266,7 @@ impl TrustedConditions<'_, '_> {
     ///
     /// Those are the wanted conditions that speak of the same predicate, and what the evidence itself says of the values
     /// that the merge names. A goal may speak of a value that holds such a value, and then it isn't a wanted condition.
+    /// Evidence on a path back to the start of a loop only enters wanted conditions.
     fn entered_conditions(
         &self,
         found: &FoundEvidence,
@@ -279,7 +281,9 @@ impl TrustedConditions<'_, '_> {
             let wanted = wanted.get(block).map_or(&[][..], Vec::as_slice);
 
             for (from, values) in self.edges.get(block).into_iter().flatten() {
-                if self.premises.facts.position(*from) >= position {
+                let is_back = self.premises.facts.position(*from) >= position;
+
+                if is_back && wanted.is_empty() {
                     continue;
                 }
 
@@ -293,7 +297,7 @@ impl TrustedConditions<'_, '_> {
 
                         let shown = predicates_of([&fact.condition]);
 
-                        let named = (!shown.is_disjoint(predicates))
+                        let named = (!is_back && !shown.is_disjoint(predicates))
                             .then(|| named_by(&fact.condition, values))
                             .filter(|named| *named != fact.condition);
 
