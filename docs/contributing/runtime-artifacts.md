@@ -154,7 +154,7 @@ The host owns three native TLS keys: identity, cleanup and the scoped execution-
 reader count protects control-key lookups by unattached callers. Shutdown returns pending while a lookup is active.
 Formation, rollback, retry and concurrent retirement tests account for every accepted key. Allocation-denial tests
 separately require teardown to attempt no allocation and release all tracked runtime allocations. Final footprint and
-compilation acceptance remains with [BRA-541](https://linear.app/bray-lang/issue/BRA-541) and
-[BRA-542](https://linear.app/bray-lang/issue/BRA-542).
+compilation acceptance remains with [BRA-404](https://linear.app/bray-lang/issue/BRA-404) and
+[BRA-406](https://linear.app/bray-lang/issue/BRA-406).
 
 Return to [repository tasks](xtask.md) to choose another workflow.

@@ -264,7 +264,7 @@ fn exact_bounded_active_waivers_preserve_failed_state_and_show_approval() {
     assert!(html.contains("BRA-456"));
     assert!(html.contains("2026-11-01"));
     assert!(html.contains("owner owner"));
-    assert!(html.contains("BRA-540"));
+    assert!(html.contains("BRA-402"));
 }
 
 #[test]

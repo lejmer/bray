@@ -24,7 +24,7 @@ pub(super) fn render(report: &GateReport) -> Result<String, String> {
         escape(&report.candidate_revision)
     );
 
-    html.push_str("<p>Review-required timings need human assessment. A single timing miss cannot block automatically. Waivers preserve the observed regression state.</p><section><h2>Absolute health and competitive targets</h2><p>This gate assesses merge-base deltas only. It does not grant acceptance for BRA-540, BRA-541, BRA-542, or BRA-428. Keep their matched peer comparisons and resource evidence visible in the retained candidate report. A regression waiver cannot turn a failed absolute gate into a pass.</p><p><a href=\"candidate.html\">Absolute candidate and peer measurements</a>. <a href=\"baseline.html\">Absolute merge-base measurements</a>. <a href=\"comparison.html\">Cost attribution and peer deltas</a>.</p></section>");
+    html.push_str("<p>Review-required timings need human assessment. A single timing miss cannot block automatically. Waivers preserve the observed regression state.</p><section><h2>Absolute health and competitive targets</h2><p>This gate assesses merge-base deltas only. It does not grant acceptance for BRA-402, BRA-404, or BRA-406. Keep their matched peer comparisons and resource evidence visible in the retained candidate report. A regression waiver cannot turn a failed absolute gate into a pass.</p><p><a href=\"candidate.html\">Absolute candidate and peer measurements</a>. <a href=\"baseline.html\">Absolute merge-base measurements</a>. <a href=\"comparison.html\">Cost attribution and peer deltas</a>.</p></section>");
 
     super::super::presentation::conformance(&mut html, "Baseline", &report.comparison.baseline_conformance_failures);
 
