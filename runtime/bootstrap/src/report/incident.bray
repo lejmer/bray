@@ -338,14 +338,14 @@ trusted internal func take_value_provider(
     {
         case Panic(primary)
         {
-            return trusted std.memory.replace_value<bray.runtime.bootstrap.provider.Reference>(
+            return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
                 &mut primary.provider,
                 trusted bray.runtime.bootstrap.provider.resident_reference()
             );
         }
         case Error(incident)
         {
-            return trusted std.memory.replace_value<bray.runtime.bootstrap.provider.Reference>(
+            return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
                 &mut incident.provider,
                 trusted bray.runtime.bootstrap.provider.resident_reference()
             );

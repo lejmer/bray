@@ -109,14 +109,15 @@ trusted internal func release() -> bool
                 return false;
             }
 
-            let slabs = trusted std.memory.replace_value<(std.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>?)>(
+            let slabs = std.memory.replace<(std.memory.RawBuffer<bray.runtime.bootstrap.ReportSlab>?)>(
                 &mut pool.slabs,
                 none
             );
 
-            let storage = trusted std.memory.replace_value<
-                (std.memory.RawBuffer<bray.runtime.bootstrap.storage.Shape>?)
-            >(&mut pool.storage, none);
+            let storage = std.memory.replace<(std.memory.RawBuffer<bray.runtime.bootstrap.storage.Shape>?)>(
+                &mut pool.storage,
+                none
+            );
 
             pool.free = 0;
             pool.available = 0;

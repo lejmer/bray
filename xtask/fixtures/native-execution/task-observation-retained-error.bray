@@ -96,7 +96,7 @@ struct Owner
 
     async finalize() -> Result<unit, Failure>
     {
-        let pending = std.memory.replace_value(&mut self.pending, none);
+        let pending = std.memory.replace(&mut self.pending, none);
 
         match consume pending
         {
@@ -125,7 +125,7 @@ struct Scope
 
     async consume mut enter() -> Future<RunResult<Future<unit>>>
     {
-        match consume std.memory.replace_value(&mut self.pending, none)
+        match consume std.memory.replace(&mut self.pending, none)
         {
             case ?pending { return pending; }
             case none { panic("scope entered twice"); }

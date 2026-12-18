@@ -44,7 +44,7 @@ fn implicit_receiver_reborrows_do_not_escape_local_owners() {
 fn production_owner_transfers_do_not_run_disposal_inside_the_transfer() {
     let compilation = production_host_compilation("module app;");
 
-    for name in ["replace_value", "swap_values"] {
+    for name in ["replace", "swap_values"] {
         let checked =
             crate::test_support::declaration_diagnostics(&compilation, &source_function_body_key(&compilation, name));
 

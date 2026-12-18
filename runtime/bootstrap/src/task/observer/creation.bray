@@ -232,7 +232,7 @@ trusted internal func take_provider(pos owner: &mut Prepared) -> bray.runtime.bo
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result)
     )
 {
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.provider.Reference>(
+    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.provider,
         trusted bray.runtime.bootstrap.provider.resident_reference()
     );

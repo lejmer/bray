@@ -35,11 +35,11 @@ trusted internal func take_waiters(pos owner: &Dispatch, pos retirement: u8) -> 
 
     let next = if retirement == 0
     {
-        yield trusted std.memory.replace_value<WaitLink>(&mut slot.terminal_waiters, no_wait_link());
+        yield std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link());
     }
     else
     {
-        yield trusted std.memory.replace_value<WaitLink>(&mut slot.retirement_waiters, no_wait_link());
+        yield std.memory.replace<WaitLink>(&mut slot.retirement_waiters, no_wait_link());
     };
 
     return

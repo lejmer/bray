@@ -209,9 +209,10 @@ trusted internal func ensure(pos reference: &Reference) -> Failure
                                 };
                             };
 
-                            let storage = match consume trusted std.memory.replace_value<
-                                (std.memory.RawBuffer<Worker>?)
-                            >(&mut node, none)
+                            let storage = match consume std.memory.replace<(std.memory.RawBuffer<Worker>?)>(
+                                &mut node,
+                                none
+                            )
                             {
                                 case ?storage { yield storage; }
                                 case none { yield trusted core.target.abort(); }

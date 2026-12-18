@@ -237,7 +237,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                                 result.observation = product.state.observation(0);
                                 product.key = 0;
                                 product.descriptor = none;
-                                retired = trusted std.memory.take_nullable<LoadedProvider>(&mut product.provider);
+                                retired = std.memory.take<LoadedProvider>(&mut product.provider);
                             }
                         }
                     }
@@ -281,7 +281,7 @@ trusted internal func take_retirement_provider(
     requires(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &retirement.provider))
     ensures(trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result))
 {
-    return trusted std.memory.replace_value<bray.runtime.bootstrap.provider.Reference>(
+    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut retirement.provider,
         trusted bray.runtime.bootstrap.provider.resident_reference()
     );

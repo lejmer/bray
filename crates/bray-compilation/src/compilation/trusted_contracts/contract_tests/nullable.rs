@@ -240,14 +240,14 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace_value<(Owner?)>(owner, none);
+                return std.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted async func forward_owner(pos owner: &mut(Owner?)) -> Owner?
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 ensures(result matches none || trusted optional_owner(owner = &result))
             {{
-                return std.memory.replace_value<(Owner?)>(owner, none);
+                return std.memory.replace<(Owner?)>(owner, none);
             }}
 
             trusted {caller_async}func caller(pos owner: &mut(Owner?), pos other: &mut(Owner?))
@@ -282,84 +282,60 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
 }
 
 #[test]
-fn nested_nullable_extraction_preserves_selected_entry_carrier() {
-    let source = r#"
-        trusted module app;
+fn type_requirements_follow_values_out_of_nullable_slots() {
+    // Only a type requirement says what is true of every value. A marker without one carries nothing out of its slot.
+    for (held, part, valid) in [
+        ("Owner", "&value.marker", true),
+        ("Marker", "&value", false),
+    ] {
+        let source = format!(
+            r#"
+            trusted module app;
 
-        using std.memory;
+            using std.memory;
 
-        struct Marker
-        {
-        }
+            struct Marker
+            {{
+            }}
 
-        struct Owner
-        {
-            marker: Marker;
-        }
+            struct Owner
+                requires(trusted acquired(owner = &self.marker))
+            {{
+                marker: Marker;
+            }}
 
-        struct Holder
-        {
-            mut token: Owner?;
-        }
+            struct Holder
+            {{
+                mut token: {held}?;
+            }}
 
-        trusted predicate acquired(owner: &Marker);
+            trusted predicate acquired(owner: &Marker);
 
-        const func present_owner(pos token: &(Owner?)) -> &Owner
-            requires(token matches ?_)
-            executes(pure, total)
-        {
-            return match token
-            {
-                case ?value { yield &value; }
-                case none { panic("missing owner"); }
-            };
-        }
+            func release(pos marker: &Marker)
+                requires(trusted acquired(owner = marker))
+            {{
+            }}
 
-        predicate ready(owner: &Holder) = owner.token matches ?_ &&
-            acquired(owner = &present_owner(&owner.token).marker);
+            func taken(pos holder: &mut Holder)
+            {{
+                match consume std.memory.take(&mut holder.token)
+                {{
+                    case ?value {{ release({part}); }}
+                    case none {{}}
+                }}
+            }}
+        "#
+        );
 
-        func consume_owner(pos owner: Owner)
-            requires(trusted acquired(owner = &owner.marker)) {}
+        let application =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
-        trusted func owned_slot(pos holder: &mut Holder)
-            requires(trusted ready(owner = &holder.*))
-        {
-            let outgoing = trusted std.memory.take_nullable<Owner>(&mut holder.token);
-
-            match consume outgoing
-            {
-                case ?value { consume_owner(value); }
-                case none {}
-            }
-        }
-
-        trusted func unrelated_slot(pos holder: &mut Holder, pos other: &mut Holder)
-            requires(trusted ready(owner = &holder.*))
-        {
-            let outgoing = trusted std.memory.take_nullable<Owner>(&mut other.token);
-
-            match consume outgoing
-            {
-                case ?value { consume_owner(value); }
-                case none {}
-            }
-        }
-    "#;
-
-    let application =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
-
-    let checked = |name| crate::test_support::source_function_lowering(&application, name);
-
-    let owned = checked("owned_slot");
-
-    assert!(!owned.diagnostics().has_errors(), "{:#?}", owned.diagnostics());
-    assert!(owned.value().is_some(), "the actual selected owner lowers");
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        checked("unrelated_slot").diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
-    );
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            crate::test_support::source_function_lowering(&application, "taken").diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            &source,
+        );
+    }
 }
 
 #[test]

@@ -76,7 +76,7 @@ trusted async func main()
 
     while index < 32
     {
-        let selected = std.memory.replace_value(&mut tasks[index], none);
+        let selected = std.memory.replace(&mut tasks[index], none);
 
         match consume selected
         {

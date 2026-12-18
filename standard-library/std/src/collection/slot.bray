@@ -45,7 +45,7 @@ trusted internal func take<T>(pos storage: &mut std.memory.RawBuffer<(T?)>, inde
     uses(raw_memory)
 {
     let slots: &mut [(T?)] = trusted std.memory.initialized_slice_mut<(T?)>(storage);
-    let pending = std.memory.take_nullable<T>(&mut slots[index]);
+    let pending = std.memory.take<T>(&mut slots[index]);
 
     return match consume pending
     {

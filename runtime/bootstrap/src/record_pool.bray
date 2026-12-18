@@ -94,10 +94,7 @@ trusted internal func reserve_records(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Records(additional));
     }
 
-    let allocation = trusted std.memory.replace_value<(std.memory.RawBuffer<ReportRecord>?)>(
-        &mut prepared.records,
-        none
-    );
+    let allocation = std.memory.replace<(std.memory.RawBuffer<ReportRecord>?)>(&mut prepared.records, none);
 
     match consume allocation
     {
@@ -297,7 +294,7 @@ trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportR
     {
         let entry: &mut ReportRecord = trusted record(pool, handle);
 
-        let payload = trusted std.memory.replace_value<ReportValue>(
+        let payload = std.memory.replace<ReportValue>(
             &mut entry.value,
             trusted panic_record(trusted stored_primary(empty_primary()))
         );

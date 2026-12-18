@@ -171,10 +171,10 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                 {{
                     if right
                     {{
-                        return std.memory.replace_value<ScalarReport>(&mut reports.right.report, fresh_report());
+                        return std.memory.replace<ScalarReport>(&mut reports.right.report, fresh_report());
                     }}
 
-                    return std.memory.replace_value<ScalarReport>(&mut reports.left.report, fresh_report());
+                    return std.memory.replace<ScalarReport>(&mut reports.left.report, fresh_report());
                 }}
 
                 extern trusted func make_reports() -> ScalarReports

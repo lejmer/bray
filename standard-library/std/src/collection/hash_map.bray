@@ -134,7 +134,7 @@ struct HashMap<Key, Value>
                     index = index,
                 );
 
-                let previous: Value = trusted std.memory.replace_value<Value>(&mut item.value, value);
+                let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
                 let mut replaced: Value? = none;
 
@@ -302,7 +302,7 @@ struct OccupiedEntry<Key, Value>
             index = self.index,
         );
 
-        return trusted std.memory.replace_value<Value>(&mut item.value, value);
+        return std.memory.replace<Value>(&mut item.value, value);
     }
 
     /// Removes and returns the owned entry.

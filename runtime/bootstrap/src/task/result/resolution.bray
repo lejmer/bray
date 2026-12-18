@@ -96,7 +96,7 @@ trusted internal func take_resolution(
     uses(intrinsic, raw_memory)
 {
     let destination = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(entry.native));
-    let value = trusted std.memory.replace_value<bray.runtime.bootstrap.ReportOutcome>(source, staged_outcome());
+    let value = std.memory.replace<bray.runtime.bootstrap.ReportOutcome>(source, staged_outcome());
 
     return
     {

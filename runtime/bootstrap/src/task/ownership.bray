@@ -145,7 +145,7 @@ trusted internal func destroy_claim(pos reference: &Reference) -> u32
             return 6;
         }
 
-        let unused = std.memory.replace_value<bray.runtime.bootstrap.ReportRecords>(
+        let unused = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
             &mut control.failure_records,
             bray.runtime.bootstrap.empty_records()
         );

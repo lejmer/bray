@@ -433,7 +433,7 @@ trusted internal func exchange_record(pos handle: usize, pos value: ReportValue)
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let entry: &mut ReportRecord = trusted record(guard.get(), handle);
 
-    return trusted std.memory.replace_value<ReportValue>(&mut entry.value, value);
+    return std.memory.replace<ReportValue>(&mut entry.value, value);
 }
 
 @abi(c)
