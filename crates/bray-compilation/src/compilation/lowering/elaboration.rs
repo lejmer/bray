@@ -5,10 +5,10 @@ use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
     UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, changed_inputs, changed_types, copied_witness_diagnostics, copies_values,
-    escaping_borrows, evaluates_trusted, gets_trusted_evidence, has_raw_accesses, limits_writes,
-    mutually_borrowing_owners, raw_accesses, reached_unreachable_diagnostics, rejected_accesses,
-    unproven_requirement_diagnostics, unproven_value_diagnostics,
+    calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
+    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
+    reached_unreachable_diagnostics, rejected_accesses, transfers_values, unproven_requirement_diagnostics,
+    unproven_value_diagnostics, witness_transfer_diagnostics,
 };
 use bray_checker::{
     CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
@@ -237,9 +237,9 @@ impl Compilation {
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
         // checks, blocks that must be unreachable, union payloads, trusted evidence about the values that end and copies
-        // of values that the body's trusted requirements speak of need proofs, so other bodies skip their clauses.
+        // and partial moves of values that the body's trusted requirements speak of need proofs, so other bodies skip their clauses.
         let needs_proofs = own_clauses.needs_proofs()
-            || (copies_values(mir)
+            || (transfers_values(mir)
                 && own_clauses
                     .as_body_clauses(compile_time)
                     .state_trusted_entry(constants)
@@ -479,7 +479,7 @@ impl Compilation {
             requirements,
             postconditions,
             values,
-            copied_witnesses,
+            transferred_witnesses,
         } = obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
 
         if !requirements.is_empty() {
@@ -502,12 +502,12 @@ impl Compilation {
             errors = errors.merged(&unproven);
         }
 
-        if !copied_witnesses.is_empty() {
-            let copied = self.check_unit(key, cancellation, |request| {
-                copied_witness_diagnostics(request, &copied_witnesses)
+        if !transferred_witnesses.is_empty() {
+            let transferred = self.check_unit(key, cancellation, |request| {
+                witness_transfer_diagnostics(request, &transferred_witnesses)
             })?;
 
-            errors = errors.merged(&copied);
+            errors = errors.merged(&transferred);
         }
 
         let unfollowed = obligations

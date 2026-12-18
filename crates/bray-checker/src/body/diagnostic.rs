@@ -9,15 +9,16 @@ use bray_diagnostics::{
     DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
     DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind,
-    SeverityKind,
+    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
 use bray_ir::MirOmission;
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
-use super::obligations::{CopiedWitness, Postcondition, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use super::obligations::{
+    Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+};
 use crate::diagnostic::{expression_category, expression_snippet};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -242,18 +243,18 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostics)
 }
 
-/// Creates the errors for copies of values that carry trusted guarantees.
-pub fn copied_witness_diagnostics<C: CheckerRequestContext + ?Sized>(
+/// Creates the errors for copies and partial moves of values that carry trusted guarantees.
+pub fn witness_transfer_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    copied: &[CopiedWitness],
+    transferred: &[TransferredWitness],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for CopiedWitness { source, guarantee } in copied {
-        let source = request.source(source.expect("only a body that has source copies values"));
+    for TransferredWitness { kind, source, guarantee } in transferred {
+        let source = request.source(source.expect("only a body that has source copies or moves values"));
 
         let transfer = DiagnosticArg::witness_transfer(DiagnosticWitnessTransfer {
-            kind: DiagnosticWitnessTransferKind::Copy,
+            kind: *kind,
             carrier: DiagnosticCondition::Source(source.snippet()),
             guarantee: body_condition(request.context(), guarantee)?,
         });

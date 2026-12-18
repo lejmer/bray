@@ -64,7 +64,7 @@ impl BodyPremises<'_> {
         let flow = found.flow(&conditions, &assumptions);
 
         let mut clauses = UnprovenClauses {
-            copied_witnesses: conditions.copied_witnesses(&found, &flow, &owners),
+            transferred_witnesses: conditions.transferred_witnesses(&found, &flow, &owners),
             ..UnprovenClauses::default()
         };
 
