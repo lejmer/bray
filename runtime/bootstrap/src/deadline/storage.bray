@@ -293,7 +293,7 @@ trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLoc
         trusted acquisition_for(owner = owner, marker = &guard.acquisition),
         trusted heap_owned(owner = &result.*)
     )
-    borrows(guard.lock.prepared.value)
+    borrows(guard)
 {
     return trusted guard.get();
 }
