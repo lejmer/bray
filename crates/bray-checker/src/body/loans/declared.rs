@@ -27,6 +27,9 @@ pub enum InputBorrows {
 pub struct DeclaredInputs {
     /// The inputs in the order of the declaration, where a receiver comes first.
     pub inputs: Box<[InputBorrows]>,
+    /// For each input, whether the result can depend on the borrows stored directly in it, or in what a lent input's
+    /// borrow reaches. Otherwise it depends only on what those stored borrows reach.
+    pub keeps_stored: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -64,6 +67,15 @@ impl DeclaredInputs {
             .copied()
             // A variadic argument has no parameter.
             .unwrap_or(InputBorrows::Owned)
+    }
+
+    /// Returns whether the result can depend on the borrows stored directly in the input at a position.
+    pub(in crate::body) fn keeps_stored(&self, position: u32) -> bool {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.keeps_stored.get(position))
+            .copied()
+            .unwrap_or(true)
     }
 }
 
