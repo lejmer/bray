@@ -56,8 +56,8 @@ sized state is stored through a sized owner such as `box [T]`, `string`, or anot
 The declared type must be [disposable](../contracts-and-trust/static-constraints.md#type-conditions), because no code
 can finish a static when the product ends. The type of a product static must be shareable between threads, which means
 that a shared borrow of it is transferable. The content of every `Guarded<T>` in a static must be self-contained.
-The type of a thread-local static can't state `requires(main_thread_execution())`, because the static has an instance
-on every thread.
+Neither the type of a thread-local static nor any part of it can state `requires(main_thread_execution())`, because the
+static has an instance on every thread.
 
 The initializer is checked as a generic constant-expression template under the declaration's constraints. Each demanded
 closed instance evaluates that template under its exact substitution, selected implementation witnesses, and target
