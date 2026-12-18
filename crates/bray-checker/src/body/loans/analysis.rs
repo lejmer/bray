@@ -319,7 +319,9 @@ impl<'body> LoanAnalysis<'body> {
                 (None, _) => InputBorrows::Owned,
             };
 
-            (argument.value(), borrows, position)
+            let keeps_stored = declared.as_ref().is_none_or(|declared| declared.keeps_stored(position));
+
+            (argument.value(), borrows, position, keeps_stored)
         });
 
         let writes = declared.as_ref().and_then(|declared| declared.writes.as_ref());
@@ -340,7 +342,7 @@ impl<'body> LoanAnalysis<'body> {
             inside: if completes_later {
                 given.result.clone()
             } else {
-                given.passed_on
+                given.result_leads_to
             },
             own: given.result,
         }
@@ -379,11 +381,9 @@ impl<'body> LoanAnalysis<'body> {
     ) -> Held {
         // An operation that replaces a call keeps what the declaration of the callable says.
         let mut given = if let Some(declared) = (self.loans.rules.declared)(kind) {
-            let inputs = memory
-                .operands()
-                .iter()
-                .zip(0..)
-                .map(|(operand, position)| (operand, declared.input(position), position));
+            let inputs = memory.operands().iter().zip(0..).map(|(operand, position)| {
+                (operand, declared.input(position), position, declared.keeps_stored(position))
+            });
 
             self.hand_over(state, inputs, declared.writes.as_ref(), Some(operation))
         } else {
@@ -407,7 +407,7 @@ impl<'body> LoanAnalysis<'body> {
                             InputBorrows::Owned
                         };
 
-                        (operand, borrows, position)
+                        (operand, borrows, position, true)
                     });
 
             self.hand_over(state, inputs, None, None)
@@ -418,40 +418,53 @@ impl<'body> LoanAnalysis<'body> {
             self.loans.anchor_to_parts(&mut given.result);
         }
 
-        Held { own: given.result, inside: given.passed_on }
+        Held { own: given.result, inside: given.result_leads_to }
     }
 
-    /// Records what code that gets these inputs may store, and returns what it got. Each input comes with its position, and
-    /// `writes` limits what the code may change. A call `operation` can keep only parts of an input in its result.
+    /// Records what code that gets these inputs may store, and returns what it got. Each input comes with its position and
+    /// whether the result can keep the borrows stored directly in it, and `writes` limits what the code may change. A call
+    /// `operation` can keep only parts of an input in its result.
     ///
     /// The code can pass on whatever lies inside its inputs. A borrow that is only lent to it outlives it in other storage
     /// and in the result only when the declaration says so.
     fn hand_over<'operand>(
         &self,
         state: &mut LoanState,
-        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32)>,
+        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32, bool)>,
         writes: Option<&WriteSet>,
         operation: Option<MirOperationId>,
     ) -> Given {
         let mut given = Given {
             arguments: DenseSet::empty(self.loans.len()),
-            passed_on: DenseSet::empty(self.loans.len()),
+            result_leads_to: DenseSet::empty(self.loans.len()),
             result: DenseSet::empty(self.loans.len()),
         };
 
         let mut handed = Vec::new();
 
-        for (operand, borrows, position) in inputs {
+        for (operand, borrows, position, keeps_stored) in inputs {
             let mut held = self.nothing();
 
             self.add_operand(state, operand, &mut held);
 
             let mut passed_on = state.reached_through(self.loans, &held);
 
+            // What the result leads to through this input.
+            let leads_to_result = match borrows {
+                InputBorrows::Lent { .. } if !keeps_stored => self.behind_stored(state, &held),
+                _ => None,
+            };
+
+            given.result_leads_to.union_with(leads_to_result.as_ref().unwrap_or(&passed_on));
+
             let mut stored = None;
 
             match borrows {
                 InputBorrows::Owned => {
+                    if keeps_stored {
+                        given.result.union_with(&held.own);
+                    }
+
                     passed_on.union_with(&held.own);
                 }
                 InputBorrows::Lent { kept, stored: is_stored } => {
@@ -464,7 +477,7 @@ impl<'body> LoanAnalysis<'body> {
                                 let part = self.borrow(state, &part.place, part.loan);
 
                                 given.result.union_with(&part.own);
-                                given.passed_on.union_with(&part.inside);
+                                given.result_leads_to.union_with(&part.inside);
                             }
                         }
                         _ if kept => {
@@ -487,7 +500,6 @@ impl<'body> LoanAnalysis<'body> {
 
             leads_to.union_with(&held.inside);
             given.arguments.union_with(&leads_to);
-            given.passed_on.union_with(&passed_on);
 
             let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
 
@@ -500,9 +512,32 @@ impl<'body> LoanAnalysis<'body> {
         }
 
         state.store_by_callee(self.loans, &handed);
-        given.result.union_with(&given.passed_on);
+        given.result.union_with(&given.result_leads_to);
 
         given
+    }
+
+    /// Returns what the borrows stored in what a lent input's borrow reaches lead to, without those borrows, when the
+    /// borrow can lead only to places that the body borrowed itself.
+    fn behind_stored(&self, state: &LoanState, held: &Held) -> Option<DenseSet<LoanId>> {
+        // A reference that holds no loan of the body may lead anywhere.
+        held.own.iter().next()?;
+
+        let mut behind = DenseSet::empty(self.loans.len());
+
+        for loan in held.own.iter() {
+            let loan = self.loans.loan(loan);
+
+            if loan.is_behind_reference() {
+                return None;
+            }
+
+            let target = state.storage(self.loans, loan.place().storage());
+
+            behind.union_with(&state.reached_through(self.loans, &Held { own: target.own, inside: target.inside }));
+        }
+
+        Some(behind)
     }
 
     /// Records a write of `written` into a place.
@@ -550,8 +585,8 @@ impl<'body> LoanAnalysis<'body> {
 struct Given {
     /// The loans that the inputs hold.
     arguments: DenseSet<LoanId>,
-    /// The loans that the code may pass on to anything it reaches.
-    passed_on: DenseSet<LoanId>,
+    /// The loans that the result may lead to.
+    result_leads_to: DenseSet<LoanId>,
     /// The loans that its result may hold.
     result: DenseSet<LoanId>,
 }

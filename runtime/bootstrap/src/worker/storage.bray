@@ -335,7 +335,7 @@ trusted internal func locked_state(pos owner: &Reference, pos guard: &mut std.sy
         trusted std.sync.spin_lock.acquired(&guard.acquisition),
         trusted acquisition_for(owner = &owner.marker, marker = &guard.acquisition)
     )
-    borrows(guard.lock.prepared.value)
+    borrows(guard)
 {
     return trusted guard.get();
 }

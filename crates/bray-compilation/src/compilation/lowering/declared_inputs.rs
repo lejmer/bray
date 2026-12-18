@@ -212,6 +212,39 @@ impl Compilation {
         let kept_paths = named_paths(contract.value().borrows(), signature.value().borrows());
         let written_paths = named_paths(contract.value().writes(), signature.value().writes());
 
+        // An entry through a shared borrow stored in an input names that borrow, which was already inside the input.
+        let (kept_paths, names_stored) = match kept_paths {
+            Some(paths) => {
+                let named_by = if signature.value().borrows().is_some() {
+                    signature.value()
+                } else {
+                    contract.value()
+                };
+
+                let (paths, names_stored) = self.entries_of_inputs(named_by, paths, cancellation)?;
+
+                (Some(paths), names_stored)
+            }
+            None => (None, Vec::new()),
+        };
+
+        // A fulfillment keeps what the trait says, and its own types can only narrow it.
+        let own_has_place = match self.resolve_declared_type(signature.value().result(), cancellation)? {
+            Some(result) => self.may_contain(result, places)?,
+            None => true,
+        };
+
+        let mut keeps_stored = self.keeps_stored(contract.value(), has_place, cancellation)?;
+        let own_keeps_stored = self.keeps_stored(signature.value(), own_has_place, cancellation)?;
+
+        for (keeps, own) in keeps_stored.iter_mut().zip(own_keeps_stored) {
+            *keeps &= own;
+        }
+
+        for position in names_stored {
+            keeps_stored[usize::try_from(position).expect("a position fits")] = true;
+        }
+
         // The clause of a fulfillment can only narrow what the trait says, also when the trait's result type says it.
         let kept = |root| match &kept_paths {
             Some(paths) => {
@@ -296,11 +329,141 @@ impl Compilation {
 
         Ok(DeclaredInputs {
             inputs: inputs.into(),
+            keeps_stored: keeps_stored.into(),
             completes_later,
             lists_borrows: contract.value().borrows().is_some() || signature.value().borrows().is_some(),
             parts: parts.into(),
             writes,
         })
+    }
+
+    /// Returns the entries of a `borrows(...)` clause of a declaration that name a lent input or a part of it. The others
+    /// go through a shared borrow stored in the input and name that borrow instead. The positions of those inputs come
+    /// second.
+    fn entries_of_inputs(
+        &self,
+        declaration: &CallableSignatureTemplate,
+        paths: Vec<AccessPath>,
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<AccessPath>, Vec<u32>), FactQueryError> {
+        let reach = self.input_reach(declaration, cancellation)?;
+        let first = u32::from(declaration.receiver().is_some());
+        let mut entries = Vec::with_capacity(paths.len());
+        let mut names_stored = Vec::new();
+
+        for path in paths {
+            let position = match path.root() {
+                AccessPathRoot::Receiver => Some(0),
+                AccessPathRoot::Parameter(position) => Some(first + position.raw()),
+                AccessPathRoot::External => None,
+            };
+
+            let target = position.and_then(|position| reach[usize::try_from(position).expect("a position fits")].lent);
+
+            let through = match (position, target) {
+                (Some(position), Some((_, target))) => self
+                    .goes_through_stored_borrow(target, path.steps(), cancellation)?
+                    .then_some(position),
+                _ => None,
+            };
+
+            match through {
+                Some(position) => names_stored.push(position),
+                None => entries.push(path),
+            }
+        }
+
+        Ok((entries, names_stored))
+    }
+
+    /// Returns for each input of a declaration whether the result can depend on the borrows stored directly in it. It can
+    /// when the result type `has_place` for a borrow, and when the inputs reach a callable value whose result can contain
+    /// a borrow. Otherwise it can depend only on the borrows within values of types that the declaration doesn't know, so
+    /// it keeps those stored directly in an input that holds such a value outside its borrows. Raw memory counts as such
+    /// a value.
+    fn keeps_stored(
+        &self,
+        declaration: &CallableSignatureTemplate,
+        has_place: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<bool>, FactQueryError> {
+        let reach = self.input_reach(declaration, cancellation)?;
+
+        let types = reach
+            .iter()
+            .map(|input| match (input.lent, input.changes) {
+                (Some((_, target)), _) => Some(target),
+                (None, Changes::Behind(ty) | Changes::Whole(ty)) => Some(ty),
+                (None, Changes::Nothing) => None,
+            })
+            .collect::<Vec<_>>();
+
+        let mut callables = TypeContents::borrowing_callables();
+        let mut reaches_callable = has_place;
+
+        for ty in types.iter().flatten() {
+            reaches_callable = reaches_callable || self.may_contain(*ty, &mut callables)?;
+        }
+
+        if reaches_callable {
+            return Ok(vec![true; types.len()]);
+        }
+
+        let mut unknown = TypeContents::unknown_parts_or_pointers();
+
+        types
+            .iter()
+            .map(|ty| match ty {
+                Some(ty) => self.may_contain(*ty, &mut unknown),
+                None => Ok(true),
+            })
+            .collect()
+    }
+
+    /// Returns whether the steps of a clause entry go through a shared borrow stored in an input, where `ty` is the type
+    /// behind the borrow that the call lends. A step into a part goes through the borrows on the way to it.
+    fn goes_through_stored_borrow(
+        &self,
+        mut ty: TypeId,
+        steps: &[AccessPathStep],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+
+        for step in steps.strip_prefix(&[AccessPathStep::Target]).unwrap_or(steps) {
+            if !matches!(step, AccessPathStep::Target) {
+                while let TypeData::Borrow { kind, target } = *values.type_data(ty) {
+                    if kind == BorrowKind::Shared {
+                        return Ok(true);
+                    }
+
+                    ty = target;
+                }
+            }
+
+            ty = match (step, values.type_data(ty)) {
+                (AccessPathStep::Target, TypeData::Borrow { kind: BorrowKind::Shared, .. }) => return Ok(true),
+                (
+                    AccessPathStep::Target,
+                    TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. },
+                ) => *target,
+                (AccessPathStep::Field(field), TypeData::Named { substitution, .. }) => {
+                    let template = context
+                        .resolve_symbol_query(SymbolQueryRequest::<StructFieldTypeQuery>::new(*field))
+                        .map_err(binding_query_error)?;
+
+                    self.resolve_codegen_type(template.value(), *substitution, cancellation)?
+                }
+                (AccessPathStep::TupleElement(index), TypeData::Tuple(elements)) => {
+                    elements[index.to_index().expect("a tuple element position fits")]
+                }
+                // Elements, ranges and raw memory end what the steps can follow.
+                _ => return Ok(false),
+            };
+        }
+
+        Ok(false)
     }
 
     /// Returns what a callable can do with each of its inputs, in the order of the declaration.

@@ -38,7 +38,7 @@ struct SpinLockGuard<T>
         requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
         ensures(trusted std.sync.spin_lock.acquired(&self.acquisition))
         executes(pure, total)
-        borrows(self.lock.prepared.value)
+        borrows(self)
         uses(raw_memory, unchecked_alias)
     {
         let value = self.pointer();

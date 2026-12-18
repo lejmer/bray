@@ -42,7 +42,7 @@ struct MutexGuard<T>
         requires(trusted std.sync.mutex.acquired(&self.acquisition))
         ensures(trusted std.sync.mutex.acquired(&self.acquisition))
         executes(pure, total)
-        borrows(self.mutex.value)
+        borrows(self)
         uses(raw_memory, unchecked_alias)
     {
         let value = self.pointer();

@@ -34,10 +34,14 @@ enum Content {
     StoredLentBorrow,
     /// A part whose type the body doesn't know.
     UnknownPart,
+    /// A part whose type the body doesn't know, or a raw pointer in the value.
+    UnknownPartOrPointer,
     /// A mutable borrow, so code that gets the value can change what the value leads to.
     MutableBorrow,
     /// Code from elsewhere that may make a value of a type that the body doesn't know, in the value or behind it.
     OutsideCode,
+    /// A callable whose result can contain a borrow, in the value or behind it.
+    BorrowingCallable,
     /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to.
     RawPointer,
     /// A place for a borrow of this kind and target, in the value or behind a mutable borrow in it. A shared borrow is
@@ -97,6 +101,11 @@ impl TypeContents {
     /// Answers whether a value leads to code that may know what a type parameter stands for.
     pub(super) fn outside_code() -> Self {
         Self::of(Content::OutsideCode)
+    }
+
+    /// Answers whether a value leads to a callable whose result can contain a borrow.
+    pub(super) fn borrowing_callables() -> Self {
+        Self::of(Content::BorrowingCallable)
     }
 
     /// Answers whether a value leads to raw memory.
@@ -160,6 +169,11 @@ impl TypeContents {
     /// Answers whether a part of a value has a type that the body doesn't know.
     pub(super) fn unknown_parts() -> Self {
         Self::of(Content::UnknownPart)
+    }
+
+    /// Answers whether a part of a value has a type that the body doesn't know, or is a raw pointer.
+    pub(super) fn unknown_parts_or_pointers() -> Self {
+        Self::of(Content::UnknownPartOrPointer)
     }
 
     /// Answers whether code that gets a value can replace a struct of a type as a whole.
@@ -400,11 +414,13 @@ impl Compilation {
                 Content::Borrow | Content::LentBorrow => true,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
-                Content::Completion | Content::UnknownPart | Content::Part(_) => false,
+                Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::Part(_) => false,
                 Content::Whole { .. } => {
                     *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
-                Content::OutsideCode | Content::RawPointer => self.may_contain_within(*target, visiting, known)?,
+                Content::OutsideCode | Content::BorrowingCallable | Content::RawPointer => {
+                    self.may_contain_within(*target, visiting, known)?
+                }
                 Content::StoredBorrow | Content::StoredLentBorrow | Content::ChangeablePlace => {
                     let targets = known
                         .targets
@@ -430,6 +446,8 @@ impl Compilation {
                 // What a callable captured isn't part of its type. One with a foreign ABI is only the address of code.
                 callable.abi() == CallableAbi::Bray
                     && matches!(known.content, Content::RawPointer | Content::Whole { .. })
+                    || matches!(known.content, Content::BorrowingCallable)
+                        && self.may_contain(callable.result(), &mut TypeContents::borrows())?
                     || matches!(known.content, Content::OutsideCode)
                         && (makes_unknown(callable.result())
                             || callable.parameters().iter().any(|parameter| {
@@ -484,7 +502,7 @@ impl Compilation {
                     RepresentationRole::RawPointer
                     | RepresentationRole::FunctionPointer
                     | RepresentationRole::DevicePointer,
-                ) => matches!(known.content, Content::RawPointer),
+                ) => matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer),
                 Some(role) if is_plain(role) => false,
                 Some(RepresentationRole::Atomic) if matches!(known.content, Content::SharedChange) => true,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
@@ -500,7 +518,12 @@ impl Compilation {
                     false
                 }
                 Some(role @ (RepresentationRole::Future | RepresentationRole::Task)) => match known.content {
-                    Content::OutsideCode | Content::UnknownPart | Content::Guarded | Content::SharedChange => {
+                    Content::OutsideCode
+                    | Content::BorrowingCallable
+                    | Content::UnknownPart
+                    | Content::UnknownPartOrPointer
+                    | Content::Guarded
+                    | Content::SharedChange => {
                         let completion = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a future keeps the type of its completion value");
@@ -539,12 +562,14 @@ impl Compilation {
                 | Content::StoredBorrow
                 | Content::RawPointer
                 | Content::UnknownPart
+                | Content::UnknownPartOrPointer
                 | Content::SharedChange
                 | Content::Part(_) => true,
                 Content::LentBorrow
                 | Content::StoredLentBorrow
                 | Content::Completion
                 | Content::OutsideCode
+                | Content::BorrowingCallable
                 | Content::Place { .. }
                 | Content::ChangeablePlace => false,
                 Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
