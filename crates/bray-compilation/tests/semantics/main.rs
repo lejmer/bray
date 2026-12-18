@@ -70,6 +70,7 @@ mod returned_values;
 mod scalar_target;
 mod scope_ends;
 mod sequence_and_nullable;
+mod static_types;
 mod storage_flow;
 mod storage_plans;
 mod structural_patterns;

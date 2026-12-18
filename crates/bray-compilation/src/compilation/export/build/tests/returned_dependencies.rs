@@ -866,32 +866,30 @@ fn imported_static_publication_keeps_what_is_known_about_statics() {
 
 #[test]
 fn accepts_returning_a_borrow_of_an_imported_static_field() {
-    for (directive, exact_thread) in [("", false), ("@thread_local", true)] {
-        let provider = compilation(&format!(
-            r#"
-            module api;
-            struct Cell {{ value: u32; }}
-            {directive} static STATE: Cell = {{ value = 7 }};
-            func borrow(pos unrelated: &u32) -> &Cell {{ return &STATE; }}
-            func forward(pos unrelated: &u32) -> &Cell {{ return borrow(unrelated); }}
-        "#
-        ));
+    let provider = compilation(
+        r#"
+        module api;
+        struct Cell { value: u32; }
+        static STATE: Cell = { value = 7 };
+        func borrow(pos unrelated: &u32) -> &Cell { return &STATE; }
+        func forward(pos unrelated: &u32) -> &Cell { return borrow(unrelated); }
+    "#,
+    );
 
-        let consumer = execution_consumer(
-            &provider,
-            r#"
-            module app;
-            using example.package.api;
-            func caller(pos unrelated: &u32) -> &u32 {
-                return &example.package.api.forward(unrelated).value;
-            }
-        "#,
-        );
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+        using example.package.api;
+        func caller(pos unrelated: &u32) -> &u32 {
+            return &example.package.api.forward(unrelated).value;
+        }
+    "#,
+    );
 
-        let diagnostics = consumer.check_diagnostics();
+    let diagnostics = consumer.check_diagnostics();
 
-        assert!(!diagnostics.has_errors(), "exact_thread={exact_thread}: {diagnostics:#?}");
-    }
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 }
 
 #[test]

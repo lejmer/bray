@@ -1,0 +1,92 @@
+use crate::test_support::compilation;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
+
+/// Returns each error of a source, with the hints that it gives.
+fn errors(body: &str) -> Vec<(DiagnosticKind, Vec<DiagnosticNoteKind>)> {
+    let source = format!("module app;\nusing core.memory;\n{body}\n");
+
+    compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| (diagnostic.kind(), diagnostic.notes().iter().map(|note| note.kind()).collect()))
+        .collect()
+}
+
+fn unmet(note: DiagnosticNoteKind) -> (DiagnosticKind, Vec<DiagnosticNoteKind>) {
+    (DiagnosticKind::CheckingTypeConditionNotSatisfied, vec![note])
+}
+
+#[test]
+fn a_static_has_a_type_whose_values_can_end_anywhere() {
+    let unended = unmet(DiagnosticNoteKind::EndStaticAnywhere);
+
+    for directive in ["", "@thread_local "] {
+        assert_eq!(
+            errors(&format!("{directive}static Pending: Task<u32>? = none;")),
+            std::slice::from_ref(&unended),
+            "{directive}"
+        );
+    }
+
+    assert_eq!(
+        errors("@thread_local static Empty<T>: T? = none;"),
+        std::slice::from_ref(&unended)
+    );
+
+    assert_eq!(
+        errors("@thread_local static Empty<T>: T?\n    with(disposable<T>()) = none;"),
+        []
+    );
+}
+
+#[test]
+fn what_a_guarded_part_of_a_static_holds_is_self_contained() {
+    let borrowing = unmet(DiagnosticNoteKind::GuardSelfContainedContent);
+
+    assert_eq!(
+        errors("static Lock: core.memory.Guarded<(&u32)?> = core.memory.guarded<(&u32)?>(none);"),
+        std::slice::from_ref(&borrowing)
+    );
+
+    assert_eq!(
+        errors(
+            "struct Pair { value: core.memory.Guarded<(&u32)?>; }\n\
+             @thread_local static Lock: Pair = Pair { value = core.memory.guarded<(&u32)?>(none) };"
+        ),
+        std::slice::from_ref(&borrowing)
+    );
+
+    assert_eq!(
+        errors("static Lock: core.memory.Guarded<u32> = core.memory.guarded<u32>(0);"),
+        []
+    );
+}
+
+#[test]
+fn a_borrow_of_a_thread_local_static_stays_in_the_body_that_makes_it() {
+    let escaping = (
+        DiagnosticKind::CheckingEscapingStorageDependency,
+        vec![DiagnosticNoteKind::EscapingStorageDependencyResolution],
+    );
+
+    for body in [
+        "func get() -> &u32 { return &Cache; }",
+        "func id<T>(pos value: T) -> T { return value; }\nfunc get() -> &u32 { return id(&Cache); }",
+        "struct Holder { value: &u32; }\nfunc get() -> Holder { return Holder { value = &Cache }; }",
+    ] {
+        assert_eq!(
+            errors(&format!("@thread_local static Cache: u32 = 0;\n{body}")),
+            std::slice::from_ref(&escaping),
+            "{body}"
+        );
+
+        // A product static stays while the product is loaded.
+        assert_eq!(errors(&format!("static Cache: u32 = 0;\n{body}")), [], "{body}");
+    }
+
+    assert_eq!(
+        errors("@thread_local static Cache: u32 = 0;\nfunc get() -> u32 { let value = &Cache; return value.*; }"),
+        []
+    );
+}

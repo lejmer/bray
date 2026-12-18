@@ -4,7 +4,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn returned_static_borrows_are_accepted_through_calls() {
-    for directive in ["", "@thread_local"] {
+    // A borrow of a thread-local static can't leave the body that makes it.
+    for (directive, valid) in [("", true), ("@thread_local", false)] {
         let source = format!(
             r#"
             module app;
@@ -21,7 +22,11 @@ fn returned_static_borrows_are_accepted_through_calls() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:#?}");
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            diagnostics,
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
+            &source,
+        );
     }
 }
 
