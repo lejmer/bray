@@ -185,10 +185,10 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                 )
                     requires(
                         trusted std.cleanup_fixture.live(&owner.marker),
-                        trusted core.memory.valid_write<std.cleanup_fixture.Row>(pointer = storage.pointer, count = 1),
+                        trusted core.memory.valid_write<std.cleanup_fixture.Row>(pointer = storage.pointer.address, count = 1),
                     )
                 {{
-                    let saved = storage.pointer;
+                    let saved = storage.pointer.address;
                     let packet: std.cleanup_fixture.Packet =
                     {{
                         payload = {payload},
