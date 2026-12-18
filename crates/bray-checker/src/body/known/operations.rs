@@ -18,6 +18,8 @@ use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
+use crate::body::parts::part_of;
+use crate::body::suspension::ObservedTask;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
 
@@ -58,6 +60,8 @@ pub(super) struct StartedCall {
     /// completes where the body awaits its frame.
     completion: MirOperationId,
     arguments: Vec<ArgumentTerm>,
+    /// The task through which the body observes the call, which completed only where the run result says so.
+    observed: Option<ObservedTask>,
 }
 
 impl StartedCall {
@@ -76,12 +80,34 @@ impl StartedCall {
             })
             .collect();
 
-        Self { operation: id, completion: id, arguments }
+        Self {
+            operation: id,
+            completion: id,
+            arguments,
+            observed: None,
+        }
     }
 
     /// Returns the call of a frame, which completes where the body awaits the frame.
     pub(super) fn awaited(&self, completion: MirOperationId) -> Self {
         Self { completion, ..self.clone() }
+    }
+
+    /// Returns the call of a frame that a task runs, which completes where the body awaits an observation of the task.
+    pub(super) fn observed(&self, completion: MirOperationId, task: ObservedTask) -> Self {
+        Self { completion, observed: Some(task), ..self.clone() }
+    }
+
+    /// Returns what has to hold once the observation has completed for the call to have completed, when the body
+    /// observes the call through a task.
+    pub(super) fn completed_when(
+        &self,
+        premises: &BodyPremises<'_>,
+        terms: &TermsAt<'_>,
+    ) -> Option<ExecutionCondition> {
+        let task = self.observed?;
+
+        Some(self.awaited_result(premises, terms).matches_variant(task.completed))
     }
 
     /// Returns the operation after which the call has completed.
@@ -96,10 +122,31 @@ impl StartedCall {
 
     /// Returns what the arguments and then the result hold once the call has completed.
     pub(super) fn after(&self, premises: &BodyPremises<'_>, terms: &TermsAt<'_>) -> Vec<ExecutionCondition> {
+        let awaited = self.awaited_result(premises, terms);
+
+        // An observed task holds the result of its call in the payload of the variant that says it completed.
+        let result = match self.observed {
+            Some(ObservedTask { completed, result: Some(field), .. }) => part_of(
+                &awaited,
+                StorageProjection::ActiveUnionPayloadField { variant: completed, field },
+            ),
+            Some(ObservedTask { result: None, .. }) => ExecutionCondition::unknown(),
+            None => awaited,
+        };
+
+        self.arguments
+            .iter()
+            .map(|argument| terms.after_call(argument))
+            .chain([result])
+            .collect()
+    }
+
+    /// Returns the result of the operation after which the call has completed.
+    fn awaited_result(&self, premises: &BodyPremises<'_>, terms: &TermsAt<'_>) -> ExecutionCondition {
         let completion = premises.operation(self.completion);
 
         // An awaited call writes its result into the storage that the body gave its frame.
-        let result = match (completion.result(), completion.kind()) {
+        match (completion.result(), completion.kind()) {
             (Some(result), _) => terms.observed(&MirOperand::Value(result)),
             (
                 None,
@@ -116,13 +163,7 @@ impl StartedCall {
                 terms.observed(&MirOperand::Copy(MirPlace::new(*storage, [], ty)))
             }
             (None, _) => ExecutionCondition::unknown(),
-        };
-
-        self.arguments
-            .iter()
-            .map(|argument| terms.after_call(argument))
-            .chain([result])
-            .collect()
+        }
     }
 }
 

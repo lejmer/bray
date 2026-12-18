@@ -99,7 +99,10 @@ impl TrustedConditions<'_, '_> {
 }
 
 /// Splits a promise that a `when` group makes into its guard and what holds under it.
-fn guarded(values: &SemanticValueStore, promise: ConstantTermId) -> Option<(ConstantTermId, ConstantTermId)> {
+pub(super) fn guarded(
+    values: &SemanticValueStore,
+    promise: ConstantTermId,
+) -> Option<(ConstantTermId, ConstantTermId)> {
     let ConstantTermData::Binary {
         operation: ConstantBinaryOperation::LogicalOr,
         left,

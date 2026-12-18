@@ -10,6 +10,7 @@ use bray_symbols::{
 };
 
 use super::carriers::part_within;
+use super::guards::guarded;
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
@@ -237,11 +238,8 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
 
             *started = Some(call_started);
-        } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) = operation.kind()
-            && let Some(frame) = self.premises.awaited.get(&block)
-            && let Some(call) = self.frames.get(frame)
-        {
-            *started = Some(call.awaited(id));
+        } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) = operation.kind() {
+            *started = self.premises.awaited_call(&self.frames, block, id);
         }
 
         let changes = self.origins.changes(id, operation, terms);
@@ -336,6 +334,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let before = call.before();
         let after = call.after(premises, terms);
+        let completed = call.completed_when(premises, terms);
 
         let mut parts = Vec::new();
 
@@ -343,11 +342,38 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             .into_iter()
             .flat_map(|condition| conjuncts(premises.constants, condition))
         {
-            let is_guarded = self.add_guarded(call.operation, part, (&after, &before), owned)?;
+            // What a task promises under a guard isn't followed through the task.
+            let is_guarded = if completed.is_some() {
+                guarded(premises.constants, part).is_some()
+            } else {
+                self.add_guarded(call.operation, part, (&after, &before), owned)?
+            };
 
             if !is_guarded {
                 parts.extend(self.parts_of(part, (&after, Some(&before)), (&owned.after, Some(&owned.before)))?);
             }
+        }
+
+        // A task that the body observes promises what its call does where its run result says that the call completed.
+        if let Some(completed) = completed {
+            let unless = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![completed]);
+
+            let found = parts
+                .into_iter()
+                .filter_map(|(part, others)| {
+                    let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![unless.clone(), part]);
+
+                    self.add_evidence((condition, others))
+                })
+                .collect::<Vec<_>>();
+
+            self.steps
+                .entry(BodyLocation::Operation(call.completion()))
+                .or_default()
+                .completed
+                .extend(found);
+
+            return Ok(());
         }
 
         // A call gives its result, and each input that it changes, as values that satisfy what their types require.

@@ -64,15 +64,30 @@ impl BodyPremises<'_> {
                     started = Some(call);
                 } else if let MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) =
                     operation.kind()
-                    && let Some(frame) = self.awaited.get(block)
-                    && let Some(call) = frames.get(frame)
                 {
-                    started = Some(call.awaited(id));
+                    started = self.awaited_call(&frames, *block, id);
                 }
             });
         }
 
         found
+    }
+
+    /// Returns the call that completes where the body commits the outcome of an awaited frame in a block: the call that
+    /// makes the frame, or the call whose task the frame observes.
+    pub(super) fn awaited_call(
+        &self,
+        frames: &HashMap<MirOperationId, StartedCall>,
+        block: MirBlockId,
+        completion: MirOperationId,
+    ) -> Option<StartedCall> {
+        if let Some(call) = self.awaited.get(&block).and_then(|frame| frames.get(frame)) {
+            return Some(call.awaited(completion));
+        }
+
+        let task = self.observed.get(&block)?;
+
+        Some(frames.get(&task.call)?.observed(completion, *task))
     }
 
     /// Returns whose value each name that paths meet with at a block stands for on each edge into it, or `None` when a
