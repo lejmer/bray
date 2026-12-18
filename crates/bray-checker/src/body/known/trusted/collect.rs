@@ -550,13 +550,18 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             memory: Origins::new(),
             value,
             is_ownership: known.is_some_and(|known| known.is_ownership),
-            is_opaque: known.is_none(),
         };
 
         let unless = without_trusted(evidence);
 
         for argument in claimed.children() {
-            if types.type_of(argument).is_some_and(|ty| !self.origins.leads_to_memory(ty)) {
+            let ty = types.type_of(argument);
+
+            if ty.is_some_and(|ty| self.origins.shares_changes(argument, ty)) {
+                claim.memory.insert(Origin::Outside);
+            }
+
+            if ty.is_some_and(|ty| !self.origins.leads_to_memory(ty)) {
                 continue;
             }
 

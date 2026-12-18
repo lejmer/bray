@@ -56,27 +56,34 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<BodyTypes, FactQueryError> {
-        let pointer_free = self.pointer_free_types(types.described())?;
+        let pointer_free = self.types_without(types.described(), TypeContents::raw_pointers())?;
+
+        let values = self.semantic_value_store()?;
+        let reached = types.described().iter().map(|ty| values.unborrowed_type(*ty)).collect();
+        let unchanged_through_shared = self.types_without(&reached, TypeContents::shared_changes())?;
 
         let parameters =
             self.trusted_predicate_parameters(analysis.mir, clauses, analysis.predicates, callees, cancellation)?;
 
         self.check_unit(key, cancellation, |request| {
-            types.with_trusted(request, pointer_free, parameters)
+            types.with_trusted(request, (pointer_free, unchanged_through_shared), parameters)
         })
     }
 
-    /// Returns those of some types whose values lead to no raw memory.
-    fn pointer_free_types(&self, types: &BTreeSet<TypeId>) -> Result<BTreeSet<TypeId>, FactQueryError> {
-        let mut pointers = TypeContents::raw_pointers();
-        let mut free = BTreeSet::new();
+    /// Returns those of some types that can't contain what a search looks for.
+    fn types_without(
+        &self,
+        types: &BTreeSet<TypeId>,
+        mut contents: TypeContents,
+    ) -> Result<BTreeSet<TypeId>, FactQueryError> {
+        let mut without = BTreeSet::new();
 
         for ty in types {
-            if !self.may_contain(*ty, &mut pointers)? {
-                free.insert(*ty);
+            if !self.may_contain(*ty, &mut contents)? {
+                without.insert(*ty);
             }
         }
 
-        Ok(free)
+        Ok(without)
     }
 }
