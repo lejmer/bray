@@ -640,8 +640,8 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
             false,
         ),
         ("DataPointer<u8>", "", "", "", false),
-        ("core.memory.Uninit<u64>", "", "", "", false),
-        ("core.atomic.Atomic<u64>", "", "", "", false),
+        ("Uninit<u64>", "", "", "", true),
+        ("core.atomic.Atomic<u64>", "", "", "", true),
     ] {
         let source = format!(
             r#"

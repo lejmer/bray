@@ -3,8 +3,8 @@ use std::hash::Hash;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
-    MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId, MirValueOrigin,
+    MirAsyncOperation, MirBlockId, MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind,
+    MirPlace, MirPlaceEffect, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueId, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -379,8 +379,22 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             _ => None,
         };
 
+        // An awaited call leaves its result where the body takes the outcome of its frame. The frame holds what the call
+        // got.
+        let awaited = match operation.kind() {
+            MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { .. }) => self
+                .premises
+                .awaited
+                .get(&self.premises.facts.block(BodyLocation::Operation(id)))
+                .and_then(|frame| self.premises.operation(*frame).result())
+                .map(|frame| self.names.get(&BodyValueName::Value(frame)).cloned().unwrap_or_default()),
+            _ => None,
+        };
+
         let (written, result) = if let Some(origin) = allocated {
             (Origins::from([origin]), Origins::from([origin]))
+        } else if let Some(frame) = awaited {
+            (frame.clone(), frame)
         } else {
             let kind = operation.kind();
 
