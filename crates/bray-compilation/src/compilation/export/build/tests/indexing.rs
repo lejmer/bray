@@ -249,6 +249,30 @@ fn constrained_index_defaults_preserve_abstract_dispatch() {
 }
 
 #[test]
+fn defaults_that_keep_a_borrow_of_a_by_value_argument_cannot_be_returned() {
+    let provider = compilation(
+        r#"
+        module api;
+        func kept(pos selector: i32, result: &i32 = &selector) -> &i32 { return result; }
+    "#,
+    );
+
+    let consumer = execution_consumer(
+        &provider,
+        r#"
+        module app;
+        using example.package.api;
+        func check() -> &i32 { return example.package.api.kept(0); }
+    "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        consumer.check_diagnostics(),
+        bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+}
+
+#[test]
 fn custom_indexing_does_not_supply_a_const_contract() {
     let source = compilation(
         r#"
