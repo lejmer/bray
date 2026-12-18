@@ -1200,24 +1200,25 @@ func pointers(pos pointer: DataPointer<u16>, pos owner: &Shared)
 }
 
 #[test]
-fn a_place_is_exposed_only_after_a_pointer_to_it_is_made() {
+fn a_place_is_exposed_only_after_its_pointer_reaches_other_code() {
     assert_unproven(
         r#"
 struct Shared { mut value: u32; }
 
 trusted predicate seen(value: u32);
 func use_value(pos value: u32) requires(trusted seen(value = value)) {}
+func keep(pos pointer: DataPointer<u32>) {}
 
 func before(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
 {
     unrelated();
     use_value(owner.value);
-    _ = core.memory.address_of_mut<u32>(&mut owner.value);
+    keep(core.memory.address_of_mut<u32>(&mut owner.value));
 }
 
 func after(pos owner: &mut Shared) requires(trusted seen(value = owner.value))
 {
-    _ = core.memory.address_of_mut<u32>(&mut owner.value);
+    keep(core.memory.address_of_mut<u32>(&mut owner.value));
     unrelated();
     use_value((owner.value));
 }
@@ -1229,7 +1230,7 @@ func around(pos owner: &mut Shared, pos again: bool) requires(trusted seen(value
     while repeat
     {
         unrelated();
-        _ = core.memory.address_of_mut<u32>(&mut owner.value);
+        keep(core.memory.address_of_mut<u32>(&mut owner.value));
         repeat = false;
     }
 
