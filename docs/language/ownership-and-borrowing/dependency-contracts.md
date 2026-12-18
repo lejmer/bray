@@ -179,8 +179,9 @@ func take_item(pos slot: &mut Slot<&Item>) -> &Item
 Without the clause, the result of `take_item` could be a borrow of something inside the slot, so it would keep `slot`
 borrowed.
 
-An implementation of a trait member has the result dependencies of the trait's declaration, with the implementation's
-types in place of `Self` and of the trait's type-valued members. Its own `borrows(...)` clause can narrow them.
+An implementation of a trait member has the result dependencies of the trait's declaration. Its own `borrows(...)`
+clause can narrow them, and so can the rules above when they are read with the implementation's types in place of
+`Self` and of the trait's type-valued members. The result depends only on what both readings allow.
 
 The declaration behind a callable value can know the type that a type parameter stands for. The result of a call through
 a callable value can therefore depend on every borrow in its inputs when its type can contain a borrow, unless the
