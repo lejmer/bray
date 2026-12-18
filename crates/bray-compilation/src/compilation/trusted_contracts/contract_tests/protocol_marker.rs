@@ -44,14 +44,15 @@ fn complete_protocol_owners_survive_unrelated_calls() {
             "#
             );
 
-            let valid = !fields.contains("DataPointer");
             let application = compilation(&source);
 
             assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
             let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
+            // What the owner's pointer leads to is lent to the body for the call, so a call that writes outside the
+            // body doesn't change it.
+            assert!(!checked.diagnostics().has_errors(), "{source}: {checked:#?}");
         }
     }
 }

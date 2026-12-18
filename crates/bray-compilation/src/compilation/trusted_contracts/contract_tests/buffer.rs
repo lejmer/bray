@@ -322,38 +322,4 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
-
-    let source = r#"
-        trusted module app;
-        using core.memory;
-        extern func opaque()
-            executes(total);
-        trusted predicate slot(owner: &DataPointer<u32>);
-        trusted func caller(pos pointer: DataPointer<u32>) -> u32
-            requires(
-                trusted slot(owner = &pointer),
-                trusted core.memory.valid_read<u32>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<u32>(pointer = pointer),
-                trusted core.memory.initialized_as<u32>(pointer = pointer)
-            )
-            uses(raw_memory)
-        {
-            opaque();
-            return core.memory.read<u32>(pointer);
-        }
-    "#;
-
-    let application = compilation(source);
-
-    assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
-
-    let checked = crate::test_support::source_function_lowering(&application, "caller");
-
-    assert!(
-        checked
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
-        "{checked:#?}"
-    );
 }

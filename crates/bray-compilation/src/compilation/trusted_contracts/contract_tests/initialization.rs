@@ -28,8 +28,10 @@ fn initialized_protected_storage_transfers_and_consumes_its_witness() {
 }
 
 #[test]
-fn closed_writes_preserve_storage_validity_but_opaque_calls_revoke_it() {
-    for (intervening, valid) in [("", true), ("harmless();", true), ("opaque();", false)] {
+fn calls_that_write_outside_the_body_keep_storage_validity_of_input_memory() {
+    // What a pointer input leads to is lent to the body for the call, so other code changes it only through pointers
+    // that the body hands over.
+    for (intervening, valid) in [("", true), ("harmless();", true), ("opaque();", true)] {
         let source = format!(
             r#"
             trusted module app;

@@ -315,17 +315,22 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 }
 
 #[test]
-fn bodyless_execution_promises_require_an_external_assertion() {
-    for boundary in [
-        "",
-        "@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")",
+fn bodyless_execution_promises_require_a_trusted_declaration() {
+    for (boundary, trust) in [
+        ("", ""),
+        ("@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")", ""),
+        ("", "trusted "),
+        (
+            "@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")",
+            "trusted ",
+        ),
     ] {
         let source = format!(
             r#"
             trusted module api;
 
             {boundary}
-            extern trusted func asserted()
+            extern {trust}func asserted()
                 executes(pure, total);
         "#
         );
@@ -343,6 +348,13 @@ fn bodyless_execution_promises_require_an_external_assertion() {
         );
 
         let diagnostics = provider.check_diagnostics();
+
+        // A trusted declaration asserts what it promises, because nothing that calls could prove it.
+        if !trust.is_empty() {
+            bray_testing::assert_error_free(diagnostics, true, &source);
+
+            continue;
+        }
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
