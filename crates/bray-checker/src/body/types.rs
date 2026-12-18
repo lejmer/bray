@@ -79,7 +79,11 @@ impl BodyTypes {
         }
 
         let matched = unit.operations().iter().filter_map(|operation| match operation.kind() {
-            MirOperationKind::PatternProjection { projection, .. } => pattern_component(*projection),
+            MirOperationKind::PatternProjection { subject, projection, .. } => {
+                let subject = unit.operand_type(subject).expect("a pattern subject belongs to its body");
+
+                pattern_component(*projection, subject, values)
+            }
             _ => None,
         });
 

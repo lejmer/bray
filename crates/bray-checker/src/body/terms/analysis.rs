@@ -73,7 +73,7 @@ pub(super) enum Reading {
 /// code and writes behind references change only what the loans that they get can reach.
 #[derive(Clone)]
 pub struct TermAnalysis<'body> {
-    reading: Reading,
+    pub(super) reading: Reading,
     pub(super) unit: &'body MirUnit,
     pub(super) facts: &'body BodyFacts,
     pub(super) constants: &'body SemanticValueStore,
@@ -155,32 +155,6 @@ impl<'body> TermAnalysis<'body> {
         }
     }
 
-    /// Returns the term of a copy of a value. The copy of a reference or of a pointer to a place of the body still leads
-    /// to the same place.
-    fn copied(&self, term: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
-        let is_address = matches!(
-            term.kind(),
-            ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
-        );
-
-        if self.reading == Reading::Contents || is_address || self.holds_borrows_only(ty) {
-            term
-        } else {
-            ExecutionCondition::unknown()
-        }
-    }
-
-    /// Whether the values of a type are borrows, or nullables and tuples of them, so that only what they lead to has an
-    /// owner.
-    fn holds_borrows_only(&self, ty: TypeId) -> bool {
-        match self.constants.type_data(ty) {
-            TypeData::Borrow { .. } => true,
-            TypeData::Nullable(held) => self.holds_borrows_only(*held),
-            TypeData::Tuple(elements) => elements.iter().all(|element| self.holds_borrows_only(*element)),
-            _ => false,
-        }
-    }
-
     /// Returns what a place holds, when terms can name it. The term of a reference stands for what it reaches. The body
     /// need not name the place itself, as when a part of a value ends with the rest of it.
     pub(super) fn place(&self, state: &TermState, place: &MirPlace) -> Option<ExecutionCondition> {
@@ -257,12 +231,16 @@ impl<'body> TermAnalysis<'body> {
                 subject,
                 projection,
                 operation: operation @ (PatternOperation::Observe | PatternOperation::Consume | PatternOperation::Copy),
-            } if !self.is_borrow(subject) => pattern_component(*projection)
-                .map(|part| part_of(&self.operand(state, subject), part))
-                .map(|term| match operation {
-                    PatternOperation::Copy => self.copied(term, self.value_type(result)),
-                    _ => term,
-                }),
+            } if !self.is_borrow(subject) => pattern_component(
+                *projection,
+                self.unit.operand_type(subject).expect("a pattern subject belongs to its body"),
+                self.constants,
+            )
+            .map(|part| part_of(&self.operand(state, subject), part))
+            .map(|term| match operation {
+                PatternOperation::Copy => self.copied(term, self.value_type(result)),
+                _ => term,
+            }),
             MirOperationKind::Memory(memory) => self.address(state, memory, result),
             MirOperationKind::Call(call) if self.reading == Reading::Contents => self.predicate(state, call),
             MirOperationKind::NullableQuery(query) if self.reading == Reading::Contents => {
@@ -665,7 +643,7 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         let result = operation.result().map(|result| self.result(state, id, operation, result));
 
         let stored = match operation.kind() {
-            MirOperationKind::Store { value, .. } => Some(self.operand(state, value)),
+            MirOperationKind::Store { destination, value, .. } => Some(self.stored(state, destination, value)),
             _ => None,
         };
 
