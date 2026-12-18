@@ -50,7 +50,7 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    changed_input_diagnostic, reached_unreachable_diagnostics, unfollowed_requirement_diagnostics,
+    call_obligation, changed_input_diagnostic, reached_unreachable_diagnostics, unfollowed_requirement_diagnostics,
     unproven_postcondition_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
     witness_transfer_diagnostics,
 };

@@ -294,8 +294,29 @@ impl Compilation {
 
             reported = Some(source.span());
 
+            // A failed check of a call's asserted requirement names that requirement.
+            let condition = match (broken.requirement, broken.source) {
+                (Some(requirement), Some(call)) => {
+                    let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+
+                    let obligation = self.check_unit(key, cancellation, |request| {
+                        bray_checker::body::call_obligation(
+                            request,
+                            expressions.result().value().selections(),
+                            call,
+                            bray_diagnostics::DiagnosticContractObligationKind::CallRequirement,
+                            Some(requirement),
+                            None,
+                        )
+                    })?;
+
+                    Some(std::sync::Arc::new(obligation))
+                }
+                _ => None,
+            };
+
             let failure = ExecutionVerificationFailure {
-                condition: None,
+                condition,
                 source: broken.source.map_or(source.span(), |source| source_span(source.syntax())),
                 cause: broken.cause,
             };

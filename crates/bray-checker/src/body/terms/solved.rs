@@ -50,6 +50,11 @@ impl<'body> BodyTerms<'body> {
         }
     }
 
+    /// Returns what a predicate evaluates, where a proof can read it.
+    pub(in crate::body) fn condition_of(&self, reference: &MirPredicateReference) -> Option<PredicateCondition> {
+        self.analysis.condition_of(reference)
+    }
+
     /// Returns the loans that the terms follow.
     pub(in crate::body) const fn loans(&self) -> &'body Loans<'body> {
         &self.analysis.body.loans
