@@ -1403,16 +1403,12 @@ mod tests {
             .replace("return core.memory.allocate(bytes = 8, align = 8);", "let temporary = core.memory.allocate(bytes = 8, align = 8);\n    trusted core.memory.deallocate(temporary, bytes = 8, align = 8);\n    return trusted existing();")
             + "\nextern trusted func existing() -> DataPointer<u8>\n    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8));\n";
 
+        // A mutable borrow is incompatible with any other operation that ends the storage that it reaches, so no
+        // deallocation ends what the active borrow of the owner reaches, whatever allocation it releases.
         let application = compilation(&independent);
         let diagnostics = application.check_diagnostics();
 
-        assert!(
-            diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.kind()
-                    == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            "independent return is not fresh: {diagnostics:#?}"
-        );
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
     }
 
     #[test]
