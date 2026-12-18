@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
@@ -28,24 +28,16 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 
 #[derive(Default)]
 struct BodyBehaviorBuilder {
-    execution_requirements: BTreeSet<CallableExecutionRequirement>,
     static_dependencies: BTreeSet<StaticSymbolId>,
     is_recovered: bool,
 }
 
 impl BodyBehaviorBuilder {
-    /// Merges one phase. Execution requirements apply only to work on the current lane.
     fn merge_phase(
         &mut self,
         behavior: &CallablePhaseBehavior,
         context: &CompilationBindingContext<'_>,
-        current_lane: bool,
     ) -> Result<(), FactQueryError> {
-        if current_lane {
-            self.execution_requirements
-                .extend(behavior.execution_requirements().iter().copied());
-        }
-
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
         );
@@ -72,9 +64,7 @@ impl BodyBehaviorBuilder {
     }
 
     fn finish(self, key: &BoundUnitKey, unit: bray_bound_tree::BoundUnitId) -> CheckedBodyBehavior {
-        CheckedBodyBehavior::new(unit, key.kind(), self.is_recovered)
-            .with_execution_requirements(self.execution_requirements)
-            .with_static_dependencies(self.static_dependencies)
+        CheckedBodyBehavior::new(unit, key.kind(), self.is_recovered).with_static_dependencies(self.static_dependencies)
     }
 }
 
@@ -114,60 +104,31 @@ impl Compilation {
     ) -> Result<(CheckedBodyBehavior, DiagnosticBag), FactQueryError> {
         let root_bound = self.bound_unit_with_cancellation(root.clone(), cancellation)?;
 
-        // Each body records whether it runs on the root's lane. A started task's
-        // body runs on its own selected lane and contributes no lane requirements.
-        let mut pending = vec![(root.clone(), true)];
-        let mut visited = BTreeMap::new();
+        let mut pending = vec![root.clone()];
+        let mut visited = BTreeSet::new();
         let mut builder = BodyBehaviorBuilder::default();
         let mut diagnostics = DiagnosticBag::new();
         let binding_context = self.binding_context_for(root, cancellation)?;
 
-        while let Some((key, current_lane)) = pending.pop() {
+        while let Some(key) = pending.pop() {
             cancellation.check()?;
 
-            // A body first reached from a started task is revisited for its lane requirements.
-            if visited.get(&key).is_some_and(|previous| *previous || !current_lane) {
+            if !visited.insert(key.clone()) {
                 continue;
             }
 
-            visited.insert(key.clone(), current_lane);
-
             let contributions = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
-
-            if current_lane {
-                let (declared, declared_diagnostics) = self
-                    .declared_execution_requirements(&binding_context, &key, cancellation)?
-                    .into_parts();
-
-                diagnostics = diagnostics.merged(&declared_diagnostics);
-
-                builder.execution_requirements.extend(declared);
-            }
 
             let behavior = contributions.result().value();
 
             builder.merge_contributions(behavior);
 
             for call in behavior.calls() {
-                self.merge_call_behavior(
-                    &binding_context,
-                    call,
-                    current_lane,
-                    &mut pending,
-                    &mut builder,
-                    &mut diagnostics,
-                )?;
+                self.merge_call_behavior(&binding_context, call, &mut pending, &mut builder, &mut diagnostics)?;
             }
 
             for provider in behavior.defaults() {
-                self.merge_default_behavior(
-                    &binding_context,
-                    *provider,
-                    current_lane,
-                    &mut pending,
-                    &mut builder,
-                    &mut diagnostics,
-                )?;
+                self.merge_default_behavior(&binding_context, *provider, &mut pending, &mut builder, &mut diagnostics)?;
             }
         }
 
@@ -234,13 +195,10 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         call: &BodyBehaviorCall,
-        current_lane: bool,
-        pending: &mut Vec<(BoundUnitKey, bool)>,
+        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
-        let current_lane = current_lane && call.phase() != BodyBehaviorPhase::StartedExecution;
-
         match call.target() {
             BoundCallableTarget::Declaration(instance) => {
                 let callable = instance.definition().callable_symbol();
@@ -250,7 +208,7 @@ impl Compilation {
                     let execution = callable_execution(binding_context, callable)?;
 
                     if phase_executes_body(call.phase(), execution) {
-                        pending.push((body, current_lane));
+                        pending.push(body);
                     }
 
                     return Ok(());
@@ -265,12 +223,12 @@ impl Compilation {
                 *diagnostics = diagnostics.merged(contract.diagnostics());
 
                 if let Some(phase) = phase_behavior(contract.value(), call.phase()) {
-                    builder.merge_phase(phase, binding_context, current_lane)?;
+                    builder.merge_phase(phase, binding_context)?;
                 }
             }
             BoundCallableTarget::Predicate(_) => {}
             BoundCallableTarget::Anonymous(_) => match call.anonymous_unit() {
-                Some(unit) => pending.push((unit.clone(), current_lane)),
+                Some(unit) => pending.push(unit.clone()),
                 None => builder.is_recovered = true,
             },
             BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } => {
@@ -281,7 +239,7 @@ impl Compilation {
                 };
 
                 if let Some(phase) = phase_behavior_for(callable.phase_behaviors(), call.phase()) {
-                    builder.merge_phase(phase, binding_context, current_lane)?;
+                    builder.merge_phase(phase, binding_context)?;
                 }
             }
         }
@@ -293,8 +251,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         provider: bray_symbols::DefaultValueProvider,
-        current_lane: bool,
-        pending: &mut Vec<(BoundUnitKey, bool)>,
+        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
@@ -319,7 +276,7 @@ impl Compilation {
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), current_lane, pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
                     return Ok(());
                 }
 
@@ -356,7 +313,7 @@ impl Compilation {
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), current_lane, pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
                     return Ok(());
                 }
 
@@ -393,7 +350,7 @@ impl Compilation {
 
                 *diagnostics = diagnostics.merged(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), current_lane, pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
                     return Ok(());
                 }
 
@@ -419,13 +376,12 @@ impl Compilation {
         &self,
         provider: AnySymbolId,
         template: &UnevaluatedDefaultTemplate,
-        current_lane: bool,
-        pending: &mut Vec<(BoundUnitKey, bool)>,
+        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
     ) -> Result<bool, FactQueryError> {
         match template {
             UnevaluatedDefaultTemplate::Present(expression) => {
-                pending.push((self.source_runtime_default_key(provider, expression.syntax())?, current_lane));
+                pending.push(self.source_runtime_default_key(provider, expression.syntax())?);
 
                 Ok(true)
             }
@@ -584,14 +540,14 @@ mod tests {
     }
 
     #[test]
-    fn body_behavior_retains_declared_execution_requirements() {
+    fn bodies_keep_the_execution_requirements_that_they_declare() {
         let compilation = compilation(SAME_THREAD_ASYNC_REQUIREMENT_SOURCE);
 
         assert_body_execution_requirement(&compilation, ImplementationHook::SameThreadExecution);
     }
 
     #[test]
-    fn source_callers_inherit_declared_execution_requirements() {
+    fn bodies_do_not_take_the_execution_requirements_of_their_calls() {
         let compilation = compilation(
             r#"
             module app;
@@ -606,7 +562,14 @@ mod tests {
         "#,
         );
 
-        assert_body_execution_requirement(&compilation, ImplementationHook::SameThreadExecution);
+        let key = crate::test_support::source_function_body_key(&compilation, "caller");
+
+        let declared = compilation
+            .declared_unit_execution_requirements(&key, &compilation.state.cancellation)
+            .unwrap_or_else(|error| panic!("declared execution requirements must bind: {error:?}"));
+
+        assert!(declared.value().is_empty());
+        assert!(!compilation.check_diagnostics().has_errors());
     }
 
     /// Asserts that the only source callable summarizes its behavior without diagnostics or recovery.
@@ -926,11 +889,14 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
     }
 
     fn assert_body_execution_requirement(compilation: &Compilation, expected: ImplementationHook) {
-        let behavior = compilation
-            .body_behavior(source_callable_body_key(compilation))
-            .unwrap_or_else(|error| panic!("body behavior must publish: {error:?}"));
+        let declared = compilation
+            .declared_unit_execution_requirements(
+                &source_callable_body_key(compilation),
+                &compilation.state.cancellation,
+            )
+            .unwrap_or_else(|error| panic!("declared execution requirements must bind: {error:?}"));
 
-        let [requirement] = behavior.value().execution_requirements() else {
+        let [requirement] = declared.value().iter().collect::<Vec<_>>()[..] else {
             panic!("body must retain one execution requirement");
         };
 

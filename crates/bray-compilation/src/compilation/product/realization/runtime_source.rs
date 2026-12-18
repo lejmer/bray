@@ -203,14 +203,12 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::WorkerWordEntry
             | RuntimeAbiRole::WorkerDemand
             | RuntimeAbiRole::WorkerStop
-    ) {
-        let behavior = compilation.body_behavior_with_cancellation(body.clone(), cancellation)?;
-
-        if behavior.result().diagnostics().has_errors()
-            || !behavior.result().value().execution_requirements().is_empty()
-        {
-            return Ok(false);
-        }
+    ) && conditions
+        .value()
+        .iter()
+        .any(|(_, domain, _)| *domain == bray_symbols::PredicateDomain::Execution)
+    {
+        return Ok(false);
     }
 
     let mut authority = conditions.value().iter();

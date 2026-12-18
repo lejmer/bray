@@ -36,6 +36,7 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
         let body = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
+        let execution = self.declared_unit_execution_requirements(&key, cancellation)?;
 
         for bag in [
             bound.result().diagnostics(),
@@ -43,6 +44,7 @@ impl Compilation {
             declared.result().diagnostics(),
             patterns.result().diagnostics(),
             body.result().diagnostics(),
+            execution.diagnostics(),
         ] {
             diagnostics.add_range(bag.clone());
         }
@@ -70,9 +72,9 @@ impl Compilation {
             && self.unit_requires_constant_evaluation(&key, cancellation)?;
 
         let native_behavior = bray_bound_tree::CheckedTemplateBehavior::new(
-            bray_bound_tree::CheckedTemplateExecution::new(behavior.execution_requirements().iter().map(
-                |requirement| bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration()),
-            ))
+            bray_bound_tree::CheckedTemplateExecution::new(execution.value().iter().map(|requirement| {
+                bray_bound_tree::CheckedTemplateExecutionRequirement::new(requirement.declaration())
+            }))
             .with_constant_eligibility(constant_eligible),
             dependency,
         );

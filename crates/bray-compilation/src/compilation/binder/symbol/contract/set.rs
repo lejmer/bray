@@ -176,7 +176,6 @@ fn bind_callable_contracts(
         dependency,
         empty_dependency,
         declared_execution_requirements,
-        body_behavior.as_ref().map(|behavior| behavior.result().value()),
     );
 
     validate_declared_trusted_capabilities(context, owner.into_any(), trust, capabilities.value(), &mut diagnostics)?;
@@ -187,10 +186,6 @@ fn bind_callable_contracts(
     ))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "callable phase normalization joins ABI, execution properties, declared requirements, dependencies, and body behavior"
-)]
 fn callable_phase_behaviors(
     execution: CallableExecution,
     abi: bray_symbols::CallableAbi,
@@ -198,15 +193,8 @@ fn callable_phase_behaviors(
     trusted_capabilities: impl IntoIterator<Item = TrustedCapabilityRequirement>,
     dependencies: DependencyContractTemplateId,
     empty_dependencies: DependencyContractTemplateId,
-    declared_execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
-    body: Option<&bray_bound_tree::CheckedBodyBehavior>,
+    execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
 ) -> (CallablePhaseBehavior, Option<CallablePhaseBehavior>) {
-    let execution_requirements = declared_execution_requirements.into_iter().chain(
-        body.into_iter()
-            .flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements)
-            .copied(),
-    );
-
     // Only a declared `total` keeps a panic or a cancellation in, and a foreign ABI can't pass one across its boundary.
     let may_unwind = abi == bray_symbols::CallableAbi::Bray
         && !properties
