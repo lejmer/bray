@@ -549,11 +549,12 @@ fn a_result_that_borrows_through_a_borrow_field_leaves_the_rest_free() {
 }
 
 #[test]
-fn a_result_that_borrows_through_a_shared_borrow_field_keeps_the_holder() {
+fn a_result_that_borrows_through_a_shared_borrow_field_leaves_the_holder_free() {
+    // The result depends on the stored borrow of the shelf, not on the holder that stores it.
     for (changed, valid) in [
         ("holder.label.id = 2;", true),
-        ("holder.shelf = other;", false),
-        ("holder = { shelf = other, label = { id = 0 } };", false),
+        ("holder.shelf = other;", true),
+        ("holder = { shelf = other, label = { id = 0 } };", true),
     ] {
         assert_borrows(
             &format!(
@@ -803,7 +804,9 @@ fn a_value_of_an_unknown_type_takes_in_a_borrow_only_through_a_trait() {
                     return seed.make(piece);
                 }
             "#,
-            DiagnosticKind::CheckingUndeclaredResultBorrow,
+            // `Self` in a trait has no place for the borrow, so the result doesn't keep it. Without a write clause the
+            // implementation can still store it in what its receiver reaches.
+            DiagnosticKind::CheckingStoredLentBorrow,
         ),
     ] {
         assert_rejected(&format!("{VIEWS}{body}"), kind, Some("pos item: &Item"));
