@@ -11,6 +11,7 @@ mod reach;
 mod renaming;
 mod solved;
 mod solving;
+mod written;
 
 pub(super) use analysis::calculates_exactly;
 pub use analysis::{PredicateCondition, TermAnalysis, TermState};

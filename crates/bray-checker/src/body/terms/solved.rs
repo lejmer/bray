@@ -9,7 +9,7 @@ use bray_symbols::{SemanticValueStore, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
-use super::reach::WrittenLoan;
+use super::written::WrittenLoan;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::body::facts::BodyFacts;
 use crate::body::initialization::InitializationAnalysis;
