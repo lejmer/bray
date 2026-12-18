@@ -177,13 +177,14 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
 
 #[test]
 fn nested_slice_bounds_require_descriptor_storage_separation() {
-    for (parameter, prepare, valid) in [
-        ("incoming: Envelope", "let mut holder = incoming;", true),
-        ("outer: Outer", "let middle = outer.inner; let mut holder = middle;", true),
-        ("holder: &mut Envelope", "", false),
+    for (parameter, prepare, inside, valid) in [
+        ("incoming: Envelope", "let mut holder = incoming;", "", true),
+        ("outer: Outer", "let middle = outer.inner; let mut holder = middle;", "", true),
+        // The elements of a mutable slice can't overlap the reference to them, so writing them keeps its length.
+        ("holder: &mut Envelope", "", "", true),
+        // A call that may write the envelope may replace the slice with a shorter one.
+        ("holder: &mut Envelope", "", "touch(&mut holder.*);", false),
     ] {
-        // Owned local descriptors cannot be reached by incoming references. Two distinct
-        // incoming reference paths do not establish that separation on their own.
         let source = format!(
             r#"
             module app;
@@ -196,6 +197,10 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
             {{
                 inner: Envelope;
             }}
+            func touch(pos envelope: &mut Envelope)
+                executes(total)
+            {{
+            }}
             func caller(pos {parameter})
                 executes(total)
             {{
@@ -204,6 +209,7 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
                 let mut index: usize = 0;
                 while index < count
                 {{
+                    {inside}
                     holder.values[index] = 1;
                     _ = holder.values[index];
                     index += 1;
