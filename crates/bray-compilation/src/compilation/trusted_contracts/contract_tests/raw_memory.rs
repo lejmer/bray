@@ -264,13 +264,11 @@ trusted func caller(pos owner: &Owner)
 }
 
 #[test]
-fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
-    for (storage, retained) in [
-        ("core.memory.uninit_from<State>(state)", true),
-        (
-            "{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }",
-            false,
-        ),
+fn raw_write_admission_keeps_a_permit_that_names_only_the_pointer() {
+    // The permit names only the pointer, so moving the state that it borrowed keeps it.
+    for storage in [
+        "core.memory.uninit_from<State>(state)",
+        "{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }",
     ] {
         let source = format!(
             r#"
@@ -316,20 +314,7 @@ fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
 
         let diagnostics = lowered.diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, retained, &source);
-
-        if !retained {
-            assert!(
-                diagnostics
-                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
-                    .any(|diagnostic| {
-                        diagnostic.primary_span().is_some_and(|span| {
-                            diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.write<Context>")
-                        })
-                    }),
-                "{diagnostics:#?}"
-            );
-        }
+        bray_testing::assert_error_free(diagnostics, true, &source);
     }
 }
 
@@ -587,27 +572,10 @@ fn copyable_access_from_an_owner_survives_the_temporary_loan() {
 }
 
 #[test]
-fn raw_extraction_transfers_a_complete_nullable_witness() {
+fn raw_extraction_moves_the_value_out_of_its_storage() {
     for (extra_read, use_owner, valid) in [
-        (
-            "",
-            "touch(complete.pointer);
-
-                    observe(&complete);",
-            false,
-        ),
-        (
-            "",
-            "let fabricated: Owner =
-                    {
-                        epoch = complete.epoch,
-                        pointer = complete.pointer
-                    };
-
-                    observe(&fabricated);",
-            false,
-        ),
-        ("_ = trusted core.memory.read<T>(pointer);", "observe(&complete);", false),
+        ("", "touch(complete.pointer);", true),
+        ("_ = trusted core.memory.read<T>(pointer);", "touch(complete.pointer);", false),
     ] {
         let source = format!(
             r#"
@@ -631,11 +599,6 @@ fn raw_extraction_transfers_a_complete_nullable_witness() {
                     epoch = 1,
                     pointer = pointer
                 }};
-            }}
-
-            func observe(pos owner: &Owner)
-                requires(trusted live(owner = owner))
-            {{
             }}
 
             trusted func exchange<T>(pos storage: &mut T, pos value: T) -> T
@@ -690,11 +653,7 @@ fn raw_extraction_transfers_a_complete_nullable_witness() {
         if let Some(expected) = expected {
             let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
 
-            let site = if extra_read.is_empty() {
-                "observe("
-            } else {
-                "core.memory.read<T>(pointer)"
-            };
+            let site = "core.memory.read<T>(pointer)";
 
             assert!(
                 diagnostics

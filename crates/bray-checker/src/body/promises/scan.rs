@@ -550,6 +550,13 @@ impl<'body> PromiseScan<'body> {
         state.add_storage_loans(loans, storage, &mut held);
 
         if reference_depth(&projections) > 1 {
+            // A change behind a part that the declaration names changes only that part.
+            if let Some(part) = loans.part_behind(storage, &projections) {
+                changed.insert(part);
+
+                return changed;
+            }
+
             return state.mutable(loans, &held);
         }
 

@@ -161,6 +161,18 @@ impl MovePaths {
             .map(|(path, _)| path)
     }
 
+    /// Returns the path a place names exactly, like `exact`, when the body has a path for every part on the way to it. A
+    /// place made up from parts of other places may have none.
+    pub fn registered(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<MovePathId> {
+        let (storage, projections) = self.named(storage, projections);
+
+        projections.iter().try_fold(self.root(storage), |path, projection| {
+            let step = PathStep::of(projection.kind()).filter(|step| *step != PathStep::Elements)?;
+
+            self.steps.get(&(path, step)).copied()
+        })
+    }
+
     /// Returns the path that holds the state of the value in a place: the path the place names exactly, or for an
     /// element at a run-time index or counted from the end, the path for any element. `None` when the place lies behind
     /// a dereference or a slice.

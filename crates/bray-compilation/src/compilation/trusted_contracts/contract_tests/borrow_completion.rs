@@ -172,7 +172,7 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
 
     for (case, (action, observed, valid)) in [
         (
-            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); observe(&writer.slot); }",
+            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); observe(&writer.slot.*); }",
             "first",
             true,
         ),
@@ -182,12 +182,12 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
             true,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); observe(&writer.slot); }",
+            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); observe(&writer.slot.*); }",
             "first",
             true,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); writer.slot.epoch = 2; observe(&writer.slot); }",
+            "{ let mut writer: Writer = { slot = &mut first }; forward(&mut writer); writer.slot.epoch = 2; observe(&writer.slot.*); }",
             "first",
             false,
         ),
@@ -197,7 +197,7 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
             false,
         ),
         (
-            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); writer.slot.epoch = 2; observe(&writer.slot); }",
+            "{ let mut writer: Writer = { slot = &mut first }; set(&mut writer); writer.slot.epoch = 2; observe(&writer.slot.*); }",
             "first",
             false,
         ),
@@ -209,7 +209,8 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
     ].into_iter().enumerate() {
         let forward = if action.contains("forward(") { r#"
             func forward(pos writer: &mut Writer)
-                ensures(trusted live(&writer.slot))
+                ensures(trusted live(&writer.slot.*))
+                writes(writer.slot.*)
             {
                 set(writer);
             }
@@ -231,14 +232,15 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
                 slot: &mut Owner;
 
                 trusted destruct()
-                    ensures(trusted live(&self.slot))
+                    ensures(trusted live(&self.slot.*))
                 {{
                     self.slot.epoch = 1;
                 }}
             }}
 
             trusted func set(pos writer: &mut Writer)
-                ensures(trusted live(&writer.slot))
+                ensures(trusted live(&writer.slot.*))
+                writes(writer.slot.*)
             {{
                 writer.slot.epoch = 1;
             }}
@@ -289,13 +291,15 @@ fn borrowed_postconditions_name_the_updated_storage_only() {
 }
 
 #[test]
-fn scoped_borrow_postconditions_survive_capability_retirement() {
+fn scoped_borrow_postconditions_name_only_what_the_lease_reaches() {
     let mut failures = Vec::new();
 
     for asynchronous in ["", "async"] {
+        // No declaration says that the lease reaches `first`, so what `exit` promises of the lease says nothing about it.
         for (case, (action, promised, valid)) in [
-            ("observe(&first);", true, true),
-            ("let moved = relay(first); observe(&moved);", true, true),
+            ("", true, true),
+            ("observe(&first);", true, false),
+            ("let moved = relay(first); observe(&moved);", true, false),
             ("first.epoch = 2; observe(&first);", true, false),
             ("observe(&second);", true, false),
             ("observe(&first);", false, false),
