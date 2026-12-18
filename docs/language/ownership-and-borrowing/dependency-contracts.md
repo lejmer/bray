@@ -99,11 +99,16 @@ A call **lends** a borrow through each parameter and receiver that its declarati
 Any other borrow in an input was already inside that input. It can be part of an owned argument, or it can be stored in
 the storage that a lent borrow reaches.
 
-The result can always depend on the borrows that were already inside the inputs, when its type can contain a borrow. It
-can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a place, and so
-is a raw pointer. A type has a place when one of its parts does. A type parameter, a type-valued trait member, and
-`Self` in a trait have none, whatever type a call selects for them, unless the declaration's `with(...)` clause equates
-them to a type that has one.
+The result can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a
+place, and so is a raw pointer. A type has a place when one of its parts does. A type parameter, a type-valued trait
+member, and `Self` in a trait have none, whatever type a call selects for them, unless the declaration's `with(...)`
+clause equates them to a type that has one.
+
+The result can depend on every borrow that was already inside the inputs when its declared type has a place for a
+borrow. When it has none, the result can depend on the borrows within input values whose declared type is a type
+parameter, a type-valued trait member, or `Self` in a trait, because it can hold such a value or a copy of it. It can
+depend on the other borrows that were already inside the inputs only when the inputs can reach a callable value whose
+result type can contain a borrow. A call through that value can make a new borrow from any borrow that it gets.
 
 ```bray
 func take<T>(pos slot: &mut Slot<T>) -> T
@@ -120,12 +125,48 @@ func get<T>(pos slot: &Slot<T>) -> &T
 The result of `take` doesn't keep `slot` borrowed, also when `T` is a borrow type. That borrow was already inside the
 slot, so the result still depends on the storage that it reaches. The result of `get` keeps `slot` borrowed.
 
+```bray
+struct Copier<T>
+{
+    values: &std.collection.List<T>;
+    mut index: usize = 0;
+}
+
+struct Reader<T>
+{
+    record: &Record;
+    read: func(pos record: &Record) -> T;
+}
+
+func next_copy<T>(pos copier: &mut Copier<T>) -> T?
+    with(T: Copyable)
+    borrows()
+{
+    ...
+}
+
+func read<T>(pos reader: &Reader<T>) -> T
+    borrows()
+{
+    ...
+}
+```
+
+The result of `next_copy` depends on the borrows within the copied `T` value, but not on `values`. It can outlive the
+list, also when `T` is a borrow type. The result of `read` can depend on `record`, because `read` can make a borrow from
+it.
+
 A `borrows(...)` clause limits what the result can depend on through lent borrows. Each entry is an access path whose
 root is a parameter, `self`, a static, or `external`. The result can depend on that root, and through it the result
 reaches only storage within what the path [reaches](storage-and-access-paths.md#reachable-storage). An entry can name
 part of what a borrow reaches, such as `item.name`, or the whole of it, such as `item`. `borrows()` states that the
 result depends on no lent borrow. A clause replaces the rule about the declared type, so it can also name a borrow that
 the declared type has no place for.
+
+When the path goes through a shared borrow stored in an input, such as `reader.record.*`, the entry names the last such
+borrow instead of the root. The result depends on that borrow, and not on the root or on the borrows on the way to it,
+as a borrow made through `reader.record` in a body does. The entry also lets the result depend on that borrow where the
+rule about the declared type doesn't.
 
 ```bray
 func take_item(pos slot: &mut Slot<&Item>) -> &Item
@@ -138,12 +179,12 @@ func take_item(pos slot: &mut Slot<&Item>) -> &Item
 Without the clause, the result of `take_item` could be a borrow of something inside the slot, so it would keep `slot`
 borrowed.
 
-An implementation of a trait member has the result dependencies of the trait's declaration. Its own `borrows(...)`
-clause can narrow them.
+An implementation of a trait member has the result dependencies of the trait's declaration, with the implementation's
+types in place of `Self` and of the trait's type-valued members. Its own `borrows(...)` clause can narrow them.
 
 The declaration behind a callable value can know the type that a type parameter stands for. The result of a call through
-a callable value can therefore depend on every lent borrow when its type can contain a borrow, unless the callable type
-has a `borrows(...)` clause.
+a callable value can therefore depend on every borrow in its inputs when its type can contain a borrow, unless the
+callable type has a `borrows(...)` clause.
 
 The result dependencies of an async callable describe its completion value. The `Future<T>` that the call creates
 depends on every input.
@@ -175,7 +216,7 @@ A `borrows(...)` clause is an upper limit. Every applicable clause holds, includ
 guards hold at entry. The result depends only on what every applicable clause allows. In the example, a caller that
 passes `use_left = true` can change `right` while it keeps the result.
 
-The body is checked against its declaration on every normal completion. A result that depends on a lent borrow that the
+The body is checked against its declaration on every normal completion. A result that depends on a borrow that the
 declaration doesn't allow is rejected.
 
 ## Stored dependencies
