@@ -150,7 +150,7 @@ fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
             }
 
             trusted mut func get() -> &mut T
-                borrows(self.lock.value)
+                borrows(self)
                 uses(raw_memory, unchecked_alias)
             {
                 let value = self.pointer();
@@ -370,7 +370,7 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_an_element_after_another_
             mut func take() -> T
                 ensures(self.storage matches none)
             {
-                let stored: T? = std.memory.take_nullable<T>(&mut self.storage);
+                let stored: T? = std.memory.take<T>(&mut self.storage);
 
                 return match consume stored
                 {
