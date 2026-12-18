@@ -131,7 +131,11 @@ impl TrustedConditions<'_, '_> {
                     projection,
                     operation: PatternOperation::Consume,
                 } = kind
-                    && let Some(part) = pattern_component(*projection)
+                    && let Some(part) = pattern_component(
+                        *projection,
+                        unit.operand_type(subject).expect("a pattern subject belongs to its body"),
+                        self.premises.constants,
+                    )
                 {
                     values.push((Transfer::Separation, part_of(&terms.operand(subject), part)));
                 }

@@ -16,6 +16,7 @@ use crate::ExecutionCondition;
 use crate::body::accesses::source;
 use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
+use crate::body::loans::is_behind_reference;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
@@ -61,9 +62,18 @@ pub(super) struct StartedCall {
 
 impl StartedCall {
     pub(super) fn new(id: MirOperationId, operation: &MirOperation, terms: &TermsAt<'_>) -> Self {
+        // A call gets a value that it is passed for its own run, and its declaration says what it keeps. So a value of
+        // the body passed by copy is the same value to the call, with the same owner. A copy of what a reference
+        // reaches is a value of its own.
         let arguments = call_operands(operation)
             .into_iter()
-            .map(|argument| argument.map_or_else(ArgumentTerm::unknown, |argument| terms.argument(argument)))
+            .map(|argument| match argument {
+                Some(MirOperand::Copy(place)) if !is_behind_reference(place.projections()) => {
+                    terms.argument(&MirOperand::Move(place.clone()))
+                }
+                Some(argument) => terms.argument(argument),
+                None => ArgumentTerm::unknown(),
+            })
             .collect();
 
         Self { operation: id, completion: id, arguments }

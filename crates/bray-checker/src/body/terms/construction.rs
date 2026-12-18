@@ -2,12 +2,14 @@ use std::sync::Arc;
 
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget, ConversionTarget, StorageProjection};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirOperation, MirOperationKind, MirValueId,
+    MirAggregate, MirAggregateKind, MirConstruction, MirOperand, MirOperation, MirOperationKind, MirPlace,
+    MirStorageKind, MirValueId,
 };
-use bray_symbols::{SymbolOrdinal, TypeData};
+use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 
-use super::analysis::{TermAnalysis, TermState};
+use super::analysis::{Reading, TermAnalysis, TermState};
 use super::names::BodyValueName;
+use crate::body::loans::is_behind_reference;
 use crate::body::parts::with_elements;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -58,6 +60,51 @@ fn aggregate_part(kind: MirAggregateKind) -> Option<fn(u32) -> StorageProjection
 }
 
 impl TermAnalysis<'_> {
+    /// Returns the term of what a store writes into a place. A temporary that gets a copy of a value of the body only
+    /// hands the value on, so it holds the same value with the same owner. A copy of what a reference reaches is a value
+    /// of its own.
+    pub(super) fn stored(&self, state: &TermState, destination: &MirPlace, value: &MirOperand) -> ExecutionCondition {
+        let hands_on = |place: &MirPlace| {
+            destination.projections().is_empty()
+                && !is_behind_reference(place.projections())
+                && self
+                    .unit
+                    .storage(destination.storage())
+                    .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary)
+        };
+
+        match value {
+            MirOperand::Copy(place) if hands_on(place) => self.operand(state, &MirOperand::Move(place.clone())),
+            value => self.operand(state, value),
+        }
+    }
+
+    /// Returns the term of a copy of a value. The copy of a reference or of a pointer to a place of the body still leads
+    /// to the same place.
+    pub(super) fn copied(&self, term: ExecutionCondition, ty: TypeId) -> ExecutionCondition {
+        let is_address = matches!(
+            term.kind(),
+            ExecutionConditionKind::BodyValue(BodyValueName::Address(_) | BodyValueName::ReborrowAddress(_), _)
+        );
+
+        if self.reading == Reading::Contents || is_address || self.holds_borrows_only(ty) {
+            term
+        } else {
+            ExecutionCondition::unknown()
+        }
+    }
+
+    /// Whether the values of a type are borrows, or nullables and tuples of them, so that only what they lead to has an
+    /// owner.
+    fn holds_borrows_only(&self, ty: TypeId) -> bool {
+        match self.constants.type_data(ty) {
+            TypeData::Borrow { .. } => true,
+            TypeData::Nullable(held) => self.holds_borrows_only(*held),
+            TypeData::Tuple(elements) => elements.iter().all(|element| self.holds_borrows_only(*element)),
+            _ => false,
+        }
+    }
+
     /// Returns the term of a nullable value that holds what an operand does.
     pub(super) fn present(&self, state: &TermState, operand: &MirOperand, result: MirValueId) -> ExecutionCondition {
         self.contents(state, self.operand(state, operand))
