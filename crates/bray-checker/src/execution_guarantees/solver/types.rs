@@ -524,6 +524,12 @@ impl ValueTypes {
         }
     }
 
+    /// Whether equal values of a value's type can replace each other in any condition, as integers, `bool` and `char`
+    /// values can.
+    pub(crate) fn replaces_equal(&self, value: &ExecutionCondition) -> bool {
+        matches!(self.scalar(value), Some(ScalarType::Boolean | ScalarType::Integer(_)))
+    }
+
     pub(crate) fn is_integer(&self, value: &ExecutionCondition) -> bool {
         match value.computed_value().kind() {
             K::Literal(value) => literal_integer(value).is_some(),

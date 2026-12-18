@@ -9,6 +9,7 @@ use bray_symbols::{
     SemanticValueStoreError, TypeId,
 };
 
+use super::carriers::part_within;
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
@@ -380,6 +381,16 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         }
 
         required.extend(owned_result);
+
+        // Only the result of a call is a witness of what the call promises. What the promise says of a number that the
+        // call reads from its inputs, it says of every copy of the number, so no value carries it.
+        if let Some(result) = owned.after.last() {
+            for (_, others) in &mut parts {
+                others.retain(|other| {
+                    !premises.groups.types().replaces_equal(other) || part_within(result, other).is_some()
+                });
+            }
+        }
 
         let mut found = parts.into_iter().filter_map(|part| self.add_evidence(part)).collect::<Vec<_>>();
 
