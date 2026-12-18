@@ -90,3 +90,26 @@ fn a_borrow_of_a_thread_local_static_stays_in_the_body_that_makes_it() {
         []
     );
 }
+
+#[test]
+fn a_thread_local_static_holds_no_value_that_only_exists_on_the_main_thread() {
+    let window = "struct Window\n    requires(main_thread_execution())\n{\n    id: u32;\n}\n";
+
+    let main_thread_only = (
+        DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
+        vec![DiagnosticNoteKind::KeepMainThreadStateOwned],
+    );
+
+    for declaration in [
+        "@thread_local static Current: Window? = none;",
+        "struct Screen { window: Window?; }\n@thread_local static Current: Screen = Screen { window = none };",
+    ] {
+        assert_eq!(
+            errors(&format!("{window}{declaration}")),
+            std::slice::from_ref(&main_thread_only),
+            "{declaration}"
+        );
+    }
+
+    assert_eq!(errors("@thread_local static Current: u32? = none;"), []);
+}
