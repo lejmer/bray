@@ -155,9 +155,9 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         };
 
         let extraction = match route {
-            "direct" => format!(
-                "let outgoing = std.memory.replace_value<(Owner?)>({source_owner}, none);\n                consume_optional(outgoing);"
-            ),
+            "direct" => {
+                format!("let outgoing = take_owner({source_owner});\n                consume_optional(outgoing);")
+            }
             "await" => format!(
                 "let extraction = forward_owner({source_owner});\n                let outgoing = await extraction;\n                consume_optional(outgoing);"
             ),
@@ -235,7 +235,17 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
             {{
             }}
 
+            // Callers rely only on declarations, so each extraction declares that its result keeps the promise.
+            trusted func take_owner(pos owner: &mut(Owner?)) -> Owner?
+                requires(owner matches none || trusted optional_owner(owner = &owner.*))
+                ensures(result matches none || trusted optional_owner(owner = &result))
+            {{
+                return std.memory.replace_value<(Owner?)>(owner, none);
+            }}
+
             trusted async func forward_owner(pos owner: &mut(Owner?)) -> Owner?
+                requires(owner matches none || trusted optional_owner(owner = &owner.*))
+                ensures(result matches none || trusted optional_owner(owner = &result))
             {{
                 return std.memory.replace_value<(Owner?)>(owner, none);
             }}
