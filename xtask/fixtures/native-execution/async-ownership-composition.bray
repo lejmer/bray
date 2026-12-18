@@ -30,6 +30,7 @@ trusted predicate retained(marker: &Marker);
 trusted predicate coherent(owner: &ChildCleanup);
 
 struct ChildCleanup
+    requires(main_thread_execution(), trusted retained(marker = &self.marker))
 {
     marker: Marker;
     cancelled: bool;
@@ -45,7 +46,6 @@ struct ChildCleanup
     }
 
     async finalize()
-        requires(main_thread_execution(), trusted retained(marker = &self.marker))
     {
         assert(std.thread.is_main());
         assert(std.run.cancellation_requested() == self.cancelled);
@@ -63,7 +63,6 @@ struct ChildCleanup
     }
 
     destruct()
-        requires(main_thread_execution(), trusted retained(marker = &self.marker))
     {
         assert(std.thread.is_main());
 
@@ -81,6 +80,7 @@ struct ChildCleanup
 }
 
 trusted func acquire(pos cancelled: bool) -> ChildCleanup
+    requires(main_thread_execution())
     ensures(trusted retained(marker = &result.marker), trusted coherent(owner = &result))
 {
     return
@@ -121,9 +121,9 @@ struct ScopedOwner
 }
 
 struct RootCleanup
+    requires(main_thread_execution())
 {
     destruct()
-        requires(main_thread_execution())
     {
         assert(std.thread.is_main());
         assert(core.atomic.load<u32, 1>(&BODY_RETURNED) == 1);
@@ -140,7 +140,6 @@ struct StaticCleanup
     value: u32;
 
     destruct()
-        requires(main_thread_execution())
     {
         assert(std.thread.is_main());
         assert(core.atomic.load<u32, 1>(&LEXICAL_CLEANUP) == self.value);
