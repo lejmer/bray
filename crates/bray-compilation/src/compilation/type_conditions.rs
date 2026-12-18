@@ -11,10 +11,10 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableExecution, ConstantTermId, DeclaredStorageShape, ExecutionProperty,
-    GenericConstraintTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId,
-    GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId, PredicateDomain, SelfTypeContext,
-    SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallableExecution, DeclaredStorageShape, ExecutionProperty, GenericConstraintTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
+    ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolQueryRequest, TraitApplicationId,
+    TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId,
 };
 
 use super::Compilation;
@@ -26,11 +26,11 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 /// One part of a value whose type condition decides the condition of the whole value.
 #[derive(Clone, Copy, Debug)]
-struct ConditionPart {
+pub(in crate::compilation) struct ConditionPart {
     /// The field that holds the part, when the part is a field.
     field: Option<AnySymbolId>,
     /// The type of the part.
-    ty: TypeId,
+    pub(in crate::compilation) ty: TypeId,
 }
 
 impl Compilation {
@@ -280,7 +280,7 @@ impl Compilation {
 
         let mut search = ConditionSearch::new(self, premises, cancellation);
 
-        for part in search.fields(definition, *substitution)?.unwrap_or_default() {
+        for part in self.type_fields(definition, *substitution, cancellation)?.unwrap_or_default() {
             if !search.holds(condition, part.ty)? {
                 return Ok(Some(part));
             }
@@ -291,23 +291,48 @@ impl Compilation {
 }
 
 impl Compilation {
-    /// Returns the conditions about the thread, such as `main_thread_execution()`, that the types of values of `types`
-    /// and of their parts require. A value of such a type never leaves the thread where it was created, so a body that
-    /// receives one runs where they hold.
-    pub(in crate::compilation) fn held_thread_conditions(
+    /// Returns the fields of a struct or union with their types in this application, or nothing when the type doesn't
+    /// show its parts.
+    pub(in crate::compilation) fn type_fields(
         &self,
-        types: &[TypeId],
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ConstantTermId>, FactQueryError> {
-        let search = ConditionSearch::new(self, &[], cancellation);
-        let mut visited = BTreeSet::new();
-        let mut found = Vec::new();
+    ) -> Result<Option<Vec<ConditionPart>>, FactQueryError> {
+        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
-        for ty in types {
-            search.thread_conditions(*ty, &mut visited, &mut found)?;
+        let declared = representation.value();
+
+        // An invalid declaration was reported where it is written.
+        if declared.is_recovered() || declared.is_incomplete() {
+            return Ok(Some(Vec::new()));
         }
 
-        Ok(found)
+        if declared.opaque_size().is_some() {
+            return Ok(None);
+        }
+
+        let members: Vec<_> = match declared.storage() {
+            DeclaredStorageShape::Structure(members) => members
+                .iter()
+                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+                .collect(),
+            DeclaredStorageShape::Union(variants) => variants
+                .iter()
+                .flat_map(|variant| variant.members().iter())
+                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
+                .collect(),
+        };
+
+        members
+            .into_iter()
+            .map(|(field, template)| {
+                let ty = self.resolve_codegen_type(template, substitution, cancellation)?;
+
+                Ok(ConditionPart { field, ty })
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some)
     }
 }
 
@@ -573,76 +598,6 @@ impl<'compilation> ConditionSearch<'compilation> {
         Ok(Some(holds))
     }
 
-    /// Adds the conditions about the thread that a type and the types of its parts require. Only what the type shows
-    /// counts, so an open type or a trait view adds nothing.
-    fn thread_conditions(
-        &self,
-        ty: TypeId,
-        visited: &mut BTreeSet<TypeId>,
-        found: &mut Vec<ConstantTermId>,
-    ) -> Result<(), FactQueryError> {
-        if visited.len() >= self.depth || !visited.insert(ty) {
-            return Ok(());
-        }
-
-        let values = self.compilation.semantic_value_store()?;
-
-        let parts = match values.type_data(ty) {
-            TypeData::Error
-            | TypeData::ExactInteger { .. }
-            | TypeData::Callable(_)
-            | TypeData::TraitView(_)
-            | TypeData::Generator(_)
-            | TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. } => Vec::new(),
-            TypeData::Tuple(elements) => elements.to_vec(),
-            TypeData::Borrow { target: element, .. }
-            | TypeData::Array { element, .. }
-            | TypeData::FlexibleArray(element)
-            | TypeData::Slice(element)
-            | TypeData::Nullable(element)
-            | TypeData::OwnedIndirection { target: element, .. } => vec![*element],
-            TypeData::Named { definition, substitution } => {
-                let declared = self
-                    .compilation
-                    .declared_type_requirements(definition.into_any(), self.cancellation)?;
-
-                for requirement in declared.value() {
-                    if requirement.domain() != PredicateDomain::Execution {
-                        continue;
-                    }
-
-                    if let Some(condition) = requirement.condition() {
-                        let condition = values
-                            .substitute_constant_term(condition, *substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?;
-
-                        if !found.contains(&condition) {
-                            found.push(condition);
-                        }
-                    }
-                }
-
-                if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
-                    vec![content]
-                } else {
-                    self.fields(*definition, *substitution)?
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|part| part.ty)
-                        .collect()
-                }
-            }
-        };
-
-        for part in parts {
-            self.thread_conditions(part, visited, found)?;
-        }
-
-        Ok(())
-    }
-
     /// Returns whether a part of a value of a type may be a trait view. An open type may be one.
     fn may_hold_trait_view(&self, ty: TypeId, visited: &mut BTreeSet<TypeId>) -> Result<bool, FactQueryError> {
         if !visited.insert(ty) {
@@ -670,7 +625,7 @@ impl<'compilation> ConditionSearch<'compilation> {
                 if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
                     vec![content]
                 } else {
-                    match self.fields(*definition, *substitution)? {
+                    match self.compilation.type_fields(*definition, *substitution, self.cancellation)? {
                         Some(fields) => fields.into_iter().map(|part| part.ty).collect(),
                         None => Vec::new(),
                     }
@@ -699,7 +654,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(false);
         }
 
-        let Some(fields) = self.fields(definition, substitution)? else {
+        let Some(fields) = self.compilation.type_fields(definition, substitution, self.cancellation)? else {
             // A foreign type whose parts aren't known is only disposable.
             return Ok(condition == TypeCondition::Disposable);
         };
@@ -716,53 +671,6 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
 
         Ok(true)
-    }
-
-    /// Returns the fields of a struct or union with their types in this application, or nothing when the type doesn't
-    /// show its parts.
-    fn fields(
-        &self,
-        definition: NamedTypeSymbolId,
-        substitution: GenericSubstitutionId,
-    ) -> Result<Option<Vec<ConditionPart>>, FactQueryError> {
-        let representation = self
-            .compilation
-            .declared_type_representation_with_cancellation(definition, self.cancellation)?;
-
-        let declared = representation.value();
-
-        // An invalid declaration was reported where it is written.
-        if declared.is_recovered() || declared.is_incomplete() {
-            return Ok(Some(Vec::new()));
-        }
-
-        if declared.opaque_size().is_some() {
-            return Ok(None);
-        }
-
-        let members: Vec<_> = match declared.storage() {
-            DeclaredStorageShape::Structure(members) => members
-                .iter()
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| variant.members().iter())
-                .map(|member| (member.field().map(AnySymbolId::from), member.ty()))
-                .collect(),
-        };
-
-        members
-            .into_iter()
-            .map(|(field, template)| {
-                let ty = self
-                    .compilation
-                    .resolve_codegen_type(template, substitution, self.cancellation)?;
-
-                Ok(ConditionPart { field, ty })
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(Some)
     }
 
     /// Whether the finalizer of a type, if it has one, can run anywhere: it is synchronous and returns no error.
