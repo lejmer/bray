@@ -50,9 +50,9 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    changed_input_diagnostic, copied_witness_diagnostics, reached_unreachable_diagnostics,
-    unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
-    unproven_value_diagnostics,
+    changed_input_diagnostic, reached_unreachable_diagnostics, unfollowed_requirement_diagnostics,
+    unproven_postcondition_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
+    witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
@@ -66,7 +66,7 @@ pub use loans::{
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,
-    calls_with_trusted_requirements, copies_values, gets_trusted_evidence,
+    calls_with_trusted_requirements, gets_trusted_evidence, transfers_values,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{

@@ -2,7 +2,8 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundOperator, BoundSourceAnchor};
+use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
+use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
     MirAggregateKind, MirBlockId, MirOmission, MirOperand, MirOperationId, MirOperationKind, MirPlace,
     MirProjectionKind, MirTerminatorKind, MirUnit, MirValueId,
@@ -140,18 +141,48 @@ pub fn calls_with_trusted_requirements(unit: &MirUnit) -> bool {
     })
 }
 
-/// Whether a body copies a value, by naming its place or by repeating it into an array.
-pub fn copies_values(unit: &MirUnit) -> bool {
-    unit.operations().iter().any(|operation| {
-        let mut copies = matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
+/// Whether a body copies a value, by naming its place or by repeating it into an array, or moves a part of a value.
+pub fn transfers_values(unit: &MirUnit) -> bool {
+    let returns_part = unit
+        .blocks()
+        .iter()
+        .any(|block| returned_part(block.terminator().kind()).is_some());
+
+    returns_part
+        || unit.operations().iter().any(|operation| {
+            let mut transfers = matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
             if aggregate.kind() == MirAggregateKind::RepeatedArray);
 
-        operation
-            .kind()
-            .for_each_operand(|operand| copies |= matches!(operand, MirOperand::Copy(_)));
+            operation
+                .kind()
+                .for_each_operand(|operand| transfers |= matches!(operand, MirOperand::Copy(_)));
 
-        copies
-    })
+            transfers || moves_a_part(operation.kind())
+        })
+}
+
+/// Returns the place of a part of a value that a terminator moves out of the value to return it.
+pub(super) fn returned_part(kind: &MirTerminatorKind) -> Option<&MirPlace> {
+    match kind {
+        MirTerminatorKind::Return { value: Some(MirOperand::Move(place)) } if !place.projections().is_empty() => {
+            Some(place)
+        }
+        _ => None,
+    }
+}
+
+/// Whether an operation moves a part out of a value, by naming its place or by taking it apart with a pattern.
+pub(super) fn moves_a_part(kind: &MirOperationKind) -> bool {
+    let mut moves = matches!(
+        kind,
+        MirOperationKind::PatternProjection { operation: PatternOperation::Consume, .. }
+    );
+
+    kind.for_each_operand(|operand| {
+        moves |= matches!(operand, MirOperand::Move(place) if !place.projections().is_empty());
+    });
+
+    moves
 }
 
 /// Whether a body calls a callable that promises a trusted condition.
@@ -234,14 +265,16 @@ pub struct UnprovenClauses {
     pub postconditions: Vec<UnprovenPostcondition>,
     /// What the types of the values that the body creates or changes require.
     pub values: Vec<UnprovenValue>,
-    /// The copies of values whose trusted guarantees still stand.
-    pub copied_witnesses: Vec<CopiedWitness>,
+    /// The copies and partial moves of values whose trusted guarantees still stand.
+    pub transferred_witnesses: Vec<TransferredWitness>,
 }
 
-/// A copy of a value that carries a trusted guarantee, which the copy would duplicate.
+/// A copy of a value that carries a trusted guarantee, which the copy would duplicate, or a move of a part of such a
+/// value, which would separate the part from the guarantee.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CopiedWitness {
-    /// The source of the copy, in a body that has source.
+pub struct TransferredWitness {
+    pub kind: DiagnosticWitnessTransferKind,
+    /// The source of the copy or move, in a body that has source.
     pub source: Option<BoundSourceAnchor>,
     /// The guarantee that the value carries.
     pub guarantee: ExecutionCondition,
@@ -328,20 +361,20 @@ impl<'body> Obligations<'body> {
             unproven.values.extend(known.unproven_values().cloned());
         }
 
-        let copies_witnesses = copies_values(unit)
+        let transfers_witnesses = transfers_values(unit)
             && (calls_with_trusted_guarantees(unit) || clauses.state_trusted_entry(self.premises.constants)?);
 
         if calls_with_trusted_requirements(unit)
             || clauses.promise_trusted_conditions()
             || self.premises.requires_of_values(PredicateDomain::Trusted)
-            || copies_witnesses
+            || transfers_witnesses
         {
             let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
 
             unproven.requirements.extend(trusted.requirements);
             unproven.postconditions.extend(trusted.postconditions);
             unproven.values.extend(trusted.values);
-            unproven.copied_witnesses = trusted.copied_witnesses;
+            unproven.transferred_witnesses = trusted.transferred_witnesses;
         }
 
         unproven.requirements = without_repeated_cleanups(unit, self.premises.facts, unproven.requirements);

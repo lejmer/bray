@@ -1,33 +1,38 @@
-//! Copies of values that carry trusted guarantees.
+//! Copies of values that carry trusted guarantees, and moves of parts out of them.
 
 use std::sync::Arc;
 
+use bray_bound_tree::{PatternOperation, StorageProjection};
+use bray_diagnostics::DiagnosticWitnessTransferKind as Transfer;
 use bray_ir::{MirAggregateKind, MirOperand, MirOperationId, MirOperationKind, MirStorageKind};
 use bray_symbols::TypeData;
 
 use super::carriers::part_within;
 use super::collect::with_trusted;
 use super::flow::EvidenceFlow;
-use super::model::{FoundEvidence, TrustedConditions};
+use super::model::{FoundEvidence, Standing, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
-use crate::body::obligations::CopiedWitness;
+use crate::body::obligations::{TransferredWitness, moves_a_part, returned_part};
+use crate::body::parts::{part_of, pattern_component};
 use crate::body::terms::BodyTerms;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
-    /// Finds the copies of values that carry trusted guarantees while the guarantees stand. No copy contract says how a
-    /// copy would share them, so the copy is rejected. The language's own predicates speak of the storage that they name
-    /// instead of the value, and what a type requires holds for every value of it, so neither makes a value a witness.
-    pub(super) fn copied_witnesses(
+    /// Finds the copies of values that carry trusted guarantees, and the moves of parts out of them, while the guarantees
+    /// stand. No copy contract says how a copy would share them, so the copy is rejected. A guarantee belongs to its
+    /// complete carrier, so moving a part that it speaks of out of the carrier is rejected too. The language's own
+    /// predicates speak of the storage that they name instead of the value, and what a type requires holds for every
+    /// value of it, so neither makes a value a witness.
+    pub(super) fn transferred_witnesses(
         &self,
         found: &FoundEvidence,
         flow: &EvidenceFlow<'_, '_>,
         owners: &BodyTerms<'_>,
-    ) -> Vec<CopiedWitness> {
+    ) -> Vec<TransferredWitness> {
         let unit = self.premises.unit;
-        let mut copied = Vec::new();
+        let mut transferred = Vec::new();
 
         for block in self.premises.facts.order() {
             let copies_value = |operand: &MirOperand| match operand {
@@ -41,18 +46,19 @@ impl TrustedConditions<'_, '_> {
                 _ => false,
             };
 
-            let copies = self.premises.block(*block).operations().iter().any(|id| {
-                let mut copies = self.repeated_element(*id).is_some();
+            let returns_part = returned_part(self.premises.block(*block).terminator().kind()).is_some();
 
-                self.premises
-                    .operation(*id)
-                    .kind()
-                    .for_each_operand(|operand| copies |= copies_value(operand));
+            let transfers = returns_part
+                || self.premises.block(*block).operations().iter().any(|id| {
+                    let kind = self.premises.operation(*id).kind();
+                    let mut transfers = self.repeated_element(*id).is_some() || moves_a_part(kind);
 
-                copies
-            });
+                    kind.for_each_operand(|operand| transfers |= copies_value(operand));
 
-            if !copies {
+                    transfers
+                });
+
+            if !transfers {
                 continue;
             }
 
@@ -67,14 +73,38 @@ impl TrustedConditions<'_, '_> {
             owners.visit_block(*block, |location, terms| {
                 let standing = standing.next().expect("both visits go through the same locations");
 
-                let (BodyLocation::Operation(id), Some(standing)) = (location, standing) else {
+                let Some(standing) = standing else {
                     return;
+                };
+
+                let id = match location {
+                    BodyLocation::Operation(id) => id,
+                    // A part that the body returns leaves its value too.
+                    BodyLocation::Terminator(block) => {
+                        let Some(place) = returned_part(self.premises.block(block).terminator().kind()) else {
+                            return;
+                        };
+
+                        let value = terms.place(place);
+
+                        if let Some(guarantee) =
+                            self.transferred_guarantee(location, &standing, Transfer::Separation, &value)
+                        {
+                            transferred.push(TransferredWitness {
+                                kind: Transfer::Separation,
+                                source: source(unit, location),
+                                guarantee,
+                            });
+                        }
+
+                        return;
+                    }
                 };
 
                 let kind = self.premises.operation(id).kind();
 
                 // A call gets its arguments for its own run, and its declaration says what it keeps of them. So does a
-                // temporary that only hands a value on.
+                // temporary that only hands a value on. Neither copies a value.
                 let is_handed_on = match kind {
                     MirOperationKind::Cleanup { .. } | MirOperationKind::Call(_) => true,
                     MirOperationKind::Store { destination, .. } => matches!(
@@ -84,71 +114,106 @@ impl TrustedConditions<'_, '_> {
                     _ => false,
                 };
 
-                if is_handed_on {
-                    return;
-                }
+                let mut values = Vec::new();
 
-                let mut copied_values = Vec::new();
-
-                kind.for_each_operand(|operand| {
-                    if let MirOperand::Copy(place) = operand
-                        && copies_value(operand)
-                    {
-                        copied_values.push(terms.place(place));
+                kind.for_each_operand(|operand| match operand {
+                    MirOperand::Copy(place) if !is_handed_on && copies_value(operand) => {
+                        values.push((Transfer::Copy, terms.place(place)));
                     }
+                    MirOperand::Move(place) if !place.projections().is_empty() => {
+                        values.push((Transfer::Separation, terms.place(place)));
+                    }
+                    _ => {}
                 });
 
-                if let Some(element) = self.repeated_element(id) {
-                    copied_values.push(terms.operand(element));
+                if let MirOperationKind::PatternProjection {
+                    subject,
+                    projection,
+                    operation: PatternOperation::Consume,
+                } = kind
+                    && let Some(part) = pattern_component(*projection)
+                {
+                    values.push((Transfer::Separation, part_of(&terms.operand(subject), part)));
                 }
 
-                let guarantee = copied_values.iter().find_map(|value| {
-                    standing.evidence.iter().find_map(|(id, names)| {
-                        let evidence = &self.evidence[id.index()];
+                if !is_handed_on && let Some(element) = self.repeated_element(id) {
+                    values.push((Transfer::Copy, terms.operand(element)));
+                }
 
-                        let is_witness =
-                            evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
-
-                        let names = names.as_deref().unwrap_or_default();
-
-                        // A declaration's result is a witness of what the declaration promises about it. What the
-                        // body requires of a value that it gets is a witness only where it borrows the value, because
-                        // then it speaks of the storage that the body holds.
-                        let by_borrow = self.entry.contains(id);
-                        let mut subjects = Vec::new();
-
-                        add_subjects(&evidence.condition, by_borrow, &mut subjects);
-
-                        // Without carriers, the evidence speaks of the values that its predicates take.
-                        let is_copied = if names.is_empty() {
-                            subjects.iter().any(|subject| part_within(value, subject).is_some())
-                        } else {
-                            (!by_borrow || !subjects.is_empty())
-                                && names.iter().any(|name| part_within(value, name).is_some())
-                        };
-
-                        if !is_witness || !is_copied {
-                            return None;
-                        }
-
-                        // Evidence that holds on this path whatever its trusted parts say carries nothing here.
-                        let mut facts = self.premises.at(&self.known, location);
-
-                        let is_vacuous = [false, true].into_iter().all(|value| {
-                            self.premises.decide(&mut facts, &with_trusted(&evidence.condition, value)) == Some(true)
-                        });
-
-                        (!is_vacuous).then(|| evidence.condition.clone())
-                    })
+                let found = values.iter().find_map(|(transfer, value)| {
+                    self.transferred_guarantee(location, &standing, *transfer, value)
+                        .map(|guarantee| (*transfer, guarantee))
                 });
 
-                if let Some(guarantee) = guarantee {
-                    copied.push(CopiedWitness { source: source(unit, location), guarantee });
+                if let Some((kind, guarantee)) = found {
+                    transferred.push(TransferredWitness { kind, source: source(unit, location), guarantee });
                 }
             });
         }
 
-        copied
+        transferred
+    }
+
+    /// Returns a guarantee that stands at a location and that a copy or a move of a part of a value would transfer.
+    fn transferred_guarantee(
+        &self,
+        location: BodyLocation,
+        standing: &Standing,
+        transfer: Transfer,
+        value: &ExecutionCondition,
+    ) -> Option<ExecutionCondition> {
+        standing.evidence.iter().find_map(|(id, names)| {
+            let evidence = &self.evidence[id.index()];
+
+            let is_witness = evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
+
+            let names = names.as_deref().unwrap_or_default();
+
+            // A declaration's result is a witness of what the declaration promises about it. What the body requires of a
+            // value that it gets is a witness only where it borrows the value, because then it speaks of the storage
+            // that the body holds.
+            let by_borrow = self.entry.contains(id);
+            let mut subjects = Vec::new();
+
+            add_subjects(&evidence.condition, by_borrow, &mut subjects);
+
+            let is_transferred = match transfer {
+                // Without carriers, the evidence speaks of the values that its predicates take.
+                Transfer::Copy if names.is_empty() => {
+                    subjects.iter().any(|subject| part_within(value, subject).is_some())
+                }
+                Transfer::Copy => {
+                    (!by_borrow || !subjects.is_empty()) && names.iter().any(|name| part_within(value, name).is_some())
+                }
+                // Without carriers, the evidence belongs to the complete values around those values.
+                Transfer::Separation if names.is_empty() => subjects.iter().any(|subject| {
+                    let (complete, path) = complete_value(subject);
+
+                    separates(&complete, value, &[path])
+                }),
+                Transfer::Separation => {
+                    (!by_borrow || !subjects.is_empty())
+                        && evidence
+                            .carriers
+                            .iter()
+                            .zip(names)
+                            .any(|(carrier, name)| separates(name, value, &carrier.parts))
+                }
+            };
+
+            if !is_witness || !is_transferred {
+                return None;
+            }
+
+            // Evidence that holds on this path whatever its trusted parts say carries nothing here.
+            let mut facts = self.premises.at(&self.known, location);
+
+            let is_vacuous = [false, true]
+                .into_iter()
+                .all(|value| self.premises.decide(&mut facts, &with_trusted(&evidence.condition, value)) == Some(true));
+
+            (!is_vacuous).then(|| evidence.condition.clone())
+        })
     }
 
     /// Returns the element that an operation repeats into an array of at least one element, which copies it.
@@ -174,6 +239,30 @@ impl TrustedConditions<'_, '_> {
         (!constants.constant_term_integer(*length).is_some_and(|length| length.is_zero()))
             .then(|| &aggregate.operands()[0])
     }
+}
+
+/// Returns the complete value that a guarantee about a value belongs to, with the path to the value in it: the struct or
+/// union that holds the value as a field, or else the value itself.
+fn complete_value(value: &ExecutionCondition) -> (ExecutionCondition, Vec<StorageProjection>) {
+    match value.kind() {
+        ExecutionConditionKind::Projection(part, whole) if is_field(part) => (whole.as_ref().clone(), vec![*part]),
+        _ => (value.clone(), Vec::new()),
+    }
+}
+
+/// Whether a value is a field of a carrier, or lies within one, under the name that the carrier has, and holds a part
+/// that a guarantee speaks of or lies within one. The value inside a nullable, and an element, is a value of its own.
+fn separates(carrier: &ExecutionCondition, value: &ExecutionCondition, parts: &[Vec<StorageProjection>]) -> bool {
+    part_within(carrier, value).is_some_and(|path| {
+        path.first().is_some_and(is_field) && parts.iter().any(|part| part.starts_with(&path) || path.starts_with(part))
+    })
+}
+
+const fn is_field(part: &StorageProjection) -> bool {
+    matches!(
+        part,
+        StorageProjection::ProductField(_) | StorageProjection::ActiveUnionPayloadField { .. }
+    )
 }
 
 /// Adds the values that the trusted predicates of a condition take, or only those that they borrow, by the names that
