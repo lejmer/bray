@@ -451,6 +451,11 @@ impl TermsAt<'_> {
         self.analysis.without_inner_borrows(self.state, term)
     }
 
+    /// Returns the place of the body that a raw pointer addresses, when it still has the type of that place.
+    pub(in crate::body) fn addressed(&self, pointer: &MirOperand) -> Option<MirPlace> {
+        self.analysis.addressed(self.state, pointer)
+    }
+
     /// Returns what a place holds, and for a reference what it reaches, when terms can name it.
     pub(in crate::body) fn place(&self, place: &MirPlace) -> ExecutionCondition {
         self.analysis

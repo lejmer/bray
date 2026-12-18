@@ -126,6 +126,14 @@ impl TrustedConditions<'_, '_> {
                     _ => {}
                 });
 
+                // A raw read moves the value out of the place that the pointer addresses.
+                if let MirOperationKind::Memory(memory) = kind
+                    && memory.kind().moving_read_type().is_some()
+                    && let Some(place) = terms.addressed(&memory.operands()[0])
+                {
+                    values.push((Transfer::Separation, terms.place(&place)));
+                }
+
                 if let MirOperationKind::PatternProjection {
                     subject,
                     projection,
