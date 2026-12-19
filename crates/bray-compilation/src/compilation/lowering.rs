@@ -6,6 +6,7 @@ mod cleanup;
 mod conditions;
 mod constants;
 mod declared_inputs;
+mod defaults;
 mod elaboration;
 mod end_calls;
 mod ended;

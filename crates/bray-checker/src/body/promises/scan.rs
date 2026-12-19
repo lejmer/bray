@@ -471,16 +471,14 @@ impl<'body> PromiseScan<'body> {
             // A predicate is checked to observe only.
             MirCallTarget::Predicate(_) => return None,
             MirCallTarget::Runtime(runtime) if runtime.is_cleanup_shield() => return None,
-            MirCallTarget::DefaultValue { .. } => {
-                let keeps = self.code.defaults.get(&id).is_some_and(|facts| facts.keeps(property));
-
-                return (!keeps).then_some((Cause::MissingEvidence, Excuse::Unreached));
-            }
             _ => {}
         }
 
         let Some(behaviors) = call.phase_behaviors() else {
-            return Some((Cause::MissingEvidence, Excuse::Unreached));
+            // A default value keeps what its body keeps, also one that a call reads from the table of a trait view.
+            let keeps = self.code.defaults.get(&id).is_some_and(|facts| facts.keeps(property));
+
+            return (!keeps).then_some((Cause::MissingEvidence, Excuse::Unreached));
         };
 
         // An async call makes a frame, which its own body doesn't speak of.
