@@ -56,8 +56,10 @@ struct Capture
 
         if self.verify_totals
         {
-            assert(core.atomic.load<usize, 1>(&ERRORS) == 20, "report sink lost an error payload");
-            assert(core.atomic.load<usize, 1>(&CAPTURES) == 20, "report sink lost an inactive capture");
+            // The cancelled scope's exit error is the last but one error, and it ends right after its report.
+            assert(core.atomic.load<usize, 1>(&ERRORS) == 19, "a reported error did not end at once");
+
+            assert(core.atomic.load<usize, 1>(&CAPTURES) == 19, "a reported error lost its inactive capture");
             observe_cleanup();
         }
     }
@@ -719,10 +721,9 @@ trusted async func main()
     assert(core.atomic.load<usize, 1>(&ENTRIES) == 23);
     assert(core.atomic.load<usize, 1>(&EXITS) == 17);
 
-    // Cancellation transfers one retained error and its capture to the mandatory sink.
-    // Capture destruction checks the complete totals after that incident is reported.
-    assert(core.atomic.load<usize, 1>(&ERRORS) == 19);
+    // Every error ends once with its finalizer, whether code receives it or it is reported.
+    assert(core.atomic.load<usize, 1>(&ERRORS) == 20);
 
-    assert(core.atomic.load<usize, 1>(&CAPTURES) == 19);
-    assert(core.atomic.load<usize, 1>(&FINALIZERS) == 9, "suppressed error finalization was replayed");
+    assert(core.atomic.load<usize, 1>(&CAPTURES) == 20);
+    assert(core.atomic.load<usize, 1>(&FINALIZERS) == 20, "an error was not finalized exactly once");
 }

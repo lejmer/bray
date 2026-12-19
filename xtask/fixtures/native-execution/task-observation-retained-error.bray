@@ -83,7 +83,6 @@ struct Failure
 
     destruct()
     {
-        assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "error escaped its owner");
         assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "quiescence destroyed the returned future");
 
         _ = core.atomic.fetch_add<usize, 0>(&ERRORS, value = 1);
@@ -113,8 +112,11 @@ struct Owner
         }
     }
 
+    // The finalizer's error is reported and ends before the owner's destructor.
     destruct()
     {
+        assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "owner destroyed before its reported error");
+
         _ = core.atomic.fetch_add<usize, 0>(&OWNERS, value = 1);
     }
 }

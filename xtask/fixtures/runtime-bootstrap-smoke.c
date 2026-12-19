@@ -1239,7 +1239,6 @@ typedef struct
 extern uint32_t bray_runtime_cleanup_storage_admission(const CleanupShape*, CleanupLease*);
 extern unsigned char* bray_runtime_cleanup_storage_activation(const CleanupLease*, const CleanupShape*);
 extern uint32_t bray_runtime_cleanup_storage_release(CleanupLease*);
-extern void bray_runtime_cleanup_storage_claim(const CleanupShape*, CleanupLease*);
 
 static int check_cleanup_backing(void)
 {
@@ -2896,21 +2895,9 @@ static int check_cleanup_bundle(void)
     if (outcome.state != 0)
         return 73;
 
-    CleanupLease retained = { 0 };
-    bray_runtime_cleanup_storage_claim(&shapes[0], &retained);
-    bytes = (unsigned char*)retained.address;
-
-    bytes[0] = 23;
-    bytes[65536] = 29;
-
     bray_runtime_outgoing_discharge(&bundle);
 
-    if (
-        bray_runtime_cleanup_storage_release(&first) != 3 ||
-        bytes[0] != 23 || bytes[65536] != 29 ||
-        bray_runtime_cleanup_storage_release(&retained) != 0 ||
-        atomic_load(&allocation_attempts) != attempts
-    )
+    if (bray_runtime_cleanup_storage_release(&first) != 3 || atomic_load(&allocation_attempts) != attempts)
         return 74;
 
     CleanupShape invalid[2] = { shapes[0], { { 4 }, 64, 3 } };
