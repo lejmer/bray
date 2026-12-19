@@ -61,18 +61,15 @@ extern "C" fn control(operation: u32) -> u32 {
     }
 }
 
-extern "C" fn observe(
-    kind: u32,
-    primary: &bray_runtime_abi::NativePanicPrimary,
-    identity: &bray_runtime_abi::NativeTypeIdentity,
-) -> u32 {
+// A cleanup failure that no code receives doesn't change the test outcome, so the runtime writes it and the host never
+// observes it.
+extern "C" fn observe(kind: u32, primary: &bray_runtime_abi::NativePanicPrimary) -> u32 {
     if !super::host::active() {
         return NativeRuntimeStatus::NOT_INITIALIZED.code();
     }
 
     match kind {
-        0 => super::host::record_report(primary, None),
-        2 => super::host::record_report(primary, Some(*identity)),
+        0 => super::host::record_report(primary),
         1 => super::host::record_returned_error(),
         _ => panic!("unknown host report observation kind {kind}"),
     }
