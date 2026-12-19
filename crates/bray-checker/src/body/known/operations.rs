@@ -366,7 +366,13 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 None => ExecutionCondition::unknown(),
             };
 
-            if needs_proof(predicate, self.premises.clauses.compile_time) && !self.proves(&required) {
+            // An async call moves what it requires of the thread into its frame. Awaiting the frame checks it, and starting
+            // the frame as a task selects a thread that satisfies it.
+            let is_moved = !call.completes
+                && predicate.domain() == PredicateDomain::Execution
+                && !self.premises.awaited.values().any(|frame| *frame == operation);
+
+            if !is_moved && needs_proof(predicate, self.premises.clauses.compile_time) && !self.proves(&required) {
                 self.unproven.push(UnprovenRequirement {
                     source: source(self.premises.unit, BodyLocation::Operation(operation)),
                     operation,
