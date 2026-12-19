@@ -216,7 +216,17 @@ fn diagnostic_named_application<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(Some(name)) = available_diagnostic_value(context.member_name(definition.into_any()))? else {
+    let Some(name) = available_diagnostic_value(context.member_name(definition.into_any()))? else {
+        return Ok(DiagnosticType::Unknown);
+    };
+
+    // A hidden compiler-owned type, such as the cursor of a consuming loop, has no ordinary member name.
+    let Some(name) = name.or_else(|| {
+        context
+            .available_compiler_known_symbols()
+            .provider()
+            .internal_type_name(definition)
+    }) else {
         return Ok(DiagnosticType::Unknown);
     };
 
