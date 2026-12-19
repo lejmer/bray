@@ -473,7 +473,7 @@ mod tests {
             assert!(role.native_signature().is_some(), "{role:?}");
         }
 
-        assert_eq!(host, 38);
+        assert_eq!(host, 36);
         assert_eq!(execution, 84);
     }
 
