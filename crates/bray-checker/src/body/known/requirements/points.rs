@@ -56,18 +56,29 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
     }
 
     /// Returns the changed values that the body is done with at a location: what it changed behind a reference that it
-    /// doesn't use any more, at its end what it changed in storage that it doesn't own, and where it completes normally
-    /// what it left in its own storage without using it again.
+    /// doesn't use any more, at its end what it changed in storage that it doesn't own, what a scope that ends there
+    /// still holds, and where it completes normally what it left in its own storage without using it again.
     fn dropped(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ChangedValue> {
         let premises = self.premises;
         let is_end = premises.ends_at(location);
         let completes = completion_at(premises.unit, location).is_some();
-        let held = completes.then(|| premises.whole_values_at(self.block, location));
+        let ending = premises.scope_storages_ending(self.block, location);
+
+        let held = (completes || !ending.is_empty()).then(|| premises.whole_values_at(self.block, location));
+
         let mut dropped = Vec::new();
 
         for (id, storage) in premises.unit.storages_with_ids() {
+            let is_whole = held.as_ref().is_some_and(|held| held.contains(&id));
+
+            // The terms of owners know that a storage whose scope ended holds no value, although it stays initialized.
+            // The body was done with that value where its scope ended.
+            let has_ended =
+                || terms.owners.is_some_and(|owners| owners.held_in(id).is_unknown()) && premises.has_inner_scope(id);
+
             let is_left = is_end && premises.outlives_body(storage.kind())
-                || held.as_ref().is_some_and(|held| is_own(storage.kind()) && held.contains(&id));
+                || is_whole && ending.contains(&id)
+                || is_whole && completes && is_own(storage.kind()) && !has_ended();
 
             if is_left {
                 let held = terms.readable(&terms.held_in(id));
@@ -455,6 +466,38 @@ impl BodyPremises<'_> {
         });
 
         held
+    }
+
+    /// Returns the storages whose scope ends at a location of a block: in front of an operation, or after the terminator
+    /// on the way out of the block.
+    fn scope_storages_ending(&self, block: MirBlockId, location: BodyLocation) -> Vec<MirStorageId> {
+        let ends = self.unit.scope_ends(block);
+
+        if ends.is_empty() {
+            return Vec::new();
+        }
+
+        let operations = self.block(block).operations();
+
+        let position = match location {
+            BodyLocation::Operation(operation) => operations
+                .iter()
+                .position(|id| *id == operation)
+                .expect("an operation lies in its block"),
+            BodyLocation::Terminator(_) => operations.len(),
+        };
+
+        ends.iter()
+            .filter(|end| end.position() == position)
+            .flat_map(|end| end.storages().iter().copied())
+            .collect()
+    }
+
+    /// Whether a storage belongs to a scope inside the body, which ends before the body does.
+    fn has_inner_scope(&self, storage: MirStorageId) -> bool {
+        self.unit
+            .blocks_with_ids()
+            .any(|(block, _)| self.unit.scope_ends(block).iter().any(|end| end.storages().contains(&storage)))
     }
 
     /// Whether the body ends at a location.

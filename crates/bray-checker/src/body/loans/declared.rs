@@ -145,8 +145,9 @@ pub struct BorrowRules<'body> {
     pub holds_part: &'body dyn Fn(TypeId, TypeId) -> bool,
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
-    /// Whether a static has one instance for each thread.
-    pub is_thread_local: &'body dyn Fn(StaticSymbolId) -> bool,
+    /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each
+    /// thread. The initializer of a static leaves its borrows to the rules for statics.
+    pub stays_on_thread: &'body dyn Fn(StaticSymbolId) -> bool,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredInputs>,
     /// The parts of inputs that the declarations of the callables that operations run name, for each operation whose

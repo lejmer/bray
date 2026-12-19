@@ -24,8 +24,7 @@ struct Mutex<T>
     }
 
     trusted func lock() -> MutexGuard<T>
-        requires(trusted std.sync.mutex.valid(&self.instance))
-        ensures(trusted std.sync.mutex.valid(&self.instance), trusted std.sync.mutex.acquired(&result.acquisition))
+        ensures(trusted std.sync.mutex.acquired(&result.acquisition))
     {
         let mut observed = core.atomic.load<u32, 1>(&self.tickets);
         let mut ticket: u32 = 0;
@@ -77,11 +76,7 @@ struct Mutex<T>
     }
 
     trusted func try_lock() -> MutexGuard<T>?
-        requires(trusted std.sync.mutex.valid(&self.instance))
-        ensures(
-            trusted std.sync.mutex.valid(&self.instance),
-            result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)),
-        )
+        ensures(result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)))
     {
         let observed = core.atomic.load<u32, 1>(&self.tickets);
         let serving = observed >> std.sync.tickets.SHIFT;

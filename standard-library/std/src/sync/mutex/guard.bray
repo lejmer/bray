@@ -13,7 +13,6 @@ struct MutexGuard<T>
     acquisition: std.sync.mutex.Marker;
 
     trusted destruct()
-        ensures(trusted std.sync.mutex.valid(&self.mutex.instance))
         executes(total)
     {
         _ = core.atomic.fetch_add<u32, 3>(&self.mutex.tickets, std.sync.tickets.CAPACITY);
@@ -22,7 +21,6 @@ struct MutexGuard<T>
     }
 
     internal trusted func pointer() -> DataPointer<T>
-        requires(trusted std.sync.mutex.acquired(&self.acquisition))
         ensures(
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
@@ -39,8 +37,6 @@ struct MutexGuard<T>
     }
 
     trusted mut func get() -> &mut T
-        requires(trusted std.sync.mutex.acquired(&self.acquisition))
-        ensures(trusted std.sync.mutex.acquired(&self.acquisition))
         executes(pure, total)
         borrows(self)
         uses(raw_memory, unchecked_alias)
@@ -52,14 +48,11 @@ struct MutexGuard<T>
 
     internal trusted func owner() -> &Mutex<T>
         borrows()
-        requires(trusted std.sync.mutex.acquired(&self.acquisition))
-        ensures(trusted std.sync.mutex.valid(&result.instance))
         executes(pure, total)
     {
         return self.mutex;
     }
 
     consume func unlock()
-        requires(trusted std.sync.mutex.acquired(&self.acquisition))
         executes(total) {}
 }

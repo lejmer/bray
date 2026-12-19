@@ -655,3 +655,38 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
 
     assert_eq!(errors_in(source), []);
 }
+
+#[test]
+fn a_value_is_checked_where_its_scope_ends() {
+    // A value ends where its scope ends, so the body checks what it made or changed there. A call that gets a value by
+    // shared borrow can change its atomic part, but it can't replace the value, so what the value's type requires holds.
+    let source = "trusted module app;
+    using core.atomic;
+    struct Marker {}
+    trusted predicate live(marker: &Marker);
+    struct Owner requires(trusted live(&self.marker)) {
+        marker: Marker;
+        count: core.atomic.Atomic<u32>;
+        trusted construct() -> Self ensures(trusted live(&result.marker)) {
+            return { marker = Marker {}, count = core.atomic.initialize<u32>(0) };
+        }
+    }
+    struct Waiter requires(!self.active || trusted live(&self.marker)) { marker: Marker; mut active: bool; }
+    func make() -> Owner { return Owner(); }
+    func found() -> Owner? { return make(); }
+    func observe(pos owner: &Owner) {}
+    func block() { { let owner = Owner(); observe(&owner); } observe(&make()); }
+    func arm() { match consume found() { case ?owner { observe(&owner); } case none { panic(\"none\"); } } }
+    func looped(pos rounds: u32) { let mut left = rounds; while left > 0 { let owner = Owner(); observe(&owner); left -= 1; } }
+    func paused() { { let mut waiter: Waiter = { marker = Marker {}, active = true }; waiter.active = false; } observe(&make()); }
+    func restarted() { { let mut waiter: Waiter = { marker = Marker {}, active = false }; waiter.active = true; } observe(&make()); }
+    func branch(pos c: bool) { if c { let mut waiter: Waiter = { marker = Marker {}, active = false }; waiter.active = true; } }";
+
+    assert_eq!(
+        errors_in(source),
+        [
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 20),
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 21)
+        ]
+    );
+}

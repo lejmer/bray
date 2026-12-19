@@ -420,8 +420,9 @@ impl<'body> TermAnalysis<'body> {
     }
 
     /// Leaves no value in the storages whose scope ends in a block at a position that `is_at` accepts, given the position
-    /// and the number of operations in the block. A scope that ends after the last one ends on the way out, because the
-    /// terminator can still move a value out of it.
+    /// and the operations of the block. A scope that ends in front of an operation ends when that operation runs, so the
+    /// point before the operation still has the values of the scope, and the body is done with them there. A scope that
+    /// ends after the last one ends on the way out, because the terminator can still move a value out of it.
     fn end_scopes(&self, state: &mut TermState, block: MirBlockId, is_at: impl Fn(usize, &[MirOperationId]) -> bool) {
         let ends = self.unit.scope_ends(block);
 
@@ -645,6 +646,11 @@ impl ForwardAnalysis for TermAnalysis<'_> {
 
     fn apply_operation(&self, state: &mut Self::State, id: MirOperationId, operation: &MirOperation) {
         let location = BodyLocation::Operation(id);
+
+        self.end_scopes(state, self.facts.block(location), |position, operations| {
+            operations.get(position) == Some(&id)
+        });
+
         let result = operation.result().map(|result| self.result(state, id, operation, result));
 
         let stored = match operation.kind() {
@@ -679,10 +685,6 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         if let (Some(value), Some(term)) = (operation.result(), result) {
             state.values[slot(value.slot())] = Some(term);
         }
-
-        self.end_scopes(state, self.facts.block(location), |position, operations| {
-            position < operations.len() && position > 0 && operations[position - 1] == id
-        });
     }
 
     fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, terminator: &MirTerminatorKind) {
@@ -716,10 +718,6 @@ impl ForwardAnalysis for TermAnalysis<'_> {
         for (parameter, term) in target.parameters().iter().zip(arguments) {
             state.values[slot(parameter.slot())] = Some(term);
         }
-
-        self.end_scopes(state, successor.target(), |position, operations| {
-            position == 0 && !operations.is_empty()
-        });
     }
 
     fn join(&self, state: &mut Self::State, block: MirBlockId, incoming: &Self::State) -> bool {

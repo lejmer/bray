@@ -23,11 +23,7 @@ struct RwLock<T>
     }
 
     trusted func read() -> RwLockReadGuard<T>
-        requires(trusted std.sync.rw_lock.valid(&self.instance))
-        ensures(
-            trusted std.sync.rw_lock.valid(&self.instance),
-            trusted std.sync.rw_lock.read.acquired(&result.acquisition),
-        )
+        ensures(trusted std.sync.rw_lock.read.acquired(&result.acquisition))
     {
         while true
         {
@@ -63,11 +59,7 @@ struct RwLock<T>
     }
 
     trusted func write() -> RwLockWriteGuard<T>
-        requires(trusted std.sync.rw_lock.valid(&self.instance))
-        ensures(
-            trusted std.sync.rw_lock.valid(&self.instance),
-            trusted std.sync.rw_lock.write.acquired(&result.acquisition),
-        )
+        ensures(trusted std.sync.rw_lock.write.acquired(&result.acquisition))
     {
         trusted internal std.sync.rw_lock.register_writer(&self.state);
 
@@ -100,11 +92,7 @@ struct RwLock<T>
     }
 
     trusted func try_read() -> RwLockReadGuard<T>?
-        requires(trusted std.sync.rw_lock.valid(&self.instance))
-        ensures(
-            trusted std.sync.rw_lock.valid(&self.instance),
-            result matches none || trusted std.sync.rw_lock.read.acquired(std.sync.rw_lock.read.marker<T>(&result)),
-        )
+        ensures(result matches none || trusted std.sync.rw_lock.read.acquired(std.sync.rw_lock.read.marker<T>(&result)))
     {
         let state: u32 = core.atomic.load<u32, 0>(&self.state);
 
@@ -131,9 +119,7 @@ struct RwLock<T>
     }
 
     trusted func try_write() -> RwLockWriteGuard<T>?
-        requires(trusted std.sync.rw_lock.valid(&self.instance))
         ensures(
-            trusted std.sync.rw_lock.valid(&self.instance),
             result matches none || trusted std.sync.rw_lock.write.acquired(std.sync.rw_lock.write.marker<T>(&result)),
         )
     {

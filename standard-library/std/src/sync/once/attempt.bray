@@ -12,15 +12,12 @@ struct Attempt<T>
     acquisition: Marker;
 
     internal trusted func cell() -> &std.sync.Once<T>
-        requires(trusted acquired(&self.acquisition))
-        ensures(trusted acquired(&self.acquisition), trusted valid(&result.prepared.instance))
         executes(pure, total)
     {
         return self.once;
     }
 
     trusted destruct()
-        ensures(trusted valid(&self.once.prepared.instance))
         executes(total)
     {
         let state = (trusted self.cell()).state();
@@ -34,8 +31,6 @@ struct Attempt<T>
     }
 
     trusted consume func publish(pos value: T) -> &T
-        requires(trusted acquired(&self.acquisition))
-        ensures(trusted valid(&self.once.prepared.instance))
         uses(raw_memory, unchecked_alias, unchecked_init)
     {
         let state = (trusted self.cell()).state();
