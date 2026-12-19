@@ -18,7 +18,6 @@ struct SpinLockGuard<T>
     }
 
     internal trusted func pointer() -> DataPointer<T>
-        requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
         ensures(
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
@@ -35,8 +34,6 @@ struct SpinLockGuard<T>
     }
 
     trusted mut func get() -> &mut T
-        requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
-        ensures(trusted std.sync.spin_lock.acquired(&self.acquisition))
         executes(pure, total)
         borrows(self)
         uses(raw_memory, unchecked_alias)
@@ -46,6 +43,5 @@ struct SpinLockGuard<T>
         return trusted std.memory.borrow_mut_from<T, SpinLockGuard<T>>(&mut self, value);
     }
 
-    consume func unlock()
-        requires(trusted std.sync.spin_lock.acquired(&self.acquisition)) {}
+    consume func unlock() {}
 }

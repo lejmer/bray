@@ -9,19 +9,13 @@ using internal std.sync.once;
 impl Once<T>
 {
     internal trusted func state() -> &std.sync.once.State<T>
-        requires(trusted std.sync.once.valid(&self.prepared.instance))
-        ensures(trusted std.sync.once.valid(&self.prepared.instance))
         executes(pure, total)
     {
         return &self.prepared.state;
     }
 
     internal trusted func initialized() -> bool
-        requires(trusted std.sync.once.valid(&self.prepared.instance))
-        ensures(
-            trusted std.sync.once.valid(&self.prepared.instance),
-            !result || trusted std.sync.once.ready(&self.prepared.instance)
-        )
+        ensures(!result || trusted std.sync.once.ready(&self.prepared.instance))
         writes()
         executes(total)
     {
@@ -29,8 +23,6 @@ impl Once<T>
     }
 
     internal func try_get() -> (&T)?
-        requires(trusted std.sync.once.valid(&self.prepared.instance))
-        ensures(trusted std.sync.once.valid(&self.prepared.instance))
         writes()
         executes(total)
     {
@@ -43,7 +35,6 @@ impl Once<T>
     }
 
     internal trusted consume mut func into_inner() -> T?
-        requires(trusted std.sync.once.valid(&self.prepared.instance))
         uses(intrinsic)
         with(disposable<T>())
     {

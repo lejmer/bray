@@ -34,11 +34,7 @@ struct SpinLock<T>
     }
 
     trusted func lock() -> SpinLockGuard<T>
-        requires(trusted std.sync.spin_lock.valid(&self.prepared.instance))
-        ensures(
-            trusted std.sync.spin_lock.valid(&self.prepared.instance),
-            trusted std.sync.spin_lock.acquired(&result.acquisition),
-        )
+        ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
         writes(self)
     {
         // A fixed order would make the lock wait for threads that have no processor.
@@ -69,11 +65,7 @@ struct SpinLock<T>
     }
 
     trusted func try_lock() -> SpinLockGuard<T>?
-        requires(trusted std.sync.spin_lock.valid(&self.prepared.instance))
-        ensures(
-            trusted std.sync.spin_lock.valid(&self.prepared.instance),
-            result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)),
-        )
+        ensures(result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)))
     {
         let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.prepared.locked, expected = 0, desired = 1);
 

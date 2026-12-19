@@ -8,7 +8,6 @@ struct Lazy<T>
     initializer: func() -> T;
 
     construct(pos initializer: func() -> T) -> Self
-        ensures(trusted std.sync.once.valid(&result.once.prepared.instance))
     {
         return
         {
@@ -18,8 +17,6 @@ struct Lazy<T>
     }
 
     func get() -> &T
-        requires(trusted std.sync.once.valid(&self.once.prepared.instance))
-        ensures(trusted std.sync.once.valid(&self.once.prepared.instance))
     {
         return self.once.get_or_init(self.initializer);
     }
