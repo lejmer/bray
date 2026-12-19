@@ -9,8 +9,7 @@ struct Stored
 
 impl Stored
 {
-    async finalize()
-        requires(main_thread_execution())
+    finalize()
     {
         std.io.print("F");
     }
@@ -30,8 +29,7 @@ internal struct Hidden {}
 
 impl Hidden
 {
-    async finalize()
-        requires(main_thread_execution())
+    finalize()
     {
         std.io.print("H");
     }

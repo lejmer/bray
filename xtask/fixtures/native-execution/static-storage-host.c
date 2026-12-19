@@ -343,7 +343,7 @@ static int exercise_host(
     product_host_observation closed = control(PRODUCT_HOST_RELEASE_EXTERNAL);
 
     if (
-        !observation_is(closed, 4, 3) ||
+        !observation_is(closed, 2, 3) ||
         closed.cleaned_statics != product_count ||
         closed.cleanup_incidents != 0
     )
@@ -358,7 +358,7 @@ static int exercise_host(
     product_host_observation formed_again = control(PRODUCT_HOST_FORM);
 
     if (
-        !observation_is(formed_again, 4, 3) ||
+        !observation_is(formed_again, 2, 3) ||
         formed_again.cleaned_statics != product_count
     )
         return 60;
@@ -547,7 +547,7 @@ int main(int argument_count, char** arguments)
     product_host_observation second_closed = second_control(PRODUCT_HOST_CLOSE);
 
     if (
-        !observation_is(second_closed, 4, 3) ||
+        !observation_is(second_closed, 2, 3) ||
         second_closed.cleaned_statics != product_static_count ||
         second_closed.cleanup_incidents != 0
     )

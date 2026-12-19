@@ -10,7 +10,7 @@ struct Counter
     trusted destruct()
         uses(intrinsic)
     {
-        if core.atomic.load<usize, 1>(&self.visits) != 8
+        if core.atomic.load<usize, 1>(&self.visits) != 6
         {
             core.target.abort();
         }
@@ -62,59 +62,9 @@ static THREAD: Guard = Guard
     value = 4
 };
 
-async func complete() {}
-
-struct AsyncGuard
-{
-    value: usize;
-
-    async finalize()
-    {
-        await complete();
-        record_cleanup();
-        panic("async static finalizer panic");
-    }
-
-    destruct()
-    {
-        record_cleanup();
-        panic("async static destructor panic");
-    }
-}
-
-static ASYNC: AsyncGuard = AsyncGuard
-{
-    value = 5
-};
-
-struct CleanupError
-{
-    destruct()
-    {
-        panic("owned finalizer error destructor panic");
-    }
-}
-
-struct Fallible
-{
-    value: usize;
-
-    finalize() -> Result<unit, CleanupError>
-    {
-        return Error(CleanupError {});
-    }
-
-    destruct() {}
-}
-
-static FALLIBLE: Fallible = Fallible
-{
-    value = 3
-};
-
 func main() -> i32
 {
-    assert(FIRST.value + SECOND.value + FALLIBLE.value + THREAD.value + ASYNC.value == 15);
+    assert(FIRST.value + SECOND.value + THREAD.value == 7);
 
     return 0;
 }

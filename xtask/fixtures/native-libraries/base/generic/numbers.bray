@@ -59,6 +59,7 @@ func generated_destructions() -> usize
 }
 
 func produce_and_consume<T>(pos create: func() -> T) -> usize
+    with(disposable<T>())
 {
     let values =
     {
