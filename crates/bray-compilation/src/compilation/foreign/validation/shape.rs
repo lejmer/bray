@@ -259,6 +259,55 @@ mod tests {
     use crate::test_support::{compilation, source_function};
 
     #[test]
+    fn a_transparent_field_matches_what_its_one_field_matches() {
+        let compilation = compilation(
+            r#"
+            module app;
+            using core.memory;
+
+            @layout(c)
+            struct Record
+            {
+                hook: core.memory.SharedPointer<u8>;
+            }
+
+            func accept(pos value: Record) -> Record
+            {
+                return value;
+            }
+        "#,
+        );
+
+        let function = source_function(&compilation, "accept");
+
+        let signature = compilation
+            .callable_signature_template(function.into())
+            .expect("fixture `callable_signature_template` call must succeed")
+            .expect("successful fixture query must contain its expected result");
+
+        let cancellation = crate::fact::CancellationToken::new();
+        let mut diagnostics = DiagnosticBag::new();
+
+        let ty = resolve_template_type(&compilation, signature.value().result(), &cancellation, &mut diagnostics)
+            .expect("fixture template type must resolve")
+            .expect("successful fixture query must contain its expected result");
+
+        for (field, expected) in [
+            (AbiField::Pointer(RepresentationRole::ScalarU8), true),
+            (AbiField::NativePointer, true),
+            (AbiField::Scalar(RepresentationRole::ScalarUsize), false),
+        ] {
+            assert_eq!(
+                c_struct_matches(&compilation, ty, &[field], &cancellation, &mut diagnostics)
+                    .expect("fixture `c_struct_matches` call must succeed"),
+                expected
+            );
+        }
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
     fn native_record_arrays_match_the_exact_element_and_extent() {
         for (field, expected) in [
             ("[u8; 32]", true),
