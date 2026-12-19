@@ -9,12 +9,14 @@ pub(crate) fn serialize_artifact(
     module: &Module<'_>,
     kind: BackendArtifactKind,
 ) -> Result<ArtifactContent, CodegenFailure> {
+    // Code generation rewrites the module it runs on, so machine code comes from a copy. The other artifacts of the
+    // module then still see it as optimized.
     let bytes = match kind {
         BackendArtifactKind::RelocatableObject => machine
-            .serialize(module, FileType::Object)
+            .serialize(&module.clone(), FileType::Object)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         BackendArtifactKind::Assembly => machine
-            .serialize(module, FileType::Assembly)
+            .serialize(&module.clone(), FileType::Assembly)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         // The caller selects the module state. Unoptimized IR is printed before the pipeline runs.
         BackendArtifactKind::BackendIr | BackendArtifactKind::UnoptimizedBackendIr => {
@@ -186,6 +188,42 @@ mod tests {
 
                 assert_eq!(libraries, [(library, bray_symbols::NativeLinkKind::System)]);
             }
+        }
+    }
+
+    #[test]
+    fn emitting_machine_code_leaves_the_module_unchanged() {
+        crate::initialization::initialize();
+
+        let context = inkwell::context::Context::create();
+
+        // Code generation lowers the object size query, so it would rewrite this function in place.
+        let source = r#"
+            target triple = "x86_64-unknown-linux-gnu"
+
+            declare i64 @llvm.objectsize.i64.p0(ptr, i1, i1, i1)
+
+            define i64 @size(ptr %pointer) {
+              %size = call i64 @llvm.objectsize.i64.p0(ptr %pointer, i1 false, i1 false, i1 false)
+              ret i64 %size
+            }
+        "#;
+
+        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "module");
+        let module = context.create_module_from_ir(buffer).expect("the test module parses");
+
+        let target = bray_codegen::CodegenTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu);
+        let machine = crate::machine::LlvmTargetMachine::create(&target).expect("the test target has a machine");
+
+        let before = module.print_to_string().to_string();
+
+        for kind in [
+            bray_codegen::BackendArtifactKind::RelocatableObject,
+            bray_codegen::BackendArtifactKind::Assembly,
+        ] {
+            super::serialize_artifact(&machine, &module, kind).expect("machine code serializes");
+
+            assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
         }
     }
 
