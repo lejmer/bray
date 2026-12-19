@@ -4,7 +4,7 @@ use bray_bound_tree::{
 };
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference,
-    MirInlineAssemblyTerminator, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
+    MirInlineAssemblyTerminator, MirOperand, MirOperationKind, MirProjectionKind, MirSourceAnchor, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -92,19 +92,9 @@ impl Lowerer<'_> {
         mut current: MirBlockId,
         contract: InlineAssemblyContract,
     ) -> Result<LoweredExpression, LoweringError> {
-        let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
-        };
-
-        if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
-        }
+        let elements = self
+            .tuple_elements(expression)
+            .expect("only inputs written in place lower element by element");
 
         let mut runtime = contract
             .operands()
@@ -123,7 +113,7 @@ impl Lowerer<'_> {
                 );
             }
 
-            let Some(element) = tuple.operands().get(usize::from(source_ordinal)).copied() else {
+            let Some(element) = elements.get(usize::from(source_ordinal)).copied() else {
                 panic!(
                     "lowering contract violation: MissingSemanticSelection {value:?}",
                     value = expression
@@ -164,21 +154,10 @@ impl Lowerer<'_> {
         expression: BoundExpressionId,
         mut current: MirBlockId,
     ) -> Result<(MirBlockId, Vec<InlineAssemblyLabel>), LoweringError> {
-        let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+        let Some(elements) = self.tuple_elements(expression) else {
+            return self.lower_inline_assembly_label_tuple(expression, current);
         };
 
-        if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
-        }
-
-        let elements = tuple.operands().to_vec();
         let mut labels = Vec::with_capacity(elements.len());
 
         for element in elements {
@@ -204,6 +183,54 @@ impl Lowerer<'_> {
         }
 
         Ok((current, labels))
+    }
+
+    /// Lowers labels that come in a tuple value. Alternate trampolines run in different blocks, so the tuple goes to a
+    /// place that each of them reads its label from.
+    fn lower_inline_assembly_label_tuple(
+        &mut self,
+        expression: BoundExpressionId,
+        current: MirBlockId,
+    ) -> Result<(MirBlockId, Vec<InlineAssemblyLabel>), LoweringError> {
+        let lowered = self.lower_expression(expression, current)?;
+        let lowered = self.materialize_for_later_evaluation(expression, lowered)?;
+
+        let (Some(current), Some(MirOperand::Move(place) | MirOperand::Copy(place))) = (lowered.block, lowered.value)
+        else {
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = expression
+            );
+        };
+
+        let TypeData::Tuple(types) = self.input.semantic_values().type_data(self.expression_type(expression)) else {
+            panic!("the checked labels of {expression:?} are a tuple");
+        };
+
+        let labels = types
+            .iter()
+            .enumerate()
+            .map(|(index, &ty)| {
+                let index = u32::try_from(index).expect("the checked labels fit the operand maximum");
+
+                InlineAssemblyLabel {
+                    callable: MirOperand::Copy(place.project(MirProjectionKind::TupleField(index), ty)),
+                    ty,
+                }
+            })
+            .collect();
+
+        Ok((current, labels))
+    }
+
+    /// Returns the elements of a tuple written in place.
+    pub(super) fn tuple_elements(&self, expression: BoundExpressionId) -> Option<Vec<BoundExpressionId>> {
+        match self.input.unit().view().expression(expression) {
+            Some(BoundExpression::Structured(tuple)) if tuple.kind() == BoundStructuredExpressionKind::Tuple => {
+                Some(tuple.operands().to_vec())
+            }
+            _ => None,
+        }
     }
 
     fn inline_assembly_alternates(

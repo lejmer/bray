@@ -41,7 +41,10 @@ impl Lowerer<'_> {
                 continue;
             };
 
-            let assembly_inputs = matches!(kind, CheckedMemoryOperationKind::InlineAssembly { .. }) && ordinal == 5;
+            // Inputs that aren't written in place are all runtime inputs, so their tuple is an ordinary argument.
+            let assembly_inputs = matches!(kind, CheckedMemoryOperationKind::InlineAssembly { .. })
+                && ordinal == 5
+                && self.tuple_elements(*expression).is_some();
 
             let lowered = if assembly_inputs {
                 let CheckedMemoryOperationKind::InlineAssembly { contract, .. } = &kind else {
