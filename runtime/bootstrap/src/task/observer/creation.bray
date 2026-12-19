@@ -56,11 +56,11 @@ trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: b
 {
     let pointer = if quiescence
     {
-        yield owner.input.glue.quiesce_storage;
+        yield owner.input.glue.quiesce_storage.address;
     }
     else
     {
-        yield owner.input.glue.resolve_storage;
+        yield owner.input.glue.resolve_storage.address;
     };
 
     if std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(pointer)
@@ -142,7 +142,7 @@ trusted internal func failure(pos input: Input) -> bray.runtime.bootstrap.activa
     )
 {
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
-        input.outcome,
+        input.outcome.address,
         trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
     );
 
@@ -157,7 +157,7 @@ trusted internal func reject(pos owner: Prepared) -> bray.runtime.bootstrap.acti
     )
 {
     // Keep the independent native outcome slot before rolling back the attempt.
-    let output = owner.input.outcome;
+    let output = owner.input.outcome.address;
 
     trusted release_prepared(owner);
 

@@ -194,7 +194,7 @@ trusted internal func retain_primary(
 {
     if primary.primary_present == 0
     {
-        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(primary.provider.callbacks)
+        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(primary.provider.callbacks.address)
         {
             let mut value = trusted panic_record(primary);
             let provider = trusted bray.runtime.bootstrap.report.incident.take_value_provider(&mut value);

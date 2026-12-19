@@ -8,7 +8,7 @@ use bray_diagnostics::{
     DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::{StaticStorageDuration, StaticSymbolId, TypeCondition, TypeData, TypeId};
+use bray_symbols::{BorrowKind, StaticStorageDuration, StaticSymbolId, TypeCondition, TypeData, TypeId};
 use bray_syntax::StaticDeclarationSyntax;
 
 use super::Compilation;
@@ -17,7 +17,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Checks the type of a static. No code can finish a static, so its type must be disposable. A static outlives every
-    /// borrow, so what a `Guarded` in it holds must be self-contained. A thread-local static has an instance on every
+    /// borrow, so what a `Guarded` in it holds must be self-contained. Every thread can reach a product static, so threads
+    /// must be able to share it. A thread-local static has an instance on every
     /// thread, so no part of its type can require the main thread.
     ///
     /// An extern static names storage that its provider owns and ends, and a `mut` static is reached only through raw
@@ -61,6 +62,16 @@ impl Compilation {
         }
 
         if syntax.mut_token().is_none() {
+            let shared = self
+                .semantic_value_store()?
+                .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
+
+            if template.value().duration() == StaticStorageDuration::Product
+                && !self.type_condition_holds(TypeCondition::Transferable, shared, &premises, cancellation)?
+            {
+                unmet.push((TypeCondition::Transferable, shared, DiagnosticNoteKind::ShareProductStatic));
+            }
+
             for content in self.guarded_contents(ty, cancellation)? {
                 if !self.type_condition_holds(TypeCondition::SelfContained, content, &premises, cancellation)? {
                     unmet.push((

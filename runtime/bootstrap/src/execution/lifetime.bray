@@ -327,15 +327,15 @@ trusted internal func destroy_domain(pos owner: &Reference)
             let permit = trusted lambda(pos owner: &Reference)
                 requires(trusted retained(owner = owner), trusted retiring(owner = owner))
                 ensures(
-                    trusted core.memory.valid_read<Domain>(pointer = owner.pointer, count = 1),
-                    trusted core.memory.initialized_as<Domain>(pointer = owner.pointer),
-                    trusted core.memory.aligned_for<Domain>(pointer = owner.pointer)
+                    trusted core.memory.valid_read<Domain>(pointer = owner.pointer.address, count = 1),
+                    trusted core.memory.initialized_as<Domain>(pointer = owner.pointer.address),
+                    trusted core.memory.aligned_for<Domain>(pointer = owner.pointer.address)
                 )
                 executes(pure, total) {};
 
             trusted permit(owner);
 
-            return trusted std.memory.read<Domain>(owner.pointer);
+            return trusted std.memory.read<Domain>(owner.pointer.address);
         };
 
         let value = trusted take_storage(owner);

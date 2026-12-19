@@ -114,7 +114,7 @@ trusted internal func reserve_product_locked(
     // slot. That slot can belong to only one live row.
     let activation: (&core.atomic.Atomic<usize>)? = if provider matches ?_
     {
-        if core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation)
+        if core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation.address)
         {
             return ProductReservation.Failed(3);
         }

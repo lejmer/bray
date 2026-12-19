@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.host;
 
 // The attachment owns retirement. Rejection returns that actual unpublished
@@ -25,7 +25,9 @@ trusted internal func publish_scope(pos owner: &mut Scope) -> (u32, bray.runtime
         return
         {
             acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
-            resource = std.memory.byte_address<Scope>(std.memory.address_of<Scope>(owner)),
+            resource = trusted std.memory.shared_owner<u8>(
+                std.memory.byte_address<Scope>(std.memory.address_of<Scope>(owner))
+            ),
             bind = enter_scope,
             retire = retire_scope
         };
@@ -57,7 +59,7 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
     executes(pure, total)
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    let pointer = trusted std.memory.reinterpret<Scope, u8>(owner.resource);
+    let pointer = trusted std.memory.reinterpret<Scope, u8>(owner.resource.address);
 
     let permit = trusted lambda(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner, pos pointer: DataPointer<Scope>)
         requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))

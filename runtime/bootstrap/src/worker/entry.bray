@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.host.attachment;
 using internal bray.runtime.bootstrap.host.product;
@@ -44,7 +44,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
             reference =
             {
                 marker = WorkerMarker {},
-                pointer = trusted std.memory.reinterpret<Worker, u8>(context)
+                pointer = trusted std.memory.shared_owner<Worker>(trusted std.memory.reinterpret<Worker, u8>(context))
             }
         };
     };

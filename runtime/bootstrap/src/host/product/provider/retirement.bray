@@ -103,7 +103,7 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
     {
         yield true;
     }
-    else if core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(reference.callbacks)
+    else if core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(reference.callbacks.address)
     {
         yield false;
     }

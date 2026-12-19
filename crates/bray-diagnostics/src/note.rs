@@ -270,6 +270,8 @@ pub enum DiagnosticNoteKind {
     EndStaticAnywhere,
     /// Keep borrows out of what a `Guarded` in a static holds, because a static outlives every borrow.
     GuardSelfContainedContent,
+    /// Give a product static a type that threads can share, because every thread can reach it.
+    ShareProductStatic,
     /// Keep main-thread state in a value that the main thread owns, because a thread-local static has an instance on
     /// every thread.
     KeepMainThreadStateOwned,
@@ -417,6 +419,7 @@ impl DiagnosticNoteKind {
             Self::MarkStaticThreadLocal => "mark_static_thread_local",
             Self::EndStaticAnywhere => "end_static_anywhere",
             Self::GuardSelfContainedContent => "guard_self_contained_content",
+            Self::ShareProductStatic => "share_product_static",
             Self::KeepMainThreadStateOwned => "keep_main_thread_state_owned",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",

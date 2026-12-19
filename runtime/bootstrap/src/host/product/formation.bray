@@ -114,7 +114,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
         return unavailable(3);
     }
 
-    if !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation)
+    if !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation.address)
     {
         let slot = trusted activation_value(&selected);
         let current = core.atomic.load<usize, 1>(slot);

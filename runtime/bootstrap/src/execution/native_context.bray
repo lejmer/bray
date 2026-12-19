@@ -31,13 +31,13 @@ trusted internal func native_invocation(
 {
     let configuration = &(trusted domain(owner)).configuration;
 
-    if std.memory.is_null<u8>(configuration.invoke)
+    if std.memory.is_null<u8>(configuration.invoke.address)
     {
         return none;
     }
 
     let address = trusted std.memory.function.from_data<bray.runtime.bootstrap.activation.callback.NativeInvoke>(
-        configuration.invoke
+        configuration.invoke.address
     );
 
     let permit = trusted lambda(
@@ -64,12 +64,12 @@ trusted internal func context_admission(pos owner: &Reference) -> AdmitContext?
 {
     let configuration = &(trusted domain(owner)).configuration;
 
-    if std.memory.is_null<u8>(configuration.admit_context)
+    if std.memory.is_null<u8>(configuration.admit_context.address)
     {
         return none;
     }
 
-    let address = trusted std.memory.function.from_data<AdmitContext>(configuration.admit_context);
+    let address = trusted std.memory.function.from_data<AdmitContext>(configuration.admit_context.address);
 
     let permit = trusted lambda(pos owner: &Reference, pos address: FunctionPointer<AdmitContext>)
         requires(trusted retained(owner = owner))
@@ -93,12 +93,12 @@ trusted internal func release_context(pos owner: &Reference, pos metadata: usize
 
     let configuration = &(trusted domain(owner)).configuration;
 
-    if std.memory.is_null<u8>(configuration.release_context)
+    if std.memory.is_null<u8>(configuration.release_context.address)
     {
         trusted core.target.abort();
     }
 
-    let address = trusted std.memory.function.from_data<ReleaseContext>(configuration.release_context);
+    let address = trusted std.memory.function.from_data<ReleaseContext>(configuration.release_context.address);
 
     let permit = trusted lambda(pos owner: &Reference, pos address: FunctionPointer<ReleaseContext>)
         requires(trusted retained(owner = owner))

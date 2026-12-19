@@ -176,6 +176,10 @@ pub(in crate::compilation) fn abi_type_matches(
     cancellation: &CancellationToken,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, FactQueryError> {
+    if let Some(field) = transparent_field(compilation, ty, cancellation, diagnostics)? {
+        return abi_type_matches(compilation, field, expected, cancellation, diagnostics);
+    }
+
     match expected {
         AbiField::NativePointer => Ok(raw_pointer_target(compilation, ty)?.is_some()
             || type_has_representation(compilation, ty, RepresentationRole::FunctionPointer)?),
@@ -218,6 +222,33 @@ pub(in crate::compilation) fn abi_type_matches(
     }
 }
 
+/// Returns the field of a transparent product, which has the same ABI as the product.
+fn transparent_field(
+    compilation: &Compilation,
+    ty: TypeId,
+    cancellation: &CancellationToken,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Option<TypeId>, FactQueryError> {
+    let TypeData::Named { definition, substitution } = compilation.semantic_value_store()?.type_data(ty) else {
+        return Ok(None);
+    };
+
+    let representation = compilation.declared_type_representation_with_cancellation(*definition, cancellation)?;
+
+    diagnostics.extend(representation.diagnostics().iter().cloned());
+
+    if representation.value().layout() != DeclaredLayoutMode::Transparent {
+        return Ok(None);
+    }
+
+    let fields = compilation.type_fields(*definition, *substitution, cancellation)?;
+
+    Ok(match fields.as_deref() {
+        Some([field]) => Some(field.ty),
+        _ => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use bray_compiler_known::RepresentationRole;
@@ -226,6 +257,55 @@ mod tests {
     use super::{AbiField, c_struct_matches, resolve_template_type};
 
     use crate::test_support::{compilation, source_function};
+
+    #[test]
+    fn a_transparent_field_matches_what_its_one_field_matches() {
+        let compilation = compilation(
+            r#"
+            module app;
+            using core.memory;
+
+            @layout(c)
+            struct Record
+            {
+                hook: core.memory.SharedPointer<u8>;
+            }
+
+            func accept(pos value: Record) -> Record
+            {
+                return value;
+            }
+        "#,
+        );
+
+        let function = source_function(&compilation, "accept");
+
+        let signature = compilation
+            .callable_signature_template(function.into())
+            .expect("fixture `callable_signature_template` call must succeed")
+            .expect("successful fixture query must contain its expected result");
+
+        let cancellation = crate::fact::CancellationToken::new();
+        let mut diagnostics = DiagnosticBag::new();
+
+        let ty = resolve_template_type(&compilation, signature.value().result(), &cancellation, &mut diagnostics)
+            .expect("fixture template type must resolve")
+            .expect("successful fixture query must contain its expected result");
+
+        for (field, expected) in [
+            (AbiField::Pointer(RepresentationRole::ScalarU8), true),
+            (AbiField::NativePointer, true),
+            (AbiField::Scalar(RepresentationRole::ScalarUsize), false),
+        ] {
+            assert_eq!(
+                c_struct_matches(&compilation, ty, &[field], &cancellation, &mut diagnostics)
+                    .expect("fixture `c_struct_matches` call must succeed"),
+                expected
+            );
+        }
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
 
     #[test]
     fn native_record_arrays_match_the_exact_element_and_extent() {

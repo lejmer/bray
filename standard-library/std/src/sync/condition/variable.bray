@@ -22,8 +22,10 @@ struct ConditionVariable
             storage = std.memory.uninit_from<SpinLock<std.sync.condition.Queue>>(
                 SpinLock<std.sync.condition.Queue>(
                     {
-                        head = core.atomic.initialize<DataPointer<std.sync.condition.Waiter>>(
-                            std.memory.null<std.sync.condition.Waiter>()
+                        head = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
+                            trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
+                                std.memory.null<std.sync.condition.Waiter>()
+                            )
                         )
                     }
                 ),
@@ -105,11 +107,15 @@ struct ConditionVariable
 
         let waiter: std.sync.condition.Waiter =
         {
-            previous = core.atomic.initialize<DataPointer<std.sync.condition.Waiter>>(
-                std.memory.null<std.sync.condition.Waiter>()
+            previous = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
+                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
+                    std.memory.null<std.sync.condition.Waiter>()
+                )
             ),
-            next = core.atomic.initialize<DataPointer<std.sync.condition.Waiter>>(
-                std.memory.null<std.sync.condition.Waiter>()
+            next = core.atomic.initialize<core.memory.SharedPointer<std.sync.condition.Waiter>>(
+                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(
+                    std.memory.null<std.sync.condition.Waiter>()
+                )
             ),
             signalled = core.atomic.initialize<u32>(0),
         };
@@ -123,9 +129,12 @@ struct ConditionVariable
             let mut held = queue.lock();
             let list = held.get();
 
-            let head = core.atomic.load<DataPointer<std.sync.condition.Waiter>, 0>(&list.head);
+            let head = (core.atomic.load<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(&list.head)).address;
 
-            core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&waiter.next, head);
+            core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                &waiter.next,
+                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(head)
+            );
 
             if !std.memory.is_null<std.sync.condition.Waiter>(head)
             {
@@ -133,10 +142,16 @@ struct ConditionVariable
 
                 let first = trusted std.memory.borrow_from<std.sync.condition.Waiter, Self>(&self, head);
 
-                core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&first.previous, address);
+                core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                    &first.previous,
+                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(address)
+                );
             }
 
-            core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&list.head, address);
+            core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                &list.head,
+                trusted std.memory.shared_pointer<std.sync.condition.Waiter>(address)
+            );
         }
 
         guard.unlock();
@@ -146,12 +161,21 @@ struct ConditionVariable
         {
             let mut held = queue.lock();
             let list = held.get();
-            let previous = core.atomic.load<DataPointer<std.sync.condition.Waiter>, 0>(&waiter.previous);
-            let next = core.atomic.load<DataPointer<std.sync.condition.Waiter>, 0>(&waiter.next);
+
+            let previous = (core.atomic.load<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                &waiter.previous
+            )).address;
+
+            let next = (core.atomic.load<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                &waiter.next
+            )).address;
 
             if std.memory.is_null<std.sync.condition.Waiter>(previous)
             {
-                core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&list.head, next);
+                core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                    &list.head,
+                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(next)
+                );
             }
             else
             {
@@ -159,7 +183,10 @@ struct ConditionVariable
 
                 let before = trusted std.memory.borrow_from<std.sync.condition.Waiter, Self>(&self, previous);
 
-                core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&before.next, next);
+                core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                    &before.next,
+                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(next)
+                );
             }
 
             if !std.memory.is_null<std.sync.condition.Waiter>(next)
@@ -168,7 +195,10 @@ struct ConditionVariable
 
                 let after = trusted std.memory.borrow_from<std.sync.condition.Waiter, Self>(&self, next);
 
-                core.atomic.store<DataPointer<std.sync.condition.Waiter>, 0>(&after.previous, previous);
+                core.atomic.store<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+                    &after.previous,
+                    trusted std.memory.shared_pointer<std.sync.condition.Waiter>(previous)
+                );
             }
         }
 
@@ -234,7 +264,10 @@ struct ConditionVariable
 
         let mut held = queue.lock();
         let list = held.get();
-        let mut current = core.atomic.load<DataPointer<std.sync.condition.Waiter>, 0>(&list.head);
+
+        let mut current = (core.atomic.load<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(
+            &list.head
+        )).address;
 
         while !std.memory.is_null<std.sync.condition.Waiter>(current)
         {
@@ -253,7 +286,7 @@ struct ConditionVariable
                 }
             }
 
-            current = core.atomic.load<DataPointer<std.sync.condition.Waiter>, 0>(&waiter.next);
+            current = (core.atomic.load<core.memory.SharedPointer<std.sync.condition.Waiter>, 0>(&waiter.next)).address;
         }
     }
 }

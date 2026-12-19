@@ -156,7 +156,7 @@ trusted internal func take_scope_execution(
         )
         uses(raw_memory, layout_reinterpret, unchecked_alias)
     {
-        let address = trusted std.memory.reinterpret<Scope, u8>(owner.resource);
+        let address = trusted std.memory.reinterpret<Scope, u8>(owner.resource.address);
 
         let permit = trusted lambda(
             pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,

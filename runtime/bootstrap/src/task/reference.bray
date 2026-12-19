@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using std.numeric;
@@ -102,7 +102,7 @@ trusted internal func retain_locked(
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.address_of<Slot>(slot),
+            pointer = trusted std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
             runtime = runtime,
             handle = handle
         };
@@ -134,7 +134,7 @@ trusted internal func retain_locked(
 internal struct Reference
 {
     acquisition: Marker;
-    pointer: DataPointer<Slot>;
+    pointer: core.memory.SharedOwner<Slot>;
     runtime: u64;
     handle: u64;
 }
@@ -221,7 +221,7 @@ trusted internal func cell(pos owner: &Reference) -> &Slot
         )
         executes(pure, total)
     {
-        return owner.pointer;
+        return owner.pointer.address;
     };
 
     return trusted std.memory.borrow_from<Slot, Reference>(owner, trusted pointer(owner));
@@ -300,7 +300,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     return
     {
         acquisition = Marker {},
-        pointer = owner.pointer,
+        pointer = trusted std.memory.shared_owner<Slot>(owner.pointer.address),
         runtime = owner.runtime,
         handle = owner.handle
     };

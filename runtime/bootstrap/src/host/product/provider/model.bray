@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.provider;
@@ -22,7 +22,7 @@ internal struct ProviderDependency
     trusted destruct()
         uses(foreign_call)
     {
-        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.root.callbacks)
+        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.root.callbacks.address)
         {
             let permit = trusted lambda(pos owner: &ProviderDependency)
                 requires(trusted native_host())
@@ -51,7 +51,7 @@ internal struct LoadedProvider
     trusted destruct()
         uses(foreign_call)
     {
-        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.native.callbacks)
+        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(self.native.callbacks.address)
         {
             let permit = trusted lambda(pos owner: &LoadedProvider)
                 requires(trusted native_host())
@@ -157,7 +157,10 @@ trusted internal func pin_provider(pos provider: &LoadedProvider) -> RootCallbac
 }
 
 trusted internal func activation_value(pos descriptor: &Descriptor) -> &core.atomic.Atomic<usize>
-    requires(trusted native_host(), assert(!core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation)))
+    requires(
+        trusted native_host(),
+        assert(!core.memory.is_null<core.atomic.Atomic<usize>>(descriptor.activation.address))
+    )
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
@@ -177,7 +180,7 @@ trusted internal func activation_value(pos descriptor: &Descriptor) -> &core.ato
         )
         executes(pure, total)
     {
-        return descriptor.activation;
+        return descriptor.activation.address;
     };
 
     return trusted std.memory.borrow_from<core.atomic.Atomic<usize>, Descriptor>(
@@ -251,8 +254,11 @@ trusted internal func same_provider(pos established: &LoadedProvider, pos incomi
     uses(raw_memory, intrinsic)
 {
     if established.services != incoming.services || established.native.context != incoming.native.context ||
-        (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(established.native.callbacks)) !=
-        trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(incoming.native.callbacks)
+        (trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(
+            established.native.callbacks.address
+        )) != trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(
+            incoming.native.callbacks.address
+        )
     {
         return false;
     }
@@ -326,6 +332,8 @@ trusted internal func acquire_loaded_root(pos owner: &LoadedProvider) -> bray.ru
     {
         context = trusted core.target.expose_address<Residency>(std.memory.address_of<Residency>(cell)),
         acquisition = bray.runtime.bootstrap.provider.Acquisition {},
-        callbacks = trusted bray.runtime.bootstrap.domain.root_callbacks()
+        callbacks = trusted std.memory.shared_pointer<bray.runtime.bootstrap.provider.Callbacks>(
+            trusted bray.runtime.bootstrap.domain.root_callbacks()
+        )
     };
 }

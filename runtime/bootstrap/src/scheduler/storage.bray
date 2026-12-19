@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
@@ -117,7 +117,7 @@ trusted internal func initialize(
     return
     {
         acquisition = Acquisition {},
-        pointer = pointer
+        pointer = trusted std.memory.shared_owner<Domain>(pointer)
     };
 }
 
@@ -169,7 +169,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
         )
         executes(pure, total)
     {
-        return owner.pointer;
+        return owner.pointer.address;
     };
 
     return trusted std.memory.borrow_from<Domain, Reference>(owner, trusted pointer(owner));
@@ -233,15 +233,15 @@ trusted internal func destroy_reference(pos reference: Reference)
         let permit = trusted lambda(pos owner: &Reference)
             requires(trusted retained(owner = owner))
             ensures(
-                trusted core.memory.valid_read<Domain>(pointer = owner.pointer, count = 1),
-                trusted core.memory.aligned_for<Domain>(pointer = owner.pointer),
-                trusted core.memory.initialized_as<Domain>(pointer = owner.pointer)
+                trusted core.memory.valid_read<Domain>(pointer = owner.pointer.address, count = 1),
+                trusted core.memory.aligned_for<Domain>(pointer = owner.pointer.address),
+                trusted core.memory.initialized_as<Domain>(pointer = owner.pointer.address)
             )
             executes(pure, total) {};
 
         trusted permit(owner);
 
-        return trusted std.memory.read<Domain>(owner.pointer);
+        return trusted std.memory.read<Domain>(owner.pointer.address);
     };
 
     _ = trusted take(&owner);

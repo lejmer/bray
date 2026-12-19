@@ -83,7 +83,7 @@ trusted internal func publish_driver(
     ensures(result.1 matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result.1))
     uses(intrinsic)
 {
-    let resource = execution.resource;
+    let resource = execution.resource.address;
     let selected = trusted borrow_execution(&execution);
     let (published, previous) = trusted bray.runtime.bootstrap.host.exchange_attachment_execution(execution);
 

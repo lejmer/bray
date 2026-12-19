@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.provider;
 
 using core.memory;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.host;
 
@@ -47,12 +47,12 @@ internal struct Reference
 {
     acquisition: Acquisition;
     context: usize;
-    callbacks: DataPointer<Callbacks>;
+    callbacks: core.memory.SharedPointer<Callbacks>;
 
     func valid() -> bool
         executes(pure, total)
     {
-        return !core.memory.is_null<Callbacks>(self.callbacks) || self.context == 0;
+        return !core.memory.is_null<Callbacks>(self.callbacks.address) || self.context == 0;
     }
 }
 
@@ -66,7 +66,7 @@ trusted internal func resident_reference() -> Reference
     {
         acquisition = Acquisition {},
         context = 0,
-        callbacks = std.memory.null<Callbacks>()
+        callbacks = trusted std.memory.shared_pointer<Callbacks>(std.memory.null<Callbacks>())
     };
 }
 
@@ -81,7 +81,7 @@ trusted internal func release_owned(pos reference: Reference)
     requires(trusted native_owned_reference(reference = &reference))
     uses(foreign_call)
 {
-    if !core.memory.is_null<Callbacks>(reference.callbacks)
+    if !core.memory.is_null<Callbacks>(reference.callbacks.address)
     {
         let permitted = trusted lambda(pos reference: &Reference)
             requires(trusted native_owned_reference(reference = reference))
@@ -97,7 +97,10 @@ trusted internal func release_owned(pos reference: Reference)
 }
 
 trusted internal func callbacks(pos reference: &Reference) -> Callbacks
-    requires(trusted native_reference(reference = reference), !core.memory.is_null<Callbacks>(reference.callbacks))
+    requires(
+        trusted native_reference(reference = reference),
+        !core.memory.is_null<Callbacks>(reference.callbacks.address)
+    )
     ensures(trusted native_callback(context = reference.context))
     executes(pure, total)
     uses(raw_memory)
@@ -111,7 +114,7 @@ trusted internal func callbacks(pos reference: &Reference) -> Callbacks
         )
         executes(pure, total)
     {
-        return reference.callbacks;
+        return reference.callbacks.address;
     };
 
     return trusted std.memory.read<Callbacks>(trusted address(reference));
@@ -128,7 +131,7 @@ trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>
     {
         let selected = trusted bray.runtime.bootstrap.host.product.descriptor(key);
 
-        if !core.memory.is_null<bray.runtime.bootstrap.host.product.ProviderOperations>(selected.provider)
+        if !core.memory.is_null<bray.runtime.bootstrap.host.product.ProviderOperations>(selected.provider.address)
         {
             let address = trusted lambda(
                 pos descriptor: &bray.runtime.bootstrap.host.product.Descriptor
@@ -148,7 +151,7 @@ trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>
                 )
                 executes(pure, total)
             {
-                return descriptor.provider;
+                return descriptor.provider.address;
             };
 
             let operations = trusted std.memory.read<bray.runtime.bootstrap.host.product.ProviderOperations>(

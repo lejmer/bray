@@ -87,11 +87,11 @@ trusted internal func form_provider(
     let mut result = invalid_provider(3);
 
     if binding.version == bray.runtime.bootstrap.host.product.ABI_VERSION && binding.services & 1 != 0 &&
-        binding.services & ~3 == 0 && (core.memory.is_null<u8>(selected.execution) || binding.services & 2 != 0) &&
-        !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation) && !core.memory.is_null<
+        binding.services & ~3 == 0 && (core.memory.is_null<u8>(selected.execution.address) || binding.services & 2 !=
+        0) && !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation.address) && !core.memory.is_null<
         ProviderOperations
-    >(selected.provider) && !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(
-        binding.provider.callbacks
+    >(selected.provider.address) && !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(
+        binding.provider.callbacks.address
     ) && (binding.dependency_count == 0 || !core.memory.is_null<ProviderHandle>(binding.dependencies))
     {
         let permitted = trusted lambda(pos binding: &ProviderBinding)
@@ -271,7 +271,7 @@ trusted internal func notify_provider(
                         if product.state.phase matches Closing | WaitingForWorkers | Closed | Failed &&
                             provider.native.context == context && (trusted core.target.expose_address<
                             bray.runtime.bootstrap.provider.Callbacks
-                        >(provider.native.callbacks)) == trusted core.target.expose_address<
+                        >(provider.native.callbacks.address)) == trusted core.target.expose_address<
                             bray.runtime.bootstrap.provider.Callbacks
                         >(callbacks)
                         {

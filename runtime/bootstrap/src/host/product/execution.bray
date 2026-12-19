@@ -131,7 +131,7 @@ trusted internal func execution_factory(pos descriptor: &Descriptor) -> Executio
     requires(trusted native_host())
     uses(layout_reinterpret)
 {
-    if std.memory.is_null<u8>(descriptor.execution)
+    if std.memory.is_null<u8>(descriptor.execution.address)
     {
         return none;
     }
@@ -145,5 +145,5 @@ trusted internal func execution_factory(pos descriptor: &Descriptor) -> Executio
         return trusted std.memory.function.from_data<ExecutionFactory>(pointer);
     };
 
-    return trusted std.memory.callable_from_pointer<ExecutionFactory>(trusted address(descriptor.execution));
+    return trusted std.memory.callable_from_pointer<ExecutionFactory>(trusted address(descriptor.execution.address));
 }

@@ -1,6 +1,7 @@
 trusted module std.sync.condition;
 
 using core.atomic;
+using core.memory;
 
 struct Marker {}
 
@@ -8,12 +9,12 @@ trusted predicate valid(marker: &Marker);
 
 struct Queue
 {
-    head: core.atomic.Atomic<DataPointer<Waiter>>;
+    head: core.atomic.Atomic<core.memory.SharedPointer<Waiter>>;
 }
 
 struct Waiter
 {
-    previous: core.atomic.Atomic<DataPointer<Waiter>>;
-    next: core.atomic.Atomic<DataPointer<Waiter>>;
+    previous: core.atomic.Atomic<core.memory.SharedPointer<Waiter>>;
+    next: core.atomic.Atomic<core.memory.SharedPointer<Waiter>>;
     signalled: core.atomic.Atomic<u32>;
 }

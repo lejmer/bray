@@ -166,3 +166,38 @@ trusted internal func slice_pointer_mut<T>(pos values: &mut [T], count: usize) -
 
     return address_of_mut<T>(&mut values[0]);
 }
+
+// The caller vouches that several threads can access the memory at `address`, and that the result doesn't own what
+// is stored there.
+trusted internal func shared_pointer<T>(pos address: DataPointer<T>) -> core.memory.SharedPointer<T>
+    executes(pure, total)
+{
+    let shared = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
+        ensures(trusted core.memory.shared_access<T>(pointer = result))
+        executes(pure, total)
+    {
+        return pointer;
+    };
+
+    return
+    {
+        address = trusted shared(address)
+    };
+}
+
+// The caller vouches that the result owns the `T` at `address`, while other values can still reach it.
+trusted internal func shared_owner<T>(pos address: DataPointer<T>) -> core.memory.SharedOwner<T>
+    executes(pure, total)
+{
+    let owned = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
+        ensures(trusted core.memory.shared_ownership<T>(pointer = result))
+        executes(pure, total)
+    {
+        return pointer;
+    };
+
+    return
+    {
+        address = trusted owned(address)
+    };
+}

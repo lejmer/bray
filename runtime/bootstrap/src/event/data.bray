@@ -15,7 +15,7 @@ internal struct ReferenceAcquisition {}
 @layout(c)
 internal struct Reference
 {
-    pointer: DataPointer<Domain>;
+    pointer: core.memory.SharedOwner<Domain>;
     acquisition: ReferenceAcquisition;
 }
 

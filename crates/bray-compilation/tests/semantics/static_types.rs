@@ -41,6 +41,29 @@ fn a_static_has_a_type_whose_values_can_end_anywhere() {
 }
 
 #[test]
+fn threads_can_share_the_type_of_a_product_static() {
+    let unshared = unmet(DiagnosticNoteKind::ShareProductStatic);
+
+    assert_eq!(
+        errors("static Pointer: DataPointer<u8>? = none;"),
+        std::slice::from_ref(&unshared)
+    );
+
+    // Each thread has its own thread-local static.
+    assert_eq!(errors("@thread_local static Pointer: DataPointer<u8>? = none;"), []);
+
+    assert_eq!(
+        errors("static Empty<T>: T?\n    with(disposable<T>()) = none;"),
+        std::slice::from_ref(&unshared)
+    );
+
+    assert_eq!(
+        errors("static Empty<T>: T?\n    with(disposable<T>(), transferable<&T>()) = none;"),
+        []
+    );
+}
+
+#[test]
 fn what_a_guarded_part_of_a_static_holds_is_self_contained() {
     let borrowing = unmet(DiagnosticNoteKind::GuardSelfContainedContent);
 

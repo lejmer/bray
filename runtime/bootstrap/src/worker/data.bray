@@ -16,7 +16,7 @@ internal struct Marker {}
 internal struct Reference
 {
     marker: Marker;
-    pointer: DataPointer<Domain>;
+    pointer: core.memory.SharedOwner<Domain>;
 }
 
 internal callable Operation =
@@ -127,7 +127,7 @@ internal struct ScopeMarker {}
 internal struct WorkerReference
 {
     marker: WorkerMarker;
-    pointer: DataPointer<Worker>;
+    pointer: core.memory.SharedOwner<Worker>;
 }
 
 // A formation claim and its committed native descriptor keep one complete carrier.

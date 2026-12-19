@@ -14,7 +14,7 @@ internal struct Marker {}
 internal struct Reference
 {
     acquisition: Marker;
-    pointer: DataPointer<Domain>;
+    pointer: core.memory.SharedOwner<Domain>;
 }
 
 internal struct Domain

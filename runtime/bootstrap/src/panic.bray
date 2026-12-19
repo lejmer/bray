@@ -180,7 +180,7 @@ trusted internal func panic_report_construction(
     report.provider_context = provider.context;
 
     report.provider_callbacks = trusted core.target.expose_address<bray.runtime.bootstrap.provider.Callbacks>(
-        provider.callbacks
+        provider.callbacks.address
     );
 
     return report;

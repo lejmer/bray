@@ -199,7 +199,7 @@ const STATIC_OWNERS: &str = r#"
     static HELD: Holder = { owner = seal(5), count = 2 };
     static SIZED<const N: u32>: Owner = seal(N);
     static PLAIN: Owner = plain(5);
-    static REGION: Region = region();
+    @thread_local static REGION: Region = region();
 
     func inspect(pos marker: &Marker, pos id: u32 = 5) requires(trusted sealed(marker = marker, id = id)) {}
     func inspect_all(pos owner: &Owner) requires(trusted sealed(marker = &owner.mark, id = owner.id)) {}

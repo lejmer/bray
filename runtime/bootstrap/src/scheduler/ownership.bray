@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.atomic;
 using core.target;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.host;
 
@@ -49,7 +50,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
             return
             {
                 acquisition = Acquisition {},
-                pointer = owner.pointer
+                pointer = trusted std.memory.shared_owner<Domain>(owner.pointer.address)
             };
         }
 
@@ -88,7 +89,7 @@ trusted internal func release_reference(pos reference: Reference) -> Reference?
             return
             {
                 acquisition = Acquisition {},
-                pointer = reference.pointer
+                pointer = trusted std.memory.shared_owner<Domain>(reference.pointer.address)
             };
         }
 
