@@ -756,7 +756,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
 }
 
 #[test]
-fn generated_finalizer_transfers_only_a_completed_error_payload() {
+fn generated_finalizer_reports_a_returned_error_then_ends_it() {
     let compilation = compilation(
         r#"
         module app;
@@ -859,7 +859,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     let error = generated.block(unmatched.target()).expect("fixture MIR block must exist");
 
-    let (transfer_block, incident, producer) = generated
+    let (report_block, payload) = generated
         .blocks_with_ids()
         .find_map(|(id, block)| {
             block.operations().iter().find_map(|operation| {
@@ -868,18 +868,20 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
                     .expect("fixture MIR operation must exist")
                     .kind()
                 {
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
-                        incident,
-                        producer,
-                        ..
-                    }) => Some((id, incident, producer)),
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { incident, .. }) => {
+                        Some((id, incident))
+                    }
                     _ => None,
                 }
             })
         })
-        .expect("completed finalizer error retains one transfer");
+        .expect("completed finalizer error has one report");
 
-    let payload = incident;
+    assert_eq!(
+        report_block,
+        unmatched.target(),
+        "the error is reported where the finalizer returns it"
+    );
 
     assert!(error.operations().iter().any(|id| matches!(
         generated.operation(*id).expect("fixture MIR operation must exist").kind(),
@@ -887,7 +889,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     )));
 
     let MirTerminatorKind::BeginCleanup(broadcast) = error.terminator().kind() else {
-        panic!("the newly returned error broadcasts cancellation before waiting");
+        panic!("the reported error broadcasts cancellation before it ends");
     };
 
     let mut broadcast_id = broadcast.edge().target();
@@ -929,69 +931,31 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         panic!("shared broadcast collection proceeds directly to child resolution");
     };
 
-    let (resolution_id, resolution) = generated
+    let ends = generated
         .blocks_with_ids()
-        .find(|(_, block)| {
+        .filter(|(_, block)| {
             block.operations().iter().any(|id| {
                 matches!(
                     generated.operation(*id).expect("fixture `iter` call must succeed").kind(),
-                    MirOperationKind::Quiesce { place, .. } if place == payload
+                    MirOperationKind::Cleanup { phase: MirCleanupPhase::LifecycleResolution, place, .. }
+                        if place == payload
                 )
             })
         })
-        .expect("retained error has a quiescence operation");
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
 
-    assert!(resolution.operations().iter().any(|id| matches!(
-        generated.operation(*id).expect("fixture MIR operation must exist").kind(),
-        MirOperationKind::Quiesce { place, .. } if place == payload
-    )));
-
-    assert!(generated.operations().iter().any(|operation| matches!(
-        operation.kind(), MirOperationKind::Call(call) if call.target() == &MirCallTarget::Direct(*producer)
-    )));
-
-    let owner = compilation
-        .concrete_codegen_lifecycle(
-            MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
-            &target,
-        )
-        .expect("fixture `concrete_codegen_lifecycle` call must succeed");
-
-    let cancellation = CancellationToken::new();
-    let mut requirements = Vec::new();
-
-    for (operation_id, operation) in generated.operations_with_ids() {
-        if matches!(operation.kind(), MirOperationKind::Call(call) if call.target() == &MirCallTarget::Direct(*producer))
-            || matches!(
-                operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { .. })
-            )
-        {
-            requirements.push(
-                compilation
-                    .operation_outgoing_requirements(&owner, operation_id, operation.kind(), &target, &cancellation)
-                    .expect("fixture `operation_outgoing_requirements` call must succeed")
-                    .expect("successful fixture query must contain its expected result"),
-            );
-        }
-    }
-
-    assert_eq!(requirements.len(), 2);
-
-    assert_eq!(
-        requirements[0], requirements[1],
-        "retention reuses the producing invocation's exact admitted descriptor"
-    );
-
-    assert_eq!(requirements[0].len(), 1);
+    let [resolution_id] = ends[..] else {
+        panic!("the reported error ends once, by its finalizer and destructor: {ends:?}");
+    };
 
     let reachable = |start| bray_ir::reachable_blocks(&generated, [start], &Default::default());
 
     assert_eq!(broadcast_complete.edge().target(), resolution_id);
 
     assert!(
-        reachable(resolution_id).contains(&transfer_block),
-        "shared quiescence retains the payload before transfer on every outcome"
+        reachable(report_block).contains(&resolution_id),
+        "the report borrows the error before it ends"
     );
 
     let collections = generated
@@ -1019,10 +983,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     );
 
     for target in [panicked.target(), cancelled.target(), matched.target()] {
-        assert!(
-            !reachable(target).contains(&transfer_block),
-            "only a returned Error owns an incident payload"
-        );
+        assert!(!reachable(target).contains(&report_block), "only a returned Error is reported");
     }
 
     let (destroy_id, destroyed, abandoned) = generated
@@ -1090,7 +1051,7 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
             operation.kind(),
             MirOperationKind::Destroy { place, .. } if place == payload
         )),
-        "the transferred payload stays owned by the incident chain"
+        "the end of the reported error runs its finalizer before its destructor"
     );
 }
 

@@ -30,7 +30,7 @@ pub(crate) use production::{
 };
 pub(crate) use queries::{
     assert_boolean_constants, callable_body_key, declaration_diagnostics, diagnostic_source_fragments,
-    executing_operations, source_function_parameter_type, source_module_function_body_key,
+    executing_operations, reported_error_ends, source_function_parameter_type, source_module_function_body_key,
     source_named_trait_callable_fulfillment_body_key, symbol_graph,
 };
 pub(crate) use runtime::{
