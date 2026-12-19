@@ -52,6 +52,69 @@ trusted func main() uses(manual_alloc)
 }
 
 #[test]
+fn inline_assembly_inputs_and_labels_may_come_in_tuple_values() {
+    let compilation = crate::test_support::compilation(
+        r#"trusted module app;
+
+using core.target;
+using core.memory;
+
+func alternate() -> never
+{
+    loop {}
+}
+
+trusted func main() -> i32
+    uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+{
+    let mut value: u8 = 11;
+    let pointer = core.memory.address_of_mut<u8>(&mut value);
+    let inputs = (pointer,);
+
+    core.target.assembly<(DataPointer<u8>,), unit>(
+        template = "",
+        constraints = "m",
+        clobbers = "memory",
+        features = "",
+        options = 0,
+        inputs = inputs,
+    );
+
+    let values: (i32,) = (42,);
+    let labels: (func() -> never,) = (alternate,);
+
+    let branching: (i32,) = core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
+        template = "",
+        constraints = "+reg,label",
+        clobbers = "",
+        features = "",
+        options = 1,
+        inputs = values,
+        labels = labels,
+    );
+
+    return branching.0;
+}
+"#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let result = crate::test_support::source_function_lowering(&compilation, "main");
+    let mir = lowered_mir(&result);
+
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Memory(memory) if matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. }))));
+
+    assert!(mir.blocks().iter().any(|block| matches!(block.terminator().kind(),
+        MirTerminatorKind::InlineAssembly(assembly) if assembly.alternates().len() == 1)));
+}
+
+#[test]
 fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../xtask/fixtures/native-execution/standard-string.bray"),
