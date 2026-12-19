@@ -964,3 +964,62 @@ fn borrowed_trait_view_reports_missing_fulfillment() {
         bray_diagnostics::DiagnosticKind::CheckingMissingTraitFulfillment,
     );
 }
+
+#[test]
+fn borrowed_trait_view_default_keeps_what_its_expression_keeps() {
+    for (seed, valid) in [("executes(pure, total)", true), ("", false)] {
+        let application = compilation(&format!(
+            r#"
+            module app;
+
+            trait Value
+            {{
+                func seed() -> i32
+                    {seed};
+
+                func read(pos fallback: i32 = self.seed()) -> i32
+                    executes(pure, total);
+            }}
+
+            struct Cell
+            {{
+                marker: i32;
+            }}
+
+            impl cell_value = Cell(Value)
+            {{
+                func seed() -> i32
+                    {seed}
+                {{
+                    return self.marker;
+                }}
+
+                func read(pos fallback: i32 = 0) -> i32
+                    executes(pure, total)
+                {{
+                    return fallback;
+                }}
+            }}
+
+            func read(pos value: &view Value) -> i32
+                executes(pure)
+            {{
+                return value.read();
+            }}
+            "#
+        ));
+
+        if valid {
+            assert!(
+                application.check_diagnostics().is_empty(),
+                "{:?}",
+                application.check_diagnostics()
+            );
+        } else {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                application.check_diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+            );
+        }
+    }
+}

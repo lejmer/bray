@@ -229,7 +229,9 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
         },
     );
 
-    for (promise, valid) in [("pure", true), ("pure, total", false)] {
+    // The omitted argument keeps what `self.zeta()` keeps, and a total body relies on the total promises of the view's
+    // members.
+    for promise in ["pure", "pure, total"] {
         let (backend, codegen) = codegen_configuration();
 
         let request = crate::CompilationRequest::with_options(
@@ -274,16 +276,7 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
         let compilation =
             crate::Compilation::load_with_codegen(request, codegen).expect("imported view consumer must load");
 
-        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, promise);
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                compilation.check_diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            );
-
-            continue;
-        }
+        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), true, promise);
 
         assert_trait_view_call_guarantees(&compilation, "exercise", 3);
 
