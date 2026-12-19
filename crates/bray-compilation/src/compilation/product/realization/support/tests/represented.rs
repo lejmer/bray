@@ -551,3 +551,60 @@ fn allocation_owner_ends_balance_their_admissions() {
     assert_eq!(destructors.len(), 1);
     assert_eq!(deallocation_discharges(&destructors[0]), 1);
 }
+
+#[test]
+fn releasing_owned_storage_alone_discharges_its_owner() {
+    let compilation = crate::test_support::compilation("module app; func main() {}");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
+
+    let payload = values.intern_type(TypeData::tuple([])).expect("owned payload type must intern");
+
+    let heap = compilation
+        .available_compiler_known_symbols()
+        .declaration_symbol::<bray_symbols::StructSymbolId>(
+            &bray_compiler_known::CompilerKnownDeclarationKey::try_new("Heap")
+                .expect("compiler-known Heap key must validate"),
+        )
+        .expect("compiler-known Heap must be available");
+
+    let storage = crate::compilation::substitution::named_type(values, bray_symbols::NamedTypeSymbolId::Struct(heap))
+        .expect("Heap storage type must intern");
+
+    let owned = values
+        .intern_type(TypeData::OwnedIndirection { storage, target: payload })
+        .expect("owned indirection type must intern");
+
+    let release = generated_lifecycle(
+        &compilation,
+        &codegen_target(&compilation),
+        MirHelperReference::ReleaseOwnedStorage(owned),
+        180,
+    );
+
+    assert_eq!(release.validate(), Ok(()));
+
+    let exits = release
+        .blocks()
+        .iter()
+        .filter(|block| {
+            matches!(
+                block.terminator().kind(),
+                bray_ir::MirTerminatorKind::Return { .. }
+                    | bray_ir::MirTerminatorKind::PropagatePanic { .. }
+                    | bray_ir::MirTerminatorKind::PropagateCancellation { .. }
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!exits.is_empty());
+
+    for block in exits {
+        assert!(
+            block.operations().iter().any(|&operation| matches!(
+                release.operation(operation).expect("block operations belong to the unit").kind(),
+                MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == owned
+            )),
+            "every exit of a storage-only release gives back the owner's outgoing records"
+        );
+    }
+}
