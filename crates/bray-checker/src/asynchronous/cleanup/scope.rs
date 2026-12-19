@@ -263,7 +263,7 @@ where
         let destructor = bray_bound_tree::storage_identity_is_destructor_receiver(request.unit(), storage, identity);
 
         let parts = match (ty, root.and_then(|access| storage.access(access))) {
-            (Some(ty), Some(root)) if destructor || !moved.is_empty() => cleanup_shapes.represented_parts(
+            (Some(ty), Some(_)) if destructor || !moved.is_empty() => cleanup_shapes.represented_parts(
                 ty,
                 &moved,
                 if destructor {
@@ -271,7 +271,6 @@ where
                 } else {
                     CleanupExpansion::MovedPaths
                 },
-                root.source(),
             )?,
             _ => None,
         };

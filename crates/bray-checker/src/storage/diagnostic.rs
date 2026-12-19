@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId, StoragePlan,
-    StorageProjection,
+    BoundSourceAnchor, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
+    StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -88,16 +88,7 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let mut spans = origins
             .iter()
-            .map(|origin| {
-                let source = match origin {
-                    RejectionOrigin::Access(access) => {
-                        storage.access(*access).expect("a move keeps its planned access").source()
-                    }
-                    RejectionOrigin::Source(source) => *source,
-                };
-
-                request.source(source).span()
-            })
+            .map(|origin| request.source(origin_source(storage, *origin)).span())
             .filter(|span| diagnostic.primary_span() != Some(*span))
             .collect::<Vec<_>>();
 
@@ -340,6 +331,45 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
     }
 
     Ok(diagnostics)
+}
+
+/// Reports the values with whole-value lifecycle behavior that may end without a part, at each partial move that leaves
+/// one so.
+pub fn incomplete_end_diagnostics<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    storage: &StoragePlan,
+    incomplete: &[crate::body::IncompleteEnd],
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
+    let mut diagnostics = DiagnosticBag::new();
+
+    for crate::body::IncompleteEnd { origin, ty } in incomplete {
+        let span = request.source(origin_source(storage, *origin)).span();
+
+        diagnostics.add(
+            Diagnostic::new(
+                DiagnosticId::from_index(diagnostics.len()),
+                DiagnosticKind::CheckingIncompleteLifecycleStorage,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
+            .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                request.context(),
+                *ty,
+            )?))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
+        );
+    }
+
+    Ok(diagnostics)
+}
+
+/// Returns the source of the operation that makes a body reject something.
+fn origin_source(storage: &StoragePlan, origin: RejectionOrigin) -> BoundSourceAnchor {
+    match origin {
+        RejectionOrigin::Access(access) => storage.access(access).expect("a move keeps its planned access").source(),
+        RejectionOrigin::Source(source) => source,
+    }
 }
 
 /// Returns the purpose that a message gives an access, from what the access does to its place.

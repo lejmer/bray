@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use bray_bound_tree::{
     AsyncCleanupPhases, AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause, StorageCleanupType,
@@ -95,8 +95,6 @@ where
     pub(in crate::asynchronous) request: CheckerUnitView<'request, C>,
     pub(crate) completed: std::sync::Arc<BTreeMap<TypeId, CleanupShape>>,
     pub(crate) cleanup_types: BTreeMap<TypeId, StorageCleanupType>,
-    pub(in crate::asynchronous) recursive_cleanup: bool,
-    pub(in crate::asynchronous) expanded_types: BTreeSet<TypeId>,
     pub(crate) requirements: Option<std::sync::Arc<super::StorageCleanupRequirements>>,
     limit_exceeded: bool,
     // Query diagnostics are cloned because the cleanup result owns them independently.
@@ -112,8 +110,6 @@ where
             request,
             completed: std::sync::Arc::new(BTreeMap::new()),
             cleanup_types: BTreeMap::new(),
-            recursive_cleanup: false,
-            expanded_types: BTreeSet::new(),
             requirements: None,
             limit_exceeded: false,
             diagnostics: DiagnosticBag::new(),
@@ -599,34 +595,6 @@ where
         self.diagnostics.add_range(diagnostics);
 
         Ok(ty)
-    }
-
-    pub(in crate::asynchronous) fn report_incomplete_lifecycle(
-        &mut self,
-        ty: TypeId,
-        source: bray_bound_tree::BoundSourceAnchor,
-    ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        use bray_diagnostics::{
-            Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-            DiagnosticNoteKind, SeverityKind,
-        };
-
-        let span = self.request.source(source).span();
-        let ty = crate::diagnostic::diagnostic_type(self.request.context(), ty)?;
-
-        self.diagnostics.add(
-            Diagnostic::new(
-                crate::diagnostic::diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::CheckingIncompleteLifecycleStorage,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
-            .with_arg(DiagnosticArg::actual_type(ty))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
-        );
-
-        Ok(())
     }
 }
 

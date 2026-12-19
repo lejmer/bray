@@ -20,6 +20,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 pub(super) struct EndedTypes {
     /// The parts of those that end part by part.
     pub(super) parts: HashMap<TypeId, Vec<MirProjection>>,
+    /// Those of them with whole-value lifecycle behavior, a finalizer or a destructor, which never end part by part.
+    pub(super) whole_lifecycle: BTreeSet<TypeId>,
     pub(super) owners: BTreeSet<TypeId>,
     /// What the finalizers promise that can have nothing to do, or that can be known to return no error.
     pub(super) finalizers: HashMap<TypeId, FinalizerPromise>,
@@ -56,9 +58,14 @@ impl Compilation {
         }
 
         let mut parts = HashMap::new();
+        let mut whole_lifecycle = BTreeSet::new();
 
         for ty in moved_out {
             parts.insert(ty, self.cleanup_parts(ty)?);
+
+            if self.has_whole_value_lifecycle(ty, cancellation)? {
+                whole_lifecycle.insert(ty);
+            }
         }
 
         let mut owners = parts
@@ -89,7 +96,23 @@ impl Compilation {
             }
         }
 
-        Ok(EndedTypes { parts, owners, finalizers })
+        Ok(EndedTypes { parts, whole_lifecycle, owners, finalizers })
+    }
+
+    /// Whether a type declares whole-value lifecycle behavior: a finalizer or a destructor.
+    fn has_whole_value_lifecycle(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        let TypeData::Named { definition, .. } = self.semantic_value_store()?.type_data(ty) else {
+            return Ok(false);
+        };
+
+        let surface = self.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
+
+        Ok(surface.value().lifecycle_members().iter().any(|member| {
+            matches!(
+                member.slot(),
+                TypeAssociatedLifecycleSlot::Finalizer | TypeAssociatedLifecycleSlot::Destructor
+            )
+        }))
     }
 
     /// Returns what the declaration of a type's finalizer promises. A finalizer that never promises to be pure and

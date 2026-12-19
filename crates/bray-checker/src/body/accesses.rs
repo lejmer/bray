@@ -11,7 +11,7 @@ use super::conflicts::{LoanConflicts, loan_conflicts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::loans::{BodyLoans, LoanOrigin};
-use super::moves::missing_values;
+use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
 
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
@@ -99,17 +99,7 @@ pub fn rejected_accesses(
         rejected.entry(access).or_insert_with(|| RejectedAccess {
             access,
             effect: missing.effect,
-            reason: AccessRejection::Moved(
-                missing
-                    .moves
-                    .iter()
-                    .filter_map(|moved| {
-                        planned_access(unit, moved.location, moved.storage, &moved.projections)
-                            .map(RejectionOrigin::Access)
-                            .or_else(|| source(unit, moved.location).map(RejectionOrigin::Source))
-                    })
-                    .collect(),
-            ),
+            reason: AccessRejection::Moved(missing.moves.iter().filter_map(|moved| move_origin(unit, moved)).collect()),
         });
     }
 
@@ -261,6 +251,13 @@ pub(super) fn source(unit: &MirUnit, location: BodyLocation) -> Option<BoundSour
         MirSourceAnchor::Source(origin) => Some(origin.source_anchor()),
         _ => None,
     }
+}
+
+/// Returns the planned access of a move, or the source of its location when the program planned none.
+pub(super) fn move_origin(unit: &MirUnit, moved: &Move) -> Option<RejectionOrigin> {
+    planned_access(unit, moved.location, moved.storage, &moved.projections)
+        .map(RejectionOrigin::Access)
+        .or_else(|| source(unit, moved.location).map(RejectionOrigin::Source))
 }
 
 /// Returns the planned access with which a location reaches a place.

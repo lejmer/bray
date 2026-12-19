@@ -63,6 +63,7 @@ pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, Loan, LoanAnalysis, LoanId,
     LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges,
 };
+pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
     BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, UnprovenClauses,
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_requirements, calls_with_trusted_guarantees,

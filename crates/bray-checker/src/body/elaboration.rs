@@ -8,7 +8,7 @@ use bray_ir::{
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
-use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, mutual_borrows};
+use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, is_destructor_receiver, mutual_borrows};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, initialized_before};
@@ -191,12 +191,7 @@ pub fn cleanup_plan(
 
                                 // The destructor of the receiver is this body. A part of it that the body replaces
                                 // ends as any other value.
-                                let is_receiver = place.projections().is_empty()
-                                    && unit
-                                        .cleanup_continuation()
-                                        .is_some_and(|continuation| continuation.receiver() == place.storage());
-
-                                if is_receiver {
+                                if is_destructor_receiver(unit, place) {
                                     (path, cleanup.by_parts())
                                 } else {
                                     (path, cleanup)
@@ -695,7 +690,7 @@ impl ValueEnds<'_> {
 
 /// Returns the runs of consecutive cleanup candidates of one phase in a block, each with the place of the owner it
 /// reaches.
-fn candidate_runs(
+pub(super) fn candidate_runs(
     unit: &MirUnit,
     block: bray_ir::MirBlockId,
 ) -> Vec<(MirCleanupPhase, Vec<(MirOperationId, MirPlace)>)> {

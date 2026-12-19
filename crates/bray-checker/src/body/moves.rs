@@ -2,11 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::StorageAccessId;
 use bray_ir::{MirBlockId, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirUnit};
+use bray_symbols::TypeId;
 
+use super::accesses::{BodyOwnership, RejectionOrigin, move_origin, source};
+use super::cleanup::is_destructor_receiver;
 use super::conflicts::reads;
 use super::dataflow::{BodyLocation, ForwardResults};
+use super::elaboration::candidate_runs;
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
+use super::loans::BodyLoans;
 use super::paths::{MovePathId, MovePaths, PathReach, PathStep};
 
 /// An access that needs a value where its place may hold none.
@@ -26,6 +31,15 @@ pub(super) struct Move {
     pub(super) location: BodyLocation,
     pub(super) storage: MirStorageId,
     pub(super) projections: Box<[MirProjection]>,
+}
+
+/// A value with whole-value lifecycle behavior that may end without a part.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IncompleteEnd {
+    /// A partial move that may leave the value without the part where it ends. Without such a move, the end itself.
+    pub origin: RejectionOrigin,
+    /// The type of the value.
+    pub ty: TypeId,
 }
 
 /// One effect of a location on a place.
@@ -106,6 +120,119 @@ pub(super) fn missing_values(
     }
 
     missing
+}
+
+/// Finds the values with whole-value lifecycle behavior that may end without a part. A value ends where its owner's
+/// scope ends, on a normal exit, a return or a failing exit such as unwinding, and where an assignment replaces it.
+/// `whole_lifecycle` says whether a type has such behavior. It is asked only about the types of values whose parts the
+/// body names separately.
+///
+/// A use of such a value as a whole while it lacks a part is a use of a moved value. A destructor's receiver ends by its
+/// parts, because its own lifecycle behavior is the destructor, but a part of it with such behavior still ends whole.
+pub fn incomplete_ends(ownership: &BodyOwnership<'_>, whole_lifecycle: &dyn Fn(TypeId) -> bool) -> Vec<IncompleteEnd> {
+    let BodyOwnership {
+        unit, facts, loans: BodyLoans { initialized, .. }, ..
+    } = ownership;
+
+    let analysis = InitializationAnalysis::new(unit, facts);
+    let paths = facts.move_paths();
+    let mut found = Vec::new();
+
+    for block in facts.order() {
+        let runs = candidate_runs(unit, *block);
+
+        if runs.is_empty() {
+            continue;
+        }
+
+        initialized.replay(&analysis, unit, *block, |location, state| {
+            for (_, run) in runs.iter().filter(|(_, run)| location == BodyLocation::Operation(run[0].0)) {
+                for (_, place) in run {
+                    let Some(path) = paths.holding(place.storage(), place.projections()) else {
+                        continue;
+                    };
+
+                    let mut incomplete = Vec::new();
+
+                    if is_destructor_receiver(unit, place) {
+                        for part in paths.children(path) {
+                            incomplete_paths(paths, state, *part, whole_lifecycle, &mut incomplete);
+                        }
+                    } else {
+                        incomplete_paths(paths, state, path, whole_lifecycle, &mut incomplete);
+                    }
+
+                    for path in incomplete {
+                        let mut origins = moves_of(unit, facts, location, 0, state, path)
+                            .iter()
+                            .filter(|moved| moves_part_of(paths, moved, path))
+                            .filter_map(|moved| move_origin(unit, moved))
+                            .collect::<Vec<_>>();
+
+                        if origins.is_empty() {
+                            let end =
+                                source(unit, location).expect("the end of a value with lifecycle behavior has source");
+
+                            origins.push(RejectionOrigin::Source(end));
+                        }
+
+                        for origin in origins {
+                            let end = IncompleteEnd { origin, ty: paths.ty(path) };
+
+                            if !found.contains(&end) {
+                                found.push(end);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    found
+}
+
+/// Adds the outermost paths, `path` or paths inside it, whose value has whole-value lifecycle behavior and whose parts
+/// may not hold a value on the same control-flow paths as the value itself.
+fn incomplete_paths(
+    paths: &MovePaths,
+    state: &InitializationState,
+    path: MovePathId,
+    whole_lifecycle: &dyn Fn(TypeId) -> bool,
+    found: &mut Vec<MovePathId>,
+) {
+    if state.holds_together(paths, path) {
+        return;
+    }
+
+    if whole_lifecycle(paths.ty(path)) {
+        found.push(path);
+
+        return;
+    }
+
+    for part in paths.children(path) {
+        incomplete_paths(paths, state, *part, whole_lifecycle, found);
+    }
+}
+
+/// Whether a move takes a part out of the value of a path, rather than the whole value or a value around it.
+fn moves_part_of(paths: &MovePaths, moved: &Move, path: MovePathId) -> bool {
+    let (storage, projections) = paths.named(moved.storage, &moved.projections);
+
+    let Some(mut around) = paths.holding(storage, &projections) else {
+        return false;
+    };
+
+    while let Some(parent) = paths.parent(around) {
+        if parent == path {
+            return true;
+        }
+
+        around = parent;
+    }
+
+    false
 }
 
 /// Returns the path whose value an effect needs, when the path may not hold it.
