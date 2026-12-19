@@ -180,7 +180,9 @@ static void produce_on_workers(worker_producer* context)
 
     assert(bray_runtime_scheduler_creation(21, 0, 4, &context->scheduler) == 0);
     assert(bray_runtime_worker_creation(&context->scheduler, &callback, &context->workers) == 0);
+    // The pool starts a second worker while it counts the first one as blocked.
     assert(bray_runtime_worker_demand(&context->workers, 0, &failure) == 0);
+    assert(bray_runtime_worker_demand(&context->workers, 1, &failure) == 0);
     assert(bray_runtime_worker_demand(&context->workers, 2, &failure) == 0);
     atomic_store(&context->trigger, 1);
 
