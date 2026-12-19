@@ -756,6 +756,46 @@ fn proven_asserted_requirements_emit_no_check() {
 }
 
 #[test]
+fn an_asserted_check_after_assembly_that_gets_a_pointer_to_the_value_stays() {
+    let compilation = checked(
+        r#"
+        trusted module app;
+
+        using core.target;
+        using core.memory;
+
+        trusted func changed()
+            uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
+        {
+            let mut value: u8 = 11;
+            let pointer = core.memory.address_of_mut<u8>(&mut value);
+
+            core.target.assembly<(DataPointer<u8>,), unit>(
+                template = "",
+                constraints = "m",
+                clobbers = "memory",
+                features = "",
+                options = 0,
+                inputs = (pointer,),
+            );
+
+            assert(value == 11);
+        }
+    "#,
+    );
+
+    let result = crate::test_support::source_function_lowering(&compilation, "changed");
+
+    // The assembly may write to `value` through the pointer, so the check stays for run time.
+    assert!(
+        lowered_mir(&result)
+            .blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), bray_ir::MirTerminatorKind::Branch { .. }))
+    );
+}
+
+#[test]
 fn asserted_requirements_follow_from_types_and_the_path_of_the_call() {
     for (body, proven) in [
         // The type of the argument contains no other values.

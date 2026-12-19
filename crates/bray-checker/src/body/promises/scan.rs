@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{
     MirAsyncOperation, MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirCleanupReport, MirMemoryOperation,
@@ -324,7 +323,7 @@ impl<'body> PromiseScan<'body> {
                     return None;
                 }
 
-                if runs_outside_code(memory.kind()) {
+                if memory.kind().runs_outside_code() {
                     return Some((Cause::Unproven, Excuse::Unreached));
                 }
 
@@ -590,14 +589,6 @@ impl<'body> PromiseScan<'body> {
 /// Returns the property of a callee that keeps a limit on what runs.
 fn limiting_property(effect: &PromisedEffect) -> ExecutionProperty {
     effect.kept_by().expect("what the compiler can evaluate has a scan of its own")
-}
-
-/// Whether a memory operation hands control to code that the compiler doesn't see.
-const fn runs_outside_code(operation: &CheckedMemoryOperationKind) -> bool {
-    matches!(
-        operation,
-        CheckedMemoryOperationKind::InlineAssembly { .. } | CheckedMemoryOperationKind::DebuggerTrap
-    )
 }
 
 /// Whether an operator on integers is defined for some operands only.

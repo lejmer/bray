@@ -201,6 +201,9 @@ fn handed_out(unit: &MirUnit, made: MirOperationId) -> Vec<MirOperationId> {
                 MirOperationKind::Store { .. } | MirOperationKind::Call(_) | MirOperationKind::Async(_) => {
                     out.insert(id);
                 }
+                MirOperationKind::Memory(memory) if memory.kind().runs_outside_code() => {
+                    out.insert(id);
+                }
                 _ => {
                     values.extend(operation.result());
                 }
