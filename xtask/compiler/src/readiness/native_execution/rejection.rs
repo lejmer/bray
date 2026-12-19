@@ -35,7 +35,7 @@ pub(super) fn audit_rejections(root: &Path, target: NativeTarget, standard_libra
         Some(standard_library),
         THREAD_BORROW_ESCAPE_FIXTURE,
         DiagnosticKind::CheckingEscapingStorageDependency,
-        "return thread",
+        "return pending",
         "native-thread state escaping its source scope",
     )
 }
