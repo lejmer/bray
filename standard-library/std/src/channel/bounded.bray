@@ -79,7 +79,6 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         instance = std.channel.owner.Marker {},
         owners = core.atomic.initialize<usize>(2),
         senders = core.atomic.initialize<usize>(1),
-        generation = core.atomic.initialize<u32>(0),
         state = std.sync.SpinLock<ChannelState<T>>(state),
     };
 

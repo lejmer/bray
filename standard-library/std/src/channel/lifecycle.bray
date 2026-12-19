@@ -2,13 +2,11 @@ trusted module std.channel;
 
 using core.atomic;
 using core.memory;
-using std.atomic;
 using std.channel.owner;
 using std.memory;
 using std.run;
 using std.sync.spin_lock;
-
-internal const WAIT_TIMEOUT_MILLISECONDS: u32 = 50;
+using std.task;
 
 internal struct PendingValue<T>
 {
@@ -82,11 +80,13 @@ internal struct WaitRegistration<T>
 }
 
 internal struct ChannelWaitWake<T>
+    requires(!self.active || trusted std.sync.spin_lock.valid(&self.shared.state.prepared.instance))
 {
     shared: &ChannelCore<T>;
     mut active: bool;
 
     trusted construct(pos shared: &ChannelCore<T>) -> Self
+        requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
     {
         return
         {
@@ -141,7 +141,7 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
         case WaiterKind.Receiver { yield trusted channel.receive_waiters.enqueue(); }
     };
 
-    trusted internal notify_channel<T>(shared);
+    trusted channel.wake_waiters();
 
     return
     {
@@ -175,59 +175,63 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, pos ticket
 
         authorize_state(&channel.instance);
 
-        yield match kind
+        let result: T? = match kind
         {
             case WaiterKind.Sender when channel.rendezvous_belongs_to(ticket)
             {
-                let mut result: T? = none;
+                let mut taken: T? = none;
 
-                result = trusted channel.take_committed_rendezvous(ticket);
+                taken = trusted channel.take_committed_rendezvous(ticket);
 
-                yield result;
+                yield taken;
             }
             case WaiterKind.Sender
             {
                 _ = channel.send_waiters.remove(ticket);
-                let result: T? = none;
+                let taken: T? = none;
 
-                yield result;
+                yield taken;
             }
             case WaiterKind.Receiver
             {
                 _ = channel.receive_waiters.remove(ticket);
-                let result: T? = none;
+                let taken: T? = none;
 
-                yield result;
+                yield taken;
             }
         };
-    };
 
-    trusted internal notify_channel<T>(shared);
+        trusted channel.wake_waiters();
+
+        yield result;
+    };
 
     return message;
 }
 
-trusted internal async func wait_for_channel_change(pos word: &core.atomic.Atomic<u32>, pos generation: u32)
+// Suspends until a change of the channel signals the event that the waiter recorded, or until cancellation.
+trusted internal async func wait_for_change<T>(pos shared: &ChannelCore<T>, pos event: &std.task.TaskEvent)
+    with(transferable<T>(), self_contained<T>())
+    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
 {
-    if core.atomic.load<u32, 0>(word) == generation
-    {
-        trusted internal std.atomic.platform_wait_word_for(
-            word,
-            expected = generation,
-            timeout_milliseconds = WAIT_TIMEOUT_MILLISECONDS,
-        );
-    }
+    let mut wake: ChannelWaitWake<T> = trusted internal ChannelWaitWake<T>(shared);
 
+    await trusted internal std.task.wait(event);
     std.run.checkpoint();
+
+    trusted wake.disarm();
 
     return unit;
 }
 
+// Wakes every waiting operation of the channel, so that each one checks it again.
 trusted internal func notify_channel<T>(pos shared: &ChannelCore<T>)
+    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
 {
-    _ = core.atomic.fetch_add<u32, 2>(&shared.generation, 1);
+    let mut state = shared.state.lock();
+    let channel: &mut ChannelState<T> = state.get();
 
-    core.atomic.notify_all<u32>(&shared.generation);
+    trusted channel.wake_waiters();
 }
 
 // Access requires protocol authority, which endpoint operations never return to callers.
@@ -292,6 +296,7 @@ trusted internal func all_senders_closed<T>(pos shared: &ChannelCore<T>) -> bool
 }
 
 trusted internal func release_sender<T>(pos shared: &ChannelCore<T>)
+    requires(trusted std.sync.spin_lock.valid(&shared.state.prepared.instance))
 {
     _ = core.atomic.fetch_sub<usize, 3>(&shared.senders, 1);
 
@@ -324,10 +329,10 @@ trusted internal func release_receiver<T>(pos shared: &ChannelCore<T>) -> (std.m
             result = trusted channel.take_storage();
         }
 
+        trusted channel.wake_waiters();
+
         yield result;
     };
-
-    trusted internal notify_channel<T>(shared);
 
     return messages;
 }
