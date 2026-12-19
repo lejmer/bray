@@ -529,12 +529,12 @@ impl<'body> Loans<'body> {
             .storage(self.loan(loan).place().storage())
             .expect("a borrowed storage belongs to its body");
 
-        let thread_local = matches!(
+        let stays = matches!(
             storage.kind(),
-            MirStorageKind::Static(selection) if (self.rules.is_thread_local)(selection.template().declaration())
+            MirStorageKind::Static(selection) if (self.rules.stays_on_thread)(selection.template().declaration())
         );
 
-        self.outlives_body(loan) && (self.loan(loan).is_behind_reference() || !thread_local)
+        self.outlives_body(loan) && (self.loan(loan).is_behind_reference() || !stays)
     }
 
     /// Returns whether a loan's storage still exists when the body returns.

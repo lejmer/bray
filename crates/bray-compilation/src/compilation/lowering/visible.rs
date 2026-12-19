@@ -336,9 +336,19 @@ impl Compilation {
         self.visible_targets(declaration, cancellation)
     }
 
-    /// Returns the statics of a body that have one instance for each thread.
-    pub(super) fn thread_local_statics(&self, mir: &MirUnit) -> Result<BTreeSet<StaticSymbolId>, FactQueryError> {
+    /// Returns the statics of a body that have one instance for each thread, so that their borrows can't leave the body.
+    /// The value of a static may keep such a borrow: a thread-local static may keep one of another instance on its own
+    /// thread, and the check of a product static's declaration rejects one.
+    pub(super) fn thread_bound_statics(
+        &self,
+        mir: &MirUnit,
+        key: &BoundUnitKey,
+    ) -> Result<BTreeSet<StaticSymbolId>, FactQueryError> {
         let mut statics = BTreeSet::new();
+
+        if key.is_static_initializer() {
+            return Ok(statics);
+        }
 
         for storage in mir.storages() {
             let MirStorageKind::Static(selection) = storage.kind() else {

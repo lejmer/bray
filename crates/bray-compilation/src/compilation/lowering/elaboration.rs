@@ -139,7 +139,7 @@ impl Compilation {
         let parts = self.default_borrowed_parts(&mir)?;
 
         let ends = self.end_changes(&mir, calls, key, cancellation)?;
-        let thread_local = self.thread_local_statics(&mir)?;
+        let thread_bound = self.thread_bound_statics(&mir, key)?;
 
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
@@ -157,7 +157,7 @@ impl Compilation {
             default_is_pure: &|id| defaults.get(&id).is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)),
             holds_part: &|whole, part| parts.get(&(whole, part)).copied().unwrap_or(true),
             end_changes: &|ty| ends[&ty],
-            is_thread_local: &|declaration| thread_local.contains(&declaration),
+            stays_on_thread: &|declaration| thread_bound.contains(&declaration),
             body: own.map(|own| &*declared[&own]),
             call_parts: &call_parts,
             body_parts: &body_parts,
