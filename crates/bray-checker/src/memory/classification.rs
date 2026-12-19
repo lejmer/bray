@@ -157,6 +157,7 @@ where
         | ImplementationHook::SameThreadExecution
         | ImplementationHook::CurrentRunCancellationObservation
         | ImplementationHook::CurrentRunCancellationPropagation
+        | ImplementationHook::BlockingAnnouncement
         | ImplementationHook::NativeThreadExecution
         | ImplementationHook::NativeThreadStart
         | ImplementationHook::CurrentNativeThreadIdentity

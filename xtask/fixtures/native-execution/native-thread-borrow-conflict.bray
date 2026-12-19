@@ -12,7 +12,7 @@ func observe(pos state: Context)
     state;
 }
 
-func main()
+async func main()
 {
     let mut value: i32 = 1;
 
@@ -21,18 +21,9 @@ func main()
         value = &mut value
     };
 
-    let mut thread: std.thread.Thread<unit> = match std.thread.start<Context, unit>(observe, state)
-    {
-        case Ok(thread) { yield thread; }
-        case Error(_) { panic("native thread creation failed"); }
-    };
+    let pending: Future<Result<unit, std.thread.ThreadError>> = std.thread.run<Context, unit>(observe, state);
 
     value = 2;
 
-    match thread.join()
-    {
-        case Completed(_) {}
-        case Cancelled {}
-        case Panicked(_) {}
-    }
+    _ = await pending;
 }

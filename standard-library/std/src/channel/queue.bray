@@ -1,6 +1,7 @@
 trusted module std.channel;
 
 using std.collection;
+using std.task;
 
 @copy
 internal union WaiterKind
@@ -15,6 +16,9 @@ internal struct WaiterEntry
     ticket: usize;
     mut cancelled: bool;
     mut completed: bool;
+
+    // The task event of a waiting operation, or zero while the operation checks the channel.
+    mut event: usize;
 }
 
 internal struct WaitQueue
@@ -55,6 +59,7 @@ internal struct WaitQueue
             ticket = ticket,
             cancelled = false,
             completed = false,
+            event = 0,
         };
 
         match trusted std.collection.push<WaiterEntry>(&mut self.entries, entry)
@@ -127,6 +132,7 @@ internal struct WaitQueue
                 if entries[index].ticket == ticket
                 {
                     entries[index].cancelled = true;
+                    entries[index].event = 0;
                     removed = true;
 
                     break;
@@ -142,6 +148,49 @@ internal struct WaitQueue
         }
 
         return removed;
+    }
+
+    // Records the event that wakes the waiting operation with this ticket.
+    mut func wait_with(pos ticket: usize, event: usize)
+    {
+        let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
+        let mut index: usize = self.head;
+
+        while index < entries.length()
+        {
+            if entries[index].ticket == ticket
+            {
+                entries[index].event = event;
+
+                return unit;
+            }
+
+            index += 1;
+        }
+
+        panic("a channel waiter must stay queued while it waits");
+    }
+
+    // Signals every waiting operation once, so that each one checks the channel again.
+    trusted mut func wake_all()
+    {
+        let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
+        let mut index: usize = self.head;
+
+        while index < entries.length()
+        {
+            let event: usize = entries[index].event;
+
+            if event != 0
+            {
+                entries[index].event = 0;
+
+                // A waiting operation leaves the queue before its event ends, so the event is alive here.
+                trusted internal std.task.signal(event);
+            }
+
+            index += 1;
+        }
     }
 
     mut func skip_cancelled()

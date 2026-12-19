@@ -2,6 +2,7 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
+using std.run;
 using internal std.sync.rw_lock;
 
 struct RwLock<T>
@@ -54,7 +55,10 @@ struct RwLock<T>
                 }
             }
 
-            core.atomic.wait<u32, 1>(&self.state, expected = state);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.state, expected = state);
+            }
         }
     }
 
@@ -87,7 +91,10 @@ struct RwLock<T>
                 }
             }
 
-            core.atomic.wait<u32, 1>(&self.state, expected = state);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.state, expected = state);
+            }
         }
     }
 

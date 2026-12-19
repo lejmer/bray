@@ -56,12 +56,13 @@ extern uint32_t bray_runtime_worker_creation(
     const WorkerSmokeCallback*,
     WorkerSmokeReference*
 );
-extern uint32_t bray_runtime_worker_demand(const WorkerSmokeReference*, WorkerSmokeFailure*);
+extern uint32_t bray_runtime_worker_demand(const WorkerSmokeReference*, uint32_t, WorkerSmokeFailure*);
 extern void bray_runtime_worker_stop(const WorkerSmokeReference*);
 extern void bray_runtime_worker_destruction(const WorkerSmokeReference*);
 extern int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 extern int __real_pthread_join(pthread_t, void**);
 
+static atomic_bool reject_worker_creation;
 static atomic_uint worker_joins;
 static atomic_uint worker_retains;
 static atomic_uint worker_releases;
@@ -82,6 +83,9 @@ int __wrap_pthread_create(
 )
 {
     atomic_fetch_add(&worker_create_attempts, 1);
+
+    if (atomic_exchange(&reject_worker_creation, 0))
+        return EAGAIN;
 
     return __real_pthread_create(thread, attributes, entry, context);
 }
@@ -195,14 +199,30 @@ static int check_worker_runtime(void)
 
     bray_runtime_scheduler_destruction(&scheduler);
 
-    if (bray_runtime_worker_demand(&workers, &failure) != 0)
+    if (bray_runtime_worker_demand(&workers, 0, &failure) != 0)
         return 248;
 
     while (atomic_load(&worker_ready) == 0)
         sched_yield();
 
     // A second demand reuses the formed worker instead of creating another.
-    if (bray_runtime_worker_demand(&workers, &failure) != 0 || failure.stage != 0)
+    if (bray_runtime_worker_demand(&workers, 0, &failure) != 0 || failure.stage != 0)
+        return 249;
+
+    // While the only worker blocks, the pool starts another one. A rejected start
+    // rolls back without closing the pool, so the blocked worker continues later.
+    atomic_store(&reject_worker_creation, 1);
+
+    if (
+        bray_runtime_worker_demand(&workers, 1, &failure) == 0 ||
+        failure.stage != 2 ||
+        failure.category == 0 ||
+        failure.native_code != EAGAIN ||
+        bray_runtime_worker_demand(&workers, 2, &failure) != 0
+    )
+        return 249;
+
+    if (bray_runtime_worker_demand(&workers, 0, &failure) != 0 || failure.stage != 0)
         return 249;
 
     unsigned attempts = atomic_load(&allocation_attempts);
@@ -216,7 +236,7 @@ static int check_worker_runtime(void)
     if (
         shutdown != 0 ||
         atomic_load(&worker_ordering_failure) ||
-        atomic_load(&worker_create_attempts) != created + 1 ||
+        atomic_load(&worker_create_attempts) != created + 2 ||
         atomic_load(&worker_joins) != joined + 1 ||
         atomic_load(&worker_retains) != 1 ||
         atomic_load(&worker_releases) != 1 ||
@@ -229,7 +249,7 @@ static int check_worker_runtime(void)
     )
         return 250;
 
-    fprintf(stdout, "worker reuse: created=1 joined=1 cleanup=1 shutdown_allocations=0\n");
+    fprintf(stdout, "worker rollback: created=1 rejected=1 joined=1 cleanup=1 shutdown_allocations=0\n");
     return 0;
 }
 #else

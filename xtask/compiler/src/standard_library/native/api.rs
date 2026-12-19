@@ -188,10 +188,34 @@ fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), Buil
 
         require_stream(plan, &test.identity, "stdout", &test.stdout, expected_output)?;
 
-        require_stream(plan, &test.identity, "stderr", &test.stderr, expected_error)?;
+        if test.identity
+            == "std/api::bray.standard_library_tests.filesystem.failed_file_close_returns_the_error_and_consumes_the_file"
+        {
+            // The file's finalizer can't close the protected handle either. No code receives that error, so the
+            // runtime reports it on the test's standard error.
+            require_cleanup_report(plan, &test.identity, &test.stderr)?;
+        } else {
+            require_stream(plan, &test.identity, "stderr", &test.stderr, expected_error)?;
+        }
     }
 
     Ok(())
+}
+
+fn require_cleanup_report(plan: &str, identity: &str, stream: &NativeStream) -> Result<(), BuildError> {
+    let report = std::str::from_utf8(&stream.bytes).unwrap_or_default();
+
+    if report.lines().count() == 1 && report.starts_with("cleanup_error type=") {
+        return require_stream(plan, identity, "stderr", stream, &stream.bytes);
+    }
+
+    Err(BuildError::conformance(
+        "native capture",
+        format!(
+            "the {plan} plan test {identity} must write one cleanup report line to stderr, actual bytes {}",
+            bytes_preview(&stream.bytes),
+        ),
+    ))
 }
 
 pub(super) fn require_stream(

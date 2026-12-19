@@ -799,6 +799,7 @@ mod tests {
             "StandardRoundingRuleVariant2TowardNegativeInfinity",
             "StandardRoundingRuleVariant3TowardPositiveInfinity",
             "StandardRoundingRuleVariant4AwayFromZero",
+            "StandardRunBlockingAnnouncement",
             "StandardRunCancellationObservation",
             "StandardRunCancellationPropagation",
             "StandardRuntimeCharacterFromScalarValue",

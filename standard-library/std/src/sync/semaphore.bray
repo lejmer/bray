@@ -1,6 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.run;
 
 @copy
 union SemaphoreError
@@ -45,7 +46,10 @@ struct Semaphore
 
             if core.atomic.load<usize, 0>(&self.permits) == 0
             {
-                core.atomic.wait<u32, 1>(&self.generation, expected = generation);
+                with _ = std.run.blocking()
+                {
+                    core.atomic.wait<u32, 1>(&self.generation, expected = generation);
+                }
             }
         }
     }

@@ -119,6 +119,13 @@ internal struct ChannelState<T>
         return trusted std.memory.read<std.memory.RawBuffer<T>>(pointer);
     }
 
+    // Wakes every waiting send and receive, so that each one checks the channel again.
+    trusted mut func wake_waiters()
+    {
+        trusted self.send_waiters.wake_all();
+        trusted self.receive_waiters.wake_all();
+    }
+
     func send_can_commit() -> bool
     {
         if self.capacity == 0
@@ -240,6 +247,5 @@ internal struct ChannelCore<T>
     instance: std.channel.owner.Marker;
     owners: core.atomic.Atomic<usize>;
     senders: core.atomic.Atomic<usize>;
-    generation: core.atomic.Atomic<u32>;
     state: std.sync.SpinLock<ChannelState<T>>;
 }

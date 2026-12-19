@@ -1,9 +1,8 @@
 trusted module std.channel;
 
-using core.atomic;
 using core.memory;
 using std.channel.owner;
-using std.run;
+using std.task;
 
 struct Sender<T>
     with(transferable<T>(), self_contained<T>())
@@ -95,11 +94,15 @@ struct Sender<T>
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
         let mut pending: PendingValue<T> = trusted PendingValue<T>(value);
+
+        // The event ends after the registration, which takes it out of the queue first.
+        let mut event: std.task.TaskEvent? = none;
+
         let mut registration: WaitRegistration<T> = trusted internal register_waiter<T>(shared, WaiterKind.Sender);
 
         while true
         {
-            let generation: u32 =
+            let waiting: bool =
             {
                 let mut state = shared.state.lock();
                 let channel: &mut ChannelState<T> = state.get();
@@ -127,7 +130,7 @@ struct Sender<T>
 
                     let closed_failure: SendError<T> = .Closed(closed_message);
 
-                    trusted internal notify_channel<T>(shared);
+                    trusted channel.wake_waiters();
 
                     return Error(closed_failure);
                 }
@@ -140,7 +143,7 @@ struct Sender<T>
                     channel.send_waiters.pop_head();
                     trusted registration.complete();
 
-                    trusted internal notify_channel<T>(shared);
+                    trusted channel.wake_waiters();
 
                     return Ok(unit);
                 }
@@ -158,23 +161,38 @@ struct Sender<T>
                         channel.send_waiters.pop_head();
                         trusted registration.complete();
 
-                        trusted internal notify_channel<T>(shared);
+                        trusted channel.wake_waiters();
 
                         return Ok(unit);
                     }
 
-                    trusted internal notify_channel<T>(shared);
+                    trusted channel.wake_waiters();
                 }
 
-                yield core.atomic.load<u32, 0>(&shared.generation);
+                let mut recorded: bool = false;
+
+                if let ?prepared = event
+                {
+                    channel.send_waiters.wait_with(registration.ticket, event = prepared.value);
+                    recorded = true;
+                }
+
+                yield recorded;
             };
 
-            let mut wake: ChannelWaitWake<T> = trusted internal ChannelWaitWake<T>(shared);
+            if waiting
+            {
+                if let ?prepared = event
+                {
+                    await trusted internal wait_for_change<T>(shared, &prepared);
+                }
 
-            await internal wait_for_channel_change(&shared.generation, generation);
-            std.run.checkpoint();
-
-            trusted wake.disarm();
+                event = none;
+            }
+            else
+            {
+                event = trusted internal std.task.event();
+            }
         }
 
         let unreachable_message: T = trusted pending.take();
@@ -225,7 +243,7 @@ struct Sender<T>
         }
 
         trusted channel.store_message(&mut pending);
-        trusted internal notify_channel<T>(shared);
+        trusted channel.wake_waiters();
 
         return Ok(unit);
     }
@@ -311,11 +329,15 @@ struct Receiver<T>
         authorize(&owner.instance);
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
+
+        // The event ends after the registration, which takes it out of the queue first.
+        let mut event: std.task.TaskEvent? = none;
+
         let mut registration: WaitRegistration<T> = trusted internal register_waiter<T>(shared, WaiterKind.Receiver);
 
         while true
         {
-            let generation: u32 =
+            let waiting: bool =
             {
                 let mut state = shared.state.lock();
                 let channel: &mut ChannelState<T> = state.get();
@@ -331,9 +353,11 @@ struct Receiver<T>
                     trusted registration.complete();
                     channel.receive_waiters.pop_head();
 
-                    trusted internal notify_channel<T>(shared);
+                    let message: T = trusted channel.take_received_message();
 
-                    return ReceiveResult.Received(trusted channel.take_received_message());
+                    trusted channel.wake_waiters();
+
+                    return ReceiveResult.Received(message);
                 }
 
                 if channel.receive_waiters.is_head(registration.ticket) && trusted internal all_senders_closed<T>(
@@ -343,20 +367,35 @@ struct Receiver<T>
                     channel.receive_waiters.pop_head();
                     trusted registration.complete();
 
-                    trusted internal notify_channel<T>(shared);
+                    trusted channel.wake_waiters();
 
                     return ReceiveResult.Closed;
                 }
 
-                yield core.atomic.load<u32, 0>(&shared.generation);
+                let mut recorded: bool = false;
+
+                if let ?prepared = event
+                {
+                    channel.receive_waiters.wait_with(registration.ticket, event = prepared.value);
+                    recorded = true;
+                }
+
+                yield recorded;
             };
 
-            let mut wake: ChannelWaitWake<T> = trusted internal ChannelWaitWake<T>(shared);
+            if waiting
+            {
+                if let ?prepared = event
+                {
+                    await trusted internal wait_for_change<T>(shared, &prepared);
+                }
 
-            await internal wait_for_channel_change(&shared.generation, generation);
-            std.run.checkpoint();
-
-            trusted wake.disarm();
+                event = none;
+            }
+            else
+            {
+                event = trusted internal std.task.event();
+            }
         }
 
         return ReceiveResult.Closed;
@@ -390,9 +429,11 @@ struct Receiver<T>
 
         if channel.receive_waiters.is_empty() && channel.length > 0
         {
-            trusted internal notify_channel<T>(shared);
+            let message: T = trusted channel.take_received_message();
 
-            return TryReceiveResult.Received(trusted channel.take_received_message());
+            trusted channel.wake_waiters();
+
+            return TryReceiveResult.Received(message);
         }
 
         if trusted internal all_senders_closed<T>(shared)

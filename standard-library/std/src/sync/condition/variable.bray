@@ -3,6 +3,7 @@ trusted module std.sync;
 using core.atomic;
 using core.memory;
 using std.memory;
+using std.run;
 using internal std.sync.mutex;
 using internal std.sync.spin_lock;
 using internal std.sync.condition;
@@ -154,7 +155,11 @@ struct ConditionVariable
         }
 
         guard.unlock();
-        core.atomic.wait<u32, 1>(&waiter.signalled, 0);
+
+        with _ = std.run.blocking()
+        {
+            core.atomic.wait<u32, 1>(&waiter.signalled, 0);
+        }
 
         // Removal shares the notifier's lock, including completion of its native wake.
         {

@@ -56,6 +56,22 @@ Run admission reserves queue membership for the finite lane classes its checked 
 budget returns long chains of entry, completion, or cleanup transitions to the scheduler at valid callback boundaries.
 This scheduling policy does not add source cancellation points or interrupt synchronous operations.
 
+## Workers and blocking
+
+Movable tasks run on a pool of worker threads. The pool forms its first worker when a movable task is published, and
+it keeps one worker that isn't blocked for those tasks. A worker counts as blocked while it runs an announced blocking
+operation. When every formed worker is blocked, the pool starts another one. Extra workers stay parked after the
+blocking ends and serve later work. A thread without a worker attachment has no movable tasks to hand over, so its
+announcements change nothing.
+
+A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
+operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.
+
+Async operations suspend their task rather than block its thread. A channel wait records a task event with its queued
+waiter, and each change of the channel signals the recorded events so that every waiter checks again. Standard-library
+operations that wait for the operating system or another thread announce the blocking call themselves, so calling code
+needs no clause.
+
 ## Host roots and reentry
 
 A host boundary that accepts ownership requiring async cleanup admits its driver resources before accepting the owner.

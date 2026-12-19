@@ -2,6 +2,7 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
+using std.run;
 using internal std.sync.mutex;
 using internal std.sync.tickets;
 
@@ -36,7 +37,11 @@ struct Mutex<T>
 
             if next + std.sync.tickets.CAPACITY - serving & std.sync.tickets.MASK == std.sync.tickets.MASK
             {
-                core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+                with _ = std.run.blocking()
+                {
+                    core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+                }
+
                 observed = core.atomic.load<u32, 1>(&self.tickets);
 
                 continue;
@@ -64,7 +69,11 @@ struct Mutex<T>
 
         while observed >> std.sync.tickets.SHIFT != ticket
         {
-            core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.tickets, expected = observed);
+            }
+
             observed = core.atomic.load<u32, 1>(&self.tickets);
         }
 

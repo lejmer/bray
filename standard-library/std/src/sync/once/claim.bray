@@ -4,6 +4,7 @@ using core.target;
 using core.atomic;
 using core.memory;
 using std.memory;
+using std.run;
 using internal std.sync.once;
 
 impl Once<T>
@@ -39,7 +40,10 @@ impl Once<T>
                     panic("Once initialization reentered");
                 }
 
-                core.atomic.wait<u32, 1>(&state.phase, expected = observed);
+                with _ = std.run.blocking()
+                {
+                    core.atomic.wait<u32, 1>(&state.phase, expected = observed);
+                }
 
                 continue;
             }

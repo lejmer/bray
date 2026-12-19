@@ -5,6 +5,7 @@ using std.collection;
 using std.io;
 using std.memory;
 using std.path;
+using std.run;
 
 union ChildStreamPolicy
 {
@@ -491,11 +492,14 @@ trusted internal func wait_for_child(pos child: &mut ChildProcess) -> Result<Exi
     let mut terminal: u32 = 0;
     let mut status: PlatformExitStatus = internal std.process.empty_exit_status();
 
-    let waited: std.platform.PlatformStatus = trusted internal std.process.platform_child_wait(
-        child = child.state.handle,
-        terminal = std.memory.address_of_mut(&mut terminal),
-        status = std.memory.address_of_mut(&mut status),
-    );
+    let waited: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal std.process.platform_child_wait(
+            child = child.state.handle,
+            terminal = std.memory.address_of_mut(&mut terminal),
+            status = std.memory.address_of_mut(&mut status),
+        );
+    };
 
     try internal std.process.child_status(waited, kind = Waiting);
 

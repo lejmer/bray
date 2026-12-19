@@ -15,6 +15,12 @@ scope StandardRun at std.run {
         surface { internal func propagate_cancellation(); }
     }
 
+    declaration StandardRunBlockingAnnouncement {
+        identity name announce_blocking;
+        implementation BlockingAnnouncement;
+
+        surface { internal func announce_blocking(pos blocking: bool); }
+    }
 }
 
 scope StandardTask at std.task {

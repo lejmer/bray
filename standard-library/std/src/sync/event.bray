@@ -1,6 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.run;
 
 struct ManualResetEvent
 {
@@ -27,7 +28,10 @@ struct ManualResetEvent
     {
         while core.atomic.load<u32, 1>(&self.state) == 0
         {
-            core.atomic.wait<u32, 1>(&self.state, expected = 0);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.state, expected = 0);
+            }
         }
     }
 
@@ -81,7 +85,10 @@ struct AutoResetEvent
                 return unit;
             }
 
-            core.atomic.wait<u32, 1>(&self.state, expected = 0);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.state, expected = 0);
+            }
         }
     }
 

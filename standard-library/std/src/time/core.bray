@@ -3,6 +3,7 @@ trusted module std.time;
 using std.io;
 using std.memory;
 using std.numeric;
+using std.run;
 using internal std.platform;
 
 internal struct DurationState
@@ -349,10 +350,13 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
         return Error(ClockError.OutOfRange);
     }
 
-    let status: std.platform.PlatformStatus = trusted internal std.platform.clock_sleep(
-        seconds = std.numeric.truncate_to<u64>(duration.seconds()),
-        nanoseconds = duration.nanoseconds(),
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal std.platform.clock_sleep(
+            seconds = std.numeric.truncate_to<u64>(duration.seconds()),
+            nanoseconds = duration.nanoseconds(),
+        );
+    };
 
     return checked_clock_status(status.category, status.reserved, status.native_code);
 }

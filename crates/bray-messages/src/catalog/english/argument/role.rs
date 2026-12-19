@@ -145,6 +145,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::CurrentRunCancellationObservation => "current run cancellation observation",
         Role::CleanupShieldEnter => "cleanup shield entry",
         Role::CleanupShieldLeave => "cleanup shield exit",
+        Role::BlockingAnnouncement => "blocking announcement",
         Role::TaskObservationCreation => "task observation creation",
         Role::TaskObservationResume => "task observation resume",
         Role::TaskObservationCancel => "task observation cancellation",

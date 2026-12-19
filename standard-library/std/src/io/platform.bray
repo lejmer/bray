@@ -3,6 +3,7 @@ trusted module std.io;
 using core.atomic;
 using std.memory;
 using internal std.platform;
+using std.run;
 using std.sync;
 
 internal static INPUT_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
@@ -325,11 +326,14 @@ trusted internal func write_standard_output_unlocked(pos source: &[u8]) -> Resul
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
 
-    let status: std.platform.PlatformStatus = trusted platform_standard_output_write(
-        source = source_pointer,
-        length = requested as u64,
-        transferred = transferred_pointer,
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_standard_output_write(
+            source = source_pointer,
+            length = requested as u64,
+            transferred = transferred_pointer,
+        );
+    };
 
     return checked_transfer(status, transferred = transferred, maximum = requested, require_progress = true);
 }
@@ -340,11 +344,14 @@ trusted func write_standard_error_unlocked(pos source: &[u8]) -> Result<usize, I
     let requested: usize = source.length();
     let mut transferred: u64 = 0;
 
-    let status: std.platform.PlatformStatus = trusted platform_standard_error_write(
-        source = internal std.memory.slice_pointer(source, count = requested),
-        length = requested as u64,
-        transferred = std.memory.address_of_mut<u64>(&mut transferred),
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_standard_error_write(
+            source = internal std.memory.slice_pointer(source, count = requested),
+            length = requested as u64,
+            transferred = std.memory.address_of_mut<u64>(&mut transferred),
+        );
+    };
 
     return checked_transfer(status, transferred = transferred, maximum = requested, require_progress = true);
 }
@@ -399,11 +406,14 @@ trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut<u64>(&mut transferred);
 
-    let status: std.platform.PlatformStatus = trusted platform_standard_input_read(
-        destination = destination_pointer,
-        length = capacity as u64,
-        transferred = transferred_pointer,
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_standard_input_read(
+            destination = destination_pointer,
+            length = capacity as u64,
+            transferred = transferred_pointer,
+        );
+    };
 
     return checked_transfer(status, transferred = transferred, maximum = capacity, require_progress = false);
 }
