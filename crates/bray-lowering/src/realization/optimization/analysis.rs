@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use bray_ir::{
-    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin, reconstruct_with_edits,
+    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate, MirPlaceEffect,
+    MirStorageId, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin,
+    reconstruct_with_edits,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{
@@ -105,6 +106,8 @@ pub(super) struct ScalarAnalysis<'a, C: ConcreteMirContext> {
     pub(super) values: &'a SemanticValueStore,
     terms: BTreeMap<ConstantTermId, ConstantValueId>,
     states: Vec<Scalar>,
+    /// The locals that the body initializes once with a scalar and only reads after, by the value that they keep.
+    fixed: BTreeMap<MirStorageId, MirOperand>,
     pub(super) blocks: Vec<BlockState>,
     users: Vec<Vec<MirBlockId>>,
     pending: VecDeque<MirBlockId>,
@@ -160,6 +163,7 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             values: context.semantic_values(),
             terms,
             states: vec![Scalar::Unknown; unit.values().len()],
+            fixed: fixed_locals(unit),
             blocks: vec![BlockState { executable: false, queued: false }; unit.blocks().len()],
             users,
             pending: VecDeque::new(),
@@ -350,7 +354,10 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => Scalar::NullableAbsent,
             MirOperand::Copy(place) if place.projections().is_empty() => match local.get(&place.storage()).copied() {
                 Some(value @ (Scalar::Boolean(_) | Scalar::Constant(_) | Scalar::NullableAbsent)) => value,
-                _ => Scalar::Overdefined,
+                _ => match self.fixed.get(&place.storage()) {
+                    Some(value) => self.operand(value, local),
+                    None => Scalar::Overdefined,
+                },
             },
             MirOperand::Immediate { .. } | MirOperand::Copy(_) | MirOperand::Move(_) => Scalar::Overdefined,
         }
@@ -597,6 +604,59 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             self.enqueue(target);
         }
     }
+}
+
+/// Returns the locals that the body initializes once with a constant, and otherwise only reads or borrows to share. They
+/// keep that value wherever the body reads them, such as after a check that branches.
+fn fixed_locals(unit: &MirUnit) -> BTreeMap<MirStorageId, MirOperand> {
+    let mut initialized = BTreeMap::new();
+    let mut changed = std::collections::BTreeSet::new();
+
+    let mut note = |storage: MirStorageId, projections: &[bray_ir::MirProjection], effect: MirPlaceEffect| {
+        let keeps = projections.is_empty()
+            && matches!(effect, MirPlaceEffect::Read | MirPlaceEffect::Borrow(BorrowKind::Shared));
+
+        if !keeps {
+            changed.insert(storage);
+        }
+    };
+
+    for (_, block) in unit.blocks_with_ids() {
+        for operation in block.operations() {
+            let kind = unit.operation(*operation).expect("valid MIR operation").kind();
+
+            if let MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value } = kind
+                && destination.projections().is_empty()
+                && matches!(
+                    value,
+                    MirOperand::Constant { .. }
+                        | MirOperand::ConstantTerm { .. }
+                        | MirOperand::Immediate { value: MirImmediateValue::Boolean(_), .. }
+                )
+                && initialized.insert(destination.storage(), value.clone()).is_none()
+            {
+                continue;
+            }
+
+            kind.for_each_place_effect(&mut note);
+        }
+
+        block.terminator().kind().for_each_place_effect(&mut note);
+
+        block
+            .terminator()
+            .kind()
+            .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut note));
+    }
+
+    initialized.retain(|storage, _| {
+        !changed.contains(storage)
+            && unit
+                .storage(*storage)
+                .is_some_and(|data| matches!(data.kind(), MirStorageKind::Local | MirStorageKind::Temporary))
+    });
+
+    initialized
 }
 
 pub(super) fn unresolved(state: Scalar) -> Scalar {
