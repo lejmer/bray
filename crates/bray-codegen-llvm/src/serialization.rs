@@ -9,12 +9,14 @@ pub(crate) fn serialize_artifact(
     module: &Module<'_>,
     kind: BackendArtifactKind,
 ) -> Result<ArtifactContent, CodegenFailure> {
+    // Code generation rewrites the module it runs on, so machine code comes from a copy. The other artifacts of the
+    // module then still see it as optimized.
     let bytes = match kind {
         BackendArtifactKind::RelocatableObject => machine
-            .serialize(module, FileType::Object)
+            .serialize(&module.clone(), FileType::Object)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         BackendArtifactKind::Assembly => machine
-            .serialize(module, FileType::Assembly)
+            .serialize(&module.clone(), FileType::Assembly)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         // The caller selects the module state. Unoptimized IR is printed before the pipeline runs.
         BackendArtifactKind::BackendIr | BackendArtifactKind::UnoptimizedBackendIr => {
