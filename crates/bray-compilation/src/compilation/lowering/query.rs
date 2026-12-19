@@ -304,7 +304,8 @@ impl Compilation {
             span.finish(crate::profile::result_outcome(&result));
         }
 
-        let mir = self.remove_empty_admissions(result.map_err(lowering_error)?, cancellation)?;
+        let mir =
+            self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
     }
