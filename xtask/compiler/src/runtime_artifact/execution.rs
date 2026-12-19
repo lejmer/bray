@@ -250,15 +250,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let result = command_output(Exec::cmd(executable.path()), "generated async execution")?;
             let startup_seconds = starting.elapsed().as_secs_f64();
 
+            // A cancelled scope's exit error reaches no code, so the runtime reports it when it happens.
             let expected_stderr = if name == "scoped-cleanup" {
                 let stderr = String::from_utf8_lossy(&result.stderr);
                 let mut lines = stderr.lines();
 
                 matches!(
-                    (lines.next(), lines.next(), lines.next()),
-                    (Some(segment), Some(error), None)
-                        if segment.starts_with("cleanup_incident ordinal=0 task=")
-                            && error.starts_with("cleanup_error type=")
+                    (lines.next(), lines.next()),
+                    (Some(error), None) if error.starts_with("cleanup_error type=")
                 )
             } else {
                 result.stderr.is_empty()

@@ -83,7 +83,9 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
 
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    if !stderr.contains("cleanup_incident ordinal=0 ") {
+    // The smoke reports its contained panic itself. The later cleanup panic reaches no
+    // code, so the runtime reports it when it happens.
+    if stderr.lines().filter(|line| *line == "runtime smoke panic").count() != 2 {
         return Err(CommandError::CleanupReportMissing);
     }
 
@@ -270,9 +272,6 @@ fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Pat
     let mut expected = (0..16385).map(|index| b'a' + (index % 26) as u8).collect::<Vec<_>>();
 
     expected.extend_from_slice(b"\nentry returned an error\n");
-    expected.extend_from_slice(b"cleanup_incident ordinal=7 task=19 frame=");
-    expected.extend_from_slice("05".repeat(32).as_bytes());
-    expected.extend_from_slice(b" state=23\nassertion failed\n");
 
     if !output.stderr.windows(expected.len()).any(|bytes| bytes == expected) {
         return Err(CommandError::BootstrapSmokeOutput);
