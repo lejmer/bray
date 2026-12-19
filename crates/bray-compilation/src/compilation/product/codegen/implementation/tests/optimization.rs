@@ -1041,8 +1041,20 @@ fn imported_numeric_generic_constant_prunes_only_its_false_branch() {
     let basic = product_codegen_reachability(&compilation, crate::BuildConfiguration::Development.codegen_options())
         .expect("fixture product must resolve code-generation reachability");
 
-    assert_eq!(none.graph().instances().len(), 4);
-    assert_eq!(basic.graph().instances().len(), 4);
+    // Each specialization also checks that `seed * 7` fits `i32`, through a helper that tests its condition.
+    let is_check = |key: &bray_codegen::CodegenInstanceKey| matches!(key.template(), bray_ir::MirUnitKey::Predicate(_));
+
+    let callables = |reachability: &ConcreteCodegenReachability| {
+        reachability
+            .graph()
+            .instances()
+            .iter()
+            .filter(|instance| !is_check(instance.key()))
+            .count()
+    };
+
+    assert_eq!(callables(&none), 4);
+    assert_eq!(callables(&basic), 4);
 
     let generic = basic
         .graph()
@@ -1057,7 +1069,13 @@ fn imported_numeric_generic_constant_prunes_only_its_false_branch() {
     assert_eq!(
         generic
             .iter()
-            .map(|instance| instance.dependencies().len())
+            .map(|instance| {
+                instance
+                    .dependencies()
+                    .iter()
+                    .filter(|dependency| !is_check(dependency.instance()))
+                    .count()
+            })
             .collect::<BTreeSet<_>>(),
         BTreeSet::from([0, 1]),
     );

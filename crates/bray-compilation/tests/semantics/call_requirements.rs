@@ -535,3 +535,50 @@ fn an_unproven_requirement_names_a_borrowed_argument_by_its_place() {
         ]
     );
 }
+
+#[test]
+fn awaiting_a_call_checks_what_it_requires_of_the_thread() {
+    let source = r#"
+        module app;
+
+        async func pause() {}
+
+        async func pinned()
+            requires(same_thread_execution())
+        {
+            await pause();
+        }
+
+        async func awaits()
+        {
+            await pinned();
+        }
+
+        async func starts()
+        {
+            let task = pinned().start();
+        }
+    "#;
+
+    let application = compilation(source);
+    let diagnostics = application.check_diagnostics();
+
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("the error names a call").range();
+
+            (
+                diagnostic.kind(),
+                &source[range.start().bytes() as usize..range.end().bytes() as usize],
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingExecutionRequirementNotProven, "pinned()")],
+        "{diagnostics:#?}"
+    );
+}

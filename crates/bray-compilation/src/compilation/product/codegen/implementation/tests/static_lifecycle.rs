@@ -30,10 +30,7 @@ fn protected_static_contents_preserve_relocations_without_implicit_cleanup() {
         {
             pointer: &i32;
 
-            finalize() -> Result<unit, i32>
-            {
-                return Error(7);
-            }
+            finalize() {}
         }
 
         static VALUE: i32 = 73;
