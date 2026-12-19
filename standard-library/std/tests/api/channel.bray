@@ -405,7 +405,9 @@ async func discarded_unstarted_sends_retain_the_endpoint_owners()
         let pending = sender.send(11);
     }
 
-    sender.send(29);
+    {
+        _ = sender.send(29);
+    }
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(37).start().join());
 

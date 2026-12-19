@@ -156,6 +156,7 @@ trusted async func represented_tasks()
 }
 
 trusted async func main()
+    requires(same_thread_execution())
 {
     // The gate keeps each returned task live until its new owner releases it.
     let direct: Task<unit> = await returned_task(1);
@@ -215,6 +216,7 @@ trusted async func main()
 }
 
 async func generated_tasks()
+    requires(same_thread_execution())
 {
     let owners =
     {
@@ -236,6 +238,7 @@ async func generated_tasks()
 internal static GENERATOR_READY: core.atomic.Atomic<bool> = core.atomic.initialize<bool>(false);
 
 async func cancelled_generator()
+    requires(same_thread_execution())
 {
     let owners =
     {

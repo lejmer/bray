@@ -130,6 +130,29 @@ impl AvailableCompilerKnownSymbols {
             return Ok(None);
         };
 
+        self.unary_type(values, symbol, argument)
+    }
+
+    /// Instantiates an available unary generic struct, found by its stable key, with one type argument.
+    pub fn unary_struct_type(
+        &self,
+        values: &crate::SemanticValueStore,
+        key: &CompilerKnownDeclarationKey,
+        argument: crate::TypeId,
+    ) -> Result<Option<crate::TypeId>, crate::SemanticValueStoreError> {
+        let Some(symbol) = self.declaration_symbol::<crate::StructSymbolId>(key) else {
+            return Ok(None);
+        };
+
+        self.unary_type(values, symbol.into(), argument)
+    }
+
+    fn unary_type(
+        &self,
+        values: &crate::SemanticValueStore,
+        symbol: AnySymbolId,
+        argument: crate::TypeId,
+    ) -> Result<Option<crate::TypeId>, crate::SemanticValueStoreError> {
         let Some(definition) = NamedTypeSymbolId::try_from_any(symbol) else {
             return Ok(None);
         };

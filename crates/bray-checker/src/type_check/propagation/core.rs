@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId,
+    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator,
     BoundStructuredExpressionKind, BoundUnitView,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{GenericArgument, TypeData};
+use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -14,6 +14,7 @@ use super::super::ExpressionTypeExpectation;
 use super::super::constraints::{add_expectations, add_operand_expectation};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{InferenceTypeId, TypeInferenceContext};
+use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{
     expected_result_success, infer_array, infer_array_generator, infer_catch, infer_general_generator, infer_range,
@@ -62,6 +63,12 @@ where
 
         if let Some(BoundExpression::Await(expression)) = request.view().expression(expression_id) {
             infer_await(request, expression_id, expression.operand(), variables, inference);
+
+            continue;
+        }
+
+        if let Some(BoundExpression::Conversion(conversion)) = request.view().expression(expression_id) {
+            infer_converted_literal(request, expression_id, conversion.operand(), variables, inference);
 
             continue;
         }
@@ -133,6 +140,47 @@ where
     }
 
     Some(inference.revision() != before)
+}
+
+/// A conversion's target type is the expected type of a numeric literal that it converts, also under a sign or a
+/// complement, when the literal adapts to it.
+fn infer_converted_literal<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    operand: BoundExpressionId,
+    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    inference: &mut TypeInferenceContext,
+) where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(target) = variables.get(&expression).and_then(|variable| inference.evidence(*variable)) else {
+        return;
+    };
+
+    if literal_adapts_to(request, operand, target) {
+        add_operand_expectation(request, Some(operand), Some(target), variables, inference);
+    }
+}
+
+/// Whether a numeric literal, also under a sign or a complement, adapts to a type of its own literal family.
+fn literal_adapts_to<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId, ty: TypeId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(expression) {
+        Some(BoundExpression::Unary(unary))
+            if matches!(
+                unary.operator(),
+                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
+            ) =>
+        {
+            unary
+                .operands()
+                .first()
+                .is_some_and(|operand| literal_adapts_to(request, *operand, ty))
+        }
+        _ => numeric_literal_accepts_type(request, expression, ty),
+    }
 }
 
 fn infer_await<C>(

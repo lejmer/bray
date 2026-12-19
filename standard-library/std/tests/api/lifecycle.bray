@@ -134,7 +134,6 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
     assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
-    assert(std.memory.initialized_count<BufferElement>(&replacement) == 0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
 

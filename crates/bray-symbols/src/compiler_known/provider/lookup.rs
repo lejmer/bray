@@ -54,6 +54,13 @@ impl CompilerKnownSymbolProvider {
         self.internal_types.get(name).copied()
     }
 
+    /// Returns the name of a hidden compiler-owned type, which has no ordinary member name.
+    pub fn internal_type_name(&self, ty: NamedTypeSymbolId) -> Option<&SymbolName> {
+        self.internal_types
+            .iter()
+            .find_map(|(name, internal)| (*internal == ty).then_some(name))
+    }
+
     /// Returns one compiler-known member's ordinary name.
     pub fn member_name(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&SymbolName> {
         self.member_indexes.get(&owner).and_then(|index| index.name(member))

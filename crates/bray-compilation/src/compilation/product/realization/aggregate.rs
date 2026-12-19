@@ -5,7 +5,7 @@ use bray_codegen::{
     CodegenCallableSignature, CodegenFieldLayout, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout,
     TargetAddressSpaceKind,
 };
-use bray_compiler_known::RepresentationRole;
+use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{BorrowKind, GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetValueLayout};
 
@@ -226,12 +226,21 @@ impl Compilation {
             panic!("checked native UnsizedTypeByValue contract failed: {:?}", element);
         }
 
-        let data = self.indirection_metadata_pointer(element, BorrowKind::Mutable)?;
+        // A generator has the layout of a raw buffer, whose memory operations it uses: it holds its elements in an owned
+        // pointer, then its capacity and its initialized count.
+        let key = CompilerKnownDeclarationKey::try_new("OwnedPointer").expect("the owned pointer has a catalog key");
+
+        let owner = self
+            .available_compiler_known_symbols()
+            .unary_struct_type(self.semantic_value_store()?, &key, element)
+            .map_err(FactQueryError::SemanticValueStore)?
+            .expect("a generator holds its elements in the compiler-known owned pointer");
+
         let length = self.compiler_known_type(RepresentationRole::ScalarUsize)?;
 
         self.codegen_aggregate_type(
             ty,
-            [data, length, length].into_iter().map(|field| (None, field)),
+            [owner, length, length].into_iter().map(|field| (None, field)),
             TargetLayoutContract::Default,
             None,
             None,
