@@ -405,6 +405,19 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
         }
 
+        // The cleanup below relies on the type conditions of a static. Its own package checks an imported static.
+        if self
+            .symbol_graph()?
+            .static_symbol(declaration)
+            .is_some_and(|record| record.origin() == bray_symbols::SymbolOrigin::Source)
+        {
+            let conditions = self.static_type_condition_diagnostics(declaration, cancellation)?;
+
+            if conditions.has_errors() {
+                return Err(CodegenPreparationError::Diagnostics(conditions));
+            }
+        }
+
         let initializer_template = match self.static_initializer_key(declaration)? {
             Some(source) => MirUnitKey::Bound(source),
             None => {
