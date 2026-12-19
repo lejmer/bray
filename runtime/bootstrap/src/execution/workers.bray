@@ -54,6 +54,60 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
     }
 }
 
+// A worker that blocks in an announced operation lets the pool continue the tasks
+// that aren't bound to its thread on another worker. Nested announcements of one
+// thread count once. Other threads have no tasks for a worker to continue.
+trusted internal func announce_blocking(pos entering: bool)
+    uses(intrinsic)
+{
+    let selected = trusted current();
+
+    if selected.status != 0
+    {
+        return;
+    }
+
+    if !has_execution(&selected) || !(trusted context(&selected)).worker_attached
+    {
+        return;
+    }
+
+    let value = trusted context(&selected);
+
+    let operation: u32 = if entering
+    {
+        if core.atomic.fetch_add<u32, 0>(&value.blocking, 1) != 0
+        {
+            return;
+        }
+
+        yield 1;
+    }
+    else
+    {
+        let previous = core.atomic.fetch_sub<u32, 0>(&value.blocking, 1);
+
+        if previous == 0
+        {
+            trusted core.target.abort();
+        }
+
+        if previous != 1
+        {
+            return;
+        }
+
+        yield 2;
+    };
+
+    if let ?service = trusted workers(trusted bound_execution(&selected))
+    {
+        // Only a native host attaches workers. A failed start leaves the blocked
+        // worker's tasks for the workers that remain.
+        _ = trusted bray.runtime.bootstrap.worker.request(service, operation);
+    }
+}
+
 // The generated host selects this role before publishing user tasks.
 @abi(c)
 trusted internal func workers_startup() -> u32

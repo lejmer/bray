@@ -93,7 +93,10 @@ internal struct State
 {
     mut stopping: bool;
     mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
+    // Workers that run or start. A row whose start failed stays until the pool stops.
     mut count: usize;
+    // Workers in an announced blocking operation.
+    mut blocked: usize;
     mut live: usize;
     mut completed: bool;
 }
@@ -128,6 +131,17 @@ internal struct WorkerReference
 {
     marker: WorkerMarker;
     pointer: core.memory.SharedOwner<Worker>;
+}
+
+internal const func optional_worker(pos owner: &(WorkerReference?)) -> &WorkerReference
+    requires(owner matches ?_)
+    executes(pure, total)
+{
+    return match owner
+    {
+        case ?value { yield &value; }
+        case none { panic("missing worker reference"); }
+    };
 }
 
 // A formation claim and its committed native descriptor keep one complete carrier.

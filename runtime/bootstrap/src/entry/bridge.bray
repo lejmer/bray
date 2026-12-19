@@ -434,8 +434,34 @@ trusted internal func current_control() -> Control?
     // a task executor has registered it.
     if address == 0
     {
-        address = core.atomic.load<usize, 1>(&synchronization.task_control);
+        return trusted task_control();
     }
+
+    return trusted std.memory.callable_from_pointer<Control>(trusted native_address(address));
+}
+
+// The control of Bray task execution, whether or not a native provider is installed.
+trusted internal func task_control() -> Control?
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(raw_memory, unchecked_alias, layout_reinterpret)
+{
+    let native_address = trusted lambda(pos value: usize) -> FunctionPointer<Control>
+        requires(trusted bray.runtime.bootstrap.pool.protocol_access(), value != 0)
+        ensures(trusted core.memory.callable_address_valid<Control>(pointer = result))
+        executes(total)
+        uses(intrinsic, layout_reinterpret)
+    {
+        return trusted std.memory.function.from_data<Control>(
+            trusted core.target.from_exposed_address<u8>(address = value)
+        );
+    };
+
+    let synchronization = trusted std.memory.borrow_from<
+        bray.runtime.bootstrap.host.Synchronization,
+        Uninit<bray.runtime.bootstrap.host.Synchronization>
+    >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
+
+    let address = core.atomic.load<usize, 1>(&synchronization.task_control);
 
     if address == 0
     {

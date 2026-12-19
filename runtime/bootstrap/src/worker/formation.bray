@@ -43,7 +43,11 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
 // The selected native admission boundary runs below the public worker service.
 // Its low-level formation wait cannot depend on that service or a timer.
 @abi(c)
-trusted internal func demand(pos pointer: DataPointer<Reference>, pos failure: DataPointer<Failure>) -> u32
+trusted internal func demand(
+    pos pointer: DataPointer<Reference>,
+    pos operation: u32,
+    pos failure: DataPointer<Failure>
+) -> u32
     requires(trusted formation_entry())
 {
     let authorize = trusted lambda(pos pointer: DataPointer<Reference>)
@@ -58,7 +62,7 @@ trusted internal func demand(pos pointer: DataPointer<Reference>, pos failure: D
     trusted authorize(pointer);
 
     let reference = trusted borrow_reference(&pointer, pointer);
-    let result = trusted ensure(reference);
+    let result = trusted apply(reference, operation);
     let failed = result.stage != 0;
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Failure>(failure, result);
@@ -73,32 +77,86 @@ trusted internal func demand(pos pointer: DataPointer<Reference>, pos failure: D
     };
 }
 
-// Await the newest reservation, rather than an older worker's startup.
-trusted internal func select_worker(pos owner: &Reference, pos state: &State) -> WorkerReference
+// Operation 0 demands a worker for movable tasks. Operations 1 and 2 start and end
+// an announced blocking operation of one worker. While a worker blocks, the pool
+// keeps another worker for the tasks that aren't bound to the blocked thread.
+trusted internal func apply(pos reference: &Reference, pos operation: u32) -> Failure
+    requires(
+        trusted retained(owner = &reference.marker),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = &reference.marker))
+    uses(intrinsic)
+{
+    if operation > 2
+    {
+        trusted core.target.abort();
+    }
+
+    if operation != 0
+    {
+        let mut guard = trusted lock(reference);
+        let state = trusted locked_state(reference, &mut guard);
+
+        if operation == 2
+        {
+            if state.blocked == 0
+            {
+                trusted core.target.abort();
+            }
+
+            state.blocked -= 1;
+
+            return no_failure();
+        }
+
+        state.blocked += 1;
+    }
+
+    return trusted ensure(reference, operation == 0);
+}
+
+// Await the newest worker that hasn't failed to start, rather than an older
+// worker's startup.
+trusted internal func select_worker(pos owner: &Reference, pos state: &State) -> WorkerReference?
     requires(trusted retained(owner = &owner.marker))
-    ensures(trusted retained(owner = &owner.marker), trusted retained_worker(owner = &result.marker))
+    ensures(
+        trusted retained(owner = &owner.marker),
+        result matches none || trusted retained_worker(owner = &optional_worker(&result).marker)
+    )
     borrows()
-    uses(intrinsic, raw_memory)
+    uses(raw_memory)
 {
     if let ?entries = state.entries
     {
         let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
-        let count = rows.length();
+        let mut index = rows.length();
 
-        if count != 0
+        while index != 0
         {
-            return
+            index -= 1;
+
+            let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
+
+            if core.atomic.load<u32, 1>(&workers[0].startup) != 2
             {
-                marker = WorkerMarker {},
-                pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[count - 1]))
-            };
+                return
+                {
+                    marker = WorkerMarker {},
+                    pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
+                };
+            }
         }
     }
 
-    return trusted core.target.abort();
+    return none;
 }
 
-trusted internal func ensure(pos reference: &Reference) -> Failure
+// A failed demand closes worker admission, because movable tasks then have no
+// worker. A failed start for a blocked worker leaves admission open, because the
+// blocked worker continues once its operation ends.
+trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bool) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -130,101 +188,63 @@ trusted internal func ensure(pos reference: &Reference) -> Failure
                 };
             }
 
-            // One worker consumes every movable and pinned task.
-            let available = state.count;
-
-            let reserved: Result<bool, usize> = if available != 0
+            let existing: WorkerReference? = if state.count > state.blocked
             {
-                yield Ok(true);
+                yield trusted select_worker(reference, &state.*);
             }
             else
             {
-                yield trusted bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
-                    &mut state.entries,
-                    &mut prepared
-                );
+                yield none;
             };
 
-            yield match consume reserved
+            yield match consume existing
             {
-                case Error(capacity) { yield FormationChoice.Grow(capacity); }
-                case Ok(ready)
+                case ?row { yield FormationChoice.Existing(row); }
+                case none
                 {
-                    if !ready
-                    {
-                        break
-                        {
-                            stage = 1,
-                            category = 0,
-                            native_code = 0
-                        };
-                    }
+                    let reserved = trusted bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
+                        &mut state.entries,
+                        &mut prepared
+                    );
 
-                    yield if available == 0 && node matches none
+                    yield match consume reserved
                     {
-                        yield FormationChoice.Backing;
-                    }
-                    else
-                    {
-                        yield if available != 0
+                        case Error(capacity) { yield FormationChoice.Grow(capacity); }
+                        case Ok(ready)
                         {
-                            yield FormationChoice.Existing(trusted select_worker(reference, &state.*));
-                        }
-                        else
-                        {
-                            let publish = trusted lambda(
-                                pos owner: &Reference,
-                                pos state: &mut State,
-                                pos node: std.memory.RawBuffer<Worker>
-                            ) -> Descriptor
-                                requires(trusted retained(owner = &owner.marker), assert(node.initialized == 1))
-                                ensures(
-                                    trusted retained(owner = &owner.marker),
-                                    trusted forming(owner = &result.marker),
-                                    trusted retained_worker(owner = &result.reference.marker)
-                                )
+                            if !ready
                             {
-                                let pointer = std.memory.pointer<Worker>(&node);
-
-                                if let ?entries = state.entries
+                                break
                                 {
-                                    trusted internal std.memory.initialize_spare<std.memory.RawBuffer<Worker>>(
-                                        &mut entries,
-                                        node
-                                    );
-                                }
-                                else
-                                {
-                                    trusted core.target.abort();
-                                }
-
-                                return
-                                {
-                                    marker = FormationMarker {},
-                                    reference =
-                                    {
-                                        marker = WorkerMarker {},
-                                        pointer = trusted std.memory.shared_owner<Worker>(pointer)
-                                    }
+                                    stage = 1,
+                                    category = 0,
+                                    native_code = 0
                                 };
-                            };
+                            }
 
-                            let storage = match consume std.memory.replace<(std.memory.RawBuffer<Worker>?)>(
-                                &mut node,
-                                none
-                            )
+                            yield if node matches none
                             {
-                                case ?storage { yield storage; }
-                                case none { yield trusted core.target.abort(); }
+                                yield FormationChoice.Backing;
+                            }
+                            else
+                            {
+                                let storage = match consume std.memory.replace<(std.memory.RawBuffer<Worker>?)>(
+                                    &mut node,
+                                    none
+                                )
+                                {
+                                    case ?storage { yield storage; }
+                                    case none { yield trusted core.target.abort(); }
+                                };
+
+                                let row = trusted publish_worker(reference, state, storage);
+
+                                state.count += 1;
+                                state.live += 1;
+
+                                yield FormationChoice.Created(row);
                             };
-
-                            let row = trusted publish(reference, state, storage);
-
-                            state.count += 1;
-                            state.live += 1;
-
-                            yield FormationChoice.Created(row);
-                        };
+                        }
                     };
                 }
             };
@@ -261,11 +281,26 @@ trusted internal func ensure(pos reference: &Reference) -> Failure
                 }
             }
             case FormationChoice.Existing(row) { break trusted await_worker(&row); }
-            case FormationChoice.Created(formation) { break trusted create_worker(formation); }
+            case FormationChoice.Created(formation)
+            {
+                let failure = trusted create_worker(formation);
+
+                if failure.stage != 0
+                {
+                    // The failed row stays until the pool stops, but no longer counts as a worker.
+                    let mut guard = trusted lock(reference);
+
+                    let state = trusted locked_state(reference, &mut guard);
+
+                    state.count -= 1;
+                }
+
+                break failure;
+            }
         }
     };
 
-    if outcome.stage != 0
+    if outcome.stage != 0 && close_on_failure
     {
         let pointer = trusted scheduler_pointer(reference);
 
@@ -283,6 +318,41 @@ trusted internal func ensure(pos reference: &Reference) -> Failure
     }
 
     return outcome;
+}
+
+trusted internal func publish_worker(
+    pos owner: &Reference,
+    pos state: &mut State,
+    pos node: std.memory.RawBuffer<Worker>
+) -> Descriptor
+    requires(trusted retained(owner = &owner.marker), assert(node.initialized == 1))
+    ensures(
+        trusted retained(owner = &owner.marker),
+        trusted forming(owner = &result.marker),
+        trusted retained_worker(owner = &result.reference.marker)
+    )
+    uses(intrinsic)
+{
+    let pointer = std.memory.pointer<Worker>(&node);
+
+    if let ?entries = state.entries
+    {
+        trusted internal std.memory.initialize_spare<std.memory.RawBuffer<Worker>>(&mut entries, node);
+    }
+    else
+    {
+        trusted core.target.abort();
+    }
+
+    return
+    {
+        marker = FormationMarker {},
+        reference =
+        {
+            marker = WorkerMarker {},
+            pointer = trusted std.memory.shared_owner<Worker>(pointer)
+        }
+    };
 }
 
 trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.RawBuffer<Worker>?

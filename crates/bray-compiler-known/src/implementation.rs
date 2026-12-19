@@ -208,6 +208,8 @@ define_catalog_enum! {
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
         /// Propagates cancellation to the current run boundary.
         CurrentRunCancellationPropagation => "CurrentRunCancellationPropagation",
+        /// Announces that the current thread starts or stops blocking.
+        BlockingAnnouncement => "BlockingAnnouncement",
         /// Executes one Bray-owned native thread through its runtime boundary.
         NativeThreadExecution => "NativeThreadExecution",
         /// Starts an operating-system thread and transfers its explicit state.
@@ -604,6 +606,7 @@ mod tests {
             ImplementationHook::DisposableCondition,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationPropagation,
+            ImplementationHook::BlockingAnnouncement,
             ImplementationHook::NativeThreadExecution,
             ImplementationHook::NativeThreadStart,
             ImplementationHook::CurrentNativeThreadIdentity,

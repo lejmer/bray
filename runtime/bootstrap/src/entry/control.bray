@@ -35,6 +35,30 @@ trusted internal func leave_cleanup()
     _ = trusted control(2);
 }
 
+// Only Bray task execution continues other tasks while a thread blocks, so an
+// announcement reaches its control even where a native provider is installed.
+// A failed worker start leaves the blocked worker's tasks to the remaining
+// workers, so an announcement has no failure.
+@abi(c)
+trusted internal func announce_blocking(pos blocking: u8)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    if let ?callback = trusted bray.runtime.bootstrap.entry.bridge.task_control()
+    {
+        let operation: u32 = if blocking != 0
+        {
+            yield 4;
+        }
+        else
+        {
+            yield 5;
+        };
+
+        _ = trusted callback(operation);
+    }
+}
+
 trusted internal func control(pos operation: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
