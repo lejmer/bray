@@ -26,9 +26,7 @@ pub use reference::{
     CodegenCallSite, CodegenCallableMapping, CodegenCallableTarget, CodegenCleanupRequirement, CodegenHelperMapping,
     CodegenOperationMapping, CodegenTerminatorMapping,
 };
-pub use static_storage::{
-    CodegenStaticFinalization, CodegenStaticInstanceKey, CodegenStaticRelocation, CodegenStaticStorageMapping,
-};
+pub use static_storage::{CodegenStaticInstanceKey, CodegenStaticRelocation, CodegenStaticStorageMapping};
 pub use symbol::{CodegenNativeEntryMapping, CodegenSymbolKey, CodegenSymbolMapping, FOREIGN_CALLBACK_RUNTIME_ROLES};
 pub use ty::{
     CodegenCallableSignature, CodegenFieldLayout, CodegenIndirectParameterKind, CodegenInstanceTypeMapping,

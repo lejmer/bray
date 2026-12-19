@@ -120,6 +120,7 @@ unsafe extern "C" {
         source: &mut NativeReportRecords,
     );
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_cleanup_incident_consumer(
         incident: &mut bray_runtime_abi::NativeCleanupIncident,
         reporting: u32,

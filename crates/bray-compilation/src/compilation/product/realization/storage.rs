@@ -276,22 +276,13 @@ impl Compilation {
         let mut entries = realized
             .iter()
             .map(|(consumer_key, consumer)| {
-                let cleanup_roots = consumer
-                    .finalization
-                    .iter()
-                    .map(|finalization| finalization.instance.key().clone())
-                    .chain(consumer.destroy.iter().map(|destroy| destroy.key().clone()));
+                let cleanup_roots = consumer.finalize.iter().chain(consumer.destroy.iter());
 
-                let mut cleanup = CallableEffects::default();
+                let mut accesses = BTreeSet::new();
 
-                for key in cleanup_roots {
-                    cleanup.include(&callable_effects[&key]);
+                for root in cleanup_roots.chain([&consumer.initializer]) {
+                    accesses.extend(callable_effects[root.key()].accesses.iter().cloned());
                 }
-
-                let cleanup_lanes = cleanup.lanes;
-                let mut accesses = cleanup.accesses;
-
-                accesses.extend(callable_effects[consumer.initializer.key()].accesses.iter().cloned());
 
                 let declarations = consumer
                     .lifecycle_dependencies
@@ -317,15 +308,8 @@ impl Compilation {
                         ty: consumer.ty,
                         dependencies: accesses.into_iter().collect(),
                         runtime_dependencies,
-                        cleanup_execution: consumer.cleanup_execution(),
-                        cleanup_lanes,
+                        has_cleanup: consumer.has_cleanup(),
                         has_cleanup_storage: !consumer.outgoing_calls.is_empty(),
-                        has_cleanup_incident: consumer.finalization.as_ref().is_some_and(|finalization| {
-                            matches!(
-                                finalization.result,
-                                bray_runtime_interface::ExecutableEntryResult::Fallible { .. }
-                            )
-                        }),
                     },
                 ))
             })
@@ -384,10 +368,8 @@ pub(in crate::compilation::product) struct ProductStaticHostEntry {
     ty: TypeId,
     dependencies: Vec<CodegenStaticInstanceKey>,
     runtime_dependencies: Vec<CodegenStaticInstanceKey>,
-    cleanup_execution: Option<bray_symbols::CallableExecution>,
-    cleanup_lanes: &'static [ExecutionLaneRequirement],
+    has_cleanup: bool,
     has_cleanup_storage: bool,
-    has_cleanup_incident: bool,
 }
 
 impl ProductStaticHostEntry {
@@ -409,24 +391,16 @@ impl ProductStaticHostEntry {
 
     /// Exact-thread storage always needs the host's attachment identity, even without cleanup.
     pub(in crate::compilation::product) fn requires_host(&self) -> bool {
-        self.cleanup_execution.is_some() || self.key.duration() == bray_symbols::StaticStorageDuration::ExactThread
+        self.has_cleanup || self.key.duration() == bray_symbols::StaticStorageDuration::ExactThread
     }
 
-    pub(in crate::compilation::product) const fn cleanup_execution(&self) -> Option<bray_symbols::CallableExecution> {
-        self.cleanup_execution
-    }
-
-    /// Execution lanes that this static's cleanup closure can require.
-    pub(in crate::compilation::product) const fn cleanup_lanes(&self) -> &'static [ExecutionLaneRequirement] {
-        self.cleanup_lanes
+    /// Returns whether ending this static runs cleanup. Static cleanup is always synchronous.
+    pub(in crate::compilation::product) const fn has_cleanup(&self) -> bool {
+        self.has_cleanup
     }
 
     pub(in crate::compilation::product) const fn has_cleanup_storage(&self) -> bool {
         self.has_cleanup_storage
-    }
-
-    pub(in crate::compilation::product) const fn has_cleanup_incident(&self) -> bool {
-        self.has_cleanup_incident
     }
 
     pub(in crate::compilation::product) fn lowering_entry(&self) -> bray_lowering::ExecutableHostStatic {

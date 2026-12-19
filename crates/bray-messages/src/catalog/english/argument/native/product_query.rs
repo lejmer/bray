@@ -9,9 +9,6 @@ pub(super) fn format_english_product_query_failure(
         Reason::ExternalSymbolIdentity => "an exported declaration could not be represented for this product",
         Reason::TestProductMismatch => "test discovery requires the compilation's selected package and test product",
         Reason::CodegenBackendSelection => "the requested native backend is not selected or installed",
-        Reason::UnsupportedEntryResultType => {
-            "the selected native profile cannot represent the executable entry result"
-        }
         Reason::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
         Reason::InterfaceValidation => "a package interface needed by this product cannot be used",
     };

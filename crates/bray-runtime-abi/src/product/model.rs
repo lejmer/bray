@@ -184,9 +184,9 @@ pub type NativeStaticAccessCallback = extern "C" fn() -> usize;
 /// The first argument is one when inherited graceful cleanup was abandoned, otherwise zero.
 pub type NativeStaticCleanupCallback = extern "C" fn(u32, &mut crate::NativeRunOutcome);
 
-/// Starts finalization with a caller-owned result or incident destination.
-pub type NativeStaticFinalizerStartCallback =
-    extern "C" fn(usize, &mut crate::NativeRunOutcome) -> NativeStaticFinalizerStatus;
+/// Compiler-generated callback running one static's synchronous finalizer.
+/// A static's type is disposable, so finalization returns no error. A panic leaves its report in the outcome.
+pub type NativeStaticFinalizeCallback = extern "C" fn(&mut crate::NativeRunOutcome);
 
 /// Compiler-generated callback reporting one owned cleanup incident payload.
 pub type NativeCleanupIncidentReportCallback =
@@ -316,80 +316,22 @@ impl NativeCleanupIncident {
     }
 }
 
-/// Consumes a completed result into the supplied incident destination.
-pub type NativeStaticFinalizerResolveCallback =
-    extern "C" fn(usize, usize, &mut crate::NativeRunOutcome) -> NativeStaticFinalizerStatus;
-
-/// How one static finalizer reaches completion.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct NativeStaticFinalizerExecution(u32);
-
-impl NativeStaticFinalizerExecution {
-    /// The static has no semantic finalizer.
-    pub const NONE: Self = Self(0);
-    /// Finalization completes during its start callback.
-    pub const SYNCHRONOUS: Self = Self(1);
-    /// Finalization produces an inactive protected frame.
-    pub const ASYNCHRONOUS: Self = Self(2);
-
-    /// Returns whether the value belongs to this ABI version.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=2)
-    }
-
-    /// Returns the stable integer representation.
-    pub const fn code(self) -> u32 {
-        self.0
-    }
-}
-
-/// Outcome of consuming one completed static finalizer result.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct NativeStaticFinalizerStatus(u32);
-
-impl NativeStaticFinalizerStatus {
-    /// Finalization completed successfully.
-    pub const SUCCESS: Self = Self(0);
-    /// Finalization produced a contained recoverable failure.
-    pub const INCIDENT: Self = Self(1);
-
-    /// Returns whether the value belongs to this ABI version.
-    pub const fn is_known(self) -> bool {
-        matches!(self.0, 0 | 1)
-    }
-
-    /// Returns the stable integer representation.
-    pub const fn code(self) -> u32 {
-        self.0
-    }
-}
-
-/// Acquires a static owner's concrete allowance or discharges retained ownership.
-/// Zero admits every allowance, one rolls back before activation, and two releases
-/// fallible-resolution backing after cleanup. The caller initializes the outcome.
+/// Acquires a static owner's concrete allowance or rolls it back.
+/// Zero admits every allowance and one rolls back before activation. The caller initializes the outcome.
 pub type NativeStaticAdmissionCallback = extern "C" fn(u32, &mut crate::NativeRunOutcome);
 
-/// Closed execution and completion contract for one static finalizer.
+/// Admission and finalization contract for one static.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NativeStaticFinalizer {
-    execution: NativeStaticFinalizerExecution,
     admission: NativeStaticAdmissionCallback,
-    start: NativeStaticFinalizerStartCallback,
-    resolve: NativeStaticFinalizerResolveCallback,
+    finalize: NativeStaticFinalizeCallback,
 }
 
 impl NativeStaticFinalizer {
     /// Creates one immutable compiler-generated finalizer contract.
-    pub const fn new(
-        execution: NativeStaticFinalizerExecution,
-        admission: NativeStaticAdmissionCallback,
-        start: NativeStaticFinalizerStartCallback,
-        resolve: NativeStaticFinalizerResolveCallback,
-    ) -> Self {
-        Self { execution, admission, start, resolve }
+    pub const fn new(admission: NativeStaticAdmissionCallback, finalize: NativeStaticFinalizeCallback) -> Self {
+        Self { admission, finalize }
     }
 
     /// Returns the concrete backing transition for every owner in the static value.
@@ -397,19 +339,9 @@ impl NativeStaticFinalizer {
         self.admission
     }
 
-    /// Returns how finalization reaches completion.
-    pub const fn execution(self) -> NativeStaticFinalizerExecution {
-        self.execution
-    }
-
-    /// Returns the callback starting finalization.
-    pub const fn start(self) -> NativeStaticFinalizerStartCallback {
-        self.start
-    }
-
-    /// Returns the callback consuming the completed result.
-    pub const fn resolve(self) -> NativeStaticFinalizerResolveCallback {
-        self.resolve
+    /// Returns the callback running the finalizer. It does nothing for a type without one.
+    pub const fn finalize(self) -> NativeStaticFinalizeCallback {
+        self.finalize
     }
 }
 

@@ -11,6 +11,7 @@ mod conformance;
 mod context;
 mod event;
 mod frame;
+#[cfg(test)]
 mod incident;
 mod lane;
 #[doc(hidden)]

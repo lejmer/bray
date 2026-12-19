@@ -11,7 +11,6 @@ use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixtures};
 
 const STATIC_STORAGE_FIXTURE: &str = "xtask/fixtures/native-execution/static-storage.bray";
 const STATIC_STORAGE_CONTRIBUTION: &str = "xtask/fixtures/native-execution/static-storage-contribution.bray";
-const STATIC_CLEANUP_FAILURE: &str = "xtask/fixtures/native-execution/static-cleanup-failure.bray";
 const STATIC_STORAGE_HOST: &str = "xtask/fixtures/native-execution/static-storage-host.c";
 const STATIC_STORAGE_ARCHIVE_CONSUMER: &str = "xtask/fixtures/native-execution/static-storage-archive-consumer.bray";
 const ARCHIVE_PACKAGE: &str = "fixture.storage";
@@ -36,17 +35,6 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
             &[STATIC_STORAGE_FIXTURE, STATIC_STORAGE_CONTRIBUTION],
             42,
             "Bray-owned static storage",
-            &["bray.static.host."],
-        ),
-    )?;
-
-    audit_repeatable_fixtures(
-        native,
-        "bray-native-static-cleanup-failure-",
-        RepeatableFixtureAudit::new(
-            &[STATIC_CLEANUP_FAILURE],
-            0,
-            "a static cleanup failure is reported without changing the exit status",
             &["bray.static.host."],
         ),
     )?;
@@ -215,20 +203,18 @@ fn thread_static_identities(output: &Path, package: &str) -> Result<[String; 2],
         .map_err(|error| format!("could not load static fixture native index: {error:?}"))?
         .expect("published static fixture must have a native index");
 
-    let mut entries = index
+    let (cleaned, trivial): (Vec<_>, Vec<_>) = index
         .units()
         .iter()
         .flat_map(|unit| unit.statics())
         .filter(|entry| entry.duration() == bray_symbols::StaticStorageDuration::ExactThread)
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
-        .collect::<Vec<_>>();
+        .partition(|entry| entry.has_cleanup());
 
-    entries.sort_unstable_by_key(|entry| entry.order_key());
-
-    // The fixture's ASYNC_THREAD_CLEANUP_PROBE precedes THREAD_ANSWER structurally.
+    // The fixture's THREAD_CLEANUP_PROBE has cleanup and THREAD_ANSWER has none.
     // The C host checks their initial values, lifetime isolation and cleanup behavior.
-    let [cleanup, answer] = entries.as_slice() else {
+    let ([cleanup], [answer]) = (cleaned.as_slice(), trivial.as_slice()) else {
         return Err("static fixture must own exactly two thread-local statics".to_owned());
     };
 

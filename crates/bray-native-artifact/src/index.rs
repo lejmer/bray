@@ -683,11 +683,7 @@ mod tests {
             vec![2, 1, 0].into(),
             bray_symbols::StaticStorageDuration::ExactThread,
             [[2; 32]],
-            Some(bray_symbols::CallableExecution::Asynchronous),
-            [
-                bray_runtime_model::ExecutionLaneRequirement::MainThread,
-                bray_runtime_model::ExecutionLaneRequirement::SameThread,
-            ],
+            true,
         );
 
         let unit = NativeUnit::new(digest(b"object"), NativeUnitKind::Object, NativeUnitSummary::opaque([]), [])
@@ -709,8 +705,7 @@ mod tests {
             contribution.order_key().into(),
             contribution.duration(),
             contribution.dependencies().iter().copied(),
-            contribution.cleanup_execution(),
-            contribution.cleanup_lanes().iter().copied(),
+            contribution.has_cleanup(),
         );
 
         let second = NativeUnit::new(digest(b"second"), NativeUnitKind::Object, NativeUnitSummary::opaque([]), [])

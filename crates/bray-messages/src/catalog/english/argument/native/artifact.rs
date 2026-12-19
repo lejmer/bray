@@ -489,7 +489,6 @@ const fn format_english_target_constraint(constraint: bray_diagnostics::Diagnost
         Constraint::PaddingSize => "padding size",
         Constraint::PanicReportAlignment => "panic report alignment",
         Constraint::PanicReportMoveAlignment => "panic report move alignment",
-        Constraint::StaticFinalizationErrorAlignment => "static finalization error alignment",
     }
 }
 

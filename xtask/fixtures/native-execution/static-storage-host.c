@@ -13,7 +13,7 @@ typedef struct
 {
     product_host_control control;
     static_access access;
-    static_access async_access;
+    static_access cleanup_access;
     uintptr_t other_address;
     int result;
 } thread_context;
@@ -28,11 +28,7 @@ static int identity_is(static_identity left, static_identity right)
     return memcmp(left.bytes, right.bytes, sizeof(left.bytes)) == 0;
 }
 
-static static_access find_thread_access(
-    const product_host_descriptor* descriptor,
-    static_identity identity,
-    uint32_t finalizer_execution
-)
+static static_access find_thread_access(const product_host_descriptor* descriptor, static_identity identity)
 {
     static_access result = NULL;
 
@@ -40,11 +36,7 @@ static static_access find_thread_access(
     {
         static_host_entry entry = descriptor->static_entry(index);
 
-        if (
-            entry.duration != 1 ||
-            entry.finalizer.execution != finalizer_execution ||
-            !identity_is(entry.identity, identity)
-        )
+        if (entry.duration != 1 || !identity_is(entry.identity, identity))
             continue;
 
         if (result != NULL)
@@ -90,7 +82,7 @@ static int run_thread_check(thread_context* context)
 
     uintptr_t first = context->access();
     uintptr_t second = context->access();
-    uintptr_t cleanup = context->async_access();
+    uintptr_t cleanup = context->cleanup_access();
 
     if (first == 0 || first != second || first == context->other_address || cleanup == 0)
         return 2;
@@ -125,7 +117,7 @@ static void* thread_entry(void* value)
 static int check_thread_static(
     product_host_control control,
     static_access access,
-    static_access async_access
+    static_access cleanup_access
 )
 {
     product_host_observation attached = control(PRODUCT_HOST_ATTACH_CURRENT_THREAD);
@@ -135,7 +127,7 @@ static int check_thread_static(
 
     uintptr_t first = access();
     uintptr_t second = access();
-    uintptr_t cleanup = async_access();
+    uintptr_t cleanup = cleanup_access();
 
     if (
         first == 0 ||
@@ -148,7 +140,7 @@ static int check_thread_static(
 
     *(int32_t*)first = 99;
 
-    thread_context context = {control, access, async_access, first, 0};
+    thread_context context = {control, access, cleanup_access, first, 0};
 
 #if defined(_WIN32)
     HANDLE thread = CreateThread(NULL, 0, thread_entry, &context, 0, NULL);
@@ -195,8 +187,8 @@ static int check_product_scoped_thread_statics(
     static_identity thread_identity
 )
 {
-    static_access first_access = find_thread_access(first_descriptor, thread_identity, 0);
-    static_access second_access = find_thread_access(second_descriptor, thread_identity, 0);
+    static_access first_access = find_thread_access(first_descriptor, thread_identity);
+    static_access second_access = find_thread_access(second_descriptor, thread_identity);
 
     if (first_access == NULL || second_access == NULL)
         return 34;
@@ -234,7 +226,7 @@ static int exercise_host(
     size_t* product_static_count,
     uintptr_t* representative_address,
     static_identity thread_identity,
-    static_identity async_thread_identity
+    static_identity cleanup_thread_identity
 )
 {
     product_host_observation formed = control(PRODUCT_HOST_FORM);
@@ -248,8 +240,8 @@ static int exercise_host(
     if (descriptor->static_count < 6 || descriptor->static_entry == NULL)
         return 41;
 
-    static_access thread_access = find_thread_access(descriptor, thread_identity, 0);
-    static_access async_thread_access = find_thread_access(descriptor, async_thread_identity, 2);
+    static_access thread_access = find_thread_access(descriptor, thread_identity);
+    static_access cleanup_thread_access = find_thread_access(descriptor, cleanup_thread_identity);
     static_host_entry product_entries[64];
 
     size_t product_count = 0;
@@ -292,7 +284,7 @@ static int exercise_host(
         }
     }
 
-    if (product_count < 4 || thread_access == NULL || async_thread_access == NULL)
+    if (product_count < 4 || thread_access == NULL || cleanup_thread_access == NULL)
         return 48;
 
     for (size_t candidate = 0; candidate < product_count; candidate += 1)
@@ -328,25 +320,7 @@ static int exercise_host(
     if (cleanup_probe == 0)
         return 69;
 
-    uintptr_t async_cleanup_probe = find_product_value_address(
-        product_entries,
-        product_count,
-        975318642
-    );
-
-    if (async_cleanup_probe == 0)
-        return 70;
-
-    uintptr_t async_failing_cleanup_probe = find_product_value_address(
-        product_entries,
-        product_count,
-        864209753
-    );
-
-    if (async_failing_cleanup_probe == 0)
-        return 73;
-
-    int thread_result = check_thread_static(control, thread_access, async_thread_access);
+    int thread_result = check_thread_static(control, thread_access, cleanup_thread_access);
 
     if (thread_result != 0)
         return thread_result;
@@ -371,7 +345,7 @@ static int exercise_host(
     if (
         !observation_is(closed, 4, 3) ||
         closed.cleaned_statics != product_count ||
-        closed.cleanup_incidents != 1
+        closed.cleanup_incidents != 0
     )
         return 55;
 
@@ -380,16 +354,6 @@ static int exercise_host(
 
     if (cleaned_probe != 0)
         return 59;
-
-    memcpy(&cleaned_probe, (void*)async_cleanup_probe, sizeof(cleaned_probe));
-
-    if (cleaned_probe != 0)
-        return 71;
-
-    memcpy(&cleaned_probe, (void*)async_failing_cleanup_probe, sizeof(cleaned_probe));
-
-    if (cleaned_probe != 0)
-        return 74;
 
     product_host_observation formed_again = control(PRODUCT_HOST_FORM);
 
@@ -403,16 +367,6 @@ static int exercise_host(
 
     if (cleaned_probe != 0)
         return 61;
-
-    memcpy(&cleaned_probe, (void*)async_cleanup_probe, sizeof(cleaned_probe));
-
-    if (cleaned_probe != 0)
-        return 72;
-
-    memcpy(&cleaned_probe, (void*)async_failing_cleanup_probe, sizeof(cleaned_probe));
-
-    if (cleaned_probe != 0)
-        return 75;
 
     *product_static_count = product_count;
     *representative_address = product_entries[0].storage;
@@ -458,12 +412,12 @@ int main(int argument_count, char** arguments)
         return 60;
 
     static_identity thread_identity;
-    static_identity async_thread_identity;
+    static_identity cleanup_thread_identity;
 
     if (strlen(arguments[6]) != 64 || strlen(arguments[7]) != 64)
         return 76;
 
-    if (!decode_identity(arguments[6], &thread_identity) || !decode_identity(arguments[7], &async_thread_identity))
+    if (!decode_identity(arguments[6], &thread_identity) || !decode_identity(arguments[7], &cleanup_thread_identity))
         return 77;
 
     void* first_library = provider_host_open(arguments[1]);
@@ -556,7 +510,7 @@ int main(int argument_count, char** arguments)
         &product_static_count,
         &first_product_address,
         thread_identity,
-        async_thread_identity
+        cleanup_thread_identity
     );
 
     if (first_result != 0)
@@ -595,7 +549,7 @@ int main(int argument_count, char** arguments)
     if (
         !observation_is(second_closed, 4, 3) ||
         second_closed.cleaned_statics != product_static_count ||
-        second_closed.cleanup_incidents != 1
+        second_closed.cleanup_incidents != 0
     )
         return 66;
 

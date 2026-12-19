@@ -239,13 +239,6 @@ pub(crate) enum ProductQueryFailure {
         /// The selected compilation product kind.
         compilation_kind: ProductKind,
     },
-    /// An entry result type has no runtime representation supported by static finalization.
-    UnsupportedEntryResultType {
-        /// The exact semantic result type.
-        ty: TypeId,
-        /// Its compiler-known representation, when one exists.
-        actual: Option<bray_compiler_known::RepresentationRole>,
-    },
     /// Backend selection failed for one partitioned code generation unit.
     CodegenBackendSelection {
         /// The exact partitioned code generation unit.

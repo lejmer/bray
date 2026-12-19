@@ -6,7 +6,6 @@ use crate::{NativeProductIdentity, PRODUCT_HOST_ABI_VERSION};
 #[derive(Clone, Copy, Debug)]
 pub struct NativeProductHostDescriptor {
     abi_version: u32,
-    asynchronous: u32,
     identity: NativeProductIdentity,
     static_entry: NativeStaticHostCallback,
     static_count: usize,
@@ -24,7 +23,6 @@ impl NativeProductHostDescriptor {
     ) -> Self {
         Self {
             abi_version: PRODUCT_HOST_ABI_VERSION,
-            asynchronous: 0,
             identity,
             static_entry,
             static_count,
@@ -34,10 +32,9 @@ impl NativeProductHostDescriptor {
         }
     }
 
-    /// Selects the execution-resource provider required by async or exact-thread consumers.
-    pub const fn with_execution(mut self, factory: crate::NativeProductExecutionFactory, asynchronous: bool) -> Self {
+    /// Selects the execution-resource provider that exact-thread cleanup on worker threads requires.
+    pub const fn with_execution(mut self, factory: crate::NativeProductExecutionFactory) -> Self {
         self.execution = Some(factory);
-        self.asynchronous = asynchronous as u32;
 
         self
     }
@@ -63,11 +60,6 @@ impl NativeProductHostDescriptor {
     /// Returns the demanded execution-resource factory, if the product requires one.
     pub const fn execution(self) -> Option<crate::NativeProductExecutionFactory> {
         self.execution
-    }
-
-    /// Returns whether formation must acquire a service capable of driving asynchronous cleanup.
-    pub const fn asynchronous(self) -> bool {
-        self.asynchronous != 0
     }
 
     /// Returns the record ABI version.

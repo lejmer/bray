@@ -8,7 +8,7 @@ use bray_symbols::{ProductIdentity, ProductKind};
 
 use super::super::super::super::Compilation;
 use super::super::error::NativeProductPlanningError;
-use super::roles::{product_execution, requires_native_product_host};
+use super::roles::requires_native_product_host;
 
 impl Compilation {
     #[expect(
@@ -21,7 +21,7 @@ impl Compilation {
         mappings: &[CodegenMappings],
         entries: &[super::super::super::realization::ProductStaticHostEntry],
         native_statics: &[bray_native_artifact::NativeStatic],
-        execution: Option<bray_symbols::CallableExecution>,
+        execution: bool,
         executable_host: Option<&ExecutableHostContract>,
         mut runtime_dependencies: BTreeMap<
             bray_runtime_abi::NativeStaticIdentity,
@@ -180,7 +180,7 @@ impl Compilation {
         Ok(Some(
             CodegenProductHostMapping::try_new(owner.clone(), identity, descriptor_symbol, control_symbol, statics)
                 .expect("ordered static host contributions must form a valid product mapping")
-                .with_execution(product_execution(entries, native_statics).or(execution)),
+                .with_execution(execution),
         ))
     }
 }
@@ -403,8 +403,7 @@ mod tests {
                 vec![identity].into(),
                 StaticStorageDuration::Product,
                 dependencies,
-                requires_host.then_some(bray_symbols::CallableExecution::Synchronous),
-                [],
+                requires_host,
             )
         };
 
@@ -448,8 +447,7 @@ mod tests {
             vec![2].into(),
             StaticStorageDuration::Product,
             [],
-            Some(bray_symbols::CallableExecution::Synchronous),
-            [],
+            true,
         );
 
         let provider = bray_native_artifact::NativeStatic::new(
@@ -458,8 +456,7 @@ mod tests {
             vec![1].into(),
             StaticStorageDuration::Product,
             [],
-            None,
-            [],
+            false,
         );
 
         let first = NativeStaticIdentity::new([1; 32]);

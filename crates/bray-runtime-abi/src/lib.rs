@@ -48,9 +48,8 @@ pub use product::{
     NativeProductLoadObservation, NativeProductProviderControl, NativeProductProviderFormation,
     NativeProductProviderNotify, NativeProductProviderOperations, NativeProductProviderRetire,
     NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain, NativeStaticAccessCallback,
-    NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizer,
-    NativeStaticFinalizerExecution, NativeStaticFinalizerResolveCallback, NativeStaticFinalizerStartCallback,
-    NativeStaticFinalizerStatus, NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback,
+    NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizeCallback,
+    NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback,
     NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION, PROVIDER_EXECUTION_SERVICES,
     PROVIDER_HOST_SERVICES,
 };

@@ -11,8 +11,6 @@ pub enum DiagnosticProductQueryReason {
     TestProductMismatch,
     /// The requested native backend is not selected or installed.
     CodegenBackendSelection,
-    /// The selected native profile cannot represent the executable entry result.
-    UnsupportedEntryResultType,
     /// The selected target profile cannot generate native code.
     CodegenTargetUnsupportedProfile,
     /// A package interface needed by the product failed validation.
@@ -28,7 +26,6 @@ impl DiagnosticProductQueryReason {
             Self::ExternalSymbolIdentity => "product_query_external_symbol_identity",
             Self::TestProductMismatch => "product_query_test_product_mismatch",
             Self::CodegenBackendSelection => "product_query_codegen_backend_selection",
-            Self::UnsupportedEntryResultType => "product_query_unsupported_entry_result_type",
             Self::CodegenTargetUnsupportedProfile => "codegen_target_unsupported_profile",
             Self::InterfaceValidation => "product_query_interface_validation",
         }

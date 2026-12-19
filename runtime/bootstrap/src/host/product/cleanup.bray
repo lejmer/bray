@@ -2,30 +2,16 @@
 trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
-using core.target;
 using std.memory;
 using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.report.incident;
 
-internal callable SynchronousStart =
-    @abi(c)
-    trusted func(pos destination: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> u32
-        requires(trusted native_host())
-        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
-
-internal union Finalization
-{
-    None;
-    Synchronous(pos callback: SynchronousStart);
-    Asynchronous(pos finalizer: Finalizer, pos mut frame: usize, pos execution: NativeExecution);
-}
-
 internal union StaticOwner
 {
     Product(pos mut owner: AdmittedStatic);
-    ExactThread(pos identity: Identity, pos order: u64, pos execution: u32);
+    ExactThread(pos identity: Identity, pos order: u64);
 }
 
 internal struct AdmittedStatic
@@ -34,11 +20,10 @@ internal struct AdmittedStatic
     identity: Identity;
     prepare: Transition;
     admission: Admission;
+    run_finalizer: Finalize;
     destroy: Destroy;
     detach: Transition;
     mut source: bool;
-    mut resolution: bool;
-    mut finalization: Finalization;
 
     trusted destruct()
         uses(foreign_call)
@@ -51,28 +36,6 @@ internal struct AdmittedStatic
             trusted self.admission(1, output);
 
             _ = trusted drain_outcome(output);
-        }
-        else if self.resolution
-        {
-            let mut outcome = trusted completed_outcome();
-            let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
-
-            trusted self.admission(2, output);
-
-            _ = trusted drain_outcome(output);
-        }
-
-        match consume self.finalization
-        {
-            case Asynchronous(_, frame, execution)
-            {
-                if frame != 0
-                {
-                    trusted execution.discard(std.memory.address_of<NativeExecution>(&execution), frame);
-                }
-            }
-            case None {}
-            case Synchronous(_) {}
         }
     }
 }
@@ -110,121 +73,20 @@ trusted internal func drain_outcome(pos output: DataPointer<bray.runtime.bootstr
     };
 }
 
-trusted internal func empty_incident() -> bray.runtime.bootstrap.report.incident.Record
-    executes(pure, total)
-{
-    return
-    {
-        payload = 0,
-        type_identity = [0; 32],
-        source =
-        {
-            present = 0,
-            identity = 0,
-            start = 0,
-            end = 0,
-            version = 0,
-            namespace = [0; 4]
-        },
-        report = std.memory.null<u8>(),
-        destroy = std.memory.null<u8>(),
-        backing = bray.runtime.bootstrap.storage.empty_lease(),
-        provider_context = 0,
-        provider_callbacks = 0
-    };
-}
-
-trusted internal func drain_incident(pos incident: &mut bray.runtime.bootstrap.report.incident.Record) -> usize
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    if incident.payload == 0
-    {
-        return 0;
-    }
-
-    let published = trusted lambda(
-        pos record: &mut bray.runtime.bootstrap.report.incident.Record
-    ) -> DataPointer<bray.runtime.bootstrap.report.incident.Record>
-        requires(trusted native_host(), record.payload != 0)
-        ensures(trusted bray.runtime.bootstrap.report.incident.owned(pointer = result))
-        executes(pure, total)
-    {
-        return std.memory.address_of_mut<bray.runtime.bootstrap.report.incident.Record>(record);
-    };
-
-    _ = trusted bray.runtime.bootstrap.report.incident.dispose(trusted published(incident), 1);
-
-    return 1;
-}
-
-trusted internal func synchronous_finalizer(pos callback: SynchronousStart) -> usize
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call, intrinsic)
-{
-    let mut incident = trusted empty_incident();
-
-    let destination = trusted core.target.expose_address<bray.runtime.bootstrap.report.incident.Record>(
-        std.memory.address_of_mut<bray.runtime.bootstrap.report.incident.Record>(&mut incident)
-    );
-
-    let mut outcome = trusted completed_outcome();
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
-
-    let status = trusted callback(destination, output);
-    let result = trusted bray.runtime.bootstrap.report.incident.prepare(output);
-    let published = trusted drain_incident(&mut incident);
-
-    let abnormal: usize = if result.state == bray.runtime.bootstrap.RUN_COMPLETED
-    {
-        yield 0;
-    }
-    else
-    {
-        yield 1;
-    };
-
-    _ = trusted bray.runtime.bootstrap.consume_primary(result.primary, result.remaining, result.reserved, 1);
-
-    let invalid: usize = if status > 1 || status == 1 && published == 0
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    return published + abnormal + invalid;
-}
-
 trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
     owner.source = false;
-    owner.resolution = true;
 
     trusted owner.prepare();
 
-    let mut incidents: usize = 0;
+    let mut finalized = trusted completed_outcome();
+    let finalized_output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut finalized);
 
-    match owner.finalization
-    {
-        case None {}
-        case Synchronous(callback) { incidents = trusted synchronous_finalizer(callback); }
-        case Asynchronous(finalizer, frame, execution)
-        {
-            let admitted = frame;
+    trusted owner.run_finalizer(finalized_output);
 
-            frame = 0;
-
-            incidents = trusted execution.run_finalizer(
-                std.memory.address_of<NativeExecution>(&execution),
-                admitted,
-                finalizer
-            );
-        }
-    }
+    let mut incidents = trusted drain_outcome(finalized_output);
 
     let mut outcome = trusted completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);

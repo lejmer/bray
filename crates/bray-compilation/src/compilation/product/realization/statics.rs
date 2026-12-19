@@ -1,16 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{
-    CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticFinalization, CodegenStaticInstanceKey,
-    CodegenStaticRelocation, CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
+    CodegenConstantTermMapping, CodegenLinkage, CodegenMappings, CodegenStaticInstanceKey, CodegenStaticRelocation,
+    CodegenStaticStorageMapping, CodegenTarget, CodegenTerminatorMapping, CodegenUnit,
     demanded_callable_instances_for_mir,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirStorageKind, MirUnit, MirUnitKey};
-use bray_runtime_interface::{BinarySymbolName, ExecutableEntryResult, ExecutableHostContract};
-use bray_symbols::{
-    CallableExecution, GenericArgument, StaticReferenceSelection, TypeAssociatedLifecycleSlot, TypeData, TypeId,
-};
+use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract};
+use bray_symbols::{CallableExecution, StaticReferenceSelection, TypeData, TypeId};
 
 use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
@@ -29,7 +27,7 @@ pub(super) struct ConcreteStaticRealization {
     initial_value: bray_symbols::ConstantValueId,
     relocations: Vec<CodegenStaticRelocation>,
     pub(super) outgoing_calls: Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>,
-    pub(super) finalization: Option<ConcreteStaticFinalization>,
+    pub(super) finalize: Option<ConcreteCodegenInstance>,
     pub(super) destroy: Option<ConcreteCodegenInstance>,
     pub(super) reference: StaticReferenceSelection,
     pub(super) ty: TypeId,
@@ -37,25 +35,9 @@ pub(super) struct ConcreteStaticRealization {
 }
 
 impl ConcreteStaticRealization {
-    pub(super) fn cleanup_execution(&self) -> Option<CallableExecution> {
-        let has_lifecycle = !self.outgoing_calls.is_empty() || self.finalization.is_some() || self.destroy.is_some();
-
-        has_lifecycle.then(|| {
-            self.finalization
-                .as_ref()
-                .map_or(CallableExecution::Synchronous, |finalization| finalization.execution)
-        })
+    pub(super) fn has_cleanup(&self) -> bool {
+        !self.outgoing_calls.is_empty() || self.finalize.is_some() || self.destroy.is_some()
     }
-}
-
-pub(super) struct ConcreteStaticFinalization {
-    execution: CallableExecution,
-    pub(super) instance: ConcreteCodegenInstance,
-    pub(super) result: ExecutableEntryResult,
-    error_type_identity: Option<[u8; 32]>,
-    source: Option<bray_ir::MirSourceAnchor>,
-    incident_cleanup: Option<ConcreteCodegenInstance>,
-    selected: Option<bray_codegen::CodegenInstanceKey>,
 }
 
 type StaticInitializerReferences = (
@@ -64,106 +46,6 @@ type StaticInitializerReferences = (
 );
 
 impl Compilation {
-    fn static_finalizer_result(
-        &self,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-    ) -> Result<(ExecutableEntryResult, Option<[u8; 32]>), CodegenPreparationError> {
-        let values = self.semantic_value_store()?;
-
-        let data = values.type_data(ty);
-
-        let TypeData::Named { definition, substitution } = data else {
-            panic!(
-                "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
-                ty,
-                crate::compilation::ProductValueKind::NamedType,
-                data
-            );
-        };
-
-        match super::super::super::foreign::compiler_known_representation(self, *definition) {
-            Some(RepresentationRole::Unit) => Ok((ExecutableEntryResult::Unit, None)),
-            Some(RepresentationRole::Result) => {
-                let representation =
-                    self.available_compiler_known_symbols().result_representation().ok_or_else(|| {
-                        ProductQueryFailure::missing(
-                            ProductQueryContext::CompilerKnownRepresentation(RepresentationRole::Result),
-                            ProductDataKind::ResultRepresentation,
-                        )
-                    })?;
-
-                let substitution_id = *substitution;
-
-                let substitution = values.generic_substitution_data(substitution_id);
-
-                let [success, error] = substitution.bindings() else {
-                    return Err(ProductQueryFailure::count_mismatch(
-                        ProductQueryContext::Substitution(substitution_id),
-                        ProductDataKind::ResultRepresentation,
-                        2,
-                        substitution.bindings().len(),
-                    )
-                    .into());
-                };
-
-                let GenericArgument::Type(success_type) = success.argument() else {
-                    return Err(ProductQueryFailure::unexpected_kind(
-                        ProductQueryContext::Substitution(substitution_id),
-                        crate::compilation::ProductValueKind::GenericTypeArgument,
-                        crate::compilation::ProductValueKind::ConstantArgument,
-                    )
-                    .into());
-                };
-
-                let success = values.type_data(success_type);
-
-                let TypeData::Named { definition, .. } = success else {
-                    panic!(
-                        "product UnexpectedSemanticType construction failed: ty={:?}, expected={:?}, actual={:?}",
-                        success_type,
-                        crate::compilation::ProductValueKind::NamedType,
-                        success
-                    );
-                };
-
-                let actual = super::super::super::foreign::compiler_known_representation(self, *definition);
-
-                if actual != Some(RepresentationRole::Unit) {
-                    panic!(
-                        "product CompilerKnownRepresentationMismatch construction failed: ty={:?}, expected={:?}, actual={:?}",
-                        success_type,
-                        RepresentationRole::Unit,
-                        actual
-                    );
-                }
-
-                let GenericArgument::Type(error) = error.argument() else {
-                    return Err(ProductQueryFailure::unexpected_kind(
-                        ProductQueryContext::Substitution(substitution_id),
-                        crate::compilation::ProductValueKind::GenericTypeArgument,
-                        crate::compilation::ProductValueKind::ConstantArgument,
-                    )
-                    .into());
-                };
-
-                let binding_context = self.binding_context(cancellation)?;
-
-                let identity = super::super::structural_type_identity(values, &binding_context, error)?;
-
-                Ok((
-                    ExecutableEntryResult::Fallible {
-                        ty,
-                        error,
-                        success_variant: representation.success_variant(),
-                    },
-                    Some(identity),
-                ))
-            }
-            actual => Err(ProductQueryFailure::UnsupportedEntryResultType { ty, actual }.into()),
-        }
-    }
-
     pub(in crate::compilation::product) fn concrete_codegen_dependencies_for_mir(
         &self,
         owner: &ConcreteCodegenInstance,
@@ -229,20 +111,8 @@ impl Compilation {
                 dependencies.push(ConcreteCodegenDemand::static_lifecycle(static_realization.initializer));
             }
 
-            // Every static mapping embeds the admitted frame factories, including
-            // in units that reach the finalizer only through a generated helper.
-            for (callee, _, execution) in static_realization.outgoing_calls {
-                if execution == CallableExecution::Asynchronous {
-                    dependencies.push(ConcreteCodegenDemand::definition(callee, NativeDemandReason::GeneratedHelper));
-                }
-            }
-
-            if let Some(finalization) = static_realization.finalization {
-                dependencies.push(ConcreteCodegenDemand::static_lifecycle(finalization.instance));
-
-                if let Some(cleanup) = finalization.incident_cleanup {
-                    dependencies.push(ConcreteCodegenDemand::static_lifecycle(cleanup));
-                }
+            if let Some(finalize) = static_realization.finalize {
+                dependencies.push(ConcreteCodegenDemand::static_lifecycle(finalize));
             }
 
             if let Some(destroy) = static_realization.destroy {
@@ -375,16 +245,6 @@ impl Compilation {
             demanded.extend(signature_types(symbol.signature()));
         }
 
-        for storage in &static_storages {
-            let Some(finalization) = storage.finalization() else {
-                continue;
-            };
-
-            if let ExecutableEntryResult::Fallible { ty, error, .. } = finalization.result() {
-                demanded.extend([ty, error]);
-            }
-        }
-
         demanded.retain(|ty| !type_realization.mappings.contains_key(ty));
 
         self.extend_codegen_types(demanded, None, &mut type_realization, None, &mut instance_type_mappings)?;
@@ -493,17 +353,7 @@ impl Compilation {
                 .into_iter()
                 .map(|call| self.outgoing_requirement(call, cancellation))
                 .collect::<Result<Vec<_>, _>>()?,
-            realization.finalization.map(|finalization| {
-                CodegenStaticFinalization::new(
-                    finalization.execution,
-                    finalization.instance.key().clone(),
-                    finalization.result,
-                    finalization.selected,
-                    finalization.error_type_identity,
-                    finalization.source,
-                    finalization.incident_cleanup.map(|cleanup| cleanup.key().clone()),
-                )
-            }),
+            realization.finalize.map(|finalize| finalize.key().clone()),
             realization.destroy.map(|destroy| destroy.key().clone()),
         ))
     }
@@ -591,66 +441,10 @@ impl Compilation {
 
         let lifecycle_dependencies = template.value().lifecycle_dependencies().to_vec();
 
-        let finalization = (!self
+        // The type of a static is disposable, so a finalizer that still runs is synchronous and returns unit.
+        let finalize = (!self
             .codegen_lifecycle_is_trivial(&bray_ir::MirHelperReference::StaticFinalize(ty), cancellation)?)
-        .then(|| {
-            let callable = self.lifecycle_callable(ty, TypeAssociatedLifecycleSlot::Finalizer, cancellation)?;
-
-            let source = match &callable {
-                Some(callable) => self.callable_body_key(callable.callable.definition())?.map(|key| {
-                    bray_ir::MirSourceAnchor::source(bray_bound_tree::BoundNodeOrigin::source(key.source()))
-                }),
-                None => None,
-            };
-
-            let (execution, result, error_type_identity) = callable.as_ref().map_or_else(
-                || Ok((CallableExecution::Synchronous, ExecutableEntryResult::Unit, None)),
-                |callable| {
-                    self.static_finalizer_result(callable.result.completion_type(), cancellation)
-                        .map(|(result, identity)| (callable.result.execution(), result, identity))
-                },
-            )?;
-
-            let incident_cleanup = match result {
-                ExecutableEntryResult::Fallible { error, .. } => {
-                    let cleanup = self.concrete_codegen_lifecycle(
-                        bray_ir::MirHelperReference::Cleanup {
-                            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                            ty: error,
-                        },
-                        target,
-                    )?;
-
-                    Some(cleanup)
-                }
-                ExecutableEntryResult::Unit => None,
-                ExecutableEntryResult::I32 => {
-                    panic!(
-                        "product UnexpectedEntryResult construction failed: actual={:?}",
-                        ExecutableEntryResult::I32
-                    );
-                }
-            };
-
-            let instance = self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty), target)?;
-
-            let selected = callable
-                .map(|callable| {
-                    self.concrete_codegen_callable_data(&instance, &callable.callable, target, cancellation)
-                        .map(|selected| selected.key().clone())
-                })
-                .transpose()?;
-
-            Ok::<_, CodegenPreparationError>(ConcreteStaticFinalization {
-                execution,
-                instance,
-                selected,
-                result,
-                error_type_identity,
-                source,
-                incident_cleanup,
-            })
-        })
+        .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty), target))
         .transpose()?;
 
         let destroy = (!self.codegen_lifecycle_is_trivial(
@@ -681,6 +475,13 @@ impl Compilation {
         let (relocations, outgoing_calls) =
             self.codegen_static_initial_value(&initializer, evaluated.value().value(), target, cancellation)?;
 
+        assert!(
+            outgoing_calls
+                .iter()
+                .all(|(_, _, execution)| *execution == CallableExecution::Synchronous),
+            "the cleanup of disposable static {key:?} must be synchronous"
+        );
+
         Ok(ConcreteStaticRealization {
             key,
             symbol,
@@ -688,7 +489,7 @@ impl Compilation {
             initial_value: evaluated.value().value(),
             relocations,
             outgoing_calls,
-            finalization,
+            finalize,
             destroy,
             reference: StaticReferenceSelection::closed(instance),
             ty,

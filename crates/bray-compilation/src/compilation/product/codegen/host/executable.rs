@@ -12,7 +12,7 @@ use bray_symbols::{GenericArgument, ProductIdentity, ProductKind};
 use super::super::super::super::Compilation;
 use super::super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::super::error::NativeProductPlanningError;
-use super::roles::{cleanup_capabilities, native_host_runtime_roles};
+use super::roles::native_host_runtime_roles;
 use crate::fact::CancellationToken;
 
 impl Compilation {
@@ -131,23 +131,13 @@ impl Compilation {
 
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneDrive);
             runtime_roles.extend(RuntimeAbiRole::host_controls());
-        }
 
-        let cleanup = cleanup_capabilities(statics, native_statics);
-
-        // The initial thread establishes main-thread execution. Only the
-        // main-thread lane startup retains that identity for an async root or
-        // for product cleanup that requires it after a synchronous root.
-        let main_thread_lane = has_async_entries || cleanup.contains(&RuntimeCapability::MainThreadLane);
-
-        if main_thread_lane {
+            // The initial thread establishes main-thread execution. Only the
+            // main-thread lane startup retains that identity for an async root.
+            // Static cleanup is synchronous and never requires the main thread.
             runtime_roles.insert(RuntimeAbiRole::MainThreadLaneStartup);
 
-            // Asynchronous product cleanup starts its finalizers in this
-            // execution, so it needs the worker service like a reachable start.
-            if runtime_roles.contains(&RuntimeAbiRole::TaskStart)
-                || cleanup.contains(&RuntimeCapability::CooperativeExecution)
-            {
+            if runtime_roles.contains(&RuntimeAbiRole::TaskStart) {
                 runtime_roles.insert(RuntimeAbiRole::ExecutionWorkersStartup);
             }
 
@@ -161,7 +151,7 @@ impl Compilation {
 
             // A test root's capture sinks and cancellation reach its child tasks
             // through the native task callbacks of the execution this host forms.
-            if main_thread_lane {
+            if has_async_entries {
                 runtime_roles.insert(RuntimeAbiRole::TestExecutionConfiguration);
             }
         }
@@ -184,9 +174,9 @@ impl Compilation {
             ]);
         }
 
-        let mut capabilities: BTreeSet<_> = required_capabilities.into_iter().chain(cleanup).collect();
+        let mut capabilities: BTreeSet<_> = required_capabilities.into_iter().collect();
 
-        if main_thread_lane {
+        if has_async_entries {
             capabilities.insert(RuntimeCapability::MainThreadLane);
             runtime_roles.insert(RuntimeAbiRole::RuntimeInitialization);
         }

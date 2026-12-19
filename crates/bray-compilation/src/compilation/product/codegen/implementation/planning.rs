@@ -415,15 +415,8 @@ fn planned_native_statics(
                 .iter()
                 .find(|native| native.identity() == entry.identity().bytes());
 
-            let cleanup_lanes = local
-                .into_iter()
-                .flat_map(|local| local.cleanup_lanes())
-                .chain(native.into_iter().flat_map(|native| native.cleanup_lanes()))
-                .copied();
-
-            let cleanup_execution = local
-                .and_then(|local| local.cleanup_execution())
-                .max(native.and_then(|native| native.cleanup_execution()));
+            let has_cleanup = local.is_some_and(|local| local.has_cleanup())
+                || native.is_some_and(bray_native_artifact::NativeStatic::has_cleanup);
 
             let order_key = local
                 .map(|local| local.order_key())
@@ -437,8 +430,7 @@ fn planned_native_statics(
                 Arc::from(order_key),
                 entry.duration(),
                 entry.dependencies().iter().map(|identity| identity.bytes()),
-                cleanup_execution,
-                cleanup_lanes,
+                has_cleanup,
             )
         })
         .collect()

@@ -38,15 +38,20 @@ internal struct Observation
 @layout(c)
 internal struct Finalizer
 {
-    execution: u32;
     admission: Admission;
-    start: core.memory.SharedPointer<u8>;
-    resolve: core.memory.SharedPointer<u8>;
+    run: Finalize;
 }
 
 internal callable Admission =
     @abi(c)
     trusted func(pos release: u32, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
+
+// Runs the static's synchronous finalizer. A type without a finalizer gets one that does nothing.
+internal callable Finalize =
+    @abi(c)
+    trusted func(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
         requires(trusted native_host())
         ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
@@ -179,7 +184,6 @@ internal struct ProviderOperations
 internal struct Descriptor
 {
     version: u32;
-    asynchronous: u32;
     identity: Identity;
     static_entry: StaticEntry;
     static_count: usize;

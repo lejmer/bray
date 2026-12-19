@@ -31,10 +31,8 @@ typedef struct
 
 typedef struct
 {
-    uint32_t execution;
     void (*admission)(uint32_t, struct RunOutcome*);
-    uint32_t (*start)(size_t, struct RunOutcome*);
-    uint32_t (*resolve)(size_t, size_t, struct RunOutcome*);
+    void (*finalize)(struct RunOutcome*);
 } StaticFinalizer;
 
 typedef struct
@@ -58,11 +56,10 @@ struct ProductExecution;
 typedef struct
 {
     uint32_t abi_version;
-    uint32_t asynchronous;
     uint8_t identity[32];
     StaticEntry (*static_entry)(size_t);
     size_t static_count;
-    uint32_t (*execution)(uint32_t, struct ProductExecution*);
+    uint32_t (*execution)(struct ProductExecution*);
     void* activation;
     const void* provider;
 } HostDescriptor;
@@ -76,7 +73,7 @@ static StaticEntry no_statics(size_t ordinal)
 /* The Bray archive contributes code. This C final-image host owns its descriptor.
    There are no static contributions. The ABI still requires a non-null lookup. */
 const HostDescriptor bray_linked_product_host = {
-    1, 0, {0x42, 0x52, 0x41, 0x35, 0x35, 0x34}, no_statics, 0, NULL
+    1, {0x42, 0x52, 0x41, 0x35, 0x35, 0x34}, no_statics, 0, NULL
 };
 extern uint32_t bray_runtime_product_host_control(uintptr_t, uint32_t, HostObservation*);
 extern uint64_t bray_runtime_current_native_thread_identity(void);

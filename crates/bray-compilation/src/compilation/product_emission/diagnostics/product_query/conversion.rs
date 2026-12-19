@@ -45,15 +45,6 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
 
             (Reason::TestProductMismatch, Vec::new())
         }
-        Failure::UnsupportedEntryResultType { ty, actual } => {
-            let mut fields = vec![identity_field("semantic_type", ty)];
-
-            if let Some(actual) = actual {
-                fields.push(key_field("actual_representation", actual.as_str()));
-            }
-
-            (Reason::UnsupportedEntryResultType, fields)
-        }
         Failure::CodegenBackendSelection { unit, cause } => {
             let (reason, backend) = backend_selection_failure(cause);
 

@@ -12,7 +12,7 @@ use super::super::super::Compilation;
 use super::super::realization::ProductStaticHostEntry;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::error::{NativeProductPlanningError, native_batch_error};
-use super::host::{cleanup_capabilities, native_host_runtime_roles, product_execution};
+use super::host::native_host_runtime_roles;
 use super::implementation::{GENERATED_HOST_UNIT, bound_template};
 use super::{ConcreteCodegenRoot, NativeDemand, NativeDemandReason};
 use crate::fact::{BatchWork, CancellationToken};
@@ -24,7 +24,7 @@ type ExecutableHostClosure = (
     Vec<bray_native_artifact::NativeStatic>,
     super::super::realization::NativeCallableEffects,
     BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
-    Option<bray_symbols::CallableExecution>,
+    bool,
 );
 
 pub(super) struct NativeCodegenPreparation {
@@ -38,7 +38,8 @@ pub(super) struct NativeCodegenPreparation {
     pub(super) native_lanes: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) runtime_dependencies:
         BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
-    pub(super) execution: Option<bray_symbols::CallableExecution>,
+    /// Whether exact-thread cleanup on worker threads requires a product execution service.
+    pub(super) execution: bool,
 }
 
 impl Compilation {
@@ -109,11 +110,7 @@ impl Compilation {
                         ]);
                     }
 
-                    let capabilities = required_capabilities
-                        .iter()
-                        .copied()
-                        .chain(cleanup_capabilities(&host_statics, &native_statics))
-                        .collect::<BTreeSet<_>>();
+                    let capabilities = required_capabilities.iter().copied().collect::<BTreeSet<_>>();
 
                     library_requirements = self.product_runtime_requirements(
                         runtime,
@@ -128,14 +125,9 @@ impl Compilation {
                 None => None,
             };
 
-            let execution = requirements
-                .filter(|requirements| {
-                    requirements.requires_role(bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider)
-                })
-                .map(|_| {
-                    product_execution(&host_statics, &native_statics)
-                        .unwrap_or(bray_symbols::CallableExecution::Synchronous)
-                });
+            let execution = requirements.is_some_and(|requirements| {
+                requirements.requires_role(bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider)
+            });
 
             let runtime_plan = if let Some(requirements) =
                 requirements.filter(|requirements| requirements.requires_implementation())
@@ -252,7 +244,7 @@ impl Compilation {
                 native_statics: Vec::new(),
                 native_lanes: BTreeMap::new(),
                 runtime_dependencies: BTreeMap::new(),
-                execution: None,
+                execution: false,
             });
         }
 

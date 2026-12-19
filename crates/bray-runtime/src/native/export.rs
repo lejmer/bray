@@ -86,10 +86,9 @@ extern "C" fn no_host_statics(_: usize) -> bray_runtime_abi::NativeStaticHostEnt
 
 native_export! {
     pub extern "C" fn bray_runtime_product_execution_provider(
-        asynchronous: u32,
         output: &mut std::mem::MaybeUninit<NativeProductExecution>,
     ) -> NativeRuntimeStatus {
-        contain_status(|| crate::product::acquire_execution(asynchronous, output))
+        contain_status(|| crate::product::acquire_execution(output))
     }
 }
 

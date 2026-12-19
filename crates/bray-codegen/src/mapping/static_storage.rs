@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use bray_runtime_interface::{BinarySymbolName, ExecutableEntryResult};
-use bray_symbols::{CallableExecution, ConstantValueId, StaticStorageDuration};
+use bray_runtime_interface::BinarySymbolName;
+use bray_symbols::{ConstantValueId, StaticStorageDuration};
 
 use crate::CodegenInstanceKey;
 
@@ -77,78 +77,8 @@ pub struct CodegenStaticStorageMapping {
     initial_value: ConstantValueId,
     relocations: Arc<[CodegenStaticRelocation]>,
     outgoing_requirements: Arc<[crate::CodegenCleanupRequirement]>,
-    finalization: Option<CodegenStaticFinalization>,
+    finalize: Option<CodegenInstanceKey>,
     destroy: Option<CodegenInstanceKey>,
-}
-
-/// One nontrivial static finalizer and its closed completion contract.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CodegenStaticFinalization {
-    execution: CallableExecution,
-    instance: CodegenInstanceKey,
-    result: ExecutableEntryResult,
-    selected: Option<CodegenInstanceKey>,
-    error_type_identity: Option<[u8; 32]>,
-    source: Option<bray_ir::MirSourceAnchor>,
-    incident_cleanup: Option<CodegenInstanceKey>,
-}
-
-impl CodegenStaticFinalization {
-    /// Creates one closed finalizer mapping.
-    pub const fn new(
-        execution: CallableExecution,
-        instance: CodegenInstanceKey,
-        result: ExecutableEntryResult,
-        selected: Option<CodegenInstanceKey>,
-        error_type_identity: Option<[u8; 32]>,
-        source: Option<bray_ir::MirSourceAnchor>,
-        incident_cleanup: Option<CodegenInstanceKey>,
-    ) -> Self {
-        Self {
-            execution,
-            instance,
-            result,
-            selected,
-            error_type_identity,
-            source,
-            incident_cleanup,
-        }
-    }
-
-    /// Returns whether finalization executes immediately or through a protected frame.
-    pub const fn execution(&self) -> CallableExecution {
-        self.execution
-    }
-
-    /// Returns the generated static-finalizer instance.
-    pub const fn instance(&self) -> &CodegenInstanceKey {
-        &self.instance
-    }
-
-    /// Returns the selected source finalizer whose allowance supplies retained errors.
-    pub const fn selected(&self) -> Option<&CodegenInstanceKey> {
-        self.selected.as_ref()
-    }
-
-    /// Returns the permitted finalizer completion shape.
-    pub const fn result(&self) -> ExecutableEntryResult {
-        self.result
-    }
-
-    /// Returns the concrete error type identity for a fallible completion.
-    pub const fn error_type_identity(&self) -> Option<[u8; 32]> {
-        self.error_type_identity
-    }
-
-    /// Returns the selected finalizer source location when locally available.
-    pub const fn source(&self) -> Option<&bray_ir::MirSourceAnchor> {
-        self.source.as_ref()
-    }
-
-    /// Returns abandonment cleanup for an owned incident payload.
-    pub const fn incident_cleanup(&self) -> Option<&CodegenInstanceKey> {
-        self.incident_cleanup.as_ref()
-    }
 }
 
 impl CodegenStaticStorageMapping {
@@ -167,7 +97,7 @@ impl CodegenStaticStorageMapping {
         initial_value: ConstantValueId,
         relocations: impl IntoIterator<Item = CodegenStaticRelocation>,
         outgoing_requirements: impl IntoIterator<Item = crate::CodegenCleanupRequirement>,
-        finalization: Option<CodegenStaticFinalization>,
+        finalize: Option<CodegenInstanceKey>,
         destroy: Option<CodegenInstanceKey>,
     ) -> Self {
         Self {
@@ -180,7 +110,7 @@ impl CodegenStaticStorageMapping {
             initial_value,
             relocations: bray_base::shared_slice(relocations),
             outgoing_requirements: bray_base::shared_slice(outgoing_requirements),
-            finalization,
+            finalize,
             destroy,
         }
     }
@@ -243,9 +173,10 @@ impl CodegenStaticStorageMapping {
             .and_then(|index| self.relocations.get(index))
     }
 
-    /// Returns graceful finalization for this storage when its type defines it.
-    pub const fn finalization(&self) -> Option<&CodegenStaticFinalization> {
-        self.finalization.as_ref()
+    /// Returns the generated synchronous finalizer for this storage when its type defines one.
+    /// A static's type is disposable, so finalization never suspends and never returns an error.
+    pub const fn finalize(&self) -> Option<&CodegenInstanceKey> {
+        self.finalize.as_ref()
     }
 
     /// Returns destruction for this storage when its representation requires it.
@@ -256,7 +187,7 @@ impl CodegenStaticStorageMapping {
     /// Returns whether ending this storage runs cleanup: a finalizer, destruction, or
     /// outgoing obligations of its initialized owners.
     pub fn has_lifecycle(&self) -> bool {
-        self.finalization.is_some() || self.destroy.is_some() || !self.outgoing_requirements.is_empty()
+        self.finalize.is_some() || self.destroy.is_some() || !self.outgoing_requirements.is_empty()
     }
 
     /// Returns the coalesced accessor symbol paired with this storage symbol.
