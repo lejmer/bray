@@ -192,6 +192,42 @@ mod tests {
     }
 
     #[test]
+    fn emitting_machine_code_leaves_the_module_unchanged() {
+        crate::initialization::initialize();
+
+        let context = inkwell::context::Context::create();
+
+        // Code generation lowers the object size query, so it would rewrite this function in place.
+        let source = r#"
+            target triple = "x86_64-unknown-linux-gnu"
+
+            declare i64 @llvm.objectsize.i64.p0(ptr, i1, i1, i1)
+
+            define i64 @size(ptr %pointer) {
+              %size = call i64 @llvm.objectsize.i64.p0(ptr %pointer, i1 false, i1 false, i1 false)
+              ret i64 %size
+            }
+        "#;
+
+        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "module");
+        let module = context.create_module_from_ir(buffer).expect("the test module parses");
+
+        let target = bray_codegen::CodegenTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu);
+        let machine = crate::machine::LlvmTargetMachine::create(&target).expect("the test target has a machine");
+
+        let before = module.print_to_string().to_string();
+
+        for kind in [
+            bray_codegen::BackendArtifactKind::RelocatableObject,
+            bray_codegen::BackendArtifactKind::Assembly,
+        ] {
+            super::serialize_artifact(&machine, &module, kind).expect("machine code serializes");
+
+            assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn serialized_bitcode_excludes_the_memory_buffer_terminator() {
         let context = Context::create();
         let module = context.create_module("bitcode.serialization");
