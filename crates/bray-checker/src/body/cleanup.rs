@@ -79,6 +79,15 @@ impl CleanupReceiver {
     }
 }
 
+/// Whether a place is a destructor's own receiver, which ends by its parts because the destructor is its lifecycle
+/// behavior.
+pub(super) fn is_destructor_receiver(unit: &MirUnit, place: &MirPlace) -> bool {
+    place.projections().is_empty()
+        && unit
+            .cleanup_continuation()
+            .is_some_and(|continuation| continuation.receiver() == place.storage())
+}
+
 /// Whether a value ends when its owner's scope ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ValueEnd {
@@ -92,9 +101,9 @@ pub enum ValueEnd {
 
 /// The cleanup of one move path where its owner's scope ends.
 ///
-/// Cleanup elaboration turns this into MIR. It runs whole-value lifecycle behavior only for `Whole`. The language
-/// rejects a partial move out of a value with whole-value lifecycle behavior unless every path reinitializes the part
-/// before the scope ends, so a value that ends by its parts has none.
+/// Cleanup elaboration turns this into MIR. It runs whole-value lifecycle behavior only for `Whole`. The body check
+/// rejects a value with whole-value lifecycle behavior that may end without a part, so a value that ends by its parts
+/// has none, apart from a destructor's own receiver.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PathCleanup {
     /// Every part holds a value exactly where the path does, so the value ends as a whole.

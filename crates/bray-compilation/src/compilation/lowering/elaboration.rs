@@ -6,13 +6,14 @@ use bray_checker::body::{
     BodyFacts, BodyLoans, BodyOwnership, BodyTerms, BodyTypes, BorrowRules, Obligations, PredicateCondition,
     UnprovenClauses, accesses_union_payload, calls_with_requirements, calls_with_trusted_guarantees,
     calls_with_trusted_requirements, changed_inputs, changed_types, escaping_borrows, evaluates_trusted,
-    gets_trusted_evidence, has_raw_accesses, limits_writes, mutually_borrowing_owners, raw_accesses,
+    gets_trusted_evidence, has_raw_accesses, incomplete_ends, limits_writes, mutually_borrowing_owners, raw_accesses,
     reached_unreachable_diagnostics, rejected_accesses, transfers_values, unproven_requirement_diagnostics,
     unproven_value_diagnostics, witness_transfer_diagnostics,
 };
 use bray_checker::{
-    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, kept_value_diagnostics,
-    mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context, unfinished_end_diagnostics,
+    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, incomplete_end_diagnostics,
+    kept_value_diagnostics, mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context,
+    unfinished_end_diagnostics,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
@@ -350,7 +351,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Result<Elaboration, DiagnosticBag>, FactQueryError> {
         let BodyAnalysis { mir, own, facts, .. } = *analysis;
-        let BodyProofs { own_clauses, obligations, ownership, .. } = *proofs;
+        let BodyProofs { own_clauses, obligations, ownership, ended, .. } = *proofs;
         let constants = self.semantic_value_store()?;
 
         let rejected = rejected_accesses(ownership, obligations).map_err(FactQueryError::SemanticValueStore)?;
@@ -359,6 +360,16 @@ impl Compilation {
             return self
                 .check_unit(key, cancellation, |request| {
                     rejected_access_diagnostics(request, storage, &rejected)
+                })
+                .map(Err);
+        }
+
+        let incomplete = incomplete_ends(ownership, &|ty| ended.whole_lifecycle.contains(&ty));
+
+        if !incomplete.is_empty() {
+            return self
+                .check_unit(key, cancellation, |request| {
+                    incomplete_end_diagnostics(request, storage, &incomplete)
                 })
                 .map(Err);
         }

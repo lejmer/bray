@@ -1,6 +1,7 @@
 use crate::support::fixtures::assert_storage_flow_error_free;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_compilation::Compilation;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
 
 #[test]
 fn earlier_operands_survive_later_short_circuit_and_conditional_blocks() {
@@ -447,4 +448,177 @@ func finish(pos pair: Pair%remaining%) -> i32
 
         assert_moved_storage_cleanup(&compilation, has_remaining);
     }
+}
+
+/// Returns each error of a program whose `Owner` has a destructor and a field `child`, with the source text that the
+/// error points at. `body` declares the functions that move the child out.
+fn partial_move_errors(body: &str) -> Vec<(DiagnosticKind, String)> {
+    let source = format!(
+        r#"
+        module app;
+
+        struct Child
+        {{
+            value: i32;
+
+            destruct()
+                executes(pure, total)
+            {{
+            }}
+        }}
+
+        struct Owner
+        {{
+            mut child: Child;
+
+            destruct() {{}}
+        }}
+
+        struct Plain
+        {{
+            mut child: Child;
+        }}
+
+        func keep(pos child: Child)
+            executes(pure, total)
+        {{
+        }}
+
+        func check(pos fail: bool)
+        {{
+            if fail
+            {{
+                panic("failed");
+            }}
+        }}
+
+        {body}
+        "#
+    );
+
+    let application = compilation(&source);
+    let diagnostics = application.check_diagnostics();
+
+    diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("the error names a place").range();
+
+            (
+                diagnostic.kind(),
+                source[range.start().bytes() as usize..range.end().bytes() as usize].to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_part_moved_out_of_a_value_with_a_destructor_and_never_put_back_is_rejected() {
+    let errors = partial_move_errors(
+        r#"
+        func leaves(pos owner: Owner)
+        {
+            keep(owner.child);
+        }
+        "#,
+    );
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingIncompleteLifecycleStorage, "owner.child".to_owned())]
+    );
+}
+
+#[test]
+fn a_part_moved_out_of_a_value_with_a_destructor_and_put_back_on_every_path_is_accepted() {
+    let errors = partial_move_errors(
+        r#"
+        func restores(pos owner: Owner)
+        {
+            let mut local = owner;
+
+            keep(local.child);
+            local.child = Child { value = 1 };
+        }
+
+        func restores_on_each_branch(pos owner: Owner, pos flag: bool)
+        {
+            let mut local = owner;
+
+            keep(local.child);
+
+            if flag
+            {
+                local.child = Child { value = 1 };
+            }
+            else
+            {
+                local.child = Child { value = 2 };
+            }
+        }
+        "#,
+    );
+
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn a_part_moved_out_of_a_value_with_a_destructor_and_put_back_on_one_branch_is_rejected() {
+    let errors = partial_move_errors(
+        r#"
+        func restores_once(pos owner: Owner, pos flag: bool)
+        {
+            let mut local = owner;
+
+            keep(local.child);
+
+            if flag
+            {
+                local.child = Child { value = 1 };
+            }
+        }
+        "#,
+    );
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingIncompleteLifecycleStorage, "local.child".to_owned())]
+    );
+}
+
+#[test]
+fn a_call_that_may_panic_before_a_moved_part_is_put_back_is_rejected() {
+    let errors = partial_move_errors(
+        r#"
+        func checks(pos owner: Owner, pos fail: bool)
+        {
+            let mut local = owner;
+
+            keep(local.child);
+            check(fail);
+            local.child = Child { value = 1 };
+        }
+        "#,
+    );
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingIncompleteLifecycleStorage, "local.child".to_owned())]
+    );
+}
+
+#[test]
+fn a_value_without_lifecycle_behavior_may_end_without_a_moved_part() {
+    let errors = partial_move_errors(
+        r#"
+        func leaves(pos plain: Plain)
+        {
+            keep(plain.child);
+            check(true);
+        }
+        "#,
+    );
+
+    assert_eq!(errors, []);
 }

@@ -1,19 +1,20 @@
 use bray_bound_tree::{
-    AsyncStorageCleanupRequirement, BoundSourceAnchor, StorageCleanupPart, StorageCleanupProjection,
-    StorageCleanupProjectionKind, StorageProjection, StorageProtocolCall,
+    AsyncStorageCleanupRequirement, StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind,
+    StorageProjection, StorageProtocolCall,
 };
 use bray_symbols::{DeclaredStorageShape, SymbolOrdinal, TypeData, TypeId};
 
-use super::cleanup::{CleanupShape, CleanupShapeResolver};
+use super::cleanup::CleanupShapeResolver;
 use crate::{CheckerQueryError, CheckerRequestContext};
 
+/// Which parts of a value end by themselves.
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum CleanupExpansion {
+    /// The parts that the body moves out, and the parts around them. A value with whole-value lifecycle behavior ends
+    /// whole, because the flow checker rejects a body that may let one end without a moved part.
     MovedPaths,
+    /// A destructor's receiver, whose own lifecycle behavior is the destructor, so its parts end by themselves.
     DestructorReceiver,
-    FullDisposal,
-    /// Every part stored inline, including the parts a destructor ends. A box is a leaf.
-    Inputs,
 }
 
 impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
@@ -22,11 +23,10 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         ty: TypeId,
         moved: &[&[StorageProjection]],
         expansion: CleanupExpansion,
-        source: BoundSourceAnchor,
     ) -> Result<Option<Vec<StorageCleanupPart>>, CheckerQueryError<C::UpstreamError>> {
         let mut parts = Vec::new();
 
-        if self.append_parts(ty, moved, expansion, source, &mut Vec::new(), &mut parts)? {
+        if self.append_parts(ty, moved, expansion, &mut Vec::new(), &mut parts)? {
             return Ok(Some(parts));
         }
 
@@ -38,7 +38,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         ty: TypeId,
         moved: &[&[StorageProjection]],
         expansion: CleanupExpansion,
-        source: BoundSourceAnchor,
         path: &mut Vec<StorageCleanupProjection>,
         parts: &mut Vec<StorageCleanupPart>,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
@@ -48,50 +47,24 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(false);
         }
 
-        let structural = matches!(expansion, CleanupExpansion::FullDisposal | CleanupExpansion::Inputs);
-
-        if expansion == CleanupExpansion::FullDisposal {
-            self.expanded_types.insert(ty);
-        }
-
-        if structural && path.iter().any(|projection| projection.source_type() == ty) {
-            // A recursive part has no finite path. Full disposal reports it by type.
-            self.recursive_cleanup |= expansion == CleanupExpansion::FullDisposal;
-
-            return Ok(true);
-        }
-
         if path.len() >= self.request.context().maximum_recursion_depth() {
             self.report_recursion_limit(path.len().saturating_add(1));
 
             return Ok(false);
         }
 
-        if structural && matches!(cleanup, AsyncStorageCleanupRequirement::None) {
-            return Ok(true);
-        }
-
         if expansion == CleanupExpansion::MovedPaths && moved.iter().all(|path| path.is_empty()) {
-            return Ok(match cleanup {
-                AsyncStorageCleanupRequirement::None => true,
-                AsyncStorageCleanupRequirement::Cleanup(phases) => {
-                    parts.push(StorageCleanupPart::new(path.iter().copied(), phases));
+            append_whole(cleanup, path, parts);
 
-                    true
-                }
-                AsyncStorageCleanupRequirement::Recovered(_) => false,
-            });
+            return Ok(true);
         }
 
         let data = self.request.semantic_values().type_data(ty);
 
         let mut release = None;
         let mut requires_whole_value = false;
-        let mut destructor_owns_parts = false;
 
         let children = match data {
-            // A box's target is not stored inline, and a call cannot check it.
-            TypeData::OwnedIndirection { .. } if expansion == CleanupExpansion::Inputs => return Ok(true),
             TypeData::OwnedIndirection { storage, target } => {
                 let Some(borrow) = self.storage_call(*storage, *target, "StorageBorrowMut")? else {
                     return Ok(false);
@@ -133,20 +106,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 vec![(StorageCleanupProjectionKind::ArrayElements(*length), *element)]
             }
             TypeData::Named { definition, substitution } => {
-                if structural && self.owns_hidden_cleanup(ty, *definition, *substitution)? {
-                    let phases = match cleanup {
-                        AsyncStorageCleanupRequirement::Cleanup(phases) => phases,
-                        AsyncStorageCleanupRequirement::Recovered(_) => return Ok(false),
-                        AsyncStorageCleanupRequirement::None => {
-                            unreachable!("compiler-owned disposal retains its cleanup requirement")
-                        }
-                    };
-
-                    parts.push(StorageCleanupPart::new(path.iter().copied(), phases));
-
-                    return Ok(true);
-                }
-
                 let lifecycle = self.request.declared_type_lifecycle(*definition)?;
 
                 self.diagnostics.add_range(lifecycle.diagnostics().clone());
@@ -155,34 +114,12 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                     return Ok(false);
                 }
 
-                if expansion == CleanupExpansion::MovedPaths
-                    && (*lifecycle.value() != bray_symbols::TypeLifecycle::None)
-                {
-                    self.report_incomplete_lifecycle(ty, source)?;
-
-                    return Ok(false);
-                }
-
                 requires_whole_value = *lifecycle.value() != bray_symbols::TypeLifecycle::None;
 
-                if expansion == CleanupExpansion::FullDisposal && requires_whole_value {
-                    let destructor = self
-                        .request
-                        .context()
-                        .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
+                if expansion == CleanupExpansion::MovedPaths && requires_whole_value {
+                    append_whole(cleanup, path, parts);
 
-                    self.diagnostics.add_range(destructor.diagnostics().clone());
-
-                    if destructor.diagnostics().has_errors() {
-                        return Ok(false);
-                    }
-
-                    destructor_owns_parts = destructor.value().is_some();
-
-                    parts.push(StorageCleanupPart::new(
-                        path.iter().copied(),
-                        bray_bound_tree::AsyncCleanupPhases::Lifecycle,
-                    ));
+                    return Ok(true);
                 }
 
                 let Some(children) = self.named_cleanup_children(*definition, *substitution)? else {
@@ -190,15 +127,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 };
 
                 children
-            }
-            _ if structural => {
-                if let AsyncStorageCleanupRequirement::Cleanup(phases) = cleanup {
-                    parts.push(StorageCleanupPart::new(path.iter().copied(), phases));
-
-                    return Ok(true);
-                }
-
-                return Ok(false);
             }
             _ => return Ok(false),
         };
@@ -215,13 +143,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 requires_whole_value,
             ),
         );
-
-        // A declared consuming destructor includes its represented-part cleanup.
-        // Its checked summary already covers those transitions on every outcome.
-        // Expand children only when this invocation owns their cleanup itself.
-        if destructor_owns_parts {
-            return Ok(true);
-        }
 
         if moved
             .iter()
@@ -243,18 +164,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
             path.push(StorageCleanupProjection::new(projection, ty, child_type));
 
-            let complete = self.append_parts(
-                child_type,
-                &child_moves,
-                if structural {
-                    expansion
-                } else {
-                    CleanupExpansion::MovedPaths
-                },
-                source,
-                path,
-                parts,
-            )?;
+            let complete = self.append_parts(child_type, &child_moves, CleanupExpansion::MovedPaths, path, parts)?;
 
             path.pop();
 
@@ -268,18 +178,6 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         }
 
         Ok(true)
-    }
-
-    pub(crate) fn owns_hidden_cleanup(
-        &self,
-        ty: TypeId,
-        definition: bray_symbols::NamedTypeSymbolId,
-        substitution: bray_symbols::GenericSubstitutionId,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        Ok(crate::representation::type_representation(self.request, ty)
-            .and_then(CleanupShape::opaque)
-            .is_some()
-            || self.request.context().raw_buffer_element(definition, substitution)?.is_some())
     }
 
     fn named_cleanup_children(
@@ -368,5 +266,16 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         self.diagnostics.add_range(diagnostics);
 
         Ok(call)
+    }
+}
+
+/// Adds the cleanup of the whole value at `path`, when it needs any.
+fn append_whole(
+    cleanup: AsyncStorageCleanupRequirement,
+    path: &[StorageCleanupProjection],
+    parts: &mut Vec<StorageCleanupPart>,
+) {
+    if let AsyncStorageCleanupRequirement::Cleanup(phases) = cleanup {
+        parts.push(StorageCleanupPart::new(path.iter().copied(), phases));
     }
 }
