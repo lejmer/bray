@@ -141,7 +141,7 @@ struct RetainedCapture
     {
         let errors = core.atomic.load<usize, 1>(&ERRORS);
 
-        assert(errors == 2, "capture destroyed before its retained error or more than once");
+        assert(errors == 2, "capture destroyed before its reported error or more than once");
         core.atomic.store<usize, 4>(&ERRORS, 3);
     }
 }
@@ -157,15 +157,22 @@ struct Failure
     value: u64;
     pending: Future<unit>;
 
+    // A reported cleanup error ends like a value on a failing exit, so its finalizer runs.
     finalize()
     {
-        panic("retained error must abandon finalization");
+        assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "reported error finalized more than once");
+        core.atomic.store<usize, 4>(&ERRORS, 1);
     }
 
     destruct()
     {
-        assert(self.value == 17, "retained error payload changed");
-        assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "error destroyed before its owner or more than once");
+        assert(self.value == 17, "reported error payload changed");
+
+        assert(
+            core.atomic.load<usize, 1>(&ERRORS) == 1,
+            "reported error destroyed before its finalizer or more than once"
+        );
+
         core.atomic.store<usize, 4>(&ERRORS, 2);
     }
 }
@@ -196,10 +203,15 @@ struct FailingOwner
         }
     }
 
+    // The finalizer's error is reported and ends at once, before the owner's destructor.
     destruct()
     {
-        assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "failed owner destroyed more than once");
-        core.atomic.store<usize, 4>(&ERRORS, 1);
+        assert(
+            core.atomic.load<usize, 1>(&ERRORS) == 3,
+            "failed owner destroyed before its reported error or more than once"
+        );
+
+        core.atomic.store<usize, 4>(&ERRORS, 4);
     }
 }
 
@@ -314,6 +326,7 @@ trusted async func represented_buffer()
 
 trusted async func main()
     uses(foreign_call)
+    requires(same_thread_execution())
 {
     await ordinary();
     assert(core.atomic.load<usize, 1>(&COUNT) == 4, "ordinary ownership ends did not finalize exactly once");
@@ -329,7 +342,11 @@ trusted async func main()
     let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
 
     assert(attempts == 0, "mandatory cleanup requested fresh backing after admission");
-    assert(core.atomic.load<usize, 1>(&ERRORS) == 3, "retained error and its inactive capture were not destroyed");
+
+    assert(
+        core.atomic.load<usize, 1>(&ERRORS) == 4,
+        "reported error, its inactive capture or its owner were not destroyed"
+    );
 
     // The future is admitted before denial; the empty generator's distinct
     // element type has not registered its local cleanup storage yet.
@@ -398,8 +415,8 @@ trusted async func main()
     assert(restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS)) == 0);
 
     assert(
-        core.atomic.load<usize, 1>(&ERRORS) == 3,
-        "generator finalization lost a retained error or inactive capture"
+        core.atomic.load<usize, 1>(&ERRORS) == 4,
+        "generator finalization lost a reported error, its inactive capture or its owner"
     );
 }
 
@@ -542,6 +559,7 @@ trusted async func consumed_generator()
 
 trusted async func generator_iteration_result()
     uses(foreign_call)
+    requires(same_thread_execution())
 {
     let start: usize = 1;
     let end: usize = 4;

@@ -7,7 +7,7 @@ using std.iteration;
 using std.testing;
 
 func generically_equal<T>(pos left: T, pos right: T) -> bool
-    with(T: Equatable<T>)
+    with(T: Equatable<T>, disposable<T>())
 {
     return left == right;
 }

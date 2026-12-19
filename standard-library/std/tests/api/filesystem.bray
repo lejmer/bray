@@ -386,7 +386,6 @@ trusted func owned_platform_paths_expose_terminated_storage()
 {
     let path: std.path.Path = test_path("bray-platform-path");
     let native: std.fs.PlatformPath = internal std.fs.platform_path(&path);
-    let original: u64 = trusted internal std.platform.pointer_handle(native.address);
 
     assert(native.terminated == 1);
 
@@ -398,6 +397,9 @@ trusted func owned_platform_paths_expose_terminated_storage()
         case Ok(value) { yield value; }
         case Error(_) { panic("the owned path must be prepared"); }
     };
+
+    // Taking the address isn't declared pure, so it comes after the call that needs the path's memory to stay readable.
+    let original: u64 = trusted internal std.platform.pointer_handle(internal std.fs.platform_path(&path).address);
 
     assert(trusted internal std.platform.pointer_handle(prepared.pointer) == original);
 

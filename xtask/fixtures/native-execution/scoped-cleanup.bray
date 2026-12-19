@@ -199,6 +199,7 @@ struct AsyncScope
 }
 
 async func normal(pos asynchronous: bool, pos fail_entry: bool, pos fail_exit: bool)
+    requires(same_thread_execution())
 {
     let entry = await prepared_entry(fail_entry, fail_exit, false);
     let mut body = false;
@@ -253,6 +254,7 @@ async func normal(pos asynchronous: bool, pos fail_entry: bool, pos fail_exit: b
 
 trusted async func transfer_sync(pos mode: usize) -> Result<i32, Failure>
     uses(foreign_call)
+    requires(same_thread_execution())
 {
     let mut iteration: usize = 0;
     let mut value: i32 = 41;
@@ -296,6 +298,7 @@ trusted async func transfer_sync(pos mode: usize) -> Result<i32, Failure>
 
 trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
     uses(foreign_call)
+    requires(same_thread_execution())
 {
     let mut iteration: usize = 0;
     let mut value: i32 = 41;
@@ -338,6 +341,7 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
 }
 
 async func normal_unit()
+    requires(same_thread_execution())
 {
     let scope = AsyncScope
     {
@@ -431,6 +435,7 @@ async func replace_task_result(pos panics: bool)
 }
 
 async func nullable() -> Result<unit, Failure>?
+    requires(same_thread_execution())
 {
     let scope = AsyncScope
     {
@@ -450,6 +455,7 @@ async func nullable() -> Result<unit, Failure>?
 }
 
 async func propagate_error() -> Result<unit, Failure>
+    requires(same_thread_execution())
 {
     let scope = AsyncScope
     {
@@ -467,6 +473,7 @@ async func propagate_error() -> Result<unit, Failure>
 }
 
 async func panic_scope(pos forward: bool)
+    requires(same_thread_execution())
 {
     let scope = AsyncScope
     {
@@ -496,6 +503,7 @@ async func panic_scope(pos forward: bool)
 }
 
 async func cancel_scope(pos panic_exit: bool)
+    requires(same_thread_execution())
 {
     let scope = AsyncScope
     {
@@ -555,6 +563,7 @@ async func abnormal_entry(pos cancel: bool)
 
 trusted async func main()
     uses(foreign_call)
+    requires(same_thread_execution())
 {
     expect_cleanup();
 

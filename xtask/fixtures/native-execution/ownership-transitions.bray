@@ -5,6 +5,7 @@ struct Marker {}
 trusted predicate retained(marker: &Marker);
 
 struct Owner
+    requires(trusted retained(marker = &self.marker))
 {
     marker: Marker;
     value: u32;
