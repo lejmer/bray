@@ -103,19 +103,23 @@ impl Compilation {
     pub(super) fn remove_empty_admissions(
         &self,
         mir: MirUnit,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
-        let empty = self.empty_admissions(&mir, cancellation)?;
+        let empty = self.empty_admissions(&mir, checked, cancellation)?;
         let resolved = bray_lowering::resolve_empty_admissions(&mir, &empty).map_err(FactQueryError::MirCapacity)?;
 
         Ok(resolved.unwrap_or(mir))
     }
 
     /// Returns the admissions of capacity for ends that report nothing, and their discharges. What a value contains keeps
-    /// the capacity that it got when it was made.
+    /// the capacity that it got when it was made. A value that holds its contents in memory of its own ends them in a
+    /// frame of its own when their ends can suspend, so its capacity covers that frame. Only an end that may report can
+    /// suspend.
     fn empty_admissions(
         &self,
         mir: &MirUnit,
+        checked: &CheckedStorageCleanup,
         cancellation: &CancellationToken,
     ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
         let mut empty = BTreeSet::new();
@@ -129,8 +133,21 @@ impl Compilation {
 
             let report = match owner {
                 MirOutgoingOwner::Value(ty) => {
-                    self.own_end_effects(*ty, ValueEnding::Whole, &mut ReachedByEnd::default(), cancellation)?
-                        .report
+                    let mut reached = ReachedByEnd::default();
+
+                    let mut report = self
+                        .own_end_effects(*ty, ValueEnding::Whole, &mut reached, cancellation)?
+                        .report;
+
+                    if report == MirCleanupReport::Nothing && self.holds_contents_apart(*ty, cancellation)? {
+                        for content in reached.contents {
+                            let effects = self.end_effects(content, ValueEnding::Whole, checked, cancellation)?;
+
+                            report = report.max(effects.report);
+                        }
+                    }
+
+                    report
                 }
                 MirOutgoingOwner::Invocation { selection, .. } => {
                     self.invocation_effects(selection.reference().instance(), cancellation)?.report
@@ -145,6 +162,18 @@ impl Compilation {
         }
 
         Ok(empty)
+    }
+
+    /// Whether a value of `ty` keeps its contents in memory that it owns, as a generator, a raw buffer and owned
+    /// storage do.
+    fn holds_contents_apart(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        Ok(match self.semantic_value_store()?.type_data(ty) {
+            TypeData::Generator(_) | TypeData::OwnedIndirection { .. } => true,
+            TypeData::Named { definition, substitution } => {
+                self.raw_buffer_element(*definition, *substitution, cancellation)?.is_some()
+            }
+            _ => false,
+        })
     }
 
     fn invocation_effects(
@@ -614,6 +643,44 @@ mod tests {
                 report,
                 "{source}"
             );
+        }
+    }
+
+    #[test]
+    fn a_generator_admits_the_frame_that_ends_its_elements() {
+        // The runtime's deallocation is total, so a generator's own end reports nothing.
+        let compilation = crate::test_support::compilation_with_dependencies(
+            r#"
+            module app;
+            async func record() {}
+            struct Owner { async finalize() { await record(); } }
+            async func suspending() { let owners = { each item in 0..2 { yield Owner {}; } }; }
+            async func plain() { let values = { each item in 0..2 { yield item > 0; } }; }
+        "#,
+            [crate::test_support::runtime_standard_library_dependency(
+                &crate::SelectedTarget::baseline(),
+            )],
+        );
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
+
+        let values = compilation.semantic_value_store().expect("the fixture has semantic values");
+
+        for (function, admits) in [("suspending", true), ("plain", false)] {
+            let lowered = crate::test_support::source_function_lowering(&compilation, function);
+            let mir = crate::test_support::lowered_mir(&lowered);
+
+            let admitted = mir.operations().iter().any(|operation| {
+                matches!(operation.kind(),
+                    bray_ir::MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
+                        if matches!(values.type_data(*ty), bray_symbols::TypeData::Generator(_)))
+            });
+
+            assert_eq!(admitted, admits, "{function}: {mir:?}");
         }
     }
 }
