@@ -16,10 +16,7 @@ pub(in crate::native) fn register_timeout(_cancellation: RootCancellationHandle)
 
 pub(in crate::native) fn record_outcome(_outcome: &NativeRunOutcome) {}
 
-pub(in crate::native) fn record_report(
-    _primary: &NativePanicPrimary,
-    _identity: Option<bray_runtime_abi::NativeTypeIdentity>,
-) -> NativeRuntimeStatus {
+pub(in crate::native) fn record_report(_primary: &NativePanicPrimary) -> NativeRuntimeStatus {
     NativeRuntimeStatus::NOT_INITIALIZED
 }
 

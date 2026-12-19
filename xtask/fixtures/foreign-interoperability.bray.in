@@ -204,8 +204,8 @@ trusted func release_native_resource(
     pos fail: bool,
 ) -> Result<unit, NativeResourceError>
     uses(foreign_call)
-    ensures(result matches Error(_) || NativeResource.complete(value = &resource))
-    when(NativeResource.complete(value = &resource))
+    ensures(result matches Error(_) || NativeResource.complete(value = &resource.*))
+    when(NativeResource.complete(value = &resource.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))
@@ -687,7 +687,7 @@ struct RequirementEntry
     enter() -> bool
         requires(assert(self.ready))
     {
-        core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
+        _ = core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
 
         return true;
     }
@@ -709,7 +709,7 @@ struct RequirementExit
     exit(pos lease: bool)
         requires(assert(lease))
     {
-        core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
+        _ = core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
     }
 }
 
@@ -720,7 +720,7 @@ struct RequirementReceiver
     func selected()
         requires(assert(self.ready))
     {
-        core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
+        _ = core.atomic.fetch_add<usize, 0>(&REQUIREMENT_CALLS, value = 1);
     }
 }
 
@@ -894,7 +894,7 @@ impl FlagsIterable = &Flags(Iterable)
     type Element = bool;
     type Cursor = interoperability.FlagCursor;
 
-    consume func iterate() -> interoperability.FlagCursor
+    const consume func iterate() -> interoperability.FlagCursor
     {
         return interoperability.FlagCursor { remaining = self.count, value = self.value };
     }
@@ -904,7 +904,7 @@ impl FlagCursorIterator = FlagCursor(Iterator)
 {
     type Element = bool;
 
-    mut func next() -> bool?
+    const mut func next() -> bool?
     {
         if self.remaining == 0
         {
@@ -1064,8 +1064,11 @@ trusted func audit_numeric_truncation()
     assert(std.numeric.truncate_to<u8>(negative) == 0);
     assert(selected(maximum) == std.numeric.I8_MAX);
     assert(queried(minimum) == std.numeric.I8_MIN);
-    assert(std.numeric.truncate_to<r64>(runtime_single(127.75)) == 127.75);
-    assert(std.numeric.truncate_to<i32>(runtime_single(127.75)) == 127);
+    let single: r32 = runtime_single(127.75);
+
+    assert(single > -1.0 && single < 128.0);
+    assert(std.numeric.truncate_to<r64>(single) == 127.75);
+    assert(std.numeric.truncate_to<i32>(single) == 127);
     assert(std.numeric.truncate_to<r64>(runtime_integer(127)) == 127.0);
     assert(std.numeric.truncate_to<i128>(wide) == WIDE_INTEGER);
     assert(std.numeric.truncate_to<u128>(wide) == WIDE_UNSIGNED);

@@ -28,19 +28,12 @@ internal struct NativeCallbacks
 
 internal callable Observer =
     @abi(c)
-    trusted func(
-        pos kind: u32,
-        pos primary: DataPointer<bray.runtime.bootstrap.ReportPrimary>,
-        pos identity: DataPointer<bytes<32>>
-    ) -> u32
+    trusted func(pos kind: u32, pos primary: DataPointer<bray.runtime.bootstrap.ReportPrimary>) -> u32
         requires(
             trusted bray.runtime.bootstrap.pool.protocol_access(),
             trusted core.memory.valid_read<bray.runtime.bootstrap.ReportPrimary>(pointer = primary, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary),
-            trusted core.memory.valid_read<bytes<32>>(pointer = identity, count = 1),
-            trusted core.memory.aligned_for<bytes<32>>(pointer = identity),
-            trusted core.memory.initialized_as<bytes<32>>(pointer = identity)
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportPrimary>(pointer = primary)
         );
 
 // The selected execution scope retains this provider through exact-thread cleanup.
@@ -357,11 +350,7 @@ trusted internal func read(
     return 0;
 }
 
-trusted internal func observe(
-    pos kind: u32,
-    pos primary: &bray.runtime.bootstrap.ReportPrimary,
-    pos digest: &bytes<32>
-) -> u32
+trusted internal func observe(pos kind: u32, pos primary: &bray.runtime.bootstrap.ReportPrimary) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(layout_reinterpret, foreign_call)
 {
@@ -398,11 +387,7 @@ trusted internal func observe(
 
     let callback = trusted std.memory.callable_from_pointer<Observer>(trusted native_address(address));
 
-    return trusted callback(
-        kind,
-        std.memory.address_of<bray.runtime.bootstrap.ReportPrimary>(primary),
-        std.memory.address_of<bytes<32>>(digest)
-    );
+    return trusted callback(kind, std.memory.address_of<bray.runtime.bootstrap.ReportPrimary>(primary));
 }
 
 trusted internal func current_control() -> Control?

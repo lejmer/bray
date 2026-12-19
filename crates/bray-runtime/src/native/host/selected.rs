@@ -32,7 +32,7 @@ pub struct NativeHostCallbacks {
     output: fn() -> TaskOutput,
     register_timeout: fn(RootCancellationHandle),
     record_outcome: fn(&NativeRunOutcome),
-    record_report: fn(&NativePanicPrimary, Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus,
+    record_report: fn(&NativePanicPrimary) -> NativeRuntimeStatus,
     record_returned_error: fn() -> NativeRuntimeStatus,
     record_cleanup_failure: fn(super::NativeCleanupFailure, usize, Option<u32>),
     finish: fn() -> io::Result<()>,
@@ -49,7 +49,7 @@ impl NativeHostCallbacks {
         output: fn() -> TaskOutput,
         register_timeout: fn(RootCancellationHandle),
         record_outcome: fn(&NativeRunOutcome),
-        record_report: fn(&NativePanicPrimary, Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus,
+        record_report: fn(&NativePanicPrimary) -> NativeRuntimeStatus,
         record_returned_error: fn() -> NativeRuntimeStatus,
         record_cleanup_failure: fn(super::NativeCleanupFailure, usize, Option<u32>),
         finish: fn() -> io::Result<()>,
@@ -136,12 +136,9 @@ pub(in crate::native) fn record_outcome(outcome: &NativeRunOutcome) {
     }
 }
 
-pub(in crate::native) fn record_report(
-    primary: &NativePanicPrimary,
-    identity: Option<bray_runtime_abi::NativeTypeIdentity>,
-) -> NativeRuntimeStatus {
+pub(in crate::native) fn record_report(primary: &NativePanicPrimary) -> NativeRuntimeStatus {
     callbacks().map_or(NativeRuntimeStatus::NOT_INITIALIZED, |callbacks| {
-        (callbacks.record_report)(primary, identity)
+        (callbacks.record_report)(primary)
     })
 }
 
@@ -285,7 +282,7 @@ mod tests {
         });
     }
 
-    fn record_report(_: &NativePanicPrimary, _: Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus {
+    fn record_report(_: &NativePanicPrimary) -> NativeRuntimeStatus {
         panic!("the test body must not panic");
     }
 
@@ -596,11 +593,7 @@ mod tests {
 
     #[test]
     fn final_attachment_cleanup_retains_the_selected_report_observer() {
-        fn capture(
-            primary: &bray_runtime_abi::NativePanicPrimary,
-            identity: Option<bray_runtime_abi::NativeTypeIdentity>,
-        ) -> NativeRuntimeStatus {
-            assert!(identity.is_none());
+        fn capture(primary: &bray_runtime_abi::NativePanicPrimary) -> NativeRuntimeStatus {
             assert_eq!(primary.cause(), NativePanicCause::RUNTIME_PANIC);
 
             let mut bytes = vec![0; primary.message().len()];
@@ -654,25 +647,10 @@ mod tests {
         });
     }
     #[test]
-    fn typed_cleanup_observation_borrows_its_own_type_and_source() {
-        fn capture(
-            primary: &bray_runtime_abi::NativePanicPrimary,
-            identity: Option<bray_runtime_abi::NativeTypeIdentity>,
-        ) -> NativeRuntimeStatus {
-            assert_eq!(identity.expect("fixture `identity` call must succeed").bytes(), [29; 32]);
-
-            assert_eq!(
-                primary.source(),
-                bray_runtime_abi::NativeSourceAnchor::new([7; 32], 2, 3, 9, 11)
-            );
-
-            assert_eq!(primary.cause(), NativePanicCause::ENTRY_FAILURE);
-            OBSERVED.with_borrow_mut(|observed| observed.outcomes += 1);
-
-            NativeRuntimeStatus::SUCCESS
-        }
-
+    fn cleanup_reports_bypass_the_test_host() {
         extern "C" fn report(_: usize, _: &mut NativeRunOutcome) -> bray_runtime_abi::NativeRuntimeStatus {
+            OBSERVED.with_borrow_mut(|observed| observed.payload += 1);
+
             bray_runtime_abi::NativeRuntimeStatus::SUCCESS
         }
 
@@ -685,7 +663,7 @@ mod tests {
             output,
             register_timeout,
             record_outcome,
-            capture,
+            record_report,
             record_returned_error,
             record_cleanup_failure,
             finish,
@@ -700,21 +678,21 @@ mod tests {
             report,
         );
 
+        // The fixture's `record_report` panics, so a host observation fails the test. The runtime writes the report
+        // to standard error itself.
         assert!(crate::incident::report(&incident).is_success());
 
         super::finish().expect("fixture operation must finish successfully");
-        OBSERVED.with_borrow(|observed| assert_eq!(observed.outcomes, 1));
+
+        OBSERVED.with_borrow(|observed| {
+            assert_eq!(observed.payload, 1);
+            assert_eq!(observed.outcomes, 0);
+        });
     }
     #[test]
     fn failed_capture_does_not_skip_later_reports() {
-        fn reject(_: &NativePanicPrimary, _: Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus {
+        fn reject(_: &NativePanicPrimary) -> NativeRuntimeStatus {
             NativeRuntimeStatus::RUNTIME_FAILURE
-        }
-
-        extern "C" fn report(_: usize, _: &mut NativeRunOutcome) -> NativeRuntimeStatus {
-            OBSERVED.with_borrow_mut(|observed| observed.outcomes += 1);
-
-            NativeRuntimeStatus::SUCCESS
         }
 
         extern "C" fn release(_: usize, _: usize, _: &mut NativeRunOutcome) {
@@ -751,21 +729,11 @@ mod tests {
                 bray_runtime_abi::NativePanicReport::new(primary, crate::report_provider::bray_runtime_report_consumer);
 
             assert_eq!(report_owner.consume(true), NativeRuntimeStatus::RUNTIME_FAILURE);
-
-            let incident = bray_runtime_abi::NativeCleanupIncident::new(
-                payload,
-                bray_runtime_abi::NativeTypeIdentity::new([29; 32]),
-                bray_runtime_abi::NativeSourceAnchor::unavailable(),
-                report,
-            );
-
-            assert_eq!(crate::incident::report(&incident), NativeRuntimeStatus::RUNTIME_FAILURE);
         }
 
         super::finish().expect("fixture operation must finish successfully");
 
         OBSERVED.with_borrow(|observed| {
-            assert_eq!(observed.outcomes, 2);
             assert_eq!(observed.payload, 2);
             assert!(observed.finished);
         });

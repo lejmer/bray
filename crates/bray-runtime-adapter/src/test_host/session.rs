@@ -48,21 +48,12 @@ enum Observation {
         source: NativeSourceAnchor,
         message: String,
     },
-    Error {
-        identity: bray_runtime_abi::NativeTypeIdentity,
-        source: NativeSourceAnchor,
-    },
 }
 
 impl Observation {
     fn into_outcome(self) -> TestOutcome {
         match self {
             Self::Outcome(outcome) => outcome,
-            Self::Error { identity, source } => TestOutcome::ReturnedError {
-                error_type: bray_test_protocol::TestErrorTypeIdentity::from_digest(identity.bytes()),
-                source: test_source(source),
-                formatted_value: None,
-            },
             Self::Panic { cause, worker_failure, source, message } => {
                 let source = test_source(source);
 
@@ -261,39 +252,32 @@ pub(super) fn record_outcome(outcome: &NativeRunOutcome) {
     });
 }
 
-pub(super) fn record_report(
-    primary: &bray_runtime_abi::NativePanicPrimary,
-    identity: Option<bray_runtime_abi::NativeTypeIdentity>,
-) -> NativeRuntimeStatus {
+pub(super) fn record_report(primary: &bray_runtime_abi::NativePanicPrimary) -> NativeRuntimeStatus {
     if !active() {
         return NativeRuntimeStatus::NOT_INITIALIZED;
     }
 
-    let observation = if let Some(identity) = identity {
-        Observation::Error { identity, source: primary.source() }
-    } else {
-        let mut bytes = Vec::new();
+    let mut bytes = Vec::new();
 
-        if !primary.message().is_empty() {
-            if !reserve_capture(&mut bytes, primary.message().len()) {
-                return capture_failure(TestInfrastructureFailureKind::PanicMessageStorage, None);
-            }
-
-            bytes.resize(primary.message().len(), 0);
-
-            let status = primary.message().copy_to(0, &mut bytes);
-
-            if !status.is_success() {
-                return capture_failure(TestInfrastructureFailureKind::PanicMessageCopy, Some(status));
-            }
+    if !primary.message().is_empty() {
+        if !reserve_capture(&mut bytes, primary.message().len()) {
+            return capture_failure(TestInfrastructureFailureKind::PanicMessageStorage, None);
         }
 
-        Observation::Panic {
-            cause: primary.cause(),
-            worker_failure: primary.worker_failure(),
-            source: primary.source(),
-            message: String::from_utf8(bytes).expect("panic messages contain checked UTF-8"),
+        bytes.resize(primary.message().len(), 0);
+
+        let status = primary.message().copy_to(0, &mut bytes);
+
+        if !status.is_success() {
+            return capture_failure(TestInfrastructureFailureKind::PanicMessageCopy, Some(status));
         }
+    }
+
+    let observation = Observation::Panic {
+        cause: primary.cause(),
+        worker_failure: primary.worker_failure(),
+        source: primary.source(),
+        message: String::from_utf8(bytes).expect("panic messages contain checked UTF-8"),
     };
 
     TEST_SESSION.with_borrow_mut(|session| {
@@ -669,10 +653,11 @@ mod tests {
     }
 
     fn observe(cause: NativePanicCause) {
-        record_report(
-            &NativePanicPrimary::new(cause, NativeSourceAnchor::unavailable(), NativePanicMessage::empty()),
-            None,
-        );
+        record_report(&NativePanicPrimary::new(
+            cause,
+            NativeSourceAnchor::unavailable(),
+            NativePanicMessage::empty(),
+        ));
     }
 
     #[test]
@@ -752,38 +737,6 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_type_does_not_come_from_the_test_entry() {
-        TEST_SESSION.set(Some(session()));
-        observe(NativePanicCause::ASSERTION);
-
-        let source = NativeSourceAnchor::new([7; 32], 2, 3, 9, 11);
-
-        record_report(
-            &NativePanicPrimary::new(NativePanicCause::ENTRY_FAILURE, source, NativePanicMessage::empty()),
-            Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32])),
-        );
-
-        let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
-
-        assert!(matches!(
-            result.outcome.map(super::Observation::into_outcome),
-            Some(TestOutcome::Panicked(_))
-        ));
-
-        assert_eq!(
-            result
-                .suppressed
-                .into_iter()
-                .map(super::Observation::into_outcome)
-                .collect::<Vec<_>>(),
-            [TestOutcome::ReturnedError {
-                error_type: bray_test_protocol::TestErrorTypeIdentity::from_digest([29; 32]),
-                source: super::test_source(source),
-                formatted_value: None,
-            }]
-        );
-    }
-    #[test]
     fn worker_failure_capture_does_not_allocate_message_backing() {
         TEST_SESSION.set(Some(session()));
         DENY_CAPTURE.set(true);
@@ -792,7 +745,7 @@ mod tests {
 
         let primary = NativePanicPrimary::from_worker_failure(failure);
 
-        assert!(record_report(&primary, None).is_success());
+        assert!(record_report(&primary).is_success());
         DENY_CAPTURE.set(false);
 
         let session = TEST_SESSION.take().expect("the fixture retains its session");
@@ -824,10 +777,7 @@ mod tests {
             NativePanicMessage::new(0, 1, Some(copy), None),
         );
 
-        assert_eq!(
-            record_report(&primary, None),
-            bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
-        );
+        assert_eq!(record_report(&primary), bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE);
 
         assert_eq!(
             TEST_SESSION.with_borrow(|session| {
@@ -838,14 +788,6 @@ mod tests {
                     .map(TestInfrastructureFailure::kind)
             }),
             Some(TestInfrastructureFailureKind::PanicMessageStorage)
-        );
-
-        // A typed primary needs no callback-time string or shared allocation.
-        assert!(record_report(&primary, Some(bray_runtime_abi::NativeTypeIdentity::new([29; 32]))).is_success());
-
-        assert_eq!(
-            record_report(&primary, Some(bray_runtime_abi::NativeTypeIdentity::new([30; 32]))),
-            bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
         );
 
         record_outcome(&NativeRunOutcome::new(NativeRunState::CANCELLED, 0));
@@ -890,10 +832,7 @@ mod tests {
                 NativePanicMessage::new(1, 1, Some(copy), Some(release)),
             );
 
-            assert_eq!(
-                record_report(&primary, None),
-                bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
-            );
+            assert_eq!(record_report(&primary), bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE);
 
             drop(primary);
         }
