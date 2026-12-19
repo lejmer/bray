@@ -131,6 +131,15 @@ fn a_condition_about_a_type_parameter_holds_where_a_with_clause_states_it() {
 }
 
 #[test]
+fn a_copyable_type_parameter_is_disposable() {
+    let declarations = "func passes<T>(pos value: T) with(T: Copyable) { drop(value); }
+        func ends<T>(pos value: T) with(T: Copyable) { let kept: T = value; }
+        func ends_open<T>(pos value: T) { let kept: T = value; }";
+
+    assert_eq!(errors(declarations), [(DiagnosticKind::CheckingUnresolvedFinalization, 3)]);
+}
+
+#[test]
 fn a_struct_or_union_that_states_a_condition_about_itself_is_checked_against_its_parts() {
     let declarations = "struct Order with(transferable<Self>()) { id: u64; lines: [Plain; 4]; }
         struct Pointing with(transferable<Self>()) { id: u64; address: DataPointer<u8>; }
