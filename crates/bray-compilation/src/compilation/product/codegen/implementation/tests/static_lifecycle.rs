@@ -1,6 +1,6 @@
 use super::support::artifacts::{generated_artifacts, generated_artifacts_of_kind};
 use super::support::compilation::{
-    codegen_compilation, product_roots, source_request_with_runtime, test_product_identity,
+    codegen_compilation, codegen_configuration, product_roots, source_request_with_runtime, test_product_identity,
 };
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
@@ -683,4 +683,71 @@ fn generic_overaligned_static_admits_its_unwinding_cleanup() {
                 .all(|artifact| !artifact.is_empty())
         );
     }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_build_reports_a_static_whose_type_is_not_disposable() {
+    let source = r#"
+            module app;
+
+            async func complete() {}
+
+            struct Waiting
+            {
+                value: usize;
+
+                async finalize()
+                {
+                    await complete();
+                }
+            }
+
+            static WAITING: Waiting = Waiting
+            {
+                value = 5
+            };
+
+            func main() -> i32
+            {
+                assert(WAITING.value == 5);
+
+                return 0;
+            }
+        "#;
+
+    // A build demands only what the product reaches, so it can't rely on the checks that `check` reports.
+    let (_, codegen) = codegen_configuration();
+
+    let request = source_request_with_runtime(
+        &[source],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+    );
+
+    let compilation = crate::Compilation::load_with_codegen(request, codegen).expect("the test compilation loads");
+
+    let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
+    let runtime = runtime_artifact(&compilation, archive.path());
+
+    let error = compilation
+        .native_product_plan(
+            test_product_identity(),
+            crate::BuildConfiguration::Development,
+            Some(runtime),
+            [],
+            None,
+        )
+        .expect_err("a static must have a disposable type");
+
+    let NativeProductPlanningError::Codegen(crate::CodegenPreparationError::Diagnostics(diagnostics)) = error.as_ref()
+    else {
+        panic!("the build must report the static's type: {error:?}");
+    };
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTypeConditionNotSatisfied),
+        "{diagnostics:?}"
+    );
 }
