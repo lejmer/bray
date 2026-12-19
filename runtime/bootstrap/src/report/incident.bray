@@ -5,7 +5,6 @@ using core.target;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
-using internal bray.runtime.bootstrap.provider;
 
 @copy
 @layout(c)
@@ -26,13 +25,8 @@ internal struct Record
     type_identity: bytes<32>;
     source: Source;
     report: DataPointer<u8>;
-    destroy: DataPointer<u8>;
-    backing: bray.runtime.bootstrap.storage.Lease;
-    provider_context: usize;
-    provider_callbacks: usize;
 }
 
-// Only a published record owns a payload with callable disposal operations.
 @layout(c)
 internal struct Incident
 {
@@ -40,15 +34,11 @@ internal struct Incident
     type_identity: bytes<32>;
     source: Source;
     report: Reporter;
-    destroy: Destroyer;
-    backing: bray.runtime.bootstrap.storage.Lease;
-    mut provider: bray.runtime.bootstrap.provider.Reference;
 }
 
-// The compiler-bound caller transfers the exclusive descriptor and retains its
-// concrete payload, backing, provider and attachment until this call returns.
-// Its C callbacks contain failures in initialized outcomes, never native unwind.
-trusted internal predicate owned(pointer: DataPointer<Record>);
+// The compiler-bound caller keeps the record and the failure it describes alive until this call returns, and ends the
+// failure afterwards. Its C callback contains failures in initialized outcomes, never native unwind.
+trusted internal predicate borrowed(pointer: DataPointer<Record>);
 
 trusted internal predicate returned(pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
 
@@ -61,41 +51,6 @@ internal callable Reporter =
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
         )
         ensures(trusted returned(pointer = outcome));
-
-internal callable Destroyer =
-    @abi(c)
-    trusted func(
-        pos incident: DataPointer<Incident>,
-        pos destruction: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        pos release: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-    )
-        requires(
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted core.memory.valid_write<Incident>(pointer = incident, count = 1),
-            trusted core.memory.aligned_for<Incident>(pointer = incident),
-            trusted core.memory.valid_read<Incident>(pointer = incident, count = 1),
-            trusted core.memory.initialized_as<Incident>(pointer = incident),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = release, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = release),
-            trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-                left = destruction,
-                left_count = 1,
-                right = release,
-                right_count = 1
-            )
-        )
-        ensures(
-            trusted returned(pointer = destruction),
-            trusted returned(pointer = release),
-            trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-                left = destruction,
-                left_count = 1,
-                right = release,
-                right_count = 1
-            )
-        );
 
 internal struct StoredOutcome
 {
@@ -164,27 +119,6 @@ trusted internal func prepare_value(pos state: u32, pos report: bray.runtime.boo
     };
 }
 
-// The other destination is a different live slot. Materialization reads only the
-// selected outcome and invokes no callback, so the other transfer remains valid.
-trusted internal func prepare_first(
-    pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos other: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> StoredOutcome
-    requires(
-        trusted returned(pointer = pointer),
-        trusted returned(pointer = other),
-        trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-            left = pointer,
-            left_count = 1,
-            right = other,
-            right_count = 1
-        )
-    )
-    ensures(trusted returned(pointer = other))
-{
-    return trusted prepare(pointer);
-}
-
 trusted internal func retain_outcome(pos value: StoredOutcome) -> (u32, bray.runtime.bootstrap.ReportRecords)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
@@ -206,13 +140,12 @@ trusted internal func retain_outcome(pos value: StoredOutcome) -> (u32, bray.run
     return (status, trusted bray.runtime.bootstrap.retain_primary(value.primary, value.remaining, value.reserved));
 }
 
-trusted internal func read_record(pos pointer: DataPointer<Record>) -> bray.runtime.bootstrap.ReportValue
-    requires(trusted owned(pointer = pointer))
-    ensures(trusted bray.runtime.bootstrap.retained_report_value(value = &result))
+trusted internal func read_record(pos pointer: DataPointer<Record>) -> Incident
+    requires(trusted borrowed(pointer = pointer))
     uses(raw_memory)
 {
     let readable = trusted lambda(pos pointer: DataPointer<Record>) -> DataPointer<Incident>
-        requires(trusted owned(pointer = pointer))
+        requires(trusted borrowed(pointer = pointer))
         ensures(
             trusted core.memory.valid_read<Incident>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Incident>(pointer = result),
@@ -224,249 +157,48 @@ trusted internal func read_record(pos pointer: DataPointer<Record>) -> bray.runt
         return trusted std.memory.reinterpret<Incident, Record>(pointer);
     };
 
-    return bray.runtime.bootstrap.ReportValue.Error(trusted std.memory.read<Incident>(trusted readable(pointer)));
+    return trusted std.memory.read<Incident>(trusted readable(pointer));
 }
 
-// Two simultaneous exclusive borrows establish distinct live outcome slots.
-trusted internal func destinations(
-    pos left: &mut bray.runtime.bootstrap.ReportOutcome,
-    pos right: &mut bray.runtime.bootstrap.ReportOutcome
-) -> (DataPointer<bray.runtime.bootstrap.ReportOutcome>, DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-    ensures(
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = result.0, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = result.0),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = result.1, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = result.1),
-        trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-            left = result.0,
-            left_count = 1,
-            right = result.1,
-            right_count = 1
-        )
-    )
-    executes(pure, total)
-{
-    return (
-        std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(left),
-        std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(right)
-    );
-}
-
+// Delivers one cleanup failure that no code receives to the report handler. A failure of the report itself is reported
+// in turn.
 @abi(c)
-trusted internal func retain(
-    pos pointer: DataPointer<Record>,
-    pos mut report: bray.runtime.bootstrap.PanicReportData
-) -> bray.runtime.bootstrap.PanicReportData
-    requires(
-        trusted owned(pointer = pointer),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &report)
-    )
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result))
-{
-    let value = trusted read_record(pointer);
-
-    let mut records: bray.runtime.bootstrap.ReportRecords =
-    {
-        head = report.outgoing_head,
-        tail = report.outgoing_tail,
-        count = report.outgoing_count
-    };
-
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get();
-    let handle = trusted bray.runtime.bootstrap.activate_record(pool);
-    let entry = trusted bray.runtime.bootstrap.record(pool, handle);
-
-    entry.value = value;
-    trusted bray.runtime.bootstrap.append_record(pool, &mut records, handle);
-    report.outgoing_head = records.head;
-    report.outgoing_tail = records.tail;
-    report.outgoing_count = records.count;
-
-    if report.consumer == 0
-    {
-        report.consumer = trusted bray.runtime.bootstrap.consume_address();
-    }
-
-    return report;
-}
-
-@abi(c)
-trusted internal func dispose(pos pointer: DataPointer<Record>, pos reporting: u32) -> u32
-    requires(trusted owned(pointer = pointer), trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    let value = trusted read_record(pointer);
-
-    return trusted bray.runtime.bootstrap.consume_values(value, bray.runtime.bootstrap.empty_records(), reporting);
-}
-
-trusted internal func dispose_value(
-    pos mut value: bray.runtime.bootstrap.ReportValue,
-    pos reporting: u32
-) -> (u32, bray.runtime.bootstrap.ReportRecords)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value)
-    )
-{
-    // Detach the owning reference before payload disposal can clear its native
-    // header. Keep it through every callback and each callback's local cleanup.
-    let provider = trusted take_value_provider(&mut value);
-
-    let outcome = trusted dispose_value_body(&mut value, &provider, reporting);
-
-    trusted bray.runtime.bootstrap.provider.release_owned(provider);
-
-    return outcome;
-}
-
-trusted internal func take_value_provider(
-    pos value: &mut bray.runtime.bootstrap.ReportValue
-) -> bray.runtime.bootstrap.provider.Reference
-    requires(
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
-        trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    match value
-    {
-        case Panic(primary)
-        {
-            return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
-                &mut primary.provider,
-                trusted bray.runtime.bootstrap.provider.resident_reference()
-            );
-        }
-        case Error(incident)
-        {
-            return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
-                &mut incident.provider,
-                trusted bray.runtime.bootstrap.provider.resident_reference()
-            );
-        }
-    };
-}
-
-trusted internal func dispose_value_body(
-    pos value: &mut bray.runtime.bootstrap.ReportValue,
-    pos provider: &bray.runtime.bootstrap.provider.Reference,
-    pos reporting: u32
-) -> (u32, bray.runtime.bootstrap.ReportRecords)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.retained_report_value(value = &value.*),
-        trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = provider)
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = provider),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
+trusted internal func deliver(pos pointer: DataPointer<Record>) -> u32
+    requires(trusted borrowed(pointer = pointer), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
-    match value
+    let incident = trusted read_record(pointer);
+    let reporter = incident.report;
+
+    let mut formatted: bray.runtime.bootstrap.ReportOutcome =
     {
-        case Panic(primary) { return trusted bray.runtime.bootstrap.consume_panic(&primary, reporting); }
-        case Error(record)
-        {
-            let report = record.report;
-            let destroy = record.destroy;
-
-            let mut formatted: bray.runtime.bootstrap.ReportOutcome =
-            {
-                state = bray.runtime.bootstrap.RUN_COMPLETED,
-                payload = 0,
-                report = bray.runtime.bootstrap.empty_panic_report()
-            };
-
-            let mut destroyed: bray.runtime.bootstrap.ReportOutcome =
-            {
-                state = bray.runtime.bootstrap.RUN_COMPLETED,
-                payload = 0,
-                report = bray.runtime.bootstrap.empty_panic_report()
-            };
-
-            let mut released: bray.runtime.bootstrap.ReportOutcome =
-            {
-                state = bray.runtime.bootstrap.RUN_COMPLETED,
-                payload = 0,
-                report = bray.runtime.bootstrap.empty_panic_report()
-            };
-
-            let mut status: u32 = bray.runtime.bootstrap.STATUS_SUCCESS;
-
-            let formatted_value: StoredOutcome = match reporting
-            {
-                case 0
-                {
-                    yield StoredOutcome
-                    {
-                        state = bray.runtime.bootstrap.RUN_COMPLETED,
-                        primary = trusted bray.runtime.bootstrap.stored_primary(bray.runtime.bootstrap.empty_primary()),
-                        remaining = bray.runtime.bootstrap.empty_records(),
-                        reserved = 0
-                    };
-                }
-                case _
-                {
-                    status = trusted bray.runtime.bootstrap.report.output.typed(record.source, record.type_identity);
-
-                    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut formatted);
-                    let found = trusted report(record.payload, output);
-
-                    if status == bray.runtime.bootstrap.STATUS_SUCCESS
-                    {
-                        status = found;
-                    }
-
-                    yield trusted prepare(output);
-                }
-            };
-
-            let (destruction, release) = trusted destinations(&mut destroyed, &mut released);
-
-            trusted destroy(std.memory.address_of_mut<Incident>(&mut record), destruction, release);
-
-            let destroyed_value = trusted prepare_first(destruction, release);
-            let released_value = trusted prepare(release);
-
-            // Detach callback outcomes before consuming any newly produced reports.
-            let (formatting_status, mut records) = trusted retain_outcome(formatted_value);
-
-            let (destruction_status, mut destruction_records) = trusted retain_outcome(destroyed_value);
-            let (release_status, mut release_records) = trusted retain_outcome(released_value);
-
-            trusted bray.runtime.bootstrap.report_records_append(
-                std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut records),
-                std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut destruction_records)
-            );
-
-            trusted bray.runtime.bootstrap.report_records_append(
-                std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut records),
-                std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut release_records)
-            );
-
-            if status != bray.runtime.bootstrap.STATUS_SUCCESS
-            {
-                return (status, records);
-            }
-
-            if formatting_status != bray.runtime.bootstrap.STATUS_SUCCESS
-            {
-                return (formatting_status, records);
-            }
-
-            if destruction_status != bray.runtime.bootstrap.STATUS_SUCCESS
-            {
-                return (destruction_status, records);
-            }
-
-            return (release_status, records);
-        }
+        state = bray.runtime.bootstrap.RUN_COMPLETED,
+        payload = 0,
+        report = bray.runtime.bootstrap.empty_panic_report()
     };
+
+    let mut status = trusted bray.runtime.bootstrap.report.output.typed(incident.source, incident.type_identity);
+
+    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut formatted);
+    let found = trusted reporter(incident.payload, output);
+
+    if status == bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        status = found;
+    }
+
+    let (formatting_status, records) = trusted retain_outcome(trusted prepare(output));
+    let consumed = trusted bray.runtime.bootstrap.consume_record_values(records, 1);
+
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return status;
+    }
+
+    if formatting_status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return formatting_status;
+    }
+
+    return consumed;
 }

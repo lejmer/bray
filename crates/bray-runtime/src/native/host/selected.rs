@@ -676,13 +676,6 @@ mod tests {
             bray_runtime_abi::NativeRuntimeStatus::SUCCESS
         }
 
-        extern "C" fn destroy(
-            _: &mut bray_runtime_abi::NativeCleanupIncident,
-            _: &mut NativeRunOutcome,
-            _: &mut NativeRunOutcome,
-        ) {
-        }
-
         let _isolation = super::super::super::state::test_runtime_isolation();
 
         OBSERVED.set(Observations::default());
@@ -705,21 +698,15 @@ mod tests {
             bray_runtime_abi::NativeTypeIdentity::new([29; 32]),
             bray_runtime_abi::NativeSourceAnchor::new([7; 32], 2, 3, 9, 11),
             report,
-            destroy,
         );
 
-        assert!(
-            crate::incident::OwnedCleanupIncident::native(incident)
-                .expect("fixture `crate::incident::OwnedCleanupIncident::native` call must succeed")
-                .report()
-                .is_success()
-        );
+        assert!(crate::incident::report(&incident).is_success());
 
         super::finish().expect("fixture operation must finish successfully");
         OBSERVED.with_borrow(|observed| assert_eq!(observed.outcomes, 1));
     }
     #[test]
-    fn failed_capture_does_not_skip_typed_disposal_or_later_reports() {
+    fn failed_capture_does_not_skip_later_reports() {
         fn reject(_: &NativePanicPrimary, _: Option<bray_runtime_abi::NativeTypeIdentity>) -> NativeRuntimeStatus {
             NativeRuntimeStatus::RUNTIME_FAILURE
         }
@@ -728,14 +715,6 @@ mod tests {
             OBSERVED.with_borrow_mut(|observed| observed.outcomes += 1);
 
             NativeRuntimeStatus::SUCCESS
-        }
-
-        extern "C" fn destroy(
-            _: &mut bray_runtime_abi::NativeCleanupIncident,
-            _: &mut NativeRunOutcome,
-            _: &mut NativeRunOutcome,
-        ) {
-            OBSERVED.with_borrow_mut(|observed| observed.payload += 1);
         }
 
         extern "C" fn release(_: usize, _: usize, _: &mut NativeRunOutcome) {
@@ -778,22 +757,16 @@ mod tests {
                 bray_runtime_abi::NativeTypeIdentity::new([29; 32]),
                 bray_runtime_abi::NativeSourceAnchor::unavailable(),
                 report,
-                destroy,
             );
 
-            assert_eq!(
-                crate::incident::OwnedCleanupIncident::native(incident)
-                    .expect("fixture `crate::incident::OwnedCleanupIncident::native` call must succeed")
-                    .report(),
-                NativeRuntimeStatus::RUNTIME_FAILURE
-            );
+            assert_eq!(crate::incident::report(&incident), NativeRuntimeStatus::RUNTIME_FAILURE);
         }
 
         super::finish().expect("fixture operation must finish successfully");
 
         OBSERVED.with_borrow(|observed| {
             assert_eq!(observed.outcomes, 2);
-            assert_eq!(observed.payload, 4);
+            assert_eq!(observed.payload, 2);
             assert!(observed.finished);
         });
     }

@@ -21,7 +21,7 @@ fn native_report_addresses_retain_authority_only_for_the_unchanged_owner() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn raw_typed_incident_headers_do_not_grant_disposal_authority() {
+fn raw_incident_headers_do_not_grant_report_authority() {
     assert_production_contract(
         r#"
         trusted internal module bray.runtime.bootstrap;
@@ -31,53 +31,12 @@ fn raw_typed_incident_headers_do_not_grant_disposal_authority() {
         trusted func production_probe(pos pointer: DataPointer<bray.runtime.bootstrap.report.incident.Record>) -> u32
             requires(trusted bray.runtime.bootstrap.pool.protocol_access())
         {
-            return bray.runtime.bootstrap.report.incident.dispose(pointer, 1);
+            return bray.runtime.bootstrap.report.incident.deliver(pointer);
         }
     "#,
         Some(DiagnosticKind::CheckingTrustedObligationNotProven),
-        "bray.runtime.bootstrap.report.incident.dispose(pointer, 1)",
-        "owned",
-    );
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn retained_incident_values_require_the_exact_ownership_witness() {
-    let missing = Some(DiagnosticKind::CheckingTrustedObligationNotProven);
-
-    assert_production_probes(
-        &[
-            ("probe_retained_incident", None),
-            ("probe_forged_incident", missing),
-            ("probe_repacked_incident", missing),
-        ],
-        &[
-            ("probe_forged_incident", "bray.runtime.bootstrap.consume_values(forged_value,"),
-            (
-                "probe_repacked_incident",
-                "bray.runtime.bootstrap.consume_values(repacked_value,",
-            ),
-        ],
-        super::fixtures::check_probe_storage,
-    );
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn incident_outcome_destinations_require_distinct_exclusive_borrows() {
-    assert_production_probes(
-        &[
-            ("probe_distinct_incident_destinations", None),
-            (
-                "probe_aliased_incident_destinations",
-                Some(DiagnosticKind::CheckingConflictingBorrow),
-            ),
-        ],
-        &[(
-            "probe_aliased_incident_destinations",
-            "bray.runtime.bootstrap.report.incident.destinations",
-        )],
-        super::fixtures::check_probe_storage,
+        "bray.runtime.bootstrap.report.incident.deliver(pointer)",
+        "borrowed",
     );
 }
 

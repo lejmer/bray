@@ -111,7 +111,7 @@ trusted internal func reserve_records(
                 trusted internal std.memory.initialize_spare<ReportRecord>(
                     &mut slab,
                     {
-                        value = trusted panic_record(trusted stored_primary(empty_primary())),
+                        value = trusted stored_primary(empty_primary()),
                         message = none,
                         next = head,
                     },
@@ -281,22 +281,21 @@ trusted internal func admit_record_values(
     }
 }
 
-trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportRecords, ReportValue)
+trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportRecords, StoredReportPrimary)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(trusted retained_report_value(value = &result.1))
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get();
     let handle: usize = trusted detach_record(pool, &mut value);
     let head: usize = pool.free;
 
-    let payload: ReportValue =
+    let payload: StoredReportPrimary =
     {
         let entry: &mut ReportRecord = trusted record(pool, handle);
 
-        let payload = std.memory.replace<ReportValue>(
+        let payload = std.memory.replace<StoredReportPrimary>(
             &mut entry.value,
-            trusted panic_record(trusted stored_primary(empty_primary()))
+            trusted stored_primary(empty_primary())
         );
 
         entry.next = head;

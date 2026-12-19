@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundFutureConstruction;
-use bray_ir::{MirCallableReference, MirFrameDescriptor, MirFrameReference, MirFrameState, MirStorageId};
+use bray_ir::{MirFrameDescriptor, MirFrameReference, MirFrameState, MirStorageId};
 use bray_runtime_interface::{ExecutionLaneRequirement, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions};
-use bray_symbols::SemanticDecoder;
 
 use crate::{ExecutableTemplateField, InterfaceMalformedCause, InterfaceSymbolResolver};
 
@@ -132,8 +131,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             12 => Ok(Operation::ReportCleanupIncident {
                 incident: self.place()?,
-                producer: MirCallableReference::new(self.callable_instance()?, self.value()?),
-                invocation: self.call_result()?,
                 runtime: self.runtime_reference()?,
             }),
             13 => Ok(Operation::DestroyTerminalTask { task: self.operand()? }),

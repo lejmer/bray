@@ -14,10 +14,10 @@ pub use execution::{
     NativeProductCleanupBody, NativeProductCleanupResult, NativeProductExecution, NativeProductExecutionFactory,
 };
 pub use model::{
-    NativeCleanupIncident, NativeCleanupIncidentDestroyCallback, NativeCleanupIncidentReportCallback,
-    NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
-    NativeProductIdentity, NativeStaticAccessCallback, NativeStaticAdmissionCallback, NativeStaticCleanupCallback,
-    NativeStaticDuration, NativeStaticFinalizeCallback, NativeStaticFinalizer, NativeStaticHostEntry,
-    NativeStaticIdentity, NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
+    NativeCleanupIncident, NativeCleanupIncidentReportCallback, NativeProductHostObservation,
+    NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus, NativeProductIdentity,
+    NativeStaticAccessCallback, NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration,
+    NativeStaticFinalizeCallback, NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity,
+    NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
     PRODUCT_HOST_ABI_VERSION,
 };

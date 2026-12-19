@@ -269,11 +269,9 @@ fn operation_runtime_references(
             | bray_ir::MirCallTarget::Predicate(_)
             | bray_ir::MirCallTarget::Indirect { .. } => [None, None, None],
         },
-        MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { runtime, .. }) => [
-            Some(*runtime),
-            Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageClaim, abi)),
-            Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageRelease, abi)),
-        ],
+        MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { runtime, .. }) => {
+            [Some(*runtime), None, None]
+        }
         MirOperationKind::Async(MirAsyncOperation::StartTask { allocation, start, .. }) => [
             Some(*allocation),
             Some(*start),
@@ -342,9 +340,6 @@ fn operation_runtime_references(
 
     let owner_release = match operation {
         MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => Some(RuntimeAbiRole::TaskDestruction),
-        MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { .. }) => {
-            Some(RuntimeAbiRole::ProviderReferenceRelease)
-        }
         _ => None,
     };
 

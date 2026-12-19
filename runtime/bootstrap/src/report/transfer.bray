@@ -194,13 +194,9 @@ trusted internal func retain_primary(
 {
     if primary.primary_present == 0
     {
-        if !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(primary.provider.callbacks.address)
-        {
-            let mut value = trusted panic_record(primary);
-            let provider = trusted bray.runtime.bootstrap.report.incident.take_value_provider(&mut value);
+        let mut unused = primary;
 
-            trusted bray.runtime.bootstrap.provider.release_owned(provider);
-        }
+        trusted bray.runtime.bootstrap.provider.release_owned(trusted take_provider(&mut unused));
 
         trusted recycle_reservation(reserved);
 
@@ -214,7 +210,7 @@ trusted internal func retain_primary(
         count = 1
     };
 
-    let old = trusted exchange_record(reserved, trusted panic_record(primary));
+    let old = trusted exchange_record(reserved, primary);
 
     trusted recycle_value(old);
 

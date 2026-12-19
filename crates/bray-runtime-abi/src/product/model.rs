@@ -188,107 +188,33 @@ pub type NativeStaticCleanupCallback = extern "C" fn(u32, &mut crate::NativeRunO
 /// A static's type is disposable, so finalization returns no error. A panic leaves its report in the outcome.
 pub type NativeStaticFinalizeCallback = extern "C" fn(&mut crate::NativeRunOutcome);
 
-/// Compiler-generated callback reporting one owned cleanup incident payload.
+/// Compiler-generated callback reporting one borrowed cleanup failure.
 pub type NativeCleanupIncidentReportCallback =
     extern "C" fn(usize, &mut crate::NativeRunOutcome) -> NativeRuntimeStatus;
 
-/// Compiler-generated callback destroying and releasing one owned cleanup incident payload.
-/// Initializes both destinations, preserving destruction and backing-release outcomes independently.
-pub type NativeCleanupIncidentDestroyCallback =
-    extern "C" fn(&mut NativeCleanupIncident, &mut crate::NativeRunOutcome, &mut crate::NativeRunOutcome);
-
-/// Owned type-erased finalizer error transferred to its cleanup domain.
+/// A cleanup failure that no code receives, described for its report. The caller keeps the failure and ends it after
+/// the report returns.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NativeCleanupIncident {
     payload: usize,
     type_identity: NativeTypeIdentity,
     source: NativeSourceAnchor,
-    report: Option<NativeCleanupIncidentReportCallback>,
-    destroy: Option<NativeCleanupIncidentDestroyCallback>,
-    backing: crate::NativeCleanupStorageLease,
-    provider: crate::NativeProviderReference,
+    report: NativeCleanupIncidentReportCallback,
 }
 
 impl NativeCleanupIncident {
-    /// Creates a valid unpublished destination without payload or callbacks.
-    pub const fn empty() -> Self {
-        Self {
-            payload: 0,
-            type_identity: NativeTypeIdentity::new([0; 32]),
-            source: NativeSourceAnchor::unavailable(),
-            report: None,
-            destroy: None,
-            backing: crate::NativeCleanupStorageLease::empty(),
-            provider: crate::NativeProviderReference::resident(),
-        }
-    }
-
-    /// Creates one compiler-generated owned cleanup incident.
+    /// Describes the failure at `payload`.
     pub const fn new(
         payload: usize,
         type_identity: NativeTypeIdentity,
         source: NativeSourceAnchor,
         report: NativeCleanupIncidentReportCallback,
-        destroy: NativeCleanupIncidentDestroyCallback,
     ) -> Self {
-        Self {
-            payload,
-            type_identity,
-            source,
-            report: Some(report),
-            destroy: Some(destroy),
-            backing: crate::NativeCleanupStorageLease::empty(),
-            provider: crate::NativeProviderReference::resident(),
-        }
+        Self { payload, type_identity, source, report }
     }
 
-    /// Transfers admitted backing to this payload's disposal callback.
-    pub fn retain_backing(&mut self, backing: crate::NativeCleanupStorageLease) {
-        assert_eq!(
-            self.backing,
-            crate::NativeCleanupStorageLease::empty(),
-            "incident already owns backing"
-        );
-
-        assert_eq!(
-            backing.address(),
-            self.payload,
-            "incident backing must identify its admitted payload"
-        );
-
-        self.backing = backing;
-    }
-
-    /// Returns the lease consumed by the final backing release operation.
-    pub fn backing_mut(&mut self) -> &mut crate::NativeCleanupStorageLease {
-        &mut self.backing
-    }
-
-    /// Transfers provider ownership into this native payload's disposal protocol.
-    /// Copying the incident header does not duplicate this reference.
-    pub fn retain_provider(&mut self, provider: crate::NativeProviderOwner) {
-        assert!(!self.provider.is_retained(), "incident provider ownership publishes once");
-
-        self.provider = provider.into_reference();
-    }
-
-    /// Borrows residency while the enclosing native payload owner remains live.
-    /// Native callers retain a guard through callback return and local destruction.
-    pub const fn provider_reference(&self) -> crate::NativeProviderReference {
-        self.provider
-    }
-
-    /// Returns whether every data field satisfies the native ownership contract.
-    pub const fn is_valid(self) -> bool {
-        self.payload != 0
-            && self.source.is_valid()
-            && self.report.is_some()
-            && self.destroy.is_some()
-            && self.provider.is_valid()
-    }
-
-    /// Returns the owned payload address.
+    /// Returns the address of the borrowed failure.
     pub const fn payload(self) -> usize {
         self.payload
     }
@@ -298,21 +224,14 @@ impl NativeCleanupIncident {
         self.type_identity
     }
 
-    /// Returns the finalizer source location when locally available.
+    /// Returns the source location of the failed declaration when locally available.
     pub const fn source(self) -> NativeSourceAnchor {
         self.source
     }
 
-    /// Returns the reporting callback that borrows the owned payload.
+    /// Returns the callback that reports the borrowed failure.
     pub const fn report(self) -> NativeCleanupIncidentReportCallback {
         self.report
-            .expect("published cleanup incidents retain their reporting callback")
-    }
-
-    /// Returns the callback consuming and releasing the owned payload.
-    pub const fn destroy(self) -> NativeCleanupIncidentDestroyCallback {
-        self.destroy
-            .expect("published cleanup incidents retain their disposal callback")
     }
 }
 
@@ -648,16 +567,6 @@ mod tests {
     fn worker_drain_operation_belongs_to_the_host_abi() {
         assert!(NativeProductHostOperation::DRAIN_THREAD_STATICS.is_known());
         assert!(!NativeProductHostOperation(15).is_known());
-    }
-
-    #[test]
-    fn unpublished_cleanup_incident_has_no_payload_or_callbacks() {
-        let empty = NativeCleanupIncident::empty();
-
-        assert!(!empty.is_valid());
-        assert_eq!(empty.payload(), 0);
-        assert!(empty.report.is_none());
-        assert!(empty.destroy.is_none());
     }
 
     #[test]

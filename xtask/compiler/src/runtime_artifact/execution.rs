@@ -16,91 +16,109 @@ use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
-// Each fixture is built in development and release modes and must exit with its code.
-const EXECUTION_FIXTURES: [(&str, &str, i32); 17] = [
+// Each fixture is built in development and release modes and must exit with its code. It must write one report line
+// for each cleanup failure that no code receives, and nothing else.
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 17] = [
     (
         "ownership-transitions",
         include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
+        0,
         0,
     ),
     (
         "async-direct",
         include_str!("../../../fixtures/native-execution/async-direct.bray"),
         0,
+        0,
     ),
     (
         "async-values",
         include_str!("../../../fixtures/native-execution/async-i32.bray"),
         42,
+        0,
     ),
     (
         "async-ownership-composition",
         include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
+        0,
         0,
     ),
     (
         "ordinary-finalization",
         include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
         0,
+        2,
     ),
     (
         "scoped-cleanup",
         include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
         0,
+        11,
     ),
     (
         "operation-cleanup",
         include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
         0,
+        19,
     ),
     (
         "channel-release",
         include_str!("../../../fixtures/native-execution/channel-release.bray"),
+        0,
         0,
     ),
     (
         "task-start-rejection",
         include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
         0,
+        0,
     ),
     (
         "worker-continuations",
         include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
+        0,
         0,
     ),
     (
         "same-thread-tasks",
         include_str!("../../../fixtures/native-execution/same-thread-tasks.bray"),
         0,
+        0,
     ),
     (
         "task-observation-retained-error",
         include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
         0,
+        24,
     ),
     (
         "sync-retained-error-future",
         include_str!("../../../fixtures/native-execution/sync-retained-error-future.bray"),
         0,
+        1,
     ),
     (
         "async-root-retained-error-future",
         include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
         0,
+        1,
     ),
     (
         "sync-input-future-cleanup",
         include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"),
+        0,
         0,
     ),
     (
         "task-observation-async-capture",
         include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
         0,
+        0,
     ),
     (
         "async-tasks",
         include_str!("../../../fixtures/native-execution/async-tasks.bray"),
+        0,
         0,
     ),
 ];
@@ -110,7 +128,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
 
-    for (name, source, expected) in EXECUTION_FIXTURES {
+    for (name, source, expected, reports) in EXECUTION_FIXTURES {
         let preparing = Instant::now();
 
         let package =
@@ -250,18 +268,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let result = command_output(Exec::cmd(executable.path()), "generated async execution")?;
             let startup_seconds = starting.elapsed().as_secs_f64();
 
-            // A cancelled scope's exit error reaches no code, so the runtime reports it when it happens.
-            let expected_stderr = if name == "scoped-cleanup" {
-                let stderr = String::from_utf8_lossy(&result.stderr);
-                let mut lines = stderr.lines();
+            let stderr = String::from_utf8_lossy(&result.stderr);
 
-                matches!(
-                    (lines.next(), lines.next()),
-                    (Some(error), None) if error.starts_with("cleanup_error type=")
-                )
-            } else {
-                result.stderr.is_empty()
-            };
+            let expected_stderr =
+                stderr.lines().count() == reports && stderr.lines().all(|line| line.starts_with("cleanup_error type="));
 
             if result.status.code() != Some(expected) || !expected_stderr {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(

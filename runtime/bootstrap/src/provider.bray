@@ -74,9 +74,8 @@ trusted internal predicate reference_owned(owner: &Acquisition);
 
 internal predicate native_owned_reference(reference: &Reference) = reference_owned(owner = &reference.acquisition);
 
-// Native report/incident headers transfer an already admitted owning reference.
-// Their enclosing noncopyable record owns the disposal protocol and backing. it
-// must not construct a second independently admitted Lease during terminal work.
+// Native report headers transfer an already admitted owning reference. Their enclosing noncopyable record owns the
+// disposal protocol and backing. It must not construct a second independently admitted Lease during terminal work.
 trusted internal func release_owned(pos reference: Reference)
     requires(trusted native_owned_reference(reference = &reference))
     uses(foreign_call)
@@ -120,9 +119,7 @@ trusted internal func callbacks(pos reference: &Reference) -> Callbacks
     return trusted std.memory.read<Callbacks>(trusted address(reference));
 }
 
-// The compiler passes the final consumer descriptor. Archive/MIR contributions
-// therefore acquire that consumer's root rather than inventing an image owner.
-@abi(c)
+// Acquires the root of the final consumer that `key` names.
 trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     uses(raw_memory, foreign_call)
@@ -165,40 +162,4 @@ trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>
     trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, trusted resident_reference());
 
     return 0;
-}
-
-// Generated native disposal transfers an owning wire slot, never a copied view.
-trusted internal predicate native_owned_wire(pointer: DataPointer<Reference>);
-
-@abi(c)
-trusted internal func release(pos pointer: DataPointer<Reference>)
-    requires(trusted native_owned_wire(pointer = pointer))
-{
-    trusted release_owned(trusted take_wire(pointer));
-}
-
-trusted internal func take_wire(pos pointer: DataPointer<Reference>) -> Reference
-    requires(trusted native_owned_wire(pointer = pointer))
-    ensures(trusted native_owned_reference(reference = &result))
-    uses(raw_memory, unchecked_init)
-{
-    let address = trusted lambda(pos pointer: DataPointer<Reference>) -> DataPointer<Reference>
-        requires(trusted native_owned_wire(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Reference>(pointer = result, count = 1),
-            trusted core.memory.valid_write<Reference>(pointer = result, count = 1),
-            trusted core.memory.initialized_as<Reference>(pointer = result),
-            trusted core.memory.aligned_for<Reference>(pointer = result)
-        )
-        executes(pure, total)
-    {
-        return pointer;
-    };
-
-    let slot = trusted address(pointer);
-    let reference = trusted std.memory.read<Reference>(slot);
-
-    trusted std.memory.write<Reference>(slot, trusted resident_reference());
-
-    return reference;
 }

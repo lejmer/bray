@@ -3439,7 +3439,7 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
 }
 
 #[test]
-fn fallible_scoped_exit_retains_its_error_quiescence_continuation() {
+fn reported_scoped_exit_errors_end_with_their_caller_continuation() {
     for execution in ["", "async "] {
         for body in ["return Ok(unit);", r#"panic("");"#] {
             let compilation = compilation(&format!(
@@ -3474,25 +3474,10 @@ fn fallible_scoped_exit_retains_its_error_quiescence_continuation() {
 
             let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-            let mir = lowered_mir(&lowered);
-            let mut quiescence = 0;
-
-            for operation in mir.operations() {
-                if let MirOperationKind::Quiesce { collection, .. } = operation.kind() {
-                    quiescence += 1;
-
-                    assert!(
-                        collection
-                            .as_ref()
-                            .expect("fixture optional value must be present")
-                            .retention()
-                            .is_some(),
-                        "{execution}, {body}: scoped error quiescence retains its caller continuation"
-                    );
-                }
-            }
-
-            assert!(quiescence > 0, "fallible exit retains owned error quiescence");
+            assert!(
+                crate::test_support::reported_error_ends(lowered_mir(&lowered)) > 0,
+                "{execution}, {body}: a scoped exit error is reported and ended"
+            );
         }
     }
 }

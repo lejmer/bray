@@ -421,23 +421,20 @@ impl Lowerer<'_> {
                             .clone()
                             .expect("a scope exit runs inside its exit's collection");
 
-                        // Cancelling the tasks that the retained error owns can suspend.
-                        let suspends = lowerer.input.unit_kind().protected_frame().is_some()
-                            && lowerer
-                                .input_cleanup_phases(lowerer.builder.operand_type(&failure))
-                                .is_some_and(|phases| phases.includes_cancellation());
+                        let failure_type = lowerer.builder.operand_type(&failure);
+
+                        // Cancelling the tasks that the reported error owns, or ending it, can suspend.
+                        let suspends = lowerer.end_may_suspend(failure_type)
+                            || lowerer.input.unit_kind().protected_frame().is_some()
+                                && lowerer
+                                    .input_cleanup_phases(failure_type)
+                                    .is_some_and(|phases| phases.includes_cancellation());
 
                         let retention = lowerer.lifecycle_retention(source, invocation_result, suspends)?;
 
                         let outcome = outcome.with_retention(retention);
 
-                        outcome.report_incident(
-                            &mut lowerer.builder,
-                            error,
-                            source,
-                            failure,
-                            (callable, invocation_result),
-                        )?
+                        outcome.report_incident(&mut lowerer.builder, error, source, failure)?
                     };
 
                     lowerer.builder.set_terminator(

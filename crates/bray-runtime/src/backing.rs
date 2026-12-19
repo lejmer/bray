@@ -42,11 +42,6 @@ impl Backing {
         Ok(Self { lease, address: pointer.expose_provenance() })
     }
 
-    /// Transfers the exact lease to the generated incident's final release callback.
-    pub(crate) fn transfer(mut self) -> NativeCleanupStorageLease {
-        std::mem::replace(&mut self.lease, NativeCleanupStorageLease::empty())
-    }
-
     pub(crate) const fn lease(&self) -> NativeCleanupStorageLease {
         self.lease
     }

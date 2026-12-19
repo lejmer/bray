@@ -229,11 +229,11 @@ trusted internal func recycle_reservation(pos handle: usize)
     trusted recycle_value(value);
 }
 
-trusted internal func recycle_value(pos value: ReportValue)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted retained_report_value(value = &value))
+trusted internal func recycle_value(pos value: StoredReportPrimary)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
-    let (status, remaining) = trusted bray.runtime.bootstrap.report.incident.dispose_value(value, 0);
+    let (status, remaining) = trusted dispose_primary(value, 0);
 
     if status != STATUS_SUCCESS || remaining.count != 0
     {
@@ -290,21 +290,21 @@ trusted internal func consume_primary(
 {
     trusted recycle_reservation(reserved);
 
-    return trusted consume_values(trusted panic_record(primary), remaining, reporting);
+    return trusted consume_values(primary, remaining, reporting);
 }
 
 trusted internal func consume_values(
-    pos mut current: ReportValue,
+    pos mut current: StoredReportPrimary,
     pos mut remaining: ReportRecords,
     pos reporting: u32
 ) -> u32
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted retained_report_value(value = &current))
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut status: u32 = STATUS_SUCCESS;
 
     loop
     {
-        let (found, incidents) = trusted bray.runtime.bootstrap.report.incident.dispose_value(current, reporting);
+        let (found, incidents) = trusted dispose_primary(current, reporting);
 
         if status == STATUS_SUCCESS
         {
@@ -323,6 +323,34 @@ trusted internal func consume_values(
         remaining = tail;
         current = next;
     }
+}
+
+trusted internal func dispose_primary(pos mut primary: StoredReportPrimary, pos reporting: u32) -> (u32, ReportRecords)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    // Detach the owning reference before payload disposal can clear its native
+    // header. Keep it through every callback and each callback's local cleanup.
+    let provider = trusted take_provider(&mut primary);
+
+    let outcome = trusted consume_panic(&primary, reporting);
+
+    trusted bray.runtime.bootstrap.provider.release_owned(provider);
+
+    return outcome;
+}
+
+// A stored primary owns its provider reference.
+trusted internal func take_provider(pos primary: &mut StoredReportPrimary) -> bray.runtime.bootstrap.provider.Reference
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(
+        trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
+        &mut primary.provider,
+        trusted bray.runtime.bootstrap.provider.resident_reference()
+    );
 }
 
 trusted internal func consume_panic(pos stored: &StoredReportPrimary, pos reporting: u32) -> (u32, ReportRecords)

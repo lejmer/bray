@@ -1,5 +1,4 @@
 use super::model::CleanupOutcome;
-use bray_bound_tree::BoundCallResult;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCapacityError, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand, MirOperationKind,
     MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
@@ -9,10 +8,6 @@ use bray_symbols::TypeId;
 
 impl CleanupOutcome {
     /// Reports a completed finalizer's error at once and retains every failed-call outcome.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "finalizer result handling joins its producer, owner and payload types"
-    )]
     pub(crate) fn retain_finalizer_result(
         &self,
         builder: &mut MirUnitBuilder,
@@ -20,7 +15,6 @@ impl CleanupOutcome {
         source: &MirSourceAnchor,
         value: MirOperand,
         owner: &MirPlace,
-        producer: (bray_ir::MirCallableReference, BoundCallResult),
         payloads: Option<([TypeId; 2], bray_symbols::CompilerKnownResultRepresentation)>,
     ) -> Result<(MirBlockId, MirOperand), MirCapacityError> {
         let (completed, value, failed) = self.check_completion(builder, block, source, Some(value))?;
@@ -42,7 +36,7 @@ impl CleanupOutcome {
 
             builder.set_terminator(completed, source.clone(), branch);
 
-            let error = self.report_incident(builder, error, source, incident, producer)?;
+            let error = self.report_incident(builder, error, source, incident)?;
 
             for branch in [success, error] {
                 builder.set_terminator(
@@ -76,7 +70,13 @@ impl CleanupOutcome {
 
         // Finalizer mutation can introduce child runs after the earlier broadcast.
         // Resolve that current graph before terminal-only destruction starts.
-        let pending = self.quiesce(builder, pending, source, owner)?;
+        let pending = self.resolve(
+            builder,
+            pending,
+            source,
+            owner,
+            MirOperationKind::Quiesce { place: owner.clone(), collection: None },
+        )?;
 
         builder.set_terminator(
             pending,
@@ -87,14 +87,14 @@ impl CleanupOutcome {
         Ok((destruction, MirOperand::Value(disposition)))
     }
 
-    /// Resolves an error's child work, then reports the error and destroys it.
+    /// Reports an error that no code receives. The report borrows the error, which then ends as a value does on a
+    /// failing exit: its tasks are cancelled, then its finalizer and destructor run.
     pub(crate) fn report_incident(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         incident: MirOperand,
-        producer: (bray_ir::MirCallableReference, BoundCallResult),
     ) -> Result<MirBlockId, MirCapacityError> {
         let ty = builder.operand_type(&incident);
         let storage = builder.push_storage(source.clone(), MirStorageKind::Temporary, ty)?;
@@ -111,32 +111,40 @@ impl CleanupOutcome {
             None,
         )?;
 
-        let block = self.quiesce(builder, block, source, &place)?;
-
         builder.push_operation(
             block,
             source.clone(),
             MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
-                incident: place,
-                producer: producer.0,
-                invocation: producer.1,
+                incident: place.clone(),
                 runtime: MirRuntimeReference::new(RuntimeAbiRole::CleanupIncidentConsumer, self.runtime_abi),
             }),
             None,
         )?;
 
-        Ok(block)
+        self.resolve(
+            builder,
+            block,
+            source,
+            &place,
+            MirOperationKind::Cleanup {
+                phase: MirCleanupPhase::LifecycleResolution,
+                place: place.clone(),
+                collection: None,
+            },
+        )
     }
 
-    fn quiesce(
+    /// Cancels the tasks of the value in `place`, then runs `resolution` on it.
+    fn resolve(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         place: &MirPlace,
+        resolution: MirOperationKind,
     ) -> Result<MirBlockId, MirCapacityError> {
         let broadcast = builder.push_block(source.clone(), MirBlockKind::CleanupBroadcast)?;
-        let resolution = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution)?;
+        let resolved = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution)?;
 
         builder.set_terminator(
             block,
@@ -165,19 +173,13 @@ impl CleanupOutcome {
             source.clone(),
             MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
                 MirCleanupPhase::LifecycleResolution,
-                MirEdge::new(resolution, []),
+                MirEdge::new(resolved, []),
             )),
         );
 
-        builder.push_operation(
-            resolution,
-            source.clone(),
-            MirOperationKind::Quiesce { place: place.clone(), collection: None },
-            None,
-        )?;
+        builder.push_operation(resolved, source.clone(), resolution, None)?;
 
-        // Quiescence retains storage on every outcome. A failure in it stays with
-        // the enclosing cleanup before destruction or payload transfer proceeds.
-        self.check(builder, resolution, source)
+        // A failure of the resolution stays with the enclosing cleanup.
+        self.check(builder, resolved, source)
     }
 }

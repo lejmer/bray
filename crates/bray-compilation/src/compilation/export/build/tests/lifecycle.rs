@@ -1316,16 +1316,21 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 }
 
 #[test]
-fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
+fn imported_incident_report_keeps_the_error_and_ends_it_after_the_report() {
     let provider = compilation(
         r#"
         module api;
         struct Value
         {
-            async finalize() -> Result<unit, u32>
+            async finalize() -> Result<unit, Failure>
             {
-                return Error(7);
+                return Error(Failure {});
             }
+        }
+
+        struct Failure
+        {
+            destruct() {}
         }
 
         async func fail(pos value: Value)
@@ -1416,27 +1421,20 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
     let mut transferred = 0;
 
     for operation in mir.operations() {
-        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
-            incident,
-            producer,
-            invocation,
-            ..
-        }) = operation.kind()
+        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { incident: place, .. }) =
+            operation.kind()
         else {
             continue;
         };
-
-        let place = incident;
 
         assert!(mir.operations().iter().any(
             |operation| matches!(operation.kind(), MirOperationKind::Store { destination, .. } if destination == place)
         ));
 
+        // The body keeps the reported error and ends it after the report, here by calling its destructor.
         assert!(mir.operations().iter().any(|operation| matches!(
             operation.kind(),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::Callable(call), ..
-            }) if call.target() == &bray_ir::MirCallTarget::Direct(*producer) && call.result() == *invocation
+            MirOperationKind::Borrow { kind: bray_symbols::BorrowKind::Mutable, place: ended } if ended == place
         )));
 
         transferred += 1;
@@ -1444,7 +1442,7 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
 
     assert!(
         transferred > 0,
-        "the cleanup of the imported value keeps the finalizer that produced its incident"
+        "the cleanup of the imported value reports its finalizer's error"
     );
 }
 
@@ -1641,7 +1639,7 @@ fn imported_scoped_exit_must_explicitly_transfer_trusted_authority() {
 }
 
 #[test]
-fn imported_scoped_exit_retains_its_owned_error_quiescence() {
+fn imported_reported_scoped_exit_errors_end_with_their_continuation() {
     for execution in ["", "async "] {
         let provider = compilation(&format!(
             r#"
@@ -1688,23 +1686,10 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        let mut retained = 0;
-
-        for operation in mir.operations() {
-            if let MirOperationKind::Quiesce { collection, .. } = operation.kind() {
-                assert!(
-                    collection
-                        .as_ref()
-                        .expect("fixture optional value must be present")
-                        .retention()
-                        .is_some()
-                );
-
-                retained += 1;
-            }
-        }
-
-        assert!(retained > 0, "imported scoped error retains its continuation");
+        assert!(
+            crate::test_support::reported_error_ends(mir) > 0,
+            "an imported scoped exit error is reported and ended"
+        );
     }
 }
 

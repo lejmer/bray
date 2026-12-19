@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap;
 
 using core.target;
-using internal bray.runtime.bootstrap.report.incident;
 using core.memory;
 using internal std.memory;
 using std.memory.function;
@@ -47,25 +46,9 @@ internal struct ReportRecords
 @layout(c)
 internal struct ReportRecord
 {
-    mut value: ReportValue;
+    mut value: StoredReportPrimary;
     mut message: std.memory.RawBuffer<u8>?;
     mut next: usize;
-}
-
-internal union ReportValue
-{
-    Panic(pos mut primary: StoredReportPrimary);
-    Error(pos mut incident: bray.runtime.bootstrap.report.incident.Incident);
-}
-
-// An error variant owns the exact payload and backing described by its
-// callbacks. Constructing the visible fields does not establish this witness.
-trusted internal predicate retained_report_value(value: &ReportValue);
-
-trusted internal func panic_record(pos primary: StoredReportPrimary) -> ReportValue
-    ensures(trusted retained_report_value(value = &result))
-{
-    return ReportValue.Panic(primary);
 }
 
 // Pool storage retains actual callable values. The C header remains a wire format.
@@ -417,25 +400,19 @@ internal func append_record_metadata(
 trusted internal func exchange_primary(pos handle: usize, pos value: ReportPrimary) -> ReportPrimary
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted native_primary_callbacks(primary = &value))
     ensures(trusted native_primary_callbacks(primary = &result))
-    uses(intrinsic)
 {
-    let old = trusted exchange_record(handle, trusted panic_record(trusted stored_primary(value)));
+    let old = trusted exchange_record(handle, trusted stored_primary(value));
 
-    match old
-    {
-        case Panic(primary) { return trusted serialized_primary(&primary); }
-        case Error(_) { trusted core.target.abort(); }
-    };
+    return trusted serialized_primary(&old);
 }
 
-trusted internal func exchange_record(pos handle: usize, pos value: ReportValue) -> ReportValue
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted retained_report_value(value = &value))
-    ensures(trusted retained_report_value(value = &result))
+trusted internal func exchange_record(pos handle: usize, pos value: StoredReportPrimary) -> StoredReportPrimary
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let entry: &mut ReportRecord = trusted record(guard.get(), handle);
 
-    return std.memory.replace<ReportValue>(&mut entry.value, value);
+    return std.memory.replace<StoredReportPrimary>(&mut entry.value, value);
 }
 
 @abi(c)

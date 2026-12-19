@@ -252,3 +252,37 @@ pub(crate) fn executing_operations(mir: &bray_ir::MirUnit) -> Vec<&bray_ir::MirO
         .map(|id| mir.operation(*id).expect("fixture MIR operation must exist").kind())
         .collect()
 }
+
+/// Returns how many cleanup operations end a reported error in `mir`. Each one keeps the caller's continuation, so its
+/// lifecycle can suspend.
+pub(crate) fn reported_error_ends(mir: &bray_ir::MirUnit) -> usize {
+    let reported = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            bray_ir::MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
+                incident, ..
+            }) => Some(incident),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut ends = 0;
+
+    for operation in mir.operations() {
+        if let bray_ir::MirOperationKind::Cleanup { place, collection, .. } = operation.kind()
+            && reported.contains(&place)
+        {
+            let collection = collection.as_deref().expect("a cleanup in a body borrows its collection");
+
+            assert!(
+                collection.retention().is_some(),
+                "the end of a reported error keeps its continuation"
+            );
+
+            ends += 1;
+        }
+    }
+
+    ends
+}

@@ -1,36 +1,11 @@
-//! Test owner for typed cleanup incidents, which drives the runtime's incident consumer
-//! the way generated cleanup code does.
+//! Test driver for cleanup failure reports, which calls the runtime's report consumer the way generated cleanup code
+//! does.
 
 use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus};
 
-pub(crate) struct OwnedCleanupIncident {
-    incident: Option<NativeCleanupIncident>,
-}
-
-impl OwnedCleanupIncident {
-    pub(crate) fn native(incident: NativeCleanupIncident) -> Option<Self> {
-        incident.is_valid().then(|| Self { incident: Some(incident) })
-    }
-
-    pub(crate) fn report(mut self) -> NativeRuntimeStatus {
-        self.dispose(true)
-    }
-
-    fn dispose(&mut self, report: bool) -> NativeRuntimeStatus {
-        let Some(mut incident) = self.incident.take() else {
-            return NativeRuntimeStatus::SUCCESS;
-        };
-
-        let _provider = incident.provider_reference().retain();
-
-        crate::report_provider::bray_runtime_cleanup_incident_consumer(&mut incident, u32::from(report))
-    }
-}
-
-impl Drop for OwnedCleanupIncident {
-    fn drop(&mut self) {
-        self.dispose(false);
-    }
+/// Reports the failure that `incident` describes. The caller keeps the failure.
+pub(crate) fn report(incident: &NativeCleanupIncident) -> NativeRuntimeStatus {
+    crate::report_provider::bray_runtime_cleanup_incident_consumer(incident)
 }
 
 #[cfg(test)]
@@ -41,13 +16,7 @@ mod tests {
 
     use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus, NativeSourceAnchor, NativeTypeIdentity};
 
-    use super::OwnedCleanupIncident;
     use crate::RuntimePanic;
-
-    #[test]
-    fn empty_native_output_never_constructs_an_incident_owner() {
-        assert!(OwnedCleanupIncident::native(NativeCleanupIncident::empty()).is_none());
-    }
 
     thread_local! {
         static EVENTS: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
@@ -67,66 +36,13 @@ mod tests {
         NativeRuntimeStatus::SUCCESS
     }
 
-    extern "C" fn destroy(
-        incident: &mut NativeCleanupIncident,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
-        let payload = incident.payload();
-
-        record("release", payload);
-    }
-
-    fn native(
-        payload: usize,
-        report: bray_runtime_abi::NativeCleanupIncidentReportCallback,
-        destroy: bray_runtime_abi::NativeCleanupIncidentDestroyCallback,
-    ) -> OwnedCleanupIncident {
-        OwnedCleanupIncident::native(NativeCleanupIncident::new(
+    fn native(payload: usize, report: bray_runtime_abi::NativeCleanupIncidentReportCallback) -> NativeCleanupIncident {
+        NativeCleanupIncident::new(
             payload,
             NativeTypeIdentity::new([7; 32]),
             NativeSourceAnchor::unavailable(),
             report,
-            destroy,
-        ))
-        .expect("fixture `OwnedCleanupIncident::native` call must succeed")
-    }
-
-    #[test]
-    fn admitted_backing_moves_into_an_incident_and_outlives_its_producer() {
-        extern "C" fn release_backing(
-            incident: &mut NativeCleanupIncident,
-            _: &mut bray_runtime_abi::NativeRunOutcome,
-            _: &mut bray_runtime_abi::NativeRunOutcome,
-        ) {
-            record("release", incident.payload());
-
-            assert_eq!(
-                crate::report_provider::bray_runtime_cleanup_storage_release(incident.backing_mut()),
-                0
-            );
-        }
-
-        let backing = crate::backing::Backing::admit(65537, 256)
-            .expect("fixture outgoing records must admit the supplied values");
-
-        let address = backing.address();
-
-        let mut native = NativeCleanupIncident::new(
-            address,
-            NativeTypeIdentity::new([7; 32]),
-            NativeSourceAnchor::unavailable(),
-            report,
-            release_backing,
-        );
-
-        native.retain_backing(backing.transfer());
-
-        let incident = OwnedCleanupIncident::native(native).expect("an incident with a payload has an owner");
-
-        assert!(events().is_empty());
-        assert!(incident.report().is_success());
-        assert_eq!(events(), [("report", address), ("release", address)]);
+        )
     }
 
     extern "C" fn release_published_panic(payload: usize, _: usize, _: &mut bray_runtime_abi::NativeRunOutcome) {
@@ -149,77 +65,40 @@ mod tests {
         bray_runtime_abi::NativeRunOutcome::panicked(report)
     }
 
-    extern "C" fn published_destroy_and_release(
-        incident: &mut NativeCleanupIncident,
+    extern "C" fn failing_report(
+        payload: usize,
         outcome: &mut bray_runtime_abi::NativeRunOutcome,
-        release: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
-        let payload = incident.payload();
+    ) -> NativeRuntimeStatus {
+        record("report", payload);
+        *outcome = published_panic(1);
 
-        *outcome = published_panic(payload);
-        *release = published_panic(payload + 1);
+        NativeRuntimeStatus::PANICKED
     }
 
     #[test]
-    fn typed_error_destruction_retains_distinct_destroy_and_release_failures() {
+    fn reporting_reads_the_borrowed_failure_and_leaves_it_to_the_caller() {
+        assert!(super::report(&native(3, report)).is_success());
+        assert_eq!(events(), [("report", 3)]);
+    }
+
+    #[test]
+    fn a_report_failure_is_reported_without_new_admission_and_later_reports_continue() {
         let _failure = crate::outgoing::tests::reject_admission();
 
-        assert_eq!(
-            native(21, report, published_destroy_and_release).report(),
-            NativeRuntimeStatus::PANICKED
-        );
+        assert_eq!(super::report(&native(7, failing_report)), NativeRuntimeStatus::PANICKED);
+        assert!(super::report(&native(8, report)).is_success());
 
-        assert_eq!(
-            events(),
-            [
-                ("report", 21),
-                ("native release", 21),
-                ("native release", 22),
-            ]
-        );
+        assert_eq!(events(), [("report", 7), ("native release", 1), ("report", 8)]);
     }
 
     #[test]
-    fn typed_disposal_retains_all_three_failures_without_terminal_admission() {
-        let incident = native(21, failing_report, published_destroy_and_release);
-        let _failure = crate::outgoing::tests::reject_admission();
+    fn reporting_status_keeps_its_cause() {
+        extern "C" fn rejected(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
+            NativeRuntimeStatus::INVALID_ARGUMENT
+        }
 
-        assert_eq!(incident.report(), NativeRuntimeStatus::PANICKED);
-
-        assert_eq!(
-            events(),
-            [
-                ("report", 21),
-                ("native release", 1),
-                ("native release", 21),
-                ("native release", 22),
-            ]
-        );
-    }
-
-    #[test]
-    fn typed_owner_outlives_its_producer_thread() {
-        let incident = std::thread::spawn(|| native(73, report, destroy))
-            .join()
-            .expect("fixture worker must join successfully");
-
-        let _failure = crate::outgoing::tests::reject_admission();
-
-        assert_eq!(incident.report(), NativeRuntimeStatus::SUCCESS);
-        assert_eq!(events(), [("report", 73), ("release", 73)]);
-    }
-
-    #[test]
-    fn reporting_borrows_then_destroys_the_owned_payload_once() {
-        assert!(native(3, report, destroy).report().is_success());
-        assert_eq!(events(), [("report", 3), ("release", 3)]);
-    }
-
-    #[test]
-    fn dropping_an_unreported_incident_releases_its_payload_once() {
-        drop(native(5, report, destroy));
-
-        assert_eq!(events(), [("release", 5)]);
+        assert_eq!(super::report(&native(1, rejected)), NativeRuntimeStatus::INVALID_ARGUMENT);
+        assert!(events().is_empty());
     }
 
     struct Release(usize);
@@ -315,65 +194,6 @@ mod tests {
                 ("panic release", 4)
             ]
         );
-    }
-
-    extern "C" fn failing_report(
-        payload: usize,
-        outcome: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeRuntimeStatus {
-        record("report", payload);
-        *outcome = published_panic(1);
-
-        NativeRuntimeStatus::PANICKED
-    }
-
-    extern "C" fn failing_destroy(
-        incident: &mut NativeCleanupIncident,
-        outcome: &mut bray_runtime_abi::NativeRunOutcome,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
-        record("release", incident.payload());
-        *outcome = published_panic(2);
-    }
-
-    #[test]
-    fn report_and_release_failures_keep_payload_order_and_continue() {
-        assert_eq!(
-            native(7, failing_report, failing_destroy).report(),
-            NativeRuntimeStatus::PANICKED
-        );
-
-        assert!(native(8, report, destroy).report().is_success());
-
-        assert_eq!(
-            events(),
-            [
-                ("report", 7),
-                ("release", 7),
-                ("native release", 1),
-                ("native release", 2),
-                ("report", 8),
-                ("release", 8),
-            ]
-        );
-
-        drop(native(9, report, failing_destroy));
-
-        assert_eq!(events(), [("release", 9), ("native release", 2)]);
-    }
-
-    #[test]
-    fn reporting_status_keeps_its_cause_when_release_also_panics() {
-        extern "C" fn rejected(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
-            NativeRuntimeStatus::INVALID_ARGUMENT
-        }
-
-        assert_eq!(
-            native(1, rejected, failing_destroy).report(),
-            NativeRuntimeStatus::INVALID_ARGUMENT
-        );
-
-        assert_eq!(events(), [("release", 1), ("native release", 2)]);
     }
 
     #[test]

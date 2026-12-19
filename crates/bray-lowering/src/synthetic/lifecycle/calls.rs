@@ -108,18 +108,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .result_payloads(self.context.semantic_values(), callable.result.completion_type());
 
         let (completed, abandoned) = outcome
-            .retain_finalizer_result(
-                builder,
-                block,
-                source,
-                bray_ir::MirOperand::Value(value),
-                &place,
-                (
-                    bray_ir::MirCallableReference::new(callable.callable, callable.abi),
-                    callable.result,
-                ),
-                payloads,
-            )
+            .retain_finalizer_result(builder, block, source, bray_ir::MirOperand::Value(value), &place, payloads)
             .map_err(|cause| self.capacity_error(cause))?;
 
         Ok((completed, abandoned))

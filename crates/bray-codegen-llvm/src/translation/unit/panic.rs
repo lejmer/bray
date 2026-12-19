@@ -43,6 +43,45 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(crate::native::mir_source_anchor_value(self.types.context(), namespace, Some(source)).into())
     }
 
+    /// Reports a cleanup failure that no code receives. The runtime reads the failure in its place, which keeps it.
+    pub(super) fn report_cleanup_incident(
+        &mut self,
+        operation: bray_ir::MirOperationId,
+        incident: &bray_ir::MirPlace,
+        runtime: bray_ir::MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        let identity = self
+            .request
+            .mappings()
+            .operation(self.instance.key(), operation)
+            .and_then(bray_codegen::CodegenOperationMapping::incident_type_identity)
+            .expect("a reported failure has its concrete type identity");
+
+        let payload = self.place(incident)?;
+        let source = self.native_source_anchor(operation)?.into_struct_value();
+
+        let record =
+            crate::mapping::incident::record_value(self.module, &self.builder, identity, source, payload, self.types)?;
+
+        let address = self.allocate_temporary(record.get_type(), "incident.record")?;
+
+        self.builder
+            .build_store(address, record)
+            .map_err(CodegenFailure::backend_library)?;
+
+        let status = self
+            .invoke_native_runtime(runtime, &[address.into()])?
+            .expect("incident reporting returns its status");
+
+        crate::translation::require_runtime_success(
+            self.module,
+            self.types.context(),
+            &self.builder,
+            status,
+            "incident.report",
+        )
+    }
+
     pub(super) fn translate_panic_propagation(
         &mut self,
         report: &MirOperand,

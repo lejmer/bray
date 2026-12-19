@@ -47,7 +47,7 @@ struct Failure
 
     destruct()
     {
-        assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "error escaped its owner");
+        assert(core.atomic.load<usize, 1>(&OWNERS) == 0, "reported error ended after its owner");
         assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "quiescence destroyed the retained future");
 
         _ = core.atomic.fetch_add<usize, 0>(&ERRORS, value = 1);
@@ -111,7 +111,7 @@ trusted func verify()
 
     assert(attempts == 0, "mandatory cleanup requested fresh backing after admission");
     assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");
-    assert(core.atomic.load<usize, 1>(&ERRORS) == 0, "error was not retained by the panic report");
+    assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "reported error did not end once, right after its report");
 
     let caught: bool = match consume outcome
     {
@@ -121,7 +121,6 @@ trusted func verify()
 
     assert(caught, "panic cleanup did not reach the catch boundary");
     assert(core.atomic.load<usize, 1>(&BODIES) == 0, "quiescence entered the retained future body");
-    assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "error was not destroyed once");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == 1, "retained future was not destroyed once");
 }
 
