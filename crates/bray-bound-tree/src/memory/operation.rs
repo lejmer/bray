@@ -486,6 +486,11 @@ pub enum CheckedMemoryOperationKind {
 }
 
 impl CheckedMemoryOperationKind {
+    /// Whether the operation hands control to code that the compiler doesn't see.
+    pub const fn runs_outside_code(&self) -> bool {
+        matches!(self, Self::InlineAssembly { .. } | Self::DebuggerTrap)
+    }
+
     /// Returns the owned value type extracted by a moving raw read.
     pub const fn moving_read_type(&self) -> Option<TypeId> {
         match self {
