@@ -275,13 +275,22 @@ where
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
-                let premises = active
-                    .iter()
-                    .filter_map(|constraint| match constraint {
-                        CheckedConstraintKind::Condition { condition, subject } => Some((*condition, *subject)),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
+                let mut premises = Vec::new();
+
+                for constraint in &active {
+                    match *constraint {
+                        CheckedConstraintKind::Condition { condition, subject } => premises.push((condition, subject)),
+                        // A copyable type declares no finalizer or destructor, so it can end anywhere.
+                        CheckedConstraintKind::TraitSatisfaction { subject, .. }
+                            if request
+                                .context()
+                                .statically_establishes_copyability(request.semantic_context(), subject)? =>
+                        {
+                            premises.push((bray_symbols::TypeCondition::Disposable, subject));
+                        }
+                        _ => {}
+                    }
+                }
 
                 if !request.context().type_condition_holds(condition, subject, &premises)? {
                     return Ok(false);
