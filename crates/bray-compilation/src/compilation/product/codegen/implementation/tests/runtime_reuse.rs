@@ -45,8 +45,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
         Arc::from([0].as_slice()),
         StaticStorageDuration::Product,
         [],
-        None,
-        [],
+        false,
     );
 
     let companion = bray_native_artifact::NativeStatic::new(
@@ -55,8 +54,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
         Arc::from([1].as_slice()),
         StaticStorageDuration::Product,
         [],
-        None,
-        [],
+        false,
     );
 
     let indexes = original
@@ -203,8 +201,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
         Arc::from(b"native-static".as_slice()),
         StaticStorageDuration::Product,
         [],
-        Some(bray_symbols::CallableExecution::Synchronous),
-        [bray_runtime_interface::ExecutionLaneRequirement::MainThread],
+        true,
     );
 
     let NativeUnitSummary::Exact { definitions, .. } = unit.summary() else {

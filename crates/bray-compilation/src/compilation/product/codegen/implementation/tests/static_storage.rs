@@ -11,7 +11,6 @@ use super::support::runtime::{
 use crate::{CompilationOptions, SelectedTarget, WorkerBudget};
 
 use bray_codegen::{CodegenOptions, OptimizationLevel};
-use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{ProductKind, StaticStorageDuration};
 use bray_target::NativeTarget;
 use std::collections::BTreeSet;
@@ -279,7 +278,7 @@ fn trivial_generic_statics_use_direct_native_storage() {
     assert_eq!(product_instances, 2);
     assert_eq!(thread_instances, 0);
 
-    assert!(static_mappings.iter().all(|mapping| mapping.finalization().is_none()
+    assert!(static_mappings.iter().all(|mapping| mapping.finalize().is_none()
         && mapping.destroy().is_none()
         && mapping.outgoing_requirements().is_empty()));
 
@@ -566,13 +565,7 @@ fn native_static_storage_fixture_prepares_for_windows() {
         &[],
     );
 
-    let requirements = plan
-        .executable_host()
-        .unwrap_or_else(|| panic!("fixture must retain an executable host"))
-        .requirements();
-
-    assert!(requirements.requires_role(RuntimeAbiRole::AwaitedFrameComposition));
-    assert!(requirements.requires_role(RuntimeAbiRole::FrameCompletionMove));
+    assert!(plan.product_host().is_some(), "cleanup-bearing statics retain a product host");
 
     assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
