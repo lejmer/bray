@@ -249,7 +249,7 @@ func lambda_postcondition_check_failure()
     {
         if value == 0
         {
-            value = 1;
+            value.* = 1;
 
             return opaque_zero();
         }
