@@ -270,6 +270,44 @@ trusted func handed_over(pos pointer: DataPointer<Payload>) uses(raw_memory, unc
 }
 
 #[test]
+fn a_condition_about_a_borrowed_input_covers_the_memory_its_pointers_reach() {
+    assert_unproven(
+        r#"
+struct Holder { pointer: DataPointer<Payload>; }
+
+trusted predicate filled(holder: &Holder);
+
+func needs(pos holder: &Holder) requires(trusted filled(holder = holder)) {}
+
+trusted func overwrites(pos holder: &Holder) requires(trusted filled(holder = holder)) uses(raw_memory, unchecked_init)
+{
+    trusted writable(holder.pointer);
+    trusted core.memory.write<Payload>(holder.pointer, { value = 2 });
+    needs(holder);
+}
+
+extern trusted func scribble(pos pointer: DataPointer<Payload>);
+
+trusted func hands_over(pos holder: &Holder) requires(trusted filled(holder = holder))
+{
+    trusted scribble(holder.pointer);
+    needs(holder);
+}
+
+trusted func keeps(pos holder: &Holder) requires(trusted filled(holder = holder))
+{
+    unrelated();
+    needs(holder);
+}
+"#,
+        &[
+            ("needs(holder)", &["core.memory.write<Payload>(holder.pointer, { value = 2 })"]),
+            ("needs(holder)", &["scribble(holder.pointer)"]),
+        ],
+    );
+}
+
+#[test]
 fn a_chosen_pointer_needs_evidence_for_each_choice() {
     assert_unproven(
         r#"
