@@ -646,4 +646,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_generator_admits_the_frame_that_ends_its_elements() {
+        // The runtime's deallocation is total, so a generator's own end reports nothing.
+        let compilation = crate::test_support::compilation_with_dependencies(
+            r#"
+            module app;
+            async func record() {}
+            struct Owner { async finalize() { await record(); } }
+            async func suspending() { let owners = { each item in 0..2 { yield Owner {}; } }; }
+            async func plain() { let values = { each item in 0..2 { yield item > 0; } }; }
+        "#,
+            [crate::test_support::runtime_standard_library_dependency(
+                &crate::SelectedTarget::baseline(),
+            )],
+        );
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
+
+        let values = compilation.semantic_value_store().expect("the fixture has semantic values");
+
+        for (function, admits) in [("suspending", true), ("plain", false)] {
+            let lowered = crate::test_support::source_function_lowering(&compilation, function);
+            let mir = crate::test_support::lowered_mir(&lowered);
+
+            let admitted = mir.operations().iter().any(|operation| {
+                matches!(operation.kind(),
+                    bray_ir::MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
+                        if matches!(values.type_data(*ty), bray_symbols::TypeData::Generator(_)))
+            });
+
+            assert_eq!(admitted, admits, "{function}: {mir:?}");
+        }
+    }
 }
