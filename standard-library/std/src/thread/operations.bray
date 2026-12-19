@@ -500,7 +500,11 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
         result.0 != THREAD_PANICKED || trusted core.memory.uninit_initialized<PanicReport>(storage = &result.1.report),
     )
 {
-    let status: std.platform.PlatformStatus = trusted internal platform_thread_join(thread.owner);
+    // The thread can still be ending after it published its terminal state.
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal platform_thread_join(thread.owner);
+    };
 
     assert(internal std.platform.successful_status(status), "a created native thread could not be joined");
 

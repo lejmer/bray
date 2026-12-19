@@ -1,5 +1,7 @@
 module std.run;
 
+using std.memory;
+
 func cancellation_requested() -> bool
 {
     return observe_cancellation();
@@ -13,6 +15,41 @@ func checkpoint()
     }
 }
 
+// Announces the body of a `with` expression as blocking, so that other ready tasks can continue on another thread.
+func blocking() -> Blocking
+    executes(pure, total)
+{
+    return
+    {
+        thread = std.memory.null<u8>(),
+    };
+}
+
+// While the body of `with _ = std.run.blocking()` runs, the current thread counts as blocked.
+struct Blocking
+{
+    // A raw pointer isn't transferable, so the thread that announces the body also ends the announcement.
+    internal thread: DataPointer<u8>;
+
+    consume enter() -> Self
+        executes(total)
+    {
+        trusted announce_blocking(true);
+
+        return self;
+    }
+
+    exit(pos announcement: Self)
+        executes(total)
+    {
+        trusted announce_blocking(false);
+    }
+}
+
 extern internal func observe_cancellation() -> bool;
 
 extern internal func propagate_cancellation();
+
+// Announcing never fails: when no other thread can start, the remaining threads continue the tasks.
+extern trusted internal func announce_blocking(pos blocking: bool)
+    executes(total);

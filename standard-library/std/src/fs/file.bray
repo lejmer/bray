@@ -4,6 +4,7 @@ using std.io;
 using std.memory;
 using std.numeric;
 using std.path;
+using std.run;
 using internal std.platform;
 
 struct File
@@ -281,12 +282,15 @@ trusted internal func read_file(pos file: &mut File, pos destination: &mut [u8])
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
 
-    let status: std.platform.PlatformStatus = trusted platform_file_read(
-        handle = file.handle,
-        destination = destination_pointer,
-        length = maximum as u64,
-        transferred = transferred_pointer,
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_file_read(
+            handle = file.handle,
+            destination = destination_pointer,
+            length = maximum as u64,
+            transferred = transferred_pointer,
+        );
+    };
 
     return internal std.io.checked_transfer(
         status,
@@ -313,12 +317,15 @@ trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> R
     let mut transferred: u64 = 0;
     let transferred_pointer: DataPointer<u64> = std.memory.address_of_mut(&mut transferred);
 
-    let status: std.platform.PlatformStatus = trusted platform_file_write(
-        handle = handle,
-        source = source_pointer,
-        length = maximum as u64,
-        transferred = transferred_pointer,
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_file_write(
+            handle = handle,
+            source = source_pointer,
+            length = maximum as u64,
+            transferred = transferred_pointer,
+        );
+    };
 
     return internal std.io.checked_transfer(
         status,
@@ -348,7 +355,10 @@ trusted internal func flush_file(pos file: &mut File) -> Result<unit, std.io.IoE
         return Error(internal std.io.unavailable_stream_error());
     }
 
-    let status: std.platform.PlatformStatus = trusted platform_file_flush(handle = file.handle);
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted platform_file_flush(handle = file.handle);
+    };
 
     return checked_platform_status(status);
 }

@@ -2,6 +2,7 @@ module std.atomic;
 
 using core.atomic;
 using std.memory;
+using std.run;
 
 @copy
 union LoadOrder
@@ -283,11 +284,14 @@ impl Atomic<T>
     /// Returns after observing a different value or waking spuriously, so callers must recheck the condition.
     func wait(pos expected: T, order: LoadOrder)
     {
-        match order
+        with _ = std.run.blocking()
         {
-            case LoadOrder.Relaxed { core.atomic.wait<T, 0>(&self.storage, expected); }
-            case LoadOrder.Acquire { core.atomic.wait<T, 1>(&self.storage, expected); }
-            case LoadOrder.SequentiallyConsistent { core.atomic.wait<T, 4>(&self.storage, expected); }
+            match order
+            {
+                case LoadOrder.Relaxed { core.atomic.wait<T, 0>(&self.storage, expected); }
+                case LoadOrder.Acquire { core.atomic.wait<T, 1>(&self.storage, expected); }
+                case LoadOrder.SequentiallyConsistent { core.atomic.wait<T, 4>(&self.storage, expected); }
+            }
         }
     }
 
@@ -330,7 +334,14 @@ impl Atomic<u32>
 {
     internal func wait_for(pos expected: u32, pos timeout_milliseconds: u32)
     {
-        trusted internal platform_wait_word_for(&self.storage, expected, timeout_milliseconds = timeout_milliseconds);
+        with _ = std.run.blocking()
+        {
+            trusted internal platform_wait_word_for(
+                &self.storage,
+                expected,
+                timeout_milliseconds = timeout_milliseconds
+            );
+        }
     }
 }
 

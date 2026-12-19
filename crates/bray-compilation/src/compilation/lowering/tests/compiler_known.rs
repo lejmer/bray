@@ -331,6 +331,7 @@ fn generic_trait_calls_dispatch_through_the_constraint() {
 fn standard_run_utilities_lower_to_current_run_operations() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../standard-library/std/src/run.bray"),
+        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         r#"
         module std.run;
 
@@ -483,6 +484,7 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
 fn standard_task_yield_is_an_asynchronous_computation() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../standard-library/std/src/run.bray"),
+        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../standard-library/std/src/task.bray"),
     ]);
 
@@ -525,6 +527,7 @@ fn standard_task_yield_is_an_asynchronous_computation() {
 fn standard_task_events_lower_creation_and_waiting() {
     let compilation = standard_text_compilation(&[
         include_str!("../../../../../../standard-library/std/src/run.bray"),
+        include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         include_str!("../../../../../../standard-library/std/src/task.bray"),
     ]);
 

@@ -1,6 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.run;
 
 @copy
 union BarrierWait
@@ -70,7 +71,10 @@ struct Barrier
 
         while core.atomic.load<u32, 1>(&self.generation) == generation
         {
-            core.atomic.wait<u32, 1>(&self.generation, expected = generation);
+            with _ = std.run.blocking()
+            {
+                core.atomic.wait<u32, 1>(&self.generation, expected = generation);
+            }
         }
 
         return BarrierWait.Follower;

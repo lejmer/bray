@@ -3,6 +3,7 @@ trusted module std.process;
 using internal std.platform;
 using std.io;
 using std.memory;
+using std.run;
 
 internal struct ChildInputState
 {
@@ -182,12 +183,15 @@ trusted internal func child_input_write(pos input: &mut ChildInput, pos source: 
 
     let mut transferred: u64 = 0;
 
-    let status: std.platform.PlatformStatus = trusted internal platform_process_pipe_write(
-        handle = input.state.handle,
-        source = internal std.memory.slice_pointer(source, count = source.length()),
-        length = source.length() as u64,
-        transferred = std.memory.address_of_mut(&mut transferred),
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal platform_process_pipe_write(
+            handle = input.state.handle,
+            source = internal std.memory.slice_pointer(source, count = source.length()),
+            length = source.length() as u64,
+            transferred = std.memory.address_of_mut(&mut transferred),
+        );
+    };
 
     return internal std.io.checked_transfer(
         status,
@@ -204,7 +208,12 @@ trusted internal func child_input_flush(pos input: &mut ChildInput) -> Result<un
         return Error(internal std.io.unavailable_stream_error());
     }
 
-    return internal std.io.checked_status(trusted internal platform_process_pipe_flush(handle = input.state.handle));
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal platform_process_pipe_flush(handle = input.state.handle);
+    };
+
+    return internal std.io.checked_status(status);
 }
 
 trusted internal func child_output_read(
@@ -220,12 +229,15 @@ trusted internal func child_output_read(
     let mut transferred: u64 = 0;
     let maximum: usize = destination.length();
 
-    let status: std.platform.PlatformStatus = trusted internal platform_process_pipe_read(
-        handle = output.state.handle,
-        destination = internal std.memory.slice_pointer_mut(destination, count = maximum),
-        length = maximum as u64,
-        transferred = std.memory.address_of_mut(&mut transferred),
-    );
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield trusted internal platform_process_pipe_read(
+            handle = output.state.handle,
+            destination = internal std.memory.slice_pointer_mut(destination, count = maximum),
+            length = maximum as u64,
+            transferred = std.memory.address_of_mut(&mut transferred),
+        );
+    };
 
     return internal std.io.checked_transfer(
         status,

@@ -1,6 +1,7 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.run;
 
 /// Acquires a non-reentrant runtime lock represented by an exclusively owned, zero-initialized atomic word.
 trusted func acquire_blocking_word_lock(pos lock: &core.atomic.Atomic<u32>)
@@ -16,7 +17,10 @@ trusted func acquire_blocking_word_lock(pos lock: &core.atomic.Atomic<u32>)
 
     while observed != 0
     {
-        core.atomic.wait<u32, 1>(lock, expected = 2);
+        with _ = std.run.blocking()
+        {
+            core.atomic.wait<u32, 1>(lock, expected = 2);
+        }
 
         observed = core.atomic.exchange<u32, 1>(lock, value = 2);
     }
