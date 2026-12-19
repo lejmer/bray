@@ -379,10 +379,7 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
                 collect_operand_types(operand, types);
             }
         }
-        MirAsyncOperation::ReportCleanupIncident { incident, invocation, .. } => {
-            collect_place_types(incident, types);
-            collect_call_result_types(*invocation, types);
-        }
+        MirAsyncOperation::ReportCleanupIncident { incident, .. } => collect_place_types(incident, types),
     }
 }
 

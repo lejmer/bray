@@ -103,13 +103,6 @@ impl Compilation {
                         ]);
                     }
 
-                    if roles.iter().copied().any(super::host::publishes_native_report) {
-                        roles.extend([
-                            bray_runtime_interface::RuntimeAbiRole::ProviderReferenceAcquire,
-                            bray_runtime_interface::RuntimeAbiRole::ProviderReferenceRelease,
-                        ]);
-                    }
-
                     let capabilities = required_capabilities.iter().copied().collect::<BTreeSet<_>>();
 
                     library_requirements = self.product_runtime_requirements(

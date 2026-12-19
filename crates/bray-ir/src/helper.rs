@@ -321,9 +321,6 @@ impl MirOperationKind {
             Self::Async(MirAsyncOperation::CommitAwaitedCompletion { child, .. }) => {
                 helpers.push(MirHelperReference::CommitAwaitedCompletion(*child));
             }
-            Self::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) => {
-                helpers.push(MirHelperReference::Destroy(incident.ty(), MirDestructionDisposition::Abandoned));
-            }
             Self::Async(MirAsyncOperation::DestroyTerminalTask { .. }) => {
                 helpers.push(MirHelperReference::DestroyTerminalTask);
             }

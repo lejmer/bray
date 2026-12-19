@@ -172,14 +172,11 @@ pub enum MirAsyncOperation {
         /// Selected private lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
-    /// Report a cleanup incident and destroy it.
+    /// Report a cleanup failure that no code receives. The report borrows the failure, which the body still owns and
+    /// ends afterwards.
     ReportCleanupIncident {
-        /// Initialized quiescent payload that the report consumes.
+        /// Initialized failure that the report reads.
         incident: MirPlace,
-        /// Selected finalizer or scope exit whose admission backs this payload.
-        producer: crate::MirCallableReference,
-        /// Exact invocation shape used to admit the producer's cleanup backing.
-        invocation: bray_bound_tree::BoundCallResult,
         /// Selected private reporting ABI role.
         runtime: MirRuntimeReference,
     },

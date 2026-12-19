@@ -70,18 +70,6 @@ impl Compilation {
             } => self
                 .invocation_outgoing_requirements(owner, operation_id, selection, *result, target, cancellation)
                 .map(Some),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
-                producer, invocation, ..
-            }) => self
-                .invocation_outgoing_requirements(
-                    owner,
-                    operation_id,
-                    &bray_ir::MirCallableSelection::new(*producer, None, None, []),
-                    *invocation,
-                    target,
-                    cancellation,
-                )
-                .map(Some),
             MirOperationKind::Call(call) if call.is_cleanup() => {
                 let selection = call.callable_selection().unwrap_or_else(|| {
                     panic!(

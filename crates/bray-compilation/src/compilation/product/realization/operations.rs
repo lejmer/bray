@@ -39,7 +39,14 @@ impl Compilation {
                 let outgoing =
                     self.operation_outgoing_requirements(realization, operation, data.kind(), target, cancellation)?;
 
-                if references.is_empty() && outgoing.is_none() {
+                let reported = match data.kind() {
+                    MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) => {
+                        Some(incident)
+                    }
+                    _ => None,
+                };
+
+                if references.is_empty() && outgoing.is_none() && reported.is_none() {
                     continue;
                 }
 
@@ -72,27 +79,24 @@ impl Compilation {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let incident_type_identity =
-                    if let MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) =
-                        data.kind()
-                    {
-                        let ty = self.concrete_codegen_type(
-                            incident.ty(),
-                            realization.substitution(),
-                            Some(realization),
-                            cancellation,
-                        )?;
+                let incident_type_identity = if let Some(incident) = reported {
+                    let ty = self.concrete_codegen_type(
+                        incident.ty(),
+                        realization.substitution(),
+                        Some(realization),
+                        cancellation,
+                    )?;
 
-                        let binding = self.binding_context(cancellation)?;
+                    let binding = self.binding_context(cancellation)?;
 
-                        Some(super::super::structural_type_identity(
-                            self.semantic_value_store()?,
-                            &binding,
-                            ty,
-                        )?)
-                    } else {
-                        None
-                    };
+                    Some(super::super::structural_type_identity(
+                        self.semantic_value_store()?,
+                        &binding,
+                        ty,
+                    )?)
+                } else {
+                    None
+                };
 
                 mappings.push(
                     CodegenOperationMapping::new(instance.key().clone(), operation, helpers)

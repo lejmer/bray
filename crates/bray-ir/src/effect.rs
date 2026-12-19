@@ -243,7 +243,7 @@ fn visit_async_operation(
             visit_place(task, MirPlaceEffect::Update, visit);
         }
         MirAsyncOperation::ReportCleanupIncident { incident, .. } => {
-            visit_place(incident, MirPlaceEffect::Move, visit);
+            visit_place(incident, MirPlaceEffect::Borrow(BorrowKind::Shared), visit);
         }
         // The awaited child writes its completion storage only when the parent commits it.
         MirAsyncOperation::ComposeAwaitedFrame { .. }

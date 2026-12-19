@@ -5,7 +5,7 @@ use bray_ir::{
 
 use super::data::MirInspectionModelError;
 use super::operation::{MirInspectionContext, OperationParts};
-use super::selection::{call_parts, callable_reference};
+use super::selection::call_parts;
 use super::text::{digest_text, format_abi};
 
 pub(super) fn async_operation(
@@ -148,9 +148,7 @@ pub(super) fn async_operation(
 
             "destroy_inactive_frame"
         }
-        MirAsyncOperation::ReportCleanupIncident { incident, producer, invocation, runtime } => {
-            callable_reference("producer", *producer, parts, context);
-            parts.r#type("invocation_result", invocation.ty(), context)?;
+        MirAsyncOperation::ReportCleanupIncident { incident, runtime } => {
             runtime_reference("runtime", *runtime, parts);
             parts.place("incident", incident, context)?;
 

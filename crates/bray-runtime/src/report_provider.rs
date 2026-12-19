@@ -122,8 +122,7 @@ unsafe extern "C" {
 
     #[cfg(test)]
     pub(crate) safe fn bray_runtime_cleanup_incident_consumer(
-        incident: &mut bray_runtime_abi::NativeCleanupIncident,
-        reporting: u32,
+        incident: &bray_runtime_abi::NativeCleanupIncident,
     ) -> bray_runtime_abi::NativeRuntimeStatus;
 
     pub(crate) safe fn bray_runtime_report_consumer(

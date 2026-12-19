@@ -107,10 +107,6 @@ impl NativeProviderOwner {
         self.reference
     }
 
-    pub(crate) fn into_reference(mut self) -> NativeProviderReference {
-        std::mem::replace(&mut self.reference, NativeProviderReference::resident())
-    }
-
     /// Retains the same provider for a caller guard without rebinding its services.
     pub fn retain(&self) -> Self {
         if let Some(callbacks) = self.reference.callbacks {

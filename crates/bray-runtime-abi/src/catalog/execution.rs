@@ -104,11 +104,11 @@ macro_rules! runtime_role_catalog {
                 effects: [TransferCleanupIncident]
             }
             CleanupIncidentConsumer {
-                "Consume an exclusively transferred typed cleanup incident.", "cleanup_incident_consumer",
-                native: (CLEANUP_INCIDENT_CONSUMER_SYMBOL = "bray_runtime_cleanup_incident_consumer", [Pointer, U32] -> U32),
+                "Report a borrowed cleanup failure that no code receives.", "cleanup_incident_consumer",
+                native: (CLEANUP_INCIDENT_CONSUMER_SYMBOL = "bray_runtime_cleanup_incident_consumer", [Pointer] -> U32),
                 call_hook: (),
-                compiler: C [Pointer, U32] -> U32,
-                owner: Host, availability: All, bootstrap: ("report.incident.dispose"), host_control: false,
+                compiler: C [Pointer] -> U32,
+                owner: Host, availability: All, bootstrap: ("report.incident.deliver"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -519,26 +519,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (),
                 compiler: C [Usize, Pointer] -> U32,
                 owner: Host, availability: All, bootstrap: ("host.product.acquire_provider_root"), host_control: false,
-                capabilities: [],
-                effects: [ControlProductHost]
-            }
-            ProviderReferenceAcquire {
-                "Transfer the final consumer's provider root into a native value.", "provider_reference_acquire",
-                native: (PROVIDER_REFERENCE_ACQUIRE_SYMBOL = "bray_runtime_provider_reference_acquire", [Usize, Pointer] -> U32),
-                service: Host,
-                call_hook: (),
-                compiler: C [Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("provider.acquire"), host_control: false,
-                capabilities: [],
-                effects: [ControlProductHost]
-            }
-            ProviderReferenceRelease {
-                "Consume an already admitted native provider reference.", "provider_reference_release",
-                native: (PROVIDER_REFERENCE_RELEASE_SYMBOL = "bray_runtime_provider_reference_release", [Pointer] -> Void),
-                service: Host,
-                call_hook: (),
-                compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("provider.release"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -1559,16 +1539,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Pointer,
                 owner: Host, availability: All, bootstrap: ("storage.activate"), host_control: false,
-                capabilities: [],
-                effects: [ActivateCleanupStorage]
-            }
-            CleanupStorageClaim {
-                "Transfer admitted owner backing to a concrete cleanup activation.", "cleanup_storage_claim",
-                native: (CLEANUP_STORAGE_CLAIM_SYMBOL = "bray_runtime_cleanup_storage_claim", [Pointer, Pointer] -> Void),
-                service: Host,
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("storage.claim"), host_control: false,
                 capabilities: [],
                 effects: [ActivateCleanupStorage]
             }

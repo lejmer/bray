@@ -1,5 +1,4 @@
 use bray_ir::MirUnit;
-use bray_symbols::SemanticValue;
 
 use super::super::support::{write_bool, write_count, write_optional};
 use super::unit::{Encoder, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError};
@@ -206,12 +205,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::ReportCleanupIncident { incident, producer, invocation, runtime } => {
+            Operation::ReportCleanupIncident { incident, runtime } => {
                 self.wire.write_u32(12);
                 self.place(incident)?;
-                self.callable_instance(producer.instance())?;
-                producer.abi().visit(self)?;
-                self.call_result(*invocation)?;
                 self.runtime_reference(*runtime);
             }
             Operation::DestroyTerminalTask { task } => {
