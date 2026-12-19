@@ -101,7 +101,7 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
         case Error(_) { yield trusted core.target.abort(); }
     };
 
-    if trusted core.target.address_equal<u8>(installed, owner.resource)
+    if trusted core.target.address_equal<u8>(installed, owner.resource.address)
     {
         match consume trusted bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>())
         {

@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.event;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using std.sync;
 using internal std.sync.spin_lock;
@@ -80,7 +80,7 @@ trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Refe
 
     return
     {
-        pointer = pointer,
+        pointer = trusted std.memory.shared_owner<Domain>(pointer),
         acquisition = ReferenceAcquisition {}
     };
 }
@@ -110,7 +110,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
         {
             return
             {
-                pointer = owner.pointer,
+                pointer = trusted std.memory.shared_owner<Domain>(owner.pointer.address),
                 acquisition = ReferenceAcquisition {}
             };
         }
@@ -150,7 +150,7 @@ trusted internal func retired_allocation(pos owner: Reference) -> std.memory.Raw
         )
         executes(pure, total) {};
 
-    let pointer = std.memory.byte_address<Domain>(owner.pointer);
+    let pointer = std.memory.byte_address<Domain>(owner.pointer.address);
 
     trusted claim(&owner, pointer);
 

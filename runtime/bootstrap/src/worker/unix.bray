@@ -36,7 +36,7 @@ trusted internal func start_native(pos descriptor: Descriptor) -> (std.platform.
 
     let status = trusted internal std.thread.platform_thread_create(
         trusted adapt(&descriptor),
-        context = std.memory.byte_address<Worker>(descriptor.reference.pointer),
+        context = std.memory.byte_address<Worker>(descriptor.reference.pointer.address),
         owner = std.memory.address_of_mut<u64>(&mut handle),
         native_error = std.memory.address_of_mut<i64>(&mut error)
     );

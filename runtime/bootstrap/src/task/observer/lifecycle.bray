@@ -94,11 +94,11 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
 
     let pointer = if quiescence
     {
-        yield (trusted read_state(&owner.*)).glue.quiesce_storage;
+        yield (trusted read_state(&owner.*)).glue.quiesce_storage.address;
     }
     else
     {
-        yield (trusted read_state(&owner.*)).glue.resolve_storage;
+        yield (trusted read_state(&owner.*)).glue.resolve_storage.address;
     };
 
     let shapes = [trusted cleanup_shape(&owner.*, pointer)];
@@ -136,11 +136,11 @@ trusted internal func synchronous_cleanup(
 {
     let pointer = if destruction
     {
-        yield (trusted read_state(&owner.*)).glue.destroy;
+        yield (trusted read_state(&owner.*)).glue.destroy.address;
     }
     else
     {
-        yield (trusted read_state(&owner.*)).glue.broadcast;
+        yield (trusted read_state(&owner.*)).glue.broadcast.address;
     };
 
     if std.memory.is_null<u8>(pointer)
@@ -234,11 +234,11 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
 
     let pointer = if quiescence
     {
-        yield (trusted read_state(&owner.*)).glue.quiesce;
+        yield (trusted read_state(&owner.*)).glue.quiesce.address;
     }
     else
     {
-        yield (trusted read_state(&owner.*)).glue.resolve;
+        yield (trusted read_state(&owner.*)).glue.resolve.address;
     };
 
     if std.memory.is_null<u8>(pointer)
@@ -483,11 +483,11 @@ trusted internal func construct_helper(
 {
     let pointer = if quiescence
     {
-        yield (trusted read_state(owner)).glue.quiesce;
+        yield (trusted read_state(owner)).glue.quiesce.address;
     }
     else
     {
-        yield (trusted read_state(owner)).glue.resolve;
+        yield (trusted read_state(owner)).glue.resolve.address;
     };
 
     let mut token = empty_token();

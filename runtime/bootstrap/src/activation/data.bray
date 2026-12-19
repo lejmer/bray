@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.activation;
 
+using core.memory;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
@@ -16,13 +17,13 @@ internal struct Descriptor
     completion_bytes: usize;
     completion_align: usize;
     states: u32;
-    state: DataPointer<u8>;
-    resume: DataPointer<u8>;
-    cancel: DataPointer<u8>;
-    broadcast: DataPointer<u8>;
-    resolve: DataPointer<u8>;
-    move_completion: DataPointer<u8>;
-    destroy: DataPointer<u8>;
+    state: core.memory.SharedPointer<u8>;
+    resume: core.memory.SharedPointer<u8>;
+    cancel: core.memory.SharedPointer<u8>;
+    broadcast: core.memory.SharedPointer<u8>;
+    resolve: core.memory.SharedPointer<u8>;
+    move_completion: core.memory.SharedPointer<u8>;
+    destroy: core.memory.SharedPointer<u8>;
 }
 
 // Crossing the native boundary copies a lease, never its ownership. Activation

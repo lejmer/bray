@@ -19,7 +19,7 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = owner.pointer;
+    let pointer = owner.pointer.address;
 
     let authorize = trusted lambda(pos owner: &WorkerReference, pos pointer: DataPointer<Worker>)
         requires(trusted retained_worker(owner = &owner.marker))
@@ -90,7 +90,7 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
             return
             {
                 marker = WorkerMarker {},
-                pointer = std.memory.pointer<Worker>(&rows[count - 1])
+                pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[count - 1]))
             };
         }
     }
@@ -204,7 +204,7 @@ trusted internal func ensure(pos reference: &Reference) -> Failure
                                     reference =
                                     {
                                         marker = WorkerMarker {},
-                                        pointer = pointer
+                                        pointer = trusted std.memory.shared_owner<Worker>(pointer)
                                     }
                                 };
                             };
@@ -299,7 +299,7 @@ trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.Ra
                 pool =
                 {
                     marker = Marker {},
-                    pointer = reference.pointer
+                    pointer = trusted std.memory.shared_owner<Domain>(reference.pointer.address)
                 },
                 handle = core.atomic.initialize<u64>(0),
                 identity = core.atomic.initialize<u64>(0),

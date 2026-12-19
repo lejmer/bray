@@ -80,7 +80,7 @@ trusted internal func read(
         yield header.context;
     };
 
-    let callback = trusted std.memory.function.from_data<Query>(descriptor.state);
+    let callback = trusted std.memory.function.from_data<Query>(descriptor.state.address);
 
     let invoke = trusted lambda(
         pos token: &bray.runtime.bootstrap.activation.Producer,

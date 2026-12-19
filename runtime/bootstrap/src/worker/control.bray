@@ -5,7 +5,7 @@ using core.atomic;
 using core.memory;
 using internal bray.runtime.bootstrap;
 using core.target;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
@@ -180,7 +180,7 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
                 return
                 {
                     marker = WorkerMarker {},
-                    pointer = std.memory.pointer<Worker>(&rows[index])
+                    pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
                 };
             }
 

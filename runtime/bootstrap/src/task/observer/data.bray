@@ -1,18 +1,19 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.task.observer;
 
+using core.memory;
 using internal bray.runtime.bootstrap;
 
 @copy
 @layout(c)
 internal struct Glue
 {
-    quiesce: DataPointer<u8>;
-    resolve: DataPointer<u8>;
-    broadcast: DataPointer<u8>;
-    destroy: DataPointer<u8>;
-    quiesce_storage: DataPointer<bray.runtime.bootstrap.storage.Descriptor>;
-    resolve_storage: DataPointer<bray.runtime.bootstrap.storage.Descriptor>;
+    quiesce: core.memory.SharedPointer<u8>;
+    resolve: core.memory.SharedPointer<u8>;
+    broadcast: core.memory.SharedPointer<u8>;
+    destroy: core.memory.SharedPointer<u8>;
+    quiesce_storage: core.memory.SharedPointer<bray.runtime.bootstrap.storage.Descriptor>;
+    resolve_storage: core.memory.SharedPointer<bray.runtime.bootstrap.storage.Descriptor>;
     requirements: bray.runtime.bootstrap.activation.requirements.State;
     provider: usize;
 }
@@ -80,7 +81,7 @@ internal struct CallbackMarker {}
 internal struct Acquisition
 {
     claim: CallbackMarker;
-    context: DataPointer<Context>;
+    context: core.memory.SharedPointer<Context>;
     operation: u32;
 }
 

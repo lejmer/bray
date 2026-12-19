@@ -34,7 +34,7 @@ trusted internal func synchronous_start(pos finalizer: Finalizer) -> Synchronous
         executes(pure, total)
         uses(layout_reinterpret)
     {
-        return trusted std.memory.function.from_data<SynchronousStart>(finalizer.start);
+        return trusted std.memory.function.from_data<SynchronousStart>(finalizer.start.address);
     };
 
     return trusted std.memory.callable_from_pointer<SynchronousStart>(trusted address(finalizer));

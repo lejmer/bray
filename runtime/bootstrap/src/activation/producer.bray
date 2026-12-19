@@ -83,7 +83,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Resume
         {
             let callback = trusted std.memory.callable_from_pointer<ProgressAction>(
-                trusted producer_address<ProgressAction>(&owner.*, description.resume)
+                trusted producer_address<ProgressAction>(&owner.*, description.resume.address)
             );
 
             trusted callback(owner.progress, owner.context);
@@ -91,7 +91,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Cancel
         {
             let callback = trusted std.memory.callable_from_pointer<ProgressAction>(
-                trusted producer_address<ProgressAction>(&owner.*, description.cancel)
+                trusted producer_address<ProgressAction>(&owner.*, description.cancel.address)
             );
 
             trusted callback(owner.progress, owner.context);
@@ -99,7 +99,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Broadcast
         {
             let callback = trusted std.memory.callable_from_pointer<ProgressAction>(
-                trusted producer_address<ProgressAction>(&owner.*, description.broadcast)
+                trusted producer_address<ProgressAction>(&owner.*, description.broadcast.address)
             );
 
             trusted callback(owner.progress, owner.context);
@@ -107,7 +107,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Resolve(cleanup_exit)
         {
             let callback = trusted std.memory.callable_from_pointer<ResolveAction>(
-                trusted producer_address<ResolveAction>(&owner.*, description.resolve)
+                trusted producer_address<ResolveAction>(&owner.*, description.resolve.address)
             );
 
             trusted callback(owner.progress, owner.context, exit_code(cleanup_exit));
@@ -115,7 +115,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Move(destination)
         {
             let callback = trusted std.memory.callable_from_pointer<CompletionAction>(
-                trusted producer_address<CompletionAction>(&owner.*, description.move_completion)
+                trusted producer_address<CompletionAction>(&owner.*, description.move_completion.address)
             );
 
             trusted callback(owner.context, destination);
@@ -123,7 +123,7 @@ trusted internal func execute_producer(pos owner: &mut Invocation)
         case Destroy
         {
             let callback = trusted std.memory.callable_from_pointer<DestructionAction>(
-                trusted producer_address<DestructionAction>(&owner.*, description.destroy)
+                trusted producer_address<DestructionAction>(&owner.*, description.destroy.address)
             );
 
             trusted callback(owner.context);
@@ -137,12 +137,12 @@ trusted internal func prepare_producer(pos owner: &Invocation) -> bray.runtime.b
         trusted authorized(owner = &owner.acquisition),
         trusted outputs_owned(owner = &owner.acquisition),
         trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.resume),
-        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.cancel),
-        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.broadcast),
-        trusted producer_callback<ResolveAction>(owner = owner, pointer = result.resolve),
-        trusted producer_callback<CompletionAction>(owner = owner, pointer = result.move_completion),
-        trusted producer_callback<DestructionAction>(owner = owner, pointer = result.destroy),
+        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.resume.address),
+        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.cancel.address),
+        trusted producer_callback<ProgressAction>(owner = owner, pointer = result.broadcast.address),
+        trusted producer_callback<ResolveAction>(owner = owner, pointer = result.resolve.address),
+        trusted producer_callback<CompletionAction>(owner = owner, pointer = result.move_completion.address),
+        trusted producer_callback<DestructionAction>(owner = owner, pointer = result.destroy.address),
     )
     uses(raw_memory)
 {

@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task.observer;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap;
 
@@ -26,7 +26,7 @@ internal struct Input
     task: u64;
     layout: bray.runtime.bootstrap.task.result.Layout;
     glue: Glue;
-    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>;
+    outcome: core.memory.SharedPointer<bray.runtime.bootstrap.ReportOutcome>;
 }
 
 trusted internal predicate input_retained(owner: &InputMarker);
@@ -68,7 +68,7 @@ trusted internal func read_input(
         task = task,
         layout = trusted std.memory.read<bray.runtime.bootstrap.task.result.Layout>(layout),
         glue = trusted std.memory.read<Glue>(glue),
-        outcome = outcome
+        outcome = trusted std.memory.shared_pointer<bray.runtime.bootstrap.ReportOutcome>(outcome)
     };
 }
 
@@ -267,11 +267,11 @@ trusted internal func discharge_prepared(pos owner: &Prepared, pos quiescence: b
 
     let pointer = if quiescence
     {
-        yield owner.input.glue.quiesce_storage;
+        yield owner.input.glue.quiesce_storage.address;
     }
     else
     {
-        yield owner.input.glue.resolve_storage;
+        yield owner.input.glue.resolve_storage.address;
     };
 
     let shapes = [trusted input_shape(&owner.input, pointer)];

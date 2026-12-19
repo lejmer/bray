@@ -31,7 +31,7 @@ trusted internal predicate services_retiring(owner: &Acquisition);
 internal struct Reference
 {
     acquisition: Acquisition;
-    pointer: DataPointer<Domain>;
+    pointer: core.memory.SharedOwner<Domain>;
 }
 
 // An owner always retains admission and its storage pin. Closing consumes the

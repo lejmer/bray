@@ -33,10 +33,10 @@ internal callable WakeService =
 @layout(c)
 internal struct Services
 {
-    invoke: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>;
-    ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>;
-    wake: FunctionPointer<WakeService>;
-    cancel_wait: FunctionPointer<CancelWaitService>;
+    invoke: bray.runtime.bootstrap.activation.callback.Invoke;
+    ready: bray.runtime.bootstrap.activation.callback.Ready;
+    wake: WakeService;
+    cancel_wait: CancelWaitService;
 }
 
 // The native caller retains the whole table, its context and code providers
@@ -79,43 +79,18 @@ trusted internal func activation_callbacks(
     requires(trusted native_services(owner = owner))
     ensures(trusted native_services(owner = owner))
     executes(pure, total)
-    uses(layout_reinterpret)
 {
-    let permit = trusted lambda(pos owner: &Services)
-        requires(trusted native_services(owner = owner))
-        ensures(
-            trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
-                pointer = owner.invoke
-            ),
-            trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(
-                pointer = owner.ready
-            )
-        )
-        executes(pure, total) {};
-
-    trusted permit(owner);
-
-    return (
-        trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(owner.invoke),
-        trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(owner.ready)
-    );
+    return (owner.invoke, owner.ready);
 }
 
 trusted internal func wake_service(pos owner: &Services, pos reference: &Reference, pos cause: u32)
     requires(trusted native_services(owner = owner), trusted retained(owner = reference))
     ensures(trusted native_services(owner = owner))
-    uses(layout_reinterpret, foreign_call)
+    uses(foreign_call)
 {
-    let permit = trusted lambda(pos owner: &Services)
-        requires(trusted native_services(owner = owner))
-        ensures(trusted core.memory.callable_address_valid<WakeService>(pointer = owner.wake))
-        executes(pure, total) {};
+    let wake = owner.wake;
 
-    trusted permit(owner);
-
-    let invoke = trusted std.memory.callable_from_pointer<WakeService>(owner.wake);
-
-    _ = trusted invoke(trusted native_pointer(reference), cause);
+    _ = trusted wake(trusted native_pointer(reference), cause);
 }
 
 trusted internal func cancel_wait_service(
@@ -134,18 +109,11 @@ trusted internal func cancel_wait_service(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    uses(layout_reinterpret, foreign_call)
+    uses(foreign_call)
 {
-    let permit = trusted lambda(pos owner: &Services)
-        requires(trusted native_services(owner = owner))
-        ensures(trusted core.memory.callable_address_valid<CancelWaitService>(pointer = owner.cancel_wait))
-        executes(pure, total) {};
+    let cancel_wait = owner.cancel_wait;
 
-    trusted permit(owner);
-
-    let invoke = trusted std.memory.callable_from_pointer<CancelWaitService>(owner.cancel_wait);
-
-    trusted invoke();
+    trusted cancel_wait();
 
     return frame;
 }

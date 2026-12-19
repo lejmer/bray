@@ -15,7 +15,6 @@ using internal bray.runtime.bootstrap.host;
 trusted internal func task_services() -> bray.runtime.bootstrap.task.Services
     ensures(trusted bray.runtime.bootstrap.task.native_services(owner = &result))
     writes()
-    uses(layout_reinterpret)
 {
     let invoke: bray.runtime.bootstrap.activation.callback.Invoke = invoke_task;
     let ready: bray.runtime.bootstrap.activation.callback.Ready = action_readiness;
@@ -24,10 +23,10 @@ trusted internal func task_services() -> bray.runtime.bootstrap.task.Services
 
     return
     {
-        invoke = trusted std.memory.function_address<bray.runtime.bootstrap.activation.callback.Invoke>(invoke),
-        ready = trusted std.memory.function_address<bray.runtime.bootstrap.activation.callback.Ready>(ready),
-        wake = trusted std.memory.function_address<bray.runtime.bootstrap.task.WakeService>(wake),
-        cancel_wait = trusted std.memory.function_address<bray.runtime.bootstrap.task.CancelWaitService>(cancel_wait)
+        invoke = invoke,
+        ready = ready,
+        wake = wake,
+        cancel_wait = cancel_wait
     };
 }
 

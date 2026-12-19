@@ -176,6 +176,10 @@ pub(in crate::compilation) fn abi_type_matches(
     cancellation: &CancellationToken,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, FactQueryError> {
+    if let Some(field) = transparent_field(compilation, ty, cancellation, diagnostics)? {
+        return abi_type_matches(compilation, field, expected, cancellation, diagnostics);
+    }
+
     match expected {
         AbiField::NativePointer => Ok(raw_pointer_target(compilation, ty)?.is_some()
             || type_has_representation(compilation, ty, RepresentationRole::FunctionPointer)?),
@@ -216,6 +220,33 @@ pub(in crate::compilation) fn abi_type_matches(
             c_struct_matches(compilation, target, fields, cancellation, diagnostics)
         }
     }
+}
+
+/// Returns the field of a transparent product, which has the same ABI as the product.
+fn transparent_field(
+    compilation: &Compilation,
+    ty: TypeId,
+    cancellation: &CancellationToken,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Option<TypeId>, FactQueryError> {
+    let TypeData::Named { definition, substitution } = compilation.semantic_value_store()?.type_data(ty) else {
+        return Ok(None);
+    };
+
+    let representation = compilation.declared_type_representation_with_cancellation(*definition, cancellation)?;
+
+    diagnostics.extend(representation.diagnostics().iter().cloned());
+
+    if representation.value().layout() != DeclaredLayoutMode::Transparent {
+        return Ok(None);
+    }
+
+    let fields = compilation.type_fields(*definition, *substitution, cancellation)?;
+
+    Ok(match fields.as_deref() {
+        Some([field]) => Some(field.ty),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

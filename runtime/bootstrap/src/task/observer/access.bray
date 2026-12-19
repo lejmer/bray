@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task.observer;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap;
 
 trusted internal func acquire_invocation(pos context: usize, pos operation: u32) -> Invocation
@@ -22,7 +22,9 @@ trusted internal func acquire_invocation(pos context: usize, pos operation: u32)
         acquisition =
         {
             claim = CallbackMarker {},
-            context = trusted core.target.from_exposed_address<Context>(address = context),
+            context = trusted std.memory.shared_pointer<Context>(
+                trusted core.target.from_exposed_address<Context>(address = context)
+            ),
             operation = operation
         },
         projection = Projection {}
@@ -44,7 +46,7 @@ trusted internal func context_pointer(pos owner: &Acquisition) -> DataPointer<Co
     )
     executes(pure, total)
 {
-    return owner.context;
+    return owner.context.address;
 }
 
 trusted internal func state_pointer(pos owner: &Acquisition) -> DataPointer<State>

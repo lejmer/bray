@@ -257,7 +257,7 @@ trusted internal func released_slot_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = reference.pointer
+        pointer = reference.pointer.address
     };
 }
 

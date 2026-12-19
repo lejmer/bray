@@ -14,6 +14,7 @@ struct OwnedPointer<T>
 }
 
 @copy
+@layout(transparent)
 struct SharedPointer<T>
     requires(trusted core.memory.shared_access<T>(pointer = self.address))
 {
@@ -53,6 +54,9 @@ The pointer types are ordinary structs, not indirections, so [`.*`](../expressio
 doesn't apply to them. For `pointer: OwnedPointer<T>`, the target is the raw place `pointer.address.*`.
 
 A null address satisfies the requirement of each pointer type.
+
+`SharedPointer<T>` has the layout of its address, so an [`Atomic`](../async-and-concurrency/atomic-operation-contracts.md)
+can hold one, for example as a link that threads change atomically.
 
 ## Guarded storage
 

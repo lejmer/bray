@@ -2214,6 +2214,10 @@ const NOTE_GUARD_SELF_CONTAINED_CONTENT: &[MessageTemplatePart] = &[MessageTempl
     "A static outlives every borrow, so what a `Guarded` in it holds can't hold a borrow. Change the type of the guarded content.",
 )];
 
+const NOTE_SHARE_PRODUCT_STATIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Every thread can reach a product static. Give it a type that threads can share, or mark it `@thread_local` to give each thread its own.",
+)];
+
 const NOTE_KEEP_MAIN_THREAD_STATE_OWNED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Keep main-thread state in a value that the main thread owns, and lend it to the code that needs it.",
 )];
@@ -2380,6 +2384,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::EndStaticAnywhere
         | DiagnosticNoteKind::GuardSelfContainedContent
         | DiagnosticNoteKind::KeepMainThreadStateOwned
+        | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints
         | DiagnosticNoteKind::StateConditionForTypeParameters
@@ -3257,24 +3262,18 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::WorkerBudgetMustBePositive => MessageTemplate::new(NOTE_WORKER_BUDGET_MUST_BE_POSITIVE),
         DiagnosticNoteKind::PackageIdentityMustBeValid => MessageTemplate::new(NOTE_PACKAGE_IDENTITY_MUST_BE_VALID),
         DiagnosticNoteKind::PackageVersionMustBeValid => MessageTemplate::new(NOTE_PACKAGE_VERSION_MUST_BE_VALID),
-        DiagnosticNoteKind::CharacterNotAccepted => MessageTemplate::new(NOTE_CHARACTER_NOT_ACCEPTED),
-        DiagnosticNoteKind::BomOnlyAllowedAtStart => MessageTemplate::new(NOTE_BOM_ONLY_ALLOWED_AT_START),
-        DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf => MessageTemplate::new(NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF),
-        DiagnosticNoteKind::IdentifiersMustBeAscii => MessageTemplate::new(NOTE_IDENTIFIERS_MUST_BE_ASCII),
-        DiagnosticNoteKind::IdentifierSpellingMustBeValid => {
-            MessageTemplate::new(NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID)
-        }
-        DiagnosticNoteKind::OnlyImaginaryNumericSuffix => MessageTemplate::new(NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX),
-        DiagnosticNoteKind::CharacterLiteralMustContainOneScalar => {
-            MessageTemplate::new(NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR)
-        }
-        DiagnosticNoteKind::CharacterLiteralNeedsTerminator => {
-            MessageTemplate::new(NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR)
-        }
-        DiagnosticNoteKind::StringLiteralNeedsTerminator => MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR),
-        DiagnosticNoteKind::EscapeMustBeKnown => MessageTemplate::new(NOTE_ESCAPE_MUST_BE_KNOWN),
-        DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
-        DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
+        DiagnosticNoteKind::CharacterNotAccepted
+        | DiagnosticNoteKind::BomOnlyAllowedAtStart
+        | DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf
+        | DiagnosticNoteKind::IdentifiersMustBeAscii
+        | DiagnosticNoteKind::IdentifierSpellingMustBeValid
+        | DiagnosticNoteKind::OnlyImaginaryNumericSuffix
+        | DiagnosticNoteKind::CharacterLiteralMustContainOneScalar
+        | DiagnosticNoteKind::CharacterLiteralNeedsTerminator
+        | DiagnosticNoteKind::StringLiteralNeedsTerminator
+        | DiagnosticNoteKind::EscapeMustBeKnown
+        | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
+        | DiagnosticNoteKind::BlockCommentNeedsTerminator => lexical_note_template(kind),
         DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi => {
             MessageTemplate::new(NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI)
         }
@@ -3312,6 +3311,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::EndStaticAnywhere
         | DiagnosticNoteKind::GuardSelfContainedContent
         | DiagnosticNoteKind::KeepMainThreadStateOwned
+        | DiagnosticNoteKind::ShareProductStatic
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints => static_note_template(kind),
         DiagnosticNoteKind::SimplifyRecursiveCleanup => MessageTemplate::new(NOTE_SIMPLIFY_RECURSIVE_CLEANUP),
@@ -3492,6 +3492,31 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
+/// Returns the notes about the characters and tokens of source text.
+const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::CharacterNotAccepted => MessageTemplate::new(NOTE_CHARACTER_NOT_ACCEPTED),
+        DiagnosticNoteKind::BomOnlyAllowedAtStart => MessageTemplate::new(NOTE_BOM_ONLY_ALLOWED_AT_START),
+        DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf => MessageTemplate::new(NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF),
+        DiagnosticNoteKind::IdentifiersMustBeAscii => MessageTemplate::new(NOTE_IDENTIFIERS_MUST_BE_ASCII),
+        DiagnosticNoteKind::IdentifierSpellingMustBeValid => {
+            MessageTemplate::new(NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID)
+        }
+        DiagnosticNoteKind::OnlyImaginaryNumericSuffix => MessageTemplate::new(NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX),
+        DiagnosticNoteKind::CharacterLiteralMustContainOneScalar => {
+            MessageTemplate::new(NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR)
+        }
+        DiagnosticNoteKind::CharacterLiteralNeedsTerminator => {
+            MessageTemplate::new(NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR)
+        }
+        DiagnosticNoteKind::StringLiteralNeedsTerminator => MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR),
+        DiagnosticNoteKind::EscapeMustBeKnown => MessageTemplate::new(NOTE_ESCAPE_MUST_BE_KNOWN),
+        DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
+        DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
+        _ => panic!("only a note about source text has a template here"),
+    }
+}
+
 /// Returns the notes about statics.
 const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
@@ -3500,6 +3525,7 @@ const fn static_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EndStaticAnywhere => MessageTemplate::new(NOTE_END_STATIC_ANYWHERE),
         DiagnosticNoteKind::GuardSelfContainedContent => MessageTemplate::new(NOTE_GUARD_SELF_CONTAINED_CONTENT),
         DiagnosticNoteKind::KeepMainThreadStateOwned => MessageTemplate::new(NOTE_KEEP_MAIN_THREAD_STATE_OWNED),
+        DiagnosticNoteKind::ShareProductStatic => MessageTemplate::new(NOTE_SHARE_PRODUCT_STATIC),
         DiagnosticNoteKind::FixStaticSelfReferenceArguments => {
             MessageTemplate::new(NOTE_FIX_STATIC_SELF_REFERENCE_ARGUMENTS)
         }

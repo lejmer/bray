@@ -19,9 +19,9 @@ internal struct Configuration
     tasks: usize;
     timers: usize;
     capabilities: u32;
-    invoke: DataPointer<u8>;
-    admit_context: DataPointer<u8>;
-    release_context: DataPointer<u8>;
+    invoke: core.memory.SharedPointer<u8>;
+    admit_context: core.memory.SharedPointer<u8>;
+    release_context: core.memory.SharedPointer<u8>;
     scope_enter: usize;
     scope_finish: usize;
 }

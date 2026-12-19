@@ -77,7 +77,7 @@ internal callable ExecutionRetire =
 internal struct ExecutionOwner
 {
     acquisition: ExecutionAcquisition;
-    resource: DataPointer<u8>;
+    resource: core.memory.SharedOwner<u8>;
     bind: ExecutionEnter;
     retire: ExecutionRetire;
 }

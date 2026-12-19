@@ -40,8 +40,8 @@ internal struct Finalizer
 {
     execution: u32;
     admission: Admission;
-    start: DataPointer<u8>;
-    resolve: DataPointer<u8>;
+    start: core.memory.SharedPointer<u8>;
+    resolve: core.memory.SharedPointer<u8>;
 }
 
 internal callable Admission =
@@ -183,7 +183,7 @@ internal struct Descriptor
     identity: Identity;
     static_entry: StaticEntry;
     static_count: usize;
-    execution: DataPointer<u8>;
-    activation: DataPointer<core.atomic.Atomic<usize>>;
-    provider: DataPointer<ProviderOperations>;
+    execution: core.memory.SharedPointer<u8>;
+    activation: core.memory.SharedPointer<core.atomic.Atomic<usize>>;
+    provider: core.memory.SharedPointer<ProviderOperations>;
 }

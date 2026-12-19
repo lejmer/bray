@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task.observer;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.memory.function;
 using internal bray.runtime.bootstrap;
 
@@ -68,26 +68,30 @@ trusted internal func describe_observer(
         completion_bytes = layout.size,
         completion_align = layout.alignment,
         states = 2,
-        state = trusted std.memory.function.to_data<bray.runtime.bootstrap.activation.requirements.Query>(
-            trusted std.memory.function_address<bray.runtime.bootstrap.activation.requirements.Query>(query)
+        state = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<bray.runtime.bootstrap.activation.requirements.Query>(
+                trusted std.memory.function_address<bray.runtime.bootstrap.activation.requirements.Query>(query)
+            )
         ),
-        resume = trusted std.memory.function.to_data<Resume>(
-            trusted std.memory.function_address<Resume>(resume_callback)
+        resume = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Resume>(trusted std.memory.function_address<Resume>(resume_callback))
         ),
-        cancel = trusted std.memory.function.to_data<Cancel>(
-            trusted std.memory.function_address<Cancel>(cancel_callback)
+        cancel = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Cancel>(trusted std.memory.function_address<Cancel>(cancel_callback))
         ),
-        broadcast = trusted std.memory.function.to_data<Broadcast>(
-            trusted std.memory.function_address<Broadcast>(broadcast_callback)
+        broadcast = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Broadcast>(
+                trusted std.memory.function_address<Broadcast>(broadcast_callback)
+            )
         ),
-        resolve = trusted std.memory.function.to_data<Resolve>(
-            trusted std.memory.function_address<Resolve>(resolve_callback)
+        resolve = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Resolve>(trusted std.memory.function_address<Resolve>(resolve_callback))
         ),
-        move_completion = trusted std.memory.function.to_data<Move>(
-            trusted std.memory.function_address<Move>(move_callback)
+        move_completion = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Move>(trusted std.memory.function_address<Move>(move_callback))
         ),
-        destroy = trusted std.memory.function.to_data<Destroy>(
-            trusted std.memory.function_address<Destroy>(destroy_callback)
+        destroy = trusted std.memory.shared_pointer<u8>(
+            trusted std.memory.function.to_data<Destroy>(trusted std.memory.function_address<Destroy>(destroy_callback))
         )
     };
 }

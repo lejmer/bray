@@ -20,7 +20,7 @@ internal struct Residency
     callbacks: core.atomic.Atomic<usize>;
     revision: core.atomic.Atomic<u64>;
     native_context: usize;
-    native_callbacks: DataPointer<bray.runtime.bootstrap.provider.Callbacks>;
+    native_callbacks: core.memory.SharedPointer<bray.runtime.bootstrap.provider.Callbacks>;
 }
 
 // The resident native caller owns an existing root until the invocation returns.

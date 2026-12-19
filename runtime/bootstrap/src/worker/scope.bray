@@ -60,7 +60,7 @@ trusted internal func worker(pos owner: &Scope) -> &Worker
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
-    let pointer = owner.worker.reference.pointer;
+    let pointer = owner.worker.reference.pointer.address;
 
     let authorize = trusted lambda(pos owner: &Scope, pos pointer: DataPointer<Worker>)
         requires(trusted scope_live(owner = &owner.marker))

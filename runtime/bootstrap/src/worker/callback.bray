@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.worker;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.entry;
@@ -254,7 +254,7 @@ trusted internal func retain_descriptor(pos formation: Descriptor) -> (Descripto
     let observer: WorkerReference =
     {
         marker = WorkerMarker {},
-        pointer = formation.reference.pointer
+        pointer = trusted std.memory.shared_owner<Worker>(formation.reference.pointer.address)
     };
 
     return (formation, observer);

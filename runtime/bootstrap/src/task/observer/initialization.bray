@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.task.observer;
 
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap;
 
 trusted internal func initialize(
@@ -169,7 +169,9 @@ trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtim
         &mut owner.reference,
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = std.memory.null<bray.runtime.bootstrap.task.Slot>(),
+            pointer = trusted std.memory.shared_owner<bray.runtime.bootstrap.task.Slot>(
+                std.memory.null<bray.runtime.bootstrap.task.Slot>()
+            ),
             runtime = 0,
             handle = 0
         }

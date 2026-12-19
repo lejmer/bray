@@ -124,7 +124,7 @@ trusted internal func create_worker_context(
     let value = trusted worker_context(scope, trusted pin_binding(trusted pin(owner)));
 
     let execution = trusted initialize_context(allocation, value);
-    let bound = trusted bray.runtime.bootstrap.host.execution_context(execution.resource);
+    let bound = trusted bray.runtime.bootstrap.host.execution_context(execution.resource.address);
 
     match consume bound
     {

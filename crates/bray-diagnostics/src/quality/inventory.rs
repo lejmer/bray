@@ -858,6 +858,7 @@ impl DiagnosticKind {
                         DiagnosticNoteKind::ImplementForSatisfyingTypes,
                         DiagnosticNoteKind::EndStaticAnywhere,
                         DiagnosticNoteKind::GuardSelfContainedContent,
+                        DiagnosticNoteKind::ShareProductStatic,
                     ]
                 ),
             ),

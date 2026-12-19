@@ -22,7 +22,7 @@ internal struct Acquisition {}
 internal struct Reference
 {
     acquisition: Acquisition;
-    pointer: DataPointer<Domain>;
+    pointer: core.memory.SharedOwner<Domain>;
 }
 
 @copy

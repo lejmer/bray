@@ -63,7 +63,7 @@ trusted internal func owner_pointer(pos owner: &Reference) -> DataPointer<Domain
     )
     executes(pure, total)
 {
-    return owner.pointer;
+    return owner.pointer.address;
 }
 
 // The resident acquisition protects both coadmitted task links and event state.

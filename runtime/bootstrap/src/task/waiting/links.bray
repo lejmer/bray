@@ -2,7 +2,7 @@
 trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
-using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
 
@@ -11,11 +11,11 @@ using internal bray.runtime.bootstrap.event;
 @layout(c)
 internal struct WaitLink
 {
-    pointer: DataPointer<Slot>;
+    pointer: core.memory.SharedPointer<Slot>;
 
     const func empty() -> bool
     {
-        return std.memory.is_null<Slot>(self.pointer);
+        return std.memory.is_null<Slot>(self.pointer.address);
     }
 }
 
@@ -24,7 +24,7 @@ internal func no_wait_link() -> WaitLink
 {
     return
     {
-        pointer = std.memory.null<Slot>()
+        pointer = trusted std.memory.shared_pointer<Slot>(std.memory.null<Slot>())
     };
 }
 
@@ -35,7 +35,7 @@ trusted internal func wait_link(pos owner: &Reference) -> WaitLink
 {
     return
     {
-        pointer = owner.pointer
+        pointer = trusted std.memory.shared_pointer<Slot>(owner.pointer.address)
     };
 }
 
@@ -72,7 +72,7 @@ trusted internal func task_slot_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = owner.pointer
+        pointer = owner.pointer.address
     };
 }
 
@@ -94,7 +94,7 @@ trusted internal func previous_link_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = owner.previous.pointer
+        pointer = owner.previous.pointer.address
     };
 }
 
@@ -116,7 +116,7 @@ trusted internal func next_link_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = owner.next.pointer
+        pointer = owner.next.pointer.address
     };
 }
 
@@ -137,7 +137,7 @@ trusted internal func delivery_link_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = owner.next.pointer
+        pointer = owner.next.pointer.address
     };
 }
 
@@ -161,7 +161,7 @@ trusted internal func event_tail_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = owner.tail.pointer
+        pointer = owner.tail.pointer.address
     };
 }
 
@@ -229,7 +229,7 @@ trusted internal func task_head_access(
     {
         acquisition = LinkAcquisition {},
         lease = lease,
-        pointer = head.pointer
+        pointer = head.pointer.address
     };
 }
 

@@ -118,7 +118,7 @@ trusted internal func prepare_provider(pos key: usize, pos binding: &ProviderBin
     requires(
         trusted native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(binding.provider.callbacks)
+        !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(binding.provider.callbacks.address)
     )
     uses(foreign_call, raw_memory, unchecked_init)
 {

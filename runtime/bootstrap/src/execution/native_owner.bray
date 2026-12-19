@@ -126,8 +126,10 @@ trusted internal func native_owner_worker(pos input: DataPointer<Owner>) -> u32
         return 0;
     }
 
-    return if trusted core.target.address_equal<Domain>(bound_execution(&selected).pointer, owner.execution.pointer) &&
-        (trusted context(&selected)).worker_attached
+    return if trusted core.target.address_equal<Domain>(
+        bound_execution(&selected).pointer.address,
+        owner.execution.pointer.address
+    ) && (trusted context(&selected)).worker_attached
     {
         yield 1;
     }
@@ -218,8 +220,8 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
         let selected = trusted current();
 
         yield selected.status == 0 && has_execution(&selected) && trusted core.target.address_equal<Domain>(
-            bound_execution(&selected).pointer,
-            owner.execution.pointer
+            bound_execution(&selected).pointer.address,
+            owner.execution.pointer.address
         );
     };
 

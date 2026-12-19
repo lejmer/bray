@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.memory;
 using core.atomic;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
@@ -16,7 +16,7 @@ internal struct ArenaMarker {}
 internal struct ArenaReference
 {
     marker: ArenaMarker;
-    pointer: DataPointer<Arena>;
+    pointer: core.memory.SharedOwner<Arena>;
 }
 
 internal struct Arena
@@ -142,7 +142,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
     return
     {
         marker = ArenaMarker {},
-        pointer = pointer
+        pointer = trusted std.memory.shared_owner<Arena>(pointer)
     };
 }
 
@@ -155,20 +155,20 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
     let permit = trusted lambda(pos owner: &ArenaReference)
         requires(trusted arena_retained(owner = owner))
         ensures(
-            trusted core.memory.valid_read<Arena>(pointer = owner.pointer, count = 1),
-            trusted core.memory.initialized_as<Arena>(pointer = owner.pointer),
-            trusted core.memory.aligned_for<Arena>(pointer = owner.pointer),
-            trusted core.memory.shared_alias_valid<Arena>(pointer = owner.pointer),
-            trusted core.memory.epoch_current<Arena>(pointer = owner.pointer),
-            trusted core.memory.synchronized_access<Arena>(pointer = owner.pointer),
-            trusted core.memory.movement_stable<Arena>(pointer = owner.pointer),
-            trusted core.memory.finalization_pending<Arena>(pointer = owner.pointer)
+            trusted core.memory.valid_read<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.initialized_as<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.aligned_for<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.shared_alias_valid<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.epoch_current<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.synchronized_access<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.movement_stable<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.finalization_pending<Arena>(pointer = owner.pointer.address)
         )
         executes(pure, total) {};
 
     trusted permit(owner);
 
-    return trusted std.memory.borrow_from<Arena, ArenaReference>(owner, owner.pointer);
+    return trusted std.memory.borrow_from<Arena, ArenaReference>(owner, owner.pointer.address);
 }
 
 trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
@@ -197,7 +197,7 @@ trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
             return
             {
                 marker = ArenaMarker {},
-                pointer = owner.pointer
+                pointer = trusted std.memory.shared_owner<Arena>(owner.pointer.address)
             };
         }
 
@@ -344,15 +344,15 @@ trusted internal func take_retired_arena(
     let permit = trusted lambda(pos owner: &ArenaReference)
         requires(trusted arena_final(owner = &owner.marker))
         ensures(
-            trusted core.memory.valid_read<Arena>(pointer = owner.pointer, count = 1),
-            trusted core.memory.initialized_as<Arena>(pointer = owner.pointer),
-            trusted core.memory.aligned_for<Arena>(pointer = owner.pointer)
+            trusted core.memory.valid_read<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.initialized_as<Arena>(pointer = owner.pointer.address),
+            trusted core.memory.aligned_for<Arena>(pointer = owner.pointer.address)
         )
         executes(pure, total) {};
 
     trusted permit(&owner);
 
-    return trusted std.memory.read<Arena>(owner.pointer);
+    return trusted std.memory.read<Arena>(owner.pointer.address);
 }
 
 trusted internal predicate arena_reference_slot(owner: &DataPointer<ArenaReference>);

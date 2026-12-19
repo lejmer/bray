@@ -84,7 +84,7 @@ trusted internal func initialize_domain(
         execution =
         {
             acquisition = Acquisition {},
-            pointer = pointer
+            pointer = trusted std.memory.shared_owner<Domain>(pointer)
         }
     };
 }
@@ -105,20 +105,20 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
     let permit = trusted lambda(pos owner: &Reference)
         requires(trusted retained(owner = owner))
         ensures(
-            trusted core.memory.valid_read<Domain>(pointer = owner.pointer, count = 1),
-            trusted core.memory.initialized_as<Domain>(pointer = owner.pointer),
-            trusted core.memory.aligned_for<Domain>(pointer = owner.pointer),
-            trusted core.memory.shared_alias_valid<Domain>(pointer = owner.pointer),
-            trusted core.memory.epoch_current<Domain>(pointer = owner.pointer),
-            trusted core.memory.synchronized_access<Domain>(pointer = owner.pointer),
-            trusted core.memory.movement_stable<Domain>(pointer = owner.pointer),
-            trusted core.memory.finalization_pending<Domain>(pointer = owner.pointer)
+            trusted core.memory.valid_read<Domain>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.initialized_as<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.aligned_for<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.shared_alias_valid<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.epoch_current<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.synchronized_access<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.movement_stable<Domain>(pointer = owner.pointer.address),
+            trusted core.memory.finalization_pending<Domain>(pointer = owner.pointer.address)
         )
         executes(pure, total) {};
 
     trusted permit(owner);
 
-    return trusted std.memory.borrow_from<Domain, Reference>(owner, owner.pointer);
+    return trusted std.memory.borrow_from<Domain, Reference>(owner, owner.pointer.address);
 }
 
 trusted internal func scheduler_reference(pos owner: &Reference) -> &bray.runtime.bootstrap.scheduler.Reference
@@ -162,7 +162,7 @@ trusted internal func pin(
             return
             {
                 acquisition = Acquisition {},
-                pointer = owner.pointer
+                pointer = trusted std.memory.shared_owner<Domain>(owner.pointer.address)
             };
         }
 
