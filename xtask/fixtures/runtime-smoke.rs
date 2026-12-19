@@ -9,7 +9,7 @@ static FRAMES: Mutex<BTreeMap<usize, StorageLease>> = Mutex::new(BTreeMap::new()
 extern "C" fn frame_state(_: usize, _: u32, _: u32, _: usize) -> FrameState {
     FrameState {
         affinity: FrameAffinity(2),
-        lane_requirements: LaneRequirements(1 << 2),
+        lane_requirements: LaneRequirements(1 << 0),
     }
 }
 
@@ -118,7 +118,7 @@ extern "C-unwind" fn fail_frame(destination: &mut FrameProgress, _: usize) {
 }
 
 // A cleanup panic after a runtime failure cannot replace that failure, so the
-// runtime retains it as a cleanup incident.
+// runtime reports it when it happens.
 extern "C-unwind" fn panic_resolution(destination: &mut FrameProgress, _: usize, _: FrameExit) {
     *destination = FrameProgress {
         kind: FrameProgressKind(3),
@@ -254,7 +254,7 @@ fn start_root(descriptor: &ActivationDescriptor) -> RootHandle {
     assert!(bray_runtime_main_thread_lane_startup(Configuration {
         task_capacity: 8,
         timer_capacity: 8,
-        capabilities: 63,
+        capabilities: 15,
         invoke: std::ptr::null(),
         admit_context: std::ptr::null(),
         release_context: std::ptr::null(),
@@ -371,7 +371,7 @@ fn main() {
         bray_runtime_main_thread_lane_startup(Configuration {
             task_capacity: 8,
             timer_capacity: 8,
-            capabilities: 63,
+            capabilities: 15,
             invoke: std::ptr::null(),
             admit_context: std::ptr::null(),
             release_context: std::ptr::null(),
