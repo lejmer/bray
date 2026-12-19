@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_runtime_abi::{NativeProductIdentity, NativeStaticIdentity};
 use bray_runtime_interface::BinarySymbolName;
-use bray_symbols::{CallableExecution, StaticStorageDuration};
+use bray_symbols::StaticStorageDuration;
 
 use crate::CodegenUnitKey;
 
@@ -77,7 +77,7 @@ pub struct CodegenProductHostMapping {
     descriptor_symbol: BinarySymbolName,
     control_symbol: BinarySymbolName,
     statics: Arc<[CodegenProductHostStatic]>,
-    execution: Option<CallableExecution>,
+    execution: bool,
     final_image: bool,
     independent: bool,
 }
@@ -133,7 +133,7 @@ impl CodegenProductHostMapping {
             descriptor_symbol,
             control_symbol,
             statics: statics.into(),
-            execution: None,
+            execution: false,
             final_image: false,
             independent: false,
         })
@@ -158,15 +158,15 @@ impl CodegenProductHostMapping {
         self.independent
     }
 
-    /// Selects execution resources required by asynchronous or exact-thread consumers.
-    pub const fn with_execution(mut self, execution: Option<CallableExecution>) -> Self {
+    /// Selects the execution resources that exact-thread cleanup on worker threads requires.
+    pub const fn with_execution(mut self, execution: bool) -> Self {
         self.execution = execution;
 
         self
     }
 
-    /// Returns the demanded execution service, absent for synchronous product cleanup.
-    pub const fn execution(&self) -> Option<CallableExecution> {
+    /// Returns whether product cleanup acquires an execution service.
+    pub const fn execution(&self) -> bool {
         self.execution
     }
 

@@ -109,7 +109,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 {
     let selected = trusted descriptor(key);
 
-    if selected.version != bray.runtime.bootstrap.host.product.ABI_VERSION || selected.asynchronous > 1
+    if selected.version != bray.runtime.bootstrap.host.product.ABI_VERSION
     {
         return unavailable(3);
     }
@@ -259,8 +259,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
             {
                 let entry = trusted selected.static_entry(ordinal);
 
-                if entry.version != bray.runtime.bootstrap.host.product.ABI_VERSION || entry.duration > 1 ||
-                    entry.finalizer.execution > 2
+                if entry.version != bray.runtime.bootstrap.host.product.ABI_VERSION || entry.duration > 1
                 {
                     failure = 3;
 
@@ -269,34 +268,17 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
                 if entry.duration == 0
                 {
-                    if entry.finalizer.execution == 2 && selected.asynchronous == 0
-                    {
-                        failure = 3;
-
-                        break;
-                    }
-
                     if let ?buffer = statics
                     {
-                        let service: NativeExecution? = if let ?service_owner = execution
-                        {
-                            yield service_owner.value;
-                        }
-                        else
-                        {
-                            yield none;
-                        };
-
                         match consume trusted admit_static(
                             entry.identity,
                             entry.prepare,
                             entry.finalizer,
                             entry.destroy,
-                            entry.detach,
-                            &service
+                            entry.detach
                         )
                         {
-                            case Ok(owner)
+                            case ?owner
                             {
                                 trusted internal std.memory.raw_buffer_push<StaticOwner>(
                                     &mut buffer,
@@ -305,9 +287,9 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
                                 accepted += 1;
                             }
-                            case Error(status)
+                            case none
                             {
-                                failure = status;
+                                failure = 7;
 
                                 break;
                             }
@@ -322,7 +304,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                 {
                     trusted internal std.memory.raw_buffer_push<StaticOwner>(
                         &mut buffer,
-                        StaticOwner.ExactThread(entry.identity, entry.order, entry.finalizer.execution)
+                        StaticOwner.ExactThread(entry.identity, entry.order)
                     );
                 }
                 else

@@ -21,10 +21,10 @@ mod scope;
 mod state;
 #[cfg(test)]
 pub(crate) use state::test_runtime_isolation;
-mod static_finalizer;
+mod static_cleanup;
 mod task;
 #[cfg(test)]
 mod workers_tests;
 
 pub(crate) use state::{RetainedRuntime, retain_current_runtime, retain_runtime, with_cleanup_runtime};
-pub(crate) use static_finalizer::{run_static_finalizer, with_static_cleanup_context};
+pub(crate) use static_cleanup::with_static_cleanup_context;

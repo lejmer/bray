@@ -128,8 +128,6 @@ pub enum DiagnosticTargetConstraint {
     PanicReportAlignment,
     /// The panic report move alignment.
     PanicReportMoveAlignment,
-    /// The static finalization error alignment.
-    StaticFinalizationErrorAlignment,
 }
 
 impl DiagnosticTargetConstraint {
@@ -148,7 +146,6 @@ impl DiagnosticTargetConstraint {
             Self::PaddingSize => "padding_size",
             Self::PanicReportAlignment => "panic_report_alignment",
             Self::PanicReportMoveAlignment => "panic_report_move_alignment",
-            Self::StaticFinalizationErrorAlignment => "static_finalization_error_alignment",
         }
     }
 }

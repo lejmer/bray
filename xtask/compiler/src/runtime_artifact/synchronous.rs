@@ -93,13 +93,6 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             "entry returned an error",
         ),
         (
-            "cleanup-error",
-            include_str!("../../../fixtures/native-execution/static-cleanup-failure.bray"),
-            0,
-            "",
-            "cleanup_error",
-        ),
-        (
             "denied-cleanup",
             include_str!("../../../fixtures/native-execution/sync-denied-cleanup.bray"),
             1,

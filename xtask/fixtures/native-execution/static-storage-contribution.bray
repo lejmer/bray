@@ -9,7 +9,7 @@ func contribution_counter_value() -> i32
 
 func thread_cleanup_value() -> i32
 {
-    return ASYNC_THREAD_CLEANUP_PROBE.state;
+    return THREAD_CLEANUP_PROBE.state;
 }
 
 func thread_answer_value() -> i32

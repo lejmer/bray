@@ -58,8 +58,7 @@ trusted internal func acknowledge_domain_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos identity: u64,
     pos key: usize,
-    pos cleanup: &mut PendingCleanup,
-    pos completed: bool
+    pos cleanup: &mut PendingCleanup
 ) -> Observation
     requires(
         trusted native_host(),
@@ -80,18 +79,6 @@ trusted internal func acknowledge_domain_locked(
         if !domain.closing
         {
             trusted core.target.abort();
-        }
-
-        if !completed
-        {
-            trusted internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
-                &mut domain.statics,
-                &mut cleanup.statics
-            );
-
-            domain.closing = false;
-
-            return unavailable(5);
         }
 
         worker = domain.worker;
@@ -134,7 +121,7 @@ trusted internal func acknowledge_domain_locked(
 
 trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explicit: bool) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call, intrinsic)
+    uses(intrinsic)
 {
     let mut cleanup: PendingCleanup =
     {
@@ -174,37 +161,11 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
         return current;
     }
 
-    // A closing attachment cannot enter another execution. Synchronous statics
-    // clean directly on this exact thread, as for a product without an execution.
-    let service: NativeExecution? = if trusted needs_cleanup_execution(&cleanup)
-    {
-        yield trusted domain_execution(key);
-    }
-    else
-    {
-        yield none;
-    };
+    // A closing attachment cannot enter another execution. Static finalizers are
+    // synchronous, so they clean directly on this exact thread.
+    trusted clean_statics(&mut cleanup);
 
-    let mut completed: bool = true;
-
-    if let ?execution = service
-    {
-        let context = trusted core.target.expose_address<PendingCleanup>(
-            std.memory.address_of_mut<PendingCleanup>(&mut cleanup)
-        );
-
-        let callback: CleanupBody = cleanup_continuation;
-        let result = trusted execution.with_cleanup(execution.resource, context, callback, identity);
-
-        completed = result.status == 0;
-        cleanup.incidents = add_count(cleanup.incidents, result.incidents);
-    }
-    else
-    {
-        trusted clean_statics(&mut cleanup);
-    }
-
-    let mut current =
+    let current =
     {
         let lease = trusted bray.runtime.bootstrap.host.host_access();
 
@@ -215,15 +176,8 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
 
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
 
-        yield trusted acknowledge_domain_locked(&lease, identity, key, &mut cleanup, completed);
+        yield trusted acknowledge_domain_locked(&lease, identity, key, &mut cleanup);
     };
-
-    if !completed
-    {
-        current.status = 5;
-
-        return current;
-    }
 
     // Reporting and destruction finish before release can trigger product teardown or worker join.
     return trusted progress(key, current, identity);

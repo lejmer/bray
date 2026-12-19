@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_runtime_abi::{
     NativeProductCleanupBody, NativeProductCleanupResult, NativeProductExecution, NativeRuntimeStatus,
-    NativeStaticFinalizer,
 };
 
 use crate::native::RetainedRuntime;
@@ -29,23 +28,14 @@ fn runtime(resource: usize) -> Option<Arc<RetainedRuntime>> {
         .clone()
 }
 
-pub(crate) fn acquire(asynchronous: u32, output: &mut MaybeUninit<NativeProductExecution>) -> NativeRuntimeStatus {
-    if asynchronous > 1 {
-        return NativeRuntimeStatus::INVALID_ARGUMENT;
-    }
-
+pub(crate) fn acquire(output: &mut MaybeUninit<NativeProductExecution>) -> NativeRuntimeStatus {
     let resource = match NEXT_RESOURCE.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| value.checked_add(1)) {
         Ok(resource) => resource,
         Err(_) => return NativeRuntimeStatus::IDENTITY_EXHAUSTED,
     };
 
     let retained = match crate::native::retain_current_runtime() {
-        Ok(Some(runtime)) => Some(runtime),
-        Ok(None) if asynchronous == 0 => None,
-        Ok(None) => match crate::native::retain_runtime() {
-            Ok(runtime) => Some(runtime),
-            Err(status) => return status,
-        },
+        Ok(retained) => retained,
         Err(status) => return status,
     };
 
@@ -57,9 +47,6 @@ pub(crate) fn acquire(asynchronous: u32, output: &mut MaybeUninit<NativeProductE
     output.write(NativeProductExecution {
         resource,
         with_cleanup,
-        admit,
-        discard,
-        finalize,
         detach_workers,
         release,
         current_worker,
@@ -98,96 +85,12 @@ extern "C" fn with_cleanup(
     };
 
     match result {
-        Ok(((), incident)) => {
-            let incidents = usize::from(incident.is_some());
-
-            if let Some(incident) = incident {
-                let _ = incident.report();
-            }
-
-            NativeProductCleanupResult { status: NativeRuntimeStatus::SUCCESS, incidents }
-        }
+        Ok(((), failed)) => NativeProductCleanupResult {
+            status: NativeRuntimeStatus::SUCCESS,
+            incidents: usize::from(failed),
+        },
         Err(status) => NativeProductCleanupResult { status, incidents: 0 },
     }
-}
-
-extern "C" fn admit(execution: &NativeProductExecution, output: &mut usize) -> NativeRuntimeStatus {
-    *output = 0;
-
-    let owner = runtime(execution.resource).expect("asynchronous product cleanup retains its Source execution");
-
-    let admitted =
-        crate::native::with_cleanup_runtime(&owner, || crate::native::implementation::bray_runtime_task_allocation());
-
-    let (admission, status) = match admitted {
-        Ok(admission) => admission,
-        Err(status) => return status,
-    };
-
-    let Some(task) = admission.task() else {
-        return admission.status();
-    };
-
-    // Entry retirement cannot revoke the independently admitted source claim.
-    if !status.is_success() {
-        crate::native::record_cleanup_failure(
-            crate::native::NativeCleanupFailure::ProductTaskEntry,
-            1,
-            Some(status.code()),
-        );
-    }
-
-    *output = usize::try_from(task.raw()).expect("native product admission retains its Source task word");
-
-    NativeRuntimeStatus::SUCCESS
-}
-
-extern "C" fn discard(execution: &NativeProductExecution, admission: usize) {
-    let owner = runtime(execution.resource).expect("unused product admission retains its Source execution");
-
-    let task = bray_runtime_abi::NativeTaskHandle::new(admission as u64).expect("Source issued this nonzero claim");
-
-    let (status, retired) = crate::native::with_cleanup_runtime(&owner, || {
-        crate::native::implementation::bray_runtime_task_destruction(task)
-    })
-    .expect("the product's retained cleanup context releases its unused admission");
-
-    assert!(
-        status.is_success(),
-        "formation rollback consumes its unstarted Source claim once"
-    );
-
-    if !retired.is_success() {
-        crate::native::record_cleanup_failure(
-            crate::native::NativeCleanupFailure::ProductTaskEntry,
-            1,
-            Some(retired.code()),
-        );
-    }
-}
-
-extern "C" fn finalize(
-    execution: &NativeProductExecution,
-    admission: usize,
-    finalizer: NativeStaticFinalizer,
-) -> usize {
-    let owner = runtime(execution.resource).expect("product finalization retains its Source execution");
-
-    let task = bray_runtime_abi::NativeTaskHandle::new(admission as u64).expect("Source issued this nonzero claim");
-
-    let (incidents, retired) =
-        crate::native::with_cleanup_runtime(&owner, || super::cleanup::run_asynchronous_finalizer(task, finalizer))
-            .expect("the selected product cleanup context drives its admitted finalizer");
-
-    let mut count: usize = usize::from(!retired.is_success());
-
-    for incident in incidents.into_iter().flatten() {
-        count += 1;
-
-        let _ = incident.report();
-    }
-
-    count
 }
 
 extern "C" fn detach_workers(resource: usize, product: usize) {

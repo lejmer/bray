@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-use bray_runtime_model::ExecutionLaneRequirement;
-use bray_symbols::{CallableExecution, StaticStorageDuration};
+use bray_symbols::StaticStorageDuration;
 
 /// A retained static's lifecycle contribution to the final linked image.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -12,8 +11,7 @@ pub struct NativeStatic {
     order_key: Arc<[u8]>,
     duration: StaticStorageDuration,
     dependencies: Arc<[[u8; 32]]>,
-    cleanup_execution: Option<CallableExecution>,
-    cleanup_lanes: &'static [ExecutionLaneRequirement],
+    has_cleanup: bool,
 }
 
 impl NativeStatic {
@@ -24,8 +22,7 @@ impl NativeStatic {
         order_key: Arc<[u8]>,
         duration: StaticStorageDuration,
         dependencies: impl IntoIterator<Item = [u8; 32]>,
-        cleanup_execution: Option<CallableExecution>,
-        cleanup_lanes: impl IntoIterator<Item = ExecutionLaneRequirement>,
+        has_cleanup: bool,
     ) -> Self {
         let mut dependencies = dependencies.into_iter().collect::<Vec<_>>();
 
@@ -38,8 +35,7 @@ impl NativeStatic {
             order_key,
             duration,
             dependencies: dependencies.into(),
-            cleanup_execution,
-            cleanup_lanes: ExecutionLaneRequirement::set(cleanup_lanes),
+            has_cleanup,
         }
     }
 
@@ -71,16 +67,11 @@ impl NativeStatic {
     /// Returns whether this static needs lifecycle hosting in an executable or test product.
     /// Exact-thread storage always needs the host's attachment identity, even without cleanup.
     pub fn requires_host(&self) -> bool {
-        self.cleanup_execution.is_some() || self.duration == StaticStorageDuration::ExactThread
+        self.has_cleanup || self.duration == StaticStorageDuration::ExactThread
     }
 
-    /// Returns the hosted cleanup execution required by this contribution.
-    pub const fn cleanup_execution(&self) -> Option<CallableExecution> {
-        self.cleanup_execution
-    }
-
-    /// Returns the execution lanes that this static's cleanup can require, in canonical order.
-    pub const fn cleanup_lanes(&self) -> &'static [ExecutionLaneRequirement] {
-        self.cleanup_lanes
+    /// Returns whether ending this static runs cleanup. Static cleanup is always synchronous.
+    pub const fn has_cleanup(&self) -> bool {
+        self.has_cleanup
     }
 }

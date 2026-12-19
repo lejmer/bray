@@ -25,10 +25,8 @@ typedef struct
 
 typedef struct
 {
-    uint32_t execution;
     void (*admission)(uint32_t, struct RunOutcome*);
-    uint32_t (*start)(size_t, struct RunOutcome*);
-    uint32_t (*resolve)(size_t, size_t, struct RunOutcome*);
+    void (*finalize)(struct RunOutcome*);
 } StaticFinalizer;
 
 typedef struct
@@ -52,11 +50,10 @@ struct ProductExecution;
 typedef struct
 {
     uint32_t abi_version;
-    uint32_t asynchronous;
     uint8_t identity[32];
     StaticEntry (*static_entry)(size_t);
     size_t static_count;
-    uint32_t (*execution)(uint32_t, struct ProductExecution*);
+    uint32_t (*execution)(struct ProductExecution*);
     void* activation;
     const void* provider;
 } HostDescriptor;
@@ -104,9 +101,8 @@ static void product_admit_second(uint32_t operation, RunOutcome* outcome)
     }
 }
 
-static uint32_t product_finalize(size_t destination, RunOutcome* outcome)
+static void product_finalize(RunOutcome* outcome)
 {
-    (void)destination;
     *outcome = (RunOutcome){0};
     product_sequence = product_sequence * 10 + product_node + 1;
 
@@ -115,17 +111,6 @@ static uint32_t product_finalize(size_t destination, RunOutcome* outcome)
         outcome->state = 2;
         outcome->report = panic_report();
     }
-
-    return 0;
-}
-
-static uint32_t product_resolve(size_t value, size_t destination, RunOutcome* outcome)
-{
-    (void)value;
-    (void)destination;
-    *outcome = (RunOutcome){0};
-
-    return 0;
 }
 
 static void product_destroy(uint32_t abandoned, RunOutcome* outcome)
@@ -162,10 +147,8 @@ static StaticEntry product_entry(size_t ordinal)
         product_access,
         ordinal == 0 ? product_prepare_first : product_prepare_second,
         {
-            1,
             ordinal == 0 ? product_admit : product_admit_second,
-            product_finalize,
-            product_resolve
+            product_finalize
         },
         product_destroy,
         product_detach,
@@ -179,9 +162,9 @@ static StaticEntry product_entry(size_t ordinal)
 }
 
 static const HostDescriptor teardown_products[] = {
-    {1, 0, {1}, product_entry, 2, NULL},
-    {1, 0, {2}, product_entry, 2, NULL},
-    {1, 0, {3}, product_entry, 2, NULL},
+    {1, {1}, product_entry, 2, NULL},
+    {1, {2}, product_entry, 2, NULL},
+    {1, {3}, product_entry, 2, NULL},
 };
 
 extern uint32_t bray_runtime_product_host_control(uintptr_t, uint32_t, HostObservation*);
@@ -247,10 +230,8 @@ static StaticEntry interrupted_entry(size_t ordinal)
         product_access,
         product_prepare_first,
         {
-            1,
             interrupted_admission,
-            product_finalize,
-            product_resolve
+            product_finalize
         },
         product_destroy,
         product_detach,
@@ -266,7 +247,6 @@ static StaticEntry interrupted_entry(size_t ordinal)
 
 static const HostDescriptor interrupted_product = {
     1,
-    0,
     {4},
     interrupted_entry,
     4096,
@@ -397,7 +377,6 @@ static void check_thread_product_teardown(void)
 {
     static const HostDescriptor descriptor = {
         1,
-        0,
         {5},
         thread_product_entry,
         2,

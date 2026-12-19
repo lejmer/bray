@@ -1,5 +1,6 @@
 use super::support::artifacts::{
-    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind_with_options,
+    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind,
+    generated_artifacts_of_kind_with_options,
 };
 use super::support::compilation::{codegen_compilation, source_request_with_runtime};
 use super::support::runtime::{
@@ -1176,4 +1177,88 @@ fn overaligned_frame_contexts_are_zeroed_without_aggregate_stores() {
 
     assert!(!objects.is_empty());
     assert!(objects.iter().all(|object| !object.is_empty()));
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn incident_destroyer_initializes_both_outcomes_before_calling_cleanup() {
+    for destructor in ["", "panic(\"destruction failed\");"] {
+        let source = r#"
+            module app;
+
+            struct Failure {
+                value: u8;
+                destruct() {
+                    DESTRUCTOR
+                }
+            }
+
+            struct Resource {
+                value: i32;
+                async finalize() -> Result<unit, Failure> {
+                    return Error(Failure { value = 7 });
+                }
+            }
+
+            async func fail(pos first: Resource, pos second: Resource) {
+                panic("cleanup");
+            }
+
+            async func main() {
+                await fail(Resource { value = 42 }, Resource { value = 43 });
+            }
+        "#
+        .replace("DESTRUCTOR", destructor);
+
+        let (backend, plan) = runtime_native_plan(&source);
+
+        let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
+
+        for artifact in &artifacts {
+            let ir = String::from_utf8_lossy(artifact);
+
+            for name in [".incident.destroy", "__bray_incident_report_identity"] {
+                let definitions = ir
+                    .lines()
+                    .filter(|line| line.starts_with("define ") && line.contains(name))
+                    .count();
+
+                assert!(definitions <= 1, "owners with the same cleanup share {name}: {ir}");
+            }
+        }
+
+        let ir = artifacts
+            .iter()
+            .map(|artifact| String::from_utf8_lossy(artifact))
+            .collect::<String>();
+
+        let callback = ir
+            .split("\ndefine ")
+            .find(|body| body.lines().next().is_some_and(|header| header.contains(".incident.destroy")))
+            .expect("a fallible finalizer's incident emits its destroyer")
+            .split_once("\n}")
+            .expect("LLVM function has a closing brace")
+            .0;
+
+        let (_, body) = callback.split_once("{\n").expect("LLVM callback has a body");
+
+        let (before_cleanup, _) = body
+            .split_once("@bray_lifecycle_")
+            .expect("incident destructor invokes the selected cleanup");
+
+        let outcome_size = std::mem::size_of::<bray_runtime_abi::NativeRunOutcome>();
+
+        for destination in ["%1", "%2"] {
+            assert!(
+                before_cleanup.lines().any(|line| {
+                    (line.trim_start().starts_with("store ")
+                        && line.contains("zeroinitializer")
+                        && line.contains(&format!("ptr {destination},")))
+                        || (line.contains("@llvm.memset.")
+                            && line.contains(&format!("{destination}, i8 0, i64 {outcome_size},")))
+                }),
+                "{destructor:?}, {destination}: {callback}"
+            );
+        }
+    }
 }

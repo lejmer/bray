@@ -1,33 +1,15 @@
+//! Test owner for typed cleanup incidents, which drives the runtime's incident consumer
+//! the way generated cleanup code does.
+
 use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus};
 
 pub(crate) struct OwnedCleanupIncident {
-    kind: Option<IncidentKind>,
-}
-
-enum IncidentKind {
-    Native(NativeCleanupIncident),
-    Report(bray_runtime_abi::NativePanicReport),
+    incident: Option<NativeCleanupIncident>,
 }
 
 impl OwnedCleanupIncident {
-    pub(crate) fn outcome(mut outcome: bray_runtime_abi::NativeRunOutcome) -> Option<Self> {
-        match outcome.state() {
-            bray_runtime_abi::NativeRunState::COMPLETED => None,
-            bray_runtime_abi::NativeRunState::PANICKED => Some(Self::report_owner(outcome.take_report())),
-            _ => Some(Self::runtime_failure()),
-        }
-    }
-
     pub(crate) fn native(incident: NativeCleanupIncident) -> Option<Self> {
-        incident.is_valid().then(|| Self { kind: Some(IncidentKind::Native(incident)) })
-    }
-
-    pub(crate) fn report_owner(report: bray_runtime_abi::NativePanicReport) -> Self {
-        Self { kind: Some(IncidentKind::Report(report)) }
-    }
-
-    pub(crate) const fn runtime_failure() -> Self {
-        Self { kind: None }
+        incident.is_valid().then(|| Self { incident: Some(incident) })
     }
 
     pub(crate) fn report(mut self) -> NativeRuntimeStatus {
@@ -35,10 +17,8 @@ impl OwnedCleanupIncident {
     }
 
     fn dispose(&mut self, report: bool) -> NativeRuntimeStatus {
-        let mut incident = match self.kind.take() {
-            Some(IncidentKind::Native(incident)) => incident,
-            Some(IncidentKind::Report(mut owned)) => return owned.consume(report),
-            None => return NativeRuntimeStatus::SUCCESS,
+        let Some(mut incident) = self.incident.take() else {
+            return NativeRuntimeStatus::SUCCESS;
         };
 
         let _provider = incident.provider_reference().retain();
@@ -132,55 +112,21 @@ mod tests {
 
         let address = backing.address();
 
-        let incidents = crate::product::collect_finalizer_incidents(|destination, _| {
-            *destination = NativeCleanupIncident::new(
-                address,
-                NativeTypeIdentity::new([7; 32]),
-                NativeSourceAnchor::unavailable(),
-                report,
-                release_backing,
-            );
+        let mut native = NativeCleanupIncident::new(
+            address,
+            NativeTypeIdentity::new([7; 32]),
+            NativeSourceAnchor::unavailable(),
+            report,
+            release_backing,
+        );
 
-            destination.retain_backing(backing.transfer());
+        native.retain_backing(backing.transfer());
 
-            bray_runtime_abi::NativeStaticFinalizerStatus::INCIDENT
-        });
+        let incident = OwnedCleanupIncident::native(native).expect("an incident with a payload has an owner");
 
         assert!(events().is_empty());
-        assert_eq!(incidents.iter().flatten().count(), 1);
-
-        for incident in incidents.into_iter().flatten() {
-            assert!(incident.report().is_success());
-        }
-
+        assert!(incident.report().is_success());
         assert_eq!(events(), [("report", address), ("release", address)]);
-    }
-
-    #[test]
-    fn finalizer_bridge_retains_typed_error_and_published_panic() {
-        let _failure = crate::outgoing::tests::reject_admission();
-
-        let incidents = crate::product::collect_finalizer_incidents(|destination, outcome| {
-            *destination = NativeCleanupIncident::new(
-                17,
-                NativeTypeIdentity::new([7; 32]),
-                NativeSourceAnchor::unavailable(),
-                report,
-                destroy,
-            );
-
-            *outcome = published_panic(18);
-
-            bray_runtime_abi::NativeStaticFinalizerStatus::INCIDENT
-        });
-
-        assert_eq!(incidents.iter().flatten().count(), 2);
-
-        for incident in incidents.into_iter().flatten() {
-            assert!(incident.report().is_success());
-        }
-
-        assert_eq!(events(), [("report", 17), ("release", 17), ("native release", 18)]);
     }
 
     extern "C" fn release_published_panic(payload: usize, _: usize, _: &mut bray_runtime_abi::NativeRunOutcome) {
@@ -231,27 +177,6 @@ mod tests {
                 ("native release", 22),
             ]
         );
-    }
-
-    #[test]
-    fn finalizer_bridge_disposes_unreported_incidents_after_transfer() {
-        let incidents = crate::product::collect_finalizer_incidents(|destination, outcome| {
-            *destination = NativeCleanupIncident::new(
-                19,
-                NativeTypeIdentity::new([7; 32]),
-                NativeSourceAnchor::unavailable(),
-                report,
-                destroy,
-            );
-
-            *outcome = published_panic(20);
-
-            bray_runtime_abi::NativeStaticFinalizerStatus::INCIDENT
-        });
-
-        drop(incidents);
-
-        assert_eq!(events(), [("release", 19), ("native release", 20)]);
     }
 
     #[test]

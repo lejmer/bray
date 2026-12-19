@@ -1,5 +1,4 @@
 use bray_base::NonEmptySharedStr;
-use bray_runtime_model::ExecutionLaneRequirement;
 use bray_symbols::{
     NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
     NativeSymbolPresence,
@@ -149,8 +148,7 @@ struct StaticWire {
     order_key: Vec<u8>,
     exact_thread: bool,
     dependencies: Vec<String>,
-    cleanup_execution: Option<ExecutionWire>,
-    cleanup_lanes: Vec<LaneWire>,
+    has_cleanup: bool,
 }
 
 impl StaticWire {
@@ -165,8 +163,7 @@ impl StaticWire {
                 .iter()
                 .map(|id| NativeContentDigest::new(*id).to_hex())
                 .collect(),
-            cleanup_execution: value.cleanup_execution().map(ExecutionWire::from_execution),
-            cleanup_lanes: value.cleanup_lanes().iter().map(|lane| LaneWire::from_lane(*lane)).collect(),
+            has_cleanup: value.has_cleanup(),
         }
     }
 
@@ -188,55 +185,8 @@ impl StaticWire {
                 .iter()
                 .map(|value| digest(value).map(NativeContentDigest::bytes))
                 .collect::<Result<Vec<_>, _>>()?,
-            self.cleanup_execution.map(ExecutionWire::into_execution),
-            self.cleanup_lanes.into_iter().map(LaneWire::into_lane),
+            self.has_cleanup,
         ))
-    }
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum ExecutionWire {
-    Synchronous,
-    Asynchronous,
-}
-
-impl ExecutionWire {
-    fn from_execution(execution: bray_symbols::CallableExecution) -> Self {
-        match execution {
-            bray_symbols::CallableExecution::Synchronous => Self::Synchronous,
-            bray_symbols::CallableExecution::Asynchronous => Self::Asynchronous,
-        }
-    }
-
-    fn into_execution(self) -> bray_symbols::CallableExecution {
-        match self {
-            Self::Synchronous => bray_symbols::CallableExecution::Synchronous,
-            Self::Asynchronous => bray_symbols::CallableExecution::Asynchronous,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum LaneWire {
-    MainThread,
-    SameThread,
-}
-
-impl LaneWire {
-    const fn from_lane(lane: ExecutionLaneRequirement) -> Self {
-        match lane {
-            ExecutionLaneRequirement::MainThread => Self::MainThread,
-            ExecutionLaneRequirement::SameThread => Self::SameThread,
-        }
-    }
-
-    const fn into_lane(self) -> ExecutionLaneRequirement {
-        match self {
-            Self::MainThread => ExecutionLaneRequirement::MainThread,
-            Self::SameThread => ExecutionLaneRequirement::SameThread,
-        }
     }
 }
 

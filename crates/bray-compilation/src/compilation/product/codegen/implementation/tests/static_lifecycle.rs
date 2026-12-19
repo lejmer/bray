@@ -6,14 +6,13 @@ use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
 };
 use super::support::linker::test_linker;
-use super::support::runtime::{runtime_artifact, runtime_native_plan, runtime_native_plan_for_target};
+use super::support::runtime::{runtime_artifact, runtime_native_plan};
 use crate::compilation::product::codegen::NativeProductPlanningError;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::CodegenLinkage;
 use bray_ir::MirUnitKey;
-use bray_runtime_interface::{RuntimeAbiRole, RuntimeCapability};
+use bray_runtime_interface::RuntimeCapability;
 use bray_symbols::{ProductKind, StaticStorageDuration};
-use bray_target::NativeTarget;
 use bray_testing::TemporaryFile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -85,123 +84,6 @@ fn static_roots_exclude_unused_trivial_aggregate_storage() {
 
     assert_eq!(roots.len(), 1);
     assert!(roots[0].instance().static_instance().is_none());
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
-    let source = r#"
-        module app;
-
-        public struct Resource
-        {
-            mut state: i32;
-        }
-
-        impl Resource
-        {
-            async finalize()
-                requires(main_thread_execution())
-            {
-                self.state = 2;
-            }
-
-            destruct() {}
-        }
-
-        public static RESOURCE: Resource = Resource
-        {
-            state = 1
-        };
-    "#;
-
-    let (_, compilation) = codegen_compilation(source_request_with_runtime(
-        &[source],
-        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
-    ));
-
-    let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            Some((&test_linker(), bray_linker::LinkedProductKind::StaticLibrary)),
-        )
-        .unwrap_or_else(|error| panic!("library must preserve cleanup obligations for its consumer: {error:?}"));
-
-    // The consumer cannot reach this finalizer, so the library records its lanes.
-    assert!(
-        plan.native_statics()
-            .iter()
-            .any(|entry| { entry.cleanup_lanes() == [bray_runtime_interface::ExecutionLaneRequirement::MainThread] })
-    );
-
-    let (_, executable) = runtime_native_plan(&format!("{source}\nfunc main() -> i32 {{ return RESOURCE.state; }}\n"));
-
-    let requirements = executable
-        .executable_host()
-        .expect("fixture `executable_host` call must succeed")
-        .requirements();
-
-    // Only the main-thread lane startup retains the main-thread identity that
-    // this cleanup requires after the synchronous root.
-    for role in [
-        RuntimeAbiRole::RuntimeInitialization,
-        RuntimeAbiRole::MainThreadLaneStartup,
-        RuntimeAbiRole::ExecutionWorkersStartup,
-    ] {
-        assert!(requirements.requires_role(role), "{role:?}");
-    }
-
-    let host = executable
-        .units()
-        .iter()
-        .flat_map(|unit| unit.instances())
-        .find(|instance| matches!(instance.mir().kind(), bray_ir::MirUnitKind::ExecutableHost(_)))
-        .expect("executable must lower its host");
-
-    assert!(matches!(
-        host.mir().operations().first().map(bray_ir::MirOperation::kind),
-        Some(bray_ir::MirOperationKind::Host(
-            bray_ir::MirHostOperation::InitializeRuntime { .. }
-        ))
-    ));
-
-    let operations = host.mir().operations();
-
-    let position = |predicate: fn(&bray_ir::MirHostOperation) -> bool| {
-        operations.iter().position(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Host(operation) if predicate(operation))).expect("fixture sequence must contain the selected entry")
-    };
-
-    let admitted = position(|operation| matches!(operation, bray_ir::MirHostOperation::BeginProductEntry));
-
-    let main_lane = position(|operation| {
-        matches!(
-            operation,
-            bray_ir::MirHostOperation::InitializeRuntime { runtime }
-                if runtime.role() == RuntimeAbiRole::MainThreadLaneStartup
-        )
-    });
-
-    assert!(main_lane < admitted);
-
-    let materialized = position(|operation| matches!(operation, bray_ir::MirHostOperation::MaterializeStatic { .. }));
-
-    let resolved = position(|operation| matches!(operation, bray_ir::MirHostOperation::ResolveRootTerminal { .. }));
-
-    let retired = position(|operation| matches!(operation, bray_ir::MirHostOperation::BeginStaticCleanup));
-
-    assert!(admitted < materialized && materialized < resolved && resolved < retired);
-
-    assert!(
-        executable
-            .executable_host()
-            .expect("fixture `executable_host` call must succeed")
-            .requirements()
-            .capabilities()
-            .contains(&RuntimeCapability::MainThreadLane)
-    );
 }
 
 #[test]
@@ -307,7 +189,7 @@ fn shared_library_runtime_roles_do_not_require_static_storage() {
 
     assert!(host.is_independent());
     assert!(host.statics().is_empty());
-    assert!(host.execution().is_none());
+    assert!(!host.execution());
     assert!(plan.link().is_some());
 }
 
@@ -346,10 +228,10 @@ fn shared_library_tls_retains_only_demanded_worker_execution() {
     // Exact-thread storage without cleanup never enrolls with its attachment, so
     // worker execution is needed only for storage that has cleanup.
     for (source, cooperative, execution) in [
-        (trivial, false, None),
-        (trivial, true, None),
-        (cleaned, false, None),
-        (cleaned, true, Some(bray_symbols::CallableExecution::Synchronous)),
+        (trivial, false, false),
+        (trivial, true, false),
+        (cleaned, false, false),
+        (cleaned, true, true),
     ] {
         let (_, compilation) = codegen_compilation(source_request_with_runtime(
             &[source],
@@ -564,10 +446,10 @@ fn static_mapping_retains_selected_lifecycle_helpers() {
         .mappings()
         .iter()
         .flat_map(bray_codegen::CodegenMappings::static_storages)
-        .find(|mapping| mapping.finalization().is_some() || mapping.destroy().is_some())
+        .find(|mapping| mapping.finalize().is_some() || mapping.destroy().is_some())
         .unwrap_or_else(|| panic!("lifecycle-bearing static mapping must be retained"));
 
-    assert!(mapping.finalization().is_some());
+    assert!(mapping.finalize().is_some());
     assert!(mapping.destroy().is_some());
     assert!(mapping.outgoing_requirements().len() >= 2);
 
@@ -748,138 +630,9 @@ fn static_host_orders_dependencies_reached_only_by_finalization() {
     }
 }
 
-/// A static whose asynchronous finalizer completes with an error and whose destructor is `destructor`.
-fn async_fallible_finalizer_source(destructor: &str) -> String {
-    format!(
-        r#"
-        module app;
-
-        struct Resource
-        {{
-            mut state: i32;
-        }}
-
-        impl Resource
-        {{
-            async finalize() -> Result<unit, i32>
-            {{
-                self.state = 2;
-                return await fail();
-            }}
-
-            destruct() {destructor}
-        }}
-
-        async func fail() -> Result<unit, i32>
-        {{
-            return Error(42);
-        }}
-
-        static RESOURCE: Resource = Resource
-        {{
-            state = 1
-        }};
-
-        func main() {{}}
-        "#
-    )
-}
-
-#[test]
-#[ignore = "tier:exhaustive"]
-fn static_mapping_retains_asynchronous_fallible_finalizer() {
-    let source = async_fallible_finalizer_source("{ self.state = 3; }");
-    let source = source.as_str();
-
-    let (backend, plan) = runtime_native_plan(source);
-
-    assert!(
-        plan.executable_host()
-            .expect("fixture `executable_host` call must succeed")
-            .requirements()
-            .roles()
-            .contains(&bray_runtime_interface::RuntimeAbiRole::CleanupStorageRelease,)
-    );
-
-    let finalization = plan
-        .mappings()
-        .iter()
-        .flat_map(bray_codegen::CodegenMappings::static_storages)
-        .find_map(bray_codegen::CodegenStaticStorageMapping::finalization)
-        .unwrap_or_else(|| panic!("asynchronous static finalizer must be retained"));
-
-    assert_eq!(finalization.execution(), bray_symbols::CallableExecution::Asynchronous);
-
-    let asynchronous = plan
-        .mappings()
-        .iter()
-        .flat_map(bray_codegen::CodegenMappings::operations)
-        .filter_map(bray_codegen::CodegenOperationMapping::outgoing_requirements)
-        .flatten()
-        .filter(|requirement| requirement.execution() == bray_symbols::CallableExecution::Asynchronous)
-        .collect::<Vec<_>>();
-
-    assert!(!asynchronous.is_empty(), "async cleanup retains its physical requirement");
-
-    let bray_runtime_interface::ExecutableEntryResult::Fallible { ty, .. } = finalization.result() else {
-        panic!("fixture must retain its fallible completion");
-    };
-
-    for requirement in asynchronous {
-        assert_eq!(
-            requirement.completion(),
-            ty,
-            "reserve the completion, not the lazy Future handle"
-        );
-
-        assert!(
-            plan.mappings()
-                .iter()
-                .any(|mapping| { mapping.ty(ty).and_then(bray_codegen::CodegenTypeMapping::layout).is_some() })
-        );
-    }
-
-    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
-
-    for target in NativeTarget::ALL {
-        let (backend, plan) =
-            runtime_native_plan_for_target(source, ProductKind::Executable, SelectedTarget::for_native(target));
-
-        assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
-    }
-}
-
 #[test]
 #[ignore = "tier:native"]
-fn fallible_static_admission_retains_resolution_backing_after_lifecycle_discharge() {
-    let source = async_fallible_finalizer_source("{}");
-    let source = source.as_str();
-
-    let (backend, plan) = runtime_native_plan(source);
-
-    let ir = generated_artifacts_of_kind(&backend, &plan, bray_codegen::BackendArtifactKind::BackendIr)
-        .iter()
-        .map(|artifact| String::from_utf8_lossy(artifact))
-        .collect::<String>();
-
-    let callback = ir
-        .split("\ndefine ")
-        .find(|body| body.lines().next().is_some_and(|header| header.contains(".admission")))
-        .expect("fallible static cleanup emits its admission callback")
-        .split_once("\n}")
-        .expect("LLVM function has a closing brace")
-        .0;
-
-    assert!(callback.contains("switch i32"), "{callback}");
-
-    assert_eq!(callback.matches("@bray_runtime_outgoing_admission").count(), 1);
-
-    assert_eq!(callback.matches("@bray_runtime_outgoing_discharge").count(), 2);
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn generic_static_failure_uses_its_selected_overaligned_requirement() {
+fn generic_overaligned_static_admits_its_unwinding_cleanup() {
     for (alignment, artifact) in [
         (64, bray_codegen::BackendArtifactKind::RelocatableObject),
         (4096, bray_codegen::BackendArtifactKind::BackendIr),
@@ -887,15 +640,14 @@ fn generic_static_failure_uses_its_selected_overaligned_requirement() {
         let source = r#"
         module app;
         @layout(stable, align = ALIGNMENT)
-        struct Failure { value: u8; }
+        struct Payload { value: u8; }
+        func fail() { panic("cleanup"); }
         struct Resource<T> {
             value: T;
-            finalize() -> Result<unit, Failure> {
-                return Error(Failure { value = 7 });
-            }
+            finalize() { fail(); }
             destruct() {}
         }
-        static RESOURCE: Resource<i32> = { value = 42 };
+        static RESOURCE: Resource<Payload> = { value = Payload { value = 7 } };
         func main() {}
     "#
         .replace("ALIGNMENT", &alignment.to_string());
@@ -909,131 +661,26 @@ fn generic_static_failure_uses_its_selected_overaligned_requirement() {
                 mapping
                     .static_storages()
                     .iter()
-                    .find(|storage| storage.finalization().is_some())
+                    .find(|storage| storage.finalize().is_some())
                     .map(|storage| (mapping, storage))
             })
             .expect("generic resource must retain its static finalizer");
 
-        let finalization = storage.finalization().expect("fixture `finalization` call must succeed");
-
-        let requirement = storage
-            .outgoing_requirements()
-            .iter()
-            .find(|requirement| Some(requirement.callable()) == finalization.selected())
-            .expect("retained error capture must select the same admitted source action");
+        // The finalizer may unwind, so its cleanup invocation keeps an admitted requirement.
+        assert!(!storage.outgoing_requirements().is_empty());
 
         let layout = mapping
-            .instance_ty(storage.owner(), requirement.completion())
+            .instance_ty(storage.owner(), storage.ty())
             .and_then(bray_codegen::CodegenTypeMapping::layout)
-            .expect("fixture `and_then` call must succeed");
+            .expect("the generic owner selects the static's concrete layout");
 
         assert!(layout.size() >= alignment);
         assert_eq!(layout.alignment().get(), alignment);
-
-        let roles = plan
-            .executable_host()
-            .expect("fixture `executable_host` call must succeed")
-            .requirements()
-            .roles();
-
-        assert!(roles.contains(&RuntimeAbiRole::CleanupStorageClaim));
-        assert!(roles.contains(&RuntimeAbiRole::CleanupStorageRelease));
 
         assert!(
             generated_artifacts_of_kind(&backend, &plan, artifact)
                 .iter()
                 .all(|artifact| !artifact.is_empty())
         );
-    }
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn static_incident_destroyer_initializes_both_outcomes_before_calling_cleanup() {
-    for destructor in ["", "panic(\"destruction failed\");"] {
-        let source = r#"
-            module app;
-
-            struct Failure {
-                value: u8;
-                destruct() {
-                    DESTRUCTOR
-                }
-            }
-
-            struct Resource {
-                value: i32;
-                finalize() -> Result<unit, Failure> {
-                    return Error(Failure { value = 7 });
-                }
-                destruct() {}
-            }
-
-            static RESOURCE: Resource = { value = 42 };
-            static SECOND: Resource = { value = 43 };
-            func main() {}
-        "#
-        .replace("DESTRUCTOR", destructor);
-
-        let (backend, plan) = runtime_native_plan(&source);
-
-        assert!(
-            plan.executable_host()
-                .expect("static cleanup retains its executable host")
-                .requirements()
-                .roles()
-                .contains(&bray_runtime_interface::RuntimeAbiRole::ProviderReferenceRelease)
-        );
-
-        let artifacts = generated_artifacts_of_kind(&backend, &plan, bray_codegen::BackendArtifactKind::BackendIr);
-
-        for artifact in &artifacts {
-            let ir = String::from_utf8_lossy(artifact);
-
-            for name in [".incident.destroy", "__bray_incident_report_identity"] {
-                let definitions = ir
-                    .lines()
-                    .filter(|line| line.starts_with("define ") && line.contains(name))
-                    .count();
-
-                assert!(definitions <= 1, "owners with the same cleanup share {name}: {ir}");
-            }
-        }
-
-        let ir = artifacts
-            .iter()
-            .map(|artifact| String::from_utf8_lossy(artifact))
-            .collect::<String>();
-
-        assert!(!ir.contains("@bray_runtime_provider_reference_release"), "{ir}");
-
-        let callback = ir
-            .split("\ndefine ")
-            .find(|body| body.lines().next().is_some_and(|header| header.contains(".incident.destroy")))
-            .expect("fallible static cleanup emits its incident destroyer")
-            .split_once("\n}")
-            .expect("LLVM function has a closing brace")
-            .0;
-
-        let (_, body) = callback.split_once("{\n").expect("LLVM callback has a body");
-
-        let (before_cleanup, _) = body
-            .split_once("@bray_lifecycle_")
-            .expect("incident destructor invokes the selected cleanup");
-
-        let outcome_size = std::mem::size_of::<bray_runtime_abi::NativeRunOutcome>();
-
-        for destination in ["%1", "%2"] {
-            assert!(
-                before_cleanup.lines().any(|line| {
-                    (line.trim_start().starts_with("store ")
-                        && line.contains("zeroinitializer")
-                        && line.contains(&format!("ptr {destination},")))
-                        || (line.contains("@llvm.memset.")
-                            && line.contains(&format!("{destination}, i8 0, i64 {outcome_size},")))
-                }),
-                "{destructor:?}, {destination}: {callback}"
-            );
-        }
     }
 }

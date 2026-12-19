@@ -5,7 +5,7 @@ use crate::{
 
 /// Scheduler-independent services admitted by one provider binding.
 pub const PROVIDER_HOST_SERVICES: u32 = 1;
-/// Execution resources admitted for reachable asynchronous or worker cleanup.
+/// Execution resources admitted for worker cleanup.
 pub const PROVIDER_EXECUTION_SERVICES: u32 = 2;
 
 /// Forms an independently loaded image while its native residency owner is held.

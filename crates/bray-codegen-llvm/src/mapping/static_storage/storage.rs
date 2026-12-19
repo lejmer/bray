@@ -1,5 +1,6 @@
 use bray_codegen::{
-    CodegenFailure, CodegenMappings, CodegenProductHostMapping, CodegenStaticStorageMapping, CodegenTarget,
+    CodegenFailure, CodegenMappings, CodegenProductHostMapping, CodegenResultMapping, CodegenStaticStorageMapping,
+    CodegenTarget,
 };
 use inkwell::module::{Linkage, Module};
 use inkwell::types::{BasicTypeEnum, PointerType};
@@ -9,7 +10,6 @@ use inkwell::{GlobalVisibility, IntPredicate};
 use super::super::LlvmTypeMappings;
 use super::boundary::{mapped_instance_function, static_outcome};
 use super::constant::static_initializer;
-use super::finalization::declare_static_finalizer;
 use super::host::{
     StaticLifecycleCallbacks, declare_product_descriptor, declare_product_host, declare_static_host_entry,
     declare_thread_static_registration,
@@ -407,7 +407,9 @@ fn declare_static_lifecycle_callbacks<'context>(
 ) -> Result<StaticLifecycleCallbacks<'context>, CodegenFailure> {
     let prepare = declare_static_prepare(module, mapping, attachment, types)?;
 
-    let finalizer = declare_static_finalizer(module, mappings, mapping, storage, types)?;
+    let admission = super::admission::declare(module, mapping, types)?;
+
+    let finalize = declare_static_finalize(module, mappings, mapping, storage, types)?;
 
     let destroy = declare_static_lifecycle_phase(
         module,
@@ -421,7 +423,7 @@ fn declare_static_lifecycle_callbacks<'context>(
 
     let detach = declare_static_detach(module, mapping, storage, attachment, initializer, types)?;
 
-    Ok(StaticLifecycleCallbacks { prepare, finalizer, destroy, detach })
+    Ok(StaticLifecycleCallbacks { prepare, admission, finalize, destroy, detach })
 }
 
 fn declare_static_prepare<'context>(
@@ -455,6 +457,62 @@ fn declare_static_prepare<'context>(
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(prepare)
+}
+
+/// A static's type is disposable, so its finalizer runs synchronously and returns no error.
+/// A panic leaves its report in the outcome.
+fn declare_static_finalize<'context>(
+    module: &Module<'context>,
+    mappings: &CodegenMappings,
+    mapping: &CodegenStaticStorageMapping,
+    storage: PointerValue<'context>,
+    types: &mut LlvmTypeMappings<'context, '_>,
+) -> Result<FunctionValue<'context>, CodegenFailure> {
+    let name = mapping.finalize_name();
+
+    if let Some(callback) = module.get_function(&name) {
+        return Ok(callback);
+    }
+
+    let callback = crate::native::declare_callback(
+        module,
+        &name,
+        "static.finalize",
+        types.context().void_type().fn_type(&[pointer_type(types)?.into()], false),
+        types.target(),
+    );
+
+    let builder = types.context().create_builder();
+
+    let entry = callback
+        .get_first_basic_block()
+        .expect("static-storage realization requires an established mapping or value");
+
+    builder.position_at_end(entry);
+
+    if let Some(instance) = mapping.finalize() {
+        let (function, signature) = mapped_instance_function(module, mappings, instance);
+
+        assert!(
+            matches!(signature.result(), CodegenResultMapping::Void),
+            "the finalizer of disposable static {:?} must return unit",
+            mapping.instance()
+        );
+
+        crate::mapping::invoke_with_outcome(
+            &builder,
+            function,
+            signature,
+            &[storage.into()],
+            static_outcome(callback),
+            "",
+            types,
+        )?;
+    }
+
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
+
+    Ok(callback)
 }
 
 fn declare_static_lifecycle_phase<'context>(
@@ -566,7 +624,7 @@ fn declare_static_detach<'context>(
         builder
             .build_store(attachment, context.i64_type().const_zero())
             .map_err(CodegenFailure::backend_library)?;
-    } else if mapping.finalization().is_some() || mapping.destroy().is_some() {
+    } else if mapping.finalize().is_some() || mapping.destroy().is_some() {
         builder
             .build_store(storage, initializer.get_type().const_zero())
             .map_err(CodegenFailure::backend_library)?;

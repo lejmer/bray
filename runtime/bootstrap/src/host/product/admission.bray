@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
 using std.memory;
-using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 
@@ -24,30 +23,13 @@ internal func admission_failure(pos status: u32) -> u32
     };
 }
 
-trusted internal func synchronous_start(pos finalizer: Finalizer) -> SynchronousStart
-    requires(trusted native_host(), finalizer.execution == 1)
-    uses(layout_reinterpret)
-{
-    let address = trusted lambda(pos finalizer: Finalizer) -> FunctionPointer<SynchronousStart>
-        requires(trusted native_host(), finalizer.execution == 1)
-        ensures(trusted core.memory.callable_address_valid<SynchronousStart>(pointer = result))
-        executes(pure, total)
-        uses(layout_reinterpret)
-    {
-        return trusted std.memory.function.from_data<SynchronousStart>(finalizer.start.address);
-    };
-
-    return trusted std.memory.callable_from_pointer<SynchronousStart>(trusted address(finalizer));
-}
-
 trusted internal func admit_static(
     pos identity: Identity,
     pos prepare: Transition,
     pos finalizer: Finalizer,
     pos destroy: Destroy,
-    pos detach: Transition,
-    pos execution: &(NativeExecution?)
-) -> Result<AdmittedStatic, u32>
+    pos detach: Transition
+) -> AdmittedStatic?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
@@ -56,42 +38,11 @@ trusted internal func admit_static(
         identity = identity,
         prepare = prepare,
         admission = finalizer.admission,
+        run_finalizer = finalizer.run,
         destroy = destroy,
         detach = detach,
-        source = false,
-        resolution = false,
-        finalization = Finalization.None
+        source = false
     };
-
-    if finalizer.execution == 1
-    {
-        owner.finalization = Finalization.Synchronous(trusted synchronous_start(finalizer));
-    }
-    else if finalizer.execution == 2
-    {
-        if let ?service = execution
-        {
-            let mut frame: usize = 0;
-            let destination = std.memory.address_of_mut<usize>(&mut frame);
-
-            let status = trusted service.admit(std.memory.address_of<NativeExecution>(&service), destination);
-
-            if status != 0
-            {
-                return Error(admission_failure(status));
-            }
-
-            owner.finalization = Finalization.Asynchronous(finalizer, frame, service);
-        }
-        else
-        {
-            return Error(3);
-        }
-    }
-    else if finalizer.execution != 0
-    {
-        return Error(3);
-    }
 
     let mut outcome = trusted completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
@@ -104,12 +55,13 @@ trusted internal func admit_static(
 
     _ = trusted bray.runtime.bootstrap.consume_primary(value.primary, value.remaining, value.reserved, 1);
 
+    // Rejected outgoing admission leaves no owner to publish.
     if !owner.source
     {
-        return Error(7);
+        return none;
     }
 
-    return Ok(owner);
+    return owner;
 }
 
 trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(Execution?), u32>
@@ -119,15 +71,7 @@ trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(
     let factory: ExecutionFactory = match consume trusted execution_factory(descriptor)
     {
         case ?factory { yield factory; }
-        case none
-        {
-            if descriptor.asynchronous != 0
-            {
-                return Error(3);
-            }
-
-            return Ok(none);
-        }
+        case none { return Ok(none); }
     };
 
     // Construct the owner before the native factory can publish a resource.
@@ -149,7 +93,7 @@ trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(
     let mut storage = std.memory.uninit<NativeExecution>();
     let destination = trusted output(&mut storage);
 
-    let status = trusted factory(descriptor.asynchronous, destination);
+    let status = trusted factory(destination);
 
     if status != 0
     {

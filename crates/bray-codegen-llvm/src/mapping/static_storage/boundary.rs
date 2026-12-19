@@ -1,9 +1,6 @@
-use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenInstanceKey, CodegenMappings};
-use inkwell::builder::Builder;
+use bray_codegen::{CodegenCallableSignature, CodegenInstanceKey, CodegenMappings};
 use inkwell::module::Module;
 use inkwell::values::{FunctionValue, PointerValue};
-
-use super::super::LlvmTypeMappings;
 
 pub(super) fn mapped_instance_function<'context, 'mappings>(
     module: &Module<'context>,
@@ -29,46 +26,4 @@ pub(super) fn static_outcome(callback: FunctionValue<'_>) -> PointerValue<'_> {
             _ => None,
         })
         .expect("static callback must carry its outcome pointer")
-}
-
-pub(super) fn branch_on_static_failure<'context>(
-    builder: &Builder<'context>,
-    callback: FunctionValue<'context>,
-    types: &LlvmTypeMappings<'context, '_>,
-) -> Result<inkwell::basic_block::BasicBlock<'context>, CodegenFailure> {
-    let context = types.context();
-
-    let outcome = builder
-        .build_load(
-            crate::native::run_outcome_type(context, types.target()),
-            static_outcome(callback),
-            "static.outcome",
-        )
-        .map_err(CodegenFailure::backend_library)?
-        .into_struct_value();
-
-    let state = builder
-        .build_extract_value(outcome, 0, "static.state")
-        .map_err(CodegenFailure::backend_library)?
-        .into_int_value();
-
-    let completed = builder
-        .build_int_compare(
-            inkwell::IntPredicate::EQ,
-            state,
-            state.get_type().const_zero(),
-            "static.completed",
-        )
-        .map_err(CodegenFailure::backend_library)?;
-
-    let continued = context.append_basic_block(callback, "static.continue");
-    let failed = context.append_basic_block(callback, "static.failed");
-
-    builder
-        .build_conditional_branch(completed, continued, failed)
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder.position_at_end(failed);
-
-    Ok(continued)
 }

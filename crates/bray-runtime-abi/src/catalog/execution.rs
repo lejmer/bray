@@ -584,7 +584,7 @@ macro_rules! runtime_role_catalog {
             }
             ProductExecutionProvider {
                 "Acquire demanded execution resources for the Bray-owned product terminal state.", "product_execution_provider",
-                native: (PRODUCT_EXECUTION_PROVIDER_SYMBOL = "bray_runtime_product_execution_provider", [U32, Pointer] -> U32),
+                native: (PRODUCT_EXECUTION_PROVIDER_SYMBOL = "bray_runtime_product_execution_provider", [Pointer] -> U32),
                 service: Host,
                 call_hook: (),
                 compiler: Bray [] -> Void,

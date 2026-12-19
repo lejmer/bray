@@ -67,15 +67,12 @@ typedef uintptr_t (*static_access)(void);
 typedef void (*static_cleanup)(uint32_t abandoned, void* outcome);
 typedef void (*static_transition)(void);
 typedef void (*static_admission)(uint32_t operation, void* outcome);
-typedef uint32_t (*static_finalizer_start)(uintptr_t destination, void* outcome);
-typedef uint32_t (*static_finalizer_resolve)(uintptr_t completion, uintptr_t incident, void* outcome);
+typedef void (*static_finalize)(void* outcome);
 
 typedef struct
 {
-    uint32_t execution;
     static_admission admission;
-    static_finalizer_start start;
-    static_finalizer_resolve resolve;
+    static_finalize finalize;
 } static_finalizer;
 
 typedef struct
@@ -106,7 +103,6 @@ typedef static_host_entry (*static_host_lookup)(size_t index);
 typedef struct
 {
     uint32_t abi_version;
-    uint32_t reserved;
     uint8_t identity[32];
     static_host_lookup static_entry;
     size_t static_count;

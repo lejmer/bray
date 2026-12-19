@@ -17,8 +17,7 @@ pub use model::{
     NativeCleanupIncident, NativeCleanupIncidentDestroyCallback, NativeCleanupIncidentReportCallback,
     NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
     NativeProductIdentity, NativeStaticAccessCallback, NativeStaticAdmissionCallback, NativeStaticCleanupCallback,
-    NativeStaticDuration, NativeStaticFinalizer, NativeStaticFinalizerExecution, NativeStaticFinalizerResolveCallback,
-    NativeStaticFinalizerStartCallback, NativeStaticFinalizerStatus, NativeStaticHostEntry, NativeStaticIdentity,
-    NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
+    NativeStaticDuration, NativeStaticFinalizeCallback, NativeStaticFinalizer, NativeStaticHostEntry,
+    NativeStaticIdentity, NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
     PRODUCT_HOST_ABI_VERSION,
 };

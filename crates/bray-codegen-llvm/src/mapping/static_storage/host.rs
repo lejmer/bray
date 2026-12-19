@@ -15,17 +15,10 @@ use super::storage::pointer_type;
 #[derive(Clone, Copy)]
 pub(super) struct StaticLifecycleCallbacks<'context> {
     pub(super) prepare: FunctionValue<'context>,
-    pub(super) finalizer: StaticFinalizerCallbacks<'context>,
+    pub(super) admission: FunctionValue<'context>,
+    pub(super) finalize: FunctionValue<'context>,
     pub(super) destroy: FunctionValue<'context>,
     pub(super) detach: FunctionValue<'context>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct StaticFinalizerCallbacks<'context> {
-    pub(super) execution: u64,
-    pub(super) admission: FunctionValue<'context>,
-    pub(super) start: FunctionValue<'context>,
-    pub(super) resolve: FunctionValue<'context>,
 }
 
 pub(super) fn declare_thread_static_registration<'context>(
@@ -61,7 +54,7 @@ pub(super) fn declare_thread_static_registration<'context>(
         descriptor.as_pointer_value().into(),
         crate::native::identity_value(context, entry.identity().bytes()).into(),
         callbacks.prepare.as_global_value().as_pointer_value().into(),
-        static_finalizer_value(context, callbacks.finalizer, pointer).into(),
+        static_finalizer_value(context, callbacks, pointer).into(),
         callbacks.destroy.as_global_value().as_pointer_value().into(),
         callbacks.detach.as_global_value().as_pointer_value().into(),
     ]);
@@ -129,7 +122,7 @@ pub(super) fn declare_static_host_entry<'context>(
         storage.into(),
         accessor.as_global_value().as_pointer_value().into(),
         callbacks.prepare.as_global_value().as_pointer_value().into(),
-        static_finalizer_value(context, callbacks.finalizer, pointer).into(),
+        static_finalizer_value(context, callbacks, pointer).into(),
         callbacks.destroy.as_global_value().as_pointer_value().into(),
         callbacks.detach.as_global_value().as_pointer_value().into(),
         dependency.as_global_value().as_pointer_value().into(),
@@ -279,7 +272,7 @@ pub(super) fn declare_product_host<'context>(
         types.target().machine().object_format(),
     )?;
 
-    let execution = if product_host.execution().is_some() {
+    let execution = if product_host.execution() {
         crate::native::declare_runtime_function(
             module,
             context,
@@ -296,13 +289,6 @@ pub(super) fn declare_product_host<'context>(
         context
             .i32_type()
             .const_int(u64::from(bray_runtime_abi::PRODUCT_HOST_ABI_VERSION), false)
-            .into(),
-        context
-            .i32_type()
-            .const_int(
-                u64::from(product_host.execution() == Some(bray_symbols::CallableExecution::Asynchronous)),
-                false,
-            )
             .into(),
         crate::native::identity_value(context, product_host.identity().bytes()).into(),
         static_entry.as_global_value().as_pointer_value().into(),
@@ -519,27 +505,17 @@ fn static_finalizer_type<'context>(
     context: &'context inkwell::context::Context,
     pointer: PointerType<'context>,
 ) -> StructType<'context> {
-    context.struct_type(
-        &[
-            context.i32_type().into(),
-            pointer.into(),
-            pointer.into(),
-            pointer.into(),
-        ],
-        false,
-    )
+    context.struct_type(&[pointer.into(), pointer.into()], false)
 }
 
 fn static_finalizer_value<'context>(
     context: &'context inkwell::context::Context,
-    finalizer: StaticFinalizerCallbacks<'context>,
+    callbacks: StaticLifecycleCallbacks<'context>,
     pointer: PointerType<'context>,
 ) -> inkwell::values::StructValue<'context> {
     static_finalizer_type(context, pointer).const_named_struct(&[
-        context.i32_type().const_int(finalizer.execution, false).into(),
-        finalizer.admission.as_global_value().as_pointer_value().into(),
-        finalizer.start.as_global_value().as_pointer_value().into(),
-        finalizer.resolve.as_global_value().as_pointer_value().into(),
+        callbacks.admission.as_global_value().as_pointer_value().into(),
+        callbacks.finalize.as_global_value().as_pointer_value().into(),
     ])
 }
 
@@ -550,7 +526,6 @@ fn product_host_descriptor_type<'context>(
 ) -> StructType<'context> {
     context.struct_type(
         &[
-            context.i32_type().into(),
             context.i32_type().into(),
             product_identity_type(context).into(),
             pointer.into(),
