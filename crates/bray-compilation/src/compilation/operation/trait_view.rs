@@ -450,7 +450,8 @@ pub(in crate::compilation) fn trait_declaration<'a>(
         .expect("a resolved trait has a source or imported declaration"))
 }
 
-fn view_member<'a>(
+/// Returns the source or imported declaration of a trait's callable member.
+pub(in crate::compilation) fn view_member<'a>(
     context: &'a CompilationBindingContext<'_>,
     member: TraitCallableMemberSymbolId,
 ) -> Result<&'a bray_symbols::TraitCallableMemberSymbol, FactQueryError> {
