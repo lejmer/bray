@@ -301,6 +301,30 @@ fn contextual_numeric_operations_do_not_retain_provisional_diagnostics() {
 }
 
 #[test]
+fn conversion_targets_adapt_the_literals_they_convert() {
+    let adapted = compilation(concat!(
+        "module app;\n",
+        "func main()\n",
+        "{\n",
+        "    let small = 100 as i8;\n",
+        "    let negative = (-100) as i8;\n",
+        "    let negated = -100 as i8;\n",
+        "    let wide = 5_000_000_000 as i64;\n",
+        "    let real = 0.5 as r32;\n",
+        "}\n",
+    ));
+
+    assert!(adapted.check_diagnostics().is_empty(), "{:#?}", adapted.check_diagnostics());
+
+    let unrepresentable = compilation("module app; func main() { let value = 200 as i8; }");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        unrepresentable.check_diagnostics(),
+        DiagnosticKind::CheckingConstantLiteralNotRepresentable,
+    );
+}
+
+#[test]
 fn callable_values_are_classified_from_converged_types() {
     let compilation = compilation(concat!(
         "module app;\n",

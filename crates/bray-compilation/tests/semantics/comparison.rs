@@ -4,7 +4,7 @@ use bray_symbols::ConstantValueKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
-use crate::test_support::{compilation, source_constant_value};
+use crate::test_support::{compilation, source_constant_value, source_function_body_key};
 
 const VERSIONS: &str = r#"
     module app;
@@ -511,6 +511,54 @@ fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
     assert!(hinted("Unordered"));
     assert!(hinted("r32?"));
     assert!(!hinted("Plain"));
+}
+
+#[test]
+fn generic_comparisons_test_the_ordering_that_compare_returns() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        func before<T>(pos left: T, pos right: T) -> bool
+            with(T: Comparable<T>, disposable<T>())
+        {
+            return left < right;
+        }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let lowered = compilation
+        .lowered_unit(source_function_body_key(&compilation, "before"))
+        .expect("a generic comparison lowers");
+
+    let mir = crate::test_support::lowered_mir(&lowered);
+    let values = compilation.semantic_value_store().expect("semantic values publish");
+
+    let results = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            bray_ir::MirOperationKind::Call(call) if call.trait_dispatch().is_some() => Some(call.result()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    // The call returns `Ordering?`. The operator's `bool` comes from testing that result.
+    let [bray_bound_tree::BoundCallResult::Immediate(result)] = results.as_slice() else {
+        panic!("a generic comparison makes one dispatched call, got {results:?}");
+    };
+
+    assert!(
+        matches!(values.type_data(*result), bray_symbols::TypeData::Nullable(_)),
+        "{:?}",
+        values.type_data(*result)
+    );
 }
 
 #[test]

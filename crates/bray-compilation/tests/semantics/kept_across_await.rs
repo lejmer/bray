@@ -1,6 +1,7 @@
 //! Values that an async body keeps while it waits, when the task can continue on another thread.
 
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
 
 use crate::test_support::compilation;
 
@@ -201,4 +202,41 @@ fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
     );
 
     assert_eq!(kept_values(&given), []);
+}
+
+#[test]
+fn a_kept_loop_cursor_is_named_by_its_type() {
+    let source = "module app;
+
+        struct Owner
+        {
+            async finalize() { await pause(); }
+        }
+
+        async func pause() {}
+
+        async func first(pos count: usize)
+        {
+            let owners = { each digit in 0..count { yield Owner {}; } };
+            let owner: Owner = for item in move owners { break item; } else { panic(\"\"); };
+        }";
+
+    let messages = compilation(source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingValueKeptAcrossAwait)
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+        .collect::<Vec<_>>();
+
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.contains("GeneratorMoveCursor<app.Owner>")),
+        "{messages:#?}"
+    );
+
+    assert!(
+        messages.iter().all(|message| !message.contains("unknown type")),
+        "{messages:#?}"
+    );
 }
