@@ -79,12 +79,14 @@ pub(super) fn claim<'context>(
 
     // The same bundle admits frame bytes and one primary report before capture
     // transfer. Keep the claimed record with its inactive owner through dispatch.
+    let outgoing_field = crate::native::activation::HEADER_OUTGOING_FIELD;
+
     let outgoing = builder
-        .build_struct_gep(header_type, header, 16, "frame.outgoing")
+        .build_struct_gep(header_type, header, outgoing_field, "frame.outgoing")
         .map_err(CodegenFailure::backend_library)?;
 
     let records_type = header_type
-        .get_field_type_at_index(16)
+        .get_field_type_at_index(outgoing_field)
         .expect("activation header owns its outgoing records")
         .into_struct_type();
 

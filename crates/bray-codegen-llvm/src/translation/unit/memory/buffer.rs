@@ -258,9 +258,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (source, _) = self.memory_aggregate_operand(source, *source_type, 3)?;
 
-        llvm(self.builder.build_store(destination, source))?;
-
-        Ok(())
+        self.store_value(destination, source, *source_type)
     }
 
     pub(super) fn translate_raw_buffer_relocate(

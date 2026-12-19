@@ -26,6 +26,10 @@ pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &Cod
     )
 }
 
+/// Index of the outgoing report records in [`header_type`].
+pub(crate) const HEADER_OUTGOING_FIELD: u32 = 15;
+
+/// Mirrors the runtime's `bray.runtime.bootstrap.activation.Header` field for field.
 pub(crate) fn header_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let word = super::pointer_integer_type(context, target);
     let records = context.struct_type(&[word.into(), word.into(), word.into()], false);
@@ -47,7 +51,6 @@ pub(crate) fn header_type<'context>(context: &'context Context, target: &Codegen
             context.i32_type().into(),
             context.i32_type().into(),
             super::frame_progress_type(context).into(),
-            records.into(),
             records.into(),
             word.into(),
             super::frame_progress_type(context).into(),
