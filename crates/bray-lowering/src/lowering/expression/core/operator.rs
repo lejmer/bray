@@ -338,33 +338,23 @@ impl Lowerer<'_> {
                 self.lower_trait_binary_result(id, operator, current, source, value)
             }
             OperatorTarget::TraitConstraint { member, requirement, .. } => {
+                let call_result_type = self.trait_binary_result_type(operator, result_type)?;
+
                 let (current, value) = self.push_checked_call(
                     id,
                     current,
                     Self::retained_source(&source),
                     MirCall::protocol(
                         MirCallTarget::Direct(MirCallableReference::new(member, CallableAbi::Bray)),
-                        BoundCallResult::Immediate(result_type),
+                        BoundCallResult::Immediate(call_result_type),
                         [left, right],
                         [],
                     )
                     .with_trait_dispatch(requirement),
-                    result_type,
+                    call_result_type,
                 )?;
 
-                if operator == BoundOperator::NotEqual {
-                    let value = self.push_typed_value_operation(
-                        id,
-                        current,
-                        Self::retained_source(&source),
-                        MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: value },
-                        result_type,
-                    )?;
-
-                    Ok((current, value))
-                } else {
-                    Ok((current, value))
-                }
+                self.lower_trait_binary_result(id, operator, current, source, value)
             }
         }
     }
