@@ -8,6 +8,7 @@ func result() -> i32
 }
 
 func generated_count<T>(pos create: func() -> T) -> usize
+    with(disposable<T>())
 {
     return fixture.base.numbers.produce_and_consume<T>(create);
 }

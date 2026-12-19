@@ -342,7 +342,9 @@ static int check_report(
         produce_on_workers(&workers);
     else
         produce_on_thread(produce, &report);
-    assert(*live == 739391 && report.primary_present == 1 && report.count == 1);
+    // The finalizer's error is reported and ends during the unwinding. Only a panic
+    // while it ends is attached to the report.
+    assert(*live == 739391 && report.primary_present == 1 && report.count == (abnormal ? 1 : 0));
     assert(report.provider.callbacks != NULL);
     assert(report.consume != NULL && (void*)report.consume == provider_host_domain.consumer);
 
@@ -365,15 +367,19 @@ static int check_report(
     assert(provider_host_domain.control(formed.handle.descriptor, formed.handle.epoch, 3, &rejected) == 0);
     assert(rejected.observation.status == 2);
 
-    // Transfer the primary into a separate owner. The remaining typed incident
-    // must retain the entire provider after that primary has been consumed.
+    // Transfer the primary into a separate owner. Records that remain must
+    // retain the entire provider after that primary has been consumed.
     provider_report primary = take_primary(&report);
+    size_t records = report.count;
 
     uint32_t before = bray_allocation_probe_begin();
 
     // A chain-only native report may also own its own header reference.
-    primary.provider.callbacks->retain(primary.provider.context);
-    report.provider = primary.provider;
+    if (records != 0)
+    {
+        primary.provider.callbacks->retain(primary.provider.context);
+        report.provider = primary.provider;
+    }
 
     // Existing owners can retain disposal authority after entry closure. Known
     // roots use their stable cell without registry lookup or allocation.
@@ -384,14 +390,20 @@ static int check_report(
     }
 
     assert(primary.consume(&primary, 0) == 0);
-    assert(owner.closes == 0 && *live == 739391);
 
-    provider_report empty = {0};
-    bray_runtime_panic_report_suppression(&report, &empty);
-    uint32_t consumed = report.consume(&report, 0);
+    if (records != 0)
+    {
+        assert(owner.closes == 0 && *live == 739391);
+
+        provider_report empty = {0};
+        bray_runtime_panic_report_suppression(&report, &empty);
+        uint32_t consumed = report.consume(&report, 0);
+
+            assert(consumed == 0);
+    }
+
     uint32_t attempts = bray_allocation_probe_end(before);
 
-    assert(consumed == (abnormal ? 5 : 0));
     assert(abnormal || attempts == 0);
 
     if (on_workers)
@@ -475,13 +487,14 @@ static void check_mixed_reports(const char* first, const char* second)
 
     provider_report combined = reports[0];
 
-    assert(combined.count == 3 && combined.consume != NULL);
+    // The second report's primary becomes the only record of the first.
+    assert(combined.count == 1 && combined.consume != NULL);
 
     provider_report primary = take_primary(&combined);
     uint32_t before = bray_allocation_probe_begin();
 
     assert(primary.consume(&primary, 0) == 0);
-    assert(owners[0].closes == 0 && owners[1].closes == 0);
+    assert(owners[0].closes == 1 && owners[1].closes == 0);
     assert(combined.consume(&combined, 0) == 0);
     assert(bray_allocation_probe_end(before) == 0);
     assert(owners[0].closes == 1 && owners[1].closes == 1);

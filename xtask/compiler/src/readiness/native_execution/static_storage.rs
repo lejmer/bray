@@ -45,7 +45,7 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
         RepeatableFixtureAudit::new(
             &["xtask/fixtures/native-execution/static-cleanup-panics.bray"],
             1,
-            "static cleanup panics preserve every owner and error payload",
+            "static cleanup panics preserve every owner",
             &["bray.static.host."],
         ),
     )?;

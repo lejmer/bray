@@ -34,6 +34,7 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let context = self.binding_context(cancellation)?;
 
+        let values = self.semantic_value_store()?;
         let mut conditions = Vec::new();
         let mut equalities = Vec::new();
 
@@ -45,6 +46,16 @@ impl Compilation {
             let constraints = constraints.value().constraints();
 
             conditions.extend(stated_conditions(constraints));
+
+            // A copyable type declares no finalizer or destructor, so it can end anywhere.
+            for (subject, application) in constraints
+                .iter()
+                .filter_map(|constraint| constraint.trait_satisfaction_requirement())
+            {
+                if self.is_copyable_trait(values.trait_application_data(application).definition())? {
+                    conditions.push((TypeCondition::Disposable, subject));
+                }
+            }
 
             equalities.extend(
                 constraints

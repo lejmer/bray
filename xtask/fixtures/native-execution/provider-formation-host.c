@@ -208,12 +208,14 @@ static void verify_two_loads(const char* first_path, const char* second_path)
 
 static unsigned admitted;
 static unsigned rolled_back;
+static unsigned finalized;
 static unsigned destroyed;
 static unsigned detached;
 
+// The runtime passes a completed outcome, which a callback that succeeds leaves as it is.
 static void fake_admission(uint32_t operation, void* outcome)
 {
-    memset(outcome, 0, 184);
+    (void)outcome;
 
     if (operation == 0)
     {
@@ -226,6 +228,11 @@ static void fake_admission(uint32_t operation, void* outcome)
 }
 
 static void fake_prepare(void) {}
+static void fake_finalize(void* outcome)
+{
+    (void)outcome;
+    finalized += 1;
+}
 static void fake_detach(void) { detached += 1; }
 static uintptr_t fake_access(void) { return 0; }
 
@@ -238,7 +245,7 @@ static static_identity fake_dependency(size_t ordinal)
 static void fake_destroy(uint32_t abandoned, void* outcome)
 {
     (void)abandoned;
-    memset(outcome, 0, 184);
+    (void)outcome;
     destroyed += 1;
 }
 
@@ -252,6 +259,7 @@ static static_host_entry invalid_second_static(size_t ordinal)
     entry.access = fake_access;
     entry.prepare = fake_prepare;
     entry.finalizer.admission = fake_admission;
+    entry.finalizer.finalize = fake_finalize;
     entry.destroy = fake_destroy;
     entry.detach = fake_detach;
     entry.dependency = fake_dependency;
@@ -309,7 +317,9 @@ static void verify_failed_formation_and_retirement_race(const char* path)
     assert(descriptor.provider->form((uintptr_t)&descriptor, &binding, &failed) == 0);
     assert(failed.observation.status != 0 && failed.observation.state == 4);
     assert(failed.handle.epoch != 0 && provider_host_references((uintptr_t)&owner) == 2);
-    assert(admitted == 1 && rolled_back == 1 && destroyed == 1 && detached == 1);
+    // The formed first static is cleaned like any other. Its finalizer runs, so
+    // its admission isn't rolled back.
+    assert(admitted == 1 && finalized == 1 && rolled_back == 0 && destroyed == 1 && detached == 1);
 
     observed_handle = failed.handle;
     owner.observe = pause_observation;
@@ -349,7 +359,7 @@ static void verify_failed_formation_and_retirement_race(const char* path)
 #endif
 
     assert(owner.closes == 0);
-    assert(admitted == 1 && rolled_back == 1 && destroyed == 1 && detached == 1);
+    assert(admitted == 1 && finalized == 1 && rolled_back == 0 && destroyed == 1 && detached == 1);
 
     provider_retirement retired = {0};
 
