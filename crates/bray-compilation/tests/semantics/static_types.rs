@@ -115,6 +115,26 @@ fn a_borrow_of_a_thread_local_static_stays_in_the_body_that_makes_it() {
 }
 
 #[test]
+fn a_thread_local_static_can_keep_a_borrow_of_another_one_on_the_same_thread() {
+    let outliving = (
+        DiagnosticKind::CheckingStaticDependencyOutlivesOwner,
+        vec![DiagnosticNoteKind::MarkStaticThreadLocal],
+    );
+
+    let source = |directive: &str| {
+        format!(
+            "struct Holder {{ value: &u32; }}\n@thread_local static Cache: u32 = 0;\n\
+             {directive}static Current: Holder = Holder {{ value = &Cache }};"
+        )
+    };
+
+    assert_eq!(errors(&source("@thread_local ")), []);
+
+    // A product static outlives the thread.
+    assert_eq!(errors(&source("")), std::slice::from_ref(&outliving));
+}
+
+#[test]
 fn a_thread_local_static_holds_no_value_that_only_exists_on_the_main_thread() {
     let window = "struct Window\n    requires(main_thread_execution())\n{\n    id: u32;\n}\n";
 
