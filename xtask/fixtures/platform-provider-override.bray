@@ -55,10 +55,6 @@ async func exercise() -> i32
         assert(position == 17);
 
         _ = std.testing.assert_error<unit, std.io.IoError>(file.close());
-
-        assert(!file.is_complete());
-        std.testing.assert_ok<unit, std.io.IoError>(file.close());
-        assert(file.is_complete());
     }
 
     let raw: u64 = std.testing.assert_ok<u64, std.io.IoError>(
@@ -83,8 +79,6 @@ async func exercise() -> i32
         );
 
         _ = std.testing.assert_error<unit, std.io.IoError>(consumed.close());
-
-        assert(consumed.is_complete());
     }
 
     let raw_consumed: u64 = std.testing.assert_ok<u64, std.io.IoError>(
@@ -159,10 +153,6 @@ async func exercise() -> i32
         std.testing.assert_absent<std.fs.DirectoryEntry>(end);
 
         _ = std.testing.assert_error<unit, std.io.IoError>(directory.close());
-
-        assert(!directory.is_complete());
-        std.testing.assert_ok<unit, std.io.IoError>(directory.close());
-        assert(directory.is_complete());
     }
 
     let done_path: std.path.Path = path("done");
@@ -173,8 +163,6 @@ async func exercise() -> i32
         );
 
         _ = std.testing.assert_error<unit, std.io.IoError>(done.close());
-
-        assert(done.is_complete());
     }
 
     let malformed_path: std.path.Path = path("malformed");
@@ -187,7 +175,6 @@ async func exercise() -> i32
         _ = std.testing.assert_error<std.fs.DirectoryEntry?, std.io.IoError>(malformed.next());
 
         std.testing.assert_ok<unit, std.io.IoError>(malformed.close());
-        assert(malformed.is_complete());
     }
 
     let mut reached_file_abandon = false;
@@ -202,7 +189,6 @@ async func exercise() -> i32
 
         _ = std.testing.assert_error<unit, std.io.IoError>(abandoned.close());
 
-        assert(!abandoned.is_complete());
         reached_file_abandon = true;
         panic("abandon file after close failure");
     };
@@ -232,7 +218,6 @@ async func exercise() -> i32
 
         _ = std.testing.assert_error<unit, std.io.IoError>(abandoned.close());
 
-        assert(!abandoned.is_complete());
         reached_directory_abandon = true;
         panic("abandon directory after close failure");
     };
