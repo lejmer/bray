@@ -200,6 +200,7 @@ struct HashSetReadCursor<Value>
 {
     internal set: &HashSet<Value>;
     internal mut index: usize = 0;
+    internal mut left: usize;
 }
 
 impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
@@ -209,6 +210,13 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
     mut func next() -> (&Value)?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
 
         while self.index < bucket_count
@@ -234,6 +242,8 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
     }
 }
 
+impl HashSetReadCursorFinite = HashSetReadCursor<Value>(FiniteIterator) {}
+
 impl HashSetReadIterable = &HashSet<Value>(Iterable)
 {
     type Element = &Value;
@@ -241,9 +251,12 @@ impl HashSetReadIterable = &HashSet<Value>(Iterable)
 
     consume func iterate() -> HashSetReadCursor<Value>
     {
+        let left: usize = self.length();
+
         return
         {
             set = self,
+            left = left,
         };
     }
 }
@@ -253,6 +266,7 @@ struct HashSetMoveCursor<Value>
 {
     internal mut set: HashSet<Value>;
     internal mut index: usize = 0;
+    internal mut left: usize;
 }
 
 impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
@@ -262,6 +276,13 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
     mut func next() -> Value?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
 
         while self.index < bucket_count
@@ -289,6 +310,8 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
     }
 }
 
+impl HashSetMoveCursorFinite = HashSetMoveCursor<Value>(FiniteIterator) {}
+
 impl HashSetMoveIterable = HashSet<Value>(Iterable)
 {
     type Element = Value;
@@ -296,9 +319,12 @@ impl HashSetMoveIterable = HashSet<Value>(Iterable)
 
     consume func iterate() -> HashSetMoveCursor<Value>
     {
+        let left: usize = self.length();
+
         return
         {
             set = self,
+            left = left,
         };
     }
 }

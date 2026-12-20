@@ -18,9 +18,10 @@ use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
+use super::known::gaps;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
-use super::recursion::{CallSizes, InputSize, RecursiveCall};
+use super::recursion::{CallSizes, InputSize, RecursiveCall, endless_call};
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
@@ -595,13 +596,16 @@ impl<'body> Obligations<'body> {
         self.premises.call_sizes(self.known()?, caller, sizes, calls)
     }
 
-    /// Returns how the sizes of the inputs where the body returns at some `returns` compare to those where it started.
-    pub fn returned_sizes(
+    /// Returns one of some `returns` that may repeat forever, when no measure built from the `sizes` of the inputs gets
+    /// smaller on every return from the start of the body.
+    pub fn endless_return(
         &self,
         sizes: &[InputSize],
         returns: &[BodyLocation],
-    ) -> Result<Vec<CallSizes>, SemanticValueStoreError> {
-        Ok(self.premises.returned_sizes(self.known()?, sizes, returns))
+    ) -> Result<Option<CallSizes>, SemanticValueStoreError> {
+        let returned = self.premises.returned_sizes(self.known()?, sizes, returns);
+
+        Ok(endless_call(&returned, &[sizes.len() + gaps(sizes).len()]).cloned())
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some

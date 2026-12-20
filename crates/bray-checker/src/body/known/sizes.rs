@@ -75,6 +75,9 @@ impl BodyPremises<'_> {
 
     /// Returns how the sizes of the inputs where the body returns compare to those where it started, at each of some
     /// returns. Each return counts as a call from the body to itself.
+    ///
+    /// After the sizes come the gaps `b - a` between two amounts of one type, in the order of [`gaps`]. A gap gets
+    /// smaller where `a < b` held at the start, `a` grew, and `b` didn't.
     pub(in crate::body) fn returned_sizes(
         &self,
         known: &KnownFacts,
@@ -93,24 +96,64 @@ impl BodyPremises<'_> {
                     self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
                 });
 
+                let next = sizes.iter().map(|size| self.sized(size, &returned)).collect::<Vec<_>>();
+                let gaps = gaps(sizes);
                 let mut returned_sizes = CallSizes::unknown(0, 0, source(self.unit, *location));
 
                 returned_sizes.changes = sizes
                     .iter()
-                    .map(|size| {
-                        let next = self.sized(size, &returned);
-
-                        sizes
+                    .zip(&next)
+                    .map(|(size, next)| {
+                        let mut changes = sizes
                             .iter()
                             .zip(&start)
-                            .map(|(before, start)| self.change(&mut facts, (size, &next), (before, start), false))
-                            .collect()
+                            .map(|(before, start)| self.change(&mut facts, (size, next), (before, start), false))
+                            .collect::<Vec<_>>();
+
+                        changes.resize(sizes.len() + gaps.len(), SizeChange::Unknown);
+
+                        changes
                     })
                     .collect();
+
+                for (position, &(low, high)) in gaps.iter().enumerate() {
+                    let mut changes = vec![SizeChange::Unknown; sizes.len() + gaps.len()];
+
+                    changes[sizes.len() + position] =
+                        self.gap_change(&mut facts, (&start[low], &next[low]), (&start[high], &next[high]));
+
+                    returned_sizes.changes.push(changes);
+                }
 
                 returned_sizes
             })
             .collect()
+    }
+
+    /// Returns how the gap `high - low` changes from the start to the next values.
+    fn gap_change(
+        &self,
+        facts: &mut Facts,
+        (low, next_low): (&ExecutionCondition, &ExecutionCondition),
+        (high, next_high): (&ExecutionCondition, &ExecutionCondition),
+    ) -> SizeChange {
+        if [low, next_low, high, next_high].iter().any(|term| term.contains_unknown()) {
+            return SizeChange::Unknown;
+        }
+
+        let mut holds = |operator, left: &ExecutionCondition, right: &ExecutionCondition| {
+            self.prove(facts, &compare(operator, left.clone(), right.clone()))
+        };
+
+        if !holds(BoundOperator::LessEqual, next_high, high) {
+            SizeChange::Unknown
+        } else if holds(BoundOperator::Less, low, next_low) && holds(BoundOperator::Less, low, high) {
+            SizeChange::Smaller
+        } else if holds(BoundOperator::LessEqual, low, next_low) {
+            SizeChange::NotLarger
+        } else {
+            SizeChange::Unknown
+        }
     }
 
     /// Returns what the inputs of a called declaration hold when the call starts, as far as it's known.
@@ -192,4 +235,19 @@ impl BodyPremises<'_> {
             }
         }
     }
+}
+
+/// Returns the pairs of positions of two amounts of one type, lower one first, whose gap can measure progress.
+pub(in crate::body) fn gaps(sizes: &[InputSize]) -> Vec<(usize, usize)> {
+    let amount = |size: &InputSize| match size.kind {
+        SizeKind::Amount(ty) => Some(ty),
+        SizeKind::Length(_) | SizeKind::Contents => None,
+    };
+
+    (0..sizes.len())
+        .flat_map(|low| (0..sizes.len()).map(move |high| (low, high)))
+        .filter(|&(low, high)| {
+            low != high && amount(&sizes[low]).is_some() && amount(&sizes[low]) == amount(&sizes[high])
+        })
+        .collect()
 }

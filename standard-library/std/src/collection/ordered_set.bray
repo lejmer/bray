@@ -227,9 +227,12 @@ struct OrderedSet<Value>
 
         let (upper, inclusive) = ordered_bound_end<Value>(end);
 
+        let left: usize = self.length();
+
         return
         {
             set = &self,
+            left = left,
             current = first,
             upper = upper,
             upper_inclusive = inclusive,
@@ -261,6 +264,7 @@ struct OrderedSetReadCursor<Value>
 {
     internal set: &OrderedSet<Value>;
     internal mut current: usize?;
+    internal mut left: usize;
 }
 
 impl OrderedSetReadCursorIterator = OrderedSetReadCursor<Value>(Iterator)
@@ -270,6 +274,13 @@ impl OrderedSetReadCursorIterator = OrderedSetReadCursor<Value>(Iterator)
     mut func next() -> (&Value)?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         self.current = ordered_tree_successor<OrderedSetItem<Value>>(&self.set.tree, index = index);
@@ -278,6 +289,8 @@ impl OrderedSetReadCursorIterator = OrderedSetReadCursor<Value>(Iterator)
     }
 }
 
+impl OrderedSetReadCursorFinite = OrderedSetReadCursor<Value>(FiniteIterator) {}
+
 impl OrderedSetReadIterable = &OrderedSet<Value>(Iterable)
 {
     type Element = &Value;
@@ -285,9 +298,12 @@ impl OrderedSetReadIterable = &OrderedSet<Value>(Iterable)
 
     consume func iterate() -> OrderedSetReadCursor<Value>
     {
+        let left: usize = self.length();
+
         return
         {
             set = self,
+            left = left,
             current = ordered_tree_minimum<OrderedSetItem<Value>>(&self.tree, self.tree.root),
         };
     }
@@ -298,6 +314,7 @@ struct OrderedSetMoveCursor<Value>
 {
     internal mut set: OrderedSet<Value>;
     internal mut current: usize?;
+    internal mut left: usize;
 }
 
 impl OrderedSetMoveCursorIterator = OrderedSetMoveCursor<Value>(Iterator)
@@ -307,6 +324,13 @@ impl OrderedSetMoveCursorIterator = OrderedSetMoveCursor<Value>(Iterator)
     mut func next() -> Value?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         self.current = ordered_tree_successor<OrderedSetItem<Value>>(&self.set.tree, index = index);
@@ -324,6 +348,8 @@ impl OrderedSetMoveCursorIterator = OrderedSetMoveCursor<Value>(Iterator)
     }
 }
 
+impl OrderedSetMoveCursorFinite = OrderedSetMoveCursor<Value>(FiniteIterator) {}
+
 impl OrderedSetMoveIterable = OrderedSet<Value>(Iterable)
 {
     type Element = Value;
@@ -333,9 +359,12 @@ impl OrderedSetMoveIterable = OrderedSet<Value>(Iterable)
     {
         let first: usize? = ordered_tree_minimum<OrderedSetItem<Value>>(&self.tree, self.tree.root);
 
+        let left: usize = self.length();
+
         return
         {
             set = self,
+            left = left,
             current = first,
         };
     }
@@ -348,6 +377,7 @@ struct OrderedSetRangeCursor<Value>
     internal mut current: usize?;
     internal upper: (&Value)?;
     internal upper_inclusive: bool;
+    internal mut left: usize;
 }
 
 impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
@@ -358,6 +388,13 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
     mut func next() -> (&Value)?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         let item: &OrderedSetItem<Value> = trusted ordered_tree_item<OrderedSetItem<Value>>(
@@ -377,3 +414,6 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
         return ordered_set_reference_at<Value>(self.set, index = index);
     }
 }
+
+impl OrderedSetRangeCursorFinite = OrderedSetRangeCursor<Value>(FiniteIterator)
+    with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER) {}

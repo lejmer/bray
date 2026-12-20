@@ -91,3 +91,5 @@ impl ScalarCursorIterator = ScalarCursor(Iterator)
         return scalar;
     }
 }
+
+impl ScalarCursorFinite = ScalarCursor(FiniteIterator) {}

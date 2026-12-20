@@ -54,6 +54,9 @@ impl TakeIterator = Take<I, E>(Iterator)
     }
 }
 
+impl TakeFinite = Take<I, E>(FiniteIterator)
+    with(I: Iterator, I(Iterator).Element == E) {}
+
 impl SkipIterator = Skip<I, E>(Iterator)
     with(I: Iterator, I(Iterator).Element == E, disposable<E>())
 {

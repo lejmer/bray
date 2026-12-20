@@ -229,9 +229,12 @@ struct OrderedMap<Key, Value>
 
         let (upper, inclusive) = ordered_bound_end<Key>(end);
 
+        let left: usize = self.length();
+
         return
         {
             map = &self,
+            left = left,
             current = first,
             upper = upper,
             upper_inclusive = inclusive,
@@ -288,6 +291,7 @@ struct OrderedMapReadCursor<Key, Value>
 {
     internal map: &OrderedMap<Key, Value>;
     internal mut current: usize?;
+    internal mut left: usize;
 }
 
 impl OrderedMapReadCursorIterator = OrderedMapReadCursor<Key, Value>(Iterator)
@@ -297,6 +301,13 @@ impl OrderedMapReadCursorIterator = OrderedMapReadCursor<Key, Value>(Iterator)
     mut func next() -> OrderedMapReference<Key, Value>?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
@@ -305,6 +316,8 @@ impl OrderedMapReadCursorIterator = OrderedMapReadCursor<Key, Value>(Iterator)
     }
 }
 
+impl OrderedMapReadCursorFinite = OrderedMapReadCursor<Key, Value>(FiniteIterator) {}
+
 impl OrderedMapReadIterable = &OrderedMap<Key, Value>(Iterable)
 {
     type Element = OrderedMapReference<Key, Value>;
@@ -312,9 +325,12 @@ impl OrderedMapReadIterable = &OrderedMap<Key, Value>(Iterable)
 
     consume func iterate() -> OrderedMapReadCursor<Key, Value>
     {
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
             current = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root),
         };
     }
@@ -325,6 +341,7 @@ struct OrderedMapWriteCursor<Key, Value>
 {
     internal mut map: &mut OrderedMap<Key, Value>;
     internal mut current: usize?;
+    internal mut left: usize;
 }
 
 impl OrderedMapWriteCursorIterator = OrderedMapWriteCursor<Key, Value>(Iterator)
@@ -333,6 +350,13 @@ impl OrderedMapWriteCursorIterator = OrderedMapWriteCursor<Key, Value>(Iterator)
 
     mut func next() -> OrderedMapReferenceMut<Key, Value>?
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
@@ -356,6 +380,8 @@ impl OrderedMapWriteCursorIterator = OrderedMapWriteCursor<Key, Value>(Iterator)
     }
 }
 
+impl OrderedMapWriteCursorFinite = OrderedMapWriteCursor<Key, Value>(FiniteIterator) {}
+
 impl OrderedMapWriteIterable = &mut OrderedMap<Key, Value>(Iterable)
 {
     type Element = OrderedMapReferenceMut<Key, Value>;
@@ -365,9 +391,12 @@ impl OrderedMapWriteIterable = &mut OrderedMap<Key, Value>(Iterable)
     {
         let first: usize? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root);
 
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
             current = first,
         };
     }
@@ -378,6 +407,7 @@ struct OrderedMapMoveCursor<Key, Value>
 {
     internal mut map: OrderedMap<Key, Value>;
     internal mut current: usize?;
+    internal mut left: usize;
 }
 
 impl OrderedMapMoveCursorIterator = OrderedMapMoveCursor<Key, Value>(Iterator)
@@ -387,6 +417,13 @@ impl OrderedMapMoveCursorIterator = OrderedMapMoveCursor<Key, Value>(Iterator)
     mut func next() -> (Key, Value)?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
@@ -404,6 +441,8 @@ impl OrderedMapMoveCursorIterator = OrderedMapMoveCursor<Key, Value>(Iterator)
     }
 }
 
+impl OrderedMapMoveCursorFinite = OrderedMapMoveCursor<Key, Value>(FiniteIterator) {}
+
 impl OrderedMapMoveIterable = OrderedMap<Key, Value>(Iterable)
 {
     type Element = (Key, Value);
@@ -413,9 +452,12 @@ impl OrderedMapMoveIterable = OrderedMap<Key, Value>(Iterable)
     {
         let first: usize? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root);
 
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
             current = first,
         };
     }
@@ -428,6 +470,7 @@ struct OrderedMapRangeCursor<Key, Value>
     internal mut current: usize?;
     internal upper: (&Key)?;
     internal upper_inclusive: bool;
+    internal mut left: usize;
 }
 
 impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
@@ -438,6 +481,13 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
     mut func next() -> OrderedMapReference<Key, Value>?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let index: usize = self.current?;
 
         let item: &OrderedMapItem<Key, Value> = trusted ordered_tree_item<OrderedMapItem<Key, Value>>(
@@ -457,3 +507,6 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
         return ordered_map_reference_at<Key, Value>(self.map, index = index);
     }
 }
+
+impl OrderedMapRangeCursorFinite = OrderedMapRangeCursor<Key, Value>(FiniteIterator)
+    with(Key: Comparable<Key>, Key(Comparable<Key>).TOTAL_ORDER) {}

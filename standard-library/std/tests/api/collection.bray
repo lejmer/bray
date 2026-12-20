@@ -4,6 +4,7 @@ using std.bytes;
 using std.collection;
 using internal std.collection.ring;
 using std.collection.DequeElementIndex;
+using std.collection.DequeMoveCursorFinite;
 using std.collection.DequeMoveCursorIterator;
 using std.collection.DequeMoveIterable;
 using std.collection.DequeReadCursorIterator;
@@ -16,6 +17,7 @@ using std.collection.HashMapReadCursorIterator;
 using std.collection.HashMapReadIterable;
 using std.collection.HashMapWriteCursorIterator;
 using std.collection.HashMapWriteIterable;
+using std.collection.HashSetMoveCursorFinite;
 using std.collection.HashSetMoveCursorIterator;
 using std.collection.HashSetMoveIterable;
 using std.collection.HashSetReadCursorIterator;
@@ -25,6 +27,7 @@ using std.collection.ListMoveIterable;
 using std.collection.ListReadIterable;
 using std.collection.ListSliceIndex;
 using std.collection.ListWriteIterable;
+using std.collection.MoveCursorFinite;
 using std.collection.MoveCursorIterator;
 using std.collection.QueueDequeAdapter;
 using std.collection.ReadCursorIterator;
@@ -1104,6 +1107,31 @@ trusted func hash_set_preserves_owned_values_across_every_teardown_path() -> Res
 
         assert(first.bytes.as_slice().length() == 1);
     }
+
+    return Ok(unit);
+}
+
+@test
+trusted func folds_end_over_moved_collections() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut flags: std.collection.List<bool> = try trusted std.collection.List<bool>();
+
+    try trusted std.collection.push<bool>(&mut flags, true);
+    try trusted std.collection.push<bool>(&mut flags, false);
+
+    assert(any(flags));
+
+    let mut queued: std.collection.Deque<bool> = try trusted std.collection.Deque<bool>(capacity = 2);
+
+    try trusted queued.push_back(true);
+    try trusted queued.push_back(false);
+
+    assert(!all(queued));
+
+    let mut seen: std.collection.HashSet<bool> = try trusted std.collection.HashSet<bool>();
+
+    assert(try trusted seen.insert(true));
+    assert(all(seen));
 
     return Ok(unit);
 }

@@ -68,6 +68,76 @@ fn a_finite_cursor_gets_closer_to_its_end_before_every_element() {
 }
 
 #[test]
+fn a_cursor_ends_when_its_index_approaches_its_count() {
+    for (step, valid) in [
+        (
+            "if self.index >= self.count { return none; } self.index += 1; return true;",
+            true,
+        ),
+        (
+            "let index = self.index; if index >= self.count { return none; } self.index = index + 1; return true;",
+            true,
+        ),
+        ("self.index += 1; return true;", false),
+        (
+            "if self.index >= self.count { return none; } self.index += 1; self.count += 1; return true;",
+            false,
+        ),
+        ("if self.index >= self.count { return none; } return true;", false),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Ascending {{ mut index: usize; mut count: usize; }}
+
+            impl AscendingIterator = Ascending(Iterator)
+            {{
+                type Element = bool;
+
+                mut func next() -> bool? executes(total) {{ {step} }}
+            }}
+
+            impl AscendingFinite = Ascending(FiniteIterator) {{}}"
+        );
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            step,
+        );
+    }
+}
+
+#[test]
+fn a_generic_finite_cursor_finds_its_iterator_through_its_constraints() {
+    let source = "module app;
+
+        struct Limit<I, E> { mut source: I; mut left: usize; }
+
+        impl LimitIterator = Limit<I, E>(Iterator)
+            with(I: Iterator, I(Iterator).Element == E)
+        {
+            type Element = E;
+
+            mut func next() -> E?
+            {
+                if self.left == 0 { return none; }
+
+                self.left -= 1;
+
+                return self.source(Iterator).next();
+            }
+        }
+
+        impl LimitFinite = Limit<I, E>(FiniteIterator)
+            with(I: Iterator, I(Iterator).Element == E)
+        {
+        }";
+
+    assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
+}
+
+#[test]
 fn a_finite_cursor_implements_iterator() {
     let source = "module app;
 

@@ -24,3 +24,4 @@ pub(super) use find::{BodyPremises, KnownFacts};
 pub(super) use inputs::BodyInput;
 pub(super) use operations::ContractCall;
 pub(super) use requirements::ImpliedFacts;
+pub(super) use sizes::gaps;
