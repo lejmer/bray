@@ -16,6 +16,9 @@ const LENT_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the borr
 const SUSPENSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the task can continue on another thread after this `await`",
 )];
+const FINITE_ITERATOR_PROMISE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this implementation promises that the cursor ends",
+)];
 const MOVE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage moved here")];
 const TRUSTED_EVIDENCE_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this can make the condition false",
@@ -47,6 +50,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::DependencyStorageOrigin => DEPENDENCY_STORAGE_ORIGIN,
         DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,
         DiagnosticRelatedLocationKind::Suspension => SUSPENSION,
+        DiagnosticRelatedLocationKind::FiniteIteratorPromise => FINITE_ITERATOR_PROMISE,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,

@@ -337,21 +337,23 @@ impl Lowerer<'_> {
                 receiver_type,
             )?;
 
-            self.push_checked_call(
-                id,
-                header,
-                Self::retained_source(&source),
-                MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(selection.next(), CallableAbi::Bray)),
-                    bray_bound_tree::BoundCallResult::Immediate(step_type),
-                    [receiver],
-                    [bray_bound_tree::SelectedImplementationWitness::new(
-                        selection.iterator_requirement(),
-                        selection.iterator_witness(),
-                    )],
-                ),
-                step_type,
-            )?
+            let call = MirCall::protocol(
+                MirCallTarget::Direct(MirCallableReference::new(selection.next(), CallableAbi::Bray)),
+                bray_bound_tree::BoundCallResult::Immediate(step_type),
+                [receiver],
+                [bray_bound_tree::SelectedImplementationWitness::new(
+                    selection.iterator_requirement(),
+                    selection.iterator_witness(),
+                )],
+            );
+
+            let call = if selection.is_finite() {
+                call.with_finite_step()
+            } else {
+                call
+            };
+
+            self.push_checked_call(id, header, Self::retained_source(&source), call, step_type)?
         };
 
         Ok((completed, next_value))

@@ -232,6 +232,19 @@ impl Compilation {
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
+        self.with_proofs_when(analysis, key, false, cancellation, check)
+    }
+
+    /// Like `with_proofs`, but prepares what proofs need even when nothing in the body itself needs a proof, when
+    /// `required` says so.
+    pub(super) fn with_proofs_when<T>(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        required: bool,
+        cancellation: &CancellationToken,
+        check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
+    ) -> Result<T, FactQueryError> {
         let BodyAnalysis { mir, facts, loans, terms, predicates, .. } = *analysis;
         let constants = self.semantic_value_store()?;
         let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
@@ -243,7 +256,8 @@ impl Compilation {
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted
         // checks, blocks that must be unreachable, union payloads, trusted evidence about the values that end and copies
         // and partial moves of values that the body's trusted requirements speak of need proofs, so other bodies skip their clauses.
-        let needs_proofs = own_clauses.needs_proofs()
+        let needs_proofs = required
+            || own_clauses.needs_proofs()
             || (transfers_values(mir)
                 && own_clauses
                     .as_body_clauses(compile_time)

@@ -13,9 +13,9 @@ use bray_checker::{
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantValueKind, ImplementationCandidate, ImplementationInstanceData,
-    ImplementationRequirementKey, IntegerConstant, IntegerSign, TargetSizedIntegerType, TraitCallableMemberSymbolId,
-    TypeData, TypeId,
+    BorrowKind, CheckedConstraintKind, ConstantTermData, ConstantValueKind, ImplementationCandidate,
+    ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection, IntegerConstant, IntegerSign,
+    TargetSizedIntegerType, TraitCallableMemberSymbolId, TraitSymbolId, TypeData, TypeId,
 };
 
 use super::Compilation;
@@ -166,6 +166,13 @@ impl Compilation {
 
         let selected = match selection {
             CandidateSelection::Selected(selection) => {
+                let selection =
+                    if self.is_finite_cursor(&binding_context, selection.cursor_type(), &evidence, cancellation)? {
+                        selection.finite()
+                    } else {
+                        selection
+                    };
+
                 let exact_count = iteration_exact_count(
                     bound,
                     semantics.literals(),
@@ -184,6 +191,49 @@ impl Compilation {
         };
 
         Ok(DiagnosticResult::new(selected, diagnostics))
+    }
+
+    /// Returns the built-in `FiniteIterator` trait.
+    pub(in crate::compilation) fn finite_iterator_trait(&self) -> Result<TraitSymbolId, FactQueryError> {
+        Ok(bray_compiler_known::CompilerKnownDeclarationKey::try_new("FiniteIterator")
+            .and_then(|key| {
+                self.available_compiler_known_symbols()
+                    .declaration_symbol::<TraitSymbolId>(&key)
+            })
+            .ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Fact(CompilationFactKey::ProductSemantics),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                )
+            })?)
+    }
+
+    /// Whether a cursor type implements `FiniteIterator` where the `evidence` constraints hold.
+    fn is_finite_cursor(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        cursor: TypeId,
+        evidence: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let requirement = implementation_requirement(
+            binding_context.semantic_values(),
+            cursor,
+            self.finite_iterator_trait()?,
+            [],
+            [],
+        )?;
+
+        if evidence.contains(&CheckedConstraintKind::TraitSatisfaction {
+            subject: requirement.subject(),
+            application: requirement.trait_application(),
+        }) {
+            return Ok(true);
+        }
+
+        let selection = self.implementation_selection_with_constraint_evidence(requirement, evidence, cancellation)?;
+
+        Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
     }
 
     fn iteration_candidates(
@@ -1117,6 +1167,8 @@ mod tests {
             "    {\n",
             "    }\n",
             "}\n",
+            "\n",
+            "impl ItemsCursor(FiniteIterator) {}\n",
             "\n",
             "func main()\n",
             "{\n",

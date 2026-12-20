@@ -4,14 +4,14 @@ scope Ambient at ambient {
     declaration BooleanAll {
         surface {
             const func all<S>(pos values: S) -> bool
-                with(S: Iterable, S(Iterable).Element == bool);
+                with(S: Iterable, S(Iterable).Element == bool, S(Iterable).Cursor: FiniteIterator);
         }
     }
 
     declaration BooleanAny {
         surface {
             const func any<S>(pos values: S) -> bool
-                with(S: Iterable, S(Iterable).Element == bool);
+                with(S: Iterable, S(Iterable).Element == bool, S(Iterable).Cursor: FiniteIterator);
         }
     }
 }

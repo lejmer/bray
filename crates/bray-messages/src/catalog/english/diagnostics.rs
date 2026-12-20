@@ -2231,6 +2231,9 @@ const NOTE_MARK_TRUSTED_PREDICATE: &[MessageTemplatePart] = &[MessageTemplatePar
 const NOTE_END_VALUE_BEFORE_AWAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "End the value before the `await`, or state `requires(same_thread_execution())` on this body so that it stays on one thread.",
 )];
+const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Before `next` returns an element, make an unsigned field of the cursor smaller, or a slice in it shorter.",
+)];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2364,6 +2367,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::DistinguishOverloadArms
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
         | DiagnosticNoteKind::EndValueBeforeAwait
+        | DiagnosticNoteKind::ShrinkCursorBeforeElement
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
@@ -2650,6 +2654,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("a value of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" can't move to another thread, but this body keeps it across an `await`"),
+        ]),
+        DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
+        )]),
+        DiagnosticKind::CheckingFiniteIteratorWithoutIterator => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" implements `FiniteIterator` but not `Iterator`"),
         ]),
         DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3441,6 +3452,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
         }
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
+        DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
     }

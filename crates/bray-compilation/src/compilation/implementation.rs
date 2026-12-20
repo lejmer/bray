@@ -17,7 +17,7 @@ pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{
     TypeValuedMemberResolution, callable_instance, fulfilled_callable, implementation_callable_instance,
     implementation_constant_instance, implementation_fulfillments, implementation_instance_requirement,
-    implementation_requirement, instantiate_implementation_member, matching_implementation_witness,
+    implementation_requirement, instantiate_implementation_member, matching_implementation_witness, selected_callable,
     selected_type_valued_member,
 };
 pub(super) use index::ImplementationHeader;

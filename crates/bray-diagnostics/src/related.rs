@@ -58,6 +58,8 @@ pub enum DiagnosticRelatedLocationKind {
     LentInput,
     /// The `await` after which a task can continue on another thread.
     Suspension,
+    /// The implementation of `FiniteIterator` that promises that a cursor ends.
+    FiniteIteratorPromise,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
     /// The operation after which a trusted condition no longer counts as established.
@@ -88,6 +90,7 @@ impl DiagnosticRelatedLocationKind {
             Self::DependencyStorageOrigin => "dependency_storage_origin",
             Self::LentInput => "lent_input",
             Self::Suspension => "suspension",
+            Self::FiniteIteratorPromise => "finite_iterator_promise",
             Self::MoveOrigin => "move_origin",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",
             Self::ConflictingDependency => "conflicting_dependency",

@@ -43,6 +43,14 @@ scope Ambient at ambient {
         surface { mut func next() -> T? borrows() {} }
     }
 
+    declaration GeneratorFiniteIteratorImplementation {
+        surface { impl GeneratorFiniteIterator = GeneratorMoveCursor<T>(FiniteIterator) {} }
+    }
+
+    declaration GeneratorSharedFiniteIteratorImplementation {
+        surface { impl GeneratorSharedFiniteIterator = GeneratorSharedCursor<T>(FiniteIterator) with(T: Copyable) {} }
+    }
+
     declaration GeneratorMoveIterableImplementation {
         surface { impl GeneratorMoveIterable = GeneratorSurface<T>(Iterable) {} }
     }
