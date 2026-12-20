@@ -449,7 +449,7 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
             };
 
             trusted permit(owner);
-            return trusted core.memory.borrow_from<Payload, Owner>(owner, owner.pointer);
+            return trusted &owner.pointer.*;
         }
     "#;
 

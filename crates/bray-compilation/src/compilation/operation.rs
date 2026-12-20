@@ -14,5 +14,5 @@ mod trait_view;
 pub(in crate::compilation) use access::target_selection_error;
 pub(super) use model::{OperationSubject, SemanticResolution};
 pub(super) use query::{operation_expressions, selection_type_input, trait_view_borrows};
-pub(super) use storage::{constrained_storage_callable, selected_storage_callable};
+pub(super) use storage::{constrained_storage_callable, raw_place_callable, selected_storage_callable};
 pub(super) use trait_view::{trait_declaration, view_member};

@@ -11,6 +11,7 @@ mod lowerer;
 mod outgoing;
 mod owned;
 mod projection;
+mod raw_place;
 mod receiver;
 mod replacement;
 mod reports;

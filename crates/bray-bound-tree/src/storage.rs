@@ -54,7 +54,9 @@ pub use observation::{
     StorageFailureWrites, StorageMutation, StorageObservationKind, StorageObservationTransition, StorageObservedTarget,
     StorageTaskOutcome,
 };
-pub use parts::{StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageProtocolCall};
+pub use parts::{
+    RawPlaceAccess, StorageCleanupPart, StorageCleanupProjection, StorageCleanupProjectionKind, StorageProtocolCall,
+};
 pub use plan::{
     BorrowCapabilityOrigin, PlannedBorrowCapability, StorageAccessPlan, StorageAccessPlanRole, StorageAccessPurpose,
     StorageAlternative, StorageBinding, StorageBindingTarget, StoragePlan, StorageValueConsumptionPhase,

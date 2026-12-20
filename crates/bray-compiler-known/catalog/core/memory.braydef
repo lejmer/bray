@@ -173,6 +173,41 @@ scope CoreMemory at core.memory {
         }
     }
 
+    declaration RawPlaceAssign {
+        availability RawMemory;
+
+        surface {
+            internal trusted func assign_raw_place<T>(
+                pos owner: &DataPointer<T>,
+                pos pointer: DataPointer<T>,
+            ) -> &mut T
+                requires(
+                    trusted core.memory.valid_write(pointer = pointer, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_as<T>(pointer = pointer),
+                )
+                uses(raw_memory);
+        }
+    }
+
+    declaration RawPlaceUpdate {
+        availability RawMemory;
+
+        surface {
+            internal trusted func update_raw_place<T>(
+                pos owner: &DataPointer<T>,
+                pos pointer: DataPointer<T>,
+            ) -> &mut T
+                requires(
+                    trusted core.memory.valid_read(pointer = pointer, count = 1),
+                    trusted core.memory.valid_write(pointer = pointer, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_as<T>(pointer = pointer),
+                )
+                uses(raw_memory);
+        }
+    }
+
     declaration MemoryCopy {
         availability RawMemory;
         implementation MemoryCopy;
@@ -383,8 +418,8 @@ scope CoreMemory at core.memory {
         implementation BorrowFrom;
 
         surface {
-            trusted func borrow_from<T, Owner>(
-                pos owner: &Owner,
+            internal trusted func borrow_raw_place<T>(
+                pos owner: &DataPointer<T>,
                 pos pointer: DataPointer<T>,
             ) -> &T
                 requires(
@@ -407,8 +442,8 @@ scope CoreMemory at core.memory {
         implementation BorrowMutFrom;
 
         surface {
-            trusted func borrow_mut_from<T, Capability>(
-                pos capability: &mut Capability,
+            internal trusted func borrow_raw_place_mut<T>(
+                pos owner: &DataPointer<T>,
                 pos pointer: DataPointer<T>,
             ) -> &mut T
                 requires(

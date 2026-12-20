@@ -44,7 +44,7 @@ fn borrowed_heap_fields_preserve_the_anchor_without_projecting_onto_it() {
 
                 trusted permit(owner);
 
-                return trusted core.memory.borrow_from<ForeignPayload, Owner>(owner, owner.pointer);
+                return trusted &owner.pointer.*;
             }}
             func selected_marker(pos owner: &Owner) -> &Marker
                 requires(trusted retained(owner))
@@ -151,7 +151,7 @@ fn nested_buffer_views_check_without_errors() {
             };
 
             trusted permit(owner);
-            return trusted core.memory.borrow_from<DirectoryLink, LinkOwner>(owner, owner.pointer);
+            return trusted &owner.pointer.*;
         }
 
         trusted func inspect_shared(pos directory: &Directory, pos index: usize) -> &u32

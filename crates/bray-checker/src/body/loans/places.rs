@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
     MirStorageKind, MirUnit, MirValueId,
@@ -111,6 +112,10 @@ pub struct Loans<'body> {
     pub(super) loans: Box<[Loan]>,
     /// The loans that the body can't name, because they were inside its inputs.
     pub(super) came_in: DenseSet<LoanId>,
+    /// The borrows of pointers that borrows of raw places hold. A borrow of a raw place depends on the root of its
+    /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
+    /// declaration says.
+    vouched: DenseSet<LoanId>,
     created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
     parts: Parts,
@@ -322,12 +327,25 @@ impl<'body> Loans<'body> {
             }
         }
 
+        let mut vouched = DenseSet::empty(loans.len());
+
+        for operation in unit.operations() {
+            if let MirOperationKind::Memory(memory) = operation.kind()
+                && matches!(memory.kind(), CheckedMemoryOperationKind::BorrowFrom { .. })
+                && let Some(MirOperand::Value(owner)) = memory.operands().first()
+                && let Some(loan) = created.get(owner)
+            {
+                vouched.insert(*loan);
+            }
+        }
+
         Self {
             unit,
             values,
             rules,
             loans: loans.into_boxed_slice(),
             came_in,
+            vouched,
             created,
             parts,
             inputs: inputs.into_boxed_slice(),
@@ -481,7 +499,7 @@ impl<'body> Loans<'body> {
     /// Returns whether the result of the body may hold a loan.
     pub(in crate::body) fn may_return(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
-            LoanOrigin::Borrow(_) => self.can_leave_body(loan),
+            LoanOrigin::Borrow(_) => self.vouched.contains(loan) || self.can_leave_body(loan),
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
@@ -499,7 +517,9 @@ impl<'body> Loans<'body> {
     pub(in crate::body) fn may_store_outside(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
             // An input that the caller keeps is only there for this body to look at.
-            LoanOrigin::Borrow(_) => self.can_leave_body(loan) && !self.borrows_lent_storage(loan),
+            LoanOrigin::Borrow(_) => {
+                self.vouched.contains(loan) || (self.can_leave_body(loan) && !self.borrows_lent_storage(loan))
+            }
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 

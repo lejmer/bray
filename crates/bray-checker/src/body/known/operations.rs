@@ -378,6 +378,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                     operation,
                     callable: call.callable(),
                     cleanup: call.is_cleanup(),
+                    memory: call.is_memory(),
                     domain: predicate.domain(),
                     condition,
                     missing: None,
@@ -609,6 +610,11 @@ enum Callee<'body> {
 }
 
 impl<'body> ContractCall<'body> {
+    /// Returns whether a memory operation keeps the contract.
+    pub(in crate::body) const fn is_memory(&self) -> bool {
+        matches!(self.callee, Callee::Memory(..))
+    }
+
     /// Returns the call that an operation makes, when it has a contract.
     pub(in crate::body) fn of(operation: &'body MirOperation) -> Option<Self> {
         let replaced = |callee, contract: &'body MirOperationContract| Self {

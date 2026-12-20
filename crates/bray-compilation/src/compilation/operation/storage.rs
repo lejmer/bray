@@ -234,6 +234,51 @@ fn compiler_known_declaration_unavailable(key: &CompilerKnownDeclarationKey) -> 
     .into()
 }
 
+/// Selects the built-in declaration whose contract an access of a raw place of `pointee` meets, with its signature for
+/// that type.
+pub(in crate::compilation) fn raw_place_callable(
+    compilation: &Compilation,
+    binding_context: &CompilationBindingContext<'_>,
+    pointee: TypeId,
+    key: &CompilerKnownDeclarationKey,
+) -> Result<DiagnosticResult<(CallableInstanceData, CallableSignature)>, FactQueryError> {
+    let function: bray_symbols::FunctionSymbolId = compilation
+        .available_compiler_known_symbols()
+        .declaration_symbol(key)
+        .unwrap_or_else(|| panic!("a raw place access has a built-in contract declaration, key: {key:?}"));
+
+    let parameters = super::super::binder::generic_parameter_ids(binding_context.symbols(), function.into())
+        .map_err(binding_query_error)?;
+
+    let values = binding_context.semantic_values();
+
+    let substitution = values
+        .intern_generic_substitution(
+            bray_symbols::GenericSubstitutionData::try_new(
+                bray_symbols::GenericOwnerId::try_new(function.into())
+                    .expect("a built-in function owns its generic parameters"),
+                parameters,
+                [GenericArgument::Type(pointee)],
+            )
+            .expect("a raw place contract declaration takes the pointee as its one generic argument"),
+        )
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    let callable: CallableInstanceData = CallableInstanceData::new(
+        bray_symbols::CallableDefinitionId::try_new(function.into())
+            .expect("a built-in function is a callable definition"),
+        substitution,
+    );
+
+    let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+    let signature = compilation
+        .resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
+        .expect("a built-in raw place contract declaration has a complete signature");
+
+    Ok(DiagnosticResult::new((callable, signature), diagnostics))
+}
+
 #[cfg(test)]
 mod tests {
     use bray_compiler_known::CompilerKnownOperationRole;

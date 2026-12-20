@@ -3,8 +3,8 @@ use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
 use crate::lowering::projection::static_projection_kind;
 use bray_bound_tree::{
-    BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity, StorageIdentityId,
-    StorageProjection,
+    BoundExpression, BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity,
+    StorageIdentityId, StorageProjection,
 };
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeId};
@@ -58,6 +58,20 @@ impl Lowerer<'_> {
             .storage_plan()
             .occurrence_plans(occurrence)
             .find(|plan| accepts(*plan))
+    }
+
+    /// Returns the expression that applies a projection of an access, `outer` projections inside the whole access. An
+    /// error about the projection then names exactly what applies it, such as `p.*` in `p.*.f`.
+    fn projection_expression(&self, mut expression: BoundExpressionId, outer: usize) -> BoundExpressionId {
+        for _ in 0..outer {
+            let Some(BoundExpression::MemberAccess(member)) = self.input.unit().view().expression(expression) else {
+                break;
+            };
+
+            expression = member.receiver();
+        }
+
+        expression
     }
 
     pub(in crate::lowering) fn lower_access_place(
@@ -133,6 +147,20 @@ impl Lowerer<'_> {
                 let source = self.expression_source(expression);
 
                 let target = self.project_owned_target(current, &source, &owner, call, result_type)?;
+
+                storage = target.storage();
+                lowered = target.projections().to_vec();
+                source_type = result_type;
+                continue;
+            }
+
+            if projection == StorageProjection::AddressTarget {
+                let pointer = MirPlace::new(storage, lowered, source_type);
+
+                let source =
+                    self.expression_source(self.projection_expression(expression, projections.len() - 1 - index));
+
+                let target = self.project_raw_place(current, &source, pointer, id, result_type)?;
 
                 storage = target.storage();
                 lowered = target.projections().to_vec();

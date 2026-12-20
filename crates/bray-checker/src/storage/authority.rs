@@ -92,6 +92,15 @@ where
             return Ok(None);
         }
 
+        // A raw place gets its authority from the trusted requirements of the access, not from the pointer's storage.
+        if self
+            .storage
+            .resolved_projections(plan.access())
+            .is_some_and(|projections| projections.contains(&StorageProjection::AddressTarget))
+        {
+            return Ok(None);
+        }
+
         let changed = match self.storage.effective_purpose(plan) {
             StorageAccessPurpose::Move => {
                 // Moving a borrow takes the borrow value alone, and leaves the storage that it reaches. A shared borrow

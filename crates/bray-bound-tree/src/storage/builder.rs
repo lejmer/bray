@@ -39,6 +39,7 @@ pub struct StoragePlanBuilder {
         BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<crate::StoragePath>>,
     pub(super) identity_types: BTreeMap<StorageIdentityId, TypeId>,
     pub(super) owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
+    pub(super) raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
     pub(super) accesses: Vec<StorageAccess>,
     pub(super) alternatives: Vec<StorageAlternative>,
     pub(super) borrow_capabilities: Vec<PlannedBorrowCapability>,
@@ -65,6 +66,7 @@ impl StoragePlanBuilder {
             value_consumptions: BTreeMap::new(),
             identity_types: BTreeMap::new(),
             owned_borrows: BTreeMap::new(),
+            raw_places: BTreeMap::new(),
             accesses: Vec::new(),
             alternatives: Vec::new(),
             borrow_capabilities: Vec::new(),
@@ -203,6 +205,21 @@ impl StoragePlanBuilder {
         }
 
         Ok(())
+    }
+
+    /// Records the built-in declaration, and its callable type, whose contract an access of a raw place of `pointee` meets.
+    pub fn set_raw_place(
+        &mut self,
+        pointee: TypeId,
+        access: crate::RawPlaceAccess,
+        contract: (bray_symbols::CallableInstanceData, TypeId),
+    ) {
+        let previous = self.raw_places.insert((pointee, access), contract);
+
+        assert!(
+            previous.is_none_or(|previous| previous == contract),
+            "a raw place access has one contract per pointee, pointee: {pointee:?}, access: {access:?}"
+        );
     }
 
     /// Adds one planned borrow or reborrow capability.

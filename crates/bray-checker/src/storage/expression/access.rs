@@ -123,7 +123,8 @@ where
         }
     }
 
-    /// Returns how `receiver.*` reaches the target of the indirection that the receiver holds.
+    /// Returns how `receiver.*` reaches the target of the indirection that the receiver holds. The target of a raw data
+    /// pointer is a raw place at the address that it holds.
     fn target_projection(&self, expression: BoundExpressionId) -> MemberStorage {
         let Some(bray_bound_tree::BoundExpression::MemberAccess(member)) = self.request.view().expression(expression)
         else {
@@ -142,6 +143,11 @@ where
         match self.request.semantic_values().type_data(receiver.ty()) {
             TypeData::Borrow { .. } => MemberStorage::BorrowTarget,
             TypeData::OwnedIndirection { .. } => MemberStorage::Projection(StorageProjection::OwnedTarget),
+            _ if crate::representation::type_representation(self.request, receiver.ty())
+                == Some(bray_compiler_known::RepresentationRole::RawPointer) =>
+            {
+                MemberStorage::Projection(StorageProjection::AddressTarget)
+            }
             data => panic!("a checked target selection has an indirection receiver, found {data:?}"),
         }
     }
@@ -257,6 +263,10 @@ where
                 self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached)
             }
             MemberStorage::Projection(projection) => {
+                if projection == StorageProjection::AddressTarget {
+                    self.plan_raw_places(self.expression_type(expression).ty())?;
+                }
+
                 let receiver = self.through_boxes(expression, receiver, None)?;
 
                 self.project_access(expression, receiver, projection, self.expression_type(expression))

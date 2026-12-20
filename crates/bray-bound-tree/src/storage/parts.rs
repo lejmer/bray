@@ -5,6 +5,19 @@ use bray_symbols::{CallableInstanceData, ConstantTermId, TypeId};
 
 use crate::{AsyncCleanupPhases, StorageProjection};
 
+/// How a body uses a raw place. Each use meets the contract of its own built-in declaration.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum RawPlaceAccess {
+    /// Copies or moves the value out.
+    Read,
+    /// Replaces the value, disposing the old one.
+    Assign,
+    /// Reads the value and replaces it, as a compound assignment does.
+    Update,
+    /// Borrows the place.
+    Borrow(bray_symbols::BorrowKind),
+}
+
 /// A selected unary storage-policy call with its substituted parameter and result types.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StorageProtocolCall {

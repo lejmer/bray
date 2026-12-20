@@ -1,0 +1,343 @@
+use crate::test_support::compilation;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
+
+const HEADER: &str = "trusted module app;\nusing core.memory;\n";
+
+/// What a shared borrow of `pointer.*` needs.
+const SHARED: &str = "
+        trusted core.memory.valid_read<u32>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_as<u32>(pointer = pointer),
+        trusted core.memory.shared_alias_valid<u32>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<u32>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<u32>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<u32>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<u32>(pointer = pointer, count = 1),";
+
+/// Checks a module and returns each error as its kind, the source it names and its message.
+fn errors(body: &str) -> Vec<String> {
+    let source = format!("{HEADER}{body}");
+    let renderer = DiagnosticRenderer::english();
+
+    compilation(&source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("the error names source").range();
+            let named = &source[range.start().bytes() as usize..range.end().bytes() as usize];
+
+            format!("{:?} `{named}`: {}", diagnostic.kind(), renderer.render(diagnostic).message())
+        })
+        .collect()
+}
+
+/// Asserts that the errors are exactly the requirements that the source `named` doesn't prove, in any order.
+fn assert_unproven(found: Vec<String>, named: &str, requirements: &[&str]) {
+    let mut found = found;
+
+    let mut expected = requirements
+        .iter()
+        .map(|requirement| unproven(named, requirement))
+        .collect::<Vec<_>>();
+
+    found.sort_unstable();
+    expected.sort_unstable();
+
+    assert_eq!(found, expected);
+}
+
+fn unproven(named: &str, requirement: &str) -> String {
+    format!(
+        "{:?} `{named}`: cannot establish call requirement `{requirement}`",
+        DiagnosticKind::CheckingTrustedObligationNotProven
+    )
+}
+
+#[test]
+fn reading_a_raw_place_needs_what_reading_the_pointer_needs() {
+    let found = errors(
+        "trusted func get(pos pointer: DataPointer<u32>) -> u32
+    requires(
+        trusted core.memory.valid_read<u32>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_as<u32>(pointer = pointer),
+    )
+    uses(raw_memory)
+{
+    return trusted pointer.*;
+}
+
+trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory) {
+    return trusted pointer.*;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "valid_read<u32>(pointer, 1)",
+            "aligned_for<u32>(pointer)",
+        ],
+    );
+}
+
+#[test]
+fn assigning_a_raw_place_needs_what_writing_the_pointer_needs() {
+    let found = errors(
+        "trusted func set(pos pointer: DataPointer<u32>)
+    requires(
+        trusted core.memory.valid_write<u32>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_as<u32>(pointer = pointer),
+    )
+    uses(raw_memory)
+{
+    trusted pointer.* = 3;
+}
+
+trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory) {
+    trusted pointer.* = 3;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "aligned_for<u32>(pointer)",
+            "valid_write<u32>(pointer, 1)",
+        ],
+    );
+}
+
+#[test]
+fn borrowing_a_raw_place_needs_the_conditions_of_a_borrow() {
+    let found = errors(&format!(
+        "trusted func look(pos pointer: DataPointer<u32>) -> u32
+    requires({SHARED}
+    )
+    uses(raw_memory, unchecked_alias)
+{{
+    let value: &u32 = trusted &pointer.*;
+
+    return value.*;
+}}
+
+trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory, unchecked_alias) {{
+    let value: &u32 = trusted &pointer.*;
+
+    return value.*;
+}}
+"
+    ));
+
+    assert_unproven(
+        found,
+        "&pointer.*",
+        &[
+            "aligned_for<u32>(pointer)",
+            "epoch_current<u32>(pointer, 1)",
+            "finalization_pending<u32>(pointer, 1)",
+            "initialized_as<u32>(pointer)",
+            "movement_stable<u32>(pointer, 1)",
+            "shared_alias_valid<u32>(pointer, 1)",
+            "synchronized_access<u32>(pointer, 1)",
+            "valid_read<u32>(pointer, 1)",
+        ],
+    );
+}
+
+#[test]
+fn a_mutable_borrow_of_a_raw_place_needs_write_and_exclusive_access() {
+    let found = errors(
+        "trusted func bump(pos pointer: DataPointer<u32>) uses(raw_memory, unchecked_alias) {
+    let value: &mut u32 = trusted &mut pointer.*;
+
+    value.* = 4;
+}
+",
+    );
+
+    let exclusive = unproven("&mut pointer.*", "exclusive_alias_valid<u32>(pointer, 1)");
+    let write = unproven("&mut pointer.*", "valid_write<u32>(pointer, 1)");
+    let read = unproven("&mut pointer.*", "valid_read<u32>(pointer, 1)");
+
+    assert!(
+        found.contains(&exclusive) && found.contains(&write) && !found.contains(&read),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn raw_places_need_the_raw_memory_capability_and_borrows_need_unchecked_alias() {
+    let found = errors(&format!(
+        "trusted func get(pos pointer: DataPointer<u32>) -> u32
+    requires({SHARED}
+    )
+{{
+    return trusted pointer.*;
+}}
+
+trusted func look(pos pointer: DataPointer<u32>) -> u32
+    requires({SHARED}
+    )
+    uses(raw_memory)
+{{
+    let value: &u32 = trusted &pointer.*;
+
+    return value.*;
+}}
+"
+    ));
+
+    assert_eq!(found.len(), 2, "{found:#?}");
+
+    assert!(
+        found[0].contains("raw_memory") && found[1].contains("unchecked_alias"),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_borrow_of_a_raw_place_depends_on_the_root_of_the_pointer() {
+    let found = errors(&format!(
+        "trusted func look(pos pointer: DataPointer<u32>, pos other: DataPointer<u32>) -> u32
+    requires({SHARED}
+    )
+    uses(raw_memory, unchecked_alias)
+{{
+    let mut current = pointer;
+    let value: &u32 = trusted &current.*;
+
+    current = other;
+
+    return value.*;
+}}
+"
+    ));
+
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].starts_with("CheckingConflictingBorrow `current`"), "{found:#?}");
+}
+
+#[test]
+fn a_trusted_declaration_returns_a_borrow_of_a_raw_place_with_its_declared_dependency() {
+    let found = errors(&format!(
+        "struct Slot {{ pointer: DataPointer<u32>; }}
+
+trusted func value(pos slot: &Slot) -> &u32
+    requires({}
+    )
+    uses(raw_memory, unchecked_alias)
+{{
+    let pointer = slot.pointer;
+
+    return trusted &pointer.*;
+}}
+",
+        SHARED.replace("pointer = pointer", "pointer = slot.pointer")
+    ));
+
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_declarations_behind_raw_places_cannot_be_named() {
+    let found = errors(
+        "trusted func look(pos pointer: DataPointer<u32>) -> &u32 uses(raw_memory, unchecked_alias) {
+    return trusted core.memory.borrow_raw_place<u32>(&pointer, pointer);
+}
+",
+    );
+
+    assert!(
+        found.first().is_some_and(|error| error.starts_with("BindingUnresolvedName")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_compound_assignment_to_a_raw_place_needs_what_reading_and_assigning_need() {
+    let found = errors(
+        "trusted func bump(pos pointer: DataPointer<u32>)
+    requires(
+        trusted core.memory.valid_read<u32>(pointer = pointer, count = 1),
+        trusted core.memory.valid_write<u32>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_as<u32>(pointer = pointer),
+    )
+    uses(raw_memory)
+{
+    trusted pointer.* += 1;
+}
+
+trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory) {
+    trusted pointer.* += 1;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "valid_read<u32>(pointer, 1)",
+            "aligned_for<u32>(pointer)",
+            "valid_write<u32>(pointer, 1)",
+        ],
+    );
+}
+
+#[test]
+fn a_field_of_a_raw_place_needs_what_the_whole_target_needs() {
+    let found = errors(
+        "struct Pair { left: u32; right: u32; }
+
+trusted func left(pos pointer: DataPointer<Pair>) -> u32 uses(raw_memory) {
+    return trusted pointer.*.left;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "valid_read<app.Pair>(pointer, 1)",
+            "aligned_for<app.Pair>(pointer)",
+            "initialized_as<app.Pair>(pointer)",
+        ],
+    );
+}
+
+#[test]
+fn each_raw_place_in_a_nested_access_names_its_own_pointer() {
+    let mut found = errors(
+        "trusted func get(pos pointer: DataPointer<DataPointer<u32>>) -> u32 uses(raw_memory) {
+    return trusted pointer.*.*;
+}
+",
+    );
+
+    let mut expected = [
+        unproven("pointer.*", "valid_read<DataPointer<u32>>(pointer, 1)"),
+        unproven("pointer.*", "aligned_for<DataPointer<u32>>(pointer)"),
+        unproven("pointer.*", "initialized_as<DataPointer<u32>>(pointer)"),
+        unproven("pointer.*.*", "valid_read<u32>(pointer.*, 1)"),
+        unproven("pointer.*.*", "aligned_for<u32>(pointer.*)"),
+        unproven("pointer.*.*", "initialized_as<u32>(pointer.*)"),
+    ];
+
+    found.sort_unstable();
+    expected.sort_unstable();
+
+    assert_eq!(found, expected);
+}

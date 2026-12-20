@@ -170,7 +170,7 @@ trusted func borrow_stored<T>(pos storage: &InlineStorage<T>) -> &T
 {
     let pointer = stored_pointer<T>(storage);
 
-    return trusted core.memory.borrow_from<T, InlineStorage<T>>(storage, pointer);
+    return trusted &pointer.*;
 }
 
 trusted func borrow_stored_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
@@ -179,7 +179,7 @@ trusted func borrow_stored_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
 {
     let pointer = stored_pointer_mut<T>(storage);
 
-    return trusted core.memory.borrow_mut_from<T, InlineStorage<T>>(storage, pointer);
+    return trusted &mut pointer.*;
 }
 
 union Choice
