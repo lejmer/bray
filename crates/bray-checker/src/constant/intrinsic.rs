@@ -340,10 +340,6 @@ fn scalar_ordering<C: CheckerRequestContext + ?Sized>(
         return Ok(None);
     };
 
-    let TypeData::Nullable(ordering) = values.type_data(result_type) else {
-        panic!("a comparison returns `Ordering?`, not {result_type:?}");
-    };
-
     let representation = context
         .available_compiler_known_symbols()
         .ordering_representation()
@@ -357,6 +353,18 @@ fn scalar_ordering<C: CheckerRequestContext + ?Sized>(
         Some(representation.greater_variant())
     } else {
         None
+    };
+
+    // A comparison of values that can always be ordered returns `Ordering`, and one of reals returns `Ordering?`.
+    let TypeData::Nullable(ordering) = values.type_data(result_type) else {
+        let variant = variant.expect("a comparison that returns `Ordering` orders its operands");
+
+        return values
+            .intern_constant_value(ConstantValueData::new(
+                result_type,
+                ConstantValueKind::Union { variant, fields: Default::default() },
+            ))
+            .map(Some);
     };
 
     let kind = match variant {

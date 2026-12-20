@@ -89,7 +89,7 @@ fn bind_callable_predicate_contracts(
         }
     }
 
-    if context.symbols().symbol_origin(owner.into_any()) != Some(SymbolOrigin::CompilerKnown) {
+    if context.symbols().symbol_origin(owner.into_any()) == Some(SymbolOrigin::Source) {
         with_declaration_root(context, owner.into_any(), |root| {
             reject_static_guards(root, &mut diagnostics);
 

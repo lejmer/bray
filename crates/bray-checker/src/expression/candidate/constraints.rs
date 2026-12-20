@@ -1,9 +1,8 @@
 use std::collections::BTreeSet;
 
-use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
-    CheckedConstraintKind, ConstantTermData, ConstantValueKind, GenericConstraintObligationKey,
+    CheckedConstraintKind, GenericConstraintObligationKey,
     GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
     ImplementationSelection, ProofOutcome, SymbolQueryRequest, TypeCondition, TypeId,
 };
@@ -89,7 +88,7 @@ pub(super) enum CandidateRejection {
 /// Returns why a candidate whose constraints were disproven was rejected, or nothing when no more is known.
 ///
 /// A recognized integer arithmetic policy has one constraint, that its type argument is an integer type. Any other
-/// candidate gets a hint when one of its constraints reads `X(Comparable<X>).TOTAL_ORDER` and that is `false`.
+/// candidate gets a hint when it asks for a trait refinement of a type that implements the refined trait.
 fn disproven_candidate_hint<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
@@ -126,59 +125,39 @@ where
 
     let required = request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))?;
 
-    let total_order = request
-        .available_compiler_known_symbols()
-        .declaration_symbol::<bray_symbols::TraitConstantMemberSymbolId>(
-            &bray_compiler_known::CompilerKnownDeclarationKey::try_new("ComparableTotalOrder")
-                .expect("the total order constant has a valid key"),
-        );
-
     let values = request.semantic_values();
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
 
     for constraint in required.value().constraints() {
-        let CheckedConstraintKind::Predicate(predicate) = constraint.kind() else {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
             continue;
         };
 
-        let Some(condition) = predicate.condition() else {
+        let subject = values
+            .substitute_type(subject, substitution)
+            .expect("checked generic constraint substitution belongs to its semantic store");
+
+        let application = values
+            .substitute_trait_application(application, substitution)
+            .expect("checked generic constraint substitution belongs to its semantic store");
+
+        let subject = normalizer.normalize_type(subject)?;
+        let application = normalizer.normalize_trait_application(application)?;
+
+        diagnostics.extend(normalizer.take_diagnostics());
+
+        let Some(refined) = request.context().refined_trait_application(application)? else {
             continue;
         };
 
-        let condition = values
-            .substitute_constant_term(condition, substitution)
-            .expect("checked generic predicate substitution belongs to its semantic store");
-
-        let mut read = condition;
-
-        while let ConstantTermData::Typed { term, .. } = values.constant_term_data(read) {
-            read = *term;
-        }
-
-        let ConstantTermData::TraitConstant { requirement, member } = values.constant_term_data(read) else {
-            continue;
-        };
-
-        if Some(*member) != total_order || !values.constant_term_is_closed(condition) {
-            continue;
-        }
-
-        // Without the implementation, the trait constraint fails first and `TOTAL_ORDER` has no value.
-        let selection = request.implementation_selection_with_constraint_evidence(*requirement, &[])?;
+        // A type that implements the refined trait misses the refinement only through what its declarations promise.
+        let selection = request
+            .implementation_selection_with_constraint_evidence(ImplementationRequirementKey::new(subject, refined), &[])?;
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
-        if !matches!(selection.value(), ImplementationSelection::Selected(_)) {
-            continue;
-        }
-
-        let boolean = crate::representation::representation_type(request, RepresentationRole::ScalarBool);
-
-        let (value, evaluated) = request.context().evaluate_closed_constant(condition, boolean)?.into_parts();
-
-        diagnostics.extend(evaluated.iter().cloned());
-
-        if value.is_some_and(|value| values.constant_value_data(value).kind() == &ConstantValueKind::Boolean(false)) {
-            return Ok(Some(CandidateRejection::Hint(DiagnosticNoteKind::UseTotallyOrderedType)));
+        if matches!(selection.value(), ImplementationSelection::Selected(_)) {
+            return Ok(Some(CandidateRejection::Hint(DiagnosticNoteKind::MeetTraitRefinement)));
         }
     }
 

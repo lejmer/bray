@@ -6,7 +6,7 @@ use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
     ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
-    TraitCallableMemberSymbolId, TraitMemberRequirementId, TraitRequirementResolution, TraitSymbolId,
+    TraitCallableMemberSymbolId, TraitSymbolId,
 };
 
 use super::Compilation;
@@ -195,39 +195,43 @@ impl Compilation {
 
         let instance = implementation;
         let implementation = values.implementation_instance_data(implementation).definition();
-        let conformance = self.trait_implementation_conformance_with_cancellation(implementation, cancellation)?;
+        let binding_context = self.binding_context(cancellation)?;
 
-        let name = |symbol: AnySymbolId| {
-            symbols
-                .member_name(symbol)
-                .or_else(|| imported.and_then(|symbols| symbols.member_name(symbol)))
-                .cloned()
-        };
+        let refined = crate::compilation::trait_refinement::refined_trait_application(&binding_context, definition)
+            .map_err(binding_query_error)?
+            .expect("an applied trait refinement refines a trait application");
+
+        let refined_trait = values.trait_application_data(refined).definition();
 
         for restated in restated {
-            let restated_name = name(restated.into());
+            let name = symbols
+                .member_name(restated.into())
+                .or_else(|| imported.and_then(|symbols| symbols.member_name(restated.into())))
+                .cloned()
+                .expect("a restated member has a name");
 
-            let Some(selected) = conformance.value().requirements().iter().find_map(|requirement| {
-                let TraitMemberRequirementId::Callable(member) = requirement.requirement() else {
-                    return None;
-                };
-
-                (name(member.into()) == restated_name).then_some((member, requirement.resolution()))
-            }) else {
-                return Ok(false);
+            let member = match binding_context
+                .lookup_member(refined_trait.into(), name.as_str())
+                .map_err(binding_query_error)?
+            {
+                bray_symbols::MemberLookupResult::Found(found) => found,
+                _ => panic!("a checked restated member restates a member of the refined trait"),
             };
 
-            let declaration = match selected.1 {
-                TraitRequirementResolution::Explicit(fulfillment) => fulfillment.symbol(),
-                TraitRequirementResolution::TraitDefault => selected.0.into(),
-                TraitRequirementResolution::SubjectLifecycle(_)
-                | TraitRequirementResolution::Missing
-                | TraitRequirementResolution::Incompatible(_) => return Ok(false),
+            // The implementation's own declaration of the member, or the trait member's default.
+            let declaration = match binding_context
+                .lookup_member(implementation.into_any(), name.as_str())
+                .map_err(binding_query_error)?
+            {
+                bray_symbols::MemberLookupResult::Found(found) => found,
+                _ => member,
             };
+
+            let member = CallableSymbolId::try_from_any(member).expect("a restated member restates a callable member");
 
             if !self.declaration_promises_restated(
                 restated.into(),
-                selected.0.into(),
+                member,
                 declaration,
                 instance,
                 cancellation,

@@ -186,8 +186,8 @@ pub enum DiagnosticNoteKind {
     ComparePresentValue,
     /// Compare a value that a trait view or callable gives access to, because these types have no equality or order.
     CompareWhatViewOrCallableGives,
-    /// Use a type whose values can all be ordered where a declaration requires a `TOTAL_ORDER` of `true`.
-    UseTotallyOrderedType,
+    /// Give a type the promises that a trait refinement asks of its implementation of the refined trait.
+    MeetTraitRefinement,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
@@ -379,7 +379,7 @@ impl DiagnosticNoteKind {
             Self::ParenthesizeComparison => "parenthesize_comparison",
             Self::ComparePresentValue => "compare_present_value",
             Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
-            Self::UseTotallyOrderedType => "use_totally_ordered_type",
+            Self::MeetTraitRefinement => "meet_trait_refinement",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",

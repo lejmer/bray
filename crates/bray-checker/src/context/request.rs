@@ -400,6 +400,15 @@ pub trait CheckerRequestContext: Sync {
         self.implementation_selection(requirement, &[])
     }
 
+    /// Returns the application that an applied trait refinement refines, or nothing when `application` names an
+    /// ordinary trait.
+    fn refined_trait_application(
+        &self,
+        _application: TraitApplicationId,
+    ) -> CheckerQueryResult<Option<TraitApplicationId>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     /// Resolves one selected type-valued member projection when its witness is available.
     fn selected_type_valued_member(
         &self,

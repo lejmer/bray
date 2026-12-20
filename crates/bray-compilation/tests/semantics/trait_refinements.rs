@@ -298,3 +298,65 @@ fn a_restated_member_must_match_a_member_of_the_refined_trait() {
         ]
     );
 }
+
+#[test]
+fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        struct Counter
+        {
+            mut left: u32;
+        }
+
+        impl Counter(Iterator)
+        {
+            type Element = u32;
+
+            mut func next() -> u32? borrows()
+            {
+                if self.left == 0
+                {
+                    return none;
+                }
+
+                self.left = self.left - 1;
+
+                return self.left;
+            }
+        }
+
+        struct Window
+        {
+            mut left: u32;
+        }
+
+        impl Window(Iterator)
+        {
+            type Element = u32;
+
+            mut func next() -> u32?
+            {
+                return none;
+            }
+        }
+
+        func independent<I>() with(I: IndependentIterator) {}
+
+        func calls()
+        {
+            independent<Counter>();
+            independent<Window>();
+        }
+    "#,
+    )
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingNoApplicableCandidate, "independent<Window>()".to_owned())]
+    );
+}

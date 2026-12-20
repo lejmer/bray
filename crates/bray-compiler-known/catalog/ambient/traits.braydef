@@ -112,6 +112,16 @@ scope Ambient at ambient {
         surface { mut func next() -> Element? borrows(self); }
     }
 
+    declaration IndependentIterator {
+        surface { trait IndependentIterator = Iterator {} }
+    }
+
+    declaration IndependentIteratorNext {
+        owner IndependentIterator;
+
+        surface { mut func next() -> Element? borrows(); }
+    }
+
     declaration FiniteIterator {
         surface { trait FiniteIterator {} }
     }

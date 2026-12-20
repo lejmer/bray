@@ -9,15 +9,11 @@ internal struct OrderedSetItem<Value>
 }
 
 impl OrderedSetTreeItem = OrderedSetItem<Value>(OrderedTreeItem<Value>)
-    with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+    with(Value: TotalOrder<Value>)
 {
     func compare_key(pos key: &Value) -> Ordering
     {
-        // A total order always returns an ordering, so the false path can't be reached.
-        return if let ?ordering = self.value.compare(key)
-        {
-            yield ordering;
-        };
+        return self.value.compare(key);
     }
 }
 
@@ -66,7 +62,7 @@ struct OrderedSet<Value>
 
     /// Borrows the stored value equal to `value`.
     func get(pos value: &Value) -> (&Value)?
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
@@ -83,7 +79,7 @@ struct OrderedSet<Value>
 
     /// Reports whether an equal value belongs to the set.
     func contains(pos value: &Value) -> bool
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
@@ -92,7 +88,7 @@ struct OrderedSet<Value>
 
     /// Inserts `value` and reports whether it was newly added.
     trusted mut func insert(pos value: Value) -> Result<bool, std.memory.MemoryLayoutError>
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER, disposable<Value>())
+        with(Value: TotalOrder<Value>, disposable<Value>())
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
@@ -116,7 +112,7 @@ struct OrderedSet<Value>
 
     /// Inserts `value` and returns the equal value it replaced, if any.
     trusted mut func replace(pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
@@ -160,14 +156,14 @@ struct OrderedSet<Value>
 
     /// Removes an equal value and reports whether it was present.
     trusted mut func remove(pos value: &Value) -> bool
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER, disposable<Value>())
+        with(Value: TotalOrder<Value>, disposable<Value>())
     {
         return (trusted self.take(value)).is_present();
     }
 
     /// Removes and returns the stored value equal to `value`.
     trusted mut func take(pos value: &Value) -> Value?
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
@@ -187,7 +183,7 @@ struct OrderedSet<Value>
 
     /// Borrows the first value greater than or equal to `value`.
     func lower_bound(pos value: &Value) -> (&Value)?
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(&self.tree, value, inclusive = true)?;
 
@@ -196,7 +192,7 @@ struct OrderedSet<Value>
 
     /// Borrows the first value greater than `value`.
     func upper_bound(pos value: &Value) -> (&Value)?
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let index: usize = ordered_tree_bound<OrderedSetItem<Value>, Value>(&self.tree, value, inclusive = false)?;
 
@@ -221,7 +217,7 @@ struct OrderedSet<Value>
 
     /// Iterates values in ascending order within the explicit bounds.
     func range(pos start: Bound<Value>, pos end: Bound<Value>) -> OrderedSetRangeCursor<Value>
-        with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+        with(Value: TotalOrder<Value>)
     {
         let first: usize? = ordered_bound_start<OrderedSetItem<Value>, Value>(&self.tree, start);
 
@@ -381,7 +377,7 @@ struct OrderedSetRangeCursor<Value>
 }
 
 impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
-    with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER)
+    with(Value: TotalOrder<Value>)
 {
     type Element = &Value;
 
@@ -416,4 +412,4 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
 }
 
 impl OrderedSetRangeCursorFinite = OrderedSetRangeCursor<Value>(FiniteIterator)
-    with(Value: Comparable<Value>, Value(Comparable<Value>).TOTAL_ORDER) {}
+    with(Value: TotalOrder<Value>) {}

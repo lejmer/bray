@@ -512,11 +512,20 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, checked_contract.diagnostics().clone()));
         };
 
-        assert_eq!(
-            contract.result(),
-            key.result_type(),
-            "checked constant invocation retains its selected result type for {target:?}"
-        );
+        // A member that declares `T` where its trait member returns `T?` gives a call through the trait member the
+        // value in the present state of a `T?`.
+        let values = self.semantic_value_store()?;
+        let presented = contract.result() != key.result_type();
+
+        if presented {
+            assert_eq!(
+                values.type_data(key.result_type()),
+                &bray_symbols::TypeData::Nullable(contract.result()),
+                "checked constant invocation retains its selected result type for {target:?}"
+            );
+        }
+
+        let result_type = contract.result();
 
         let (template, span) = self.constant_invocation_template(target, cancellation)?;
 
@@ -543,7 +552,7 @@ impl Compilation {
             target.clone(),
             key.selected_implementation(),
             key.arguments().iter().copied(),
-            key.result_type(),
+            result_type,
             key.limits(),
         )
         .with_implementation_witnesses(key.implementation_witnesses().iter().copied())
@@ -561,7 +570,7 @@ impl Compilation {
                     match self.compiler_known_constant_call(
                         *callable,
                         key.arguments(),
-                        key.result_type(),
+                        result_type,
                         key.limits(),
                         cancellation,
                     ) {
@@ -573,8 +582,25 @@ impl Compilation {
             },
         ))?;
 
+        let evaluated_value = if presented {
+            evaluated
+                .value()
+                .clone()
+                .map(|call| {
+                    let value = values.intern_constant_value(bray_symbols::ConstantValueData::new(
+                        key.result_type(),
+                        bray_symbols::ConstantValueKind::NullablePresent(call.value()),
+                    ))?;
+
+                    Ok::<_, FactQueryError>(call.with_value(value))
+                })
+                .transpose()?
+        } else {
+            evaluated.value().clone()
+        };
+
         Ok(DiagnosticResult::new(
-            evaluated.value().clone(),
+            evaluated_value,
             DiagnosticBag::merged_all([
                 checked_contract.diagnostics(),
                 template.diagnostics(),
