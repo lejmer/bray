@@ -288,7 +288,7 @@ trusted internal func cleanup_continuation(pos context: usize) -> u32
         pointer = address
     };
 
-    let cleanup = trusted std.memory.borrow_mut_from<PendingCleanup, CleanupBorrow>(&mut invocation, address);
+    let cleanup = trusted &mut address.*;
 
     trusted clean_statics(cleanup);
 

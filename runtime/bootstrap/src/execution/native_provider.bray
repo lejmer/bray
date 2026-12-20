@@ -206,7 +206,7 @@ trusted internal func install_native_provider(pos selected: &Current, pos provid
     trusted access(selected, pointer);
 
     {
-        let previous = trusted std.memory.borrow_from<(NativeProviderScope?), Current>(selected, pointer);
+        let previous = trusted &pointer.*;
 
         if previous matches ?_
         {

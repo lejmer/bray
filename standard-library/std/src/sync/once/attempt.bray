@@ -79,7 +79,7 @@ struct Attempt<T>
 
             readable(payload);
 
-            return trusted std.memory.borrow_from<T, std.sync.Once<T>>(self.once, payload);
+            return trusted &payload.*;
         };
     }
 }

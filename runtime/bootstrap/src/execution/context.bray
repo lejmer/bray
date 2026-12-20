@@ -211,7 +211,7 @@ trusted internal func current() -> Current
 
     trusted permit(pointer);
 
-    let value = trusted std.memory.borrow_from<Context, DataPointer<Context>>(&pointer, pointer);
+    let value = trusted &pointer.*;
 
     let entered = trusted lambda(pos value: &Context)
         ensures(

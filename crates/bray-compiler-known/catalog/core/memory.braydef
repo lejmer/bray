@@ -415,7 +415,6 @@ scope CoreMemory at core.memory {
 
     declaration BorrowFrom {
         availability RawMemory;
-        implementation BorrowFrom;
 
         surface {
             internal trusted func borrow_raw_place<T>(
@@ -439,7 +438,6 @@ scope CoreMemory at core.memory {
 
     declaration BorrowMutFrom {
         availability RawMemory;
-        implementation BorrowMutFrom;
 
         surface {
             internal trusted func borrow_raw_place_mut<T>(

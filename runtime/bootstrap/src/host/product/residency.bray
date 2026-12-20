@@ -67,7 +67,7 @@ trusted internal func root_value(pos owner: &RootBorrow) -> &Residency
         return trusted core.target.from_exposed_address<Residency>(address = owner.context);
     };
 
-    return trusted std.memory.borrow_from<Residency, RootBorrow>(owner, trusted pointer(owner));
+    return trusted &pointer(owner).*;
 }
 
 // The final root can enable cleanup. Keep the stable cell alive through that
@@ -122,7 +122,7 @@ trusted internal func callback_value(pos callback: &RootCallback) -> &Residency
         return trusted core.target.from_exposed_address<Residency>(address = callback.context);
     };
 
-    return trusted std.memory.borrow_from<Residency, RootCallback>(callback, trusted pointer(callback));
+    return trusted &pointer(callback).*;
 }
 
 @abi(c)

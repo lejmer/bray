@@ -46,7 +46,7 @@ trusted internal func retain_wake_claim(pos source: &u64) -> Reference
 
     trusted permit(source, pointer);
 
-    let slot = trusted std.memory.borrow_from<Slot, u64>(source, pointer);
+    let slot = trusted &pointer.*;
 
     let borrow = trusted lambda(pos source: &u64, pos slot: &Slot) -> Reference
         requires(trusted bray.runtime.bootstrap.execution.wake_input(owner = source))

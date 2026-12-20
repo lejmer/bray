@@ -364,10 +364,7 @@ fn check_protected_memory_types(
             let borrow = address_borrow_kind(kind);
 
             // A raw place is borrowed under a shared borrow of the pointer, whatever kind of borrow it makes.
-            operand(
-                0,
-                borrow_target(authority, BorrowKind::Shared).is_some() || borrow_target(authority, borrow).is_some(),
-            )?;
+            operand(0, borrow_target(authority, BorrowKind::Shared).is_some())?;
 
             operand(
                 1,
@@ -596,7 +593,7 @@ mod tests {
             ),
             (
                 CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: element },
-                vec![fixture.mutable_authority, fixture.pointer],
+                vec![fixture.shared_authority, fixture.pointer],
                 Some(fixture.mutable_result),
             ),
             (
@@ -638,7 +635,7 @@ mod tests {
             ),
             (
                 valid[7].0.clone(),
-                vec![fixture.mutable_authority, fixture.pointer],
+                vec![fixture.shared_authority, fixture.pointer],
                 Some(fixture.shared_result),
                 result_type(),
             ),

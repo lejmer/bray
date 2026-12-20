@@ -115,10 +115,7 @@ trusted internal func execution_reference(pos reference: &Reference) -> &bray.ru
 
     trusted permit(reference, pointer);
 
-    let owner = trusted std.memory.borrow_from<(bray.runtime.bootstrap.execution.Reference?), Reference>(
-        reference,
-        pointer
-    );
+    let owner = trusted &pointer.*;
 
     return match owner
     {

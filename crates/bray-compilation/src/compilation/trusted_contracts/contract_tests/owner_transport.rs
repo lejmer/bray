@@ -298,7 +298,7 @@ fn physical_entry_origin_does_not_erase_a_local_lifetime_anchor() {
             trusted func anchored(pos owner: &Anchor, pos payload: &u32) -> &u32
                 uses(raw_memory, unchecked_alias)
             {{
-                return trusted std.memory.borrow_from<u32, Anchor>(owner, std.memory.address_of<u32>(payload));
+                return trusted &std.memory.address_of<u32>(payload).*;
             }}
             trusted func address_view(pos owner: &u32) -> DataPointer<u32>
                 ensures(trusted core.memory.valid_read<u32>(pointer = result, count = 1))

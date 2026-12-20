@@ -64,8 +64,6 @@ impl Compilation {
                             | bray_compiler_known::ImplementationHook::UninitPointer
                             | bray_compiler_known::ImplementationHook::UninitPointerMut
                             | bray_compiler_known::ImplementationHook::GuardedAddress
-                            | bray_compiler_known::ImplementationHook::BorrowFrom
-                            | bray_compiler_known::ImplementationHook::BorrowMutFrom
                             | bray_compiler_known::ImplementationHook::RawBufferInitializedSlice
                             | bray_compiler_known::ImplementationHook::RawBufferInitializedSliceMut
                     ))

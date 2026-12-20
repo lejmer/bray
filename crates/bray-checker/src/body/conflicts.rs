@@ -174,7 +174,7 @@ fn suspects(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>, block: MirBloc
 
     for end in unit.scope_ends(block) {
         for loan in end.storages().iter().flat_map(|storage| loans.borrowing(*storage)) {
-            if forbids(loans.loan(*loan), &[], MirPlaceEffect::End) {
+            if forbids(loans.loan(*loan), &[], MirPlaceEffect::End) && !loans.survives_end(*loan) {
                 suspects.push(Suspect {
                     point: Point::Before(end.position()),
                     loan: *loan,

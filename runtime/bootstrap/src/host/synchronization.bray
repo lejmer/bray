@@ -53,10 +53,7 @@ trusted internal func synchronization_pointer() -> DataPointer<Synchronization>
 trusted internal func initialized() -> bool
     uses(raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     return core.atomic.load<u64, 1>(&synchronization.key) != 0;
 }
@@ -85,5 +82,5 @@ trusted internal func lease_synchronization(pos lease: &HostLease) -> &Synchroni
 
     trusted authorize(lease, pointer);
 
-    return trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(lease.synchronization, pointer);
+    return trusted &pointer.*;
 }

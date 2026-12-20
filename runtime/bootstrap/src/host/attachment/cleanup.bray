@@ -24,10 +24,7 @@ trusted internal func thread_attachment_mark_main() -> u32
         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
     }
 
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     let (previous, selected): (u64, bool) = core.atomic.compare_exchange<u64, 3, 1>(
         &synchronization.main,

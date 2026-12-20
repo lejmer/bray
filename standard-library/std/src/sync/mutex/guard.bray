@@ -43,7 +43,7 @@ struct MutexGuard<T>
     {
         let value = self.pointer();
 
-        return trusted std.memory.borrow_mut_from<T, MutexGuard<T>>(&mut self, value);
+        return trusted &mut value.*;
     }
 
     internal trusted func owner() -> &Mutex<T>

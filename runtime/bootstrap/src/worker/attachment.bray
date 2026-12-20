@@ -77,7 +77,7 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
 
     trusted permit(owner, pointer);
 
-    return trusted std.memory.borrow_from<Scope, bray.runtime.bootstrap.host.ExecutionOwner>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 @abi(c)

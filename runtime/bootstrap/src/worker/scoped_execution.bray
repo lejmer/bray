@@ -180,7 +180,7 @@ trusted internal func take_scope_execution(
 
         trusted permit(owner, address);
 
-        let scope = trusted std.memory.borrow_from<Scope, bray.runtime.bootstrap.host.ExecutionOwner>(owner, address);
+        let scope = trusted &address.*;
 
         return std.memory.uninit_pointer<(bray.runtime.bootstrap.host.ExecutionOwner?)>(&scope.execution);
     };
@@ -262,5 +262,5 @@ trusted internal func scope_execution(pos owner: &Scope) -> &(bray.runtime.boots
 
     trusted permit(owner, pointer);
 
-    return trusted std.memory.borrow_from<(bray.runtime.bootstrap.host.ExecutionOwner?), Scope>(owner, pointer);
+    return trusted &pointer.*;
 }

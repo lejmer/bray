@@ -281,7 +281,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
         return owner.pointer.address;
     };
 
-    return trusted std.memory.borrow_from<Domain, Reference>(owner, trusted pointer(owner));
+    return trusted &pointer(owner).*;
 }
 
 trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<State>
@@ -313,7 +313,7 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
     trusted authorize(owner, pointer);
 
     // Anchor the guard to the actual retained pool, not a temporary domain view.
-    let protected = trusted std.memory.borrow_from<std.sync.SpinLock<State>, Reference>(owner, pointer);
+    let protected = trusted &pointer.*;
 
     let initialized = trusted lambda(pos owner: &Reference, pos protected: &std.sync.SpinLock<State>)
         requires(trusted retained(owner = &owner.marker))

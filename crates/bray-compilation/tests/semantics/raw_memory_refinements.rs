@@ -124,7 +124,6 @@ fn a_buffer_keeps_its_requirement_when_the_body_writes_its_elements() {
 fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
     let source = r#"trusted module std.test;
         using core.memory;
-        using std.memory;
         struct Marker {}
         trusted predicate held(marker: &Marker);
         struct Lock<T> { value: core.memory.Guarded<T>; }
@@ -155,7 +154,7 @@ fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
             {
                 let value = self.pointer();
 
-                return trusted std.memory.borrow_mut_from<T, Guard<T>>(&mut self, value);
+                return trusted &mut value.*;
             }
         }
         struct Counter { mut count: usize; }

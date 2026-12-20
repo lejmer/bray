@@ -224,10 +224,7 @@ trusted internal func borrow_transfer_outcome(
 
     trusted permit(&native.*, destination, layout, pointer);
 
-    return trusted std.memory.borrow_mut_from<
-        bray.runtime.bootstrap.ReportOutcome,
-        DataPointer<bray.runtime.bootstrap.ReportOutcome>
-    >(native, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func read_layout(

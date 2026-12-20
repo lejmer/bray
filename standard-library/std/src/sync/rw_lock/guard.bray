@@ -45,7 +45,7 @@ struct RwLockReadGuard<T>
     {
         let value = self.pointer();
 
-        return trusted std.memory.borrow_from<T, RwLockReadGuard<T>>(&self, value);
+        return trusted &value.*;
     }
 
     consume func unlock() {}
@@ -88,7 +88,7 @@ struct RwLockWriteGuard<T>
     {
         let value = self.pointer();
 
-        return trusted std.memory.borrow_mut_from<T, RwLockWriteGuard<T>>(&mut self, value);
+        return trusted &mut value.*;
     }
 
     consume func unlock() {}

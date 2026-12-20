@@ -557,10 +557,7 @@ trusted internal func cleanup_attachment_domains(
 
     // Source TLS cleanup has completed. Clear both native callback slots before
     // the optional external callback, while its selected owner still retains context.
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     let callback_key = core.atomic.load<u64, 1>(&synchronization.key);
     let context_key = core.atomic.load<u64, 1>(&synchronization.cleanup_key);

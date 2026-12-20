@@ -70,7 +70,7 @@ trusted internal func borrow_services(pos owner: &DataPointer<Services>) -> &Ser
 
     trusted permit(owner, pointer);
 
-    return trusted std.memory.borrow_from<Services, DataPointer<Services>>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func activation_callbacks(

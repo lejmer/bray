@@ -199,7 +199,7 @@ trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &R
 
     trusted permit(owner, pointer);
 
-    return trusted std.memory.borrow_from<Reference, DataPointer<Reference>>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func cell(pos owner: &Reference) -> &Slot
@@ -224,7 +224,7 @@ trusted internal func cell(pos owner: &Reference) -> &Slot
         return owner.pointer.address;
     };
 
-    return trusted std.memory.borrow_from<Slot, Reference>(owner, trusted pointer(owner));
+    return trusted &pointer(owner).*;
 }
 
 trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard<Control>
@@ -255,7 +255,7 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
 
         trusted permit(owner, pointer);
 
-        let lock = trusted std.memory.borrow_from<std.sync.SpinLock<Control>, Reference>(owner, pointer);
+        let lock = trusted &pointer.*;
 
         let initialized = trusted lambda(pos owner: &Reference, pos lock: &std.sync.SpinLock<Control>)
             requires(trusted retained(owner = owner))

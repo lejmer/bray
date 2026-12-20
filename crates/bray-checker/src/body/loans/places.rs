@@ -602,6 +602,17 @@ impl<'body> Loans<'body> {
         self.values
     }
 
+    /// Returns whether a loan stays valid when the storage it borrows ends.
+    ///
+    /// A borrow of a raw place reaches memory that the pointer only names. When the borrowed storage is the pointer
+    /// itself, ending it ends nothing that the borrow reaches.
+    pub(in crate::body) fn survives_end(&self, loan: LoanId) -> bool {
+        let storage = self.loan(loan).place().storage();
+
+        self.vouched.contains(loan)
+            && self.is_raw_pointer(self.unit.storage(storage).expect("a borrowed storage belongs to its body").ty())
+    }
+
     /// Returns whether a type is a raw pointer.
     pub(in crate::body) fn is_raw_pointer(&self, ty: TypeId) -> bool {
         (self.rules.is_raw_pointer)(ty)

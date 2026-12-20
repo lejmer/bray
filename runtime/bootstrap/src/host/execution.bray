@@ -32,10 +32,7 @@ trusted internal func prepare_execution_storage() -> u32
     requires(trusted execution_key_access())
     uses(raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     if core.atomic.load<u64, 1>(&synchronization.execution_key) != 0
     {
@@ -100,10 +97,7 @@ trusted internal func prepare_execution_storage() -> u32
 trusted internal func execution_context(pos replacement: DataPointer<u8>?) -> Result<DataPointer<u8>, u32>
     uses(raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     if core.atomic.load<u64, 4>(&synchronization.execution_key) == 0
     {

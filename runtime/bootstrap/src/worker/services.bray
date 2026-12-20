@@ -130,7 +130,7 @@ trusted internal func borrow_reference(
 
     trusted permit(input, pointer);
 
-    return trusted std.memory.borrow_from<Reference, DataPointer<Reference>>(input, pointer);
+    return trusted &pointer.*;
 }
 
 @abi(c)

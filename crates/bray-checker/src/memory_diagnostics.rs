@@ -44,8 +44,6 @@ pub(crate) const fn diagnostic_memory_operation(hook: ImplementationHook) -> Opt
         Hook::UninitFrom | Hook::UninitWrite => Operation::ProtectedStorageWrite,
         Hook::UninitAssumeInitialized => Operation::AssumeInitialized,
         Hook::UninitMove => Operation::MoveInitialized,
-        Hook::BorrowFrom => Operation::AnchoredSharedBorrow,
-        Hook::BorrowMutFrom => Operation::AnchoredMutableBorrow,
         Hook::AddressOf => Operation::AddressOf,
         Hook::AddressOfMut => Operation::MutableAddressOf,
         Hook::RawPointerNull => Operation::NullPointer,

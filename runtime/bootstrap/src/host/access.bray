@@ -72,7 +72,7 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
 
     trusted authorize(lease, pointer);
 
-    return trusted std.memory.borrow_mut_from<HostOwner, HostAnchor>(anchor, pointer);
+    return trusted &mut pointer.*;
 }
 
 // The acquisition lease names the actual host storage and lock. Payload mutation
@@ -105,10 +105,7 @@ trusted internal func host_access() -> HostLease
     ensures(trusted host_access_live(owner = &result.acquisition))
     uses(intrinsic, raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     let native_thread: u64 = trusted std.thread.current_platform_identity();
 

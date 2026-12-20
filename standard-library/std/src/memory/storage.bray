@@ -32,37 +32,6 @@ trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
     _ = trusted move_initialized<T>(storage);
 }
 
-extern trusted func borrow_from<T, Owner>(pos owner: &Owner, pos pointer: DataPointer<T>) -> &T
-    requires(
-        trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = pointer),
-        trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
-        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
-        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
-        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
-        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
-    )
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias);
-
-extern trusted func borrow_mut_from<T, Capability>(
-    pos capability: &mut Capability,
-    pos pointer: DataPointer<T>,
-) -> &mut T
-    requires(
-        trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = pointer),
-        trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
-        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
-        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
-        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
-        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
-    )
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias);
-
 struct Output<T>
 {
     mut storage: Uninit<T>;
@@ -149,7 +118,7 @@ trusted func anchored_view<T, Owner>(pos owner: &Owner, pos pointer: DataPointer
     )
     uses(raw_memory, unchecked_alias)
 {
-    let value: &T = trusted borrow_from<T, Owner>(owner, pointer);
+    let value: &T = trusted &pointer.*;
 
     return
     {
@@ -184,7 +153,7 @@ trusted func anchored_view_mut<T, Capability>(
     )
     uses(raw_memory, unchecked_alias)
 {
-    let value: &mut T = trusted borrow_mut_from<T, Capability>(capability, pointer);
+    let value: &mut T = trusted &mut pointer.*;
 
     return
     {

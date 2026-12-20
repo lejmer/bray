@@ -485,7 +485,6 @@ trusted internal func native_directory_next_handle(
     uses(raw_memory, unchecked_alias)
 {
     let pointer: DataPointer<NativeWindowsDirectory> = trusted native_windows_directory_pointer(handle);
-    let mut capability: u64 = handle;
 
     // Directory.next owns the only mutable traversal access while the provider call runs.
     let authorize = trusted lambda(pos pointer: DataPointer<NativeWindowsDirectory>)
@@ -503,10 +502,7 @@ trusted internal func native_directory_next_handle(
 
     authorize(pointer);
 
-    let native: &mut NativeWindowsDirectory = trusted std.memory.borrow_mut_from<NativeWindowsDirectory, u64>(
-        &mut capability,
-        pointer,
-    );
+    let native: &mut NativeWindowsDirectory = trusted &mut pointer.*;
 
     let result: Result<NativeDirectoryEntry?, std.io.IoError> = trusted native_directory_next(
         native.handle,

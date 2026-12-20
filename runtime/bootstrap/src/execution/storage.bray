@@ -118,7 +118,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
 
     trusted permit(owner);
 
-    return trusted std.memory.borrow_from<Domain, Reference>(owner, owner.pointer.address);
+    return trusted &owner.pointer.address.*;
 }
 
 trusted internal func scheduler_reference(pos owner: &Reference) -> &bray.runtime.bootstrap.scheduler.Reference

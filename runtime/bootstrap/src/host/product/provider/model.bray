@@ -120,7 +120,7 @@ trusted internal func provider_residency(pos provider: &LoadedProvider) -> &Resi
         return provider.residency.pointer.address;
     };
 
-    return trusted std.memory.borrow_from<Residency, LoadedProvider>(provider, trusted pointer(provider));
+    return trusted &pointer(provider).*;
 }
 
 trusted internal func provider_roots(pos provider: &LoadedProvider) -> usize
@@ -183,10 +183,7 @@ trusted internal func activation_value(pos descriptor: &Descriptor) -> &core.ato
         return descriptor.activation.address;
     };
 
-    return trusted std.memory.borrow_from<core.atomic.Atomic<usize>, Descriptor>(
-        descriptor,
-        trusted pointer(descriptor)
-    );
+    return trusted &pointer(descriptor).*;
 }
 
 trusted internal func stamp_provider(pos provider: &mut LoadedProvider, pos epoch: u64)

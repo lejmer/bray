@@ -261,7 +261,7 @@ trusted internal func channel_core<T>(pos owner: &std.channel.owner.Owner<T>) ->
 {
     let pointer: DataPointer<ChannelCore<T>> = trusted internal channel_owner_pointer<T>(owner);
 
-    return trusted std.memory.borrow_from<ChannelCore<T>, std.channel.owner.Owner<T>>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func retain_counter(pos counter: &core.atomic.Atomic<usize>)

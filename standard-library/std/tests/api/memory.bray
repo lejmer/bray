@@ -189,7 +189,7 @@ trusted func borrow_inline<T>(pos storage: &InlineStorage<T>) -> &T
 {
     let pointer = inline_pointer<T>(storage);
 
-    return trusted std.memory.borrow_from<T, InlineStorage<T>>(storage, pointer);
+    return trusted &pointer.*;
 }
 
 trusted func borrow_inline_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
@@ -198,7 +198,7 @@ trusted func borrow_inline_mut<T>(pos storage: &mut InlineStorage<T>) -> &mut T
 {
     let pointer = inline_pointer_mut<T>(storage);
 
-    return trusted std.memory.borrow_mut_from<T, InlineStorage<T>>(storage, pointer);
+    return trusted &mut pointer.*;
 }
 
 @test

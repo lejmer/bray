@@ -66,7 +66,7 @@ trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
 
         authorize(pointer);
 
-        let header = trusted std.memory.borrow_mut_from<Header, bray.runtime.bootstrap.ReportPool>(pool, pointer);
+        let header = trusted &mut pointer.*;
 
         if header.phase != INACTIVE || header.parent != 0 || header.child != 0
         {

@@ -81,10 +81,7 @@ trusted internal func read(
 
     let context =
     {
-        let header = trusted std.memory.borrow_from<
-            bray.runtime.bootstrap.activation.Header,
-            bray.runtime.bootstrap.activation.Producer
-        >(token, pointer);
+        let header = trusted &pointer.*;
 
         yield header.context;
     };
