@@ -422,10 +422,12 @@ impl<'compilation> ConditionSearch<'compilation> {
                 TypeCondition::Disposable => Ok(true),
             },
             TypeData::Tuple(elements) => self.all_hold(condition, elements.iter().copied()),
+            // A generator finishes producing before anything iterates it, so its parts are the elements that it holds.
             TypeData::Array { element, .. }
             | TypeData::FlexibleArray(element)
             | TypeData::Slice(element)
-            | TypeData::Nullable(element) => self.holds(condition, *element),
+            | TypeData::Nullable(element)
+            | TypeData::Generator(element) => self.holds(condition, *element),
             TypeData::OwnedIndirection { target, .. } => {
                 // Forming a box of a trait view requires the stored value to be disposable.
                 if condition == TypeCondition::Disposable && matches!(values.type_data(*target), TypeData::TraitView(_))
@@ -435,10 +437,6 @@ impl<'compilation> ConditionSearch<'compilation> {
 
                 self.holds(condition, *target)
             }
-            // The end of a generator ends the elements that it holds. Its type doesn't show whether it holds borrows or
-            // values that can't move.
-            TypeData::Generator(element) if condition == TypeCondition::Disposable => self.holds(condition, *element),
-            TypeData::Generator(_) => Ok(false),
             TypeData::TraitView(application) => {
                 let definition = values.trait_application_data(*application).definition();
                 let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
@@ -479,8 +477,8 @@ impl<'compilation> ConditionSearch<'compilation> {
             | TypeData::FlexibleArray(element)
             | TypeData::Slice(element)
             | TypeData::Nullable(element)
-            | TypeData::OwnedIndirection { target: element, .. } => self.holds(condition, self.shared(*element)?),
-            TypeData::Generator(_) => Ok(false),
+            | TypeData::OwnedIndirection { target: element, .. }
+            | TypeData::Generator(element) => self.holds(condition, self.shared(*element)?),
             TypeData::TraitView(application) => {
                 let definition = values.trait_application_data(*application).definition();
                 let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
@@ -608,7 +606,6 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         let parts = match values.type_data(ty) {
             TypeData::TraitView(_)
-            | TypeData::Generator(_)
             | TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(_)
             | TypeData::TypeValuedMemberProjection { .. } => return Ok(true),
@@ -620,7 +617,8 @@ impl<'compilation> ConditionSearch<'compilation> {
             | TypeData::FlexibleArray(element)
             | TypeData::Slice(element)
             | TypeData::Nullable(element)
-            | TypeData::OwnedIndirection { target: element, .. } => vec![*element],
+            | TypeData::OwnedIndirection { target: element, .. }
+            | TypeData::Generator(element) => vec![*element],
             TypeData::Named { definition, substitution } => {
                 if let Some((_, content)) = self.compilation.memory_field(*definition, *substitution)? {
                     vec![content]
