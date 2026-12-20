@@ -2,13 +2,16 @@
 //! group's clauses limit the body, and calls follow the contracts of the trait refinements that the guard asks for.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, StoragePlan};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::{MirAsyncOperation, MirFrameInitializer, MirOperationKind, MirUnit};
+use bray_ir::{MirAsyncOperation, MirFrameInitializer, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
-use bray_symbols::{AnySymbolId, CallableSymbolId, ImplementationRequirementKey, MemberLookupResult};
+use bray_symbols::{
+    AnySymbolId, CallablePhaseBehaviors, CallableSymbolId, ImplementationRequirementKey, MemberLookupResult,
+};
 
 use super::super::Compilation;
 use super::borrows::{declared_callee, declared_operation};
@@ -18,15 +21,22 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 /// A `when(...)` group of a body's declaration whose guard is a static condition.
 pub(super) struct StaticGuardScope {
-    /// The group.
-    pub(super) group: SyntaxAnchor,
+    /// The groups with static guards on the way to the group, outermost first. The last is the group itself.
+    pub(super) chain: Vec<SyntaxAnchor>,
     /// The member of a trait refinement that a call relies on in the group instead of the member it calls: the call
     /// selects the member for a type and a trait application, and the guard says that the type meets a refinement of
     /// that application.
     restated: HashMap<(ImplementationRequirementKey, CallableSymbolId), CallableSymbolId>,
+    /// What the calls that rely on members of trait refinements promise in the group.
+    behaviors: Vec<(MirOperationId, Arc<CallablePhaseBehaviors>)>,
 }
 
 impl StaticGuardScope {
+    /// Returns the group.
+    pub(super) fn group(&self) -> SyntaxAnchor {
+        *self.chain.last().expect("a group with a static guard is on its own way")
+    }
+
     /// Returns the declaration that an operation relies on, in the group when there is one.
     pub(super) fn callee(scope: Option<&Self>, operation: &MirOperationKind) -> Option<CallableSymbolId> {
         let callee = declared_operation(operation)?;
@@ -66,8 +76,10 @@ impl Compilation {
         };
 
         for scope in self.static_guard_scopes(mir, own, cancellation)? {
+            let mir = bray_lowering::record_call_behaviors(mir.clone(), scope.behaviors.iter().cloned());
+
             let (_, checked) =
-                self.analyze_body(mir.clone(), &EndCalls::new(), key, Some(&scope), cancellation, |analysis| {
+                self.analyze_body(mir, &EndCalls::new(), key, Some(&scope), cancellation, |analysis| {
                     self.check_body(analysis, key, storage, cancellation)
                 })?;
 
@@ -105,22 +117,21 @@ impl Compilation {
         let groups = static_guard_groups(&context, own).map_err(binding_query_error)?;
         let mut scopes = Vec::with_capacity(groups.len());
 
-        for (group, guards) in groups {
+        for chain in groups {
             let mut refinements = Vec::new();
 
-            for (subject, application) in guards {
+            for &(_, subject, application) in &chain {
                 if let Some(refined) =
                     applied_refined_trait_application(&context, application).map_err(binding_query_error)?
                 {
-                    let refinement = values.trait_application_data(application).definition();
-
-                    refinements.push((ImplementationRequirementKey::new(subject, refined), refinement));
+                    refinements.push((ImplementationRequirementKey::new(subject, refined), subject, application));
                 }
             }
 
             let mut restated = HashMap::new();
+            let mut behaviors = Vec::new();
 
-            for operation in mir.operations() {
+            for (id, operation) in mir.operations_with_ids() {
                 let call = match operation.kind() {
                     MirOperationKind::Call(call)
                     | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
@@ -138,23 +149,40 @@ impl Compilation {
                     continue;
                 };
 
-                for (refined, refinement) in &refinements {
-                    if *refined != requirement {
+                for &(refined, subject, application) in &refinements {
+                    if refined != requirement {
                         continue;
                     }
 
                     let name = trait_member_name(&context, member)?;
+                    let refinement = values.trait_application_data(application).definition();
 
-                    if let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restating)) = context
-                        .lookup_member((*refinement).into(), name.as_str())
+                    let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restating)) = context
+                        .lookup_member(refinement.into(), name.as_str())
                         .map_err(binding_query_error)?
+                    else {
+                        continue;
+                    };
+
+                    restated.insert((requirement, callee), restating.into());
+
+                    // The check of the refinement reports a restated member whose signature has errors.
+                    let result = operation.result().expect("a call has a result");
+                    let seen = mir.value(result).expect("a call's result belongs to its body").ty();
+
+                    if let Some(behavior) =
+                        self.restated_member_behaviors(&context, (subject, application), restating, seen)?
                     {
-                        restated.insert((requirement, callee), restating.into());
+                        behaviors.push((id, Arc::new(behavior)));
                     }
                 }
             }
 
-            scopes.push(StaticGuardScope { group, restated });
+            scopes.push(StaticGuardScope {
+                chain: chain.iter().map(|(group, ..)| *group).collect(),
+                restated,
+                behaviors,
+            });
         }
 
         Ok(scopes)

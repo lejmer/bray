@@ -22,6 +22,7 @@ use bray_symbols::{CallFacts, CallableConstness, CallableInstanceData, ConstantT
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
+use super::guarded::StaticGuardScope;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -158,6 +159,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         declared_writes: Option<&WriteSet>,
+        guard: Option<&StaticGuardScope>,
         cancellation: &CancellationToken,
     ) -> Result<OwnPromises, FactQueryError> {
         let mut own = OwnPromises::default();
@@ -188,7 +190,14 @@ impl Compilation {
 
         let is_constant = self.unit_requires_constant_evaluation(key, cancellation)?;
 
-        for domain in declaration.value().domains() {
+        // A group with a static guard holds where the body is checked for that guard.
+        let guarded = declaration
+            .value()
+            .static_domains()
+            .iter()
+            .filter(|domain| guard.is_some_and(|guard| guard.chain.starts_with(&domain.static_guards)));
+
+        for domain in declaration.value().domains().iter().chain(guarded) {
             if domain.properties.is_empty() {
                 continue;
             }

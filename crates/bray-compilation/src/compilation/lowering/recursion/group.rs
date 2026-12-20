@@ -109,7 +109,7 @@ impl Compilation {
 
             body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
         } else {
-            self.own_promises(key, None, cancellation)?.promises_total()
+            self.own_promises(key, None, None, cancellation)?.promises_total()
         };
 
         if !is_total {
@@ -188,7 +188,7 @@ impl Compilation {
         // Only the default of a `const` function's parameter promises to end, so another body that relies on any other
         // default gets the error.
         for key in std::iter::once(caller).chain(group) {
-            let promises = self.own_promises(key, None, cancellation)?;
+            let promises = self.own_promises(key, None, None, cancellation)?;
 
             if let Some(error) = promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion) {
                 errors.add(error);

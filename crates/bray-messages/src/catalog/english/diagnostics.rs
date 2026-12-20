@@ -2246,9 +2246,6 @@ const NOTE_NEED_TRAIT_FOR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTempl
 const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
 )];
-const NOTE_PROMISE_WITHOUT_STATIC_GUARD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "State the `ensures` or `executes` promise without the guard if it holds for every type, or leave it out for now.",
-)];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2386,7 +2383,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ShrinkCursorBeforeElement
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
-        | DiagnosticNoteKind::PromiseWithoutStaticGuard
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
@@ -2693,9 +2689,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
-        )]),
-        DiagnosticKind::CheckingStaticGuardOnBody => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a guard that holds for some types and not others can only limit what a declaration with a body borrows and writes yet",
         )]),
         DiagnosticKind::CheckingGrowingImplementationSearch => MessageTemplate::new(&[
             MessageTemplatePart::Text("can't show that "),
@@ -3498,7 +3491,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
-        DiagnosticNoteKind::PromiseWithoutStaticGuard => MessageTemplate::new(NOTE_PROMISE_WITHOUT_STATIC_GUARD),
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),

@@ -23,9 +23,11 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::conditions::CompletionPremises;
+use super::guarded::StaticGuardScope;
 use super::promises::OwnPromises;
 use crate::compilation::binder::{
-    binding_query_error, callable_clause_conditions, callable_postcondition_sources, visible_generic_parameters,
+    binding_query_error, callable_clause_conditions, callable_postcondition_sources, static_group_predicate_clauses,
+    visible_generic_parameters,
 };
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::substitution::identity_substitution;
@@ -49,6 +51,8 @@ pub(super) struct OwnClauses {
     /// Whether there is any postcondition, also one that isn't for the body to prove.
     pub(super) has_postconditions: bool,
     pub(super) promises: OwnPromises,
+    /// The group with a static guard whose promises the body is checked against too.
+    pub(super) group: Option<SyntaxAnchor>,
 }
 
 impl OwnClauses {
@@ -78,10 +82,12 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         writes: Option<&WriteSet>,
+        guard: Option<&StaticGuardScope>,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
         let mut own = OwnClauses {
-            promises: self.own_promises(key, writes, cancellation)?,
+            promises: self.own_promises(key, writes, guard, cancellation)?,
+            group: guard.map(StaticGuardScope::group),
             ..OwnClauses::default()
         };
 
@@ -102,7 +108,7 @@ impl Compilation {
             own.vouched = vouched_promises(guarantees.iter().copied(), is_trusted).collect();
             own.has_postconditions = !guarantees.is_empty();
         } else if let Some(callable) = self.body_callable(key)? {
-            let clauses = self.predicate_clauses(callable, cancellation)?;
+            let clauses = self.own_predicate_clauses(callable, own.group, cancellation)?;
 
             own.requires = predicates(&clauses, CallableContractClauseKind::Requires)
                 .filter_map(|(_, predicate)| predicate.condition())
@@ -346,10 +352,13 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let callable = self.body_callable(key)?.expect("a finalizer or destructor is a callable");
 
-        let sources =
-            self.clause_sources(callable, CallableContractClauseKind::Requires, cancellation, |predicate| {
-                predicate.condition().is_some()
-            })?;
+        let sources = self.clause_sources(
+            callable,
+            None,
+            CallableContractClauseKind::Requires,
+            cancellation,
+            |predicate| predicate.condition().is_some(),
+        )?;
 
         let unfollowed = unfollowed
             .iter()
@@ -373,6 +382,7 @@ impl Compilation {
     fn clause_sources(
         &self,
         callable: CallableSymbolId,
+        group: Option<SyntaxAnchor>,
         kind: CallableContractClauseKind,
         cancellation: &CancellationToken,
         keep: impl Fn(&PredicateSemanticSummary) -> bool,
@@ -386,7 +396,7 @@ impl Compilation {
             panic!("the declaration of a checked body has source");
         };
 
-        let clauses = self.predicate_clauses(callable, cancellation)?;
+        let clauses = self.own_predicate_clauses(callable, group, cancellation)?;
 
         // A clause that an implementation member takes on from its trait member has no source of its own. It points at
         // the implementation member.
@@ -419,9 +429,13 @@ impl Compilation {
         let is_trusted = self.is_trusted_body(key)?;
 
         if let Some(callable) = self.body_callable(key)? {
-            return self.clause_sources(callable, CallableContractClauseKind::Ensures, cancellation, |predicate| {
-                is_own_promise(predicate, is_trusted)
-            });
+            return self.clause_sources(
+                callable,
+                own.group,
+                CallableContractClauseKind::Ensures,
+                cancellation,
+                |predicate| is_own_promise(predicate, is_trusted),
+            );
         }
 
         // The type of a lambda doesn't keep the order of its promises.
@@ -642,6 +656,27 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(Some(PredicateCondition { condition, inputs: inputs.into() }))
+    }
+
+    /// Returns the contract clauses of a declaration, with the promises of the group with a static guard at `group`.
+    fn own_predicate_clauses(
+        &self,
+        callable: CallableSymbolId,
+        group: Option<SyntaxAnchor>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallableContractClause>, FactQueryError> {
+        let mut clauses = self.predicate_clauses(callable, cancellation)?.to_vec();
+
+        // The check of the clause units reports what is wrong with a guarded promise.
+        if let Some(group) = group {
+            let context = self.binding_context(cancellation)?;
+
+            let guarded = static_group_predicate_clauses(&context, callable, group).map_err(binding_query_error)?;
+
+            clauses.extend(guarded.into_parts().0);
+        }
+
+        Ok(clauses)
     }
 
     pub(super) fn predicate_clauses(

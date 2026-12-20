@@ -1,7 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    MemberLookupResult, SelfTypeContext, SymbolName, SymbolOrdinal, TraitApplicationId, TraitCallableMemberSymbolId,
+    TypeId,
 };
 use std::collections::BTreeSet;
 
@@ -9,7 +10,7 @@ use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, Selected
 use bray_diagnostics::DiagnosticBag;
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{binding_query_error, visible_generic_parameters};
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
@@ -226,6 +227,72 @@ impl Compilation {
             &constraints,
             diagnostics,
         )
+    }
+
+    /// Returns what a call of `member`, a member of the trait refinement that `application` applies, promises for
+    /// `subject`, or nothing when its signature has errors. A call that sees a result of type `seen` gets a present one
+    /// where the restated member narrows `seen` from `T?` to `T`.
+    pub(in crate::compilation) fn restated_member_behaviors(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        (subject, application): (TypeId, TraitApplicationId),
+        member: TraitCallableMemberSymbolId,
+        seen: TypeId,
+    ) -> Result<Option<bray_symbols::CallablePhaseBehaviors>, FactQueryError> {
+        let values = binding_context.semantic_values();
+        let application = values.trait_application_data(application);
+        let mut diagnostics = DiagnosticBag::new();
+
+        let Some(callable) = self.resolve_callable_signature(
+            binding_context,
+            member.into(),
+            [application.substitution()],
+            &mut diagnostics,
+        )?
+        else {
+            return Ok(None);
+        };
+
+        let trait_context = SelfTypeContext::Trait(application.definition());
+        let signature = substitute_callable_self(binding_context, callable.signature, trait_context, subject)?;
+
+        let bray_symbols::TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
+            panic!("a checked callable signature has a callable type");
+        };
+
+        let behaviors = callable.phase_behaviors().clone();
+
+        if callable.result() == seen || values.type_data(seen) != &bray_symbols::TypeData::Nullable(callable.result()) {
+            return Ok(Some(behaviors));
+        }
+
+        // The result follows the receiver and the parameters.
+        let inputs = usize::from(signature.receiver().is_some()) + callable.parameters().len();
+        let inputs = u32::try_from(inputs).expect("the inputs of a callable fit in u32");
+        let absent = bray_symbols::ConstantValueData::new(seen, bray_symbols::ConstantValueKind::NullableAbsent);
+
+        let present = values.intern_constant_term(bray_symbols::ConstantTermData::Binary {
+            operation: bray_symbols::ConstantBinaryOperation::NotEqual,
+            left: values
+                .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(SymbolOrdinal::new(inputs)))?,
+            right: values
+                .intern_constant_term(bray_symbols::ConstantTermData::Value(values.intern_constant_value(absent)?))?,
+        })?;
+
+        let guarantee = bray_symbols::PredicateSemanticSummary::new()
+            .with_condition(Some(present), bray_symbols::PredicateDomain::Value);
+
+        let body = behaviors.body();
+        let requirements = body.predicate_requirements().to_vec();
+
+        let guarantees = body
+            .predicate_guarantees()
+            .iter()
+            .cloned()
+            .chain([guarantee])
+            .collect::<Vec<_>>();
+
+        Ok(Some(behaviors.with_predicates(requirements, guarantees)))
     }
 
     pub(in crate::compilation::operation) fn resolve_constrained_trait_member_operation(

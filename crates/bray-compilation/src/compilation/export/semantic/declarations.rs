@@ -104,12 +104,22 @@ pub(super) fn export_callable_semantics(
         return Ok(());
     };
 
+    // A promise under a static guard holds only for some types, which an interface can't say yet.
+    let static_groups = crate::compilation::binder::static_guard_groups(binder, callable)
+        .map_err(super::super::binding_query_export_error)?
+        .into_iter()
+        .filter_map(|chain| chain.last().map(|(group, ..)| group.range()))
+        .collect::<Vec<_>>();
+
     // Only the callable's own body evaluates the guards of its `when` groups.
     for expression in template.expressions() {
         if matches!(
             expression.kind(),
             DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard
-        ) {
+        ) || static_groups
+            .iter()
+            .any(|group| group.contains_range(expression.unit_syntax().range()))
+        {
             continue;
         }
 

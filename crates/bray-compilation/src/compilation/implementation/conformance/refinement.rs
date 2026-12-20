@@ -92,7 +92,7 @@ impl Compilation {
                 continue;
             }
 
-            let execution = self.execution_contract_conformance(member.into(), restated.into(), cancellation)?;
+            let execution = self.execution_contract_conformance(member.into(), restated.into(), &[], cancellation)?;
 
             diagnostics.add_range(execution.into_parts().1);
         }

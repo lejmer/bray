@@ -348,8 +348,6 @@ define_diagnostic_kinds! {
     CheckingFoldCursorNotFinite,
     /// Showing that a type implements a trait needs the same implementation again for ever larger types.
     CheckingGrowingImplementationSearch,
-    /// A guard with a static condition guards promises of a declaration with a body, which checking can't verify yet.
-    CheckingStaticGuardOnBody,
     /// An implementation names a trait refinement, which nothing implements.
     CheckingRefinementImplemented,
     /// A standalone expression produces a value that is not explicitly discarded.
@@ -949,8 +947,7 @@ impl DiagnosticKind {
             Self::CheckingFoldElementNotBool => 7169,
             Self::CheckingFoldCursorNotFinite => 7170,
             Self::CheckingGrowingImplementationSearch => 7171,
-            Self::CheckingStaticGuardOnBody => 7172,
-            Self::CheckingRefinementImplemented => 7173,
+            Self::CheckingRefinementImplemented => 7172,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
@@ -1338,7 +1335,6 @@ impl DiagnosticKind {
             Self::CheckingFoldElementNotBool => "checking_fold_element_not_bool",
             Self::CheckingFoldCursorNotFinite => "checking_fold_cursor_not_finite",
             Self::CheckingGrowingImplementationSearch => "checking_growing_implementation_search",
-            Self::CheckingStaticGuardOnBody => "checking_static_guard_on_body",
             Self::CheckingRefinementImplemented => "checking_refinement_implemented",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",

@@ -318,13 +318,13 @@ fn push_callable_contract_child(
         SyntaxKind::WithClause => {
             push_contract_expressions(owner, DeclarationPredicateClauseKind::Static, node, expressions)
         }
-        // A group under a static guard is no condition of a call.
+        // A static guard names a trait, not a value, so only the clauses of its group are entries.
         SyntaxKind::WhenClause
             if node
                 .cast::<bray_syntax::WhenClauseSyntax>()
                 .is_some_and(|clause| clause.is_static()) =>
         {
-            Ok(())
+            push_callable_contract_children(owner, node, expressions, capabilities)
         }
         SyntaxKind::WhenClause => {
             push_contract_expressions(owner, DeclarationPredicateClauseKind::Guard, node, expressions)?;

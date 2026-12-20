@@ -903,9 +903,6 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
-            Self::CheckingStaticGuardOnBody => {
-                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::PromiseWithoutStaticGuard]))
-            }
             Self::CheckingGrowingImplementationSearch => Self::quality_source(
                 &[ActualType, InterfaceSymbolIdentity],
                 note_components!(

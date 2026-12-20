@@ -294,7 +294,7 @@ impl Compilation {
             return Ok(resolution);
         };
 
-        let conformance = self.execution_contract_conformance(requirement.symbol(), selected, cancellation)?;
+        let conformance = self.execution_contract_conformance(requirement.symbol(), selected, &[], cancellation)?;
 
         let valid = *conformance.value();
 

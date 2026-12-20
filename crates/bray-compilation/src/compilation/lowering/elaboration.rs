@@ -48,6 +48,8 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) predicates: &'a HashMap<MirPredicateReference, PredicateCondition>,
     /// What is known about the value of each argument and field that the body leaves to a default.
     pub(super) defaults: &'a BTreeMap<MirOperationId, CallFacts>,
+    /// The group with a static guard that the body is checked for, besides its declaration.
+    pub(super) guard: Option<&'a StaticGuardScope>,
 }
 
 /// What a body can prove, and what its own declaration states.
@@ -129,7 +131,7 @@ impl Compilation {
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
 
         let own_inputs = match (own, guard) {
-            (Some(own), Some(guard)) => Some(Arc::new(self.guarded_inputs(own, guard.group, cancellation)?)),
+            (Some(own), Some(guard)) => Some(Arc::new(self.guarded_inputs(own, guard.group(), cancellation)?)),
             (own, _) => own.map(|own| Arc::clone(&declared[&own])),
         };
 
@@ -202,6 +204,7 @@ impl Compilation {
             terms: &terms,
             predicates: &predicates,
             defaults: &defaults,
+            guard,
         })?;
 
         Ok((mir, checked))
@@ -263,7 +266,7 @@ impl Compilation {
         let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
         let compile_time = self.proves_requirements(key, cancellation)?;
 
-        let own_clauses = self.own_clauses(key, loans.declared_writes(), cancellation)?;
+        let own_clauses = self.own_clauses(key, loans.declared_writes(), analysis.guard, cancellation)?;
         let has_postconditions = own_clauses.has_postconditions;
 
         // Only postconditions, execution promises, the requirements of calls, the completion of finalizers, asserted

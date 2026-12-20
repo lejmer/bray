@@ -89,66 +89,9 @@ fn bind_callable_predicate_contracts(
         }
     }
 
-    if context.symbols().symbol_origin(owner.into_any()) == Some(SymbolOrigin::Source) {
-        with_declaration_root(context, owner.into_any(), |root| {
-            reject_static_guards(root, &mut diagnostics);
-
-            Ok(())
-        })?;
-    }
-
     let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
 
-    for (guards, clause) in groups {
-        let mut entry = Vec::new();
-
-        for guard in guards {
-            bind_callable_predicates(
-                context,
-                owner.into_any(),
-                syntax_node_view(&guard),
-                [guard.condition()],
-                CallableContractClauseKind::Requires,
-                &mut entry,
-                &mut execution,
-                &mut diagnostics,
-            )?;
-        }
-
-        let mut posts = Vec::new();
-
-        bind_callable_predicates(
-            context,
-            owner.into_any(),
-            syntax_node_view(&clause),
-            clause.expressions(),
-            CallableContractClauseKind::Ensures,
-            &mut posts,
-            &mut execution,
-            &mut diagnostics,
-        )?;
-
-        for post in posts {
-            let predicate = post.predicate().expect("checked ensures is a predicate");
-            let mut condition = predicate.condition();
-
-            for guard in &entry {
-                let guard = guard.predicate().expect("checked guard is a predicate");
-
-                condition = guarded_postcondition(context, guard.condition(), condition)?;
-            }
-
-            let predicate = bray_symbols::PredicateSemanticSummary::new()
-                .with_condition(condition, predicate.domain())
-                .with_assertion(predicate.assertion());
-
-            predicates.push(CallableContractClause::new(
-                post.ordinal(),
-                CallableContractClauseKind::Ensures,
-                predicate,
-            ));
-        }
-    }
+    bind_postcondition_groups(context, owner, groups, &mut predicates, &mut execution, &mut diagnostics)?;
 
     predicates.sort_by_key(|clause| clause.ordinal());
 
@@ -183,11 +126,13 @@ fn bind_callable_predicate_contracts(
 pub(in crate::compilation) type StaticGuard =
     Vec<(bray_symbols::TypeExpressionTemplate, bray_symbols::TraitApplicationTemplate)>;
 
-/// A `when(...)` group with the trait conditions of the static guards on the way to it, outermost first.
-pub(in crate::compilation) type StaticGuardGroup = (
+/// A `when(...)` group with a static guard, and each group with a static guard on the way to it with the trait
+/// condition of that guard, outermost first. The last of them is the group itself.
+pub(in crate::compilation) type StaticGuardGroup = Vec<(
     bray_declarations::SyntaxAnchor,
-    Vec<(bray_symbols::TypeId, bray_symbols::TraitApplicationId)>,
-);
+    bray_symbols::TypeId,
+    bray_symbols::TraitApplicationId,
+)>;
 
 /// Returns, for each `when(...)` group of a declaration whose guard is a static condition, the group and the trait
 /// conditions of the static guards on the way to it, outermost first. A body is checked once more for each.
@@ -195,14 +140,9 @@ pub(in crate::compilation) fn static_guard_groups(
     context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
 ) -> BindingQueryResult<Vec<StaticGuardGroup>> {
-    fn visit(
-        node: &SyntaxNodeView<'_>,
-        guards: &mut Vec<bray_syntax::TraitSatisfactionConstraintSyntax>,
-        output: &mut Vec<(
-            bray_declarations::SyntaxAnchor,
-            Vec<bray_syntax::TraitSatisfactionConstraintSyntax>,
-        )>,
-    ) {
+    type Guards = Vec<(bray_declarations::SyntaxAnchor, bray_syntax::TraitSatisfactionConstraintSyntax)>;
+
+    fn visit(node: &SyntaxNodeView<'_>, guards: &mut Guards, output: &mut Vec<Guards>) {
         walk_direct_child_nodes(node, |child| {
             let Some(clause) = child.cast::<bray_syntax::WhenClauseSyntax>() else {
                 return SyntaxWalkControl::SkipChildren;
@@ -212,8 +152,8 @@ pub(in crate::compilation) fn static_guard_groups(
             let is_static = guard.is_some();
 
             if let Some(guard) = guard {
-                guards.push(guard);
-                output.push((bray_declarations::SyntaxAnchor::from_node(&child), guards.clone()));
+                guards.push((bray_declarations::SyntaxAnchor::from_node(&child), guard));
+                output.push(guards.clone());
             }
 
             visit(&child, guards, output);
@@ -237,10 +177,10 @@ pub(in crate::compilation) fn static_guard_groups(
 
         groups
             .into_iter()
-            .map(|(anchor, guards)| {
-                let guards = guards
+            .map(|guards| {
+                guards
                     .into_iter()
-                    .map(|guard| {
+                    .map(|(anchor, guard)| {
                         let subject = binder()?.bind_type_expression(guard.subject())?;
 
                         let application = binder()?
@@ -252,17 +192,17 @@ pub(in crate::compilation) fn static_guard_groups(
                         let mut diagnostics = DiagnosticBag::new();
 
                         // The base check reports what is wrong with a guard.
-                        super::constraint::resolve_trait_satisfaction_templates(
+                        let (subject, application) = super::constraint::resolve_trait_satisfaction_templates(
                             context,
                             subject.value(),
                             &application,
                             SemanticQueryContext::Symbol(symbol),
                             &mut diagnostics,
-                        )
-                    })
-                    .collect::<BindingQueryResult<_>>()?;
+                        )?;
 
-                Ok((anchor, guards))
+                        Ok((anchor, subject, application))
+                    })
+                    .collect()
             })
             .collect()
     })
@@ -333,68 +273,6 @@ pub(in crate::compilation) fn present_result_guards(
     })
 }
 
-/// Rejects each guard with a static condition among the `when(...)` groups of a declaration with a body. Checking
-/// can't yet verify the body against what such a group promises.
-fn reject_static_guards(root: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
-    /// Whether a group, or a group within it, promises how the declaration executes or what holds after it.
-    fn promises_execution(group: SyntaxNodeView<'_>) -> bool {
-        let mut promises = false;
-
-        walk_direct_child_nodes(&group, |child| {
-            promises = promises
-                || matches!(child.kind(), SyntaxKind::EnsuresClause | SyntaxKind::ExecutesClause)
-                || (child.kind() == SyntaxKind::WhenClause && promises_execution(child));
-
-            SyntaxWalkControl::SkipChildren
-        });
-
-        promises
-    }
-
-    fn visit(clause: bray_syntax::WhenClauseSyntax, diagnostics: &mut DiagnosticBag) {
-        // A body is checked against what a static guard lets it borrow and write, not yet against what it promises
-        // about how it executes or what holds after it.
-        if clause.is_static() && promises_execution(syntax_node_view(&clause)) {
-            let condition = clause.condition();
-
-            let source = bray_source::SourceSpan::new(
-                bray_syntax::SourceSyntaxNode::source(&condition).source_id(),
-                condition.range(),
-            );
-
-            diagnostics.add(
-                bray_diagnostics::Diagnostic::new(
-                    bray_diagnostics::DiagnosticId::new(source.start().bytes()),
-                    bray_diagnostics::DiagnosticKind::CheckingStaticGuardOnBody,
-                    bray_diagnostics::SeverityKind::Error,
-                )
-                .with_primary_span(source)
-                .with_label(bray_diagnostics::DiagnosticLabel::primary(
-                    bray_diagnostics::DiagnosticLabelKind::StaticGuardOnBody,
-                    source,
-                ))
-                .with_note(bray_diagnostics::DiagnosticNote::new(
-                    bray_diagnostics::DiagnosticNoteKind::PromiseWithoutStaticGuard,
-                )),
-            );
-
-            return;
-        }
-
-        for nested in clause.when_clauses() {
-            visit(nested, diagnostics);
-        }
-    }
-
-    walk_direct_child_nodes(&root, |node| {
-        if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
-            visit(clause, diagnostics);
-        }
-
-        SyntaxWalkControl::SkipChildren
-    });
-}
-
 /// Returns how many entries a callable's own contract has, which is one past the ordinal of its last entry.
 pub(in crate::compilation) fn own_entry_count(
     context: &CompilationBindingContext<'_>,
@@ -448,6 +326,150 @@ pub(in crate::compilation::binder::symbol) fn guarded_postcondition(
         })
         .map(Some)
         .map_err(BindingQueryError::SemanticValue)
+}
+
+/// Binds `ensures(...)` clauses that hold where the guards of their ordinary groups hold, outermost first. Each promise
+/// is the implication from those guards.
+fn bind_postcondition_groups(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+    groups: Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>,
+    predicates: &mut Vec<CallableContractClause>,
+    execution: &mut Vec<bray_symbols::CallableExecutionRequirement>,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<()> {
+    for (guards, clause) in groups {
+        let mut entry = Vec::new();
+
+        for guard in guards {
+            bind_callable_predicates(
+                context,
+                owner.into_any(),
+                syntax_node_view(&guard),
+                [guard.condition()],
+                CallableContractClauseKind::Requires,
+                &mut entry,
+                execution,
+                diagnostics,
+            )?;
+        }
+
+        let mut posts = Vec::new();
+
+        bind_callable_predicates(
+            context,
+            owner.into_any(),
+            syntax_node_view(&clause),
+            clause.expressions(),
+            CallableContractClauseKind::Ensures,
+            &mut posts,
+            execution,
+            diagnostics,
+        )?;
+
+        for post in posts {
+            let predicate = post.predicate().expect("checked ensures is a predicate");
+            let mut condition = predicate.condition();
+
+            for guard in &entry {
+                let guard = guard.predicate().expect("checked guard is a predicate");
+
+                condition = guarded_postcondition(context, guard.condition(), condition)?;
+            }
+
+            let predicate = bray_symbols::PredicateSemanticSummary::new()
+                .with_condition(condition, predicate.domain())
+                .with_assertion(predicate.assertion());
+
+            predicates.push(CallableContractClause::new(
+                post.ordinal(),
+                CallableContractClauseKind::Ensures,
+                predicate,
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns the `ensures(...)` promises that hold where the static guards of the groups on the way to the group at
+/// `group` hold, besides the declaration's own promises. A body is checked against them once more.
+pub(in crate::compilation) fn static_group_predicate_clauses(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+    group: bray_declarations::SyntaxAnchor,
+) -> BindingQueryResult<DiagnosticResult<Vec<CallableContractClause>>> {
+    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(static_group_postconditions(root, group)))?;
+
+    let mut predicates = Vec::new();
+    let mut diagnostics = DiagnosticBag::new();
+
+    bind_postcondition_groups(context, owner, groups, &mut predicates, &mut Vec::new(), &mut diagnostics)?;
+
+    predicates.sort_by_key(|clause| clause.ordinal());
+
+    Ok(DiagnosticResult::new(predicates, diagnostics))
+}
+
+/// Returns the `ensures(...)` clauses within the groups with static guards on the way to the group at `group`, with
+/// the guards of the ordinary groups on the way to each, outermost first.
+fn static_group_postconditions(
+    root: SyntaxNodeView<'_>,
+    group: bray_declarations::SyntaxAnchor,
+) -> Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)> {
+    fn visit(
+        clause: bray_syntax::WhenClauseSyntax,
+        group: bray_declarations::SyntaxAnchor,
+        within: bool,
+        guards: &mut Vec<bray_syntax::WhenClauseSyntax>,
+        output: &mut Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>,
+    ) {
+        let on_the_way = clause.range().contains_range(group.range());
+
+        if clause.is_static() {
+            // Another static guard can hold without this one.
+            if !on_the_way {
+                return;
+            }
+
+            output.extend(clause.ensures_clauses().map(|post| (guards.clone(), post)));
+
+            for nested in clause.when_clauses() {
+                visit(nested, group, true, guards, output);
+            }
+
+            return;
+        }
+
+        // The declaration's own contract holds the promises of an ordinary group outside the static ones.
+        if !within && !on_the_way {
+            return;
+        }
+
+        guards.push(clause.clone());
+
+        if within {
+            output.extend(clause.ensures_clauses().map(|post| (guards.clone(), post)));
+        }
+
+        for nested in clause.when_clauses() {
+            visit(nested, group, within, guards, output);
+        }
+
+        guards.pop();
+    }
+
+    let mut output = Vec::new();
+
+    walk_direct_child_nodes(&root, |node| {
+        if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
+            visit(clause, group, false, &mut Vec::new(), &mut output);
+        }
+
+        SyntaxWalkControl::SkipChildren
+    });
+
+    output
 }
 
 pub(in crate::compilation::binder::symbol) fn conditional_postconditions(
