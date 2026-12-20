@@ -275,6 +275,9 @@ impl Compilation {
 
         let runtime_calls = self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
 
+        let (present_result_calls, presents_result) =
+            self.lowering_present_results(key, expressions.result().value().selections(), cancellation)?;
+
         let erased_requirement_reports =
             self.lowering_erased_requirement_reports(expressions.result().value().selections(), cancellation)?;
 
@@ -287,6 +290,7 @@ impl Compilation {
         let input = input
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
+            .with_present_results(&present_result_calls, presents_result)
             .with_asserted_postconditions(asserted_postconditions.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
             .with_operator_checks(&operator_checks)
@@ -318,6 +322,51 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         Ok(!key.is_static_initializer() && self.unit_requires_constant_evaluation(key, cancellation)?)
+    }
+
+    /// Returns the called declarations, and whether the body's own declaration, that declare `T` where the trait member
+    /// they stand for returns `T?`.
+    fn lowering_present_results(
+        &self,
+        key: &BoundUnitKey,
+        selections: &bray_bound_tree::CheckedSemanticSelections,
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<bray_symbols::CallableDefinitionId>, bool), FactQueryError> {
+        let binding_context = self.binding_context(cancellation)?;
+        let mut calls = Vec::new();
+
+        for entry in selections.entries() {
+            let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
+                continue;
+            };
+
+            let Some(definition) = call.target().declaration() else {
+                continue;
+            };
+
+            if crate::compilation::implementation::presents_optional_trait_result(
+                &binding_context,
+                definition.callable_symbol(),
+            )? {
+                calls.push(definition);
+            }
+        }
+
+        calls.sort_unstable();
+        calls.dedup();
+
+        let body = match self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .and_then(bray_symbols::CallableSymbolId::try_from_any)
+        {
+            Some(callable) => {
+                crate::compilation::implementation::presents_optional_trait_result(&binding_context, callable)?
+            }
+            None => false,
+        };
+
+        Ok((calls, body))
     }
 
     pub(super) fn runtime_lowering_calls(

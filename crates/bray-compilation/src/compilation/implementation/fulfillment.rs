@@ -494,3 +494,57 @@ fn fulfillment_name<'binding_context>(
 
     Ok(Some(name.as_str()))
 }
+
+/// Whether `callable` declares the result `T` where the trait member it stands for returns `T?`. The callable is a
+/// trait implementation member or a member that a refinement restates.
+///
+/// Such a callable returns the trait member's `T?` at runtime, so calls through the trait member and through the
+/// implementation share one function. Its body produces the present state, and a call that expects `T` reads it.
+pub(in crate::compilation) fn presents_optional_trait_result(
+    binding_context: &CompilationBindingContext<'_>,
+    callable: bray_symbols::CallableSymbolId,
+) -> Result<bool, FactQueryError> {
+    let member = match callable {
+        bray_symbols::CallableSymbolId::TraitFulfillment(fulfillment) => {
+            match fulfilled_callable(binding_context, fulfillment)? {
+                Some(member) => member,
+                None => return Ok(false),
+            }
+        }
+        bray_symbols::CallableSymbolId::TraitMember(member) => {
+            let refined = crate::compilation::trait_refinement::refined_trait_member(binding_context, member)?;
+
+            if refined == member {
+                return Ok(false);
+            }
+
+            refined
+        }
+        _ => return Ok(false),
+    };
+
+    let result = |callable: bray_symbols::CallableSymbolId| {
+        binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+            .map(|signature| signature.value().result().clone())
+            .map_err(binding_query_error)
+    };
+
+    let values = binding_context.semantic_values();
+
+    Ok(is_nullable_template(values, &result(member.into())?) && !is_nullable_template(values, &result(callable)?))
+}
+
+/// Whether a declared type is `T?` for some `T`.
+pub(in crate::compilation) fn is_nullable_template(
+    values: &bray_symbols::SemanticValueStore,
+    ty: &bray_symbols::TypeExpressionTemplate,
+) -> bool {
+    match ty {
+        bray_symbols::TypeExpressionTemplate::Nullable(_) => true,
+        bray_symbols::TypeExpressionTemplate::Resolved(ty) => {
+            matches!(values.type_data(*ty), bray_symbols::TypeData::Nullable(_))
+        }
+        _ => false,
+    }
+}

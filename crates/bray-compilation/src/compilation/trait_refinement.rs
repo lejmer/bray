@@ -6,7 +6,7 @@ use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
     ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
-    TraitCallableMemberSymbolId, TraitMemberRequirementId, TraitRequirementResolution, TraitSymbolId, TypeData, TypeExpressionTemplate,
+    TraitCallableMemberSymbolId, TraitMemberRequirementId, TraitRequirementResolution, TraitSymbolId,
 };
 
 use super::Compilation;
@@ -222,9 +222,9 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         // A restated result `T` where the trait member returns `T?` promises a value at every normal completion.
-        if is_nullable(values, member_signature.value().result())
-            && !is_nullable(values, restated_signature.value().result())
-            && is_nullable(values, declaration_signature.value().result())
+        if crate::compilation::implementation::is_nullable_template(values, member_signature.value().result())
+            && !crate::compilation::implementation::is_nullable_template(values, restated_signature.value().result())
+            && crate::compilation::implementation::is_nullable_template(values, declaration_signature.value().result())
         {
             return Ok(false);
         }
@@ -248,14 +248,5 @@ impl Compilation {
         let execution = self.execution_contract_conformance(restated.into_any(), declaration.into_any(), cancellation)?;
 
         Ok(*execution.value())
-    }
-}
-
-/// Whether a declared result type is `T?` for some `T`.
-fn is_nullable(values: &bray_symbols::SemanticValueStore, ty: &TypeExpressionTemplate) -> bool {
-    match ty {
-        TypeExpressionTemplate::Nullable(_) => true,
-        TypeExpressionTemplate::Resolved(ty) => matches!(values.type_data(*ty), TypeData::Nullable(_)),
-        _ => false,
     }
 }

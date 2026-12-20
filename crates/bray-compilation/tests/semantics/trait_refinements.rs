@@ -1,6 +1,12 @@
+use bray_bound_tree::BoundCallResult;
 use bray_diagnostics::DiagnosticKind;
+use bray_ir::{MirAggregateKind, MirOperationKind};
+use bray_symbols::TypeData;
 
 use crate::support::fixtures::source_errors;
+use crate::test_support::{
+    compilation, lowered_mir, source_function_body_key, source_trait_callable_fulfillment_body_key,
+};
 
 const SHAPES: &str = r#"
     module app;
@@ -76,4 +82,134 @@ fn a_type_meets_a_refinement_when_its_declarations_promise_enough() {
             && errors.iter().all(|(_, text)| text.starts_with("total_area")),
         "{errors:#?}"
     );
+}
+
+const MEASURES: &str = r#"
+    module app;
+
+    trait Measure
+    {
+        func size() -> u32?;
+    }
+
+    trait KnownMeasure = Measure
+    {
+        func size() -> u32;
+    }
+
+    struct Crate
+    {
+        count: u32;
+    }
+
+    impl Crate(Measure)
+    {
+        func size() -> u32
+        {
+            return self.count;
+        }
+    }
+
+    struct Bag
+    {
+        count: u32;
+    }
+
+    impl Bag(Measure)
+    {
+        func size() -> u32?
+        {
+            return self.count;
+        }
+    }
+
+    func direct(pos value: &Crate) -> u32
+    {
+        return value.size();
+    }
+
+    func known<M>(pos value: &M) -> u32
+        with(M: KnownMeasure)
+    {
+        return value.size();
+    }
+
+    func optional<M>(pos value: &M) -> u32?
+        with(M: Measure)
+    {
+        return value.size();
+    }
+
+    func crates(pos value: &Crate) -> u32
+    {
+        return known(value);
+    }
+
+    func maybe_crates(pos value: &Crate) -> u32?
+    {
+        return optional(value);
+    }
+"#;
+
+#[test]
+fn an_implementation_member_can_return_t_where_the_trait_member_returns_t_optional() {
+    let errors = source_errors(MEASURES);
+
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        func bags(pos value: &Bag) -> u32 {{ return known(value); }}
+    "#
+    ));
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, "known(value)".to_owned()))
+            && errors.iter().all(|(_, text)| text.starts_with("known")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runtime() {
+    let compilation = compilation(MEASURES);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    // Whether the MIR of `key` calls a callable that returns a `u32?`, and builds the present state of one.
+    let shape = |key| {
+        let lowered = compilation.lowered_unit(key).expect("fixture bodies must lower");
+        let mir = lowered_mir(&lowered);
+
+        let calls_optional = mir.operations().iter().any(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Call(call) if matches!(
+                    call.result(),
+                    BoundCallResult::Immediate(ty) if matches!(values.type_data(ty), TypeData::Nullable(_))
+                )
+            )
+        });
+
+        let builds_present = mir.operations().iter().any(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Aggregate(aggregate) if aggregate.kind() == MirAggregateKind::NullablePresent
+            )
+        });
+
+        (calls_optional, builds_present)
+    };
+
+    assert_eq!(shape(source_trait_callable_fulfillment_body_key(&compilation, "size")), (false, true));
+    assert_eq!(shape(source_function_body_key(&compilation, "direct")), (true, false));
+    assert_eq!(shape(source_function_body_key(&compilation, "known")), (true, false));
 }
