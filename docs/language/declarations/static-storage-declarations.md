@@ -226,9 +226,10 @@ Such a borrow can escape a function, survive a creating run, and be stored in an
 preserves the provider-product dependency. The borrow can also enter another run, because the type of a product static
 is shareable between threads.
 
-A value stored into a product static can depend only on storage rooted in the same product or in another product proven
-to outlive the stored dependency. It cannot carry a dependency on lexical storage, a task, a native-thread attachment,
-an unretained foreign entry, or another shorter-lived root.
+A value stored into a product static can depend only on storage rooted in the same product or in a provider product that
+it retains. The [lifecycle dependency graph](#lifecycle-dependency-graph) cleans a retained provider after its
+consumers, so that storage outlives the stored dependency. It cannot carry a dependency on lexical storage, a task, a
+native-thread attachment, an unretained foreign entry, or another shorter-lived root.
 
 A dependency on a dynamically loaded provider retains that provider product. An external borrow, callable, callback
 registration, loaded-data view, owner, or static outside the active teardown set prevents the provider from entering

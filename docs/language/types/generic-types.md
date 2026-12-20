@@ -113,9 +113,12 @@ Callable parameter and result types do not use variance to select assignment or 
 assignment instead checks [callable-contract
 preservation](../callables/callable-types-and-values.md#callable-contract-conversion).
 
-Borrow lifetimes and dependency contracts can be shortened when the shorter requirement is provably valid. This is
-dependency-contract checking. Built-in type forms can also define narrow weakening rules required by their own
-contracts. Neither mechanism creates general variance for user-declared generic types.
+User-declared generic types have no variance. A borrow ends at its last use, because it is
+[active](../ownership-and-borrowing/borrow-rules.md) only until then. A callable value converts to a callable type whose
+result dependencies and write set cover its own, under
+[callable-contract conversion](../callables/callable-types-and-values.md#callable-contract-conversion). Built-in type
+forms can also define narrow weakening rules required by their own contracts. None of these rules creates variance for
+user-declared generic types.
 
 An unused generic parameter remains part of the declared type identity.
 

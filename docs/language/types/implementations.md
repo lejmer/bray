@@ -348,9 +348,8 @@ The same ordinary name cannot be introduced by:
 A direct declaration does not take precedence over an inherent declaration. Source order, module order, visibility, and
 apparently more-specific constraints do not choose a winner.
 
-Different constrained inherent implementations cannot introduce the same associated name even when their valid
-substitutions can be proven disjoint. Such declarations would make ordinary lookup an implicit form of constraint-based
-overloading.
+Different constrained inherent implementations cannot introduce the same associated name, whatever their constraints
+are. Such declarations would make ordinary lookup an implicit form of constraint-based overloading.
 
 Callable alternatives must use separately named callables and an explicit callable overload family. The overload family
 occupies its shared ordinary name once.
@@ -566,7 +565,8 @@ Generic implementation overlap is rejected.
 
 Two implementation declarations overlap when some valid substitutions can produce the same exact coherence key.
 
-If it is not provable that two participating generic implementations are disjoint, they are rejected as overlapping.
+Two participating generic implementations that aren't [disjoint](#generic-implementation-disjointness) are rejected
+as overlapping.
 
 Bray does not use specialization ranking between generic implementations.
 
@@ -1068,7 +1068,8 @@ For generic implementation arms, overlap checking is performed on the exact cohe
 substitutions of each arm.
 
 Every possible exact coherence key produced by one arm must be disjoint from every possible exact coherence key produced
-by every other arm in the same implementation overload family.
+by every other arm in the same implementation overload family, as
+[generic implementation disjointness](#generic-implementation-disjointness) decides.
 
 This is rejected:
 
@@ -1419,6 +1420,45 @@ every other participating implementation in the same coherence domain.
 Overlapping generic implementations are rejected.
 
 This keeps method resolution, generic checking, and public API compatibility deterministic.
+
+### Generic implementation disjointness
+
+Two generic implementations are disjoint only in these cases:
+
+- Their heads don't unify. The head of an implementation is its implementing subject and trait application. An open
+  term, such as a generic parameter, an open const expression or a type-valued member of an open type, unifies with any
+  term. Closed const arguments unify only when their values are exactly equal.
+- After unification, a `with(...)` entry of one implementation has no open parameters left and doesn't hold in the
+  coherence domain. A trait entry doesn't hold when no participating implementation satisfies it.
+
+Other `with(...)` entries don't make implementations disjoint, even when they can't all hold together. That is why the
+`Cloneable` and `Copyable` arms in the [overload family example](#trait-implementation-overload-families) overlap.
+
+```bray
+trait Marked
+{
+}
+
+impl BytesMarked = Bytes(Marked)
+{
+}
+
+impl MarkedReader = Buffer<T>(Reader<Lines>)
+    with(T: Marked)
+{
+}
+
+impl LinesReader = Buffer<Lines>(Reader<Lines>)
+{
+}
+```
+
+`MarkedReader` and `LinesReader` are disjoint. Unification sets `T` to `Lines`, and no participating implementation
+gives `Lines(Marked)`. An implementation `Buffer<Bytes>(Reader<Lines>)` would overlap `MarkedReader`, because `Bytes`
+implements `Marked`.
+
+Adding an implementation in another coherence domain can make two existing implementations overlap there, because it
+can satisfy a `with(...)` entry that nothing satisfied before. That domain reports the overlap.
 
 ## Trait views and dynamic dispatch
 

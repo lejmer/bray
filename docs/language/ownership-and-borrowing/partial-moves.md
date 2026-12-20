@@ -40,7 +40,8 @@ A partial move from such a value is valid only when every reachable path reiniti
 
 For unions, the moved active payload field must also be reinitialized before the active variant is replaced.
 
-If it is not provable that the value becomes fully initialized before one of those events, the partial move is rejected.
+If the value is not [definitely initialized](ownership-states.md#ownership-state-merging) at one of those events, the
+partial move is rejected. Only [reachable](../expressions/expression-results.md#unreachable-points) paths take part.
 
 Partial storage resolution never runs whole-value finalizers, whole-value destructors, or whole-value scope enter or
 exit behavior.

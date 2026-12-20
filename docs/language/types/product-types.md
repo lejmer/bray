@@ -384,8 +384,8 @@ Copying a field requires the field type to satisfy the copy contract.
 
 ## Disjoint field access
 
-Two field access paths into the same product value are disjoint when it is provable that they name distinct fields and
-no type-form or representation rule makes them overlap.
+Two field access paths into the same product value are disjoint when they name distinct fields, as
+[disjoint storage](../ownership-and-borrowing/storage-and-access-paths.md#disjoint-storage) defines.
 
 Disjoint field access can permit simultaneous operations on distinct fields under
 [borrow compatibility](../ownership-and-borrowing/borrow-rules.md).
@@ -446,7 +446,9 @@ A field move from such a product is valid only when every reachable path re-init
 - the product is moved, copied, consumed, borrowed, or observed as a complete value,
 - ownership of the product can end.
 
-If it is not provable that the product becomes fully initialized before one of those events, the field move is rejected.
+If the product is not [definitely initialized](../ownership-and-borrowing/ownership-states.md#ownership-state-merging)
+at one of those events, the field move is rejected. Only
+[reachable](../expressions/expression-results.md#unreachable-points) paths take part.
 
 Partial product storage resolves only initialized fields.
 

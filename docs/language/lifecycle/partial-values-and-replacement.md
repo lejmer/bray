@@ -22,7 +22,9 @@ the moved subpart before:
 
 For unions, the moved active payload field must also be reinitialized before the active variant is replaced.
 
-If it is not provable that the value becomes fully initialized before one of those events, the partial move is rejected.
+If the value is not [definitely initialized](../ownership-and-borrowing/ownership-states.md#ownership-state-merging) at
+one of those events, the partial move is rejected. Only
+[reachable](../expressions/expression-results.md#unreachable-points) paths take part.
 
 A whole-product assignment or replacement resolves the old product value according to product finalization, destruction,
 and field destruction rules before the new product value becomes initialized at that access path.

@@ -128,13 +128,15 @@ address-only cycles follow the static lifecycle rules.
 Control-flow expressions are valid in constant-evaluation context only when their selected path can be evaluated without
 runtime storage, runtime effects, or runtime dispatch.
 
-A const callable can use loops and selected iteration when its termination is provable and every selected operation is
-valid in constant-evaluation context. Mutation must remain confined to the computation's own storage. A locally stored
-cursor does not establish that the storage it reaches is local.
+A [const callable](../callables/const-functions.md) can use loops and selected iteration when every selected operation
+is valid in constant-evaluation context and its body terminates by the rule of
+[total execution](../contracts-and-trust/execution-guarantees.md#total-execution). A constant initializer with its own
+loops or recursion follows the same termination rule. Mutation must remain confined to the computation's own storage. A
+locally stored cursor does not establish that the storage it reaches is local.
 
-A total iterator step does not by itself establish finite iteration. The traversal must also have a checked finite
-progress argument. These requirements apply to selected iterable operations used by loops, generators and Boolean
-folds.
+A total iterator step does not by itself establish finite iteration. Iteration terminates only when the cursor type
+implements [`FiniteIterator`](../types/implementations.md#finite-iteration). This applies to selected iterable
+operations used by loops, generators and Boolean folds.
 
 Finite aggregate construction is still valid when every element or field initializer is itself a valid compile-time
 constant expression.
@@ -158,8 +160,8 @@ Floating-point constant arithmetic uses the same semantics as the selected runti
 Floating-point constants do not use unbounded precision.
 
 A constant initializer that evaluates to `never`, panics, fails a contract, fails a conversion, divides by zero,
-overflows after conversion into the declared type, cannot prove termination, exceeds implementation resource limits, or
-depends on a target property unavailable for the selected target profile is rejected.
+overflows after conversion into the declared type, doesn't meet the termination rule, exceeds implementation resource
+limits, or depends on a target property unavailable for the selected target profile is rejected.
 
 Implementation resource limits for constant evaluation must be deterministic for a given program, selected target
 profile, and set of limits. Exceeding one causes compile-time rejection, not runtime behavior.

@@ -99,7 +99,8 @@ every selected body must supply a value with `yield` or end in a `never` express
 
 An else body is required when the conditional expression result type is not `unit` and the false path is reachable.
 
-If the false path is provably unreachable, a missing else body does not contribute a normal path.
+If the false path is [unreachable](expression-results.md#unreachable-points), a missing else body does not contribute a
+normal path.
 
 Reachable normal branch exits follow [result type merging](expression-results.md#result-type-merge) and
 [flow-state merging](expression-results.md#flow-state-merge).
