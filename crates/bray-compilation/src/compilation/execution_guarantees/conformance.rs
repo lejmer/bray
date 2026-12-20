@@ -24,10 +24,11 @@ impl Compilation {
         &self,
         requirement: AnySymbolId,
         fulfillment: AnySymbolId,
+        holding: &[bray_declarations::SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<bool>, FactQueryError> {
-        let required = self.conformance_execution_domains(requirement, cancellation)?;
-        let provided = self.conformance_execution_domains(fulfillment, cancellation)?;
+        let required = self.conformance_execution_domains(requirement, &[], cancellation)?;
+        let provided = self.conformance_execution_domains(fulfillment, holding, cancellation)?;
 
         let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
 
@@ -122,9 +123,11 @@ impl Compilation {
         Ok(DiagnosticResult::new(valid, diagnostics))
     }
 
+    /// Returns the execution domains of a declaration, with those of its groups with static guards at `holding`.
     fn conformance_execution_domains(
         &self,
         symbol: AnySymbolId,
+        holding: &[bray_declarations::SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<ConformanceExecutionDomain>>, FactQueryError> {
         let mut domains = Vec::new();
@@ -139,12 +142,20 @@ impl Compilation {
 
             diagnostics.add_range(declared.diagnostics().iter().cloned());
 
+            // A group with a static guard counts where its guard holds, which is where the innermost one does.
+            let guarded = declared
+                .value()
+                .static_domains()
+                .iter()
+                .filter(|domain| domain.static_guards.last().is_some_and(|group| holding.contains(group)))
+                .collect::<Vec<_>>();
+
             // A declaration without execution clauses promises nothing for this comparison.
-            if declared.value().clauses().is_empty() {
+            if declared.value().clauses().is_empty() && guarded.iter().all(|domain| domain.properties.is_empty()) {
                 return Ok(DiagnosticResult::new(domains, diagnostics));
             }
 
-            for domain in declared.value().domains() {
+            for domain in declared.value().domains().iter().chain(guarded) {
                 let anchors = declared
                     .value()
                     .requirements()

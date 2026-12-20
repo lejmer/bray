@@ -12,6 +12,14 @@ use super::LoweringError;
 use super::end_calls::{EndCallWriter, EndCalls, owned_target};
 use super::owned::reach_owned_target;
 
+/// Replaces what calls of a lowered body promise, for a check of the body that relies on stronger contracts.
+pub fn record_call_behaviors(
+    unit: MirUnit,
+    behaviors: impl IntoIterator<Item = (MirOperationId, std::sync::Arc<bray_symbols::CallablePhaseBehaviors>)>,
+) -> MirUnit {
+    unit.with_call_behaviors(MirConstructionCapability::obtain(), behaviors)
+}
+
 /// Records the places of a lowered body that its raw reads and writes reach, as the body check found them.
 pub fn record_raw_accesses(unit: MirUnit, accesses: impl IntoIterator<Item = (MirOperationId, MirPlace)>) -> MirUnit {
     unit.with_accessed_places(MirConstructionCapability::obtain(), accesses)

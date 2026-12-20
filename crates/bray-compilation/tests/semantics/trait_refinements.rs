@@ -219,7 +219,7 @@ fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runt
 }
 
 #[test]
-fn a_static_guard_on_an_execution_promise_of_a_body_is_rejected_for_now() {
+fn a_static_guard_can_promise_a_present_result_of_a_body() {
     let errors = source_errors(&format!(
         r#"{MEASURES}
         struct Pair<A>
@@ -239,12 +239,173 @@ fn a_static_guard_on_an_execution_promise_of_a_body_is_rejected_for_now() {
                 return self.first.size();
             }}
         }}
+
+        func calls(pos pair: &Pair<Crate>, pos other: &Pair<Bag>)
+        {{
+            _ = known(pair);
+            _ = known(other);
+        }}
+
+        func present(pos pair: &Pair<Crate>) -> u32?
+            ensures(result matches ?_)
+        {{
+            return pair.size();
+        }}
+
+        func maybe_present(pos pair: &Pair<Bag>) -> u32?
+            ensures(result matches ?_)
+        {{
+            return pair.size();
+        }}
+    "#
+    ))
+    .into_iter()
+    .filter(|(kind, _)| {
+        matches!(
+            kind,
+            DiagnosticKind::CheckingNoApplicableCandidate | DiagnosticKind::CheckingPostconditionNotProven
+        )
+    })
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingNoApplicableCandidate, "known(other)".to_owned()),
+            (DiagnosticKind::CheckingPostconditionNotProven, "result matches ?_".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_body_that_breaks_a_guarded_ensures_promise_is_reported() {
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        trait Marker {{}}
+
+        struct Pair<A>
+        {{
+            first: A;
+        }}
+
+        impl Pair<A>(Measure)
+            with(A: Measure)
+        {{
+            func size() -> u32?
+                when(A: Marker)
+                {{
+                    ensures(result matches ?_)
+                }}
+            {{
+                return self.first.size();
+            }}
+        }}
     "#
     ));
 
     assert_eq!(
         errors,
-        [(DiagnosticKind::CheckingStaticGuardOnBody, "A: KnownMeasure".to_owned())]
+        [(DiagnosticKind::CheckingPostconditionNotProven, "result matches ?_".to_owned())]
+    );
+}
+
+#[test]
+fn a_static_guard_can_promise_how_a_body_executes() {
+    let errors = source_errors(&format!(
+        r#"{SHAPES}
+        struct Scaled<S>
+        {{
+            inner: S;
+        }}
+
+        impl Scaled<S>(Shape)
+            with(S: Shape)
+        {{
+            func area() -> r64
+                when(S: PureShape)
+                {{
+                    executes(pure, total)
+                }}
+            {{
+                return self.inner.area();
+            }}
+        }}
+
+        func pure_shape<S>() with(S: PureShape) {{}}
+
+        func calls()
+        {{
+            pure_shape<Scaled<Square>>();
+            pure_shape<Scaled<Blob>>();
+        }}
+
+        func square_area(pos shape: &Scaled<Square>) -> r64
+            executes(pure, total)
+        {{
+            return shape.area();
+        }}
+
+        func blob_area(pos shape: &Scaled<Blob>) -> r64
+            executes(pure, total)
+        {{
+            return shape.area();
+        }}
+    "#
+    ))
+    .into_iter()
+    .filter(|(kind, _)| {
+        matches!(
+            kind,
+            DiagnosticKind::CheckingNoApplicableCandidate | DiagnosticKind::CheckingExecutionGuaranteeNotProven
+        )
+    })
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [
+            (
+                DiagnosticKind::CheckingNoApplicableCandidate,
+                "pure_shape<Scaled<Blob>>()".to_owned()
+            ),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "pure".to_owned()),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_body_that_breaks_a_guarded_execution_promise_is_reported() {
+    let errors = source_errors(&format!(
+        r#"{SHAPES}
+        trait Marker {{}}
+
+        struct Scaled<S>
+        {{
+            inner: S;
+        }}
+
+        impl Scaled<S>(Shape)
+            with(S: Shape)
+        {{
+            func area() -> r64
+                when(S: Marker)
+                {{
+                    executes(pure, total)
+                }}
+            {{
+                return self.inner.area();
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "pure".to_owned()),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned()),
+        ]
     );
 }
 

@@ -285,8 +285,33 @@ impl Compilation {
             return Ok(false);
         }
 
-        // What an element or a result can borrow narrows from the trait member to the restated member. A `when(...)`
-        // group whose static guards hold for the implementation can narrow it too.
+        // A `when(...)` group of a declaration with a body counts where its static guards hold for the implementation.
+        // A built-in declaration's guards are decided for each element of a tuple above.
+        let substitution = values.implementation_instance_data(implementation).substitution();
+        let mut holding = Vec::new();
+
+        let groups =
+            if self.symbol_graph()?.symbol_origin(declaration.into_any()) == Some(bray_symbols::SymbolOrigin::Source) {
+                crate::compilation::binder::static_guard_groups(&binding_context, declaration)
+                    .map_err(binding_query_error)?
+            } else {
+                Vec::new()
+            };
+
+        for chain in groups {
+            let mut holds = true;
+
+            for &(_, subject, application) in &chain {
+                holds =
+                    holds && self.resolved_trait_condition_holds(subject, application, substitution, cancellation)?;
+            }
+
+            if holds {
+                holding.push(chain.last().expect("a guarded group is on its own way").0);
+            }
+        }
+
+        // What an element or a result can borrow narrows from the trait member to the restated member.
         if let Some(restated_borrows) = restated_signature.value().borrows() {
             let covered = |declared: Option<&[bray_symbols::AccessPath]>| {
                 declared
@@ -298,32 +323,16 @@ impl Compilation {
 
             let mut promised = covered(declaration_signature.value().borrows());
 
-            if !promised {
-                let substitution = values.implementation_instance_data(implementation).substitution();
-
-                let groups = crate::compilation::binder::static_guard_groups(&binding_context, declaration)
-                    .map_err(binding_query_error)?;
-
-                for (group, guards) in groups {
-                    let mut holds = true;
-
-                    for (subject, application) in guards {
-                        holds = holds
-                            && self.resolved_trait_condition_holds(subject, application, substitution, cancellation)?;
-                    }
-
-                    if holds {
-                        let (borrows, _) =
-                            crate::compilation::binder::guarded_access_paths(&binding_context, declaration, group)
-                                .map_err(binding_query_error)?;
-
-                        promised = covered(borrows.as_deref());
-                    }
-
-                    if promised {
-                        break;
-                    }
+            for group in &holding {
+                if promised {
+                    break;
                 }
+
+                let (borrows, _) =
+                    crate::compilation::binder::guarded_access_paths(&binding_context, declaration, *group)
+                        .map_err(binding_query_error)?;
+
+                promised = covered(borrows.as_deref());
             }
 
             if !promised {
@@ -332,7 +341,7 @@ impl Compilation {
         }
 
         let execution =
-            self.execution_contract_conformance(restated.into_any(), declaration.into_any(), cancellation)?;
+            self.execution_contract_conformance(restated.into_any(), declaration.into_any(), &holding, cancellation)?;
 
         Ok(*execution.value())
     }

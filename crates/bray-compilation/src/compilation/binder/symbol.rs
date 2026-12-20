@@ -26,7 +26,8 @@ pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
     bind_declared_execution_requirements, compiler_known_type_requirements, contract_entry_predicate,
-    contract_target_inputs, own_entry_count, present_result_guards, static_guard_groups, trusted_capability_use_errors,
+    contract_target_inputs, own_entry_count, present_result_guards, static_group_predicate_clauses,
+    static_guard_groups, trusted_capability_use_errors,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,

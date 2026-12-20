@@ -203,7 +203,7 @@ impl Compilation {
         };
 
         Ok(OwnClauses {
-            promises: self.own_promises(key, None, cancellation)?,
+            promises: self.own_promises(key, None, None, cancellation)?,
             inputs,
             requires,
             completion,

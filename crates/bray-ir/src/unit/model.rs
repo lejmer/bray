@@ -414,6 +414,34 @@ impl MirUnit {
         self
     }
 
+    /// Replaces what calls of the body promise, for a check that relies on stronger contracts than the ones they select.
+    pub fn with_call_behaviors(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        behaviors: impl IntoIterator<Item = (MirOperationId, Arc<bray_symbols::CallablePhaseBehaviors>)>,
+    ) -> Self {
+        let operations = Arc::make_mut(&mut self.operations);
+
+        for (id, behavior) in behaviors {
+            let operation = id.to_index().and_then(|index| operations.get_mut(index));
+
+            let Some(
+                crate::MirOperationKind::Call(call)
+                | crate::MirOperationKind::Async(crate::MirAsyncOperation::CreateFrame {
+                    initializer: crate::MirFrameInitializer::Callable(call),
+                    ..
+                }),
+            ) = operation.map(|operation| &mut operation.kind)
+            else {
+                panic!("{id:?} is a call of {:?}", self.key);
+            };
+
+            *call = call.clone().with_phase_behaviors(behavior);
+        }
+
+        self
+    }
+
     /// Records the places of the body that raw memory operations reach through their pointers.
     pub fn with_accessed_places(
         mut self,

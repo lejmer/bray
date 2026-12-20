@@ -40,13 +40,22 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                 SyntaxKind::EnsuresClause => {
                     domain.postconditions.push(anchor);
 
-                    assertions.extend(asserted_entries(node).map(|entry| (domain.guards.clone(), entry)));
+                    assertions.extend(
+                        asserted_entries(node)
+                            .map(|entry| ((domain.static_guards.clone(), domain.guards.clone()), entry)),
+                    );
                 }
                 SyntaxKind::ExecutesClause => {
-                    result.clauses.push(anchor);
+                    if domain.static_guards.is_empty() {
+                        result.clauses.push(anchor);
+                    }
+
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
+                // The signature, or a check of the body for each static guard, states these clauses.
                 SyntaxKind::BorrowsClause if has_signature && domain.guards.is_empty() => {}
+                SyntaxKind::WritesClause
+                    if has_signature && domain.guards.is_empty() && !domain.static_guards.is_empty() => {}
                 SyntaxKind::WritesClause if has_signature && domain.guards.is_empty() => {
                     result
                         .write_set
@@ -55,9 +64,22 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
                     reject_access_path_clause(node, &mut diagnostics);
                 }
-                // A static guard holds for some types and not others. The binder rejects it on a declaration with a
-                // body, and deciding it for a type is a matter of the implementation the type selects.
-                SyntaxKind::WhenClause if node.cast::<WhenClauseSyntax>().is_some_and(|clause| clause.is_static()) => {}
+                // A static guard holds for some types and not others, so its group's promises hold only for those.
+                SyntaxKind::WhenClause if node.cast::<WhenClauseSyntax>().is_some_and(|clause| clause.is_static()) => {
+                    let mut static_guards = domain.static_guards.to_vec();
+
+                    static_guards.push(anchor);
+
+                    let guards = domain.guards.clone();
+
+                    domains.push(ExecutionDomain {
+                        guards,
+                        static_guards,
+                        ..ExecutionDomain::default()
+                    });
+
+                    return SyntaxWalkControl::Continue;
+                }
                 SyntaxKind::WhenClause => {
                     result.clauses.push(anchor);
 
@@ -65,7 +87,13 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
 
                     guards.push(anchor);
 
-                    domains.push(ExecutionDomain { guards, ..ExecutionDomain::default() });
+                    let static_guards = domain.static_guards.clone();
+
+                    domains.push(ExecutionDomain {
+                        guards,
+                        static_guards,
+                        ..ExecutionDomain::default()
+                    });
 
                     return SyntaxWalkControl::Continue;
                 }
@@ -75,11 +103,12 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
             SyntaxWalkControl::SkipChildren
         }
         SyntaxWalkEvent::ExitNode(node)
-            if node.cast::<WhenClauseSyntax>().is_some_and(|clause| !clause.is_static())
-                || SyntaxAnchor::from_node(&node) == root =>
+            if node.kind() == SyntaxKind::WhenClause || SyntaxAnchor::from_node(&node) == root =>
         {
-            if let Some(domain) = domains.pop() {
-                result.domains.push(domain);
+            match domains.pop() {
+                Some(domain) if domain.static_guards.is_empty() => result.domains.push(domain),
+                Some(domain) => result.static_domains.push(domain),
+                None => {}
             }
 
             SyntaxWalkControl::Continue
@@ -89,12 +118,13 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
 
     let constness = const_modifier(declaration);
 
-    for (guards, entry) in assertions {
+    for ((static_guards, guards), entry) in assertions {
         let promise = constness.or_else(|| {
             result
                 .domains
                 .iter()
-                .filter(|domain| guards.starts_with(&domain.guards))
+                .chain(&result.static_domains)
+                .filter(|domain| static_guards.starts_with(&domain.static_guards) && guards.starts_with(&domain.guards))
                 .flat_map(|domain| &domain.properties)
                 .find(|declared| declared.property == ExecutionProperty::Total)
                 .map(|declared| declared.source)

@@ -37,6 +37,8 @@ pub struct DeclaredExecutionProperty {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ExecutionDeclaration {
     pub(crate) domains: Vec<ExecutionDomain>,
+    /// The domains within groups with static guards, which hold only for some types.
+    pub(crate) static_domains: Vec<ExecutionDomain>,
     pub(crate) requirements: Vec<bray_declarations::SyntaxAnchor>,
     pub(crate) clauses: Vec<bray_declarations::SyntaxAnchor>,
     pub(crate) write_set: Option<bray_source::SourceSpan>,
@@ -46,6 +48,11 @@ impl ExecutionDeclaration {
     /// Returns all independent entry domains, including the unguarded domain.
     pub fn domains(&self) -> &[ExecutionDomain] {
         &self.domains
+    }
+
+    /// Returns the entry domains within groups with static guards. Each holds where those guards hold.
+    pub fn static_domains(&self) -> &[ExecutionDomain] {
+        &self.static_domains
     }
 
     /// Returns where the declaration limits what a call can change.
@@ -82,6 +89,8 @@ impl ExecutionDeclaration {
 pub struct ExecutionDomain {
     /// Entry guards, including enclosing groups.
     pub guards: Vec<bray_declarations::SyntaxAnchor>,
+    /// The groups with static guards that enclose the domain, outermost first.
+    pub static_guards: Vec<bray_declarations::SyntaxAnchor>,
     /// Independent execution promises in this group.
     pub properties: Vec<DeclaredExecutionProperty>,
     /// Normal-completion predicates in this group.
