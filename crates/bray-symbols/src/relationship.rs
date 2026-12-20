@@ -18,12 +18,12 @@ use crate::{
     UnionVariantSymbolId, UnnamedTraitImplementationSymbolId,
 };
 
-/// Describes whether declaration syntax supplies a runtime default.
+/// Describes whether a member has a runtime default.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RuntimeDefaultPresence {
-    /// No default syntax was written.
+    /// The member has no default.
     Absent,
-    /// A complete default expression was written.
+    /// A complete default expression was written, or an imported interface records a default.
     Present,
     /// Default syntax exists but contains parser recovery.
     Recovered,
@@ -245,9 +245,11 @@ impl RelationshipIndex {
 
     fn runtime_default(&self, owner: AnySymbolId) -> RuntimeDefaultPresence {
         match self.runtime_defaults.get(&owner) {
-            None => RuntimeDefaultPresence::Absent,
             Some(syntax) if syntax.is_recovered() => RuntimeDefaultPresence::Recovered,
             Some(_) => RuntimeDefaultPresence::Present,
+            // An imported default has no syntax, only the provider that its interface records.
+            None if self.providers.contains_key(&owner) => RuntimeDefaultPresence::Present,
+            None => RuntimeDefaultPresence::Absent,
         }
     }
 }
