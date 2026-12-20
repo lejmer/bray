@@ -156,6 +156,8 @@ pub enum ExecutionConditionKind {
     Element(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
     /// Elements that are all this value, such as those of a repeated array.
     Repeated(Arc<ExecutionCondition>),
+    /// The raw pointer a number of elements after another one.
+    Offset(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
     /// A predicate occurrence that must be established by trusted evidence.
     Trusted(Arc<ExecutionCondition>),
     /// The contents reached through a borrowed predicate argument, rather than an immutable value snapshot.
@@ -477,7 +479,9 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) | ExecutionConditionKind::Element(left, right) => {
+            ExecutionConditionKind::ValueAlias(left, right)
+            | ExecutionConditionKind::Element(left, right)
+            | ExecutionConditionKind::Offset(left, right) => {
                 left.contains_trusted_in(seen, true) || right.contains_trusted_in(seen, pending)
             }
             ExecutionConditionKind::Trusted(_) => true,
@@ -537,7 +541,9 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            ExecutionConditionKind::ValueAlias(left, right) | ExecutionConditionKind::Element(left, right) => {
+            ExecutionConditionKind::ValueAlias(left, right)
+            | ExecutionConditionKind::Element(left, right)
+            | ExecutionConditionKind::Offset(left, right) => {
                 left.contains_unknown_in(seen, true) || right.contains_unknown_in(seen, pending)
             }
             ExecutionConditionKind::Operation(_, operands) => operands.contains_unknown(),

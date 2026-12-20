@@ -486,6 +486,8 @@ fn index_target(
         IndexTarget::SliceElement => "slice_element",
         IndexTarget::ArraySlice => "array_slice",
         IndexTarget::Slice => "slice",
+        IndexTarget::RawElement => "raw_element",
+        IndexTarget::RawRange => "raw_range",
         IndexTarget::Custom {
             borrow_kind,
             member,

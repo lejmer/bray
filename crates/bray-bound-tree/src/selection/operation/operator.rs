@@ -65,6 +65,10 @@ pub enum IndexTarget {
     ArraySlice,
     /// Built-in slice projection.
     Slice,
+    /// The raw place at an element of a raw pointer, as in `p[i]`.
+    RawElement,
+    /// The raw place over a range of elements of a raw pointer, as in `p[a..b]`.
+    RawRange,
     /// A selected custom indexing contract callable and witness.
     Custom {
         /// The receiver and result-borrow capability selected for this access.
@@ -94,7 +98,12 @@ impl IndexTarget {
     pub const fn custom_borrow_kind(self) -> Option<BorrowKind> {
         match self {
             Self::Custom { borrow_kind, .. } | Self::TraitConstraint { borrow_kind, .. } => Some(borrow_kind),
-            Self::ArrayElement | Self::SliceElement | Self::ArraySlice | Self::Slice => None,
+            Self::ArrayElement
+            | Self::SliceElement
+            | Self::ArraySlice
+            | Self::Slice
+            | Self::RawElement
+            | Self::RawRange => None,
         }
     }
 
@@ -102,7 +111,12 @@ impl IndexTarget {
     pub const fn custom_subject(self) -> Option<bray_symbols::TypeId> {
         match self {
             Self::Custom { requirement, .. } | Self::TraitConstraint { requirement, .. } => Some(requirement.subject()),
-            Self::ArrayElement | Self::SliceElement | Self::ArraySlice | Self::Slice => None,
+            Self::ArrayElement
+            | Self::SliceElement
+            | Self::ArraySlice
+            | Self::Slice
+            | Self::RawElement
+            | Self::RawRange => None,
         }
     }
 }

@@ -68,6 +68,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.memory_address_kind(kind);
                 self.ty(pointee)?;
             }
+            Kind::BorrowRangeFrom { kind, element } => {
+                self.wire.write_u32(61);
+                self.memory_address_kind(kind);
+                self.ty(element)?;
+            }
             Kind::Address { kind, pointee } => {
                 self.wire.write_u32(0);
                 self.memory_address_kind(kind);

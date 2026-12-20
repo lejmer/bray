@@ -11,8 +11,6 @@ use crate::execution_guarantees::{Facts, Reach};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about a number of values from a pointer on.
-pub(super) type CountedClaim = (PredicateDefinitionSymbolId, GenericSubstitutionId);
-
 impl TrustedConditions<'_, '_> {
     /// Finds the evidence of the body, with what its merges have to keep for the goals, and the goals that it doesn't
     /// establish.
@@ -201,12 +199,9 @@ impl TrustedConditions<'_, '_> {
             if parts.iter().any(|part| self.proves(facts, evidence, part)))
     }
 
-    /// Splits a condition about a number of values from a pointer on into what it says of them, and the pointer and the
-    /// number.
-    pub(super) fn counted<'a>(
-        &self,
-        condition: &'a ExecutionCondition,
-    ) -> Option<(CountedClaim, &'a [ExecutionCondition; 2])> {
+    /// Splits a trusted condition about raw memory into what it says, the pointer and which values from it on. What
+    /// one value is said to be, as `initialized_as` says, is told as what its counted form says of one value.
+    pub(super) fn reached<'a>(&self, condition: &'a ExecutionCondition) -> Option<Reached<'a>> {
         let ExecutionConditionKind::Trusted(claimed) = condition.kind() else {
             return None;
         };
@@ -217,15 +212,25 @@ impl TrustedConditions<'_, '_> {
 
         let known = self.premises.groups.types().memory_predicate(*predicate)?;
 
-        (known.reach == Reach::Counted)
-            .then(|| arguments.as_ref().try_into().ok())
-            .flatten()
-            .map(|arguments| ((*predicate, *substitution), arguments))
+        let (claim, span) = match (known.reach, arguments.as_ref()) {
+            (Reach::Counted, [_, count]) => (*predicate, Span::Count(count)),
+            (Reach::One { counted: Some(counted) }, [_]) => (counted, Span::One),
+            (Reach::Strided, [_]) => (*predicate, Span::Every),
+            _ => return None,
+        };
+
+        Some(Reached {
+            claim,
+            substitution: *substitution,
+            pointer: arguments.first()?,
+            span,
+        })
     }
 
-    /// Whether evidence about a number of values shows a condition about as many of them or fewer.
+    /// Whether evidence about values from a pointer on shows a condition about some of them. The condition may speak
+    /// of the pointer a number of elements later, as `p[i]` and `p[a..b]` reach.
     fn covers(&self, facts: &mut Facts, evidence: &[ExecutionCondition], condition: &ExecutionCondition) -> bool {
-        let Some((claim, [pointer, count])) = self.counted(condition) else {
+        let Some(wanted) = self.reached(condition) else {
             return false;
         };
 
@@ -235,21 +240,118 @@ impl TrustedConditions<'_, '_> {
             add_trusted_parts(condition, &mut parts);
         }
 
+        let offset = match wanted.pointer.kind() {
+            ExecutionConditionKind::Offset(base, index) => Some((base.as_ref(), index.as_ref())),
+            _ => None,
+        };
+
         parts.into_iter().any(|part| {
-            let Some((known, [start, extent])) = self.counted(part) else {
+            let Some(known) = self.reached(part) else {
                 return false;
             };
 
+            if known.claim != wanted.claim || !self.same_types(known.substitution, wanted.substitution) {
+                return false;
+            }
+
             let mut holds = |condition| self.premises.decide(facts, &condition) == Some(true);
 
-            known == claim
-                && (start == pointer || holds(ExecutionCondition::value_alias(start.clone(), pointer.clone())))
-                && holds(ExecutionCondition::operation(
-                    BoundOperator::LessEqual,
-                    vec![count.clone(), extent.clone()],
-                ))
-                && holds(part.clone())
+            let at = |pointer: &ExecutionCondition, holds: &mut dyn FnMut(ExecutionCondition) -> bool| {
+                known.pointer == pointer
+                    || holds(ExecutionCondition::value_alias(known.pointer.clone(), pointer.clone()))
+            };
+
+            let fits = (at(wanted.pointer, &mut holds) && within(&wanted.span, &known.span, None, &mut holds))
+                || offset.is_some_and(|(base, index)| {
+                    at(base, &mut holds) && within(&wanted.span, &known.span, Some(index), &mut holds)
+                });
+
+            fits && holds(part.clone())
         })
+    }
+
+    /// Whether two substitutions give the same type arguments, even to different predicates.
+    fn same_types(&self, left: GenericSubstitutionId, right: GenericSubstitutionId) -> bool {
+        let values = self.premises.constants;
+
+        left == right
+            || values
+                .generic_substitution_data(left)
+                .bindings()
+                .iter()
+                .map(|binding| binding.argument())
+                .eq(values
+                    .generic_substitution_data(right)
+                    .bindings()
+                    .iter()
+                    .map(|binding| binding.argument()))
+    }
+}
+
+/// What a trusted condition about raw memory says, of which values from which pointer on.
+pub(super) struct Reached<'a> {
+    /// The predicate that says it of as many values as a count says, or else the predicate itself.
+    pub(super) claim: PredicateDefinitionSymbolId,
+    substitution: GenericSubstitutionId,
+    pointer: &'a ExecutionCondition,
+    span: Span<'a>,
+}
+
+impl Reached<'_> {
+    /// Returns the pointer that the condition counts its values from, before any offset.
+    pub(super) fn base(&self) -> &ExecutionCondition {
+        match self.pointer.kind() {
+            ExecutionConditionKind::Offset(base, _) => base,
+            _ => self.pointer,
+        }
+    }
+}
+
+/// Which values from a pointer on a condition speaks of.
+enum Span<'a> {
+    /// As many as a count says.
+    Count(&'a ExecutionCondition),
+    /// The one value at the pointer.
+    One,
+    /// The pointer and every pointer a whole number of elements after it.
+    Every,
+}
+
+/// Whether the values that `wanted` speaks of, `index` elements after the pointer that `known` speaks of, are among
+/// those `known` speaks of.
+fn within(
+    wanted: &Span<'_>,
+    known: &Span<'_>,
+    index: Option<&ExecutionCondition>,
+    holds: &mut dyn FnMut(ExecutionCondition) -> bool,
+) -> bool {
+    let at_most = |left: &ExecutionCondition, right: &ExecutionCondition| {
+        ExecutionCondition::operation(BoundOperator::LessEqual, vec![left.clone(), right.clone()])
+    };
+
+    let plus = |left: &ExecutionCondition, right: &ExecutionCondition| {
+        ExecutionCondition::operation(BoundOperator::Add, vec![left.clone(), right.clone()])
+    };
+
+    // No count can be negative, so `n <= n + i` says that `i` isn't, and `n < n + n` says that `n` isn't zero.
+    match (wanted, known, index) {
+        (Span::Every, Span::Every, _) => true,
+        (Span::Count(count), Span::Count(extent), None) => holds(at_most(count, extent)),
+        (Span::Count(count), Span::Count(extent), Some(index)) => {
+            holds(at_most(count, &plus(count, index))) && holds(at_most(&plus(index, count), extent))
+        }
+        (Span::One, Span::Count(extent), None) => holds(ExecutionCondition::operation(
+            BoundOperator::Less,
+            vec![(*extent).clone(), plus(extent, extent)],
+        )),
+        (Span::One, Span::Count(extent), Some(index)) => {
+            holds(at_most(extent, &plus(extent, index)))
+                && holds(ExecutionCondition::operation(
+                    BoundOperator::Less,
+                    vec![index.clone(), (*extent).clone()],
+                ))
+        }
+        _ => false,
     }
 }
 

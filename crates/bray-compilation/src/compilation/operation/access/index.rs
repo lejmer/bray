@@ -71,6 +71,39 @@ impl Compilation {
                     .intern_type(TypeData::Slice(*element))
                     .map_err(FactQueryError::SemanticValueStore)?,
             )),
+            // An element or a range of elements of a raw data pointer is a raw place. A range has no end that the
+            // pointer knows, so it names both bounds.
+            (kind, TypeData::Named { definition, .. })
+                if crate::compilation::foreign::compiler_known_representation(self, *definition)
+                    == Some(bray_compiler_known::RepresentationRole::RawPointer) =>
+            {
+                let element = self
+                    .available_compiler_known_symbols()
+                    .unary_representation_argument(
+                        binding_context.semantic_values(),
+                        bray_compiler_known::RepresentationRole::RawPointer,
+                        receiver_type,
+                    )
+                    .expect("a raw data pointer keeps the type that it points to");
+
+                match kind {
+                    BoundStructuredExpressionKind::ElementIndex => Some((IndexTarget::RawElement, element)),
+                    BoundStructuredExpressionKind::SliceIndex
+                        if index
+                            .slice_bounds()
+                            .is_some_and(|bounds| bounds.lower().is_some() && bounds.upper().is_some()) =>
+                    {
+                        Some((
+                            IndexTarget::RawRange,
+                            binding_context
+                                .semantic_values()
+                                .intern_type(TypeData::Slice(element))
+                                .map_err(FactQueryError::SemanticValueStore)?,
+                        ))
+                    }
+                    _ => None,
+                }
+            }
             _ => None,
         };
 

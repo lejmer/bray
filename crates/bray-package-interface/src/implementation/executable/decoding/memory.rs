@@ -56,6 +56,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 kind: self.memory_address_kind()?,
                 pointee: self.ty()?,
             }),
+            61 => Ok(Kind::BorrowRangeFrom {
+                kind: self.memory_address_kind()?,
+                element: self.ty()?,
+            }),
             0 => Ok(Kind::Address {
                 kind: self.memory_address_kind()?,
                 pointee: self.ty()?,
@@ -359,7 +363,11 @@ fn check_protected_memory_types(
         (&Kind::BorrowFrom { kind, pointee }, &[authority, pointer]) => {
             let borrow = address_borrow_kind(kind);
 
-            operand(0, borrow_target(authority, borrow).is_some())?;
+            // A raw place is borrowed under a shared borrow of the pointer, whatever kind of borrow it makes.
+            operand(
+                0,
+                borrow_target(authority, BorrowKind::Shared).is_some() || borrow_target(authority, borrow).is_some(),
+            )?;
 
             operand(
                 1,
@@ -367,6 +375,18 @@ fn check_protected_memory_types(
             )?;
 
             result(&mut |ty| borrow_target(ty, borrow) == Some(pointee))
+        }
+        (&Kind::BorrowRangeFrom { kind, element }, &[authority, pointer, _, _]) => {
+            let borrow = address_borrow_kind(kind);
+
+            operand(0, borrow_target(authority, BorrowKind::Shared).is_some())?;
+
+            operand(
+                1,
+                wrapper_argument(pointer, ProtectedMemoryWrapper::DataPointer) == Some(element),
+            )?;
+
+            result(&mut |ty| borrow_target(ty, borrow).is_some())
         }
         _ => Ok(()),
     }

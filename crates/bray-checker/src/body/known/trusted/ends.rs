@@ -52,8 +52,8 @@ impl EvidenceFlow<'_, '_> {
 
         let shows = |part: &ExecutionCondition| {
             required.iter().any(
-                |required| match (self.conditions.counted(part), self.conditions.counted(required)) {
-                    (Some((claim, [start, _])), Some((goal, [pointer, _]))) => claim == goal && start == pointer,
+                |required| match (self.conditions.reached(part), self.conditions.reached(required)) {
+                    (Some(known), Some(wanted)) => known.claim == wanted.claim && known.base() == wanted.base(),
                     _ => part == *required,
                 },
             )

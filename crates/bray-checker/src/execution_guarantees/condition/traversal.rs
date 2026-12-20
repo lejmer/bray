@@ -88,6 +88,7 @@ impl ExecutionCondition {
             }
             K::Projection(field, value) => map(value).project(*field),
             K::Element(sequence, index) => map(sequence).element(map(index)),
+            K::Offset(pointer, count) => map(pointer).offset(map(count)),
             K::Observation { owner, contents, kind } => {
                 Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
             }
@@ -191,9 +192,10 @@ impl super::ExecutionConditionKind {
 
     fn children(&self) -> impl Iterator<Item = &ExecutionCondition> {
         let (first, second, operands, fields) = match self {
-            K::ValueAlias(left, right) | K::InitializedSnapshot(_, left, right) | K::Element(left, right) => {
-                (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..])
-            }
+            K::ValueAlias(left, right)
+            | K::InitializedSnapshot(_, left, right)
+            | K::Element(left, right)
+            | K::Offset(left, right) => (Some(left.as_ref()), Some(right.as_ref()), &[][..], &[][..]),
             K::Observation { owner, contents, .. } => (Some(owner.as_ref()), Some(contents.as_ref()), &[][..], &[][..]),
             K::Constructed(base, fields) => (Some(base.as_ref()), None, &[][..], fields.as_ref()),
             K::ScalarValue(value)

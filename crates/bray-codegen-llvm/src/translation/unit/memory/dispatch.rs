@@ -31,6 +31,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CheckedMemoryOperationKind::BorrowFrom { .. } => {
                 self.translate_anchored_borrow(memory).map(|pointer| Some(pointer.into()))
             }
+            CheckedMemoryOperationKind::BorrowRangeFrom { .. } => {
+                self.translate_anchored_range_borrow(operation, memory).map(Some)
+            }
             _ => self.translate_non_uninit_memory(id, operation, memory),
         }
     }
@@ -167,7 +170,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CheckedMemoryOperationKind::UninitFrom { .. }
             | CheckedMemoryOperationKind::UninitAssumeInitialized { .. }
             | CheckedMemoryOperationKind::UninitMove { .. }
-            | CheckedMemoryOperationKind::BorrowFrom { .. } => {
+            | CheckedMemoryOperationKind::BorrowFrom { .. }
+            | CheckedMemoryOperationKind::BorrowRangeFrom { .. } => {
                 panic!("checked MIR memory translation violated an established compiler contract")
             }
         }

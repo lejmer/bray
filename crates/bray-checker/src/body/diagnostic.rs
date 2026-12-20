@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundSourceAnchor,
-    BoundStructuredExpressionKind, CheckedSemanticSelections, SemanticSelection,
+    BoundStructuredExpressionKind, CheckedSemanticSelections, IndexTarget, SelectedOperation, SemanticSelection,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
@@ -37,7 +37,7 @@ pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
 ) -> CheckerQueryResult<DiagnosticContractObligation, C::UpstreamError> {
     let (required, actual) = match (invocation(request, selections, source), callable) {
         (Some((_, selection)), _) => inputs(request, selection)?,
-        (None, Some(callable)) => raw_place_inputs(request, source, callable)?,
+        (None, Some(callable)) => raw_place_inputs(request, selections, source, callable)?,
         (None, None) => (Vec::new(), Vec::new()),
     };
 
@@ -492,6 +492,18 @@ fn invocation<'a, C: CheckerRequestContext + ?Sized>(
         .expressions()
         .filter(|(_, expression)| expression.origin().source_anchor() == source)
         .find_map(|(id, _)| Some((id, selections.expression(id)?)))
+        .filter(|(_, selection)| raw_index(selection).is_none())
+}
+
+/// Returns the raw place target of an index selection, as in `p[i]` or `p[a..b]`.
+const fn raw_index(selection: &SemanticSelection) -> Option<IndexTarget> {
+    match selection {
+        SemanticSelection::Operation(SelectedOperation::Index {
+            target: target @ (IndexTarget::RawElement | IndexTarget::RawRange),
+            ..
+        }) => Some(*target),
+        _ => None,
+    }
 }
 
 type Inputs = Vec<DiagnosticCondition>;
@@ -559,6 +571,7 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
 /// names, and as the pointer that the source dereferences. The declaration's inputs are the pointer and borrows of it.
 fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
+    selections: &CheckedSemanticSelections,
     source: BoundSourceAnchor,
     callable: CallableInstanceData,
 ) -> CheckerQueryResult<(Inputs, Inputs), C::UpstreamError> {
@@ -569,23 +582,13 @@ fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
 
     assert!(receiver.is_none(), "a raw place contract has no receiver: {callable:?}");
 
-    let pointer = request
+    let place = request
         .unit()
         .tree()
         .expressions()
         .filter(|(_, expression)| expression.origin().source_anchor() == source)
-        .find_map(|(id, _)| dereferenced_pointer(request, id))
+        .find_map(|(id, _)| raw_place(request, selections, id))
         .unwrap_or_else(|| panic!("a raw place access at {source:?} dereferences a pointer"));
-
-    // A name that `.*` selects from shares its source with the whole access, so it is shown by what it names.
-    let supplied = match request.view().expression(pointer) {
-        Some(BoundExpression::Name(name)) if let BoundReferenceTarget::Surface(symbol) = name.target() => {
-            let name = request.member_name(symbol)?.expect("a named value has a name");
-
-            DiagnosticCondition::Named(vec![DiagnosticName::of(name)])
-        }
-        _ => DiagnosticCondition::Source(expression_snippet(request, pointer)),
-    };
 
     let mut declared = Vec::with_capacity(parameters.len());
 
@@ -597,25 +600,143 @@ fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
         declared.push(DiagnosticCondition::Named(vec![DiagnosticName::of(name)]));
     }
 
-    let supplied = vec![supplied; declared.len()];
+    // An element is shown as the pointer offset to it. A range also supplies its bounds, after the owner and the
+    // pointer.
+    let pointer = value_condition(request, place.pointer)?;
+
+    let supplied = match place.selector {
+        RawSelector::Target => vec![pointer; declared.len()],
+        RawSelector::Element(index) => vec![offset_condition(request, pointer, index)?; declared.len()],
+        RawSelector::Range(start, end) => {
+            assert_eq!(
+                declared.len(),
+                4,
+                "a raw range contract takes an owner, a pointer and two bounds"
+            );
+
+            let element = offset_condition(request, pointer, start)?;
+
+            vec![
+                element.clone(),
+                element,
+                value_condition(request, start)?,
+                value_condition(request, end)?,
+            ]
+        }
+    };
 
     Ok((declared, supplied))
 }
 
-/// Returns the pointer of the outermost `.*` in the place that an expression names or borrows.
-fn dereferenced_pointer<C: CheckerRequestContext + ?Sized>(
+/// Shows a value by the name it declares, or else by its source.
+fn value_condition<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+) -> CheckerQueryResult<DiagnosticCondition, C::UpstreamError> {
+    // A name can share its source with a whole raw place access, so it is shown by the name it declares.
+    Ok(match request.view().expression(value) {
+        Some(BoundExpression::Name(name)) if let BoundReferenceTarget::Surface(symbol) = name.target() => {
+            let name = request.member_name(symbol)?.expect("a named value has a name");
+
+            DiagnosticCondition::Named(vec![DiagnosticName::of(name)])
+        }
+        Some(BoundExpression::Name(name))
+            if let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() =>
+        {
+            let binding = request
+                .unit()
+                .local_symbols()
+                .binding(binding)
+                .expect("a named binding belongs to its unit");
+
+            DiagnosticCondition::Named(vec![DiagnosticName::of(binding.name())])
+        }
+        _ => DiagnosticCondition::Source(expression_snippet(request, value)),
+    })
+}
+
+/// Shows the pointer `index` elements after `pointer`, as `core.memory.offset` forms it.
+fn offset_condition<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    pointer: DiagnosticCondition,
+    index: BoundExpressionId,
+) -> CheckerQueryResult<DiagnosticCondition, C::UpstreamError> {
+    let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("RawPointerOffset")
+        .expect("the raw pointer offset key is well formed");
+
+    let offset = request
+        .context()
+        .available_compiler_known_symbols()
+        .declaration_symbol::<bray_symbols::FunctionSymbolId>(&key)
+        .expect("a raw place access has raw memory, which declares the pointer offset");
+
+    Ok(DiagnosticCondition::Application {
+        path: crate::diagnostic::declaration_path(request.context(), offset.into())?,
+        types: Vec::new(),
+        arguments: vec![pointer, value_condition(request, index)?],
+    })
+}
+
+/// The raw place that an expression names or borrows.
+struct RawPlace {
+    /// The raw data pointer.
+    pointer: BoundExpressionId,
+    selector: RawSelector,
+}
+
+enum RawSelector {
+    /// The target, as in `p.*`.
+    Target,
+    /// An element, as in `p[i]`.
+    Element(BoundExpressionId),
+    /// A range of elements, as in `p[a..b]`.
+    Range(BoundExpressionId, BoundExpressionId),
+}
+
+/// Returns the outermost raw place in the place that an expression names or borrows.
+fn raw_place<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    selections: &CheckedSemanticSelections,
     expression: BoundExpressionId,
-) -> Option<BoundExpressionId> {
+) -> Option<RawPlace> {
     let mut current = borrowed_place(request, expression);
 
-    while let Some(BoundExpression::MemberAccess(member)) = request.view().expression(current) {
-        if member.selector() == Some(&BoundMemberSelector::Target) {
-            return Some(member.receiver());
+    loop {
+        match request.view().expression(current)? {
+            BoundExpression::MemberAccess(member) => {
+                if member.selector() == Some(&BoundMemberSelector::Target) {
+                    return Some(RawPlace {
+                        pointer: member.receiver(),
+                        selector: RawSelector::Target,
+                    });
+                }
+
+                current = member.receiver();
+            }
+            BoundExpression::Structured(index)
+                if matches!(
+                    index.kind(),
+                    BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex
+                ) =>
+            {
+                let pointer = *index.operands().first()?;
+
+                match selections.expression(current).and_then(raw_index) {
+                    Some(IndexTarget::RawElement) => {
+                        let selector = RawSelector::Element(*index.operands().get(1)?);
+
+                        return Some(RawPlace { pointer, selector });
+                    }
+                    Some(_) => {
+                        let bounds = index.slice_bounds()?;
+                        let selector = RawSelector::Range(bounds.lower()?, bounds.upper()?);
+
+                        return Some(RawPlace { pointer, selector });
+                    }
+                    None => current = pointer,
+                }
+            }
+            _ => return None,
         }
-
-        current = member.receiver();
     }
-
-    None
 }

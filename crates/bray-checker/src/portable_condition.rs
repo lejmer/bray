@@ -149,6 +149,7 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::BodyValue(..)
         | crate::ExecutionConditionKind::BodyOwner(..)
         | crate::ExecutionConditionKind::Element(..)
+        | crate::ExecutionConditionKind::Offset(..)
         | crate::ExecutionConditionKind::Repeated(_)
         | crate::ExecutionConditionKind::Unknown => Condition::Unknown,
         crate::ExecutionConditionKind::Discriminant(value) | crate::ExecutionConditionKind::Descriptor(_, value) => {

@@ -96,7 +96,7 @@ where
         if self
             .storage
             .resolved_projections(plan.access())
-            .is_some_and(|projections| projections.contains(&StorageProjection::AddressTarget))
+            .is_some_and(|projections| projections.iter().any(|projection| projection.is_raw_place()))
         {
             return Ok(None);
         }

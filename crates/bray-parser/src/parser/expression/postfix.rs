@@ -705,6 +705,20 @@ mod tests {
     }
 
     #[test]
+    fn a_comparison_before_a_generic_call_in_one_list_stays_a_comparison() {
+        for text in ["f(a < b, trusted g<u32>(c));", "f(a < b, g<u32>(c));"] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::SemicolonToken);
+            let expression = parser.parse_expression_until(&mut boundary);
+            let diagnostics = parser.finish();
+
+            assert_eq!(count_generic_argument_lists(&expression), 1, "{text}");
+            assert!(diagnostics.is_empty(), "{text}: {diagnostics:?}");
+        }
+    }
+
+    #[test]
     fn a_construction_body_follows_generic_arguments() {
         for (text, bodies) in [
             ("Holder<u32> { value = 1 };", 1),

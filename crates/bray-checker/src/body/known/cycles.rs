@@ -502,7 +502,7 @@ pub(super) fn is_part(mut value: &ExecutionCondition, whole: &ExecutionCondition
 
     while value != whole {
         value = match value.kind() {
-            ExecutionConditionKind::Projection(StorageProjection::AddressTarget, _) => return false,
+            ExecutionConditionKind::Projection(projection, _) if projection.is_raw_place() => return false,
             // A present nullable value holds nothing but its contents.
             ExecutionConditionKind::Projection(StorageProjection::NullableValue, inner)
             | ExecutionConditionKind::Present(inner) => inner,

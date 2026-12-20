@@ -252,6 +252,21 @@ impl ExecutionCondition {
 
         Self::new(K::Element(Arc::new(self), Arc::new(index)))
     }
+
+    /// Returns the raw pointer `count` elements after this one.
+    pub(crate) fn offset(self, count: Self) -> Self {
+        if self.is_unknown() || count.is_unknown() {
+            return Self::unknown();
+        }
+
+        if let K::Literal(value) = count.computed_value().kind()
+            && crate::execution_guarantees::solver::literal_integer(value).is_some_and(|value| value == 0.into())
+        {
+            return self;
+        }
+
+        Self::new(K::Offset(Arc::new(self), Arc::new(count)))
+    }
 }
 
 #[cfg(test)]

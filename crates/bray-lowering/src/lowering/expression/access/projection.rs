@@ -126,7 +126,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn lower_selector(
+    pub(in crate::lowering) fn lower_selector(
         &mut self,
         selector: BoundExpressionId,
         current: MirBlockId,

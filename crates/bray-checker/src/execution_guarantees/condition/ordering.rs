@@ -100,7 +100,8 @@ impl ConditionNode {
             }
             (C::JoinPath(a), C::JoinPath(b)) => a.cmp(b),
             (C::ValueAlias(left, right), C::ValueAlias(other_left, other_right))
-            | (C::Element(left, right), C::Element(other_left, other_right)) => {
+            | (C::Element(left, right), C::Element(other_left, other_right))
+            | (C::Offset(left, right), C::Offset(other_left, other_right)) => {
                 child(left, other_left).then_with(|| child(right, other_right))
             }
             (
@@ -169,6 +170,7 @@ impl ConditionNode {
                 | C::Projection(..)
                 | C::Element(..)
                 | C::Repeated(_)
+                | C::Offset(..)
                 | C::Entry { .. }
                 | C::StorageValue(..)
                 | C::CapturedValue { .. },

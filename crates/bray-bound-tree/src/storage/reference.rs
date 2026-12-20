@@ -101,30 +101,37 @@ impl StorageReferencePath {
 
             assert!(
                 StorageProjection::remains_in_allocation(&projections[selected..index])
-                    && !projections[selected..index].contains(&StorageProjection::AddressTarget),
+                    && !projections[selected..index].iter().any(|projection| projection.is_raw_place()),
                 "crossing storage requires an explicit typed route step: {projections:?}"
             );
 
-            let marker = match step {
-                StorageReferenceStep::ReadBorrow { .. } => None,
-                StorageReferenceStep::ReadAddress { .. } => Some(StorageProjection::AddressTarget),
-                StorageReferenceStep::Backing { .. } => Some(StorageProjection::OwnedTarget),
+            let crosses = match step {
+                StorageReferenceStep::ReadBorrow { .. } => false,
+                StorageReferenceStep::ReadAddress { .. } => {
+                    assert!(
+                        projections.get(index).is_some_and(|projection| projection.is_raw_place()),
+                        "typed route step consumes its structural boundary: {step:?}"
+                    );
+
+                    true
+                }
+                StorageReferenceStep::Backing { .. } => {
+                    assert_eq!(
+                        projections.get(index),
+                        Some(&StorageProjection::OwnedTarget),
+                        "typed route step consumes its structural boundary: {step:?}"
+                    );
+
+                    true
+                }
             };
 
-            if let Some(marker) = marker {
-                assert_eq!(
-                    projections.get(index),
-                    Some(&marker),
-                    "typed route step consumes its structural boundary: {step:?}"
-                );
-            }
-
-            selected = index + usize::from(marker.is_some());
+            selected = index + usize::from(crosses);
         }
 
         assert!(
             StorageProjection::remains_in_allocation(&projections[selected..])
-                && !projections[selected..].contains(&StorageProjection::AddressTarget),
+                && !projections[selected..].iter().any(|projection| projection.is_raw_place()),
             "terminal selections cannot implicitly cross storage: {projections:?}"
         );
 

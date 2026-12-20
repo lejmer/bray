@@ -554,7 +554,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         let arguments = claimed.children().collect::<Vec<_>>();
 
         let extent = match (known.map(|known| known.reach), arguments.as_slice()) {
-            (Some(Reach::One), [pointer, ..]) => Some(Extent { pointer: (*pointer).clone(), count: None }),
+            (Some(Reach::One { .. }), [pointer, ..]) => Some(Extent { pointer: (*pointer).clone(), count: None }),
             (Some(Reach::Counted), [pointer, count, ..]) => Some(Extent {
                 pointer: (*pointer).clone(),
                 count: Some((*count).clone()),

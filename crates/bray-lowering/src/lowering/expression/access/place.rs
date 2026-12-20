@@ -3,8 +3,8 @@ use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
 use crate::lowering::projection::static_projection_kind;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity,
-    StorageIdentityId, StorageProjection,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, StorageAccessId, StorageAccessPlan,
+    StorageAccessPurpose, StorageIdentity, StorageIdentityId, StorageProjection,
 };
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeId};
@@ -64,11 +64,18 @@ impl Lowerer<'_> {
     /// error about the projection then names exactly what applies it, such as `p.*` in `p.*.f`.
     fn projection_expression(&self, mut expression: BoundExpressionId, outer: usize) -> BoundExpressionId {
         for _ in 0..outer {
-            let Some(BoundExpression::MemberAccess(member)) = self.input.unit().view().expression(expression) else {
-                break;
+            expression = match self.input.unit().view().expression(expression) {
+                Some(BoundExpression::MemberAccess(member)) => member.receiver(),
+                Some(BoundExpression::Structured(index))
+                    if matches!(
+                        index.kind(),
+                        BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex
+                    ) =>
+                {
+                    index.operands()[0]
+                }
+                _ => break,
             };
-
-            expression = member.receiver();
         }
 
         expression
@@ -154,14 +161,26 @@ impl Lowerer<'_> {
                 continue;
             }
 
-            if projection == StorageProjection::AddressTarget {
+            if matches!(
+                projection,
+                StorageProjection::AddressTarget
+                    | StorageProjection::AddressElement(_)
+                    | StorageProjection::AddressRange { .. }
+            ) {
                 let pointer = MirPlace::new(storage, lowered, source_type);
 
                 let source =
                     self.expression_source(self.projection_expression(expression, projections.len() - 1 - index));
 
-                let target = self.project_raw_place(current, &source, pointer, id, result_type)?;
+                let Some((continuation, target)) =
+                    self.lower_raw_projection(current, &source, projection, pointer, id, result_type)?
+                else {
+                    return Ok(LoweredPlace::Terminated(LoweredExpression::terminated(
+                        self.expression_source(expression),
+                    )));
+                };
 
+                current = continuation;
                 storage = target.storage();
                 lowered = target.projections().to_vec();
                 source_type = result_type;

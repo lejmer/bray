@@ -220,6 +220,7 @@ const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
             | Kind::UninitFrom { .. }
             | Kind::UninitPointer { .. }
             | Kind::BorrowFrom { .. }
+            | Kind::BorrowRangeFrom { .. }
             | Kind::Address { .. }
             | Kind::Null { .. }
             | Kind::IsNull { .. }

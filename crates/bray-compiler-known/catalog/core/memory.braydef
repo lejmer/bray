@@ -461,6 +461,58 @@ scope CoreMemory at core.memory {
         }
     }
 
+    declaration RawRangeBorrow {
+        availability RawMemory;
+
+        surface {
+            internal trusted func borrow_raw_range<T>(
+                pos owner: &DataPointer<T>,
+                pos pointer: DataPointer<T>,
+                start: usize,
+                end: usize,
+            ) -> &[T]
+                requires(
+                    start <= end,
+                    trusted core.memory.valid_read(pointer = pointer, count = end - start),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_range_as<T>(pointer = pointer, count = end - start),
+                    trusted core.memory.shared_alias_valid(pointer = pointer, count = end - start),
+                    trusted core.memory.epoch_current(pointer = pointer, count = end - start),
+                    trusted core.memory.synchronized_access(pointer = pointer, count = end - start),
+                    trusted core.memory.movement_stable(pointer = pointer, count = end - start),
+                    trusted core.memory.finalization_pending(pointer = pointer, count = end - start),
+                )
+                executes(pure, total)
+                uses(raw_memory, unchecked_alias);
+        }
+    }
+
+    declaration RawRangeBorrowMut {
+        availability RawMemory;
+
+        surface {
+            internal trusted func borrow_raw_range_mut<T>(
+                pos owner: &DataPointer<T>,
+                pos pointer: DataPointer<T>,
+                start: usize,
+                end: usize,
+            ) -> &mut [T]
+                requires(
+                    start <= end,
+                    trusted core.memory.valid_write(pointer = pointer, count = end - start),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_range_as<T>(pointer = pointer, count = end - start),
+                    trusted core.memory.exclusive_alias_valid(pointer = pointer, count = end - start),
+                    trusted core.memory.epoch_current(pointer = pointer, count = end - start),
+                    trusted core.memory.synchronized_access(pointer = pointer, count = end - start),
+                    trusted core.memory.movement_stable(pointer = pointer, count = end - start),
+                    trusted core.memory.finalization_pending(pointer = pointer, count = end - start),
+                )
+                executes(pure, total)
+                uses(raw_memory, unchecked_alias);
+        }
+    }
+
     declaration Allocate {
         availability Allocation;
         implementation RawAllocate;

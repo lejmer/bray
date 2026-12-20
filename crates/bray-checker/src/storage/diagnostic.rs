@@ -501,8 +501,12 @@ fn diagnostic_storage_projection<C: CheckerRequestContext + ?Sized>(
                 field: diagnostic_symbol_name(request, field.into())?,
             }
         }
-        StorageProjection::Element(_) | StorageProjection::ElementFromInput(_) | StorageProjection::AnyElement => {
-            DiagnosticStorageProjection::IndexedElement
+        StorageProjection::Element(_)
+        | StorageProjection::ElementFromInput(_)
+        | StorageProjection::AnyElement
+        | StorageProjection::AddressElement(_) => DiagnosticStorageProjection::IndexedElement,
+        StorageProjection::AddressRange { .. } => {
+            DiagnosticStorageProjection::SliceRange { has_start: true, has_end: true }
         }
         StorageProjection::SliceRange { start, end } => {
             DiagnosticStorageProjection::SliceRange { has_start: start.is_some(), has_end: end.is_some() }

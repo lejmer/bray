@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOffsetUnit};
 use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
     MirProjectionKind, MirStorageId, MirValueId,
@@ -242,6 +242,13 @@ impl<'body> TermAnalysis<'body> {
             CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => true,
             CheckedMemoryOperationKind::Read { .. } => {
                 return self.place(state, &self.addressed(state, &memory.operands()[0])?);
+            }
+            CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, .. } => {
+                let [pointer, count] = memory.operands() else {
+                    panic!("an offset takes a pointer and a count: {memory:?}");
+                };
+
+                return Some(self.operand(state, pointer).offset(self.operand(state, count)));
             }
             _ => return None,
         };

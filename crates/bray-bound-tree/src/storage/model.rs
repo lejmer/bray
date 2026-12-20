@@ -365,6 +365,15 @@ pub enum StorageProjection {
     AnyElement,
     /// A raw-address load in an incoming reference route, without ownership or access authority.
     AddressTarget,
+    /// The raw place at an element of a raw pointer, selected by a checked index expression, as in `p[i]`.
+    AddressElement(BoundExpressionId),
+    /// The raw place over the elements of a raw pointer from `start` up to, but not including, `end`, as in `p[a..b]`.
+    AddressRange {
+        /// The inclusive lower-bound expression.
+        start: BoundExpressionId,
+        /// The exclusive upper-bound expression.
+        end: BoundExpressionId,
+    },
     /// A slice range selected by checked optional bound expressions.
     SliceRange {
         /// The inclusive lower-bound expression, when supplied.
@@ -388,7 +397,19 @@ impl StorageProjection {
 
     /// Whether this selector identifies one component independently of evaluation.
     pub const fn is_exact(self) -> bool {
-        !matches!(self, Self::Element(_) | Self::AnyElement | Self::SliceRange { .. })
+        !matches!(
+            self,
+            Self::Element(_)
+                | Self::AnyElement
+                | Self::SliceRange { .. }
+                | Self::AddressElement(_)
+                | Self::AddressRange { .. }
+        )
+    }
+
+    /// Whether this selector reaches raw memory through the address in a raw pointer.
+    pub const fn is_raw_place(self) -> bool {
+        matches!(self, Self::AddressTarget | Self::AddressElement(_) | Self::AddressRange { .. })
     }
 
     /// Whether this selector is the only way to name one component of a value.
@@ -405,7 +426,8 @@ impl StorageProjection {
 
     pub(super) fn is_valid_for(self, unit: BoundUnitId) -> bool {
         match self {
-            Self::Element(selector) => selector.unit() == unit,
+            Self::Element(selector) | Self::AddressElement(selector) => selector.unit() == unit,
+            Self::AddressRange { start, end } => start.unit() == unit && end.unit() == unit,
             Self::SliceRange { start, end } => {
                 optional_expression_is_valid_for(start, unit) && optional_expression_is_valid_for(end, unit)
             }

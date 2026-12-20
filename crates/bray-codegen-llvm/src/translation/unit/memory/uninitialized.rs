@@ -4,7 +4,7 @@ use bray_symbols::TypeId;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::undefined_value;
+use super::super::support::{int_value, llvm, undefined_value};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_uninit_new(
@@ -84,5 +84,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.operand(authority)?;
 
         self.memory_pointer(pointer)
+    }
+
+    /// Builds the slice of the elements from `start` up to `end`, counted from the element at the pointer. The pointer
+    /// already points at the element at `start`.
+    pub(super) fn translate_anchored_range_borrow(
+        &mut self,
+        operation: &MirOperation,
+        memory: &MirMemoryOperation,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let [authority, pointer, start, end] = memory.operands() else {
+            panic!("checked MIR memory translation violated an established compiler contract");
+        };
+
+        self.operand(authority)?;
+
+        let pointer = self.memory_pointer(pointer)?;
+        let start = int_value(self.operand(start)?).expect("range bounds are represented integers");
+        let end = int_value(self.operand(end)?).expect("range bounds are represented integers");
+        let length = llvm(self.builder.build_int_sub(end, start, "memory.range.length"))?;
+        let result = self.operation_result_type(operation);
+
+        self.construct_positional_product(result, &[pointer.into(), length.into()])
     }
 }

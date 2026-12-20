@@ -43,13 +43,48 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
         &mut self,
         pointee: TypeId,
     ) -> Result<(), super::plan::PlanError<C::UpstreamError>> {
-        for (access, key) in [
-            (RawPlaceAccess::Read, "RawPointerRead"),
-            (RawPlaceAccess::Assign, "RawPlaceAssign"),
-            (RawPlaceAccess::Update, "RawPlaceUpdate"),
-            (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Shared), "BorrowFrom"),
-            (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Mutable), "BorrowMutFrom"),
-        ] {
+        self.plan_raw_accesses(
+            pointee,
+            [
+                (RawPlaceAccess::Read, "RawPointerRead"),
+                (RawPlaceAccess::Assign, "RawPlaceAssign"),
+                (RawPlaceAccess::Update, "RawPlaceUpdate"),
+                (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Shared), "BorrowFrom"),
+                (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Mutable), "BorrowMutFrom"),
+            ],
+        )
+    }
+
+    /// Records the built-in declarations whose contracts borrows of a range of raw places meet, for the slice type
+    /// that such a borrow reaches.
+    pub(in crate::storage) fn plan_raw_ranges(
+        &mut self,
+        slice: TypeId,
+    ) -> Result<(), super::plan::PlanError<C::UpstreamError>> {
+        let bray_symbols::TypeData::Slice(element) = self.request.semantic_values().type_data(slice) else {
+            panic!("a range of raw places is a slice, found {slice:?}");
+        };
+
+        let element = *element;
+
+        self.plan_raw_accesses(
+            element,
+            [
+                (RawPlaceAccess::BorrowRange(bray_symbols::BorrowKind::Shared), "RawRangeBorrow"),
+                (
+                    RawPlaceAccess::BorrowRange(bray_symbols::BorrowKind::Mutable),
+                    "RawRangeBorrowMut",
+                ),
+            ],
+        )
+    }
+
+    fn plan_raw_accesses<const N: usize>(
+        &mut self,
+        pointee: TypeId,
+        accesses: [(RawPlaceAccess, &str); N],
+    ) -> Result<(), super::plan::PlanError<C::UpstreamError>> {
+        for (access, key) in accesses {
             let key = CompilerKnownDeclarationKey::try_new(key)
                 .unwrap_or_else(|| panic!("a raw place access names a built-in declaration key, key: {key}"));
 

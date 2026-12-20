@@ -162,12 +162,19 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
         if let Some(projection) = projections.get(index) {
             let index = index + address_reads.len();
 
-            if *projection == StorageProjection::AddressTarget {
+            if projection.is_raw_place() {
                 let Some(target) = address_target_type(request, ty) else {
                     return Ok(None);
                 };
 
-                ty = target;
+                ty = match projection {
+                    StorageProjection::AddressRange { .. } => request
+                        .semantic_values()
+                        .intern_type(TypeData::Slice(target))
+                        .expect("a raw element type belongs to the same semantic store"),
+                    _ => target,
+                };
+
                 steps.push(StorageReferenceStep::ReadAddress { index, target: ty });
                 continue;
             }
@@ -270,7 +277,19 @@ pub fn projected_storage_type<C: CheckerRequestContext + ?Sized>(
         StorageProjection::NullableValue => DependencyProjection::NullableValue,
         StorageProjection::OwnedTarget => DependencyProjection::OwnedTarget,
         StorageProjection::UninitPayload => DependencyProjection::UninitPayload,
-        StorageProjection::AddressTarget => DependencyProjection::AddressTarget,
+        StorageProjection::AddressTarget | StorageProjection::AddressElement(_) => DependencyProjection::AddressTarget,
+        StorageProjection::AddressRange { .. } => {
+            let element = projected_storage_type(request, owner, StorageProjection::AddressTarget)?;
+
+            return Ok(element.map(|element| {
+                element.map(|element| {
+                    request
+                        .semantic_values()
+                        .intern_type(TypeData::Slice(element))
+                        .expect("a raw element type belongs to the same semantic store")
+                })
+            }));
+        }
         StorageProjection::ActiveUnionPayloadField { variant, field } => {
             DependencyProjection::UnionPayloadField { variant, field }
         }

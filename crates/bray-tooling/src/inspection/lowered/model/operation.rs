@@ -531,6 +531,9 @@ fn memory_operation_parts(
         }
         CheckedMemoryOperationKind::UninitMove { element } => ("uninit_move", vec![("element", element)]),
         CheckedMemoryOperationKind::BorrowFrom { pointee, .. } => ("borrow_from", vec![("pointee", pointee)]),
+        CheckedMemoryOperationKind::BorrowRangeFrom { element, .. } => {
+            ("borrow_range_from", vec![("element", element)])
+        }
         CheckedMemoryOperationKind::Address { pointee, .. } => ("address", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Null { pointee } => ("null", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::IsNull { pointee } => ("is_null", vec![("pointee", pointee)]),

@@ -341,3 +341,207 @@ fn each_raw_place_in_a_nested_access_names_its_own_pointer() {
 
     assert_eq!(found, expected);
 }
+
+#[test]
+fn a_local_pointer_is_named_by_its_binding() {
+    let found = errors(
+        "trusted func get(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory) {
+    let element = pointer;
+
+    return trusted element.*;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "element.*",
+        &[
+            "valid_read<u32>(element, 1)",
+            "aligned_for<u32>(element)",
+            "initialized_as<u32>(element)",
+        ],
+    );
+}
+
+/// What reading or changing any of `count` elements from `pointer` on needs.
+const ELEMENTS: &str = "
+        trusted core.memory.valid_read<u32>(pointer = pointer, count = count),
+        trusted core.memory.valid_write<u32>(pointer = pointer, count = count),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_range_as<u32>(pointer = pointer, count = count),";
+
+/// What borrowing any of `count` elements from `pointer` on needs, past what reading them needs.
+const SHARED_ELEMENTS: &str = "
+        trusted core.memory.shared_alias_valid<u32>(pointer = pointer, count = count),
+        trusted core.memory.epoch_current<u32>(pointer = pointer, count = count),
+        trusted core.memory.synchronized_access<u32>(pointer = pointer, count = count),
+        trusted core.memory.movement_stable<u32>(pointer = pointer, count = count),
+        trusted core.memory.finalization_pending<u32>(pointer = pointer, count = count),";
+
+#[test]
+fn an_element_needs_what_the_pointer_shows_for_more_elements() {
+    let found = errors(&format!(
+        "trusted func get(pos pointer: DataPointer<u32>, count: usize, index: usize) -> u32
+    requires(index < count, {ELEMENTS})
+    uses(raw_memory)
+{{
+    return trusted pointer[index];
+}}
+
+trusted func set(pos pointer: DataPointer<u32>, count: usize, index: usize, value: u32)
+    requires(index < count, {ELEMENTS})
+    uses(raw_memory)
+{{
+    trusted pointer[index] = value;
+    trusted pointer[index] += 1;
+}}
+
+trusted func outside(pos pointer: DataPointer<u32>, count: usize, index: usize) -> u32
+    requires({ELEMENTS})
+    uses(raw_memory)
+{{
+    return trusted pointer[index];
+}}
+"
+    ));
+
+    assert_unproven(
+        found,
+        "pointer[index]",
+        &[
+            "valid_read<u32>(offset(pointer, index), 1)",
+            "initialized_as<u32>(offset(pointer, index))",
+        ],
+    );
+}
+
+#[test]
+fn a_loop_reads_each_element_below_the_count() {
+    let found = errors(&format!(
+        "trusted func total(pos pointer: DataPointer<u32>, count: usize) -> u64
+    requires({ELEMENTS})
+    uses(raw_memory)
+{{
+    let mut sum: u64 = 0;
+    let mut index: usize = 0;
+
+    while index < count {{
+        sum += trusted pointer[index] as u64;
+        index += 1;
+    }}
+
+    return sum;
+}}
+"
+    ));
+
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn an_element_before_the_pointer_is_not_among_its_elements() {
+    let found = errors(&format!(
+        "trusted func before(pos pointer: DataPointer<u32>, count: usize) -> u32
+    requires(count > 1, {ELEMENTS})
+    uses(raw_memory)
+{{
+    return trusted core.memory.offset<u32>(pointer, elements = -1)[0];
+}}
+"
+    ));
+
+    assert_unproven(
+        found,
+        "core.memory.offset<u32>(pointer, elements = -1)[0]",
+        &[
+            "valid_read<u32>(offset(core.memory.offset<u32>(pointer, elements = -1), 0), 1)",
+            "initialized_as<u32>(offset(core.memory.offset<u32>(pointer, elements = -1), 0))",
+        ],
+    );
+}
+
+#[test]
+fn a_range_borrow_needs_what_the_pointer_shows_for_its_elements() {
+    let found = errors(&format!(
+        "trusted func window(pos pointer: DataPointer<u32>, count: usize, start: usize, end: usize) -> usize
+    requires(start <= end, end <= count, {ELEMENTS}{SHARED_ELEMENTS})
+    uses(raw_memory, unchecked_alias)
+{{
+    let items = trusted &pointer[start..end];
+
+    return items.length();
+}}
+
+trusted func unbounded(pos pointer: DataPointer<u32>, count: usize, start: usize, end: usize) -> usize
+    requires(end <= count, {ELEMENTS}{SHARED_ELEMENTS})
+    uses(raw_memory, unchecked_alias)
+{{
+    let items = trusted &pointer[start..end];
+
+    return items.length();
+}}
+"
+    ));
+
+    assert_eq!(
+        found,
+        [format!(
+            "{:?} `&pointer[start..end]`: cannot establish call requirement `(start <= end)`",
+            DiagnosticKind::CheckingRequirementNotProven
+        )]
+    );
+}
+
+#[test]
+fn a_range_borrow_names_its_bounds_where_it_falls_short() {
+    let found = errors(&format!(
+        "trusted func window(pos pointer: DataPointer<u32>, count: usize, start: usize, end: usize) -> usize
+    requires(start <= end, {ELEMENTS}{SHARED_ELEMENTS})
+    uses(raw_memory, unchecked_alias)
+{{
+    let items = trusted &pointer[start..end];
+
+    return items.length();
+}}
+"
+    ));
+
+    assert_unproven(
+        found,
+        "&pointer[start..end]",
+        &[
+            "valid_read<u32>(offset(pointer, start), (end - start))",
+            "initialized_range_as<u32>(offset(pointer, start), (end - start))",
+            "shared_alias_valid<u32>(offset(pointer, start), (end - start))",
+            "epoch_current<u32>(offset(pointer, start), (end - start))",
+            "synchronized_access<u32>(offset(pointer, start), (end - start))",
+            "movement_stable<u32>(offset(pointer, start), (end - start))",
+            "finalization_pending<u32>(offset(pointer, start), (end - start))",
+        ],
+    );
+}
+
+#[test]
+fn a_mutable_range_borrow_needs_exclusive_elements() {
+    let found = errors(&format!(
+        "trusted func whole(pos pointer: DataPointer<u32>, count: usize) -> usize
+    requires(
+        {ELEMENTS}
+        trusted core.memory.exclusive_alias_valid<u32>(pointer = pointer, count = count),
+        trusted core.memory.epoch_current<u32>(pointer = pointer, count = count),
+        trusted core.memory.synchronized_access<u32>(pointer = pointer, count = count),
+        trusted core.memory.movement_stable<u32>(pointer = pointer, count = count),
+        trusted core.memory.finalization_pending<u32>(pointer = pointer, count = count),
+    )
+    uses(raw_memory, unchecked_alias)
+{{
+    let items = trusted &mut pointer[0..count];
+
+    return items.length();
+}}
+"
+    ));
+
+    assert_eq!(found, Vec::<String>::new());
+}
