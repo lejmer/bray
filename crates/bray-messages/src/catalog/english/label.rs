@@ -359,6 +359,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this source may give elements forever",
         )]),
+        DiagnosticLabelKind::GrowingImplementationSearch => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the `with(...)` clause of this implementation needs it again for a larger type",
+        )]),
         DiagnosticLabelKind::MutuallyBorrowingOwner => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this value ends here, and its end runs cleanup code",
         )]),

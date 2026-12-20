@@ -900,6 +900,13 @@ impl DiagnosticKind {
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ImplementFiniteIterator]),
             ),
+            Self::CheckingGrowingImplementationSearch => Self::quality_source(
+                &[ActualType, InterfaceSymbolIdentity],
+                note_components!(
+                    &[ActualType, InterfaceSymbolIdentity],
+                    [DiagnosticNoteKind::NeedTraitForSmallerTypes]
+                ),
+            ),
             Self::CheckingTriedValueNotResult | Self::CheckingPropagatedValueNotNullable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }

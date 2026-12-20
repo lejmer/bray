@@ -276,6 +276,8 @@ pub enum DiagnosticNoteKind {
     ShrinkCursorBeforeElement,
     /// Implement `FiniteIterator` for a cursor so that `all` and `any` can iterate it.
     ImplementFiniteIterator,
+    /// Make an implementation's `with(...)` clause need its trait only for smaller types than its own.
+    NeedTraitForSmallerTypes,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -423,6 +425,7 @@ impl DiagnosticNoteKind {
             Self::KeepMainThreadStateOwned => "keep_main_thread_state_owned",
             Self::ShrinkCursorBeforeElement => "shrink_cursor_before_element",
             Self::ImplementFiniteIterator => "implement_finite_iterator",
+            Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

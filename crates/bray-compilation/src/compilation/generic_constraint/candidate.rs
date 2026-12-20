@@ -16,8 +16,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 pub(in crate::compilation) struct ConstraintEvidence<'search> {
     /// The constraints of the generic declarations around the place that needs the implementation.
     declared: &'search [CheckedConstraintKind],
-    /// The requirements that the search already tries to satisfy.
-    pending: &'search [ImplementationRequirementKey],
+    /// The substitutions of the implementations whose constraints the search already checks.
+    pending: &'search [GenericSubstitutionId],
 }
 
 impl<'search> ConstraintEvidence<'search> {
@@ -85,6 +85,13 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         if candidate.constraints().is_empty() {
             return Ok(true);
+        }
+
+        // A search that needs an implementation again, for the same or larger types, can't establish it.
+        if evidence.pending.contains(&candidate.substitution())
+            || self.grows_from_any(candidate.substitution(), evidence.pending)?
+        {
+            return Ok(false);
         }
 
         // The constraints of a built-in implementation for tuples hold for each element.
@@ -180,7 +187,7 @@ impl Compilation {
             if !evidence
                 .declared
                 .contains(&CheckedConstraintKind::TraitSatisfaction { subject, application })
-                && !self.evidence_selects_implementation(subject, application, evidence, cancellation)?
+                && !self.evidence_selects_implementation(candidate, subject, application, evidence, cancellation)?
             {
                 return Ok(false);
             }
@@ -230,6 +237,7 @@ impl Compilation {
     /// its parts.
     fn evidence_selects_implementation(
         &self,
+        candidate: &ImplementationCandidate,
         subject: TypeId,
         application: TraitApplicationId,
         evidence: ConstraintEvidence<'_>,
@@ -237,14 +245,11 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        if evidence.declared.is_empty()
-            || evidence.pending.contains(&requirement)
-            || self.requirement_is_concrete(requirement)?
-        {
+        if evidence.declared.is_empty() || self.requirement_is_concrete(requirement)? {
             return Ok(false);
         }
 
-        let pending = [evidence.pending, &[requirement]].concat();
+        let pending = [evidence.pending, &[candidate.substitution()]].concat();
 
         let nested = ConstraintEvidence { declared: evidence.declared, pending: &pending };
 
