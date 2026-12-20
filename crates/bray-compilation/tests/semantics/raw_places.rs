@@ -341,3 +341,25 @@ fn each_raw_place_in_a_nested_access_names_its_own_pointer() {
 
     assert_eq!(found, expected);
 }
+
+#[test]
+fn a_local_pointer_is_named_by_its_binding() {
+    let found = errors(
+        "trusted func get(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory) {
+    let element = pointer;
+
+    return trusted element.*;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "element.*",
+        &[
+            "valid_read<u32>(element, 1)",
+            "aligned_for<u32>(element)",
+            "initialized_as<u32>(element)",
+        ],
+    );
+}
