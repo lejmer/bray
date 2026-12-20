@@ -70,6 +70,20 @@ fn a_value_that_cant_move_to_another_thread_needs_one_thread_to_be_kept_across_a
 }
 
 #[test]
+fn a_generator_can_be_kept_across_an_await_when_its_elements_can_move() {
+    let body = "async func keep(pos given: &Raw, pos count: usize)
+        {
+            let values = { each digit in 0..count { yield digit; } };
+            let raws = { each digit in 0..count { yield Raw { address = given.address }; } };
+            await pause();
+            for value in move values { _ = value; }
+            for raw in move raws { sink(raw); }
+        }";
+
+    assert_eq!(kept_values(body), [(4, 5)]);
+}
+
+#[test]
 fn a_value_is_kept_only_while_it_exists() {
     for body in [
         // It ends before the await.
@@ -206,22 +220,28 @@ fn a_value_moved_into_the_awaited_call_is_kept_across_the_await() {
 
 #[test]
 fn a_kept_loop_cursor_is_named_by_its_type() {
+    // The elements hold a raw pointer, so neither they nor the cursor over them can move to another thread.
     let source = "module app;
+        using core.memory;
 
-        struct Owner
-        {
-            async finalize() { await pause(); }
-        }
+        struct Owner { address: DataPointer<u8>; }
 
         async func pause() {}
 
-        async func first(pos count: usize)
+        async func first(pos given: &Owner, pos count: usize)
         {
-            let owners = { each digit in 0..count { yield Owner {}; } };
-            let owner: Owner = for item in move owners { break item; } else { panic(\"\"); };
+            let owners = { each digit in 0..count { yield Owner { address = given.address }; } };
+            let owner: Owner = for item in move owners { await pause(); break item; } else { panic(\"\"); };
         }";
 
-    let messages = compilation(source)
+    let application = compilation(source);
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingValueKeptAcrossAwait,
+    );
+
+    let messages = application
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingValueKeptAcrossAwait)
