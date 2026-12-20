@@ -278,6 +278,41 @@ fn a_static_guard_can_promise_a_present_result_of_a_body() {
 }
 
 #[test]
+fn a_clause_in_a_static_group_that_calls_a_body_is_reported() {
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        trait Marker {{}}
+
+        struct Pair<A>
+        {{
+            first: A;
+        }}
+
+        impl Pair<A>(Measure)
+            with(A: Measure)
+        {{
+            func size() -> u32?
+                when(A: Marker)
+                {{
+                    ensures(self.first.size() matches ?_)
+                }}
+            {{
+                return self.first.size();
+            }}
+        }}
+    "#
+    ))
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingInvalidConstantExpression)
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingInvalidConstantExpression, "self.first.size()".to_owned())]
+    );
+}
+
+#[test]
 fn a_body_that_breaks_a_guarded_ensures_promise_is_reported() {
     let errors = source_errors(&format!(
         r#"{MEASURES}

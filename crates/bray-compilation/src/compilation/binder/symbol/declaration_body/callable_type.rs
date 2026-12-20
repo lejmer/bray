@@ -434,7 +434,8 @@ pub(in crate::compilation) fn callable_postcondition_sources(
 }
 
 /// Returns the clauses of a contract that apply together with one of them, in source order: those outside the `when`
-/// groups, the groups around the clause, and what is in those groups.
+/// groups, the groups around the clause, and what is in those groups. A group with a static guard has no condition on
+/// values, so only what is in it counts.
 pub(in crate::compilation) fn clauses_in_force(
     contract: SyntaxNodeView<'_>,
     clause: bray_declarations::SyntaxAnchor,
@@ -447,7 +448,13 @@ pub(in crate::compilation) fn clauses_in_force(
         match child.kind() {
             SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause => clauses.push(anchor),
             SyntaxKind::WhenClause if anchor.range().contains_range(clause.range()) => {
-                clauses.push(anchor);
+                if !child
+                    .cast::<bray_syntax::WhenClauseSyntax>()
+                    .is_some_and(|group| group.is_static())
+                {
+                    clauses.push(anchor);
+                }
+
                 clauses.extend(clauses_in_force(child, clause));
             }
             _ => {}
