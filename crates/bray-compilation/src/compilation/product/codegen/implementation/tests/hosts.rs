@@ -1000,9 +1000,13 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
         .executable_host()
         .unwrap_or_else(|| panic!("async executable must own a host"));
 
+    // The root's cleanup can wait for the started task to end, and a task stays on its thread while cleanup waits.
     assert_eq!(
         host.lane_requirements(),
-        [bray_runtime_interface::ExecutionLaneRequirement::MainThread]
+        [
+            bray_runtime_interface::ExecutionLaneRequirement::MainThread,
+            bray_runtime_interface::ExecutionLaneRequirement::SameThread,
+        ]
     );
 
     let RootExecution::Asynchronous { frame } = host.entries()[0].root() else {
@@ -1021,7 +1025,7 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
         root.states()
             .iter()
             .flat_map(|state| state.retention().operation_requirements())
-            .all(|lanes| lanes.is_empty()),
+            .all(|lanes| !lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::MainThread)),
         "starting a main-thread task must not require a main-thread root lane"
     );
 }
