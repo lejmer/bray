@@ -109,6 +109,8 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::UninitMove { element }
             | CheckedMemoryOperationKind::RawBufferPop { element } => (true, result == Some(element)),
             CheckedMemoryOperationKind::Offset { .. } => (true, result == Some(types[0])),
+            // Both bounds are indexes of the same type.
+            CheckedMemoryOperationKind::BorrowRangeFrom { .. } => (types[2] == types[3], true),
             CheckedMemoryOperationKind::Read { pointee, .. }
             | CheckedMemoryOperationKind::VolatileRead { pointee, .. } => (true, result == Some(pointee)),
             CheckedMemoryOperationKind::Write { pointee }

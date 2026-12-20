@@ -89,8 +89,12 @@ pub(crate) struct MemoryPredicate {
 pub(crate) enum Reach {
     /// Values that only the predicate itself knows.
     Other,
-    /// The one value at its first argument.
-    One,
+    /// The one value at its first argument. `counted` says the same of as many values as a count says.
+    One {
+        counted: Option<PredicateDefinitionSymbolId>,
+    },
+    /// Its first argument and every pointer a whole number of elements after it, as alignment does.
+    Strided,
     /// As many values from its first argument on as its second argument says. Evidence about them is evidence about
     /// fewer of them too.
     Counted,
@@ -286,14 +290,21 @@ impl ValueTypes {
                 _ => None,
             }));
 
-        self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
-            // A predicate that the target leaves out can still be named, as the device ones are.
-            let predicate = known
+        // A predicate that the target leaves out can still be named, as the device ones are.
+        let declared = |name| {
+            known
                 .provider()
-                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))?;
+                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))
+                .map(PredicateDefinitionSymbolId::from)
+        };
+
+        self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
+            let predicate = declared(name)?;
 
             let reach = match name {
-                "InitializedAs" | "DeviceInitializedAs" => Reach::One,
+                "InitializedAs" => Reach::One { counted: declared("InitializedRangeAs") },
+                "DeviceInitializedAs" => Reach::One { counted: None },
+                "AlignedFor" => Reach::Strided,
                 "ValidRead"
                 | "ValidWrite"
                 | "DeviceValidRead"
@@ -310,7 +321,7 @@ impl ValueTypes {
             };
 
             Some((
-                predicate.into(),
+                predicate,
                 MemoryPredicate {
                     dependence,
                     reach,

@@ -16,6 +16,8 @@ pub enum RawPlaceAccess {
     Update,
     /// Borrows the place.
     Borrow(bray_symbols::BorrowKind),
+    /// Borrows a range of elements, as `&p[a..b]` does.
+    BorrowRange(bray_symbols::BorrowKind),
 }
 
 /// A selected unary storage-policy call with its substituted parameter and result types.

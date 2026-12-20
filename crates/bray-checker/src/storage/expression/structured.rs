@@ -280,10 +280,11 @@ where
                     Some(
                         IndexTarget::ArrayElement
                         | IndexTarget::SliceElement
+                        | IndexTarget::RawElement
                         | IndexTarget::Custom { .. }
                         | IndexTarget::TraitConstraint { .. },
                     ) => {}
-                    Some(IndexTarget::ArraySlice | IndexTarget::Slice) => {
+                    Some(IndexTarget::ArraySlice | IndexTarget::Slice | IndexTarget::RawRange) => {
                         panic!(
                             "Storage-planning inputs or constructed records violate the requested unit contract. in plan_structured_projection"
                         );
@@ -304,6 +305,10 @@ where
                 (
                     if matches!(target, Some(IndexTarget::ArrayElement | IndexTarget::SliceElement)) {
                         super::super::projection::element_projection(self.request, self.literals, selector)
+                    } else if target == Some(IndexTarget::RawElement) {
+                        self.plan_raw_places(self.expression_type(id).ty())?;
+
+                        StorageProjection::AddressElement(selector)
                     } else {
                         StorageProjection::Element(selector)
                     },
@@ -315,10 +320,11 @@ where
                     Some(
                         IndexTarget::ArraySlice
                         | IndexTarget::Slice
+                        | IndexTarget::RawRange
                         | IndexTarget::Custom { .. }
                         | IndexTarget::TraitConstraint { .. },
                     ) => {}
-                    Some(IndexTarget::ArrayElement | IndexTarget::SliceElement) => {
+                    Some(IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::RawElement) => {
                         panic!(
                             "Storage-planning inputs or constructed records violate the requested unit contract. in plan_structured_projection"
                         );
@@ -342,10 +348,16 @@ where
                     })
                     .unwrap_or_else(|| panic!("plan_structured_projection requires checked slice bounds, id: {id:?}"));
 
-                (
-                    StorageProjection::SliceRange { start: bounds.lower(), end: bounds.upper() },
-                    StorageAccessPurpose::Slice,
-                )
+                let projection = match (target, bounds.lower(), bounds.upper()) {
+                    (Some(IndexTarget::RawRange), Some(start), Some(end)) => {
+                        self.plan_raw_ranges(self.expression_type(id).ty())?;
+
+                        StorageProjection::AddressRange { start, end }
+                    }
+                    _ => StorageProjection::SliceRange { start: bounds.lower(), end: bounds.upper() },
+                };
+
+                (projection, StorageAccessPurpose::Slice)
             }
             _ => panic!(
                 "Storage-planning inputs or constructed records violate the requested unit contract. in plan_structured_projection"

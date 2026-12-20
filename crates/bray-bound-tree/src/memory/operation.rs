@@ -226,6 +226,14 @@ pub enum CheckedMemoryOperationKind {
         /// Borrowed value type.
         pointee: TypeId,
     },
+    /// Create a borrow of the elements from `start` up to, but not including, `end`, counted from the element at a raw
+    /// pointer, under owner authority. The operands are the authority, the pointer, `start` and `end`.
+    BorrowRangeFrom {
+        /// Authority granted by the dependency root.
+        kind: MemoryAddressKind,
+        /// Borrowed element type.
+        element: TypeId,
+    },
     /// Form a raw pointer from an ordinary storage reference.
     Address {
         /// Authority exposed by the source reference.
@@ -582,6 +590,7 @@ impl CheckedMemoryOperationKind {
             | Self::RawBufferAllocate
             | Self::ByteBufferFill
             | Self::AtomicCompareExchange { .. } => 3,
+            Self::BorrowRangeFrom { .. } => 4,
             Self::LayoutQuery {
                 kind:
                     MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus | MemoryLayoutQueryKind::Trailing,
@@ -676,6 +685,13 @@ impl CheckedMemoryOperationKind {
                     None
                 }
             }
+            Self::BorrowRangeFrom { .. } => {
+                if ordinal < 4 {
+                    Some(ordinal)
+                } else {
+                    None
+                }
+            }
             Self::InlineAssembly { .. } => {
                 if ordinal == 5 {
                     Some(0)
@@ -719,6 +735,7 @@ impl CheckedMemoryOperationKind {
             self,
             Self::UninitWrite { .. }
                 | Self::BorrowFrom { .. }
+                | Self::BorrowRangeFrom { .. }
                 | Self::RawBufferInitializedSlice
                 | Self::RawBufferInitializedSliceMut
                 | Self::CallbackState { .. }

@@ -331,7 +331,10 @@ impl<'body> Loans<'body> {
 
         for operation in unit.operations() {
             if let MirOperationKind::Memory(memory) = operation.kind()
-                && matches!(memory.kind(), CheckedMemoryOperationKind::BorrowFrom { .. })
+                && matches!(
+                    memory.kind(),
+                    CheckedMemoryOperationKind::BorrowFrom { .. } | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
+                )
                 && let Some(MirOperand::Value(owner)) = memory.operands().first()
                 && let Some(loan) = created.get(owner)
             {

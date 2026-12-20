@@ -137,7 +137,9 @@ impl SelectedOperation {
                 IndexTarget::ArrayElement
                 | IndexTarget::SliceElement
                 | IndexTarget::ArraySlice
-                | IndexTarget::Slice => None,
+                | IndexTarget::Slice
+                | IndexTarget::RawElement
+                | IndexTarget::RawRange => None,
             },
             Self::Member(_) | Self::Implementation(_) | Self::TraitView { .. } => None,
             Self::Operator { .. } | Self::CompoundAssignment(_) => {
@@ -333,6 +335,7 @@ const fn index_target_matches(target: IndexTarget, source: BoundStructuredExpres
             target,
             IndexTarget::ArrayElement
                 | IndexTarget::SliceElement
+                | IndexTarget::RawElement
                 | IndexTarget::Custom { .. }
                 | IndexTarget::TraitConstraint { .. }
         ),
@@ -340,6 +343,7 @@ const fn index_target_matches(target: IndexTarget, source: BoundStructuredExpres
             target,
             IndexTarget::ArraySlice
                 | IndexTarget::Slice
+                | IndexTarget::RawRange
                 | IndexTarget::Custom { .. }
                 | IndexTarget::TraitConstraint { .. }
         ),

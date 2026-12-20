@@ -181,6 +181,7 @@ pub(crate) fn collect_memory_types(kind: &CheckedMemoryOperationKind, types: &mu
         | CheckedMemoryOperationKind::UninitAssumeInitialized { element: pointee }
         | CheckedMemoryOperationKind::UninitMove { element: pointee }
         | CheckedMemoryOperationKind::BorrowFrom { pointee, .. }
+        | CheckedMemoryOperationKind::BorrowRangeFrom { element: pointee, .. }
         | CheckedMemoryOperationKind::Address { pointee, .. }
         | CheckedMemoryOperationKind::Null { pointee }
         | CheckedMemoryOperationKind::IsNull { pointee }

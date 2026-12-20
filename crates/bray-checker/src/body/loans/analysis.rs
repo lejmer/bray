@@ -414,7 +414,10 @@ impl<'body> LoanAnalysis<'body> {
         };
 
         // A borrow anchored to an owner or capability depends on its root, but reaches only what its pointer addresses.
-        if matches!(memory.kind(), CheckedMemoryOperationKind::BorrowFrom { .. }) {
+        if matches!(
+            memory.kind(),
+            CheckedMemoryOperationKind::BorrowFrom { .. } | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
+        ) {
             self.loans.anchor_to_parts(&mut given.result);
         }
 

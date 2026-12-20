@@ -10,6 +10,7 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::UninitAssumeInitialized { .. }
         | Operation::UninitPointer { .. }
         | Operation::BorrowFrom { .. }
+        | Operation::BorrowRangeFrom { .. }
         | Operation::Address { .. }
         | Operation::Null { .. }
         | Operation::IsNull { .. }
@@ -93,6 +94,7 @@ pub(crate) fn storage_effect(operation: &Operation) -> StorageEffect {
         | Operation::UninitAssumeInitialized { .. }
         | Operation::UninitPointer { .. }
         | Operation::BorrowFrom { .. }
+        | Operation::BorrowRangeFrom { .. }
         | Operation::Address { .. }
         | Operation::Null { .. }
         | Operation::IsNull { .. }

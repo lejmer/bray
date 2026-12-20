@@ -23,6 +23,8 @@ impl Lowerer<'_> {
             | IndexTarget::SliceElement
             | IndexTarget::ArraySlice
             | IndexTarget::Slice
+            | IndexTarget::RawElement
+            | IndexTarget::RawRange
             | IndexTarget::Custom { .. }
             | IndexTarget::TraitConstraint { .. } => self.lower_storage_operand(id, current),
         }
@@ -47,7 +49,12 @@ impl Lowerer<'_> {
             IndexTarget::TraitConstraint { borrow_kind, member, requirement } => {
                 self.lower_custom_index(id, current, borrow_kind, member, requirement, None)
             }
-            IndexTarget::ArrayElement | IndexTarget::SliceElement | IndexTarget::ArraySlice | IndexTarget::Slice => {
+            IndexTarget::ArrayElement
+            | IndexTarget::SliceElement
+            | IndexTarget::ArraySlice
+            | IndexTarget::Slice
+            | IndexTarget::RawElement
+            | IndexTarget::RawRange => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
             }
         };

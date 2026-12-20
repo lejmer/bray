@@ -393,6 +393,13 @@ enum InspectionStorageProjection {
     },
     AnyElement,
     AddressTarget,
+    AddressElement {
+        selector_expression: u32,
+    },
+    AddressRange {
+        start_expression: u32,
+        end_expression: u32,
+    },
     SliceRange {
         start_expression: Option<u32>,
         end_expression: Option<u32>,
@@ -420,6 +427,13 @@ impl InspectionStorageProjection {
             StorageProjection::Element(selector) => Self::Element { selector_expression: selector.ordinal() },
             StorageProjection::AnyElement => Self::AnyElement,
             StorageProjection::AddressTarget => Self::AddressTarget,
+            StorageProjection::AddressElement(selector) => {
+                Self::AddressElement { selector_expression: selector.ordinal() }
+            }
+            StorageProjection::AddressRange { start, end } => Self::AddressRange {
+                start_expression: start.ordinal(),
+                end_expression: end.ordinal(),
+            },
             StorageProjection::SliceRange { start, end } => Self::SliceRange {
                 start_expression: start.map(|expression| expression.ordinal()),
                 end_expression: end.map(|expression| expression.ordinal()),
@@ -443,6 +457,10 @@ impl InspectionStorageProjection {
             Self::Element { selector_expression } => format!("element:{selector_expression}"),
             Self::AnyElement => String::from("any_element"),
             Self::AddressTarget => String::from("address_target"),
+            Self::AddressElement { selector_expression } => format!("address_element:{selector_expression}"),
+            Self::AddressRange { start_expression, end_expression } => {
+                format!("address_range:{start_expression}:{end_expression}")
+            }
             Self::SliceRange { start_expression, end_expression } => {
                 format!(
                     "slice:{}:{}",

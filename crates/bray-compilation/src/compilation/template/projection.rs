@@ -110,6 +110,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             | StorageProjection::AnyElement
             | StorageProjection::ElementFromInput(_)
             | StorageProjection::AddressTarget
+            | StorageProjection::AddressElement(_)
+            | StorageProjection::AddressRange { .. }
             | StorageProjection::UninitPayload
             | StorageProjection::SliceRange { .. } => {
                 panic!("admitted value projection stays within its inline state");
