@@ -8,9 +8,10 @@ use bray_ir::{
 use bray_symbols::{UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
-use super::dataflow::BodyLocation;
+use super::dataflow::{BodyLocation, solve_backward};
 use super::derived::derived_values;
 use super::initialization::{InitializationAnalysis, InitializationStatus};
+use super::liveness::LivenessAnalysis;
 use super::loans::BodyLoans;
 
 /// A value that a frame keeps while it waits at a suspension after which it may continue on another thread.
@@ -26,10 +27,14 @@ pub struct KeptValue {
 ///
 /// A value that the body moved into the call that it awaits is one too, because that call runs on the thread that
 /// continues the body. A value that came in through a parameter isn't one. The caller gave it, so the types of the
-/// declaration show it.
+/// declaration show it. A storage that can hold a borrow keeps it only while the borrow is active, which is while the
+/// body still uses or ends the storage after the suspension.
 pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
     let BodyOwnership {
-        unit, facts, loans: BodyLoans { initialized, .. }, ..
+        unit,
+        facts,
+        loans: BodyLoans { loans, initialized, .. },
+        ..
     } = ownership;
 
     let Some(descriptor) = unit.frame_descriptor() else {
@@ -39,6 +44,8 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
     let given = parameter_values(unit);
     let analysis = InitializationAnalysis::new(unit, facts);
     let paths = facts.move_paths();
+    let liveness = LivenessAnalysis::new(unit, loans, &|_| true);
+    let live = solve_backward(unit, facts, &liveness);
     let mut kept = Vec::new();
     let mut frames = None;
 
@@ -69,6 +76,16 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
             }
         }
 
+        let mut active = None;
+
+        live.replay(&liveness, unit, facts, *block, |location, state| {
+            if location == BodyLocation::Terminator(*block) {
+                active = Some(state.clone());
+            }
+        });
+
+        let active = active.expect("a suspending block has a terminator");
+
         initialized.replay(&analysis, unit, *block, |location, state| {
             if location != BodyLocation::Terminator(*block) {
                 return;
@@ -78,6 +95,7 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
                 if matches!(data.kind(), MirStorageKind::Local | MirStorageKind::Temporary)
                     && !given.contains(&storage)
                     && state.status(paths, paths.root(storage)) != InitializationStatus::Uninitialized
+                    && (!loans.can_hold(storage, &[]) || active.is_storage_live(storage))
                 {
                     kept.push(KeptValue { suspension: *block, storage });
                 }
