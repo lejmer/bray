@@ -12,12 +12,12 @@ use bray_diagnostics::DiagnosticBag;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
+use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
 use super::super::model::OperationSite;
 use super::super::model::SemanticResolution;
-use super::super::query::{symbol_contract_failure, unit_contract_failure};
+use super::super::query::symbol_contract_failure;
 use super::super::signature::{
     member_callable_signature, normalize_callable_type_equalities, substitute_callable_self,
 };
@@ -128,14 +128,7 @@ impl Compilation {
         let unit = site.unit;
         let expression = site.expression;
 
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-            })?;
-
-        let constraints = super::super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = super::super::constraint::unit_generic_constraints(binding_context, unit.key(), diagnostics)?;
 
         let requirements = constraints
             .iter()

@@ -52,12 +52,7 @@ impl Compilation {
 
         let requirement = bray_symbols::ImplementationRequirementKey::new(subject, application);
 
-        let owner = context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .expect("trait member unit retains its declaration owner");
-
-        let constraints = super::constraint::enclosing_generic_constraints(context, owner, diagnostics)?;
+        let constraints = super::constraint::unit_generic_constraints(context, unit.key(), diagnostics)?;
 
         if super::access::is_constrained(&constraints, requirement) {
             let Some(target) =

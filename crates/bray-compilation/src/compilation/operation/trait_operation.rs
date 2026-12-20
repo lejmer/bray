@@ -93,12 +93,7 @@ impl Compilation {
         let candidate = self
             .trait_operation_candidate_data(
                 binding_context,
-                binding_context
-                    .symbols()
-                    .symbol_for_key(unit.key().declared_owner())
-                    .ok_or_else(|| {
-                        unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-                    })?,
+                unit.key(),
                 role,
                 subject,
                 trait_arguments,
@@ -223,7 +218,7 @@ impl Compilation {
     pub(super) fn trait_operation_candidate_data(
         &self,
         binding_context: &CompilationBindingContext<'_>,
-        owner: AnySymbolId,
+        unit: &bray_bound_tree::BoundUnitKey,
         role: bray_compiler_known::CompilerKnownOperationRole,
         subject: TypeId,
         trait_arguments: &[TypeId],
@@ -233,6 +228,11 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
+        let owner = binding_context
+            .symbols()
+            .symbol_for_key(unit.declared_owner())
+            .ok_or_else(|| unit_contract_failure(unit, SemanticQueryViolation::Missing(SemanticDataKind::Symbol)))?;
+
         let contract = self
             .available_compiler_known_symbols()
             .operation_contract(role)
@@ -283,7 +283,7 @@ impl Compilation {
             ));
         };
 
-        let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = super::constraint::unit_generic_constraints(binding_context, unit, diagnostics)?;
 
         if super::access::is_constrained(&constraints, requirement) {
             return self.constrained_trait_operation_candidate(

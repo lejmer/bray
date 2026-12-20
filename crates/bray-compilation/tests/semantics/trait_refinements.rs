@@ -278,6 +278,86 @@ fn a_static_guard_can_promise_a_present_result_of_a_body() {
 }
 
 #[test]
+fn a_clause_in_a_static_group_is_checked_with_the_guard() {
+    let errors = |guard: &str| {
+        source_errors(&format!(
+            r#"{MEASURES}
+            trait Marker {{}}
+
+            struct Pair<A>
+            {{
+                first: A;
+            }}
+
+            impl Pair<A>(Measure)
+                with(A: Measure)
+            {{
+                func size() -> u32?
+                    when(A: {guard})
+                    {{
+                        ensures(self.first.size() + 1 > 0)
+                    }}
+                {{
+                    return self.first.size();
+                }}
+            }}
+        "#
+        ))
+        .into_iter()
+        .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(errors("KnownMeasure"), []);
+
+    assert_eq!(
+        errors("Marker"),
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "self.first.size() + 1".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_clause_in_a_static_group_that_calls_a_body_is_reported() {
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        trait Marker {{}}
+
+        struct Pair<A>
+        {{
+            first: A;
+        }}
+
+        impl Pair<A>(Measure)
+            with(A: Measure)
+        {{
+            func size() -> u32?
+                when(A: Marker)
+                {{
+                    ensures(self.first.size() matches ?_)
+                }}
+            {{
+                return self.first.size();
+            }}
+        }}
+    "#
+    ))
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingInvalidConstantExpression)
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingInvalidConstantExpression,
+            "self.first.size()".to_owned()
+        )]
+    );
+}
+
+#[test]
 fn a_body_that_breaks_a_guarded_ensures_promise_is_reported() {
     let errors = source_errors(&format!(
         r#"{MEASURES}
@@ -368,6 +448,62 @@ fn a_static_guard_can_promise_how_a_body_executes() {
                 DiagnosticKind::CheckingNoApplicableCandidate,
                 "pure_shape<Scaled<Blob>>()".to_owned()
             ),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "pure".to_owned()),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_caller_relies_on_a_guarded_execution_promise_whose_guards_hold() {
+    let errors = source_errors(&format!(
+        r#"{SHAPES}
+        struct Scaled<S>
+        {{
+            inner: S;
+        }}
+
+        impl Scaled<S>
+            with(S: Shape)
+        {{
+            func scaled(factor: r64) -> r64
+                when(S: PureShape)
+                {{
+                    when(factor > 0.0)
+                    {{
+                        executes(pure, total)
+                    }}
+                }}
+            {{
+                return self.inner.area() * factor;
+            }}
+        }}
+
+        func doubled(pos shape: &Scaled<Square>) -> r64
+            executes(pure, total)
+        {{
+            return shape.scaled(factor = 2.0);
+        }}
+
+        func flipped(pos shape: &Scaled<Square>) -> r64
+            executes(pure, total)
+        {{
+            return shape.scaled(factor = -2.0);
+        }}
+
+        func blob(pos shape: &Scaled<Blob>) -> r64
+            executes(pure, total)
+        {{
+            return shape.scaled(factor = 2.0);
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "pure".to_owned()),
+            (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned()),
             (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "pure".to_owned()),
             (DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned()),
         ]

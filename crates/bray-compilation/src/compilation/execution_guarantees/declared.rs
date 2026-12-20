@@ -37,9 +37,11 @@ impl Compilation {
 
         let mut contract = match self.execution_contract_owner(symbol)? {
             Some(owner) => {
-                let contract = CallableExecutionContract {
-                    domains: self.declared_domains(symbol, &owner, cancellation)?.into_parts().0.into(),
-                };
+                let mut domains = self.declared_domains(symbol, &owner, cancellation)?.into_parts().0;
+
+                domains.extend(self.holding_guarded_static_domains(callable, &owner, cancellation)?);
+
+                let contract = CallableExecutionContract { domains: domains.into() };
 
                 self.semantic_value_store()?
                     .substitute_value(&contract, callable.substitution())
@@ -92,6 +94,57 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(contracts, diagnostics))
+    }
+
+    /// Returns the entry domains of the `when(...)` groups of a declaration whose static guards hold for an instance and
+    /// that runtime guards limit, with their properties. The signature of the instance carries the properties of those
+    /// that no runtime guard limits, and the `ensures` clauses of all of them.
+    fn holding_guarded_static_domains(
+        &self,
+        callable: CallableInstanceData,
+        owner: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallableExecutionDomain>, FactQueryError> {
+        let binding_context = self.binding_context(cancellation)?;
+        let symbol = callable.definition().symbol();
+
+        let Some((declaration, groups)) = self.holding_static_groups(&binding_context, callable)? else {
+            return Ok(Vec::new());
+        };
+
+        let inputs = self.execution_callable_inputs(symbol, cancellation)?;
+        let mut domains = Vec::new();
+
+        for (index, domain) in declaration.static_domains().iter().enumerate() {
+            let holds = domain.static_guards.last().is_some_and(|group| groups.contains(group));
+
+            if !holds || domain.guards.is_empty() || domain.properties.is_empty() {
+                continue;
+            }
+
+            let anchors = declaration
+                .requirements()
+                .iter()
+                .chain(&domain.guards)
+                .copied()
+                .collect::<Vec<_>>();
+
+            // The check of the declaration reports what is wrong with the guards.
+            let conditions = self.domain_conditions(owner, &inputs, &anchors, &[], &|_| true, cancellation)?;
+
+            if conditions.diagnostics().has_errors() {
+                continue;
+            }
+
+            domains.push(CallableExecutionDomain {
+                ordinal: contract_ordinal(symbol, declaration.domains().len() + index)?,
+                entry: conditions.into_parts().0.entry.into(),
+                properties: domain.properties.iter().map(|property| property.property).collect(),
+                postconditions: std::sync::Arc::from([]),
+            });
+        }
+
+        Ok(domains)
     }
 
     /// Returns the entry domains that a declaration states, without the ones whose conditions have no term. Those
