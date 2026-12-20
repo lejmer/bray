@@ -312,3 +312,61 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
 
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+#[test]
+fn implementations_restate_the_defaults_of_imported_trait_members() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Limit
+            {
+                static const func cap(pos extra: u32 = 3) -> u32;
+            }
+        "#,
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    for (parameter, expected) in [
+        ("pos extra: u32 = 3", None),
+        (
+            "pos extra: u32",
+            Some(bray_diagnostics::DiagnosticKind::CheckingIncompatibleTraitFulfillment),
+        ),
+    ] {
+        let source = r#"
+            module app;
+
+            using example.package.api;
+
+            struct Low {}
+
+            impl Low(example.package.api.Limit)
+            {
+                static const func cap(PARAMETER) -> u32 { return extra + 1; }
+            }
+
+            const CAP: u32 = Low.cap(1);
+        "#
+        .replace("PARAMETER", parameter);
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [super::fixtures::implementation_dependency(export(
+                &provider,
+            ))],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+
+        if expected.is_none() {
+            let value = super::fixtures::source_constant_value(&consumer, "CAP");
+
+            assert!(
+                matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value) if value.to_u64() == Some(2)),
+                "{value:?}"
+            );
+        }
+    }
+}

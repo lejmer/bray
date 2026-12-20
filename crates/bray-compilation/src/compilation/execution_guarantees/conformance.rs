@@ -12,6 +12,8 @@ use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 struct ConformanceExecutionDomain {
+    /// Whether a `when(...)` guard limits the domain beyond the callable's requirements.
+    guarded: bool,
     entry: Vec<bray_checker::ExecutionCondition>,
     properties: Vec<bray_checker::ExecutionProperty>,
     postconditions: Vec<(bray_checker::ExecutionCondition, bray_checker::ExecutionClauseId)>,
@@ -53,6 +55,18 @@ impl Compilation {
             }
             _ => &[],
         };
+
+        // Without guards or properties beyond what `const` implies, the requirement's postconditions are for the body
+        // check of the fulfillment, like its ordinary contract clauses.
+        if required.value().iter().all(|domain| {
+            !domain.guarded
+                && domain
+                    .properties
+                    .iter()
+                    .all(|property| implied.iter().any(|provided| provided.implies(*property)))
+        }) {
+            return Ok(DiagnosticResult::new(valid, diagnostics));
+        }
 
         for domain in required.value() {
             let mut properties = std::collections::BTreeSet::new();
@@ -125,7 +139,7 @@ impl Compilation {
 
             diagnostics.add_range(declared.diagnostics().iter().cloned());
 
-            // Ordinary clauses without execution guarantees use the existing contract matcher.
+            // A declaration without execution clauses promises nothing for this comparison.
             if declared.value().clauses().is_empty() {
                 return Ok(DiagnosticResult::new(domains, diagnostics));
             }
@@ -147,6 +161,7 @@ impl Compilation {
                 diagnostics.add_range(posts.diagnostics().iter().cloned());
 
                 domains.push(ConformanceExecutionDomain {
+                    guarded: !domain.guards.is_empty(),
                     entry: entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect(),
                     properties: domain.properties.iter().map(|property| property.property).collect(),
                     postconditions: posts
@@ -168,6 +183,7 @@ impl Compilation {
 
             if self.symbol_graph()?.symbol_origin(symbol) == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
                 domains.push(ConformanceExecutionDomain {
+                    guarded: false,
                     entry: Vec::new(),
                     properties: contract.value().invocation_behavior().execution_properties().to_vec(),
                     postconditions: Vec::new(),
@@ -176,6 +192,13 @@ impl Compilation {
 
             let inputs = self.execution_callable_inputs(symbol, cancellation)?;
             let values = self.semantic_value_store()?;
+
+            let requirements = contract
+                .value()
+                .invocation_preconditions()
+                .iter()
+                .filter_map(|clause| clause.predicate()?.condition())
+                .collect();
 
             for domain in &*contract.value().execution_contract().domains {
                 let entry = domain
@@ -198,6 +221,7 @@ impl Compilation {
                     .collect::<Result<Vec<_>, _>>()?;
 
                 domains.push(ConformanceExecutionDomain {
+                    guarded: !domain.requires_only(&requirements),
                     entry,
                     properties: domain.properties.to_vec(),
                     postconditions,

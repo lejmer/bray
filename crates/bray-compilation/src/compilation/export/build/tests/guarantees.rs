@@ -3249,3 +3249,66 @@ fn imported_mutated_address_sources_preserve_their_entry_bounds() {
         }
     }
 }
+
+#[test]
+fn imported_trait_postconditions_bind_implementations_like_local_ones() {
+    use bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven;
+
+    for (member, implementation, expected) in [
+        (
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) ensures(result >= extra);",
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) ensures(result >= extra) { return extra; }",
+            None,
+        ),
+        (
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) ensures(result >= extra);",
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) { return extra; }",
+            None,
+        ),
+        (
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) ensures(result >= extra);",
+            "static func cap(pos extra: u32) -> u32 requires(extra < 9) { return 0; }",
+            Some(CheckingPostconditionNotProven),
+        ),
+        (
+            "static const func cap() -> u32 ensures(result >= 1);",
+            "static const func cap() -> u32 ensures(result >= 1) { return 2; }",
+            None,
+        ),
+        (
+            "func read(pos flag: bool) -> bool when(flag) { ensures(result) };",
+            "func read(pos flag: bool) -> bool when(flag) { ensures(result) } { return flag; }",
+            None,
+        ),
+        (
+            "func read(pos flag: bool) -> bool when(flag) { ensures(result) };",
+            "func read(pos flag: bool) -> bool when(flag) { ensures(true) } { return flag; }",
+            Some(CheckingPostconditionNotProven),
+        ),
+    ] {
+        let provider = compilation(&format!("module api; trait Limit {{ {member} }}"));
+
+        assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+        let source = format!(
+            r#"
+            module app;
+
+            using example.package.api;
+
+            struct Low {{}}
+
+            impl Low(example.package.api.Limit) {{ {implementation} }}
+            "#
+        );
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [super::fixtures::implementation_dependency(export(
+                &provider,
+            ))],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+    }
+}
