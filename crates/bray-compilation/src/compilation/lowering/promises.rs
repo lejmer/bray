@@ -304,6 +304,7 @@ impl Compilation {
                             request,
                             expressions.result().value().selections(),
                             call,
+                            None,
                             bray_diagnostics::DiagnosticContractObligationKind::CallRequirement,
                             Some(requirement),
                             None,

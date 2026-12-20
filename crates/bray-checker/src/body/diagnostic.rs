@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundStructuredExpressionKind,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundSourceAnchor,
+    BoundStructuredExpressionKind,
     CheckedSemanticSelections, SemanticSelection,
 };
 use bray_diagnostics::{
@@ -13,7 +14,7 @@ use bray_diagnostics::{
 };
 use bray_ir::MirOmission;
 use bray_source::{SourceSpan, TextRange, TextSize};
-use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, TypeId};
+use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::{
@@ -24,18 +25,22 @@ use crate::portable_condition::{body_condition, condition_over, portable_conditi
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
-/// lacks, or all of it, as the body passes it.
+/// lacks, or all of it, as the body passes it. `callable` states the requirement of an operation that the source doesn't
+/// write as a call, such as access to a raw place.
 pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     selections: &CheckedSemanticSelections,
     source: BoundSourceAnchor,
+    callable: Option<CallableInstanceData>,
     kind: DiagnosticContractObligationKind,
     condition: Option<ConstantTermId>,
     missing: Option<ConstantTermId>,
 ) -> CheckerQueryResult<DiagnosticContractObligation, C::UpstreamError> {
-    let invocation = invocation(request, selections, source);
-
-    let (required, actual) = inputs(request, invocation.map(|(_, selection)| selection))?;
+    let (required, actual) = match (invocation(request, selections, source), callable) {
+        (Some((_, selection)), _) => inputs(request, selection)?,
+        (None, Some(callable)) => raw_place_inputs(request, source, callable)?,
+        (None, None) => (Vec::new(), Vec::new()),
+    };
 
     let described = |condition: Option<ConstantTermId>, inputs: &[DiagnosticCondition]| match condition {
         Some(condition) => condition_over(request.context(), condition, inputs),
@@ -73,8 +78,15 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             DiagnosticContractObligationKind::CallRequirement
         };
 
-        let obligation =
-            call_obligation(request, selections, source, kind, requirement.condition, requirement.missing)?;
+        let obligation = call_obligation(
+            request,
+            selections,
+            source,
+            requirement.callable,
+            kind,
+            requirement.condition,
+            requirement.missing,
+        )?;
 
         let category = invocation.map_or(DiagnosticExpressionCategory::ControlFlow, |(expression, _)| {
             expression_category(
@@ -485,7 +497,6 @@ fn invocation<'a, C: CheckerRequestContext + ?Sized>(
 
 type Inputs = Vec<DiagnosticCondition>;
 
-/// Returns how the inputs of a call are shown as the callee declares them and as the caller supplies them.
 /// Returns the place that an expression borrows, or the expression itself when it isn't a borrow.
 fn borrowed_place<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -503,14 +514,15 @@ fn borrowed_place<C: CheckerRequestContext + ?Sized>(
     }
 }
 
+/// Returns how the inputs of a call are shown as the callee declares them and as the caller supplies them.
 fn inputs<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    selection: Option<&SemanticSelection>,
+    selection: &SemanticSelection,
 ) -> CheckerQueryResult<(Inputs, Inputs), C::UpstreamError> {
     let mut inputs = Vec::new();
 
-    for input in selection.into_iter().flat_map(SemanticSelection::inputs) {
-        let Some(ordinal) = selection.and_then(|selection| selection.input_ordinal(input.root())) else {
+    for input in selection.inputs() {
+        let Some(ordinal) = selection.input_ordinal(input.root()) else {
             continue;
         };
 
@@ -542,4 +554,69 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
     inputs.sort_unstable_by_key(|(ordinal, _, _)| *ordinal);
 
     Ok(inputs.into_iter().map(|(_, declared, supplied)| (declared, supplied)).unzip())
+}
+
+/// Returns how the inputs of the declaration whose contract an access to a raw place keeps are shown: by their declared
+/// names, and as the pointer that the source dereferences. The declaration's inputs are the pointer and borrows of it.
+fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    source: BoundSourceAnchor,
+    callable: CallableInstanceData,
+) -> CheckerQueryResult<(Inputs, Inputs), C::UpstreamError> {
+    let (parameters, receiver) = request
+        .symbols()
+        .callable_parameters_and_receiver(callable.definition().callable_symbol())
+        .expect("a raw place contract comes from a declared callable");
+
+    assert!(receiver.is_none(), "a raw place contract has no receiver: {callable:?}");
+
+    let pointer = request
+        .unit()
+        .tree()
+        .expressions()
+        .filter(|(_, expression)| expression.origin().source_anchor() == source)
+        .find_map(|(id, _)| dereferenced_pointer(request, id))
+        .unwrap_or_else(|| panic!("a raw place access at {source:?} dereferences a pointer"));
+
+    // A name that `.*` selects from shares its source with the whole access, so it is shown by what it names.
+    let supplied = match request.view().expression(pointer) {
+        Some(BoundExpression::Name(name)) if let BoundReferenceTarget::Surface(symbol) = name.target() => {
+            let name = request.member_name(symbol)?.expect("a named value has a name");
+
+            DiagnosticCondition::Named(vec![DiagnosticName::of(name)])
+        }
+        _ => DiagnosticCondition::Source(expression_snippet(request, pointer)),
+    };
+
+    let mut declared = Vec::with_capacity(parameters.len());
+
+    for parameter in parameters {
+        let name = request
+            .member_name(AnySymbolId::CallableParameter(*parameter))?
+            .expect("a raw place contract names its parameters");
+
+        declared.push(DiagnosticCondition::Named(vec![DiagnosticName::of(name)]));
+    }
+
+    let supplied = vec![supplied; declared.len()];
+
+    Ok((declared, supplied))
+}
+
+/// Returns the pointer of the outermost `.*` in the place that an expression names or borrows.
+fn dereferenced_pointer<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<BoundExpressionId> {
+    let mut current = borrowed_place(request, expression);
+
+    while let Some(BoundExpression::MemberAccess(member)) = request.view().expression(current) {
+        if member.selector() == Some(&BoundMemberSelector::Target) {
+            return Some(member.receiver());
+        }
+
+        current = member.receiver();
+    }
+
+    None
 }

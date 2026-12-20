@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    CheckedMemoryOperationKind, MemoryAddressKind, MemoryReadKind, RawPlaceAccess, StorageAccessId, StorageAccessPurpose,
+    CheckedMemoryOperationKind, MemoryAddressKind, MemoryReadKind, RawPlaceAccess, StorageAccessId, StorageAccessPlan, StorageAccessPurpose,
 };
 use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperationContract, MirOperationKind, MirPlace, MirProjectionKind,
@@ -123,14 +123,23 @@ impl Lowerer<'_> {
         })
     }
 
-    /// Returns how the body uses the raw place that an access reaches. A use that changes the place decides over one
-    /// that only reads it.
+    /// Returns how the body uses the raw place that an access reaches. A borrow of the place, as in `&p.*`, plans its
+    /// own access through the borrow, which names the place's access. A use that changes the place decides over one that
+    /// only reads it.
     fn raw_place_access(&self, id: StorageAccessId) -> RawPlaceAccess {
         let plan = self.input.storage_plan();
 
+        let uses = |access: &StorageAccessPlan| {
+            access.access() == id
+                || plan
+                    .borrow_for_plan(*access)
+                    .and_then(|borrow| plan.borrow_capability(borrow))
+                    .is_some_and(|borrow| borrow.access() == id)
+        };
+
         plan.access_plans()
             .iter()
-            .filter(|access| access.access() == id)
+            .filter(|access| uses(access))
             .map(|access| match plan.effective_purpose(*access) {
                 StorageAccessPurpose::Borrow(kind) => RawPlaceAccess::Borrow(kind),
                 StorageAccessPurpose::Assignment | StorageAccessPurpose::Write | StorageAccessPurpose::Initialize => {
@@ -147,3 +156,4 @@ impl Lowerer<'_> {
             .unwrap_or(RawPlaceAccess::Read)
     }
 }
+

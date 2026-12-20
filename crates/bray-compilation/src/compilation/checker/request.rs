@@ -644,7 +644,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             &self.binding_context,
             pointee,
             key,
-            self.binding_context.cancellation(),
         )
         .map_err(checker_query_error)
     }

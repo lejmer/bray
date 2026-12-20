@@ -9,7 +9,7 @@ fn diagnostics(body: &str) -> Vec<String> {
     compilation(&source)
         .check_diagnostics()
         .iter()
-        .map(|diagnostic| format!("{:?}: {}", diagnostic.kind(), bray_messages::DiagnosticRenderer::english().render(diagnostic).message()))
+        .map(|diagnostic| format!("{:?} {:?}: {}", diagnostic.kind(), diagnostic.primary_span().map(|span| (span.range().start().bytes(), &source[span.range().start().bytes() as usize..span.range().end().bytes() as usize])), bray_messages::DiagnosticRenderer::english().render(diagnostic).message()))
         .collect()
 }
 
@@ -49,6 +49,12 @@ fn probe_borrowing_and_assigning_a_raw_place() {
         trusted core.memory.aligned_for<u32>(pointer = pointer),
         trusted core.memory.initialized_as<u32>(pointer = pointer),
     )
+    uses(raw_memory)
+{
+    trusted pointer.* = 3;
+}
+
+trusted func set_unproven(pos pointer: DataPointer<u32>)
     uses(raw_memory)
 {
     trusted pointer.* = 3;
