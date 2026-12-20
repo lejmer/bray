@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    CheckedConstraint, CheckedConstraintKind, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest,
-    TraitApplicationId, TraitSymbolId,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, ExactSymbolId,
+    ImplementationInstanceId, RefinedTraitApplicationQuery, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
+    TraitCallableMemberSymbolId, TraitMemberRequirementId, TraitRequirementResolution, TraitSymbolId, TypeData, TypeExpressionTemplate,
 };
 
-use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
+use super::Compilation;
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
+use crate::fact::{CancellationToken, FactQueryError};
 
 /// Returns the trait application that `refinement` refines, or nothing when it is an ordinary trait.
 pub(in crate::compilation) fn refined_trait_application(
@@ -89,4 +92,170 @@ pub(in crate::compilation) fn refined_constraints(
     }
 
     Ok(refined)
+}
+
+/// Returns the member of the refined trait that `member` restates, or `member` itself when its trait refines nothing.
+pub(in crate::compilation) fn refined_trait_member(
+    context: &CompilationBindingContext<'_>,
+    member: TraitCallableMemberSymbolId,
+) -> Result<TraitCallableMemberSymbolId, FactQueryError> {
+    let owner = context
+        .containing_symbol(member.into())
+        .map_err(binding_query_error)?
+        .and_then(|owner| match owner {
+            AnySymbolId::Trait(owner) => Some(owner),
+            _ => None,
+        })
+        .expect("a trait callable member belongs to a trait");
+
+    let Some(refined) = refined_trait_application(context, owner).map_err(binding_query_error)? else {
+        return Ok(member);
+    };
+
+    let name = context
+        .symbols()
+        .member_name(member.into())
+        .cloned()
+        .or(context
+            .imported_symbols()
+            .map_err(binding_query_error)?
+            .and_then(|symbols| symbols.member_name(member.into()).cloned()))
+        .expect("a trait callable member has a name");
+
+    let definition = context.semantic_values().trait_application_data(refined).definition();
+
+    match context
+        .lookup_member(definition.into(), name.as_str())
+        .map_err(binding_query_error)?
+    {
+        bray_symbols::MemberLookupResult::Found(found) => Ok(TraitCallableMemberSymbolId::try_from_any(found)
+            .expect("a restated member restates a callable member of the refined trait")),
+        _ => panic!("a restated member restates a member of the refined trait"),
+    }
+}
+
+impl Compilation {
+    /// Whether the declarations of `implementation`, the implementation that a type selects for the refined application,
+    /// promise at least what the applied refinement `refinement` restates. Only declarations count, never bodies.
+    pub(in crate::compilation) fn implementation_meets_refinement(
+        &self,
+        refinement: TraitApplicationId,
+        implementation: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+        let values = self.semantic_value_store()?;
+        let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
+        let imported = imported.value().as_deref();
+
+        let definition = values.trait_application_data(refinement).definition();
+
+        let restated = symbols
+            .trait_symbol(definition)
+            .or_else(|| imported.and_then(|symbols| symbols.trait_symbol(definition)))
+            .expect("an applied trait refinement retains its trait record")
+            .callable_members()
+            .to_vec();
+
+        let implementation = values.implementation_instance_data(implementation).definition();
+        let conformance = self.trait_implementation_conformance_with_cancellation(implementation, cancellation)?;
+
+        let name = |symbol: AnySymbolId| {
+            symbols
+                .member_name(symbol)
+                .or_else(|| imported.and_then(|symbols| symbols.member_name(symbol)))
+                .cloned()
+        };
+
+        for restated in restated {
+            let restated_name = name(restated.into());
+
+            let Some(selected) = conformance.value().requirements().iter().find_map(|requirement| {
+                let TraitMemberRequirementId::Callable(member) = requirement.requirement() else {
+                    return None;
+                };
+
+                (name(member.into()) == restated_name).then_some((member, requirement.resolution()))
+            }) else {
+                return Ok(false);
+            };
+
+            let declaration = match selected.1 {
+                TraitRequirementResolution::Explicit(fulfillment) => fulfillment.symbol(),
+                TraitRequirementResolution::TraitDefault => selected.0.into(),
+                TraitRequirementResolution::SubjectLifecycle(_)
+                | TraitRequirementResolution::Missing
+                | TraitRequirementResolution::Incompatible(_) => return Ok(false),
+            };
+
+            if !self.declaration_promises_restated(restated.into(), selected.0.into(), declaration, cancellation)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
+    /// Whether `declaration`, which fulfills the trait member `member`, promises what `restated` restates for it.
+    fn declaration_promises_restated(
+        &self,
+        restated: CallableSymbolId,
+        member: CallableSymbolId,
+        declaration: AnySymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let declaration =
+            CallableSymbolId::try_from_any(declaration).expect("a callable trait member has callable fulfillments");
+
+        let binding_context = self.binding_context(cancellation)?;
+
+        let signature = |callable: CallableSymbolId| {
+            binding_context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+                .map_err(binding_query_error)
+        };
+
+        let restated_signature = signature(restated)?;
+        let member_signature = signature(member)?;
+        let declaration_signature = signature(declaration)?;
+
+        let values = self.semantic_value_store()?;
+
+        // A restated result `T` where the trait member returns `T?` promises a value at every normal completion.
+        if is_nullable(values, member_signature.value().result())
+            && !is_nullable(values, restated_signature.value().result())
+            && is_nullable(values, declaration_signature.value().result())
+        {
+            return Ok(false);
+        }
+
+        // What an element or a result can borrow narrows from the trait member to the restated member.
+        if let Some(restated_borrows) = restated_signature.value().borrows() {
+            let declared = declaration_signature
+                .value()
+                .borrows()
+                .or_else(|| member_signature.value().borrows())
+                .unwrap_or_default();
+
+            if !declared
+                .iter()
+                .all(|path| restated_borrows.iter().any(|restated| restated.covers(path)))
+            {
+                return Ok(false);
+            }
+        }
+
+        let execution = self.execution_contract_conformance(restated.into_any(), declaration.into_any(), cancellation)?;
+
+        Ok(*execution.value())
+    }
+}
+
+/// Whether a declared result type is `T?` for some `T`.
+fn is_nullable(values: &bray_symbols::SemanticValueStore, ty: &TypeExpressionTemplate) -> bool {
+    match ty {
+        TypeExpressionTemplate::Nullable(_) => true,
+        TypeExpressionTemplate::Resolved(ty) => matches!(values.type_data(*ty), TypeData::Nullable(_)),
+        _ => false,
+    }
 }

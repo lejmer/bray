@@ -79,6 +79,7 @@ mod structural_patterns;
 mod target_paths;
 mod terminal_destructor;
 mod text_literals;
+mod trait_refinements;
 mod trait_result_dependencies;
 mod trait_selection;
 mod trait_views;
