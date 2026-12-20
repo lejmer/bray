@@ -294,9 +294,17 @@ impl ValueTypes {
 
             let reach = match name {
                 "InitializedAs" | "DeviceInitializedAs" => Reach::One,
-                "ValidRead" | "ValidWrite" | "DeviceValidRead" | "DeviceValidWrite" | "InitializedRangeAs" => {
-                    Reach::Counted
-                }
+                "ValidRead"
+                | "ValidWrite"
+                | "DeviceValidRead"
+                | "DeviceValidWrite"
+                | "InitializedRangeAs"
+                | "SharedAliasValid"
+                | "ExclusiveAliasValid"
+                | "EpochCurrent"
+                | "SynchronizedAccess"
+                | "MovementStable"
+                | "FinalizationPending" => Reach::Counted,
                 "NonOverlapping" => Reach::Apart,
                 _ => Reach::Other,
             };
@@ -410,10 +418,20 @@ impl ValueTypes {
             range: Range::new(BigInt::ZERO, BigInt::from(limit)),
             limit: ExecutionCondition::new(K::Literal(Arc::new(literal))),
             length,
-            counts: ["ValidRead", "ValidWrite", "InitializedRangeAs"]
-                .into_iter()
-                .filter_map(predicate)
-                .collect(),
+            counts: [
+                "ValidRead",
+                "ValidWrite",
+                "InitializedRangeAs",
+                "SharedAliasValid",
+                "ExclusiveAliasValid",
+                "EpochCurrent",
+                "SynchronizedAccess",
+                "MovementStable",
+                "FinalizationPending",
+            ]
+            .into_iter()
+            .filter_map(predicate)
+            .collect(),
             allocation: predicate("OwnedAllocation"),
             strides,
         });

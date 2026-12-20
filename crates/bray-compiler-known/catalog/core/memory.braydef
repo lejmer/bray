@@ -11,11 +11,11 @@ scope CoreMemory at core.memory {
                     trusted core.memory.valid_read<T>(pointer = result, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = result),
                     trusted core.memory.initialized_as<T>(pointer = result),
-                    trusted core.memory.shared_alias_valid<T>(pointer = result),
-                    trusted core.memory.epoch_current<T>(pointer = result),
-                    trusted core.memory.synchronized_access<T>(pointer = result),
-                    trusted core.memory.movement_stable<T>(pointer = result),
-                    trusted core.memory.finalization_pending<T>(pointer = result),
+                    trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
+                    trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+                    trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+                    trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+                    trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
                 );
         }
     }
@@ -31,11 +31,11 @@ scope CoreMemory at core.memory {
                     trusted core.memory.valid_write<T>(pointer = result, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = result),
                     trusted core.memory.initialized_as<T>(pointer = result),
-                    trusted core.memory.exclusive_alias_valid<T>(pointer = result),
-                    trusted core.memory.epoch_current<T>(pointer = result),
-                    trusted core.memory.synchronized_access<T>(pointer = result),
-                    trusted core.memory.movement_stable<T>(pointer = result),
-                    trusted core.memory.finalization_pending<T>(pointer = result),
+                    trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+                    trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+                    trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+                    trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+                    trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
                 );
         }
     }
@@ -391,11 +391,11 @@ scope CoreMemory at core.memory {
                     trusted core.memory.valid_read(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_as<T>(pointer = pointer),
-                    trusted core.memory.shared_alias_valid(pointer = pointer),
-                    trusted core.memory.epoch_current(pointer = pointer),
-                    trusted core.memory.synchronized_access(pointer = pointer),
-                    trusted core.memory.movement_stable(pointer = pointer),
-                    trusted core.memory.finalization_pending(pointer = pointer),
+                    trusted core.memory.shared_alias_valid(pointer = pointer, count = 1),
+                    trusted core.memory.epoch_current(pointer = pointer, count = 1),
+                    trusted core.memory.synchronized_access(pointer = pointer, count = 1),
+                    trusted core.memory.movement_stable(pointer = pointer, count = 1),
+                    trusted core.memory.finalization_pending(pointer = pointer, count = 1),
                 )
                 executes(pure, total)
                 uses(raw_memory, unchecked_alias);
@@ -415,11 +415,11 @@ scope CoreMemory at core.memory {
                     trusted core.memory.valid_write(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_as<T>(pointer = pointer),
-                    trusted core.memory.exclusive_alias_valid(pointer = pointer),
-                    trusted core.memory.epoch_current(pointer = pointer),
-                    trusted core.memory.synchronized_access(pointer = pointer),
-                    trusted core.memory.movement_stable(pointer = pointer),
-                    trusted core.memory.finalization_pending(pointer = pointer),
+                    trusted core.memory.exclusive_alias_valid(pointer = pointer, count = 1),
+                    trusted core.memory.epoch_current(pointer = pointer, count = 1),
+                    trusted core.memory.synchronized_access(pointer = pointer, count = 1),
+                    trusted core.memory.movement_stable(pointer = pointer, count = 1),
+                    trusted core.memory.finalization_pending(pointer = pointer, count = 1),
                 )
                 executes(pure, total)
                 uses(raw_memory, unchecked_alias);
@@ -606,7 +606,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate shared_alias_valid<T>(pointer: DataPointer<T>);
+            trusted predicate shared_alias_valid<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 
@@ -622,7 +625,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate exclusive_alias_valid<T>(pointer: DataPointer<T>);
+            trusted predicate exclusive_alias_valid<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 
@@ -630,7 +636,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate epoch_current<T>(pointer: DataPointer<T>);
+            trusted predicate epoch_current<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 
@@ -638,7 +647,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate synchronized_access<T>(pointer: DataPointer<T>);
+            trusted predicate synchronized_access<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 
@@ -646,7 +658,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate movement_stable<T>(pointer: DataPointer<T>);
+            trusted predicate movement_stable<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 
@@ -654,7 +669,10 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface {
-            trusted predicate finalization_pending<T>(pointer: DataPointer<T>);
+            trusted predicate finalization_pending<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
         }
     }
 }
