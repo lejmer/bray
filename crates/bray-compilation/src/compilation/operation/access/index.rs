@@ -18,9 +18,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 use super::super::model::OperationSite;
 use super::super::model::{SemanticResolution, TraitOperation};
-use super::super::query::{
-    expression_contract_failure, expression_type, operation_contract_failure, unit_contract_failure,
-};
+use super::super::query::{expression_contract_failure, expression_type, operation_contract_failure};
 
 impl Compilation {
     pub(in crate::compilation::operation) fn resolve_index_operation(
@@ -237,16 +235,9 @@ impl Compilation {
             }
         };
 
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-            })?;
-
         let candidate = self.trait_operation_candidate_data(
             binding_context,
-            owner,
+            unit.key(),
             role,
             subject,
             &trait_arguments,
@@ -275,7 +266,7 @@ impl Compilation {
 
             let shared = self.trait_operation_candidate_data(
                 binding_context,
-                owner,
+                unit.key(),
                 shared_role,
                 subject,
                 &trait_arguments,

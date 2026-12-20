@@ -96,6 +96,13 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(())
     }
 
+    fn static_guard_constraints(
+        &self,
+        _context: &SemanticUnitContext,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError> {
+        Ok(Vec::new())
+    }
+
     fn generic_constraint_scope(
         &self,
         context: &SemanticUnitContext,

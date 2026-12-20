@@ -492,6 +492,12 @@ where
         owner = container;
     }
 
+    for constraint in request.context().static_guard_constraints(request.semantic_context())? {
+        active.insert(normalizer.normalize_constraint(constraint)?.kind());
+    }
+
+    diagnostics.extend(normalizer.take_diagnostics());
+
     Ok(active)
 }
 

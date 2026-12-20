@@ -15,7 +15,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
-use super::constraint::{constraint_evidence, enclosing_generic_constraints};
+use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 use super::signature::{member_callable_signature, substitute_callable_self};
@@ -67,12 +67,7 @@ impl Compilation {
         let subject = values.unborrowed_type(subject);
         let requirement = ImplementationRequirementKey::new(subject, *application);
 
-        let owner = context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .expect("bound view formation retains its declaration owner");
-
-        let constraints = enclosing_generic_constraints(context, owner, diagnostics)?;
+        let constraints = unit_generic_constraints(context, unit.key(), diagnostics)?;
 
         let constrained = super::access::is_constrained(&constraints, requirement);
 

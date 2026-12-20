@@ -15,7 +15,7 @@ use crate::compilation::binder::{CompilationBindingContext, binding_query_error}
 use crate::compilation::implementation::{implementation_match_query_error, match_implementation_subject};
 use crate::fact::FactQueryError;
 
-use super::super::constraint::enclosing_generic_constraints;
+use super::super::constraint::unit_generic_constraints;
 use super::super::model::OperationSite;
 
 impl Compilation {
@@ -53,12 +53,7 @@ impl Compilation {
         self.receiver_type_members(binding_context, receiver_type, &mut candidates)?;
 
         if let TypeData::TypeParameter(_) = binding_context.semantic_values().type_data(receiver_type) {
-            let owner = binding_context
-                .symbols()
-                .symbol_for_key(unit.key().declared_owner())
-                .expect("member unit retains its declaration owner");
-
-            for constraint in enclosing_generic_constraints(binding_context, owner, &mut discarded)? {
+            for constraint in unit_generic_constraints(binding_context, unit.key(), &mut discarded)? {
                 if let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind()
                     && subject == receiver_type
                 {

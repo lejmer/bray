@@ -216,29 +216,64 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         instance: CallableInstanceData,
     ) -> Result<(Vec<bray_symbols::CallableContractClause>, Vec<bray_symbols::ExecutionProperty>), FactQueryError> {
-        let symbol = instance.definition().symbol();
         let mut clauses = Vec::new();
         let mut properties = Vec::new();
 
+        let Some((declared, groups)) = self.holding_static_groups(binding_context, instance)? else {
+            return Ok((clauses, properties));
+        };
+
+        let callable = instance.definition().callable_symbol();
+
+        for group in groups {
+            // The check of the declaration reports what is wrong with the group's clauses.
+            let guarded = crate::compilation::binder::static_group_predicate_clauses(binding_context, callable, group)
+                .map_err(binding_query_error)?;
+
+            clauses.extend(guarded.into_parts().0);
+
+            properties.extend(
+                declared
+                    .static_domains()
+                    .iter()
+                    .filter(|domain| domain.guards.is_empty() && domain.static_guards.last() == Some(&group))
+                    .flat_map(|domain| domain.properties.iter().map(|property| property.property)),
+            );
+        }
+
+        Ok((clauses, properties))
+    }
+
+    /// Returns the execution declaration of a callable in source with `when(...)` groups that have static guards, and
+    /// the groups whose static guards, with those of the groups around them, hold for an instance.
+    pub(in crate::compilation) fn holding_static_groups(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        instance: CallableInstanceData,
+    ) -> Result<Option<(bray_checker::ExecutionDeclaration, Vec<bray_declarations::SyntaxAnchor>)>, FactQueryError>
+    {
+        let symbol = instance.definition().symbol();
+
         // The guards of a built-in declaration are decided where its promises are.
         if self.symbol_graph()?.symbol_origin(symbol) != Some(bray_symbols::SymbolOrigin::Source) {
-            return Ok((clauses, properties));
+            return Ok(None);
         }
 
         let Some(owner) = self.execution_contract_owner(symbol)? else {
-            return Ok((clauses, properties));
+            return Ok(None);
         };
 
         let declared = self.execution_declaration(owner.source().syntax())?;
 
         if declared.value().static_domains().is_empty() {
-            return Ok((clauses, properties));
+            return Ok(None);
         }
 
-        let callable = instance.definition().callable_symbol();
+        let mut groups = Vec::new();
 
         for chain in
-            crate::compilation::binder::static_guard_groups(binding_context, callable).map_err(binding_query_error)?
+            crate::compilation::binder::static_guard_groups(binding_context, instance.definition().callable_symbol())
+                .map_err(binding_query_error)?
         {
             let mut holds = true;
 
@@ -252,29 +287,12 @@ impl Compilation {
                     )?;
             }
 
-            if !holds {
-                continue;
+            if holds {
+                groups.push(chain.last().expect("a guarded group is on its own way").0);
             }
-
-            let group = chain.last().expect("a guarded group is on its own way").0;
-
-            // The check of the declaration reports what is wrong with the group's clauses.
-            let guarded = crate::compilation::binder::static_group_predicate_clauses(binding_context, callable, group)
-                .map_err(binding_query_error)?;
-
-            clauses.extend(guarded.into_parts().0);
-
-            properties.extend(
-                declared
-                    .value()
-                    .static_domains()
-                    .iter()
-                    .filter(|domain| domain.guards.is_empty() && domain.static_guards.last() == Some(&group))
-                    .flat_map(|domain| domain.properties.iter().map(|property| property.property)),
-            );
         }
 
-        Ok((clauses, properties))
+        Ok(Some((declared.into_parts().0, groups)))
     }
 
     pub(in crate::compilation) fn resolve_callable_signature_types(

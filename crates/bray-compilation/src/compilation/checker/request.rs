@@ -40,6 +40,14 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn static_guard_constraints(
+        &self,
+        context: &bray_checker::SemanticUnitContext,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>> {
+        crate::compilation::operation::static_guard_constraints(&self.binding_context, context.key(), 0)
+            .map_err(checker_query_error)
+    }
+
     fn generic_constraint_scope(
         &self,
         context: &bray_checker::SemanticUnitContext,

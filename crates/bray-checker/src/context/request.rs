@@ -153,6 +153,13 @@ pub trait CheckerRequestContext: Sync {
         DiagnosticResult::new(&[], bray_diagnostics::DiagnosticBag::new())
     }
 
+    /// Returns the static guards of the `when(...)` groups around the current checking unit, as constraints that hold
+    /// in it besides those of its declarations.
+    fn static_guard_constraints(
+        &self,
+        context: &SemanticUnitContext,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
+
     /// Identifies which owner premises precede the current checking unit.
     fn generic_constraint_scope(
         &self,

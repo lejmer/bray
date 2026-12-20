@@ -12,7 +12,7 @@ use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::model::{ConversionPlan, SemanticResolution, TraitOperation};
-use super::query::{expression_type, operation_contract_failure, unit_contract_failure};
+use super::query::{expression_type, operation_contract_failure};
 
 impl Compilation {
     pub(super) fn resolve_conversion_operation(
@@ -44,12 +44,6 @@ impl Compilation {
                 key,
                 request,
                 binding_context,
-                binding_context
-                    .symbols()
-                    .symbol_for_key(unit.key().declared_owner())
-                    .ok_or_else(|| {
-                        unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-                    })?,
                 source_type,
                 target_type,
                 cancellation,
@@ -71,14 +65,13 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "conversion selection joins checker view, binding context, owner, source and target types, and diagnostics"
+        reason = "conversion selection joins checker view, binding context, source and target types, and diagnostics"
     )]
     fn resolve_conversion_plan(
         &self,
         key: &OperationSubject,
         request: bray_checker::CheckerUnitView<'_, super::super::checker::CompilationCheckerContext<'_>>,
         binding_context: &CompilationBindingContext<'_>,
-        owner: bray_symbols::AnySymbolId,
         source: TypeId,
         target: TypeId,
         cancellation: &CancellationToken,
@@ -96,7 +89,6 @@ impl Compilation {
                     key,
                     request,
                     binding_context,
-                    owner,
                     source,
                     target,
                     cancellation,
@@ -114,7 +106,7 @@ impl Compilation {
 
         let Some(candidate) = self.trait_operation_candidate_data(
             binding_context,
-            owner,
+            key.unit(),
             bray_compiler_known::CompilerKnownOperationRole::PlainConversion,
             source,
             &[target],
