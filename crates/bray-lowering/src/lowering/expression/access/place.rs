@@ -3,8 +3,8 @@ use crate::lowering::block::LoweredExpression;
 use crate::lowering::lowerer::Lowerer;
 use crate::lowering::projection::static_projection_kind;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity, StorageIdentityId,
-    StorageProjection,
+    BoundExpression, BoundExpressionId, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageIdentity,
+    StorageIdentityId, StorageProjection,
 };
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirProjection, MirStoreKind};
 use bray_symbols::{BorrowKind, TypeId};
@@ -156,7 +156,9 @@ impl Lowerer<'_> {
 
             if projection == StorageProjection::AddressTarget {
                 let pointer = MirPlace::new(storage, lowered, source_type);
-                let source = self.expression_source(self.projection_expression(expression, projections.len() - 1 - index));
+
+                let source =
+                    self.expression_source(self.projection_expression(expression, projections.len() - 1 - index));
 
                 let target = self.project_raw_place(current, &source, pointer, id, result_type)?;
 

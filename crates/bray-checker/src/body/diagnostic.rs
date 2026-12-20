@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundSourceAnchor,
-    BoundStructuredExpressionKind,
-    CheckedSemanticSelections, SemanticSelection,
+    BoundStructuredExpressionKind, CheckedSemanticSelections, SemanticSelection,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,

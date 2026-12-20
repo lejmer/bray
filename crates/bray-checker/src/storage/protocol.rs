@@ -58,7 +58,9 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
             let ((callable, signature), diagnostics) = selected.into_parts();
 
             self.diagnostics.add_range(diagnostics);
-            self.builder_mut().set_raw_place(pointee, access, (callable, signature.callable_type()));
+
+            self.builder_mut()
+                .set_raw_place(pointee, access, (callable, signature.callable_type()));
         }
 
         Ok(())

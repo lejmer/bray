@@ -1,10 +1,10 @@
 use bray_binder::BindingQueryContext;
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::compilation::Compilation;

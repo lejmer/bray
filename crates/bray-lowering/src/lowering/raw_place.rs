@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    CheckedMemoryOperationKind, MemoryAddressKind, MemoryReadKind, RawPlaceAccess, StorageAccessId, StorageAccessPlan, StorageAccessPurpose,
+    CheckedMemoryOperationKind, MemoryAddressKind, MemoryReadKind, RawPlaceAccess, StorageAccessId, StorageAccessPlan,
+    StorageAccessPurpose,
 };
 use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperationContract, MirOperationKind, MirPlace, MirProjectionKind,
@@ -50,7 +51,11 @@ impl Lowerer<'_> {
                     access.access() == id && plan.effective_purpose(*access) == StorageAccessPurpose::Move
                 });
 
-                let kind = if moves { MemoryReadKind::Move } else { MemoryReadKind::Copy };
+                let kind = if moves {
+                    MemoryReadKind::Move
+                } else {
+                    MemoryReadKind::Copy
+                };
 
                 (
                     CheckedMemoryOperationKind::Read { pointee, kind },
@@ -67,7 +72,10 @@ impl Lowerer<'_> {
                 };
 
                 let values = self.input.semantic_values();
-                let owner_type = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer_type })?;
+
+                let owner_type =
+                    values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer_type })?;
+
                 let result = values.intern_type(TypeData::Borrow { kind, target: pointee })?;
 
                 let owner = self
@@ -119,7 +127,9 @@ impl Lowerer<'_> {
 
         Ok(match access {
             RawPlaceAccess::Read => place,
-            RawPlaceAccess::Assign | RawPlaceAccess::Update | RawPlaceAccess::Borrow(_) => place.project(MirProjectionKind::Dereference, pointee),
+            RawPlaceAccess::Assign | RawPlaceAccess::Update | RawPlaceAccess::Borrow(_) => {
+                place.project(MirProjectionKind::Dereference, pointee)
+            }
         })
     }
 
@@ -144,7 +154,9 @@ impl Lowerer<'_> {
             .map(|access| plan.effective_purpose(*access))
             .collect::<Vec<_>>();
 
-        let observed = purposes.iter().any(|purpose| purpose.transfers_value() || *purpose == StorageAccessPurpose::Read);
+        let observed = purposes
+            .iter()
+            .any(|purpose| purpose.transfers_value() || *purpose == StorageAccessPurpose::Read);
 
         let access = purposes
             .into_iter()
@@ -170,4 +182,3 @@ impl Lowerer<'_> {
         }
     }
 }
-

@@ -36,7 +36,11 @@ fn errors(body: &str) -> Vec<String> {
 /// Asserts that the errors are exactly the requirements that the source `named` doesn't prove, in any order.
 fn assert_unproven(found: Vec<String>, named: &str, requirements: &[&str]) {
     let mut found = found;
-    let mut expected = requirements.iter().map(|requirement| unproven(named, requirement)).collect::<Vec<_>>();
+
+    let mut expected = requirements
+        .iter()
+        .map(|requirement| unproven(named, requirement))
+        .collect::<Vec<_>>();
 
     found.sort_unstable();
     expected.sort_unstable();
@@ -165,7 +169,10 @@ fn a_mutable_borrow_of_a_raw_place_needs_write_and_exclusive_access() {
     let write = unproven("&mut pointer.*", "valid_write<u32>(pointer, 1)");
     let read = unproven("&mut pointer.*", "valid_read<u32>(pointer, 1)");
 
-    assert!(found.contains(&exclusive) && found.contains(&write) && !found.contains(&read), "{found:#?}");
+    assert!(
+        found.contains(&exclusive) && found.contains(&write) && !found.contains(&read),
+        "{found:#?}"
+    );
 }
 
 #[test]
@@ -191,7 +198,11 @@ trusted func look(pos pointer: DataPointer<u32>) -> u32
     ));
 
     assert_eq!(found.len(), 2, "{found:#?}");
-    assert!(found[0].contains("raw_memory") && found[1].contains("unchecked_alias"), "{found:#?}");
+
+    assert!(
+        found[0].contains("raw_memory") && found[1].contains("unchecked_alias"),
+        "{found:#?}"
+    );
 }
 
 #[test]
