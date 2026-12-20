@@ -15,6 +15,7 @@ mod static_storage;
 pub(in crate::compilation) use module_surface::using_path_candidates;
 pub(in crate::compilation) use static_storage::static_dependencies_from_contract;
 mod surface;
+pub(in crate::compilation) use compute::guarded_access_paths;
 pub(in crate::compilation) use surface::with_declaration_root;
 mod template;
 
@@ -25,7 +26,7 @@ pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
     bind_declared_execution_requirements, compiler_known_type_requirements, contract_entry_predicate,
-    contract_target_inputs, own_entry_count, present_result_guards, trusted_capability_use_errors,
+    contract_target_inputs, own_entry_count, present_result_guards, static_guard_groups, trusted_capability_use_errors,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,

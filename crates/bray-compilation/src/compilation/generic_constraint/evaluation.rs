@@ -373,6 +373,37 @@ impl Compilation {
         Ok(*outcome.value() == ProofOutcome::Proven)
     }
 
+    /// Whether `subject` implements `application`, both stated in terms of the generic parameters that `substitution`
+    /// gives arguments for.
+    pub(in crate::compilation) fn resolved_trait_condition_holds(
+        &self,
+        subject: TypeId,
+        application: TraitApplicationId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let subject = values
+            .substitute_type(subject, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let application = values
+            .substitute_trait_application(application, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let outcome = self.evaluate_resolved_trait_satisfaction(
+            None,
+            subject,
+            application,
+            substitution,
+            cancellation,
+            DiagnosticBag::new(),
+        )?;
+
+        Ok(*outcome.value() == ProofOutcome::Proven)
+    }
+
     pub(super) fn resolve_trait_satisfaction_constraint(
         &self,
         subject: &TypeExpressionTemplate,

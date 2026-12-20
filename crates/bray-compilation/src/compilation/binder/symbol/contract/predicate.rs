@@ -21,7 +21,7 @@ use super::super::surface::with_declaration_root;
 use crate::compilation::binder::{
     BindingQueryResult, CompilationBindingContext, symbol_query_contract_binding_error as query_contract,
 };
-use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
 use crate::fact::SymbolQueryCache;
 
 impl CompilationSymbolQueryEvaluator<CallablePredicateContractsQuery> for CompilationSymbolSemantics {
@@ -183,6 +183,91 @@ fn bind_callable_predicate_contracts(
 pub(in crate::compilation) type StaticGuard =
     Vec<(bray_symbols::TypeExpressionTemplate, bray_symbols::TraitApplicationTemplate)>;
 
+/// A `when(...)` group with the trait conditions of the static guards on the way to it, outermost first.
+pub(in crate::compilation) type StaticGuardGroup = (
+    bray_declarations::SyntaxAnchor,
+    Vec<(bray_symbols::TypeId, bray_symbols::TraitApplicationId)>,
+);
+
+/// Returns, for each `when(...)` group of a declaration whose guard is a static condition, the group and the trait
+/// conditions of the static guards on the way to it, outermost first. A body is checked once more for each.
+pub(in crate::compilation) fn static_guard_groups(
+    context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+) -> BindingQueryResult<Vec<StaticGuardGroup>> {
+    fn visit(
+        node: &SyntaxNodeView<'_>,
+        guards: &mut Vec<bray_syntax::TraitSatisfactionConstraintSyntax>,
+        output: &mut Vec<(
+            bray_declarations::SyntaxAnchor,
+            Vec<bray_syntax::TraitSatisfactionConstraintSyntax>,
+        )>,
+    ) {
+        walk_direct_child_nodes(node, |child| {
+            let Some(clause) = child.cast::<bray_syntax::WhenClauseSyntax>() else {
+                return SyntaxWalkControl::SkipChildren;
+            };
+
+            let guard = clause.condition().trait_satisfaction_constraint();
+            let is_static = guard.is_some();
+
+            if let Some(guard) = guard {
+                guards.push(guard);
+                output.push((bray_declarations::SyntaxAnchor::from_node(&child), guards.clone()));
+            }
+
+            visit(&child, guards, output);
+
+            if is_static {
+                guards.pop();
+            }
+
+            SyntaxWalkControl::SkipChildren
+        });
+    }
+
+    let symbol = callable.into_any();
+
+    with_declaration_root(context, symbol, |root| {
+        let mut groups = Vec::new();
+
+        visit(&root, &mut Vec::new(), &mut groups);
+
+        let binder = || super::super::environment::type_binder(context, symbol);
+
+        groups
+            .into_iter()
+            .map(|(anchor, guards)| {
+                let guards = guards
+                    .into_iter()
+                    .map(|guard| {
+                        let subject = binder()?.bind_type_expression(guard.subject())?;
+
+                        let application = binder()?
+                            .bind_trait_application(guard.application())?
+                            .value()
+                            .clone()
+                            .expect("a static guard names a trait");
+
+                        let mut diagnostics = DiagnosticBag::new();
+
+                        // The base check reports what is wrong with a guard.
+                        super::constraint::resolve_trait_satisfaction_templates(
+                            context,
+                            subject.value(),
+                            &application,
+                            SemanticQueryContext::Symbol(symbol),
+                            &mut diagnostics,
+                        )
+                    })
+                    .collect::<BindingQueryResult<_>>()?;
+
+                Ok((anchor, guards))
+            })
+            .collect()
+    })
+}
+
 /// Returns, for each `when(...)` group of a built-in declaration that promises `ensures(result matches ?_)` under
 /// static guards, the trait conditions of those guards. The promise holds for a type that meets all of them.
 pub(in crate::compilation) fn present_result_guards(
@@ -251,8 +336,25 @@ pub(in crate::compilation) fn present_result_guards(
 /// Rejects each guard with a static condition among the `when(...)` groups of a declaration with a body. Checking
 /// can't yet verify the body against what such a group promises.
 fn reject_static_guards(root: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
+    /// Whether a group, or a group within it, promises how the declaration executes or what holds after it.
+    fn promises_execution(group: SyntaxNodeView<'_>) -> bool {
+        let mut promises = false;
+
+        walk_direct_child_nodes(&group, |child| {
+            promises = promises
+                || matches!(child.kind(), SyntaxKind::EnsuresClause | SyntaxKind::ExecutesClause)
+                || (child.kind() == SyntaxKind::WhenClause && promises_execution(child));
+
+            SyntaxWalkControl::SkipChildren
+        });
+
+        promises
+    }
+
     fn visit(clause: bray_syntax::WhenClauseSyntax, diagnostics: &mut DiagnosticBag) {
-        if clause.is_static() {
+        // A body is checked against what a static guard lets it borrow and write, not yet against what it promises
+        // about how it executes or what holds after it.
+        if clause.is_static() && promises_execution(syntax_node_view(&clause)) {
             let condition = clause.condition();
 
             let source = bray_source::SourceSpan::new(

@@ -219,7 +219,7 @@ fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runt
 }
 
 #[test]
-fn a_static_guard_on_a_declaration_with_a_body_is_rejected_for_now() {
+fn a_static_guard_on_an_execution_promise_of_a_body_is_rejected_for_now() {
     let errors = source_errors(&format!(
         r#"{MEASURES}
         struct Pair<A>
@@ -371,5 +371,118 @@ fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
             DiagnosticKind::CheckingNoApplicableCandidate,
             "independent<Window>()".to_owned()
         )]
+    );
+}
+
+const ADAPTER: &str = r#"
+    module app;
+
+    struct Counter
+    {
+        mut left: u32;
+    }
+
+    impl Counter(Iterator)
+    {
+        type Element = u32;
+
+        mut func next() -> u32? borrows()
+        {
+            return none;
+        }
+    }
+
+    struct Window
+    {
+        mut left: u32;
+    }
+
+    impl Window(Iterator)
+    {
+        type Element = u32;
+
+        mut func next() -> u32?
+        {
+            return none;
+        }
+    }
+
+    struct Wrap<I, E>
+    {
+        mut source: I;
+    }
+
+    func independent<I>() with(I: IndependentIterator) {}
+"#;
+
+#[test]
+fn a_static_guard_can_limit_what_a_body_borrows() {
+    let errors = source_errors(&format!(
+        r#"{ADAPTER}
+        impl Wrap<I, E>(Iterator)
+            with(I: Iterator, I(Iterator).Element == E)
+        {{
+            type Element = E;
+
+            mut func next() -> E?
+                when(I: IndependentIterator)
+                {{
+                    borrows()
+                }}
+            {{
+                let item: E? = self.source(Iterator).next();
+
+                return item;
+            }}
+        }}
+
+        func calls()
+        {{
+            independent<Wrap<Counter, u32>>();
+            independent<Wrap<Window, u32>>();
+        }}
+    "#
+    ))
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "independent<Wrap<Window, u32>>()".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_body_that_breaks_a_guarded_borrows_promise_is_reported() {
+    let errors = source_errors(&format!(
+        r#"{ADAPTER}
+        trait Marker {{}}
+
+        impl Wrap<I, E>(Iterator)
+            with(I: Iterator, I(Iterator).Element == E)
+        {{
+            type Element = E;
+
+            mut func next() -> E?
+                when(I: Marker)
+                {{
+                    borrows()
+                }}
+            {{
+                let item: E? = self.source(Iterator).next();
+
+                return item;
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingUndeclaredResultBorrow, "return item".to_owned())]
     );
 }

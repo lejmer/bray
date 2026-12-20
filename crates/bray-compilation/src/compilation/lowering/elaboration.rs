@@ -30,9 +30,9 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::declared_operation;
 use super::clauses::OwnClauses;
 use super::ended::{EndedTypes, may_need_cleanup};
+use super::guarded::StaticGuardScope;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -65,7 +65,7 @@ pub(super) struct BodyProofs<'a> {
 
 /// What the body check decides about a body without errors.
 #[derive(Default)]
-struct Elaboration {
+pub(super) struct Elaboration {
     /// The asserted checks that the body proves or refutes.
     checks: BTreeMap<MirBlockId, bool>,
     cleanup: Option<(MirCleanupPlan, MirCleanupScalars)>,
@@ -84,13 +84,18 @@ impl Compilation {
         storage: &StoragePlan,
         cancellation: &CancellationToken,
     ) -> Result<Result<(MirUnit, TargetInputs), DiagnosticBag>, FactQueryError> {
-        let (mir, checked) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
+        let unchecked = mir.clone();
+
+        let (mir, checked) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
             self.check_body(analysis, key, storage, cancellation)
         })?;
 
+        let guarded = self.guarded_body_errors(&unchecked, key, storage, checked.as_ref().err(), cancellation)?;
+
         let Elaboration { checks, cleanup, reads_pointer_width } = match checked {
+            Ok(_) if guarded.has_errors() => return Ok(Err(guarded)),
             Ok(elaboration) => elaboration,
-            Err(errors) => return Ok(Err(errors)),
+            Err(errors) => return Ok(Err(errors.merged(&guarded))),
         };
 
         let targets = self.assumed_targets(&mir, key, reads_pointer_width, cancellation)?;
@@ -114,14 +119,22 @@ impl Compilation {
         mir: MirUnit,
         calls: &EndCalls,
         key: &BoundUnitKey,
+        guard: Option<&StaticGuardScope>,
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyAnalysis<'_>) -> Result<T, FactQueryError>,
     ) -> Result<(MirUnit, T), FactQueryError> {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
-        let declared = self.declared_callees(&mir, own, cancellation)?;
+        let callee = |operation: &MirOperationKind| StaticGuardScope::callee(guard, operation);
+        let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
 
-        let (call_parts, body_parts) = self.placed_parts(&mir, own, &declared, cancellation)?;
+        let own_inputs = match (own, guard) {
+            (Some(own), Some(guard)) => Some(Arc::new(self.guarded_inputs(own, guard.group, cancellation)?)),
+            (own, _) => own.map(|own| Arc::clone(&declared[&own])),
+        };
+
+        let (call_parts, body_parts) =
+            self.placed_parts(&mir, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
         let part_types = call_parts
             .iter()
@@ -150,7 +163,7 @@ impl Compilation {
             changes_shared: &|ty| types.shared.known(ty),
             is_raw_pointer: &|ty| symbols.type_representation(constants, ty) == Some(RepresentationRole::RawPointer),
             leads_to_pointers: &|ty| pointers.known(ty),
-            declared: &|operation| declared_operation(operation).map(|callee| Arc::clone(&declared[&callee])),
+            declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
             kept_parts: &|whole, given| kept.kept(whole, given),
             shared_changes: &|whole| kept.shared_changes(whole),
             default_changes_inputs: &|id| defaults.get(&id).is_none_or(CallFacts::changes_inputs),
@@ -158,7 +171,7 @@ impl Compilation {
             holds_part: &|whole, part| parts.get(&(whole, part)).copied().unwrap_or(true),
             end_changes: &|ty| ends[&ty],
             stays_on_thread: &|declaration| thread_bound.contains(&declaration),
-            body: own.map(|own| &*declared[&own]),
+            body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,
         };
@@ -195,7 +208,7 @@ impl Compilation {
     }
 
     /// Decides everything about a body, and returns the errors when it breaks a rule.
-    fn check_body(
+    pub(super) fn check_body(
         &self,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
@@ -455,7 +468,7 @@ impl Compilation {
 
         let errors = match exposed {
             Some((exposed, calls)) => {
-                self.analyze_body(exposed, &calls, key, cancellation, |analysis| {
+                self.analyze_body(exposed, &calls, key, None, cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
                         self.contract_errors(key, proofs, changed, cancellation)
                     })
@@ -592,7 +605,7 @@ impl Compilation {
             let planned = self.prune_lowered_cleanup(planned, checked.result().value(), cancellation)?;
 
             reached = self
-                .analyze_body(planned, &calls, key, cancellation, |analysis| {
+                .analyze_body(planned, &calls, key, None, cancellation, |analysis| {
                     self.with_proofs(analysis, key, cancellation, |proofs| {
                         proofs
                             .obligations

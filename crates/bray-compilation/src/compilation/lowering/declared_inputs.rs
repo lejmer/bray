@@ -5,8 +5,11 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, PlacedPart, WriteSet};
 use bray_compiler_known::RepresentationRole;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
-use bray_ir::{MirFieldReference, MirOperationId, MirProjection, MirProjectionKind, MirStorageKind, MirUnit};
+use bray_ir::{
+    MirFieldReference, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit,
+};
 use bray_symbols::{
     AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
     CallableSignatureTemplate, CallableSymbolId, GenericArgument, ReceiverMode, SemanticValueStore,
@@ -15,7 +18,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::borrows::{TypeContents, declared_calls, declared_operation};
-use crate::compilation::binder::binding_query_error;
+use crate::compilation::binder::{binding_query_error, guarded_access_paths};
 use crate::compilation::foreign::compiler_known_representation;
 use crate::compilation::implementation::fulfilled_callable;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -32,20 +35,28 @@ impl Compilation {
         &self,
         mir: &MirUnit,
         own: Option<CallableSymbolId>,
+        callee: &dyn Fn(&MirOperationKind) -> Option<CallableSymbolId>,
         cancellation: &CancellationToken,
     ) -> Result<HashMap<CallableSymbolId, Arc<DeclaredInputs>>, FactQueryError> {
         let mut places = TypeContents::places();
         let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
 
+        // A call that a static guard lets follow a trait refinement still selects the member that it calls.
         let callees = mir
             .operations()
             .iter()
-            .filter_map(|operation| declared_operation(operation.kind()));
+            .flat_map(|operation| {
+                [
+                    declared_operation(operation.kind()),
+                    callee(operation.kind()),
+                ]
+            })
+            .flatten();
 
         for callable in own.into_iter().chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callable) {
-                let borrows = self.callable_inputs(callable, &mut places, &mut completions, cancellation)?;
+                let borrows = self.callable_inputs(callable, None, &mut places, &mut completions, cancellation)?;
 
                 entry.insert(Arc::new(borrows));
             }
@@ -60,14 +71,15 @@ impl Compilation {
     pub(super) fn placed_parts(
         &self,
         mir: &MirUnit,
-        own: Option<CallableSymbolId>,
+        own: Option<&DeclaredInputs>,
+        callee: &dyn Fn(&MirOperationKind) -> Option<CallableSymbolId>,
         declared: &HashMap<CallableSymbolId, Arc<DeclaredInputs>>,
         cancellation: &CancellationToken,
     ) -> Result<BodyParts, FactQueryError> {
         let mut calls = Vec::new();
 
         for (id, operation) in mir.operations_with_ids() {
-            let Some(parts) = declared_operation(operation.kind()).map(|callee| &declared[&callee].parts) else {
+            let Some(parts) = callee(operation.kind()).map(|callee| &declared[&callee].parts) else {
                 continue;
             };
 
@@ -95,7 +107,7 @@ impl Compilation {
                         .ty()
                 };
 
-                self.part_projections(&declared[&own].parts, input, cancellation)?
+                self.part_projections(&own.parts, input, cancellation)?
             }
             None => Box::default(),
         };
@@ -192,16 +204,48 @@ impl Compilation {
         Ok(projected.into())
     }
 
+    /// Returns what the declaration of a body says about the borrows it gets where the static guard of the `when(...)`
+    /// group at `group` holds.
+    pub(super) fn guarded_inputs(
+        &self,
+        callable: CallableSymbolId,
+        group: SyntaxAnchor,
+        cancellation: &CancellationToken,
+    ) -> Result<DeclaredInputs, FactQueryError> {
+        self.callable_inputs(
+            callable,
+            Some(group),
+            &mut TypeContents::places(),
+            &mut TypeContents::completions(),
+            cancellation,
+        )
+    }
+
+    /// Returns what the declaration of a callable says about the borrows it gets, where the static guard of the
+    /// `when(...)` group at `group` holds when there is one.
     fn callable_inputs(
         &self,
         callable: CallableSymbolId,
+        group: Option<SyntaxAnchor>,
         places: &mut TypeContents,
         completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
+        let (mut signature, contract) = self.signature_and_contract(callable, cancellation)?;
+
+        // The group's clauses limit what the declaration's clauses allow.
+        if let Some(group) = group {
+            let context = self.binding_context(cancellation)?;
+
+            let (borrows, writes) = guarded_access_paths(&context, callable, group).map_err(binding_query_error)?;
+
+            signature = Arc::new(DiagnosticResult::new(
+                signature.value().clone().with_borrows(borrows).with_writes(writes),
+                signature.diagnostics().clone(),
+            ));
+        }
 
         // A type with an invalid constant is an error already, so nothing is ruled out here.
         let (has_place, completes_later) = match self.resolve_declared_type(contract.value().result(), cancellation)? {

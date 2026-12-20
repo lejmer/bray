@@ -88,6 +88,67 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     })
 }
 
+/// Binds the `borrows(...)` and `writes(...)` clauses of each `when(...)` group of a callable declaration on the way
+/// from the declaration down to the group at `guard`, outermost first.
+pub(super) fn guarded_access_path_clauses(
+    context: &CompilationBindingContext<'_>,
+    symbol: AnySymbolId,
+    guard: SyntaxAnchor,
+) -> BindingQueryResult<Vec<AccessPathClauses>> {
+    fn visit(
+        node: &SyntaxNodeView<'_>,
+        guard: SyntaxAnchor,
+        bind: &dyn Fn(SyntaxNodeView<'_>) -> AccessPathClauses,
+        chain: &mut Vec<AccessPathClauses>,
+    ) {
+        walk_direct_child_nodes(node, |child| {
+            if child.kind() == SyntaxKind::WhenClause && child.range().contains_range(guard.range()) {
+                chain.push(bind(child));
+
+                if SyntaxAnchor::from_node(&child) != guard {
+                    visit(&child, guard, bind, chain);
+                }
+
+                return SyntaxWalkControl::Stop;
+            }
+
+            SyntaxWalkControl::Continue
+        });
+    }
+
+    with_declaration_root(context, symbol, |root| {
+        let mut parameters = None;
+        let mut modifiers = CallableModifierPresence::default();
+
+        walk_direct_child_nodes(&root, |child| {
+            match child.kind() {
+                SyntaxKind::ParameterList => parameters = child.cast::<ParameterListSyntax>(),
+                kind if kind.is_callable_modifiers() => collect_modifiers(child, &mut modifiers),
+                _ => {}
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        let parameters = parameters.expect("a callable declaration has a parameter list");
+        let has_receiver = receiver_mode(symbol, modifiers).is_some();
+
+        let bind = |group: SyntaxNodeView<'_>| {
+            bind_access_path_clauses(group, has_receiver, modifiers.is_constant, &parameters)
+                .value()
+                .clone()
+        };
+
+        let mut chain = Vec::new();
+
+        visit(&root, guard, &bind, &mut chain);
+
+        assert!(!chain.is_empty(), "a static guard lies within its declaration: {guard:?}");
+
+        Ok(chain)
+    })
+}
+
 fn collect_modifiers(node: SyntaxNodeView<'_>, modifiers: &mut CallableModifierPresence) {
     for token in node.tokens() {
         match token.kind() {

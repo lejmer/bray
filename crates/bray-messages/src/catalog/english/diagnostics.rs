@@ -2247,7 +2247,7 @@ const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePa
     "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
 )];
 const NOTE_PROMISE_WITHOUT_STATIC_GUARD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "State the promise without the guard if it holds for every type, or leave it out for now.",
+    "State the `ensures` or `executes` promise without the guard if it holds for every type, or leave it out for now.",
 )];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
@@ -2695,7 +2695,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             "a trait refinement can't be implemented",
         )]),
         DiagnosticKind::CheckingStaticGuardOnBody => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a guard that holds for some types and not others can't guard the promises of a declaration with a body yet",
+            "a guard that holds for some types and not others can only limit what a declaration with a body borrows and writes yet",
         )]),
         DiagnosticKind::CheckingGrowingImplementationSearch => MessageTemplate::new(&[
             MessageTemplatePart::Text("can't show that "),
