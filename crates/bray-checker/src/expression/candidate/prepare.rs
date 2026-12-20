@@ -34,7 +34,7 @@ pub(super) struct PreparedCall {
     pub(super) anonymous_target: Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
     /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
     /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
-    pub(super) rejection_hint: Option<bray_diagnostics::DiagnosticNoteKind>,
+    pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
 }
 
 pub(in crate::expression) struct PreparedExpressions {
@@ -281,7 +281,7 @@ fn prepare_resolved_candidate<C>(
     request: CheckerUnitView<'_, C>,
     materialized: TemplateResolution<CallableCandidate>,
     resolved: &mut Vec<CallableCandidate>,
-    rejection_hint: &mut Option<bray_diagnostics::DiagnosticNoteKind>,
+    rejection_hint: &mut Option<super::constraints::CandidateRejection>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
 where

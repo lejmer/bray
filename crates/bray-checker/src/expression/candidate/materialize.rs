@@ -25,7 +25,7 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) diagnostics: DiagnosticBag,
     /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
     /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
-    pub(super) rejection_hint: Option<bray_diagnostics::DiagnosticNoteKind>,
+    pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
 }
 
 impl<'prepared> MaterializedCallCandidates<'prepared> {
@@ -34,7 +34,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
         expression: BoundExpressionId,
         candidates: Cow<'prepared, [CallableCandidate]>,
         mut diagnostics: DiagnosticBag,
-        rejection_hint: Option<bray_diagnostics::DiagnosticNoteKind>,
+        rejection_hint: Option<super::constraints::CandidateRejection>,
     ) -> Self {
         crate::diagnostic::anchor_diagnostics(
             &mut diagnostics,

@@ -2293,12 +2293,12 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
         (
             "func discard<T>(pos value: T) with(disposable<T>()) {}",
             "example.package.api.discard<Owner>(Owner {})",
-            Some(bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(bray_diagnostics::DiagnosticKind::CheckingTypeConditionNotSatisfied),
         ),
         (
             "func sink<T>(pos value: T) with(disposable<T>()) {} async func discard<T>(pos value: T) with(disposable<T>()) { sink<T>(value); }",
             "await example.package.api.discard<Owner>(Owner {})",
-            Some(bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(bray_diagnostics::DiagnosticKind::CheckingTypeConditionNotSatisfied),
         ),
         (
             "func discard<T>(pos value: T) with(disposable<T>()) {}",

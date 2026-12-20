@@ -155,7 +155,10 @@ fn a_recursive_type_is_disposable_only_when_its_later_substitutions_are() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            );
         }
     }
 }
