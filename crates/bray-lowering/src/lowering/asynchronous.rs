@@ -103,7 +103,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let retention = self.frame_retention(source)?;
+        let retention = self.cleanup_wait_retention(source)?;
 
         let unreachable = self
             .builder

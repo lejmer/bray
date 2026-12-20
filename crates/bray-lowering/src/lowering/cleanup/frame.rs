@@ -41,8 +41,27 @@ impl Lowerer<'_> {
             return Ok(None);
         }
 
-        self.frame_retention(source)
+        self.cleanup_wait_retention(source)
             .map(|retention| Some(std::sync::Arc::new(retention)))
+    }
+
+    /// Returns what the frame keeps while cleanup waits for an async finalizer. The task stays on its thread for the
+    /// wait, so values that the body keeps across it never change thread.
+    pub(in crate::lowering) fn cleanup_wait_retention(
+        &mut self,
+        source: &MirSourceAnchor,
+    ) -> Result<bray_ir::MirFrameRetention, LoweringError> {
+        let broadcast = self.frame_broadcast(source)?;
+
+        let lanes = self
+            .execution_lane_requirements()
+            .into_iter()
+            .chain([bray_runtime_interface::ExecutionLaneRequirement::SameThread]);
+
+        Ok(
+            bray_ir::MirFrameRetention::new(broadcast, lanes)
+                .with_completion_cleanup(self.completion_cleanup.is_some()),
+        )
     }
 
     pub(in crate::lowering) fn lifecycle_retention(
