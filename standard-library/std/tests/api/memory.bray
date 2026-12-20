@@ -157,11 +157,11 @@ trusted func inline_pointer<T>(pos storage: &InlineStorage<T>) -> DataPointer<T>
         trusted core.memory.valid_read<T>(pointer = result, count = 1),
         trusted core.memory.aligned_for<T>(pointer = result),
         trusted core.memory.initialized_as<T>(pointer = result),
-        trusted core.memory.shared_alias_valid<T>(pointer = result),
-        trusted core.memory.epoch_current<T>(pointer = result),
-        trusted core.memory.synchronized_access<T>(pointer = result),
-        trusted core.memory.movement_stable<T>(pointer = result),
-        trusted core.memory.finalization_pending<T>(pointer = result),
+        trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     )
 {
     return std.memory.uninit_pointer<T>(&storage.value);
@@ -173,11 +173,11 @@ trusted func inline_pointer_mut<T>(pos storage: &mut InlineStorage<T>) -> DataPo
         trusted core.memory.valid_write<T>(pointer = result, count = 1),
         trusted core.memory.aligned_for<T>(pointer = result),
         trusted core.memory.initialized_as<T>(pointer = result),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = result),
-        trusted core.memory.epoch_current<T>(pointer = result),
-        trusted core.memory.synchronized_access<T>(pointer = result),
-        trusted core.memory.movement_stable<T>(pointer = result),
-        trusted core.memory.finalization_pending<T>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     )
 {
     return std.memory.uninit_pointer_mut<T>(&mut storage.value);

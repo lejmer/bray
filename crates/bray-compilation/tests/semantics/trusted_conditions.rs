@@ -418,6 +418,17 @@ trusted func needs_four(pos pointer: DataPointer<u8>)
 {
 }
 
+trusted func needs_one_epoch(pos pointer: DataPointer<u8>)
+    requires(trusted core.memory.epoch_current<u8>(pointer = pointer, count = 1))
+{
+}
+
+trusted func shorter_state(pos pointer: DataPointer<u8>)
+    requires(trusted core.memory.epoch_current<u8>(pointer = pointer, count = 4))
+{
+    trusted needs_one_epoch(pointer);
+}
+
 trusted func longer(pos pointer: DataPointer<u8>)
 {
     trusted writable(pointer);

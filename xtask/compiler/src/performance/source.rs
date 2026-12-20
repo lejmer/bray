@@ -219,21 +219,21 @@ trusted func opaque_array_pointer(pos pointer: DataPointer<[u8; 4096]>) -> DataP
         trusted core.memory.valid_read<[u8; 4096]>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<[u8; 4096]>(pointer = pointer),
         trusted core.memory.initialized_as<[u8; 4096]>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<[u8; 4096]>(pointer = pointer),
-        trusted core.memory.epoch_current<[u8; 4096]>(pointer = pointer),
-        trusted core.memory.synchronized_access<[u8; 4096]>(pointer = pointer),
-        trusted core.memory.movement_stable<[u8; 4096]>(pointer = pointer),
-        trusted core.memory.finalization_pending<[u8; 4096]>(pointer = pointer),
+        trusted core.memory.shared_alias_valid<[u8; 4096]>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<[u8; 4096]>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<[u8; 4096]>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<[u8; 4096]>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<[u8; 4096]>(pointer = pointer, count = 1),
     )
     ensures(
         trusted core.memory.valid_read<[u8; 4096]>(pointer = result, count = 1),
         trusted core.memory.aligned_for<[u8; 4096]>(pointer = result),
         trusted core.memory.initialized_as<[u8; 4096]>(pointer = result),
-        trusted core.memory.shared_alias_valid<[u8; 4096]>(pointer = result),
-        trusted core.memory.epoch_current<[u8; 4096]>(pointer = result),
-        trusted core.memory.synchronized_access<[u8; 4096]>(pointer = result),
-        trusted core.memory.movement_stable<[u8; 4096]>(pointer = result),
-        trusted core.memory.finalization_pending<[u8; 4096]>(pointer = result),
+        trusted core.memory.shared_alias_valid<[u8; 4096]>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<[u8; 4096]>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<[u8; 4096]>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<[u8; 4096]>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<[u8; 4096]>(pointer = result, count = 1),
     )
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {

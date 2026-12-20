@@ -496,11 +496,11 @@ trusted internal func completed_attachment_pointer(pos completed: &AttachmentRet
         trusted core.memory.valid_write<Attachment>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Attachment>(pointer = result),
         trusted core.memory.initialized_as<Attachment>(pointer = result),
-        trusted core.memory.exclusive_alias_valid<Attachment>(pointer = result),
-        trusted core.memory.epoch_current<Attachment>(pointer = result),
-        trusted core.memory.synchronized_access<Attachment>(pointer = result),
-        trusted core.memory.movement_stable<Attachment>(pointer = result),
-        trusted core.memory.finalization_pending<Attachment>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<Attachment>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Attachment>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Attachment>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Attachment>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Attachment>(pointer = result, count = 1),
     )
     executes(pure, total)
 {
@@ -516,11 +516,11 @@ trusted internal func completed_active_pointer(pos completed: &AttachmentRetirem
         trusted core.memory.valid_write<usize>(pointer = result, count = 1),
         trusted core.memory.aligned_for<usize>(pointer = result),
         trusted core.memory.initialized_as<usize>(pointer = result),
-        trusted core.memory.exclusive_alias_valid<usize>(pointer = result),
-        trusted core.memory.epoch_current<usize>(pointer = result),
-        trusted core.memory.synchronized_access<usize>(pointer = result),
-        trusted core.memory.movement_stable<usize>(pointer = result),
-        trusted core.memory.finalization_pending<usize>(pointer = result),
+        trusted core.memory.exclusive_alias_valid<usize>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<usize>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<usize>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<usize>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<usize>(pointer = result, count = 1),
     )
     executes(pure, total)
 {

@@ -170,11 +170,11 @@ trusted internal func take_scope_execution(
                 trusted core.memory.valid_read<Scope>(pointer = address, count = 1),
                 trusted core.memory.aligned_for<Scope>(pointer = address),
                 trusted core.memory.initialized_as<Scope>(pointer = address),
-                trusted core.memory.shared_alias_valid<Scope>(pointer = address),
-                trusted core.memory.epoch_current<Scope>(pointer = address),
-                trusted core.memory.synchronized_access<Scope>(pointer = address),
-                trusted core.memory.movement_stable<Scope>(pointer = address),
-                trusted core.memory.finalization_pending<Scope>(pointer = address)
+                trusted core.memory.shared_alias_valid<Scope>(pointer = address, count = 1),
+                trusted core.memory.epoch_current<Scope>(pointer = address, count = 1),
+                trusted core.memory.synchronized_access<Scope>(pointer = address, count = 1),
+                trusted core.memory.movement_stable<Scope>(pointer = address, count = 1),
+                trusted core.memory.finalization_pending<Scope>(pointer = address, count = 1)
             )
             executes(pure, total) {};
 
@@ -237,11 +237,26 @@ trusted internal func scope_execution(pos owner: &Scope) -> &(bray.runtime.boots
     )
         requires(trusted scope_live(owner = &owner.marker))
         ensures(
-            trusted core.memory.shared_alias_valid<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer = pointer),
-            trusted core.memory.epoch_current<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer = pointer),
-            trusted core.memory.synchronized_access<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer = pointer),
-            trusted core.memory.movement_stable<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer = pointer),
-            trusted core.memory.finalization_pending<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.epoch_current<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.synchronized_access<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.movement_stable<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.finalization_pending<(bray.runtime.bootstrap.host.ExecutionOwner?)>(
+                pointer = pointer,
+                count = 1
+            )
         )
         executes(pure, total) {};
 

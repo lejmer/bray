@@ -60,11 +60,20 @@ trusted internal func read(
             trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
             trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.activation.Header>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(
+                pointer = pointer,
+                count = 1
+            ),
         )
         executes(pure, total) {};
 

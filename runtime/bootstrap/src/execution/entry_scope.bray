@@ -187,11 +187,11 @@ trusted internal func borrow_native_scope(pos input: &DataPointer<u8>) -> &Entry
             trusted core.memory.valid_read<EntryScope>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<EntryScope>(pointer = pointer),
             trusted core.memory.aligned_for<EntryScope>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<EntryScope>(pointer = pointer),
-            trusted core.memory.epoch_current<EntryScope>(pointer = pointer),
-            trusted core.memory.synchronized_access<EntryScope>(pointer = pointer),
-            trusted core.memory.movement_stable<EntryScope>(pointer = pointer),
-            trusted core.memory.finalization_pending<EntryScope>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<EntryScope>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<EntryScope>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<EntryScope>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<EntryScope>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<EntryScope>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

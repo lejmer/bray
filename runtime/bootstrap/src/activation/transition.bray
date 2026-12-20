@@ -56,11 +56,11 @@ trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
                 trusted core.memory.valid_write<Header>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<Header>(pointer = pointer),
                 trusted core.memory.initialized_as<Header>(pointer = pointer),
-                trusted core.memory.exclusive_alias_valid<Header>(pointer = pointer),
-                trusted core.memory.epoch_current<Header>(pointer = pointer),
-                trusted core.memory.synchronized_access<Header>(pointer = pointer),
-                trusted core.memory.movement_stable<Header>(pointer = pointer),
-                trusted core.memory.finalization_pending<Header>(pointer = pointer),
+                trusted core.memory.exclusive_alias_valid<Header>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<Header>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<Header>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<Header>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<Header>(pointer = pointer, count = 1),
             )
             executes(pure, total) {};
 

@@ -50,11 +50,11 @@ struct Once<T>
                     trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
                     trusted core.memory.initialized_as<T>(pointer = pointer),
-                    trusted core.memory.shared_alias_valid<T>(pointer = pointer),
-                    trusted core.memory.epoch_current<T>(pointer = pointer),
-                    trusted core.memory.synchronized_access<T>(pointer = pointer),
-                    trusted core.memory.movement_stable<T>(pointer = pointer),
-                    trusted core.memory.finalization_pending<T>(pointer = pointer),
+                    trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+                    trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+                    trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+                    trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+                    trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
                 )
                 executes(pure, total) {};
 
@@ -114,11 +114,11 @@ struct Once<T>
                 trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<T>(pointer = pointer),
                 trusted core.memory.initialized_as<T>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<T>(pointer = pointer),
-                trusted core.memory.epoch_current<T>(pointer = pointer),
-                trusted core.memory.synchronized_access<T>(pointer = pointer),
-                trusted core.memory.movement_stable<T>(pointer = pointer),
-                trusted core.memory.finalization_pending<T>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
             )
             executes(pure, total) {};
 

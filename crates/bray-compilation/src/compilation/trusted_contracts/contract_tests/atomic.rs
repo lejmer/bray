@@ -143,11 +143,11 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
                     trusted core.memory.valid_read<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<core.atomic.Atomic<u32>>(pointer = pointer),
                     trusted core.memory.initialized_as<core.atomic.Atomic<u32>>(pointer = pointer),
-                    trusted core.memory.shared_alias_valid<core.atomic.Atomic<u32>>(pointer = pointer),
-                    trusted core.memory.epoch_current<core.atomic.Atomic<u32>>(pointer = pointer),
-                    trusted core.memory.synchronized_access<core.atomic.Atomic<u32>>(pointer = pointer),
-                    trusted core.memory.movement_stable<core.atomic.Atomic<u32>>(pointer = pointer),
-                    trusted core.memory.finalization_pending<core.atomic.Atomic<u32>>(pointer = pointer))
+                    trusted core.memory.shared_alias_valid<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+                    trusted core.memory.epoch_current<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+                    trusted core.memory.synchronized_access<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+                    trusted core.memory.movement_stable<core.atomic.Atomic<u32>>(pointer = pointer, count = 1),
+                    trusted core.memory.finalization_pending<core.atomic.Atomic<u32>>(pointer = pointer, count = 1))
                 uses(raw_memory, unchecked_alias)
             {{
                 {transported}

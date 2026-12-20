@@ -493,11 +493,11 @@ trusted internal func native_directory_next_handle(
             trusted core.memory.valid_write<NativeWindowsDirectory>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<NativeWindowsDirectory>(pointer = pointer),
             trusted core.memory.initialized_as<NativeWindowsDirectory>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<NativeWindowsDirectory>(pointer = pointer),
-            trusted core.memory.epoch_current<NativeWindowsDirectory>(pointer = pointer),
-            trusted core.memory.synchronized_access<NativeWindowsDirectory>(pointer = pointer),
-            trusted core.memory.movement_stable<NativeWindowsDirectory>(pointer = pointer),
-            trusted core.memory.finalization_pending<NativeWindowsDirectory>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<NativeWindowsDirectory>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<NativeWindowsDirectory>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<NativeWindowsDirectory>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<NativeWindowsDirectory>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<NativeWindowsDirectory>(pointer = pointer, count = 1),
         )
         executes(pure, total) {};
 

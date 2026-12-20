@@ -60,11 +60,11 @@ trusted internal func borrow_services(pos owner: &DataPointer<Services>) -> &Ser
             trusted core.memory.valid_read<Services>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<Services>(pointer = pointer),
             trusted core.memory.aligned_for<Services>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Services>(pointer = pointer),
-            trusted core.memory.epoch_current<Services>(pointer = pointer),
-            trusted core.memory.synchronized_access<Services>(pointer = pointer),
-            trusted core.memory.movement_stable<Services>(pointer = pointer),
-            trusted core.memory.finalization_pending<Services>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Services>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Services>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Services>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Services>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Services>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

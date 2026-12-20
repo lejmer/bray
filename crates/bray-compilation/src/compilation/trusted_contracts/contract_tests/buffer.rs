@@ -33,11 +33,11 @@ fn borrowed_heap_fields_preserve_the_anchor_without_projecting_onto_it() {
                         trusted core.memory.valid_read<ForeignPayload>(pointer = owner.pointer, count = 1),
                         trusted core.memory.aligned_for<ForeignPayload>(pointer = owner.pointer),
                         trusted core.memory.initialized_as<ForeignPayload>(pointer = owner.pointer),
-                        trusted core.memory.shared_alias_valid<ForeignPayload>(pointer = owner.pointer),
-                        trusted core.memory.epoch_current<ForeignPayload>(pointer = owner.pointer),
-                        trusted core.memory.synchronized_access<ForeignPayload>(pointer = owner.pointer),
-                        trusted core.memory.movement_stable<ForeignPayload>(pointer = owner.pointer),
-                        trusted core.memory.finalization_pending<ForeignPayload>(pointer = owner.pointer),
+                        trusted core.memory.shared_alias_valid<ForeignPayload>(pointer = owner.pointer, count = 1),
+                        trusted core.memory.epoch_current<ForeignPayload>(pointer = owner.pointer, count = 1),
+                        trusted core.memory.synchronized_access<ForeignPayload>(pointer = owner.pointer, count = 1),
+                        trusted core.memory.movement_stable<ForeignPayload>(pointer = owner.pointer, count = 1),
+                        trusted core.memory.finalization_pending<ForeignPayload>(pointer = owner.pointer, count = 1),
                     )
                     executes(pure, total)
                 {{}};
@@ -140,11 +140,11 @@ fn nested_buffer_views_check_without_errors() {
                     trusted core.memory.valid_read<DirectoryLink>(pointer = owner.pointer, count = 1),
                     trusted core.memory.aligned_for<DirectoryLink>(pointer = owner.pointer),
                     trusted core.memory.initialized_as<DirectoryLink>(pointer = owner.pointer),
-                    trusted core.memory.shared_alias_valid<DirectoryLink>(pointer = owner.pointer),
-                    trusted core.memory.epoch_current<DirectoryLink>(pointer = owner.pointer),
-                    trusted core.memory.synchronized_access<DirectoryLink>(pointer = owner.pointer),
-                    trusted core.memory.movement_stable<DirectoryLink>(pointer = owner.pointer),
-                    trusted core.memory.finalization_pending<DirectoryLink>(pointer = owner.pointer)
+                    trusted core.memory.shared_alias_valid<DirectoryLink>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.epoch_current<DirectoryLink>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.synchronized_access<DirectoryLink>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.movement_stable<DirectoryLink>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.finalization_pending<DirectoryLink>(pointer = owner.pointer, count = 1)
                 )
                 executes(pure, total)
             {

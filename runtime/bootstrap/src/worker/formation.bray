@@ -27,11 +27,11 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
             trusted core.memory.valid_read<Worker>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Worker>(pointer = pointer),
             trusted core.memory.initialized_as<Worker>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Worker>(pointer = pointer),
-            trusted core.memory.epoch_current<Worker>(pointer = pointer),
-            trusted core.memory.synchronized_access<Worker>(pointer = pointer),
-            trusted core.memory.movement_stable<Worker>(pointer = pointer),
-            trusted core.memory.finalization_pending<Worker>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Worker>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

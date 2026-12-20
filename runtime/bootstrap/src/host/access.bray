@@ -62,11 +62,11 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
             trusted core.memory.valid_write<HostOwner>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<HostOwner>(pointer = pointer),
             trusted core.memory.initialized_as<HostOwner>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<HostOwner>(pointer = pointer),
-            trusted core.memory.epoch_current<HostOwner>(pointer = pointer),
-            trusted core.memory.synchronized_access<HostOwner>(pointer = pointer),
-            trusted core.memory.movement_stable<HostOwner>(pointer = pointer),
-            trusted core.memory.finalization_pending<HostOwner>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<HostOwner>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<HostOwner>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<HostOwner>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<HostOwner>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<HostOwner>(pointer = pointer, count = 1),
         )
         executes(pure, total) {};
 

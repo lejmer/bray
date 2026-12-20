@@ -38,11 +38,11 @@ trusted internal func context_pointer(pos owner: &Acquisition) -> DataPointer<Co
         trusted core.memory.valid_read<Context>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Context>(pointer = result),
         trusted core.memory.initialized_as<Context>(pointer = result),
-        trusted core.memory.shared_alias_valid<Context>(pointer = result),
-        trusted core.memory.epoch_current<Context>(pointer = result),
-        trusted core.memory.synchronized_access<Context>(pointer = result),
-        trusted core.memory.movement_stable<Context>(pointer = result),
-        trusted core.memory.finalization_pending<Context>(pointer = result)
+        trusted core.memory.shared_alias_valid<Context>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Context>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Context>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Context>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Context>(pointer = result, count = 1)
     )
     executes(pure, total)
 {
@@ -57,11 +57,11 @@ trusted internal func state_pointer(pos owner: &Acquisition) -> DataPointer<Stat
         trusted core.memory.valid_write<State>(pointer = result, count = 1),
         trusted core.memory.aligned_for<State>(pointer = result),
         trusted core.memory.initialized_as<State>(pointer = result),
-        trusted core.memory.exclusive_alias_valid<State>(pointer = result),
-        trusted core.memory.epoch_current<State>(pointer = result),
-        trusted core.memory.synchronized_access<State>(pointer = result),
-        trusted core.memory.movement_stable<State>(pointer = result),
-        trusted core.memory.finalization_pending<State>(pointer = result)
+        trusted core.memory.exclusive_alias_valid<State>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<State>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<State>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<State>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<State>(pointer = result, count = 1)
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
@@ -110,7 +110,7 @@ trusted internal func read_state(pos owner: &Invocation) -> &State
 
     let permit = trusted lambda(pos owner: &Invocation, pos pointer: DataPointer<State>)
         requires(trusted invoked(owner = &owner.acquisition.claim))
-        ensures(trusted core.memory.shared_alias_valid<State>(pointer = pointer))
+        ensures(trusted core.memory.shared_alias_valid<State>(pointer = pointer, count = 1))
         executes(pure, total) {};
 
     trusted permit(owner, pointer);

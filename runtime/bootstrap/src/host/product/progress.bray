@@ -268,11 +268,11 @@ trusted internal func cleanup_continuation(pos context: usize) -> u32
             trusted core.memory.valid_write<PendingCleanup>(pointer = result, count = 1),
             trusted core.memory.aligned_for<PendingCleanup>(pointer = result),
             trusted core.memory.initialized_as<PendingCleanup>(pointer = result),
-            trusted core.memory.exclusive_alias_valid<PendingCleanup>(pointer = result),
-            trusted core.memory.epoch_current<PendingCleanup>(pointer = result),
-            trusted core.memory.synchronized_access<PendingCleanup>(pointer = result),
-            trusted core.memory.movement_stable<PendingCleanup>(pointer = result),
-            trusted core.memory.finalization_pending<PendingCleanup>(pointer = result),
+            trusted core.memory.exclusive_alias_valid<PendingCleanup>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<PendingCleanup>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<PendingCleanup>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<PendingCleanup>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<PendingCleanup>(pointer = result, count = 1),
             trusted bray.runtime.bootstrap.pool.protocol_access()
         )
         executes(total)

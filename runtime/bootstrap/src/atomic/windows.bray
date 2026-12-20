@@ -9,9 +9,9 @@ trusted internal func wait(pos address: DataPointer<u32>, pos expected: u32)
     requires(
         trusted core.memory.valid_read<u32>(pointer = address, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = address),
-        trusted core.memory.epoch_current<u32>(pointer = address),
-        trusted core.memory.movement_stable<u32>(pointer = address),
-        trusted core.memory.finalization_pending<u32>(pointer = address),
+        trusted core.memory.epoch_current<u32>(pointer = address, count = 1),
+        trusted core.memory.movement_stable<u32>(pointer = address, count = 1),
+        trusted core.memory.finalization_pending<u32>(pointer = address, count = 1),
     )
     uses(foreign_call, layout_reinterpret)
 {
@@ -32,9 +32,9 @@ trusted internal func notify_one(pos address: DataPointer<u32>)
     requires(
         trusted core.memory.valid_read<u32>(pointer = address, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = address),
-        trusted core.memory.epoch_current<u32>(pointer = address),
-        trusted core.memory.movement_stable<u32>(pointer = address),
-        trusted core.memory.finalization_pending<u32>(pointer = address),
+        trusted core.memory.epoch_current<u32>(pointer = address, count = 1),
+        trusted core.memory.movement_stable<u32>(pointer = address, count = 1),
+        trusted core.memory.finalization_pending<u32>(pointer = address, count = 1),
     )
     uses(foreign_call, layout_reinterpret)
 {
@@ -48,9 +48,9 @@ trusted internal func notify_all(pos address: DataPointer<u32>)
     requires(
         trusted core.memory.valid_read<u32>(pointer = address, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = address),
-        trusted core.memory.epoch_current<u32>(pointer = address),
-        trusted core.memory.movement_stable<u32>(pointer = address),
-        trusted core.memory.finalization_pending<u32>(pointer = address),
+        trusted core.memory.epoch_current<u32>(pointer = address, count = 1),
+        trusted core.memory.movement_stable<u32>(pointer = address, count = 1),
+        trusted core.memory.finalization_pending<u32>(pointer = address, count = 1),
     )
     uses(foreign_call, layout_reinterpret)
 {

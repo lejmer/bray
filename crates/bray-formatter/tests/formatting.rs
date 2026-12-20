@@ -2738,11 +2738,11 @@ fn nested_contract_call_reserves_its_enclosing_trailing_comma() {
 
         using internal bray.runtime.bootstrap.activation;
         using core.memory;
-        trusted internal func certify(pos cursor: &Cursor, pos root: bool)
+        trusted internal func certify(pos entry: &Cursor, pos root: bool)
             when(!root)
             {
                 ensures(
-                    trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
+                    trusted core.memory.finalization_pending<bray.runtime.activation.Header>(pointer = entry.pointer, count = 1),
                 )
             }
             executes(pure, total) {}

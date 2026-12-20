@@ -284,11 +284,11 @@ trusted internal func anchor<T>(pos binding: &Binding, pos pointer: DataPointer<
             trusted core.memory.valid_read<Uninit<T>>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Uninit<T>>(pointer = pointer),
             trusted core.memory.initialized_as<Uninit<T>>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Uninit<T>>(pointer = pointer),
-            trusted core.memory.epoch_current<Uninit<T>>(pointer = pointer),
-            trusted core.memory.synchronized_access<Uninit<T>>(pointer = pointer),
-            trusted core.memory.movement_stable<Uninit<T>>(pointer = pointer),
-            trusted core.memory.finalization_pending<Uninit<T>>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Uninit<T>>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Uninit<T>>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Uninit<T>>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Uninit<T>>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Uninit<T>>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

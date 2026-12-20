@@ -270,11 +270,11 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
             trusted core.memory.valid_read<Domain>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Domain>(pointer = result),
             trusted core.memory.initialized_as<Domain>(pointer = result),
-            trusted core.memory.shared_alias_valid<Domain>(pointer = result),
-            trusted core.memory.epoch_current<Domain>(pointer = result),
-            trusted core.memory.synchronized_access<Domain>(pointer = result),
-            trusted core.memory.movement_stable<Domain>(pointer = result),
-            trusted core.memory.finalization_pending<Domain>(pointer = result)
+            trusted core.memory.shared_alias_valid<Domain>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<Domain>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<Domain>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<Domain>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<Domain>(pointer = result, count = 1)
         )
         executes(pure, total)
     {
@@ -302,11 +302,11 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
             trusted core.memory.valid_read<std.sync.SpinLock<State>>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<std.sync.SpinLock<State>>(pointer = pointer),
             trusted core.memory.initialized_as<std.sync.SpinLock<State>>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<std.sync.SpinLock<State>>(pointer = pointer),
-            trusted core.memory.epoch_current<std.sync.SpinLock<State>>(pointer = pointer),
-            trusted core.memory.synchronized_access<std.sync.SpinLock<State>>(pointer = pointer),
-            trusted core.memory.movement_stable<std.sync.SpinLock<State>>(pointer = pointer),
-            trusted core.memory.finalization_pending<std.sync.SpinLock<State>>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<std.sync.SpinLock<State>>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<std.sync.SpinLock<State>>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<std.sync.SpinLock<State>>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<std.sync.SpinLock<State>>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<std.sync.SpinLock<State>>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

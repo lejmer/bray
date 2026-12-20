@@ -41,11 +41,11 @@ trusted internal func read_scope(
             trusted core.memory.valid_read<Scope>(pointer = address, count = 1),
             trusted core.memory.aligned_for<Scope>(pointer = address),
             trusted core.memory.initialized_as<Scope>(pointer = address),
-            trusted core.memory.shared_alias_valid<Scope>(pointer = address),
-            trusted core.memory.epoch_current<Scope>(pointer = address),
-            trusted core.memory.synchronized_access<Scope>(pointer = address),
-            trusted core.memory.movement_stable<Scope>(pointer = address),
-            trusted core.memory.finalization_pending<Scope>(pointer = address)
+            trusted core.memory.shared_alias_valid<Scope>(pointer = address, count = 1),
+            trusted core.memory.epoch_current<Scope>(pointer = address, count = 1),
+            trusted core.memory.synchronized_access<Scope>(pointer = address, count = 1),
+            trusted core.memory.movement_stable<Scope>(pointer = address, count = 1),
+            trusted core.memory.finalization_pending<Scope>(pointer = address, count = 1)
         )
         executes(pure, total) {};
 
@@ -68,11 +68,11 @@ trusted internal func worker(pos owner: &Scope) -> &Worker
             trusted core.memory.valid_read<Worker>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Worker>(pointer = pointer),
             trusted core.memory.initialized_as<Worker>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Worker>(pointer = pointer),
-            trusted core.memory.epoch_current<Worker>(pointer = pointer),
-            trusted core.memory.synchronized_access<Worker>(pointer = pointer),
-            trusted core.memory.movement_stable<Worker>(pointer = pointer),
-            trusted core.memory.finalization_pending<Worker>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Worker>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

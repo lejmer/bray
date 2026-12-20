@@ -64,11 +64,11 @@ trusted internal func domain() -> &ReportDomain
             trusted core.memory.valid_read<ReportDomain>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<ReportDomain>(pointer = pointer),
             trusted core.memory.initialized_as<ReportDomain>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<ReportDomain>(pointer = pointer),
-            trusted core.memory.epoch_current<ReportDomain>(pointer = pointer),
-            trusted core.memory.synchronized_access<ReportDomain>(pointer = pointer),
-            trusted core.memory.movement_stable<ReportDomain>(pointer = pointer),
-            trusted core.memory.finalization_pending<ReportDomain>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<ReportDomain>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<ReportDomain>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<ReportDomain>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<ReportDomain>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<ReportDomain>(pointer = pointer, count = 1),
         )
         executes(pure, total) {};
 
