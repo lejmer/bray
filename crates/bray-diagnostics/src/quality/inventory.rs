@@ -900,6 +900,10 @@ impl DiagnosticKind {
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ImplementFiniteIterator]),
             ),
+            Self::CheckingStaticGuardOnBody => Self::quality_source(
+                &[],
+                note_components!(&[], [DiagnosticNoteKind::PromiseWithoutStaticGuard]),
+            ),
             Self::CheckingGrowingImplementationSearch => Self::quality_source(
                 &[ActualType, InterfaceSymbolIdentity],
                 note_components!(

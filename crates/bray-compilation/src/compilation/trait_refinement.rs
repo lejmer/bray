@@ -94,6 +94,42 @@ pub(in crate::compilation) fn refined_constraints(
     Ok(refined)
 }
 
+impl Compilation {
+    /// Whether a `when(...)` group of `declaration` promises `ensures(result matches ?_)` under static guards that hold
+    /// for `implementation`. A guard of a built-in implementation for tuples holds when it holds for each element.
+    fn guards_promise_present_result(
+        &self,
+        declaration: CallableSymbolId,
+        implementation: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let binding_context = self.binding_context(cancellation)?;
+
+        let groups = crate::compilation::binder::present_result_guards(&binding_context, declaration)
+            .map_err(binding_query_error)?;
+
+        let values = self.semantic_value_store()?;
+        let instance = values.implementation_instance_data(implementation);
+        let substitutions = self.element_substitutions(instance.definition().into_any(), instance.substitution())?;
+
+        for group in groups {
+            let mut holds = true;
+
+            for (subject, application) in &group {
+                for substitution in &substitutions {
+                    holds = holds && self.trait_condition_holds(subject, application, *substitution, cancellation)?;
+                }
+            }
+
+            if holds {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+}
+
 /// Returns the member of the refined trait that `member` restates, or `member` itself when its trait refines nothing.
 pub(in crate::compilation) fn refined_trait_member(
     context: &CompilationBindingContext<'_>,
@@ -157,6 +193,7 @@ impl Compilation {
             .callable_members()
             .to_vec();
 
+        let instance = implementation;
         let implementation = values.implementation_instance_data(implementation).definition();
         let conformance = self.trait_implementation_conformance_with_cancellation(implementation, cancellation)?;
 
@@ -188,7 +225,13 @@ impl Compilation {
                 | TraitRequirementResolution::Incompatible(_) => return Ok(false),
             };
 
-            if !self.declaration_promises_restated(restated.into(), selected.0.into(), declaration, cancellation)? {
+            if !self.declaration_promises_restated(
+                restated.into(),
+                selected.0.into(),
+                declaration,
+                instance,
+                cancellation,
+            )? {
                 return Ok(false);
             }
         }
@@ -196,12 +239,14 @@ impl Compilation {
         Ok(true)
     }
 
-    /// Whether `declaration`, which fulfills the trait member `member`, promises what `restated` restates for it.
+    /// Whether `declaration`, which fulfills the trait member `member` in `implementation`, promises what `restated`
+    /// restates for it.
     fn declaration_promises_restated(
         &self,
         restated: CallableSymbolId,
         member: CallableSymbolId,
         declaration: AnySymbolId,
+        implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let declaration =
@@ -225,6 +270,7 @@ impl Compilation {
         if crate::compilation::implementation::is_nullable_template(values, member_signature.value().result())
             && !crate::compilation::implementation::is_nullable_template(values, restated_signature.value().result())
             && crate::compilation::implementation::is_nullable_template(values, declaration_signature.value().result())
+            && !self.guards_promise_present_result(declaration, implementation, cancellation)?
         {
             return Ok(false);
         }

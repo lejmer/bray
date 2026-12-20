@@ -278,6 +278,8 @@ pub enum DiagnosticNoteKind {
     ImplementFiniteIterator,
     /// Make an implementation's `with(...)` clause need its trait only for smaller types than its own.
     NeedTraitForSmallerTypes,
+    /// State a promise without a static guard, or leave it out, on a declaration with a body.
+    PromiseWithoutStaticGuard,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -426,6 +428,7 @@ impl DiagnosticNoteKind {
             Self::ShrinkCursorBeforeElement => "shrink_cursor_before_element",
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
+            Self::PromiseWithoutStaticGuard => "promise_without_static_guard",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

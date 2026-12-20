@@ -1,5 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{EnsuresClauseSyntax, ExpressionSyntax, SyntaxKind};
+use crate::{EnsuresClauseSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind};
 
 define_source_syntax_node! {
     /// One execution property identifier.
@@ -197,4 +197,46 @@ define_source_syntax_node! {
             }
         ],
     }
+}
+
+impl WhenClauseSyntax {
+    /// Whether the guard is a static trait condition, such as `T: TotalOrder<T>`, which holds or not for each type
+    /// rather than for each call.
+    pub fn is_static(&self) -> bool {
+        self.condition().trait_satisfaction_constraint().is_some()
+    }
+
+    /// Whether the group promises `ensures(result matches ?_)`, that every normal completion produces a value.
+    pub fn promises_present_result(&self) -> bool {
+        self.ensures_clauses()
+            .flat_map(|clause| clause.expressions().collect::<Vec<_>>())
+            .any(|entry| is_present_result_test(&entry))
+    }
+}
+
+/// Whether `entry` is `result matches ?_`.
+fn is_present_result_test(entry: &ExpressionSyntax) -> bool {
+    if entry.operator_token().map(|token| token.kind()) != Some(SyntaxKind::MatchesKeyword) {
+        return false;
+    }
+
+    let mut subjects = entry.expressions();
+
+    let is_result = subjects.next().is_some_and(|subject| {
+        subjects.next().is_none() && subject.source().text_slice(subject.range()).map(str::trim) == Some("result")
+    });
+
+    let mut patterns = entry.case_patterns();
+
+    let is_present = patterns.next().is_some_and(|pattern| {
+        let mut payloads = pattern.case_patterns();
+
+        patterns.next().is_none()
+            && pattern.question_token().is_some()
+            && payloads
+                .next()
+                .is_some_and(|payload| payload.discard_token().is_some() && payloads.next().is_none())
+    });
+
+    is_result && is_present
 }

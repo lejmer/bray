@@ -213,3 +213,33 @@ fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runt
     assert_eq!(shape(source_function_body_key(&compilation, "direct")), (true, false));
     assert_eq!(shape(source_function_body_key(&compilation, "known")), (true, false));
 }
+
+#[test]
+fn a_static_guard_on_a_declaration_with_a_body_is_rejected_for_now() {
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        struct Pair<A>
+        {{
+            first: A;
+        }}
+
+        impl Pair<A>(Measure)
+            with(A: Measure)
+        {{
+            func size() -> u32?
+                when(A: KnownMeasure)
+                {{
+                    ensures(result matches ?_)
+                }}
+            {{
+                return self.first.size();
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingStaticGuardOnBody, "A: KnownMeasure".to_owned())]
+    );
+}

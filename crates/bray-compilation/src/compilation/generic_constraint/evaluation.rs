@@ -347,6 +347,32 @@ impl Compilation {
         )
     }
 
+    /// Whether `subject` meets `application` under `substitution`, where the substitution makes both concrete.
+    pub(in crate::compilation) fn trait_condition_holds(
+        &self,
+        subject: &TypeExpressionTemplate,
+        application: &TraitApplicationTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let resolved = self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
+
+        let Some((subject, application)) = *resolved.value() else {
+            return Ok(false);
+        };
+
+        let outcome = self.evaluate_resolved_trait_satisfaction(
+            None,
+            subject,
+            application,
+            substitution,
+            cancellation,
+            DiagnosticBag::new(),
+        )?;
+
+        Ok(*outcome.value() == ProofOutcome::Proven)
+    }
+
     pub(super) fn resolve_trait_satisfaction_constraint(
         &self,
         subject: &TypeExpressionTemplate,
