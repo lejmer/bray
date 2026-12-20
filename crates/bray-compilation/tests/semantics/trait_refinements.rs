@@ -209,7 +209,11 @@ fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runt
         (calls_optional, builds_present)
     };
 
-    assert_eq!(shape(source_trait_callable_fulfillment_body_key(&compilation, "size")), (false, true));
+    assert_eq!(
+        shape(source_trait_callable_fulfillment_body_key(&compilation, "size")),
+        (false, true)
+    );
+
     assert_eq!(shape(source_function_body_key(&compilation, "direct")), (true, false));
     assert_eq!(shape(source_function_body_key(&compilation, "known")), (true, false));
 }
@@ -264,7 +268,10 @@ fn nothing_implements_a_trait_refinement() {
     "#
     ));
 
-    assert_eq!(errors, [(DiagnosticKind::CheckingRefinementImplemented, "PureShape".to_owned())]);
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingRefinementImplemented, "PureShape".to_owned())]
+    );
 }
 
 #[test]
@@ -293,7 +300,10 @@ fn a_restated_member_must_match_a_member_of_the_refined_trait() {
     assert_eq!(
         errors,
         [
-            (DiagnosticKind::CheckingIncompatibleTraitFulfillment, "func area() -> u64;".to_owned()),
+            (
+                DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                "func area() -> u64;".to_owned()
+            ),
             (DiagnosticKind::CheckingExtraTraitFulfillment, "func name() -> u64;".to_owned()),
         ]
     );
@@ -357,6 +367,9 @@ fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
 
     assert_eq!(
         errors,
-        [(DiagnosticKind::CheckingNoApplicableCandidate, "independent<Window>()".to_owned())]
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "independent<Window>()".to_owned()
+        )]
     );
 }

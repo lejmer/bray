@@ -9,15 +9,14 @@ use bray_symbols::{
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationCoherenceQuery,
     ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
     ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery,
-    RefinedTraitApplicationQuery,
     ModuleSymbolId, PredicateDefinitionQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
-    StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldSymbolId, StructFieldTypeQuery, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionQuery,
-    SymbolQueryContract, SymbolQueryKind, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
-    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId,
-    UnionPayloadFieldTypeQuery,
+    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldSymbolId, StructFieldTypeQuery, SymbolCompletionEvaluator,
+    SymbolCompletionLevel, SymbolCompletionQuery, SymbolQueryContract, SymbolQueryKind, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery, TraitPredicateFulfillmentDefinitionQuery,
+    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId, UnionPayloadFieldTypeQuery,
 };
 
 use super::super::binding_query_error;

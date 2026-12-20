@@ -203,7 +203,11 @@ impl Compilation {
                                 DiagnosticKind::CheckingIncompatibleTraitFulfillment,
                                 implementation.into_any(),
                                 &slot,
-                                Some(self.diagnostic_trait_mismatch(implementation.into_any(), mismatch, cancellation)?),
+                                Some(self.diagnostic_trait_mismatch(
+                                    implementation.into_any(),
+                                    mismatch,
+                                    cancellation,
+                                )?),
                                 [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                             )?);
 
@@ -223,7 +227,11 @@ impl Compilation {
                                     DiagnosticKind::CheckingIncompatibleTraitFulfillment,
                                     fulfillment.symbol(),
                                     &slot,
-                                    Some(self.diagnostic_trait_mismatch(implementation.into_any(), mismatch, cancellation)?),
+                                    Some(self.diagnostic_trait_mismatch(
+                                        implementation.into_any(),
+                                        mismatch,
+                                        cancellation,
+                                    )?),
                                     [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                                 )?);
 

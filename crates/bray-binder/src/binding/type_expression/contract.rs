@@ -36,6 +36,7 @@ impl TypeExpressionScope {
     /// members, projected from `Self` through `application`, or one of its parameters, as `application` binds it.
     pub fn with_refined_application(mut self, application: TraitApplicationId) -> Self {
         self.refined_application = Some(application);
+
         self
     }
 }

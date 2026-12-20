@@ -7,9 +7,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness,
-    diagnostic_callable_execution, diagnostic_callable_parameter_mode, diagnostic_callable_position,
-    diagnostic_callable_trust,
+    TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
+    diagnostic_callable_parameter_mode, diagnostic_callable_position, diagnostic_callable_trust,
 };
 
 use super::compatibility::{
@@ -61,8 +60,7 @@ impl Compilation {
                 }
                 GenericSurfaceMismatch::Constraints(mismatch) => {
                     DiagnosticTraitFulfillmentMismatch::GenericConstraints(diagnostic_generic_constraint_mismatch(
-                        owner,
-                        mismatch,
+                        owner, mismatch,
                     )?)
                 }
             },
@@ -143,8 +141,7 @@ impl Compilation {
             }
             TraitFulfillmentMismatch::CallableContract(mismatch) => {
                 DiagnosticTraitFulfillmentMismatch::CallableContract(diagnostic_callable_contract_mismatch(
-                    owner,
-                    mismatch,
+                    owner, mismatch,
                 )?)
             }
             TraitFulfillmentMismatch::ConstantType { required, provided } => {

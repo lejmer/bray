@@ -180,7 +180,8 @@ fn bind_callable_predicate_contracts(
 }
 
 /// The static conditions of a guarded promise: each pair is a type and a trait application that it must meet.
-pub(in crate::compilation) type StaticGuard = Vec<(bray_symbols::TypeExpressionTemplate, bray_symbols::TraitApplicationTemplate)>;
+pub(in crate::compilation) type StaticGuard =
+    Vec<(bray_symbols::TypeExpressionTemplate, bray_symbols::TraitApplicationTemplate)>;
 
 /// Returns, for each `when(...)` group of a built-in declaration that promises `ensures(result matches ?_)` under
 /// static guards, the trait conditions of those guards. The promise holds for a type that meets all of them.
@@ -232,6 +233,7 @@ pub(in crate::compilation) fn present_result_guards(
                     .into_iter()
                     .map(|guard| {
                         let subject = binder()?.bind_type_expression(guard.subject())?;
+
                         let application = binder()?
                             .bind_trait_application(guard.application())?
                             .value()
@@ -252,8 +254,11 @@ fn reject_static_guards(root: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBa
     fn visit(clause: bray_syntax::WhenClauseSyntax, diagnostics: &mut DiagnosticBag) {
         if clause.is_static() {
             let condition = clause.condition();
-            let source =
-                bray_source::SourceSpan::new(bray_syntax::SourceSyntaxNode::source(&condition).source_id(), condition.range());
+
+            let source = bray_source::SourceSpan::new(
+                bray_syntax::SourceSyntaxNode::source(&condition).source_id(),
+                condition.range(),
+            );
 
             diagnostics.add(
                 bray_diagnostics::Diagnostic::new(

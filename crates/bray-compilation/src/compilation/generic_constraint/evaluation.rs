@@ -438,11 +438,9 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let refined = crate::compilation::trait_refinement::applied_refined_trait_application(
-            &binding_context,
-            application,
-        )
-        .map_err(crate::compilation::binder::binding_query_error)?;
+        let refined =
+            crate::compilation::trait_refinement::applied_refined_trait_application(&binding_context, application)
+                .map_err(crate::compilation::binder::binding_query_error)?;
 
         let context = CompilationCheckerContext::new(binding_context);
 

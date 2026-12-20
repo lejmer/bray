@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintObligationKey,
-    GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
-    ImplementationSelection, ProofOutcome, SymbolQueryRequest, TypeCondition, TypeId,
+    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection, ProofOutcome,
+    SymbolQueryRequest, TypeCondition, TypeId,
 };
 
 use crate::{
@@ -151,8 +151,10 @@ where
         };
 
         // A type that implements the refined trait misses the refinement only through what its declarations promise.
-        let selection = request
-            .implementation_selection_with_constraint_evidence(ImplementationRequirementKey::new(subject, refined), &[])?;
+        let selection = request.implementation_selection_with_constraint_evidence(
+            ImplementationRequirementKey::new(subject, refined),
+            &[],
+        )?;
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 

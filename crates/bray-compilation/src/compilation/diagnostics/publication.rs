@@ -419,7 +419,7 @@ impl Compilation {
                     .clone(),
             );
 
-            diagnostics.push(self.restated_member_diagnostics(subject.id().into(), cancellation)?);
+            diagnostics.push(self.restated_member_diagnostics(subject.id(), cancellation)?);
         }
 
         Ok(diagnostics)

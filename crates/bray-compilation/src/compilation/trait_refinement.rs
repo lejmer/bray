@@ -88,7 +88,11 @@ pub(in crate::compilation) fn refined_constraints(
             .checked_add(u32::try_from(refined.len()).expect("a declaration has fewer than 2^32 constraints"))
             .expect("a declaration has fewer than 2^32 constraints");
 
-        refined.push(CheckedConstraint::trait_satisfaction(SymbolOrdinal::new(ordinal), subject, application));
+        refined.push(CheckedConstraint::trait_satisfaction(
+            SymbolOrdinal::new(ordinal),
+            subject,
+            application,
+        ));
     }
 
     Ok(refined)
@@ -229,13 +233,7 @@ impl Compilation {
 
             let member = CallableSymbolId::try_from_any(member).expect("a restated member restates a callable member");
 
-            if !self.declaration_promises_restated(
-                restated.into(),
-                member,
-                declaration,
-                instance,
-                cancellation,
-            )? {
+            if !self.declaration_promises_restated(restated.into(), member, declaration, instance, cancellation)? {
                 return Ok(false);
             }
         }
@@ -295,7 +293,8 @@ impl Compilation {
             }
         }
 
-        let execution = self.execution_contract_conformance(restated.into_any(), declaration.into_any(), cancellation)?;
+        let execution =
+            self.execution_contract_conformance(restated.into_any(), declaration.into_any(), cancellation)?;
 
         Ok(*execution.value())
     }

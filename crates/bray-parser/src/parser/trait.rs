@@ -310,14 +310,19 @@ mod tests {
 
     #[test]
     fn parser_parses_trait_refinements() {
-        let source = "module main; trait TotalOrder<Rhs> = Comparable<Rhs> { func compare(pos rhs: &Rhs) -> Ordering; }";
+        let source =
+            "module main; trait TotalOrder<Rhs> = Comparable<Rhs> { func compare(pos rhs: &Rhs) -> Ordering; }";
+
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
         let declaration = source_unit.trait_declarations().next().expect("the refinement parses");
 
-        let members = declaration.trait_body().trait_callable_member_declarations().collect::<Vec<_>>();
+        let members = declaration
+            .trait_body()
+            .trait_callable_member_declarations()
+            .collect::<Vec<_>>();
 
         let [member] = members.as_slice() else {
             panic!("expected one restated member: {members:?}");
@@ -327,7 +332,9 @@ mod tests {
         assert!(declaration.equals_token().is_some());
 
         assert_eq!(
-            declaration.refined_trait_application().map(|application| application.full_text()),
+            declaration
+                .refined_trait_application()
+                .map(|application| application.full_text()),
             Some(String::from("Comparable<Rhs> "))
         );
 

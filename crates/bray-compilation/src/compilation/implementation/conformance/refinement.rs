@@ -23,8 +23,9 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        let Some(refined) = crate::compilation::trait_refinement::refined_trait_application(&binding_context, refinement)
-            .map_err(binding_query_error)?
+        let Some(refined) =
+            crate::compilation::trait_refinement::refined_trait_application(&binding_context, refinement)
+                .map_err(binding_query_error)?
         else {
             return Ok(diagnostics);
         };

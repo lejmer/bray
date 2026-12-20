@@ -141,7 +141,9 @@ impl Parser {
     }
 
     /// Parses a restated member of a trait refinement, which has no body.
-    pub(in crate::parser) fn parse_trait_restated_member_declaration(&mut self) -> TraitCallableMemberDeclarationSyntax {
+    pub(in crate::parser) fn parse_trait_restated_member_declaration(
+        &mut self,
+    ) -> TraitCallableMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
 
         let mut builder = TraitCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);

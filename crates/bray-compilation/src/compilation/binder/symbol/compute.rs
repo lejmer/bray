@@ -7,10 +7,10 @@ use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
     ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
     ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery,
-    StructFieldTypeQuery,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery,
+    StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -493,9 +493,7 @@ impl CompilationSymbolQueryEvaluator<RefinedTraitApplicationQuery> for Compilati
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<RefinedTraitApplicationQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <RefinedTraitApplicationQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<RefinedTraitApplicationQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         let symbol = request.symbol();
 
@@ -504,7 +502,9 @@ impl CompilationSymbolQueryEvaluator<RefinedTraitApplicationQuery> for Compilati
         }
 
         let syntax = super::surface::with_declaration_root(context, symbol, |root| {
-            Ok(root.cast::<bray_syntax::TraitDeclarationSyntax>().and_then(|declaration| declaration.refined_trait_application()))
+            Ok(root
+                .cast::<bray_syntax::TraitDeclarationSyntax>()
+                .and_then(|declaration| declaration.refined_trait_application()))
         })?;
 
         let Some(syntax) = syntax else {
@@ -606,6 +606,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 .is_some() =>
             {
                 let syntax = declaration_child::<TraitApplicationSyntax>(context, owner.into_any())?;
+
                 let source = bray_source::SourceSpan::new(
                     bray_syntax::SourceSyntaxNode::source(&syntax).source_id(),
                     syntax.range(),

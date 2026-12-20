@@ -204,7 +204,9 @@ impl<'unit> Lowerer<'unit> {
             return Ok(value);
         }
 
-        let result = self.returned_result_type()?.expect("a body that presents a result has a result type");
+        let result = self
+            .returned_result_type()?
+            .expect("a body that presents a result has a result type");
 
         let commit = self.builder.push_operation(
             block,
