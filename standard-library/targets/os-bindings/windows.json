@@ -533,7 +533,8 @@
             "trusted core.memory.wide_nul_terminated_read(pointer = command_line)",
             "trusted core.memory.valid_write<i32>(pointer = count, count = 1)",
             "trusted core.memory.aligned_for<i32>(pointer = count)"
-          ]
+          ],
+          "borrows": []
         },
         {
           "name": "compare_string_ordinal",
@@ -654,7 +655,8 @@
           "dependencies": [
             "foreign_call",
             "raw_memory"
-          ]
+          ],
+          "borrows": []
         },
         {
           "name": "create_pipe",

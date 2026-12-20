@@ -27,6 +27,7 @@ struct DynamicLibrary
     internal mut is_owned_value: bool;
 
     internal construct open_path(pos path: &std.path.Path, pos policy: LoadPolicy) -> Result<Self, std.ffi.ForeignError>
+        borrows()
     {
         let handle: u64 = try trusted open_dynamic_library_path(path, policy = policy);
 
@@ -105,7 +106,7 @@ struct DynamicLibrary
     /// Returns `ForeignErrorKind.InvalidInput` for an invalid name and `ForeignErrorKind.UnavailableSymbol` when the
     /// loader cannot find the name. Returns `ForeignErrorKind.IncompatibleAbi` when the loader returns a null address.
     trusted func symbol<T>(pos name: &[u8]) -> Result<DynamicSymbol<T>, std.ffi.ForeignError>
-        borrows(self)
+        borrows(&self)
     {
         return trusted resolve_dynamic_symbol<T>(&self, name);
     }

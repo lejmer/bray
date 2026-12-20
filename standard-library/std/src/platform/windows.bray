@@ -452,6 +452,7 @@ trusted internal func prepare_native_arguments_buffer(
 ) -> std.memory.RawBuffer<u8>
     requires(trusted native_arguments_live(owner = &owner.identity))
     ensures(trusted native_arguments_live(owner = &owner.identity))
+    borrows()
 {
     return trusted internal std.memory.allocate_bytes(capacity = capacity);
 }
@@ -620,6 +621,7 @@ trusted internal func prepare_native_environment_buffer(
 ) -> std.memory.RawBuffer<u8>
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
+    borrows()
 {
     return trusted internal std.memory.allocate_bytes(capacity = capacity);
 }

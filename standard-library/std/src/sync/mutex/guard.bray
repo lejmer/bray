@@ -38,7 +38,7 @@ struct MutexGuard<T>
 
     trusted mut func get() -> &mut T
         executes(pure, total)
-        borrows(self)
+        borrows(&mut self)
         uses(raw_memory, unchecked_alias)
     {
         let value = self.pointer();
@@ -47,7 +47,7 @@ struct MutexGuard<T>
     }
 
     internal trusted func owner() -> &Mutex<T>
-        borrows()
+        borrows(self)
         executes(pure, total)
     {
         return self.mutex;

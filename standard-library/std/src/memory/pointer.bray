@@ -54,6 +54,7 @@ extern trusted func read<T>(pos pointer: DataPointer<T>) -> T
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
     )
+    borrows(pointer.*)
     uses(raw_memory);
 
 extern trusted func write<T>(pos pointer: DataPointer<T>, pos value: T) -> unit
@@ -76,7 +77,10 @@ extern trusted func copy<T>(pos source: DataPointer<T>, pos destination: DataPoi
             right_count = count,
         ),
     )
-    ensures(trusted core.memory.initialized_range_as<T>(pointer = destination, count = count))
+    ensures(
+        trusted core.memory.initialized_range_as<T>(pointer = destination, count = count),
+        isolated(storage = source.*, from = destination),
+    )
     uses(raw_memory, unchecked_init);
 
 extern trusted func copy_overlapping<T>(
@@ -89,7 +93,10 @@ extern trusted func copy_overlapping<T>(
         trusted core.memory.valid_write<T>(pointer = destination, count = count),
         trusted core.memory.initialized_range_as<T>(pointer = source, count = count),
     )
-    ensures(trusted core.memory.initialized_range_as<T>(pointer = destination, count = count))
+    ensures(
+        trusted core.memory.initialized_range_as<T>(pointer = destination, count = count),
+        isolated(storage = source.*, from = destination),
+    )
     uses(raw_memory, unchecked_init);
 
 /// Puts a value into a slot and returns the value that the slot held.

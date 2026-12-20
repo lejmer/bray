@@ -77,6 +77,7 @@ trusted internal func windows_terminated_text(
     pos text: &[u8],
     allow_empty: bool,
 ) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
+    borrows()
 {
     _ = try internal windows_text_units(text, allow_empty = allow_empty, allow_equals = true);
 

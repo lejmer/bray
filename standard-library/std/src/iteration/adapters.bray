@@ -26,7 +26,7 @@ impl TakeIterator = Take<I, E>(Iterator)
     mut func next() -> E?
         when(I: IndependentIterator)
         {
-            borrows()
+            borrows(self)
         }
     {
         if self.remaining == 0
@@ -69,7 +69,7 @@ impl SkipIterator = Skip<I, E>(Iterator)
     mut func next() -> E?
         when(I: IndependentIterator)
         {
-            borrows()
+            borrows(self)
         }
     {
         while self.remaining > 0
@@ -102,7 +102,7 @@ impl EnumerateIterator = Enumerate<I, E>(Iterator)
     mut func next() -> (usize, E)?
         when(I: IndependentIterator)
         {
-            borrows()
+            borrows(self)
         }
     {
         let item: E? = self.source(Iterator).next();

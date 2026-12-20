@@ -295,7 +295,7 @@ impl OrderedMapReadCursorIterator = OrderedMapReadCursor<Key, Value>(Iterator)
     type Element = OrderedMapReference<Key, Value>;
 
     mut func next() -> OrderedMapReference<Key, Value>?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {
@@ -411,7 +411,7 @@ impl OrderedMapMoveCursorIterator = OrderedMapMoveCursor<Key, Value>(Iterator)
     type Element = (Key, Value);
 
     mut func next() -> (Key, Value)?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {
@@ -475,7 +475,7 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
     type Element = OrderedMapReference<Key, Value>;
 
     mut func next() -> OrderedMapReference<Key, Value>?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {

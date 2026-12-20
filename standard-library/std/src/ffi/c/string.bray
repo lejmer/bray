@@ -82,6 +82,7 @@ struct OwnedNarrowString
 
     /// Copies bytes into an owned NUL-terminated narrow C string.
     trusted construct from_bytes(pos bytes: &[u8]) -> Result<Self, StringError>
+        borrows()
     {
         if contains_nul(bytes)
         {

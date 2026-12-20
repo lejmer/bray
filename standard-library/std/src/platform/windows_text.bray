@@ -41,6 +41,7 @@ trusted internal func owned_windows_text(
     pos bytes: &[u8],
     terminate: bool,
 ) -> Result<std.memory.RawBuffer<u16>, PlatformStatus>
+    borrows()
 {
     if bytes.length() % 2 != 0
     {
@@ -118,7 +119,7 @@ trusted internal func aligned_windows_text(pos bytes: &[u8]) -> Result<AlignedWi
     }
 
     let buffer: std.memory.RawBuffer<u16> = try trusted internal owned_windows_text(bytes, terminate = false);
-    let pointer: DataPointer<u16> = std.memory.pointer<u16>(&buffer);
+    let pointer: DataPointer<u16> = buffer.pointer.address;
     let mut storage: std.memory.RawBuffer<u16>? = none;
 
     storage = buffer;

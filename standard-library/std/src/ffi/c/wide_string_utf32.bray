@@ -9,6 +9,7 @@ using std.string;
 /// Returns `StringError.InvalidEncoding` for a non-Unicode scalar value and
 /// `StringError.Allocation` when the decoded Bray string cannot be allocated.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
+    borrows()
 {
     let units: &[WideChar] = value.as_units();
     let count: usize = units.length();
@@ -40,6 +41,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
 /// Returns `StringError.InteriorNul` when the text contains NUL and
 /// `StringError.Allocation` when the owned wide string cannot be allocated.
 trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
+    borrows()
 {
     let mut units: std.collection.List<WideChar> = match trusted std.collection.List<WideChar>(
         capacity = value.length(),

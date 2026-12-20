@@ -13,6 +13,7 @@ struct File
     internal mut is_open: bool;
 
     construct open(pos path: &std.path.Path, options: OpenOptions) -> Result<Self, std.io.IoError>
+        borrows()
     {
         return trusted acquire(path, options = options);
     }

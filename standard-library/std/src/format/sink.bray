@@ -280,6 +280,7 @@ impl TextSinkFormatting = TextSink(Sink<std.memory.MemoryLayoutError>)
 }
 
 func text(pos sink: &TextSink) -> Result<string, std.string.Utf8Error>
+    borrows()
 {
     return string.from_utf8(bytes(&sink.bytes));
 }

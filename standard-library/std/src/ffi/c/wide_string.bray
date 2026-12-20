@@ -77,11 +77,13 @@ struct OwnedWideString
     /// Returns `StringError.InteriorNul` when the text contains NUL and `StringError.Allocation` when the owned string
     /// cannot be allocated.
     trusted construct from_string(pos value: &string) -> Result<Self, StringError>
+        borrows()
     {
         return trusted encode_wide_string(value);
     }
 
     trusted construct from_units(pos units: &[WideChar]) -> Result<Self, StringError>
+        borrows()
     {
         if wide_contains_nul(units)
         {
@@ -182,6 +184,7 @@ trusted internal func append_wide_decoded_scalar(
 }
 
 internal func decoded_wide_string(pos bytes: &std.bytes.Buffer) -> Result<string, StringError>
+    borrows()
 {
     match string.from_utf8(bytes.as_slice())
     {
