@@ -213,6 +213,23 @@ fn a_const_declaration_states_a_smaller_write_set() {
         errors("const func outside(pos cell: &mut Cell) writes(cell, external) {}"),
         [(DiagnosticKind::CheckingConstantWritesExternal, "external".to_owned())]
     );
+
+    let source = format!(
+        "{DECLARATIONS}const func one(pos cell: &mut Cell, pos other: &mut Cell) writes(cell) {{ other.value = 1; }}
+        const func outside(pos cell: &mut Cell) writes(cell, external) {{}}"
+    );
+
+    let application = compilation(&source);
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingWriteSetExceeded,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingConstantWritesExternal,
+    );
 }
 
 #[test]

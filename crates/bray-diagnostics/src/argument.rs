@@ -21,7 +21,7 @@ pub use artifact::{
     DiagnosticOutputSink, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose,
     DiagnosticRuntimeCapability, DiagnosticRuntimeRole,
 };
-pub use dependency::{DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind};
+pub use dependency::DiagnosticDependencySubjectKind;
 pub use document::DiagnosticDocumentParseKind;
 pub use emission::{
     DiagnosticArtifactContentProblem, DiagnosticArtifactRequirement, DiagnosticAssemblySyntaxKind,

@@ -14,10 +14,10 @@ use super::interface::{
     format_english_interface_validation_failure, format_english_source_input,
 };
 use super::native::{
-    format_english_codegen_limit, format_english_dependency_requirement, format_english_dependency_subject,
-    format_english_document_parse_kind, format_english_external_tool_exit, format_english_external_tool_failure,
-    format_english_external_tool_operation, format_english_link_optimization_report_problem,
-    format_english_link_requirement, format_english_linker_driver_identity, format_english_native_product_failure,
+    format_english_codegen_limit, format_english_dependency_subject, format_english_document_parse_kind,
+    format_english_external_tool_exit, format_english_external_tool_failure, format_english_external_tool_operation,
+    format_english_link_optimization_report_problem, format_english_link_requirement,
+    format_english_linker_driver_identity, format_english_native_product_failure,
     format_english_runtime_artifact_problem, format_english_standard_library_manifest_problem,
     format_english_unsupported_emission_reason,
 };
@@ -36,8 +36,8 @@ use super::semantics::{
     format_english_array_generator_problem, format_english_callback_state_problem, format_english_constant_operation,
     format_english_copy_contract_problem, format_english_expression_category, format_english_layout_problem,
     format_english_memory_operation, format_english_pattern_coverage, format_english_pattern_unreachability,
-    format_english_propagation_problem, format_english_refinement_capacity, format_english_storage_access,
-    format_english_stored_type_problem, format_english_union_tag_problem,
+    format_english_propagation_problem, format_english_storage_access, format_english_stored_type_problem,
+    format_english_union_tag_problem,
 };
 use super::source::{
     format_english_artifact_digest, format_english_artifact_kind, format_english_character,
@@ -126,7 +126,6 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
             format_english_standard_library_manifest_problem(problem)
         }
         DiagnosticArgValue::DependencySubjectKind(kind) => format_english_dependency_subject(*kind).to_owned(),
-        DiagnosticArgValue::DependencyRequirementKind(kind) => format_english_dependency_requirement(*kind).to_owned(),
         DiagnosticArgValue::OutputSink(sink) => format_english_output_sink(sink),
         DiagnosticArgValue::Visibility(visibility) => format_english_visibility(*visibility).to_owned(),
         DiagnosticArgValue::ModuleTrust(trust) => format_english_module_trust(*trust).to_owned(),
@@ -181,7 +180,6 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::ArrayGeneratorCardinalityProblem(problem) => {
             format_english_array_generator_problem(problem)
         }
-        DiagnosticArgValue::RefinementCapacity(capacity) => format_english_refinement_capacity(*capacity),
         DiagnosticArgValue::MemoryOperation(operation) => format_english_memory_operation(*operation).to_owned(),
         DiagnosticArgValue::CallbackStateProblem(problem) => format_english_callback_state_problem(*problem),
         DiagnosticArgValue::TargetControlProblem(problem) => format_english_target_control_problem(problem),

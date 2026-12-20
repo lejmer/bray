@@ -43,6 +43,13 @@ fn assert_rejected(declarations: &str, assertion: &str, promise: &str) {
 
 #[test]
 fn a_declaration_that_never_panics_cannot_assert_a_postcondition() {
+    let source = "module app; const func same(pos value: i32) -> i32 ensures(assert(result > 0)) { return value; }";
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation(source).check_diagnostics(),
+        DiagnosticKind::CheckingContractAssertionUnderTotal,
+    );
+
     for (declaration, promise) in [
         (
             "const func same(pos value: i32) -> i32 ensures(assert(result > 0)) { return value; }",

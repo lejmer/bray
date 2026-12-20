@@ -357,12 +357,15 @@ fn a_body_stores_a_lent_borrow_where_a_type_that_it_can_change_has_a_place_for_i
     }
 
     // A fulfillment stores only where its trait has a place, and the trait's `Self` has none.
-    assert_rejected(
-        "trait Keeper { mut func add(pos item: &Item); }
-        impl Slot<&Item>(Keeper) { mut func add(pos item: &Item) { self.item = item; } }",
+    let fulfillment = "trait Keeper { mut func add(pos item: &Item); }
+        impl Slot<&Item>(Keeper) { mut func add(pos item: &Item) { self.item = item; } }";
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&format!("{DECLARATIONS}{fulfillment}")).check_diagnostics(),
         DiagnosticKind::CheckingStoredLentBorrow,
-        Some("pos item: &Item"),
     );
+
+    assert_rejected(fulfillment, DiagnosticKind::CheckingStoredLentBorrow, Some("pos item: &Item"));
 }
 
 #[test]

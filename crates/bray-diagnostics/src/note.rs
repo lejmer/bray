@@ -149,7 +149,6 @@ pub enum DiagnosticNoteKind {
     /// Recovery guidance for an absent required standard-library dependency.
     StandardLibraryDependencyRequired,
     /// One storage or capability requirement that deferred execution cannot satisfy.
-    DeferredDependencyUnavailable,
     /// Recovery guidance for a value whose dependency cannot leave its storage scope.
     EscapingStorageDependencyResolution,
     /// Which lent borrows a result can keep.
@@ -258,8 +257,6 @@ pub enum DiagnosticNoteKind {
     WriteThroughBorrow,
     TakeOwnershipOrCopy,
     CheckActiveVariant,
-    KeepAwaitDependencyAvailable,
-    KeepTaskDependencyAvailable,
     FinishBeforeSynchronousEnd,
     RestoreMovedPart,
     StoreCleanupValueElsewhere,
@@ -352,7 +349,6 @@ impl DiagnosticNoteKind {
             Self::ExternalToolExitRequiresCorrection => "external_tool_exit_requires_correction",
             Self::RuntimeArtifactMustBeUsable => "runtime_artifact_must_be_usable",
             Self::StandardLibraryDependencyRequired => "standard_library_dependency_required",
-            Self::DeferredDependencyUnavailable => "deferred_dependency_unavailable",
             Self::EscapingStorageDependencyResolution => "escaping_storage_dependency_resolution",
             Self::ResultBorrowRequiresDeclaration => "result_borrow_requires_declaration",
             Self::StoredBorrowRequiresOwnedInput => "stored_borrow_requires_owned_input",
@@ -409,8 +405,6 @@ impl DiagnosticNoteKind {
             Self::WriteThroughBorrow => "write_through_borrow",
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::CheckActiveVariant => "check_active_variant",
-            Self::KeepAwaitDependencyAvailable => "keep_await_dependency_available",
-            Self::KeepTaskDependencyAvailable => "keep_task_dependency_available",
             Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",
             Self::RestoreMovedPart => "restore_moved_part",
             Self::StoreCleanupValueElsewhere => "store_cleanup_value_elsewhere",

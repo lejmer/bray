@@ -3,10 +3,9 @@ use bray_diagnostics::{
     DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticCallbackStateProblem,
     DiagnosticConstantOperation, DiagnosticCopyContractProblem, DiagnosticExpressionCategory, DiagnosticLayoutOption,
     DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticPatternCoverage, DiagnosticPatternMissingCase,
-    DiagnosticPatternUnreachability, DiagnosticPropagationProblem, DiagnosticRefinementCapacity,
-    DiagnosticRefinementCapacitySurface, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose,
-    DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem, DiagnosticUnionTagProblem,
-    DiagnosticYieldCardinality,
+    DiagnosticPatternUnreachability, DiagnosticPropagationProblem, DiagnosticStorageAccess,
+    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticStoredTypeProblem,
+    DiagnosticUnionTagProblem, DiagnosticYieldCardinality,
 };
 use std::fmt::Write as _;
 
@@ -294,23 +293,6 @@ fn format_english_array_length(length: DiagnosticArrayLength) -> String {
     match length {
         DiagnosticArrayLength::Exact(length) => format!("{length} elements"),
         DiagnosticArrayLength::Symbolic => String::from("a symbolic number of elements"),
-    }
-}
-
-pub(super) fn format_english_refinement_capacity(capacity: DiagnosticRefinementCapacity) -> String {
-    format!(
-        "flow-sensitive analysis requires {} {}, exceeding the configured maximum of {}",
-        capacity.actual(),
-        format_english_refinement_capacity_surface(capacity.surface()),
-        capacity.maximum(),
-    )
-}
-
-const fn format_english_refinement_capacity_surface(surface: DiagnosticRefinementCapacitySurface) -> &'static str {
-    match surface {
-        DiagnosticRefinementCapacitySurface::RefinementEntries => "refinement entries",
-        DiagnosticRefinementCapacitySurface::RetainedStateCells => "retained state cells",
-        DiagnosticRefinementCapacitySurface::PublishedRefinements => "published refinements",
     }
 }
 

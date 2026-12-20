@@ -18,8 +18,8 @@ pub(in crate::output::diagnostic::json) use checking::{
     DiagnosticCallableOverloadProblemJson, DiagnosticImplementationOverloadProblemJson, DiagnosticPatternCoverageJson,
     DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson, DiagnosticStorageAccessJson,
     DiagnosticTraitFulfillmentMismatchJson, array_generator_problem_json, callback_state_problem_json,
-    copy_contract_problem_json, layout_problem_json, propagation_problem_json, refinement_capacity_json,
-    target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
+    copy_contract_problem_json, layout_problem_json, propagation_problem_json, target_control_problem_json,
+    target_control_requirement_json, union_tag_problem_json,
 };
 pub(in crate::output::diagnostic::json) use emission::DiagnosticEmissionFailureJson;
 #[cfg(feature = "analysis")]
@@ -30,7 +30,7 @@ pub(in crate::output::diagnostic::json) use foreign::{
 };
 pub(in crate::output::diagnostic::json) use interface::{
     DiagnosticInterfaceSymbolIdentityJson, interface_semantic_problem_json, interface_symbol_graph_problem_json,
-    interface_validation_failure_json, problem, problem_array_length, problem_count_u64, problem_text, problem_type,
+    interface_validation_failure_json, problem_array_length, problem_count_u64, problem_text, problem_type,
     problem_types,
 };
 pub(in crate::output::diagnostic::json) use path::DiagnosticPathJson;

@@ -464,7 +464,6 @@ define_diagnostic_kinds! {
     /// A union tag contract is incomplete, duplicated, or otherwise invalid.
     CheckingInvalidUnionTag,
     /// Flow-sensitive semantic analysis exceeded its deterministic capacity.
-    CheckingRefinementCapacityExceeded,
     /// Storage or substorage is used after ownership was moved from it.
     CheckingUseOfMovedStorage,
     /// A partially moved value still requires its whole-value lifecycle at an ownership exit.
@@ -598,9 +597,7 @@ define_diagnostic_kinds! {
     /// A future is started outside an active asynchronous callable body.
     CheckingTaskStartOutsideAsyncCallable,
     /// A direct await cannot preserve one dependency required by its computation.
-    CheckingUnavailableAwaitDependency,
     /// Starting a task requires storage or an active capability that the call cannot supply.
-    CheckingUnavailableTaskStartDependency,
     /// The selected product category does not permit an explicit executable entrypoint.
     CheckingEntrypointNotAllowed,
     /// An executable product has no valid entrypoint.
@@ -995,7 +992,6 @@ impl DiagnosticKind {
             Self::CheckingInvalidCopyContract => 7031,
             Self::CheckingRepeatedArrayElementNotCopyable => 7134,
             Self::CheckingInvalidUnionTag => 7032,
-            Self::CheckingRefinementCapacityExceeded => 7033,
             Self::CheckingUseOfMovedStorage => 7035,
             Self::CheckingIncompleteLifecycleStorage => 7116,
             Self::CheckingDestructorOwnershipIntroduction => 7127,
@@ -1062,8 +1058,6 @@ impl DiagnosticKind {
             Self::CheckingTrustedCapabilityRequiresTrustedCallable => 7064,
             Self::CheckingAwaitOutsideAsyncCallable => 7065,
             Self::CheckingTaskStartOutsideAsyncCallable => 7066,
-            Self::CheckingUnavailableAwaitDependency => 7077,
-            Self::CheckingUnavailableTaskStartDependency => 7140,
             Self::CheckingEntrypointNotAllowed => 7067,
             Self::CheckingMissingEntrypoint => 7068,
             Self::CheckingDuplicateEntrypoint => 7069,
@@ -1382,7 +1376,6 @@ impl DiagnosticKind {
             Self::CheckingInvalidCopyContract => "checking_invalid_copy_contract",
             Self::CheckingRepeatedArrayElementNotCopyable => "checking_repeated_array_element_not_copyable",
             Self::CheckingInvalidUnionTag => "checking_invalid_union_tag",
-            Self::CheckingRefinementCapacityExceeded => "checking_refinement_capacity_exceeded",
             Self::CheckingUseOfMovedStorage => "checking_use_of_moved_storage",
             Self::CheckingIncompleteLifecycleStorage => "checking_incomplete_lifecycle_storage",
             Self::CheckingDestructorOwnershipIntroduction => "checking_destructor_ownership_introduction",
@@ -1451,8 +1444,6 @@ impl DiagnosticKind {
             }
             Self::CheckingAwaitOutsideAsyncCallable => "checking_await_outside_async_callable",
             Self::CheckingTaskStartOutsideAsyncCallable => "checking_task_start_outside_async_callable",
-            Self::CheckingUnavailableAwaitDependency => "checking_unavailable_await_dependency",
-            Self::CheckingUnavailableTaskStartDependency => "checking_unavailable_task_start_dependency",
             Self::CheckingEntrypointNotAllowed => "checking_entrypoint_not_allowed",
             Self::CheckingMissingEntrypoint => "checking_missing_entrypoint",
             Self::CheckingDuplicateEntrypoint => "checking_duplicate_entrypoint",

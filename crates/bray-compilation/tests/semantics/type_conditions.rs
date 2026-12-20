@@ -159,6 +159,19 @@ fn a_struct_or_union_that_states_a_condition_about_itself_is_checked_against_its
             (DiagnosticKind::CheckingTypeConditionNotSatisfied, 7),
         ]
     );
+
+    let source = format!("module app;\nusing core.memory;{CONDITIONS}\n{declarations}");
+    let application = compilation(&source);
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingTypeConditionFieldNotSatisfied,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingTypeConditionNotSatisfied,
+    );
 }
 
 #[test]

@@ -417,6 +417,7 @@ struct DiagnosticAssertionCollector<'syntax> {
     asserted_bindings: BTreeSet<String>,
     fabricated_bindings: BTreeSet<String>,
     locals: BTreeMap<String, &'syntax syn::Expr>,
+    constants: BTreeMap<String, String>,
 }
 
 impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
@@ -465,6 +466,14 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
         syn::visit::visit_local(self, local);
     }
 
+    fn visit_item_const(&mut self, constant: &'syntax syn::ItemConst) {
+        if let Some(kind) = diagnostic_kind(Some(&constant.expr)) {
+            self.constants.insert(constant.ident.to_string(), kind);
+        }
+
+        syn::visit::visit_item_const(self, constant);
+    }
+
     // A table-driven test asserts every kind in the rows it iterates when the loop body asserts the
     // kind that the loop pattern binds. Rows whose kind the body fabricates do not count.
     fn visit_expr_for_loop(&mut self, table: &'syntax syn::ExprForLoop) {
@@ -483,7 +492,10 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
                 .and_then(|name| self.locals.get(&name.to_string()).copied())
                 .unwrap_or(&table.expr);
 
-            let mut mentions = Mentions::default();
+            let mut mentions = Mentions {
+                constants: Some(&self.constants),
+                ..Mentions::default()
+            };
 
             mentions.visit_expr(rows);
 
@@ -498,14 +510,15 @@ impl<'syntax> Visit<'syntax> for DiagnosticAssertionCollector<'syntax> {
     }
 }
 
-/// Names bound by a pattern and diagnostic kinds named by an expression.
+/// Names bound by a pattern and diagnostic kinds named by an expression, directly or through a local constant.
 #[derive(Default)]
-struct Mentions {
+struct Mentions<'constants> {
     bindings: BTreeSet<String>,
     kinds: BTreeSet<String>,
+    constants: Option<&'constants BTreeMap<String, String>>,
 }
 
-impl<'syntax> Visit<'syntax> for Mentions {
+impl<'syntax> Visit<'syntax> for Mentions<'_> {
     fn visit_pat_ident(&mut self, binding: &'syntax syn::PatIdent) {
         self.bindings.insert(binding.ident.to_string());
 
@@ -513,7 +526,13 @@ impl<'syntax> Visit<'syntax> for Mentions {
     }
 
     fn visit_expr_path(&mut self, path: &'syntax syn::ExprPath) {
-        if let Some(kind) = diagnostic_kind_path(&path.path) {
+        let constant = path
+            .path
+            .get_ident()
+            .zip(self.constants)
+            .and_then(|(name, constants)| constants.get(&name.to_string()));
+
+        if let Some(kind) = diagnostic_kind_path(&path.path).or_else(|| constant.cloned()) {
             self.kinds.insert(kind);
         }
     }

@@ -3,7 +3,6 @@ mod contract;
 mod expression;
 mod memory;
 mod pattern;
-mod refinement;
 mod selection;
 mod storage;
 mod target_control;
@@ -23,7 +22,6 @@ pub use expression::{
 };
 pub use memory::{DiagnosticCallbackStateProblem, DiagnosticMemoryOperation};
 pub use pattern::{DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability};
-pub use refinement::{DiagnosticRefinementCapacity, DiagnosticRefinementCapacitySurface};
 pub use selection::{
     DiagnosticCallableArgumentRejection, DiagnosticConstructionInputRejection, DiagnosticDirectiveArgumentProblem,
     DiagnosticNativeLinkDirectiveProblem, DiagnosticNativeLinkKind, DiagnosticNativeSymbolDirectiveProblem,

@@ -102,20 +102,20 @@ impl DiagnosticKind {
             ActualTargetPredicateValueKind, ActualTargetTriple, ActualTargetValue, ActualType, AlignmentKind,
             ArrayGeneratorCardinalityProblem, ArtifactKind, ArtifactOrdinal, ArtifactPath, ByteCount, CallableAbi,
             CallableOverloadProblem, CallbackStateProblem, CodegenBackendIdentity, CodegenBackendReport,
-            ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName, DependencyRequirementKind,
-            DependencySubjectKind, DocumentColumn, DocumentLine, DocumentParseKind, EmissionArtifactOperation,
-            EmissionFailure, ExpectedArtifactDigest, ExpectedByteCount, ExpectedCount, ExpectedNameKind,
-            ExpectedPackageIdentity, ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind,
-            ExpectedTargetIdentity, ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue,
-            ExpectedType, ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation,
-            FilePath, ImplementationOverloadProblem, InputIndex, InterfaceLimit, InterfaceRecordIndex,
-            InterfaceSemanticProblem, InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure,
-            IoErrorKind, LayoutProblem, LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity,
-            MaximumAlignment, MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
+            ConstantOperation, ContractObligation, CopyContractProblem, DeclarationName, DependencySubjectKind,
+            DocumentColumn, DocumentLine, DocumentParseKind, EmissionArtifactOperation, EmissionFailure,
+            ExpectedArtifactDigest, ExpectedByteCount, ExpectedCount, ExpectedNameKind, ExpectedPackageIdentity,
+            ExpectedProductIdentity, ExpectedRevision, ExpectedRuntimeAbi, ExpectedSyntaxKind, ExpectedTargetIdentity,
+            ExpectedTargetPredicateValueKind, ExpectedTargetTriple, ExpectedTargetValue, ExpectedType,
+            ExpressionCategory, ExternalToolExit, ExternalToolFailureKind, ExternalToolOperation, FilePath,
+            ImplementationOverloadProblem, InputIndex, InterfaceLimit, InterfaceRecordIndex, InterfaceSemanticProblem,
+            InterfaceSymbolGraphProblem, InterfaceSymbolIdentity, InterfaceValidationFailure, IoErrorKind,
+            LayoutProblem, LinkOptimizationReportProblem, LinkRequirement, LinkerDriverIdentity, MaximumAlignment,
+            MaximumCount, MemoryOperation, NativeLinkDirectiveProblem, NativeProductFailureKind,
             NativeSymbolDirectiveProblem, PatternCoverage, PatternUnreachability, PlatformServiceSignatureProblem,
             ProjectCommandFailure, ProjectDependencyCycleMember, ProjectManifestField, ProjectPath,
-            ProjectSelectionProblem, PropagationProblem, ReferencedName, RefinementCapacity, RequiredAlignment,
-            RuntimeArtifactProblem, SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
+            ProjectSelectionProblem, PropagationProblem, ReferencedName, RequiredAlignment, RuntimeArtifactProblem,
+            SelectionCandidates, SelectionKind, SelectionRejections, SourceCount, SourceInput,
             StandardLibraryManifestProblem, StorageAccess, StoredTypeProblem, TargetControlProblem,
             TargetControlRequirement, TargetFact, TargetRepresentation, TargetTriple, TextOffset, TokenText,
             TraitFulfillmentMismatch, TraitMemberName, UnionTagProblem, UnsupportedEmissionReason, WorkerCount,
@@ -935,9 +935,6 @@ impl DiagnosticKind {
             Self::CheckingCyclicConstantDefinition => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::BreakConstantCycle))
             }
-            Self::CheckingRefinementCapacityExceeded => {
-                Self::quality_source(&[RefinementCapacity], primary_components!(&[RefinementCapacity]))
-            }
             Self::CheckingNoCompatiblePropagationBoundary => Self::quality_source(
                 &[PropagationProblem],
                 note_components!(&[PropagationProblem], DiagnosticNoteKind::PropagationBoundaryMustMatch),
@@ -1229,20 +1226,6 @@ impl DiagnosticKind {
             Self::CheckingAwaitOutsideAsyncCallable | Self::CheckingTaskStartOutsideAsyncCallable => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::AsynchronousCallableRequired))
             }
-            Self::CheckingUnavailableAwaitDependency => Self::quality_source(
-                &[DependencySubjectKind, DependencyRequirementKind],
-                note_components!(
-                    &[DependencySubjectKind, DependencyRequirementKind],
-                    DiagnosticNoteKind::KeepAwaitDependencyAvailable
-                ),
-            ),
-            Self::CheckingUnavailableTaskStartDependency => Self::quality_source(
-                &[DependencySubjectKind, DependencyRequirementKind],
-                note_components!(
-                    &[DependencySubjectKind, DependencyRequirementKind],
-                    DiagnosticNoteKind::KeepTaskDependencyAvailable
-                ),
-            ),
             Self::CheckingEntrypointNotAllowed => Self::quality_source(
                 &[ActualProductKind],
                 note_components!(

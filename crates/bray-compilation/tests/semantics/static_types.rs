@@ -155,4 +155,11 @@ fn a_thread_local_static_holds_no_value_that_only_exists_on_the_main_thread() {
     }
 
     assert_eq!(errors("@thread_local static Current: u32? = none;"), []);
+
+    let source = format!("module app;\nusing core.memory;\n{window}@thread_local static Current: Window? = none;\n");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingThreadLocalStaticMainThreadType,
+    );
 }

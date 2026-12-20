@@ -1,8 +1,8 @@
 use serde::Serialize;
 
 use super::super::{
-    DiagnosticProblemJson, DiagnosticTypeJson, problem, problem_array_length, problem_count_u64, problem_text,
-    problem_type, problem_types,
+    DiagnosticProblemJson, DiagnosticTypeJson, problem_array_length, problem_count_u64, problem_text, problem_type,
+    problem_types,
 };
 
 #[derive(Serialize)]
@@ -273,19 +273,6 @@ pub(in crate::output::diagnostic::json) fn array_generator_problem_json(
     };
 
     DiagnosticProblemJson { reason: problem.category(), context }
-}
-
-pub(in crate::output::diagnostic::json) fn refinement_capacity_json(
-    capacity: bray_diagnostics::DiagnosticRefinementCapacity,
-) -> DiagnosticProblemJson {
-    problem(
-        "capacity_exceeded",
-        [
-            problem_text("surface", capacity.surface().as_str()),
-            problem_count_u64("actual", capacity.actual()),
-            problem_count_u64("maximum", capacity.maximum()),
-        ],
-    )
 }
 
 pub(in crate::output::diagnostic::json) fn callback_state_problem_json(

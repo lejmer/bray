@@ -15,13 +15,12 @@ const REQUIRED_CONTRACTS: &[&str] = &[
 
 const REQUIRED_SEMANTIC_INPUTS: &[&str] = &[
     "CheckerPublication",
-    "BodyBehavior",
     "ConstantReferences",
-    "ControlFlow",
     "ExpressionTypes",
     "LiteralValues",
     "Patterns",
-    "Refinements",
+    "SemanticSelections",
+    "StoragePlan",
 ];
 
 #[derive(Deserialize)]

@@ -21,7 +21,7 @@ use super::{
     copy_contract_problem_json, interface_semantic_problem_json, interface_symbol_graph_problem_json,
     interface_validation_failure_json, layout_problem_json, native_link_directive_problem_json,
     native_symbol_directive_problem_json, platform_service_signature_problem_json, propagation_problem_json,
-    refinement_capacity_json, target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
+    target_control_problem_json, target_control_requirement_json, union_tag_problem_json,
 };
 use crate::output::diagnostic::source_map::DiagnosticSourceMap;
 use crate::output::path_to_output_string;
@@ -103,7 +103,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     DocumentParseKind(&'static str),
     StandardLibraryManifestProblem(DiagnosticProblemJson),
     DependencySubjectKind(&'static str),
-    DependencyRequirementKind(&'static str),
     OutputSink(DiagnosticOutputSinkJson),
     Visibility(&'static str),
     ModuleTrust(&'static str),
@@ -136,7 +135,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     StoredTypeProblem(DiagnosticProblemJson),
     PropagationProblem(DiagnosticProblemJson),
     ArrayGeneratorCardinalityProblem(DiagnosticProblemJson),
-    RefinementCapacity(DiagnosticProblemJson),
     MemoryOperation(&'static str),
     CallbackStateProblem(DiagnosticProblemJson),
     TargetControlProblem(DiagnosticProblemJson),
@@ -260,7 +258,6 @@ impl DiagnosticArgValueJson {
                 Self::StandardLibraryManifestProblem(standard_library_manifest_problem_json(problem))
             }
             DiagnosticArgValue::DependencySubjectKind(kind) => Self::DependencySubjectKind((*kind).as_str()),
-            DiagnosticArgValue::DependencyRequirementKind(kind) => Self::DependencyRequirementKind((*kind).as_str()),
             DiagnosticArgValue::OutputSink(sink) => Self::OutputSink(DiagnosticOutputSinkJson::from_sink(sink)),
             DiagnosticArgValue::Visibility(visibility) => Self::Visibility((*visibility).as_str()),
             DiagnosticArgValue::ModuleTrust(trust) => Self::ModuleTrust((*trust).as_str()),
@@ -320,9 +317,6 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::ArrayGeneratorCardinalityProblem(problem) => {
                 Self::ArrayGeneratorCardinalityProblem(array_generator_problem_json(problem))
-            }
-            DiagnosticArgValue::RefinementCapacity(capacity) => {
-                Self::RefinementCapacity(refinement_capacity_json(*capacity))
             }
             DiagnosticArgValue::MemoryOperation(operation) => Self::MemoryOperation(operation.as_str()),
             DiagnosticArgValue::CallbackStateProblem(problem) => {

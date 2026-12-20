@@ -1088,10 +1088,6 @@ const CHECKING_INVALID_COPY_CONTRACT: &[MessageTemplatePart] = &[MessageTemplate
 const CHECKING_INVALID_UNION_TAG: &[MessageTemplatePart] =
     &[MessageTemplatePart::Arg(DiagnosticArgName::UnionTagProblem)];
 
-const CHECKING_REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
-    DiagnosticArgName::RefinementCapacity,
-)];
-
 const CHECKING_INCOMPLETE_LIFECYCLE_STORAGE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("ownership cannot end for a partially moved value of type "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -1339,20 +1335,6 @@ const CHECKING_AWAIT_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageT
 const CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "a future is started in a synchronous callable body",
 )];
-
-const CHECKING_UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("await requires "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
-    MessageTemplatePart::Text(" to "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencyRequirementKind),
-];
-
-const CHECKING_UNAVAILABLE_TASK_START_DEPENDENCY: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("starting this task requires "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
-    MessageTemplatePart::Text(" to "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencyRequirementKind),
-];
 
 const CHECKING_ENTRYPOINT_NOT_ALLOWED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the entrypoint directive is not allowed on a "),
@@ -2007,11 +1989,6 @@ const NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE: &[MessageTemplatePart] = &[MessageTe
 const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "configure a standard-library bundle for the selected target, or supply its compiled 'std' dependency",
 )];
-const NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
-    MessageTemplatePart::Text(" must "),
-    MessageTemplatePart::Arg(DiagnosticArgName::DependencyRequirementKind),
-];
 const NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "resolve the dependent value before leaving the scope, or move the referenced storage to an enclosing scope",
 )];
@@ -2170,14 +2147,6 @@ const NOTE_CHECK_ACTIVE_VARIANT: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Check which variant is active first, with `match` or `if let`, and use the payload only where that check holds.",
 )];
 
-const NOTE_KEEP_AWAIT_DEPENDENCY_AVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Keep what the awaited work depends on alive and unchanged until the `await`, or give the work its own copy of the value.",
-)];
-
-const NOTE_KEEP_TASK_DEPENDENCY_AVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Keep what the task depends on alive and unchanged while the task runs, or move the value into the task.",
-)];
-
 const NOTE_FINISH_BEFORE_SYNCHRONOUS_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Finish the value before this point with an operation that consumes it, such as `close()`, or make this function `async` so that the value can end here.",
 )];
@@ -2334,8 +2303,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::CharacterLiteralMustContainOneScalar
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::InterfaceDependencyContext
-        | DiagnosticNoteKind::LinkPlanContext
-        | DiagnosticNoteKind::DeferredDependencyUnavailable => RenderedDiagnosticNoteKind::Note,
+        | DiagnosticNoteKind::LinkPlanContext => RenderedDiagnosticNoteKind::Note,
         DiagnosticNoteKind::ReturnRequiredResult
         | DiagnosticNoteKind::AddElseBody
         | DiagnosticNoteKind::FollowTraitRequirement
@@ -2373,8 +2341,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::WriteThroughBorrow
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::CheckActiveVariant
-        | DiagnosticNoteKind::KeepAwaitDependencyAvailable
-        | DiagnosticNoteKind::KeepTaskDependencyAvailable
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
         | DiagnosticNoteKind::RestoreMovedPart
         | DiagnosticNoteKind::StoreCleanupValueElsewhere
@@ -2732,9 +2698,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text(" has no copy contract"),
         ]),
         DiagnosticKind::CheckingInvalidUnionTag => MessageTemplate::new(CHECKING_INVALID_UNION_TAG),
-        DiagnosticKind::CheckingRefinementCapacityExceeded => {
-            MessageTemplate::new(CHECKING_REFINEMENT_CAPACITY_EXCEEDED)
-        }
         DiagnosticKind::CheckingUseOfMovedStorage => MessageTemplate::new(CHECKING_USE_OF_MOVED_STORAGE),
         DiagnosticKind::CheckingDestructorOwnershipIntroduction => MessageTemplate::new(&[
             MessageTemplatePart::Text("this operation may install a value of type "),
@@ -2897,12 +2860,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingTaskStartOutsideAsyncCallable => {
             MessageTemplate::new(CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE)
-        }
-        DiagnosticKind::CheckingUnavailableAwaitDependency => {
-            MessageTemplate::new(CHECKING_UNAVAILABLE_AWAIT_DEPENDENCY)
-        }
-        DiagnosticKind::CheckingUnavailableTaskStartDependency => {
-            MessageTemplate::new(CHECKING_UNAVAILABLE_TASK_START_DEPENDENCY)
         }
         DiagnosticKind::CheckingEntrypointNotAllowed => MessageTemplate::new(CHECKING_ENTRYPOINT_NOT_ALLOWED),
         DiagnosticKind::CheckingMissingEntrypoint => MessageTemplate::new(CHECKING_MISSING_ENTRYPOINT),
@@ -3373,7 +3330,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
         }
-        DiagnosticNoteKind::DeferredDependencyUnavailable => MessageTemplate::new(NOTE_DEFERRED_DEPENDENCY_UNAVAILABLE),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
@@ -3462,8 +3418,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
-        DiagnosticNoteKind::KeepAwaitDependencyAvailable => MessageTemplate::new(NOTE_KEEP_AWAIT_DEPENDENCY_AVAILABLE),
-        DiagnosticNoteKind::KeepTaskDependencyAvailable => MessageTemplate::new(NOTE_KEEP_TASK_DEPENDENCY_AVAILABLE),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
         DiagnosticNoteKind::RestoreMovedPart => MessageTemplate::new(NOTE_RESTORE_MOVED_PART),
         DiagnosticNoteKind::StoreCleanupValueElsewhere => MessageTemplate::new(NOTE_STORE_CLEANUP_VALUE_ELSEWHERE),

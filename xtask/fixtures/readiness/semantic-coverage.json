@@ -2,11 +2,11 @@
   "rule_families": [
     {
       "name": "execution-guarantees",
-      "production": [{ "path": "crates/bray-checker/src/analysis/guarantee/check.rs", "item": "check_execution_candidate" }, { "path": "crates/bray-symbols/src/semantic/execution/proof.rs", "item": "check_execution_proof_dependencies" }],
+      "production": [{ "path": "crates/bray-checker/src/body/promises/scan.rs", "item": "PromiseScan" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::broken_promises" }],
       "diagnostic_source_tests": ["declarations_do_not_certify_effects_or_recursive_termination"],
-      "valid_source_tests": ["owned_and_local_destructors_participate_in_certification", "nested_and_overlapping_groups_hold_independently_of_order", "field_mutation_preserves_only_disjoint_entry_facts", "completion_evidence_follows_the_returned_value_and_rejects_false_callee_promises", "nonreturning_recursion_cannot_supply_a_runtime_completion_witness"],
-      "boundary_tests": ["opaque_foreign_assertions_retain_their_provenance"],
-      "published": [{ "path": "crates/bray-checker/src/execution_guarantees/model.rs", "item": "ExecutionCertification" }]
+      "valid_source_tests": ["owned_and_local_destructors_participate_in_certification", "nested_and_overlapping_groups_hold_independently_of_order", "field_mutation_preserves_only_disjoint_entry_facts", "completion_evidence_follows_the_returned_value_and_rejects_false_callee_promises", "recursion_ends_when_an_unsigned_integer_shrinks"],
+      "boundary_tests": ["foreign_guards_require_entry_evidence_and_preserve_assertion_provenance"],
+      "published": [{ "path": "crates/bray-checker/src/execution_guarantees/model.rs", "item": "ExecutionDeclaration" }]
     },
     {
       "name": "name-resolution",
@@ -140,10 +140,10 @@
     },
     {
       "name": "control-flow-and-refinement",
-      "production": [{ "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "prepare_refinements" }, { "path": "crates/bray-checker/src/analysis/refinement/check.rs", "item": "publish_refinements" }],
+      "production": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::decided_checks" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::reached_unreachable_blocks" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
-      "valid_source_tests": ["refinements_are_lazy_cached_and_retain_branch_conditions"],
-      "boundary_tests": ["recovered_nodes_produce_typed_recovery_operations_edges_and_exits"],
+      "valid_source_tests": ["loops_and_merges_keep_what_every_way_establishes"],
+      "boundary_tests": ["malformed_calls_and_conversions_preserve_category_specific_recovery"],
       "published": [{ "path": "crates/bray-bound-tree/src/refinement.rs", "item": "CheckedRefinements" }]
     },
     {
@@ -156,45 +156,45 @@
     },
     {
       "name": "ownership-borrowing-and-moves",
-      "production": [{ "path": "crates/bray-checker/src/analysis/storage_flow/check/analysis/core/check.rs", "item": "check_storage_flow_with_graph" }],
+      "production": [{ "path": "crates/bray-checker/src/body/accesses.rs", "item": "rejected_accesses" }],
       "diagnostic_source_tests": [
-        "storage_flow_is_lazy_and_reports_overlapping_borrows",
+        "storage_flow_reports_every_conflicting_borrow_origin",
         "storage_flow_rejects_use_after_move",
         "returned_values_reject_local_storage_dependencies"
       ],
       "valid_source_tests": ["storage_flow_accepts_mutation_through_mutable_borrow_parameter"],
-      "boundary_tests": ["mutable_borrows_supply_their_own_exclusive_authority"],
+      "boundary_tests": ["a_mutable_borrow_behind_a_reference_is_never_in_use_twice"],
       "published": [{ "path": "crates/bray-bound-tree/src/storage/flow/model.rs", "item": "StorageFlow" }]
     },
     {
       "name": "liveness-and-lifecycle",
-      "production": [{ "path": "crates/bray-checker/src/analysis/liveness/solve.rs", "item": "analyze_storage_liveness_with_graph" }],
+      "production": [{ "path": "crates/bray-checker/src/body/liveness.rs", "item": "LivenessAnalysis" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
-      "valid_source_tests": ["liveness_converges_conservatively_across_branches_and_loops"],
+      "valid_source_tests": ["every_way_out_of_a_loop_ends_the_storage_of_its_body"],
       "boundary_tests": ["source_surfaces_retain_members_lifecycle_conflicts_and_implementation_metadata"],
       "published": [{ "path": "crates/bray-bound-tree/src/storage/liveness.rs", "item": "Liveness" }]
     },
     {
       "name": "asynchronous-semantics",
-      "production": [{ "path": "crates/bray-checker/src/asynchronous/check.rs", "item": "check_async_analysis_with_graph" }],
-      "diagnostic_source_tests": ["async_analysis_reports_awaits_in_synchronous_callables"],
+      "production": [{ "path": "crates/bray-checker/src/body/suspension.rs", "item": "kept_values" }],
+      "diagnostic_source_tests": ["synchronous_callables_reject_operations_that_suspend"],
       "valid_source_tests": ["async_analysis_respects_anonymous_callable_execution_modes"],
       "boundary_tests": ["async_body_behavior_is_deferred_until_direct_await"],
       "published": [{ "path": "crates/bray-bound-tree/src/asynchronous.rs", "item": "CheckedAsync" }]
     },
     {
       "name": "dependencies-effects-and-trust",
-      "production": [{ "path": "crates/bray-checker/src/dependency/check.rs", "item": "check_dependency_contracts" }, { "path": "crates/bray-compilation/src/compilation/binder/symbol/result_dependencies/summary.rs", "item": "infer_reachable_results" }],
-      "diagnostic_source_tests": ["trusted_callable_contracts_reject_unused_capabilities"],
-      "valid_source_tests": ["callable_contracts_retain_checked_predicate_dependencies", "returned_values_preserve_caller_storage_and_owned_results"],
-      "boundary_tests": ["hidden_iteration_calls_instantiate_receiver_and_result_dependencies", "returned_values_preserve_default_wrapper_dependencies_in_interfaces"],
-      "published": [{ "path": "crates/bray-bound-tree/src/dependency_table/table.rs", "item": "CheckedDependencyContracts" }, { "path": "crates/bray-compilation/src/compilation/checker/request.rs", "item": "CompilationCheckerContext::callable_result_dependencies" }]
+      "production": [{ "path": "crates/bray-compilation/src/compilation/binder/symbol/contract/capability.rs", "item": "trusted_capability_use_errors" }, { "path": "crates/bray-checker/src/body/escapes.rs", "item": "escaping_borrows" }],
+      "diagnostic_source_tests": ["an_unused_capability_points_at_its_declaration"],
+      "valid_source_tests": ["a_result_keeps_the_borrows_that_lie_inside_its_inputs", "returned_values_preserve_caller_storage_and_owned_results"],
+      "boundary_tests": ["a_mutable_element_ends_when_its_cursor_is_used_again", "returned_values_preserve_default_wrapper_dependencies_in_interfaces"],
+      "published": [{ "path": "crates/bray-bound-tree/src/dependency_table/table.rs", "item": "CheckedDependencyContracts" }]
     },
     {
       "name": "callable-contracts",
       "production": [{ "path": "crates/bray-compilation/src/compilation/binder/symbol/contract/set.rs", "item": "bind_callable_contracts" }],
       "diagnostic_source_tests": ["callable_contract_predicates_must_be_boolean"],
-      "valid_source_tests": ["callable_contracts_retain_checked_predicate_dependencies"],
+      "valid_source_tests": ["a_call_keeps_what_its_callee_promises_for_the_given_arguments"],
       "boundary_tests": ["callable_contracts_separate_invocation_and_normal_completion"],
       "published": [{ "path": "crates/bray-symbols/src/semantic/predicate.rs", "item": "CallableContractSet" }]
     },
@@ -294,7 +294,7 @@
         "storage_plans_retain_recovery_without_panicking",
         "recovered_source_types_publish_error_types",
         "malformed_generic_applications_preserve_source_diagnostics",
-        "malformed_generic_tokens_do_not_abort_diagnostic_collection",
+        "malformed_generic_syntax_preserves_parser_diagnostics",
         "malformed_generic_syntax_preserves_parser_diagnostics",
         "malformed_generic_trait_applications_recover_across_consumers",
         "generic_application_recovery_preserves_imported_parameter_counts",
@@ -317,7 +317,7 @@
       "tests": [
         "representation_recursion_limit_recovers_with_a_structured_diagnostic",
         "growing_integer_operations_observe_the_exact_integer_resource_limit",
-        "cyclic_domains_converge_under_their_proven_finite_bound"
+        "recursive_generic_cleanup_needs_no_analysis_limit"
       ]
     },
     {

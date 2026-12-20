@@ -124,9 +124,6 @@ const UNSUPPORTED_TARGET_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplate
     "this operation requires an unavailable target capability",
 )];
 
-const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this unit exceeds the configured flow-sensitive analysis capacity",
-)];
 const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("memory operation fails here")];
 
 const TARGET_CONTROL_CONTRACT_BREAK: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -195,12 +192,6 @@ const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
 )];
 const DEPENDENCY_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this dependency selected the failing artifact",
-)];
-const UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "the required state is unavailable at this await",
-)];
-const UNAVAILABLE_TASK_START_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this task start cannot supply the required state",
 )];
 const INVALID_ASYNC_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation requires an asynchronous callable",
@@ -292,7 +283,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::PredicateNestingLimitExceeded => MessageTemplate::new(PREDICATE_NESTING_LIMIT_EXCEEDED),
         DiagnosticLabelKind::CleanupRecursionLimitExceeded => MessageTemplate::new(CLEANUP_RECURSION_LIMIT_EXCEEDED),
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
-        DiagnosticLabelKind::RefinementCapacityExceeded => MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -397,8 +387,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),
         DiagnosticLabelKind::DependencySelection => MessageTemplate::new(DEPENDENCY_SELECTION),
-        DiagnosticLabelKind::UnavailableAwaitDependency => MessageTemplate::new(UNAVAILABLE_AWAIT_DEPENDENCY),
-        DiagnosticLabelKind::UnavailableTaskStartDependency => MessageTemplate::new(UNAVAILABLE_TASK_START_DEPENDENCY),
         DiagnosticLabelKind::InvalidAsyncOperation => MessageTemplate::new(INVALID_ASYNC_OPERATION),
         DiagnosticLabelKind::InvalidTrustedCapabilityRequirement => {
             MessageTemplate::new(INVALID_TRUSTED_CAPABILITY_REQUIREMENT)
