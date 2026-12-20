@@ -577,12 +577,19 @@ fn raw_place_inputs<C: CheckerRequestContext + ?Sized>(
         .find_map(|(id, _)| dereferenced_pointer(request, id))
         .unwrap_or_else(|| panic!("a raw place access at {source:?} dereferences a pointer"));
 
-    // A name that `.*` selects from shares its source with the whole access, so it is shown by what it names.
+    // A name that `.*` selects from shares its source with the whole access, so it is shown by the name it declares.
     let supplied = match request.view().expression(pointer) {
         Some(BoundExpression::Name(name)) if let BoundReferenceTarget::Surface(symbol) = name.target() => {
             let name = request.member_name(symbol)?.expect("a named value has a name");
 
             DiagnosticCondition::Named(vec![DiagnosticName::of(name)])
+        }
+        Some(BoundExpression::Name(name))
+            if let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() =>
+        {
+            let binding = request.unit().local_symbols().binding(binding).expect("a named binding belongs to its unit");
+
+            DiagnosticCondition::Named(vec![DiagnosticName::of(binding.name())])
         }
         _ => DiagnosticCondition::Source(expression_snippet(request, pointer)),
     };
