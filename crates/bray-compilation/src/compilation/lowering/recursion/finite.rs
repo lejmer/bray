@@ -1,21 +1,25 @@
 //! Whether the cursors that promise to end do.
 
+use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{BodyLocation, endless_call, input_sizes};
+use bray_checker::body::{BodyFacts, BodyLocation, input_sizes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_ir::{MirImmediateValue, MirOperand, MirTerminatorKind, MirUnit};
+use bray_ir::{MirBlockId, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirTerminatorKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
-use bray_symbols::{ConstantValueKind, ImplementationSelection, SemanticValueStore, SymbolKey};
+use bray_symbols::{
+    ConstantValueKind, GenericConstraintsQuery, GenericOwnerId, ImplementationSelection, SemanticValueStore, SymbolKey,
+    SymbolQueryRequest,
+};
 
 use super::super::super::Compilation;
+use super::super::super::binder::binding_query_error;
 use super::super::super::implementation::{
     ImplementationHeader, implementation_fulfillments, implementation_requirement, selected_callable,
 };
-use super::super::super::operation::{constraint_evidence, enclosing_generic_constraints};
 use super::super::super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::super::clauses::source_span;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
@@ -67,19 +71,24 @@ impl Compilation {
             )
         })?;
 
-        // The cursor needs an `Iterator` implementation wherever it implements `FiniteIterator`.
-        let mut diagnostics = DiagnosticBag::new();
+        // The cursor needs an `Iterator` implementation wherever it implements `FiniteIterator`, which all the
+        // constraints of the implementation show.
+        let owner = GenericOwnerId::try_new(header.implementation().into_any())
+            .expect("an implementation can have generic constraints");
 
-        let constraints =
-            enclosing_generic_constraints(&binding_context, header.implementation().into_any(), &mut diagnostics)?;
+        let constraints = binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        let evidence = constraints
+            .value()
+            .constraints()
+            .iter()
+            .map(|constraint| constraint.kind())
+            .collect::<Vec<_>>();
 
         let requirement = implementation_requirement(values, header.subject(), protocol.iterator_trait(), [], [])?;
-
-        let selection = self.implementation_selection_with_constraint_evidence(
-            requirement,
-            &constraint_evidence(&constraints),
-            cancellation,
-        )?;
+        let selection = self.implementation_selection_with_constraint_evidence(requirement, &evidence, cancellation)?;
 
         let ImplementationSelection::Selected(witness) = selection.value() else {
             let checker = self.checker_context(cancellation)?;
@@ -147,16 +156,17 @@ impl Compilation {
         let sizes = input_sizes(&mir, constants, &|ty| self.is_unsigned_integer(constants, ty));
         let returns = element_returns(&mir, constants);
 
-        let (_, calls) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
+        let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
             self.with_proofs_when(analysis, key, true, cancellation, |proofs| {
                 proofs
                     .obligations
-                    .returned_sizes(&sizes, &returns)
+                    .endless_return(&sizes, &returns)
                     .map_err(FactQueryError::SemanticValueStore)
             })
         })?;
 
-        Ok(endless_call(&calls, &[sizes.len()])
+        Ok(endless
+            .as_ref()
             .map(|call| source_span(call.source().map_or_else(|| key.source().syntax(), |source| source.syntax()))))
     }
 
@@ -185,19 +195,107 @@ impl Compilation {
     }
 }
 
-/// Returns the returns of a body that may give an element, so every return but those of `none`.
+/// Returns where a body may return an element, so every return but those of `none`. A return of a place that some
+/// blocks lead to stands for each of those ways in, which the last store to the place on the way decides.
 fn element_returns(unit: &MirUnit, constants: &SemanticValueStore) -> Vec<BodyLocation> {
-    unit.blocks_with_ids()
-        .filter(|(_, block)| match block.terminator().kind() {
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. }),
-            } => false,
-            MirTerminatorKind::Return { value: Some(MirOperand::Constant { value, .. }) } => {
-                !matches!(constants.constant_value_data(*value).kind(), ConstantValueKind::NullableAbsent)
+    let shape = BodyFacts::new(unit);
+    let mut found = Vec::new();
+
+    for (id, block) in unit.blocks_with_ids() {
+        let MirTerminatorKind::Return { value } = block.terminator().kind() else {
+            continue;
+        };
+
+        let place = match value {
+            Some(MirOperand::Copy(place) | MirOperand::Move(place)) if place.projections().is_empty() => place,
+            Some(value) if is_absent(unit, constants, value) => continue,
+            _ => {
+                found.push(BodyLocation::Terminator(id));
+                continue;
             }
-            MirTerminatorKind::Return { .. } => true,
-            _ => false,
-        })
-        .map(|(id, _)| BodyLocation::Terminator(id))
-        .collect()
+        };
+
+        let gives_element =
+            |way| last_store(unit, &shape, way, place).is_none_or(|stored| !is_absent(unit, constants, stored));
+
+        if last_store_in(unit, id, place).is_some() || shape.predecessors(id).is_empty() {
+            if gives_element(id) {
+                found.push(BodyLocation::Terminator(id));
+            }
+        } else {
+            found.extend(
+                shape
+                    .predecessors(id)
+                    .iter()
+                    .filter(|way| gives_element(**way))
+                    .map(|way| BodyLocation::Terminator(*way)),
+            );
+        }
+    }
+
+    found
+}
+
+/// Returns what was last stored to a place by the end of a block, looking back through blocks with one way in.
+fn last_store<'unit>(
+    unit: &'unit MirUnit,
+    shape: &BodyFacts,
+    mut block: MirBlockId,
+    place: &MirPlace,
+) -> Option<&'unit MirOperand> {
+    let mut seen = std::collections::BTreeSet::new();
+
+    loop {
+        if let Some(stored) = last_store_in(unit, block, place) {
+            return Some(stored);
+        }
+
+        let [previous] = shape.predecessors(block) else {
+            return None;
+        };
+
+        if !seen.insert(block) {
+            return None;
+        }
+
+        block = *previous;
+    }
+}
+
+/// Returns what a block last stores to a place, if it stores to it.
+fn last_store_in<'unit>(unit: &'unit MirUnit, block: MirBlockId, place: &MirPlace) -> Option<&'unit MirOperand> {
+    unit.block(block)
+        .expect("a block belongs to its body")
+        .operations()
+        .iter()
+        .rev()
+        .find_map(
+            |id| match unit.operation(*id).expect("an operation belongs to its body").kind() {
+                MirOperationKind::Store { destination, value, .. } if destination == place => Some(value),
+                _ => None,
+            },
+        )
+}
+
+/// Whether an operand is `none`, written directly or read from a place that only ever holds `none`.
+fn is_absent(unit: &MirUnit, constants: &SemanticValueStore, operand: &MirOperand) -> bool {
+    match operand {
+        MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => true,
+        MirOperand::Constant { value, .. } => {
+            matches!(constants.constant_value_data(*value).kind(), ConstantValueKind::NullableAbsent)
+        }
+        MirOperand::Copy(place) | MirOperand::Move(place) if place.projections().is_empty() => {
+            let mut stores = unit.operations().iter().filter_map(|operation| match operation.kind() {
+                MirOperationKind::Store { destination, value, .. } if destination == place => Some(value),
+                _ => None,
+            });
+
+            stores.next().is_some_and(|first| {
+                std::iter::once(first).chain(stores).all(|value| {
+                    !matches!(value, MirOperand::Copy(_) | MirOperand::Move(_)) && is_absent(unit, constants, value)
+                })
+            })
+        }
+        _ => false,
+    }
 }
