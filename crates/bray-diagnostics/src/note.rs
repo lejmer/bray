@@ -274,6 +274,8 @@ pub enum DiagnosticNoteKind {
     KeepMainThreadStateOwned,
     /// Make a cursor's `next` get closer to its end before it returns an element.
     ShrinkCursorBeforeElement,
+    /// Implement `FiniteIterator` for a cursor so that `all` and `any` can iterate it.
+    ImplementFiniteIterator,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -418,6 +420,7 @@ impl DiagnosticNoteKind {
             Self::ShareProductStatic => "share_product_static",
             Self::KeepMainThreadStateOwned => "keep_main_thread_state_owned",
             Self::ShrinkCursorBeforeElement => "shrink_cursor_before_element",
+            Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",
