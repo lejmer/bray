@@ -489,6 +489,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `trait-modifiers`   | `types.md` | `internal trait Reader<Mode>`                                         |
 | `trait-constraints` | `types.md` | `trait Collection<Item, const LIMIT: usize> with(Item: Copyable) {`   |
 | `trait-body`        | `types.md` | `{ type Element; mut func read_next() -> Element?; }`                 |
+| `trait-refinement-declaration` | `types.md` | `trait PureShape = Shape { func area() -> r64 executes(pure, total); }` |
+| `trait-restated-member-declaration` | `types.md` | `func area() -> r64 executes(pure, total);` |
 
 ## Trait callable members
 

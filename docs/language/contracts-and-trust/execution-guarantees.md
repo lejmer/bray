@@ -16,7 +16,7 @@ func identity(pos value: bool) -> bool
 }
 ```
 
-A group contains `executes(...)`, `ensures(...)`, and nested `when(...)` groups. The ordinary callable body defines
+A group contains `executes(...)`, `ensures(...)`, `borrows(...)`, `writes(...)`, and nested `when(...)` groups. The ordinary callable body defines
 execution and produces the result.
 
 These clauses apply to functions, methods, static methods, lambdas, constructors, lifecycle declarations, trait
@@ -32,6 +32,12 @@ Every applicable group holds, independently of declaration order.
 Guards follow the [predicate-expression rules](predicates-and-predicate-expressions.md). Their value inputs are the
 declaration's parameters and receiver, where present. Common requirements and enclosing guards are available while
 checking a group. `result` belongs to postcondition context.
+
+A guard can also be a [static condition](static-constraints.md), as an entry of a `with(...)` clause is, such as
+`T: TotalOrder<T>` or `disposable<T>()`. It doesn't depend on values at entry. It holds for a set of generic arguments
+that satisfy it, and in a generic body when the body's static constraints establish it. The group is checked with the
+condition added to the declaration's static constraints. A type that contains other types uses such a guard to pass a
+[trait refinement](../types/traits.md#trait-refinements) on from its parts.
 
 A group's postconditions describe normal-exit state and the returned value. Its entry state determines which
 guarantees apply throughout execution, including when the body mutates a value observed by the guard.

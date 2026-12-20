@@ -56,7 +56,7 @@ For a generic trait application:
 ```bray
 impl Point(Comparable<Point>)
 {
-    func compare(pos other: &Point) -> Ordering?
+    func compare(pos rhs: &Point) -> Ordering
     {
         ...
     }
@@ -237,7 +237,8 @@ An inherent type-valued member binding participates in the type-associated aggre
 
 A trait implementation callable member must match the fulfilled trait member's name, receiver mode, parameter names,
 parameter types, result type, execution mode, contract obligations, and caller-visible effects after type-valued member
-bindings have been applied.
+bindings have been applied. Where the trait member's result type is `T?`, the implementation member can declare `T`, as
+[trait contracts](traits.md#trait-contracts) describes.
 
 A trait implementation constant-valued member must match a constant-valued member declared by the implemented trait.
 
@@ -650,6 +651,12 @@ An implementation whose elements don't depend on the cursor states that with its
 can be kept while the cursor advances, and after the cursor ends:
 
 ```bray
+struct ReadCursor<T>
+{
+    internal values: &[T];
+    internal mut index: usize = 0;
+}
+
 impl ReadCursor<T>(Iterator)
 {
     type Element = &T;
@@ -657,13 +664,90 @@ impl ReadCursor<T>(Iterator)
     mut func next() -> (&T)?
         borrows()
     {
-        ...
+        let index = self.index;
+
+        if index == self.values.length()
+        {
+            return none;
+        }
+
+        self.index += 1;
+
+        return &self.values[index];
     }
 }
 ```
 
-An element whose type can't contain a borrow never depends on the cursor. A generic declaration that only knows that a
-type implements `Iterator` can't keep an element of an unknown type while it advances the cursor.
+An element borrows the slice that the cursor holds, not the cursor. An element whose type has no place for a borrow
+never depends on the cursor, and its implementation needs no clause.
+
+`IndependentIterator` is the built-in [refinement](traits.md#trait-refinements) for cursors whose elements don't depend
+on the cursor:
+
+```bray
+trait IndependentIterator = Iterator
+{
+    mut func next() -> Element?
+        borrows();
+}
+```
+
+`ReadCursor<T>` meets it, and `WriteCursor<T>` doesn't. A generic declaration that keeps elements while it advances a
+cursor states it:
+
+```bray
+func last<I>(pos cursor: &mut I) -> I(Iterator).Element?
+    with(I: IndependentIterator, disposable<I(Iterator).Element>())
+{
+    let mut last: I(Iterator).Element? = none;
+
+    while let ?element = cursor.next()
+    {
+        last = element;
+    }
+
+    return last;
+}
+```
+
+Without it, a generic declaration can keep an element while it advances the cursor only when the element type has no
+place for a borrow.
+
+A cursor that wraps another cursor passes the refinement on. Its elements can borrow it, unless the wrapped cursor
+meets `IndependentIterator`:
+
+```bray
+struct Limit<I, E>
+{
+    internal mut source: I;
+    internal mut remaining: usize;
+}
+
+impl Limit<I, E>(Iterator)
+    with(I: Iterator, I(Iterator).Element == E)
+{
+    type Element = E;
+
+    mut func next() -> E?
+        borrows(self)
+        when(I: IndependentIterator)
+        {
+            borrows()
+        }
+    {
+        if self.remaining == 0
+        {
+            return none;
+        }
+
+        self.remaining -= 1;
+
+        return self.source.next();
+    }
+}
+```
+
+`Limit<ReadCursor<T>, &T>` meets `IndependentIterator`, and `Limit<WriteCursor<T>, &mut T>` doesn't.
 
 `Iterable` is the source contract:
 
@@ -1089,11 +1173,12 @@ Its entries are comma-separated static predicate expressions.
 
 Static predicate expression rules belong to the contract and trust rules.
 
-A static predicate expression can require that an implementing subject satisfy a trait application:
+A static predicate expression can require that an implementing subject satisfy a trait application, or meet a
+[trait refinement](traits.md#trait-refinements):
 
 ```bray
 func max<T>(left: T, right: T) -> T
-    with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
+    with(T: TotalOrder<T>)
 {
     ...
 }

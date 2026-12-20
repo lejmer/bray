@@ -42,6 +42,7 @@ module-level-declaration =
     | callable-contract-declaration
     | type-declaration
     | trait-declaration
+    | trait-refinement-declaration
     | implementation-declaration
     | overload-declaration
     | predicate-declaration ;
@@ -861,7 +862,7 @@ executes-clause =
     "executes" "(" identifier { "," identifier } [ "," ] ")" ;
 
 when-clause =
-    "when" "(" predicate-expression ")" "{" { guarded-guarantee-clause } "}" ;
+    "when" "(" static-predicate-expression ")" "{" { guarded-guarantee-clause } "}" ;
 
 guarded-guarantee-clause =
       executes-clause
@@ -1164,6 +1165,15 @@ trait-constraints =
 
 trait-body =
     "{" { trait-member-declaration } "}" ;
+
+trait-refinement-declaration =
+    trait-modifiers "trait" identifier [ generic-parameter-list ]
+    { with-clause } "=" trait-application
+    "{" { trait-restated-member-declaration } "}" ;
+
+trait-restated-member-declaration =
+    trait-callable-member-modifiers "func" identifier [ generic-parameter-list ]
+    parameter-list [ callable-result-clause ] callable-contract-clauses ";" ;
 
 trait-callable-member-declaration =
     trait-callable-member-modifiers "func" identifier [ generic-parameter-list ]

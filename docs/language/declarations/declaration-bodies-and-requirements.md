@@ -23,6 +23,8 @@ Named callable contract declarations have no executable body and end with `;`.
 
 Required trait callable members end with `;`.
 
+Restated members of a trait refinement end with `;`.
+
 Defaulted trait callable members have callable-body block expressions.
 
 Trait implementation callable members always have callable-body block expressions.

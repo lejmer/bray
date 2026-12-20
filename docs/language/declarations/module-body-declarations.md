@@ -9,7 +9,7 @@ The module-level declaration forms are:
 - function declarations, including extern callable declarations,
 - named callable contract declarations,
 - type declarations,
-- trait declarations,
+- trait declarations and trait refinement declarations,
 - implementation declarations,
 - overload declarations,
 - predicate declarations.

@@ -17,8 +17,9 @@ struct AwaitingParserSupport {
     syntax: &'static str,
 }
 
-/// Remove an entry when the parser accepts its example. BRA-788 tracks the missing parser support.
-const AWAITING_PARSER_SUPPORT: [AwaitingParserSupport; 3] = [
+/// Remove an entry when the parser accepts its example. BRA-788 tracks the missing parser support, except for trait
+/// refinements, which BRA-797 adds.
+const AWAITING_PARSER_SUPPORT: [AwaitingParserSupport; 4] = [
     AwaitingParserSupport {
         reference: "lifecycle.md",
         example: "with (view, version): (&StoreView, Version) = store",
@@ -33,6 +34,11 @@ const AWAITING_PARSER_SUPPORT: [AwaitingParserSupport; 3] = [
         reference: "types.md",
         example: "cursor: Sequence<u8>.Cursor",
         syntax: "an inherent type-valued member after generic arguments",
+    },
+    AwaitingParserSupport {
+        reference: "types.md",
+        example: "trait PureShape = Shape",
+        syntax: "a trait refinement declaration",
     },
 ];
 
