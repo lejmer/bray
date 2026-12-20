@@ -533,7 +533,7 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
                     executes(pure, total) {};
 
                 trusted permit(owner, pointer);
-                return trusted std.memory.borrow_from<Header, Owner>(owner, pointer);
+                return trusted &pointer.*;
             }
 
             func readdress(pos owner: Owner) -> Owner
@@ -4340,7 +4340,7 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
 
                 trusted permit(&self.acquisition, pointer);
 
-                return trusted std.memory.borrow_mut_from<State, Guard>(&mut self, pointer);
+                return trusted &mut pointer.*;
             }
         }
 

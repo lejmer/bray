@@ -74,7 +74,7 @@ trusted internal func domain() -> &ReportDomain
 
     authorize(pointer);
 
-    return trusted std.memory.borrow_from<ReportDomain, Uninit<ReportDomain>>(storage, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func lock() -> std.sync.SpinLockGuard<bray.runtime.bootstrap.ReportPool>

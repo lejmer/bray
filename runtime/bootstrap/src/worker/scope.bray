@@ -51,7 +51,7 @@ trusted internal func read_scope(
 
     trusted authorize(input, pointer, address);
 
-    return trusted std.memory.borrow_from<Scope, DataPointer<DataPointer<Scope>>>(input, address);
+    return trusted &address.*;
 }
 
 trusted internal func worker(pos owner: &Scope) -> &Worker
@@ -78,7 +78,7 @@ trusted internal func worker(pos owner: &Scope) -> &Worker
 
     trusted authorize(owner, pointer);
 
-    return trusted std.memory.borrow_from<Worker, Scope>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 // The OS entry owns the attachment and root until all exact-thread cleanup returns.

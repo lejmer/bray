@@ -448,10 +448,7 @@ trusted internal func load_attachment_identity(pos key: u64) -> u64
 trusted internal func main_native_thread_identity() -> u64
     uses(raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<Synchronization, Uninit<Synchronization>>(
-        trusted bray.runtime.bootstrap.domain.synchronization_storage(),
-        trusted synchronization_pointer()
-    );
+    let synchronization = trusted &synchronization_pointer().*;
 
     return core.atomic.load<u64, 1>(&synchronization.main);
 }

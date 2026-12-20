@@ -41,7 +41,7 @@ trusted internal func borrow_native_owner(pos input: &DataPointer<Owner>) -> &Ow
 
     trusted permit(input, pointer);
 
-    let owner = trusted std.memory.borrow_from<Owner, DataPointer<Owner>>(input, pointer);
+    let owner = trusted &pointer.*;
 
     let owned = trusted lambda(pos input: &DataPointer<Owner>, pos owner: &Owner)
         requires(trusted native_owner_slot(owner = input))

@@ -40,7 +40,7 @@ struct SpinLockGuard<T>
     {
         let value = self.pointer();
 
-        return trusted std.memory.borrow_mut_from<T, SpinLockGuard<T>>(&mut self, value);
+        return trusted &mut value.*;
     }
 
     consume func unlock() {}

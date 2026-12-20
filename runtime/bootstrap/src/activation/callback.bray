@@ -191,7 +191,7 @@ trusted internal func borrow_invocation(
 
     trusted permit(pointer);
 
-    return trusted std.memory.borrow_mut_from<Invocation, DataPointer<Invocation>>(input, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func admit(
@@ -386,8 +386,5 @@ trusted internal func execution(pos owner: &Invocation) -> &bray.runtime.bootstr
 
     trusted permit(owner);
 
-    return trusted std.memory.borrow_from<bray.runtime.bootstrap.activation.requirements.Execution, Invocation>(
-        owner,
-        owner.execution
-    );
+    return trusted &owner.execution.*;
 }

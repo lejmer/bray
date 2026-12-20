@@ -37,7 +37,7 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
 
     trusted authorize(owner, pointer);
 
-    return trusted std.memory.borrow_from<Worker, WorkerReference>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 // The selected native admission boundary runs below the public worker service.

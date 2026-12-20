@@ -405,10 +405,7 @@ trusted internal func current_control() -> Control?
         );
     };
 
-    let synchronization = trusted std.memory.borrow_from<
-        bray.runtime.bootstrap.host.Synchronization,
-        Uninit<bray.runtime.bootstrap.host.Synchronization>
-    >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
     let mut address: usize = 0;
 
@@ -456,10 +453,7 @@ trusted internal func task_control() -> Control?
         );
     };
 
-    let synchronization = trusted std.memory.borrow_from<
-        bray.runtime.bootstrap.host.Synchronization,
-        Uninit<bray.runtime.bootstrap.host.Synchronization>
-    >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
     let address = core.atomic.load<usize, 1>(&synchronization.task_control);
 
@@ -476,10 +470,7 @@ trusted internal func task_control() -> Control?
 trusted internal func register_task_control(pos selected: Control)
     uses(raw_memory, unchecked_alias)
 {
-    let synchronization = trusted std.memory.borrow_from<
-        bray.runtime.bootstrap.host.Synchronization,
-        Uninit<bray.runtime.bootstrap.host.Synchronization>
-    >(&bray.runtime.bootstrap.host.SYNCHRONIZATION, trusted bray.runtime.bootstrap.host.synchronization_pointer());
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
     if core.atomic.load<usize, 0>(&synchronization.task_control) == 0
     {

@@ -102,7 +102,7 @@ trusted internal func binding_driver(pos context: DataPointer<Context>) -> Curre
 
     trusted permit(context);
 
-    let value = trusted std.memory.borrow_from<Context, DataPointer<Context>>(&context, context);
+    let value = trusted &context.*;
 
     trusted acquire_view(value);
 

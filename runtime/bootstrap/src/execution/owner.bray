@@ -142,7 +142,7 @@ trusted internal func owned_context(pos owner: &bray.runtime.bootstrap.host.Exec
 
     trusted permit(owner, pointer);
 
-    return trusted std.memory.borrow_from<Context, bray.runtime.bootstrap.host.ExecutionOwner>(owner, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func borrow_execution(pos owner: &bray.runtime.bootstrap.host.ExecutionOwner) -> Current

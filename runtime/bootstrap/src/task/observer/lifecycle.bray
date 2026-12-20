@@ -407,7 +407,7 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
 
     trusted permit(&owner.*, pointer);
 
-    return trusted std.memory.borrow_mut_from<Outcomes, Projection>(&mut owner.projection, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func take_collected_report(

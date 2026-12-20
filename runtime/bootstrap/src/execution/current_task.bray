@@ -48,7 +48,7 @@ trusted internal func current_task(pos selected: &Current) -> (&bray.runtime.boo
 
     trusted permit(selected, pointer);
 
-    return trusted std.memory.borrow_from<bray.runtime.bootstrap.task.Reference, Current>(selected, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func take_task_view(

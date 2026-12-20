@@ -141,7 +141,7 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
                     )
                     executes(pure, total) {{}};
                 trusted permit(address);
-                return trusted std.memory.borrow_from<Owner, DataPointer<Owner>>(input, address);
+                return trusted &address.*;
             }}
             trusted func clear_slot(pos capability: &mut bool, pos address: DataPointer<Owner>)
                 requires(trusted slot(pointer = address))
@@ -161,7 +161,7 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
                     )
                     executes(pure, total) {{}};
                 trusted permit(address);
-                let borrowed = trusted std.memory.borrow_mut_from<Owner, bool>(capability, address);
+                let borrowed = trusted &mut address.*;
                 borrowed.slot = none;
             }}
             trusted func visit(pos owner: &Owner, pos callback: Callback)

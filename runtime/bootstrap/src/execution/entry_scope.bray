@@ -197,7 +197,7 @@ trusted internal func borrow_native_scope(pos input: &DataPointer<u8>) -> &Entry
 
     trusted readable(input, pointer);
 
-    let owner = trusted std.memory.borrow_from<EntryScope, DataPointer<u8>>(input, pointer);
+    let owner = trusted &pointer.*;
 
     let owned = trusted lambda(pos input: &DataPointer<u8>, pos owner: &EntryScope)
         requires(trusted native_scope_initialized(owner = input))

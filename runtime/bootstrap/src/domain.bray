@@ -294,7 +294,7 @@ trusted internal func anchor<T>(pos binding: &Binding, pos pointer: DataPointer<
 
     trusted authorize(binding, pointer);
 
-    return trusted std.memory.borrow_from<Uninit<T>, Binding>(binding, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.HostOwner>

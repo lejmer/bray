@@ -54,10 +54,6 @@ define_catalog_enum! {
         UninitAssumeInitialized => "UninitAssumeInitialized",
         /// Moves an initialized represented value out of protected storage.
         UninitMove => "UninitMove",
-        /// Constructs a shared borrow anchored to an explicit owner.
-        BorrowFrom => "BorrowFrom",
-        /// Constructs a mutable borrow anchored to an explicit scoped capability.
-        BorrowMutFrom => "BorrowMutFrom",
         /// Computes the size of a type.
         MemorySizeOf => "MemorySizeOf",
         /// Computes the alignment of a type.
@@ -513,8 +509,6 @@ impl ImplementationHook {
         Self::UninitWrite,
         Self::UninitAssumeInitialized,
         Self::UninitMove,
-        Self::BorrowFrom,
-        Self::BorrowMutFrom,
         Self::MemorySizeOf,
         Self::MemoryAlignOf,
         Self::MemoryStrideOf,

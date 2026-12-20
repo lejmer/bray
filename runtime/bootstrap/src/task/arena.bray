@@ -168,7 +168,7 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
 
     trusted permit(owner);
 
-    return trusted std.memory.borrow_from<Arena, ArenaReference>(owner, owner.pointer.address);
+    return trusted &owner.pointer.address.*;
 }
 
 trusted internal func retain_arena(pos owner: &ArenaReference) -> ArenaReference
@@ -258,7 +258,7 @@ trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entrie
 
     trusted permit(&anchor.*, pointer);
 
-    return trusted std.memory.borrow_mut_from<Entries, ArenaAnchor>(anchor, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func take_arena(pos owner: ArenaReference?) -> ArenaReference
@@ -384,7 +384,7 @@ trusted internal func borrow_arena_reference(pos input: &DataPointer<ArenaRefere
 
     trusted permit(input, pointer);
 
-    return trusted std.memory.borrow_from<ArenaReference, DataPointer<ArenaReference>>(input, pointer);
+    return trusted &pointer.*;
 }
 
 @abi(c)

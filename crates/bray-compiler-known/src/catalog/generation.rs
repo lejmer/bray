@@ -723,8 +723,6 @@ mod tests {
             "StandardMemoryAllocate",
             "StandardMemoryAllocateBuffer",
             "StandardMemoryAssumeInitialized",
-            "StandardMemoryBorrowFrom",
-            "StandardMemoryBorrowMutFrom",
             "StandardMemoryRawBufferRelocate",
             "StandardMemoryRawBufferPush",
             "StandardMemoryRawBufferPop",

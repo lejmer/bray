@@ -1,7 +1,6 @@
 use super::fixtures::{
     body_belongs_to, production_host_compilation, production_sync_compilation, production_sync_compilation_for_target,
 };
-use crate::test_support::source_function_body_key;
 use bray_diagnostics::DiagnosticKind;
 
 #[test]
@@ -96,12 +95,6 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
                 ""
             };
 
-            let marker_argument = if transport {
-                "marker_view"
-            } else {
-                "marker"
-            };
-
             let observation_argument = if transport {
                 format!("{observation}_view")
             } else {
@@ -151,7 +144,7 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
                 uses(raw_memory, unchecked_alias)
             {{
                 {transported}
-                let alias = trusted std.memory.borrow_from<core.atomic.Atomic<u32>, Marker>({marker_argument}, pointer);
+                let alias = trusted &pointer.*;
                 core.atomic.store<u32, 0>(alias, 1);
                 observe_{observation}({observation_argument});
             }}
@@ -179,57 +172,32 @@ fn unknown_atomic_aliases_preserve_markers_but_revoke_content_observations() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_raw_synchronization_pointer_does_not_grant_safe_atomic_access() {
-    use bray_binder::SymbolQueryProvider;
-    use bray_symbols::{CallableContractsQuery, CallableSymbolId, SymbolQueryRequest};
+    let source = r#"
+    module app;
 
-    for memory in ["core.memory", "std.memory"] {
-        let source = r#"
-        module app;
+    using core.atomic;
+    using core.memory;
+    using internal bray.runtime.bootstrap.host;
 
-        using core.atomic;
-        using MEMORY;
-        using internal bray.runtime.bootstrap.host;
+    func production_probe()
+    {
+        let pointer = trusted bray.runtime.bootstrap.host.synchronization_pointer();
+        let borrowed = trusted &pointer.*;
 
-        func production_probe()
-        {
-            let pointer = trusted bray.runtime.bootstrap.host.synchronization_pointer();
-            let borrowed = trusted MEMORY.borrow_from<bray.runtime.bootstrap.host.Synchronization, Uninit<bray.runtime.bootstrap.host.Synchronization>>(
-                &bray.runtime.bootstrap.host.SYNCHRONIZATION, pointer
-            );
-
-            core.atomic.store<u64, 2>(&borrowed.lock, 0);
-        }
-    "#.replace("MEMORY", memory);
-
-        let compilation = production_host_compilation(&source);
-
-        let key = source_function_body_key(&compilation, "production_probe");
-
-        let source_id = key.source().syntax().source_id();
-
-        let callable = compilation
-            .symbol_graph()
-            .expect("the fixture retains its symbols")
-            .symbol_for_key(key.declared_owner())
-            .and_then(CallableSymbolId::try_from_any)
-            .expect("the probe body has its declared callable");
-
-        let checked = compilation
-            .binding_context(&compilation.state.cancellation)
-            .expect("the fixture retains its binding context")
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
-            .expect("the production caller retains its capability contract");
-
-        let diagnostics = checked
-            .diagnostics()
-            .iter()
-            .filter(|diagnostic| diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id))
-            .collect::<Vec<_>>();
-
-        assert!(
-            diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                == DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
-            "{diagnostics:?}"
-        );
+        core.atomic.store<u64, 2>(&borrowed.lock, 0);
     }
+"#;
+
+    let compilation = production_host_compilation(source);
+
+    let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
+
+    let diagnostics = checked.diagnostics().iter().collect::<Vec<_>>();
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
+        "{diagnostics:?}"
+    );
 }

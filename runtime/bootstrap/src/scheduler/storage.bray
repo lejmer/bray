@@ -146,7 +146,7 @@ trusted internal func borrow_reference(
 
     trusted permit(pointer);
 
-    return trusted std.memory.borrow_from<Reference, DataPointer<Reference>>(input, pointer);
+    return trusted &pointer.*;
 }
 
 trusted internal func domain(pos owner: &Reference) -> &Domain
@@ -172,7 +172,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
         return owner.pointer.address;
     };
 
-    return trusted std.memory.borrow_from<Domain, Reference>(owner, trusted pointer(owner));
+    return trusted &pointer(owner).*;
 }
 
 trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>

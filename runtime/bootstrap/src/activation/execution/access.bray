@@ -89,10 +89,7 @@ trusted internal func access(
 
     let pointer = cursor.pointer;
 
-    return trusted std.memory.borrow_mut_from<
-        bray.runtime.bootstrap.activation.Header,
-        bray.runtime.bootstrap.activation.run.Cursor
-    >(cursor, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func root(
@@ -111,10 +108,7 @@ trusted internal func root(
 
     let pointer = cursor.root;
 
-    return trusted std.memory.borrow_mut_from<
-        bray.runtime.bootstrap.activation.Header,
-        bray.runtime.bootstrap.activation.run.Cursor
-    >(cursor, pointer);
+    return trusted &mut pointer.*;
 }
 
 trusted internal func describe(

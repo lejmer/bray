@@ -304,8 +304,6 @@ pub(super) const fn format_english_memory_operation(operation: DiagnosticMemoryO
         DiagnosticMemoryOperation::ProtectedStorageWrite => "protected storage initialization",
         DiagnosticMemoryOperation::AssumeInitialized => "assume initialized operation",
         DiagnosticMemoryOperation::MoveInitialized => "move initialized operation",
-        DiagnosticMemoryOperation::AnchoredSharedBorrow => "anchored shared borrow creation",
-        DiagnosticMemoryOperation::AnchoredMutableBorrow => "anchored mutable borrow creation",
         DiagnosticMemoryOperation::AddressOf => "shared address operation",
         DiagnosticMemoryOperation::MutableAddressOf => "mutable address operation",
         DiagnosticMemoryOperation::NullPointer => "null pointer construction",

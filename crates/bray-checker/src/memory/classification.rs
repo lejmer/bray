@@ -233,22 +233,6 @@ where
             CheckedMemoryOperationKind::UninitAssumeInitialized { element: one_type_argument(types)? }
         }
         ImplementationHook::UninitMove => CheckedMemoryOperationKind::UninitMove { element: one_type_argument(types)? },
-        ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom => {
-            let [pointee, _authority] = types else {
-                panic!(
-                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in classify_direct_memory_operation"
-                );
-            };
-
-            CheckedMemoryOperationKind::BorrowFrom {
-                kind: if hook == ImplementationHook::BorrowFrom {
-                    MemoryAddressKind::Shared
-                } else {
-                    MemoryAddressKind::Mutable
-                },
-                pointee: *pointee,
-            }
-        }
         ImplementationHook::AddressOf | ImplementationHook::AddressOfMut => CheckedMemoryOperationKind::Address {
             kind: if hook == ImplementationHook::AddressOf {
                 MemoryAddressKind::Shared
@@ -359,8 +343,6 @@ const fn memory_operation_requires_complete_pointee(hook: ImplementationHook) ->
             | ImplementationHook::UninitWrite
             | ImplementationHook::UninitAssumeInitialized
             | ImplementationHook::UninitMove
-            | ImplementationHook::BorrowFrom
-            | ImplementationHook::BorrowMutFrom
             | ImplementationHook::RawPointerOffset
             | ImplementationHook::RawPointerRead
             | ImplementationHook::RawPointerWrite
@@ -793,16 +775,6 @@ mod tests {
                     ImplementationHook::UninitMove,
                     vec![ty],
                     CheckedMemoryOperationKind::UninitMove { element: ty },
-                ),
-                (
-                    ImplementationHook::BorrowFrom,
-                    vec![ty, ty],
-                    CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Shared, pointee: ty },
-                ),
-                (
-                    ImplementationHook::BorrowMutFrom,
-                    vec![ty, ty],
-                    CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
                 ),
                 (
                     ImplementationHook::AddressOf,
