@@ -198,12 +198,12 @@
       }
     },
     {
-      "name": "TakeIncomingReport",
+      "name": "ReportPanic",
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
         "item": "UnitTranslator::translate_operation",
-        "handles": "MirOperationKind::TakeIncomingReport"
+        "handles": "MirOperationKind::ReportPanic"
       }
     },
     {
@@ -627,15 +627,6 @@
       }
     },
     {
-      "name": "TakeCallReport",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/control.rs",
-        "item": "UnitTranslator::translate_terminator",
-        "handles": "MirTerminatorKind::TakeCallReport"
-      }
-    },
-    {
       "name": "BeginCleanup",
       "disposition": "translated",
       "production": {
@@ -807,7 +798,7 @@
     },
     {
       "name": "MirProjectionKind",
-      "variants": ["Dereference", "Field", "TupleField", "ElementFromStart", "ElementFromEnd", "Index", "Slice", "Variant", "ActiveUnionPayloadField", "ActiveUnionPayloadElement", "NullableValue", "OwnedStorage"],
+      "variants": ["Dereference", "Field", "TupleField", "ElementFromStart", "ElementFromEnd", "Index", "Slice", "Variant", "ActiveUnionPayloadField", "ActiveUnionPayloadElement", "NullableValue", "OwnedStorage", "OwnedTarget"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/place.rs",
         "item": "UnitTranslator::project_place"
