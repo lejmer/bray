@@ -33,6 +33,9 @@ impl BodyPremises<'_> {
             let source = source(self.unit, call.location);
             let with = self.called_with(call);
 
+            // What ends inside of a value is a part of it.
+            let inside = matches!(call.with, CalledWith::Ended { inside: true, .. });
+
             for promise in self.clauses.promises {
                 if promise.effect != PromisedEffect::Total {
                     continue;
@@ -58,7 +61,7 @@ impl BodyPremises<'_> {
                         sizes[caller]
                             .iter()
                             .zip(&start)
-                            .map(|(before, start)| self.change(&mut facts, (size, &next), (before, start), &call.with))
+                            .map(|(before, start)| self.change(&mut facts, (size, &next), (before, start), inside))
                             .collect()
                     })
                     .collect();
@@ -68,6 +71,46 @@ impl BodyPremises<'_> {
         }
 
         Ok(found)
+    }
+
+    /// Returns how the sizes of the inputs where the body returns compare to those where it started, at each of some
+    /// returns. Each return counts as a call from the body to itself.
+    pub(in crate::body) fn returned_sizes(
+        &self,
+        known: &KnownFacts,
+        sizes: &[InputSize],
+        returns: &[BodyLocation],
+    ) -> Vec<CallSizes> {
+        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+        let start = sizes.iter().map(|size| self.sized(size, &inputs)).collect::<Vec<_>>();
+
+        returns
+            .iter()
+            .map(|location| {
+                let mut facts = self.at(known, *location);
+
+                let returned = self.terms.at(*location, |terms| {
+                    self.inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>()
+                });
+
+                let mut returned_sizes = CallSizes::unknown(0, 0, source(self.unit, *location));
+
+                returned_sizes.changes = sizes
+                    .iter()
+                    .map(|size| {
+                        let next = self.sized(size, &returned);
+
+                        sizes
+                            .iter()
+                            .zip(&start)
+                            .map(|(before, start)| self.change(&mut facts, (size, &next), (before, start), false))
+                            .collect()
+                    })
+                    .collect();
+
+                returned_sizes
+            })
+            .collect()
     }
 
     /// Returns what the inputs of a called declaration hold when the call starts, as far as it's known.
@@ -119,17 +162,14 @@ impl BodyPremises<'_> {
         facts: &mut Facts,
         (size, next): (&InputSize, &ExecutionCondition),
         (before, start): (&InputSize, &ExecutionCondition),
-        with: &CalledWith,
+        inside: bool,
     ) -> SizeChange {
         if next.contains_unknown() || start.contains_unknown() {
             return SizeChange::Unknown;
         }
 
-        let inside = matches!(with, CalledWith::Ended { inside: true, .. });
-
         match (self.number_type(size.kind), self.number_type(before.kind)) {
             (None, None) => {
-                // What ends inside of a value is a part of it.
                 if is_part(next, start) || inside && next == start {
                     SizeChange::Smaller
                 } else if next == start {

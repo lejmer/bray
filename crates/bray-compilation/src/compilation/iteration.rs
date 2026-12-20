@@ -11,11 +11,17 @@ use bray_checker::{
     CandidateSelection, DefaultSemanticSelector, IterationSourceCandidate, IterationSourceSelectionRequest,
     SemanticSelector,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_compiler_known::RepresentationRole;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+};
+use bray_source::SourceSpan;
 use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantValueKind, ImplementationCandidate, ImplementationInstanceData,
-    ImplementationRequirementKey, IntegerConstant, IntegerSign, TargetSizedIntegerType, TraitCallableMemberSymbolId,
-    TypeData, TypeId,
+    BorrowKind, CheckedConstraintKind, ConstantTermData, ConstantValueKind, ImplementationCandidate,
+    ImplementationInstanceData, ImplementationRequirementKey, ImplementationSelection, IntegerConstant, IntegerSign,
+    NamedTypeSymbolId, StructSymbolId, TargetSizedIntegerType, TraitCallableMemberSymbolId, TraitSymbolId, TypeData,
+    TypeId,
 };
 
 use super::Compilation;
@@ -166,6 +172,19 @@ impl Compilation {
 
         let selected = match selection {
             CandidateSelection::Selected(selection) => {
+                let selection =
+                    if self.is_finite_cursor(&binding_context, selection.cursor_type(), &evidence, cancellation)? {
+                        selection.finite()
+                    } else {
+                        selection
+                    };
+
+                if let Some(error) = self.fold_requirement_error(bound, key.expression(), &selection, cancellation)? {
+                    diagnostics.add(error);
+
+                    return Ok(DiagnosticResult::new(None, diagnostics));
+                }
+
                 let exact_count = iteration_exact_count(
                     bound,
                     semantics.literals(),
@@ -184,6 +203,120 @@ impl Compilation {
         };
 
         Ok(DiagnosticResult::new(selected, diagnostics))
+    }
+
+    /// Returns the error for `all` or `any` over a source whose elements aren't `bool`, or whose cursor doesn't
+    /// implement `FiniteIterator`, as their declarations require.
+    fn fold_requirement_error(
+        &self,
+        bound: &BoundUnit,
+        expression: BoundExpressionId,
+        selection: &SelectedIterationSource,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let Some(BoundExpression::Structured(fold)) = bound.view().expression(expression) else {
+            return Ok(None);
+        };
+
+        if !matches!(
+            fold.kind(),
+            BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold
+        ) {
+            return Ok(None);
+        }
+
+        let values = self.semantic_value_store()?;
+
+        let boolean = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
+
+        let (kind, label, ty) = match values.type_data(selection.element_type()) {
+            TypeData::Named {
+                definition: NamedTypeSymbolId::Struct(definition), ..
+            } if Some(*definition) == boolean => {
+                if selection.is_finite() {
+                    return Ok(None);
+                }
+
+                (
+                    DiagnosticKind::CheckingFoldCursorNotFinite,
+                    DiagnosticLabelKind::FoldCursorNotFinite,
+                    selection.cursor_type(),
+                )
+            }
+            _ => (
+                DiagnosticKind::CheckingFoldElementNotBool,
+                DiagnosticLabelKind::FoldElementNotBool,
+                selection.element_type(),
+            ),
+        };
+
+        let source = bound
+            .view()
+            .expression(selection.source())
+            .expect("an iteration source belongs to its unit")
+            .origin()
+            .source_anchor()
+            .syntax();
+
+        let span = SourceSpan::new(source.source_id(), source.range());
+        let checker = self.checker_context(cancellation)?;
+        let ty = bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?;
+
+        let error = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_type(ty))
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(label, span));
+
+        Ok(Some(if kind == DiagnosticKind::CheckingFoldCursorNotFinite {
+            error.with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementFiniteIterator))
+        } else {
+            error
+        }))
+    }
+
+    /// Returns the built-in `FiniteIterator` trait.
+    pub(in crate::compilation) fn finite_iterator_trait(&self) -> Result<TraitSymbolId, FactQueryError> {
+        Ok(bray_compiler_known::CompilerKnownDeclarationKey::try_new("FiniteIterator")
+            .and_then(|key| {
+                self.available_compiler_known_symbols()
+                    .declaration_symbol::<TraitSymbolId>(&key)
+            })
+            .ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Fact(CompilationFactKey::ProductSemantics),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                )
+            })?)
+    }
+
+    /// Whether a cursor type implements `FiniteIterator` where the `evidence` constraints hold.
+    fn is_finite_cursor(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        cursor: TypeId,
+        evidence: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let requirement = implementation_requirement(
+            binding_context.semantic_values(),
+            cursor,
+            self.finite_iterator_trait()?,
+            [],
+            [],
+        )?;
+
+        if evidence.contains(&CheckedConstraintKind::TraitSatisfaction {
+            subject: requirement.subject(),
+            application: requirement.trait_application(),
+        }) {
+            return Ok(true);
+        }
+
+        let selection = self.implementation_selection_with_constraint_evidence(requirement, evidence, cancellation)?;
+
+        Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
     }
 
     fn iteration_candidates(
@@ -1117,6 +1250,8 @@ mod tests {
             "    {\n",
             "    }\n",
             "}\n",
+            "\n",
+            "impl ItemsCursor(FiniteIterator) {}\n",
             "\n",
             "func main()\n",
             "{\n",

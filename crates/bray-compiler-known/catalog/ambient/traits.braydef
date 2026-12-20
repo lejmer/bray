@@ -111,4 +111,14 @@ scope Ambient at ambient {
 
         surface { mut func next() -> Element? borrows(self); }
     }
+
+    declaration FiniteIterator {
+        surface { trait FiniteIterator {} }
+    }
+
+    declaration FiniteIteratorRemaining {
+        owner FiniteIterator;
+
+        surface { func remaining() -> usize? executes(pure, total) { return none; } }
+    }
 }

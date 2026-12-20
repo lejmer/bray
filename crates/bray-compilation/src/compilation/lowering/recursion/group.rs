@@ -200,7 +200,7 @@ impl Compilation {
         Ok(errors)
     }
 
-    fn is_unsigned_integer(&self, values: &SemanticValueStore, ty: TypeId) -> bool {
+    pub(super) fn is_unsigned_integer(&self, values: &SemanticValueStore, ty: TypeId) -> bool {
         self.available_compiler_known_symbols()
             .type_representation(values, ty)
             .and_then(RepresentationRole::integer_representation)

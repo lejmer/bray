@@ -337,6 +337,15 @@ define_diagnostic_kinds! {
     CheckingMutuallyBorrowingOwners,
     /// An async body keeps a value that isn't transferable across an `await` without requiring one thread.
     CheckingValueKeptAcrossAwait,
+    /// A cursor's `next` can return an element without getting closer to its end, although its type implements
+    /// `FiniteIterator`.
+    CheckingUnendingFiniteIterator,
+    /// A type implements `FiniteIterator` without implementing `Iterator` under the same conditions.
+    CheckingFiniteIteratorWithoutIterator,
+    /// `all` or `any` iterates a source whose elements aren't `bool`.
+    CheckingFoldElementNotBool,
+    /// `all` or `any` iterates a source whose cursor doesn't implement `FiniteIterator`.
+    CheckingFoldCursorNotFinite,
     /// A standalone expression produces a value that is not explicitly discarded.
     CheckingIgnoredExpressionResult,
     /// A half-open range uses an element type outside the integer representations.
@@ -929,6 +938,10 @@ impl DiagnosticKind {
             Self::CheckingGenericTypeConstraintUnsatisfied => 7158,
             Self::CheckingMutuallyBorrowingOwners => 7159,
             Self::CheckingValueKeptAcrossAwait => 7160,
+            Self::CheckingUnendingFiniteIterator => 7167,
+            Self::CheckingFiniteIteratorWithoutIterator => 7168,
+            Self::CheckingFoldElementNotBool => 7169,
+            Self::CheckingFoldCursorNotFinite => 7170,
             Self::CheckingIgnoredExpressionResult => 7131,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
@@ -1311,6 +1324,10 @@ impl DiagnosticKind {
             Self::CheckingGenericTypeConstraintUnsatisfied => "checking_generic_type_constraint_unsatisfied",
             Self::CheckingMutuallyBorrowingOwners => "checking_mutually_borrowing_owners",
             Self::CheckingValueKeptAcrossAwait => "checking_value_kept_across_await",
+            Self::CheckingUnendingFiniteIterator => "checking_unending_finite_iterator",
+            Self::CheckingFiniteIteratorWithoutIterator => "checking_finite_iterator_without_iterator",
+            Self::CheckingFoldElementNotBool => "checking_fold_element_not_bool",
+            Self::CheckingFoldCursorNotFinite => "checking_fold_cursor_not_finite",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,

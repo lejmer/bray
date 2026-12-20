@@ -175,6 +175,14 @@ pub enum DiagnosticLabelKind {
     UnsatisfiedTypeCondition,
     /// Label for a written type whose values can only exist on the main thread.
     MainThreadOnlyType,
+    /// Label for a return that gives an element without the cursor getting closer to its end.
+    ElementWithoutProgress,
+    /// Label for an implementation of `FiniteIterator` whose type doesn't implement `Iterator`.
+    FiniteIteratorWithoutIterator,
+    /// Label for the source of `all` or `any` whose elements aren't `bool`.
+    FoldElementNotBool,
+    /// Label for the source of `all` or `any` whose cursor doesn't implement `FiniteIterator`.
+    FoldCursorNotFinite,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
@@ -323,6 +331,10 @@ impl DiagnosticLabelKind {
             Self::InvalidDeclaration => "invalid_declaration",
             Self::UnsatisfiedTypeCondition => "unsatisfied_type_condition",
             Self::MainThreadOnlyType => "main_thread_only_type",
+            Self::ElementWithoutProgress => "element_without_progress",
+            Self::FiniteIteratorWithoutIterator => "finite_iterator_without_iterator",
+            Self::FoldElementNotBool => "fold_element_not_bool",
+            Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",

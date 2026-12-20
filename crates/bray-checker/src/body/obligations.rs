@@ -595,6 +595,15 @@ impl<'body> Obligations<'body> {
         self.premises.call_sizes(self.known()?, caller, sizes, calls)
     }
 
+    /// Returns how the sizes of the inputs where the body returns at some `returns` compare to those where it started.
+    pub fn returned_sizes(
+        &self,
+        sizes: &[InputSize],
+        returns: &[BodyLocation],
+    ) -> Result<Vec<CallSizes>, SemanticValueStoreError> {
+        Ok(self.premises.returned_sizes(self.known()?, sizes, returns))
+    }
+
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
     /// declared domain of the finalizer must promise `pure` and `total`, its entry must hold for the owner there, and
     /// its postconditions must give a successful result.

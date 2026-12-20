@@ -708,6 +708,8 @@ impl InterruptedCursor(Iterator)
     }
 }
 
+impl InterruptedCursor(FiniteIterator) {}
+
 func interrupted_iteration_source() -> InterruptedIterable
 {
     let owned = Source

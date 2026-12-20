@@ -66,6 +66,10 @@ scope Ambient at ambient {
         surface { mut func next() -> T? borrows() {} }
     }
 
+    declaration RangeFiniteIteratorImplementation {
+        surface { impl RangeFiniteIterator = Range<T>(FiniteIterator) with(T: RangeElement) {} }
+    }
+
     declaration RangeSharedIterableImplementation {
         surface { impl RangeSharedIterable = &Range<T>(Iterable) with(T: RangeElement) {} }
     }

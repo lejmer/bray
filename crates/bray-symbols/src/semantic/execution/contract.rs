@@ -13,37 +13,17 @@ pub enum CallableExecutionObligation<C> {
     /// A property on every valid input, or on one identified entry domain.
     #[semantic(tag = 1)]
     Property(ExecutionProperty, Option<C>),
-    /// Deterministic observation relative to direct mutable input referents.
-    /// This internal proof does not establish caller-visible purity.
-    #[semantic(tag = 2)]
-    Observation,
-    /// Completion of a checked observational provider, retaining implementation premises.
-    #[semantic(tag = 3)]
-    Termination,
-    /// Every successful step progresses a finite retained cursor.
-    #[semantic(tag = 4)]
-    FiniteIteration,
     /// A normal-completion predicate.
-    #[semantic(tag = 5)]
+    #[semantic(tag = 2)]
     Postcondition(C),
 }
 
 impl<C: Copy> CallableExecutionObligation<C> {
-    /// Whether this is checked implementation metadata rather than a source execution promise.
-    pub const fn is_internal(self) -> bool {
-        matches!(self, Self::Observation | Self::Termination | Self::FiniteIteration)
-    }
-
-    /// Whether a proof cycle would assume its own completion.
-    pub const fn requires_acyclic_proof(self) -> bool {
-        !matches!(self, Self::Property(ExecutionProperty::Pure, _) | Self::Observation)
-    }
-
     /// Returns the property when this is an execution obligation.
     pub const fn property(self) -> Option<ExecutionProperty> {
         match self {
             Self::Property(property, _) => Some(property),
-            Self::Postcondition(_) | Self::Observation | Self::Termination | Self::FiniteIteration => None,
+            Self::Postcondition(_) => None,
         }
     }
 }

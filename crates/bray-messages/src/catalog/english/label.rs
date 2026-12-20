@@ -347,6 +347,18 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MainThreadOnlyType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type can only exist on the main thread",
         )]),
+        DiagnosticLabelKind::ElementWithoutProgress => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this returns an element without getting closer to the end",
+        )]),
+        DiagnosticLabelKind::FiniteIteratorWithoutIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type has no `Iterator` implementation here",
+        )]),
+        DiagnosticLabelKind::FoldElementNotBool => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "these elements aren't `bool` values",
+        )]),
+        DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this source may give elements forever",
+        )]),
         DiagnosticLabelKind::MutuallyBorrowingOwner => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this value ends here, and its end runs cleanup code",
         )]),

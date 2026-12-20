@@ -884,6 +884,21 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EndValueBeforeAwait
                 ),
             ),
+            Self::CheckingUnendingFiniteIterator => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::FiniteIteratorPromise,
+                    DiagnosticNoteKind::ShrinkCursorBeforeElement
+                ),
+            ),
+            Self::CheckingFiniteIteratorWithoutIterator | Self::CheckingFoldElementNotBool => {
+                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
+            }
+            Self::CheckingFoldCursorNotFinite => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::ImplementFiniteIterator]),
+            ),
             Self::CheckingTriedValueNotResult | Self::CheckingPropagatedValueNotNullable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
