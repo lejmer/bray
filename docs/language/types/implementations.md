@@ -607,7 +607,7 @@ trait Iterator
     type Element;
 
     mut func next() -> Element?
-        borrows(self);
+        borrows(&mut self);
 }
 ```
 
@@ -615,7 +615,7 @@ trait Iterator
 natural exhaustion. Once a cursor returns `none`, every later call to `next` on that cursor must return `none`. The
 cursor can mutate its own state while advancing.
 
-An element can borrow the cursor, as the `borrows(self)` clause states. It is then valid until the cursor is used again,
+An element can borrow the cursor, as the `borrows(&mut self)` clause states. It is then valid until the cursor is used again,
 and the cursor has to outlive it. A cursor can therefore lend mutable access to one element after another, without
 proving that it never returns the same element twice:
 
@@ -688,11 +688,11 @@ on the cursor:
 trait IndependentIterator = Iterator
 {
     mut func next() -> Element?
-        borrows(self.*);
+        borrows(self);
 }
 ```
 
-`self.*` stands for what the cursor holds, so an element can depend on that, but not on the cursor. `ReadCursor<T>`
+`self` stands for what the cursor holds, so an element can depend on that, but not on the cursor. `ReadCursor<T>`
 meets it, and `WriteCursor<T>` doesn't. A generic declaration that keeps elements while it advances a cursor states it:
 
 ```bray
@@ -729,10 +729,10 @@ impl Limit<I, E>(Iterator)
     type Element = E;
 
     mut func next() -> E?
-        borrows(self)
+        borrows(&mut self)
         when(I: IndependentIterator)
         {
-            borrows(self.*)
+            borrows(self)
         }
     {
         if self.remaining == 0

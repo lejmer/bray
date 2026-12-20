@@ -194,7 +194,7 @@ trait ElementIndex<Selector>
     type Output;
 
     func index(pos selector: &Selector) -> &Output
-        borrows(self);
+        borrows(&self);
 }
 
 trait MutableElementIndex<Selector>
@@ -202,7 +202,7 @@ trait MutableElementIndex<Selector>
     type Output;
 
     mut func index(pos selector: &Selector) -> &mut Output
-        borrows(self);
+        borrows(&mut self);
 }
 ```
 
@@ -214,7 +214,7 @@ trait SliceIndex<Bound>
     type Output;
 
     func slice(pos start: Bound?, pos end: Bound?) -> &Output
-        borrows(self);
+        borrows(&self);
 }
 
 trait MutableSliceIndex<Bound>
@@ -222,7 +222,7 @@ trait MutableSliceIndex<Bound>
     type Output;
 
     mut func slice(pos start: Bound?, pos end: Bound?) -> &mut Output
-        borrows(self);
+        borrows(&mut self);
 }
 ```
 

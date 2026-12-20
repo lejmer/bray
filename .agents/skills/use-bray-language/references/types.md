@@ -297,10 +297,10 @@ impl Limit<I, E>(Iterator)
     type Element = E;
 
     mut func next() -> E?
-        borrows(self)
+        borrows(&mut self)
         when(I: IndependentIterator)
         {
-            borrows(self.*)
+            borrows(self)
         }
     {
         if self.remaining == 0
@@ -315,7 +315,7 @@ impl Limit<I, E>(Iterator)
 }
 ```
 
-A [refinement](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#trait-refinements) restates members of one trait with stronger contracts. Nothing implements it. A type meets it when its implementation's own member declarations promise at least as much, so state the strong contract on the member itself: `-> Ordering` for a total `compare`, and `borrows(self.*)` on a `next` whose elements depend only on what the cursor holds. Ask for a refinement in `with(...)`, and pass it on from parts with a `when(...)` guard. Use the built-in `TotalOrder<T>` for sorting and ordered keys, and `IndependentIterator` to keep elements while a cursor advances.
+A [refinement](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#trait-refinements) restates members of one trait with stronger contracts. Nothing implements it. A type meets it when its implementation's own member declarations promise at least as much, so state the strong contract on the member itself: `-> Ordering` for a total `compare`, and `borrows(self)` on a `next` whose elements depend only on what the cursor holds. Ask for a refinement in `with(...)`, and pass it on from parts with a `when(...)` guard. Use the built-in `TotalOrder<T>` for sorting and ordered keys, and `IndependentIterator` to keep elements while a cursor advances.
 
 ## Implementations and member selection
 

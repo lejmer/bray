@@ -162,6 +162,8 @@ Each entry is read like an expression evaluated when the call starts. Its root i
 `external`. The result can depend on what the entry's value depends on, as the same expression would in a body:
 
 - A parameter that is a borrow, such as `item`, has the lent borrow as its value.
+- `self` names the receiver, as in a method body. It stands for the borrows that the receiver holds. `&self` and
+  `&mut self` keep the receiver borrowed.
 - A borrow expression, such as `&item.name` or `&mut item.name`, is a borrow of that part. The result keeps the borrow
   through which it reaches the part, of the kind written, and reaches only that part.
 - Any other path has the value stored there. The result can depend on the borrows that this value holds, but not on the

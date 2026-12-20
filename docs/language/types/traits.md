@@ -278,7 +278,7 @@ trait Iterator
     type Element;
 
     mut func next() -> Element?
-        borrows(self);
+        borrows(&mut self);
 }
 ```
 
