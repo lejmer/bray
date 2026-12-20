@@ -106,8 +106,14 @@ synchronization authority. `movement_stable` prevents relocation while a depende
 `finalization_pending` prevents access after finalization or destruction begins.
 
 When trusted evidence shows that `valid_read`, `valid_write`, `initialized_range_as`, `device_valid_read`,
-`device_valid_write` or one of the six borrow state predicates holds for a pointer and a count, it also shows it for the
-same pointer and any smaller count.
+`device_valid_write` or one of the six borrow state predicates holds for a pointer and a count `n`, it also shows it:
+
+- for the same pointer and any smaller count.
+- for the pointer `i` elements later and the count `n - i`, when `i <= n`.
+
+`initialized_range_as` with a count of at least 1 also shows `initialized_as` for the same pointer. `aligned_for<T>` for
+a pointer also shows it for the pointer any number of elements later, because each element of a contiguous range of `T`
+is aligned for `T`.
 
 The count of `valid_read`, `valid_write`, `initialized_range_as` and the borrow state predicates, and the `bytes` of
 `owned_allocation`, are within the [size limit](layout-contracts.md#size-limit). Trusted code that establishes one of
