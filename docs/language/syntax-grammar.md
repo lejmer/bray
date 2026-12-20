@@ -1335,13 +1335,19 @@ uses-clause =
     "uses" "(" trusted-capability-sequence [ "," ] ")" ;
 
 borrows-clause =
-    "borrows" "(" [ access-path-sequence [ "," ] ] ")" ;
+    "borrows" "(" [ dependency-entry-sequence [ "," ] ] ")" ;
 
 writes-clause =
     "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
 
 access-path-sequence =
     access-expression { "," access-expression } ;
+
+dependency-entry-sequence =
+    dependency-entry { "," dependency-entry } ;
+
+dependency-entry =
+    [ "&" [ "mut" ] ] access-expression ;
 
 predicate-expression-sequence =
     predicate-expression { "," predicate-expression } ;

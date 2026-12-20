@@ -48,10 +48,10 @@ pub use constant::{
     ConstantModifiersSyntaxBuilder, TraitConstantMemberDeclarationSyntax, TraitConstantMemberDeclarationSyntaxBuilder,
 };
 pub use contract::{
-    BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder,
-    RequiresClauseSyntax, RequiresClauseSyntaxBuilder, StaticTypeOperandSyntax, TraitSatisfactionConstraintSyntax,
-    TypeEqualityConstraintSyntax, UsesClauseSyntax, UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
-    WritesClauseSyntax, WritesClauseSyntaxBuilder,
+    BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, DependencyEntrySyntax, DependencyEntrySyntaxBuilder,
+    EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder, RequiresClauseSyntax, RequiresClauseSyntaxBuilder,
+    StaticTypeOperandSyntax, TraitSatisfactionConstraintSyntax, TypeEqualityConstraintSyntax, UsesClauseSyntax,
+    UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
 };
 pub use directive::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, CopyDirectiveSyntax, CopyDirectiveSyntaxBuilder,

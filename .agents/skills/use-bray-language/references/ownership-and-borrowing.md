@@ -273,6 +273,18 @@ func preferred(pos first: &[u8], pos second: &[u8]) -> &[u8]
     return second;
 }
 
+func name_of(pos item: &Item) -> &string
+    borrows(&item.name)
+{
+    return &item.name;
+}
+
+func take_item(pos slot: &mut Slot<&Item>) -> &Item
+    borrows(slot.*)
+{
+    return slot.take();
+}
+
 func cursor(pos data: &[u8]) -> Cursor
 {
     return Cursor
@@ -290,7 +302,7 @@ func owned_buffer() -> Buffer
 }
 ```
 
-The result of `same` depends on the storage reached through `value`. `borrows(...)` limits the result to storage reachable from its entries, as `preferred` does for both of its parameters. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
+The result of `same` depends on the storage reached through `value`. `borrows(...)` lists everything the result can depend on, and the result depends on nothing else. `preferred` names both of its parameters. `name_of` borrows only one field. `take_item` names `slot.*`, the borrows held in the slot, so its result doesn't keep `slot` borrowed. An owned parameter, a raw pointer included, stands for what its value carries, and `borrows()` means that the result depends on no input. Without a clause, the result keeps every lent borrow its type has a place for. A `Cursor` carries the dependency of its `data` field and cannot outlive that storage. `owned_buffer` can return its local value because ownership moves into the result and no dependency on the local binding remains.
 
 ### Product and exact-thread roots
 

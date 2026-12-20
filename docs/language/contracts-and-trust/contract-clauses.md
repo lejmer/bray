@@ -65,29 +65,30 @@ whose semantic contract they define.
 
 A `uses(...)` clause lists trusted implementation capabilities used by a trusted declaration body.
 
-A `borrows(...)` clause limits what a call's result can depend on through the borrows lent to the call.
+A `borrows(...)` clause lists what a call's result can depend on.
 [Result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) defines its meaning.
 
 A `writes(...)` clause lists the storage a call can change.
 [Write sets](../callables/effects-and-capabilities.md#write-sets) defines its meaning.
 
-Each entry of a `borrows(...)` or `writes(...)` clause is an access path, read like the operand of a [borrow
-expression](../expressions/borrow-expressions.md). Its root is a parameter, `self`, a static, or `external`. An empty
-list states that nothing is reached. For example, `borrows()` states that the result depends on no borrow lent to the
-call, and `writes()` states that the call changes no storage its caller can reach.
+Each entry of a `writes(...)` clause is an access path, read like the operand of a [borrow
+expression](../expressions/borrow-expressions.md). Each entry of a `borrows(...)` clause is read like an expression: an
+access path, or a borrow expression whose operand is one. The root of an entry is a parameter, `self`, a static, or
+`external`. An empty list states that nothing is reached. For example, `borrows()` states that the result depends on no
+input, and `writes()` states that the call changes no storage its caller can reach.
 
 ```bray
 func label(pos item: &Item, style: &Style) -> &string
-    borrows(item.name)
+    borrows(&item.name)
     writes()
 {
     ...
 }
 ```
 
-Of the storage lent to it, the result of `label` reaches only `item.name`, and a call to `label` changes nothing the
-caller can reach. As in an expression, `item` names the parameter binding, `item.*` names the borrowed `Item`, and
-`item.name` names a field of that `Item`.
+The result of `label` borrows only `item.name`, and a call to `label` changes nothing the caller can reach. As in an
+expression, `item` names the parameter binding, `item.*` names the borrowed `Item`, and `item.name` names a field of
+that `Item`.
 
 Contract clauses are part of a declaration's semantic surface when they affect callers, implementers, dynamic dispatch,
 separate compilation, or public API compatibility.

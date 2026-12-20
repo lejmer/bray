@@ -155,15 +155,15 @@ For example, a function that lends the initialized elements can state that its r
 
 ```bray
 func initialized_elements<T>(pos buffer: &RawBuffer<T>) -> &[T]
-    borrows(buffer.pointer.address[0..buffer.initialized])
+    borrows(&buffer.pointer.address[0..buffer.initialized])
 {
     ...
 }
 ```
 
-The entry names a [raw place](../expressions/path-expressions.md#raw-places), so it needs no trust. It reaches only the
-initialized elements. The `owned_allocation` requirement of `RawBuffer<T>` and the `sole_ownership` requirement of its
-`OwnedPointer<T>` show that those elements don't overlap `buffer.pointer.address`, `buffer.capacity` or
+The entry borrows a [raw place](../expressions/path-expressions.md#raw-places), so it needs no trust. It reaches only
+the initialized elements. The `owned_allocation` requirement of `RawBuffer<T>` and the `sole_ownership` requirement of
+its `OwnedPointer<T>` show that those elements don't overlap `buffer.pointer.address`, `buffer.capacity` or
 `buffer.initialized`, so the borrow that the result keeps covers only the elements.
 
 `spare_pointer` exposes the beginning of the spare storage and preserves the trusted caller obligations needed to write

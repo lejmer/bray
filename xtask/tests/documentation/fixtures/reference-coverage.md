@@ -351,6 +351,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `borrows-clause`                       | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
 | `writes-clause`                        | `callables.md`               | `writes(counter.value, log.length)`                            |
 | `access-path-sequence`                 | `callables.md`               | `writes(counter.value, log.length)`                            |
+| `dependency-entry-sequence`            | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
+| `dependency-entry`                     | `ownership-and-borrowing.md` | `borrows(&item.name)`                                          |
 | `predicate-expression-sequence`        | `contracts-and-trust.md`     | `requires(length <= capacity, requested <= capacity - length)` |
 | `static-predicate-expression-sequence` | `contracts-and-trust.md`     | `with(T: Copyable, N > 0)`                                     |
 | `static-predicate-expression`          | `contracts-and-trust.md`     | `with(T: Copyable, N > 0)`                                     |

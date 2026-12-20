@@ -310,10 +310,53 @@ define_parenthesized_contract_clause_syntax! {
         open_paren_slot: "borrows_clause.open_paren_token",
         comma_slot: "borrows_clause.comma_token",
         close_paren_slot: "borrows_clause.close_paren_token",
-        items: access_paths,
-        push_item: push_access_path,
-        item_ty: AccessExpressionSyntax,
-        item_kind: SyntaxKind::AccessExpression,
+        items: entries,
+        push_item: push_entry,
+        item_ty: DependencyEntrySyntax,
+        item_kind: SyntaxKind::DependencyEntry,
+    }
+}
+
+define_source_syntax_node! {
+    /// One entry of a `borrows(...)` clause: an access path, or a borrow of one.
+    pub struct DependencyEntrySyntax {
+        builder: DependencyEntrySyntaxBuilder,
+        kind: SyntaxKind::DependencyEntry,
+        source_slot: "dependency_entry.source",
+        node_name: "dependency entry",
+        range_description: "dependency-entry",
+        debug_name: "DependencyEntrySyntax",
+        builder_debug_name: "DependencyEntrySyntaxBuilder",
+        skipped_syntax: false,
+        required_tokens: [],
+        optional_tokens: [
+            {
+                /// Returns the ampersand token of a borrow entry.
+                ampersand_token;
+                /// Appends the ampersand token.
+                push_ampersand_token;
+                kind: SyntaxKind::AmpersandToken;
+                slot: "dependency_entry.ampersand_token";
+            },
+            {
+                /// Returns the `mut` keyword of a mutable borrow entry.
+                mut_keyword;
+                /// Appends the `mut` keyword.
+                push_mut_keyword;
+                kind: SyntaxKind::MutKeyword;
+                slot: "dependency_entry.mut_keyword";
+            }
+        ],
+        required_children: [
+            {
+                /// Returns the access path.
+                access_path;
+                /// Appends the access path.
+                push_access_path;
+                ty: AccessExpressionSyntax;
+                kind: SyntaxKind::AccessExpression;
+            }
+        ],
     }
 }
 

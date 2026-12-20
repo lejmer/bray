@@ -1,8 +1,9 @@
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, CallableContractDeclarationSyntaxBuilder,
-    DestructorMemberDeclarationSyntaxBuilder, EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder, ExecutesClauseSyntax,
-    ExecutesClauseSyntaxBuilder, ExecutionPropertySyntax, ExpressionSyntax, FinalizerMemberDeclarationSyntaxBuilder,
-    FunctionDeclarationSyntaxBuilder, InherentImplementationDeclarationSyntaxBuilder, LambdaExpressionSyntaxBuilder,
+    DependencyEntrySyntax, DestructorMemberDeclarationSyntaxBuilder, EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder,
+    ExecutesClauseSyntax, ExecutesClauseSyntaxBuilder, ExecutionPropertySyntax, ExpressionSyntax,
+    FinalizerMemberDeclarationSyntaxBuilder, FunctionDeclarationSyntaxBuilder,
+    InherentImplementationDeclarationSyntaxBuilder, LambdaExpressionSyntaxBuilder,
     NamedTraitImplementationDeclarationSyntaxBuilder, PathSyntax, RequiresClauseSyntax, RequiresClauseSyntaxBuilder,
     ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntaxBuilder, StaticDeclarationSyntaxBuilder,
     StructDeclarationSyntaxBuilder, SyntaxKind, SyntaxToken, TraitCallableMemberDeclarationSyntaxBuilder,
@@ -46,6 +47,14 @@ pub(super) const BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] =
 const PATH_START_KINDS: [SyntaxKind; 1] = [SyntaxKind::IdentifierToken];
 
 const ACCESS_PATH_START_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::IdentifierToken,
+    SyntaxKind::SelfValueKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::OpenParenToken,
+];
+
+const DEPENDENCY_ENTRY_START_KINDS: [SyntaxKind; 5] = [
+    SyntaxKind::AmpersandToken,
     SyntaxKind::IdentifierToken,
     SyntaxKind::SelfValueKeyword,
     SyntaxKind::InternalKeyword,
@@ -327,7 +336,18 @@ impl Parser {
         let mut builder = BorrowsClauseSyntax::builder(self.syntax_source(), start);
 
         builder.push_borrows_keyword(self.expect(SyntaxKind::BorrowsKeyword));
-        self.parse_access_path_contract_clause_arguments(&mut builder, at_boundary);
+
+        if self.at(SyntaxKind::OpenParenToken) && self.lookahead(1).kind() == SyntaxKind::CloseParenToken {
+            builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
+            builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
+        } else {
+            self.parse_parenthesized_contract_clause_arguments(
+                &mut builder,
+                at_boundary,
+                &DEPENDENCY_ENTRY_START_KINDS,
+                Parser::parse_dependency_entry,
+            );
+        }
 
         builder.build()
     }
@@ -455,6 +475,23 @@ impl Parser {
         };
 
         self.parse_access_expression(&mut at_path_boundary)
+    }
+
+    fn parse_dependency_entry(&mut self, at_boundary: ContractBoundary) -> DependencyEntrySyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = DependencyEntrySyntax::builder(self.syntax_source(), start);
+
+        if self.at(SyntaxKind::AmpersandToken) {
+            builder.push_ampersand_token(self.expect(SyntaxKind::AmpersandToken));
+
+            if self.at(SyntaxKind::MutKeyword) {
+                builder.push_mut_keyword(self.expect(SyntaxKind::MutKeyword));
+            }
+        }
+
+        builder.push_access_path(self.parse_contract_clause_access_path(at_boundary));
+
+        builder.build()
     }
 
     pub(super) fn at_contract_clause_sequence_end(
@@ -587,9 +624,9 @@ impl ParenthesizedContractClauseSyntaxSink<PathSyntax> for UsesClauseSyntaxBuild
     }
 }
 
-impl SeparatedListSyntaxSink<AccessExpressionSyntax> for BorrowsClauseSyntaxBuilder {
-    fn push_item(&mut self, item: AccessExpressionSyntax) {
-        BorrowsClauseSyntaxBuilder::push_access_path(self, item);
+impl SeparatedListSyntaxSink<DependencyEntrySyntax> for BorrowsClauseSyntaxBuilder {
+    fn push_item(&mut self, item: DependencyEntrySyntax) {
+        BorrowsClauseSyntaxBuilder::push_entry(self, item);
     }
 
     fn push_separator(&mut self, separator: SyntaxToken) {
@@ -597,7 +634,7 @@ impl SeparatedListSyntaxSink<AccessExpressionSyntax> for BorrowsClauseSyntaxBuil
     }
 }
 
-impl ParenthesizedContractClauseSyntaxSink<AccessExpressionSyntax> for BorrowsClauseSyntaxBuilder {
+impl ParenthesizedContractClauseSyntaxSink<DependencyEntrySyntax> for BorrowsClauseSyntaxBuilder {
     fn push_open_paren_token(&mut self, token: SyntaxToken) {
         BorrowsClauseSyntaxBuilder::push_open_paren_token(self, token);
     }
@@ -1025,7 +1062,7 @@ mod tests {
     fn parser_parses_access_path_contract_clauses() {
         let source = concat!(
             "module main; ",
-            "func check() borrows(first, second.items[0], (internal third).value,) writes() ",
+            "func check() borrows(first, &second.items[0], (internal third).value, &mut fourth.name,) writes() ",
             "when(ready) { borrows(first) writes(external) } writes(self.count) {}",
         );
 
@@ -1053,12 +1090,21 @@ mod tests {
         };
 
         let paths = borrows_clause
-            .access_paths()
-            .map(|path| path.full_text().trim().to_owned())
+            .entries()
+            .map(|entry| entry.full_text().trim().to_owned())
             .collect::<Vec<_>>();
 
-        assert_eq!(paths, ["first", "second.items[0]", "(internal third).value"]);
-        assert_eq!(borrows_clause.separator_tokens().count(), 3);
+        assert_eq!(
+            paths,
+            [
+                "first",
+                "&second.items[0]",
+                "(internal third).value",
+                "&mut fourth.name"
+            ]
+        );
+
+        assert_eq!(borrows_clause.separator_tokens().count(), 4);
 
         let write_counts = writes.iter().map(|clause| clause.access_paths().count()).collect::<Vec<_>>();
 
@@ -1069,14 +1115,16 @@ mod tests {
 
     #[test]
     fn access_path_clauses_do_not_accept_expressions() {
-        for paths in [
-            "1",
-            "first + second",
-            "first.call()",
-            "&first",
-            "first,,second",
+        for (paths, keywords) in [
+            ("1", ["borrows", "writes"].as_slice()),
+            ("first + second", &["borrows", "writes"]),
+            ("first.call()", &["borrows", "writes"]),
+            ("first,,second", &["borrows", "writes"]),
+            ("&first", &["writes"]),
+            ("&&first", &["borrows"]),
+            ("&mut first.call()", &["borrows"]),
         ] {
-            for keyword in ["borrows", "writes"] {
+            for keyword in keywords {
                 let source = format!("module main; func check() {keyword}({paths}) {{}} func next() {{}}");
                 let result = parse_compilation_unit(&source_store([source.as_str()]));
                 let unit = &result.syntax_tree().root().source_units()[0];
