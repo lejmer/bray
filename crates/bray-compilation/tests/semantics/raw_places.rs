@@ -33,6 +33,17 @@ fn errors(body: &str) -> Vec<String> {
         .collect()
 }
 
+/// Asserts that the errors are exactly the requirements that the source `named` doesn't prove, in any order.
+fn assert_unproven(found: Vec<String>, named: &str, requirements: &[&str]) {
+    let mut found = found;
+    let mut expected = requirements.iter().map(|requirement| unproven(named, requirement)).collect::<Vec<_>>();
+
+    found.sort_unstable();
+    expected.sort_unstable();
+
+    assert_eq!(found, expected);
+}
+
 fn unproven(named: &str, requirement: &str) -> String {
     format!(
         "{:?} `{named}`: cannot establish call requirement `{requirement}`",
@@ -60,13 +71,14 @@ trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory) {
 ",
     );
 
-    assert_eq!(
+    assert_unproven(
         found,
-        [
-            unproven("pointer.*", "initialized_as<u32>(pointer)"),
-            unproven("pointer.*", "valid_read<u32>(pointer, 1)"),
-            unproven("pointer.*", "aligned_for<u32>(pointer)"),
-        ]
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "valid_read<u32>(pointer, 1)",
+            "aligned_for<u32>(pointer)",
+        ],
     );
 }
 
@@ -90,13 +102,14 @@ trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory) {
 ",
     );
 
-    assert_eq!(
+    assert_unproven(
         found,
-        [
-            unproven("pointer.*", "initialized_as<u32>(pointer)"),
-            unproven("pointer.*", "aligned_for<u32>(pointer)"),
-            unproven("pointer.*", "valid_write<u32>(pointer, 1)"),
-        ]
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "aligned_for<u32>(pointer)",
+            "valid_write<u32>(pointer, 1)",
+        ],
     );
 }
 
@@ -121,25 +134,20 @@ trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory, unc
 "
     ));
 
-    let mut requirements = found.iter().map(String::as_str).collect::<Vec<_>>();
-
-    requirements.sort_unstable();
-
-    let mut expected = [
-        "aligned_for<u32>(pointer)",
-        "epoch_current<u32>(pointer, 1)",
-        "finalization_pending<u32>(pointer, 1)",
-        "initialized_as<u32>(pointer)",
-        "movement_stable<u32>(pointer, 1)",
-        "shared_alias_valid<u32>(pointer, 1)",
-        "synchronized_access<u32>(pointer, 1)",
-        "valid_read<u32>(pointer, 1)",
-    ]
-    .map(|requirement| unproven("&pointer.*", requirement));
-
-    expected.sort_unstable();
-
-    assert_eq!(requirements, expected);
+    assert_unproven(
+        found,
+        "&pointer.*",
+        &[
+            "aligned_for<u32>(pointer)",
+            "epoch_current<u32>(pointer, 1)",
+            "finalization_pending<u32>(pointer, 1)",
+            "initialized_as<u32>(pointer)",
+            "movement_stable<u32>(pointer, 1)",
+            "shared_alias_valid<u32>(pointer, 1)",
+            "synchronized_access<u32>(pointer, 1)",
+            "valid_read<u32>(pointer, 1)",
+        ],
+    );
 }
 
 #[test]
@@ -241,5 +249,38 @@ fn the_declarations_behind_raw_places_cannot_be_named() {
     assert!(
         found.first().is_some_and(|error| error.starts_with("BindingUnresolvedName")),
         "{found:#?}"
+    );
+}
+
+#[test]
+fn a_compound_assignment_to_a_raw_place_needs_what_reading_and_assigning_need() {
+    let found = errors(
+        "trusted func bump(pos pointer: DataPointer<u32>)
+    requires(
+        trusted core.memory.valid_read<u32>(pointer = pointer, count = 1),
+        trusted core.memory.valid_write<u32>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<u32>(pointer = pointer),
+        trusted core.memory.initialized_as<u32>(pointer = pointer),
+    )
+    uses(raw_memory)
+{
+    trusted pointer.* += 1;
+}
+
+trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory) {
+    trusted pointer.* += 1;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "initialized_as<u32>(pointer)",
+            "valid_read<u32>(pointer, 1)",
+            "aligned_for<u32>(pointer)",
+            "valid_write<u32>(pointer, 1)",
+        ],
     );
 }
