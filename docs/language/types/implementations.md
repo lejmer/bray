@@ -545,6 +545,17 @@ For each valid substitution of the implementation parameters, the implementation
 A substitution is valid only when it satisfies the implementation's `with(...)` clause and makes the implementing
 subject and trait application well formed.
 
+Showing that a substitution satisfies the `with(...)` clause can't need the same implementation again for generic
+arguments that contain the earlier ones, with at least one strictly larger. A use of the implementation that needs this
+is rejected.
+
+```bray
+impl Wrap<T>(Show) with(Wrap<Wrap<T>>: Show) {}
+```
+
+Showing that `Wrap<i32>` implements `Show` needs this implementation for `T` as `i32`, then again for `T` as
+`Wrap<i32>`, which contains `i32`, so a use that needs `Wrap<i32>: Show` is rejected.
+
 The implementation body is checked once under the implementation's static constraints.
 
 The body can use only operations, type-valued members, constants, effects, capabilities, and conditions established by
