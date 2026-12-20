@@ -780,3 +780,63 @@ fn an_awaited_call_keeps_its_promises_and_forgets_what_it_may_change() {
         );
     }
 }
+
+#[test]
+fn a_task_stays_on_its_thread_while_cleanup_waits_for_an_async_finalizer() {
+    let application = compilation(
+        r#"
+        module app;
+        extern async func pause();
+        struct Owner
+        {
+            value: u32;
+            async finalize() { await pause(); }
+        }
+        async func caller()
+        {
+            let owner = Owner { value = 1 };
+
+            await pause();
+        }
+        "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let lowered = crate::test_support::source_function_lowering(&application, "caller");
+    let mir = lowered_mir(&lowered);
+    let frame = mir.frame_descriptor().expect("an async function has a frame");
+    let mut waits = Vec::new();
+    let mut awaits = Vec::new();
+
+    for block in mir.blocks() {
+        for id in block.operations() {
+            let operation = mir.operation(*id).expect("a block's operation exists");
+
+            if let Some(retention) = operation
+                .kind()
+                .cleanup_collection()
+                .and_then(|collection| collection.retention())
+            {
+                waits.push(retention.stays_on_one_thread());
+            }
+        }
+
+        if let MirTerminatorKind::Suspend { resume_state, .. } = block.terminator().kind() {
+            let state = frame
+                .states()
+                .iter()
+                .find(|state| state.state() == *resume_state)
+                .expect("a suspension resumes in a state of its frame");
+
+            awaits.push(state.retention().stays_on_one_thread());
+        }
+    }
+
+    assert!(!waits.is_empty() && waits.iter().all(|pinned| *pinned), "{waits:?}");
+    assert!(awaits.contains(&false), "the await of `pause` can change thread: {awaits:?}");
+}
