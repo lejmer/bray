@@ -1103,6 +1103,10 @@ const CHECKING_UNDECLARED_RESULT_BORROW: &[MessageTemplatePart] = &[MessageTempl
     "the result keeps a borrow that is only lent for this call",
 )];
 
+const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stores a borrow where an `isolated(...)` postcondition of the declaration says that nothing points into its storage",
+)];
+
 const CHECKING_STORED_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow where it outlives the call that it is only lent to",
 )];
@@ -1959,6 +1963,10 @@ const NOTE_RESULT_BORROW_REQUIRES_DECLARATION: &[MessageTemplatePart] = &[Messag
     "name the input in a borrows clause, on the trait when this implements one, or return an owned value",
 )];
 
+const NOTE_KEEP_ISOLATED_STORAGE_UNREACHED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "store a copy of the value instead, or remove the `isolated(...)` postcondition",
+)];
+
 const NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "store an owned value instead, or take the borrow inside an owned input",
 )];
@@ -2067,6 +2075,14 @@ const NOTE_BORROW_MENTIONED_INPUT: &[MessageTemplatePart] = &[MessageTemplatePar
 
 const NOTE_REMOVE_EXTERNAL_WRITE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Remove `external` from the `writes(...)` clause, or remove `const` from the function.",
+)];
+
+const NOTE_BORROW_ENTRY_SHARED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Write `&` instead of `&mut`, or take the borrow that leads to it as `&mut`.",
+)];
+
+const NOTE_NAME_OWNED_ENTRY_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Remove the `&`. Without it, the entry says that the result depends on the borrows that the value holds.",
 )];
 
 const NOTE_KEEP_UNIQUE_VALUE_IN_STATIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2308,6 +2324,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::DeclareTrustedCapability
         | DiagnosticNoteKind::BorrowMentionedInput
         | DiagnosticNoteKind::RemoveExternalWrite
+        | DiagnosticNoteKind::BorrowEntryShared
+        | DiagnosticNoteKind::NameOwnedEntryValue
         | DiagnosticNoteKind::KeepUniqueValueInStatic
         | DiagnosticNoteKind::BreakConstantCycle
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
@@ -2408,6 +2426,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
+        | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::AsynchronousCallableRequired
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
@@ -2660,6 +2679,16 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
         )]),
+        DiagnosticKind::CheckingBorrowsEntryMutableThroughShared => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this entry borrows "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" mutably, but the call is lent it only shared"),
+        ]),
+        DiagnosticKind::CheckingBorrowsEntryOwnedInput => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the call owns "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(", so its result can't keep a borrow of it"),
+        ]),
         DiagnosticKind::CheckingGrowingImplementationSearch => MessageTemplate::new(&[
             MessageTemplatePart::Text("can't show that "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2731,6 +2760,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
+        DiagnosticKind::CheckingBrokenIsolation => MessageTemplate::new(CHECKING_BROKEN_ISOLATION),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingIncompatibleTraitFulfillment => {
@@ -3348,6 +3378,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StoredBorrowRequiresOwnedInput => {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
+        DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
         DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),
         DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
@@ -3420,6 +3451,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
         DiagnosticNoteKind::RemoveExternalWrite => MessageTemplate::new(NOTE_REMOVE_EXTERNAL_WRITE),
+        DiagnosticNoteKind::BorrowEntryShared => MessageTemplate::new(NOTE_BORROW_ENTRY_SHARED),
+        DiagnosticNoteKind::NameOwnedEntryValue => MessageTemplate::new(NOTE_NAME_OWNED_ENTRY_VALUE),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),

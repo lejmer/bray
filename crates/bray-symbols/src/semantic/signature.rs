@@ -173,12 +173,27 @@ pub enum AccessPathStep<I: SemanticIds = SymbolIds> {
 pub struct AccessPath<I: SemanticIds = SymbolIds> {
     root: AccessPathRoot,
     steps: Arc<[AccessPathStep<I>]>,
+    /// The kind of an entry of a `borrows(...)` clause written as a borrow of the path, such as `&item.name`.
+    borrow: Option<crate::BorrowKind>,
 }
 
 impl<I: SemanticIds> AccessPath<I> {
     /// Creates a path from its root and the steps after it.
     pub fn new(root: AccessPathRoot, steps: impl IntoIterator<Item = AccessPathStep<I>>) -> Self {
-        Self { root, steps: shared_slice(steps) }
+        Self { root, steps: shared_slice(steps), borrow: None }
+    }
+
+    /// Returns the entry that borrows this path with a borrow of the given kind.
+    #[must_use]
+    pub fn borrowed(mut self, kind: crate::BorrowKind) -> Self {
+        self.borrow = Some(kind);
+
+        self
+    }
+
+    /// Returns the kind of the borrow that the entry writes, or none for an entry that names the value of the path.
+    pub const fn borrow(&self) -> Option<crate::BorrowKind> {
+        self.borrow
     }
 
     /// Returns the storage that the path starts from.
@@ -191,10 +206,46 @@ impl<I: SemanticIds> AccessPath<I> {
         &self.steps
     }
 
-    /// Whether the storage that another path names lies within what this one names. An element or a range covers
-    /// every element or range of the same storage, because the steps don't keep which one they select.
+    /// Whether what another entry names lies within what this one names. An element or a range covers every element or
+    /// range of the same storage, because the steps don't keep which one they select.
     pub fn covers(&self, other: &Self) -> bool {
-        self.root == other.root && other.steps.starts_with(&self.steps)
+        self.root == other.root && Self::covers_kind(self.borrow, other.borrow) && other.steps.starts_with(&self.steps)
+    }
+
+    /// Whether an entry of the kind `kind` covers one of the kind `other` within its path. A borrow covers the borrows
+    /// held in the storage that it reaches, and a mutable borrow covers a shared one. A value covers only values.
+    pub const fn covers_kind(kind: Option<crate::BorrowKind>, other: Option<crate::BorrowKind>) -> bool {
+        matches!(
+            (kind, other),
+            (Some(crate::BorrowKind::Mutable), _)
+                | (Some(crate::BorrowKind::Shared), None | Some(crate::BorrowKind::Shared))
+                | (None, None)
+        )
+    }
+}
+
+/// An `isolated(storage = ..., from = ...)` postcondition of a declaration. After a call, nothing that `from` reaches
+/// holds an indirection whose target lies in the storage that `storage` names.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct Isolation<I: SemanticIds = SymbolIds> {
+    storage: AccessPath<I>,
+    from: AccessPath<I>,
+}
+
+impl<I: SemanticIds> Isolation<I> {
+    /// Creates the postcondition from the storage that nothing points into and the path that it is isolated from.
+    pub const fn new(storage: AccessPath<I>, from: AccessPath<I>) -> Self {
+        Self { storage, from }
+    }
+
+    /// Returns the storage that nothing points into.
+    pub const fn storage(&self) -> &AccessPath<I> {
+        &self.storage
+    }
+
+    /// Returns the path, or `external`, that the storage is isolated from.
+    pub const fn from(&self) -> &AccessPath<I> {
+        &self.from
     }
 }
 
@@ -209,6 +260,7 @@ pub struct CallableSignatureTemplate<I: SemanticIds = SymbolIds> {
     result: I::DeclaredType,
     borrows: Option<Arc<[AccessPath<I>]>>,
     writes: Option<Arc<[AccessPath<I>]>>,
+    isolated: Arc<[Isolation<I>]>,
     has_body: bool,
 }
 
@@ -251,6 +303,7 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
             result,
             borrows: None,
             writes: None,
+            isolated: Arc::from([]),
             has_body: false,
         }
     }
@@ -286,6 +339,18 @@ impl<I: SemanticIds> CallableSignatureTemplate<I> {
     /// declaration is `const`.
     pub fn writes(&self) -> Option<&[AccessPath<I>]> {
         self.writes.as_deref()
+    }
+
+    /// Returns a signature with the `isolated(...)` postconditions of its unconditional `ensures(...)` clauses.
+    pub fn with_isolated(mut self, isolated: impl IntoIterator<Item = Isolation<I>>) -> Self {
+        self.isolated = shared_slice(isolated);
+
+        self
+    }
+
+    /// Returns the `isolated(...)` postconditions of the unconditional `ensures(...)` clauses.
+    pub fn isolated(&self) -> &[Isolation<I>] {
+        &self.isolated
     }
 
     /// Returns the complete callable type template.

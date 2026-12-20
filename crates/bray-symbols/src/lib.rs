@@ -155,7 +155,7 @@ pub use semantic::{
     ImplementationParticipationKind, ImplementationParticipationQuery, ImplementationParticipationSet,
     ImplementationParticipationSetError, ImplementationRequirementKey, ImplementationSelection,
     ImplementationSelectionCandidate, ImplementationSelectionQuery, ImplementationSubject, ImplementationSubjectQuery,
-    ImplementationSubjectTemplate, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery,
+    ImplementationSubjectTemplate, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, Isolation,
     ModuleContributionGate, ModuleReExport, ModuleSurface, ModuleSurfaceQuery, ModuleUsing, NativeLinkKind,
     NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
     NeverCancelSymbolCompletion, OverloadArmTemplate, OverloadSignatureTemplate, ParticipatingImplementation,

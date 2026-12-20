@@ -21,8 +21,12 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// What a type is searched for.
 #[derive(Clone, Copy)]
 enum Content {
-    /// A borrow in a value of a body, where a type parameter stands for any type.
+    /// A borrow in a value of a body, where a type parameter stands for any type. A raw pointer counts, because it can
+    /// address what a call was lent.
     Borrow,
+    /// A borrow in a value of a body, where a type parameter stands for any type, without raw pointers. A call can't
+    /// change a raw pointer that it gets, and trusted claims follow the memory that it addresses.
+    Reference,
     /// A place for a borrow that a callee makes. The callee knows nothing about the type that a type parameter stands
     /// for, so it can't put one there.
     LentBorrow,
@@ -86,6 +90,11 @@ impl TypeContents {
     /// Answers whether a value of a body can contain a borrow.
     pub(super) fn borrows() -> Self {
         Self::of(Content::Borrow)
+    }
+
+    /// Answers whether a value of a body can contain a borrow that isn't a raw pointer.
+    pub(super) fn references() -> Self {
+        Self::of(Content::Reference)
     }
 
     /// Answers whether a type has a place for a borrow whatever its type parameters stand for.
@@ -217,6 +226,8 @@ impl TypeContents {
 pub(super) struct BodyBorrowTypes {
     /// Which types can contain a borrow.
     pub(super) any: TypeContents,
+    /// Which types can contain a borrow that isn't a raw pointer.
+    pub(super) references: TypeContents,
     /// Which types can contain a borrow that the body itself can name.
     pub(super) named: TypeContents,
     /// Which types of inputs let code store a borrow in what they lead to.
@@ -242,6 +253,7 @@ impl Compilation {
     ) -> Result<BodyBorrowTypes, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut any = TypeContents::borrows();
+        let mut references = TypeContents::references();
         let mut named = TypeContents::places();
         let mut stored = TypeContents::stored_borrows();
         let mut stored_named = TypeContents::stored_places();
@@ -257,6 +269,7 @@ impl Compilation {
             .chain(parts)
         {
             self.may_contain(ty, &mut any)?;
+            self.may_contain(ty, &mut references)?;
             self.may_contain(ty, &mut named)?;
             self.may_contain(ty, &mut stored)?;
             self.may_contain(ty, &mut stored_named)?;
@@ -265,6 +278,7 @@ impl Compilation {
 
             if let TypeData::Borrow { target, .. } = values.type_data(ty) {
                 self.may_contain(*target, &mut any)?;
+                self.may_contain(*target, &mut references)?;
                 self.may_contain(*target, &mut named)?;
                 self.may_contain(*target, &mut stored)?;
                 self.may_contain(*target, &mut guarded)?;
@@ -283,6 +297,7 @@ impl Compilation {
 
         Ok(BodyBorrowTypes {
             any,
+            references,
             named,
             stored,
             stored_named,
@@ -311,8 +326,9 @@ impl Compilation {
 
             let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
+            // Only an entry that borrows keeps the borrow that the call is lent.
             let keeps_lent = contract.value().borrows().is_some_and(|kept| {
-                kept.iter().any(|entry| {
+                kept.iter().filter(|entry| entry.borrow().is_some()).any(|entry| {
                     signature
                         .value()
                         .borrows()
@@ -411,7 +427,7 @@ impl Compilation {
                     *target == reached && (*kind == lent || *kind == BorrowKind::Shared)
                         || *kind == BorrowKind::Mutable && self.may_contain_within(*target, visiting, known)?
                 }
-                Content::Borrow | Content::LentBorrow => true,
+                Content::Borrow | Content::Reference | Content::LentBorrow => true,
                 Content::MutableBorrow => *kind == BorrowKind::Mutable,
                 // What lies behind a borrow is no part of the value.
                 Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::Part(_) => false,
@@ -498,11 +514,15 @@ impl Compilation {
                     available.type_representation(values, target) == Some(RepresentationRole::ScalarU8)
                         || self.may_contain_within(target, visiting, known)?
                 }
-                Some(
-                    RepresentationRole::RawPointer
-                    | RepresentationRole::FunctionPointer
-                    | RepresentationRole::DevicePointer,
-                ) => matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer),
+                // A result's raw pointer can address what the call was lent. It is no place to store a lent borrow,
+                // because it isn't a borrow of the lent borrow's type.
+                Some(RepresentationRole::RawPointer) => matches!(
+                    known.content,
+                    Content::RawPointer | Content::UnknownPartOrPointer | Content::Borrow | Content::LentBorrow
+                ),
+                Some(RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer) => {
+                    matches!(known.content, Content::RawPointer | Content::UnknownPartOrPointer)
+                }
                 Some(role) if is_plain(role) => false,
                 Some(RepresentationRole::Atomic) if matches!(known.content, Content::SharedChange) => true,
                 Some(role @ (RepresentationRole::Atomic | RepresentationRole::Uninit)) => {
@@ -558,6 +578,7 @@ impl Compilation {
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. } => match known.content {
                 Content::Borrow
+                | Content::Reference
                 | Content::MutableBorrow
                 | Content::StoredBorrow
                 | Content::RawPointer

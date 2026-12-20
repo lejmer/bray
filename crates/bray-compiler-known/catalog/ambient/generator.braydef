@@ -40,7 +40,7 @@ scope Ambient at ambient {
     declaration GeneratorIteratorNext {
         owner GeneratorIteratorImplementation;
         implementation GeneratorMoveNext;
-        surface { mut func next() -> T? borrows() {} }
+        surface { mut func next() -> T? borrows(self) {} }
     }
 
     declaration GeneratorFiniteIteratorImplementation {
@@ -103,6 +103,6 @@ scope Ambient at ambient {
     declaration GeneratorSharedCursorIteratorNext {
         owner GeneratorSharedCursorIteratorImplementation;
         implementation GeneratorSharedNext;
-        surface { mut func next() -> T? borrows() {} }
+        surface { mut func next() -> T? borrows(self) {} }
     }
 }

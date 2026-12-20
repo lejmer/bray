@@ -894,6 +894,14 @@ impl DiagnosticKind {
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),
             ),
+            Self::CheckingBorrowsEntryMutableThroughShared => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], [DiagnosticNoteKind::BorrowEntryShared]),
+            ),
+            Self::CheckingBorrowsEntryOwnedInput => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], [DiagnosticNoteKind::NameOwnedEntryValue]),
+            ),
             Self::CheckingGrowingImplementationSearch => Self::quality_source(
                 &[ActualType, InterfaceSymbolIdentity],
                 note_components!(
@@ -1086,6 +1094,14 @@ impl DiagnosticKind {
                     &[],
                     DiagnosticRelatedLocationKind::LentInput,
                     DiagnosticNoteKind::ResultBorrowRequiresDeclaration
+                ),
+            ),
+            Self::CheckingBrokenIsolation => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::LentInput,
+                    DiagnosticNoteKind::KeepIsolatedStorageUnreached
                 ),
             ),
             Self::CheckingStoredLentBorrow => Self::quality_source(

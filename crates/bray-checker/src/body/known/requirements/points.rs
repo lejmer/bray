@@ -89,7 +89,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
             let mut behind = Vec::new();
 
             // A place that the body moved a value out of holds no references any more.
-            if premises.terms.carries_borrows(storage.ty()) {
+            if premises.terms.carries_references(storage.ty()) {
                 let Seen { term, owner } = terms.held_in(id);
 
                 let term = owner

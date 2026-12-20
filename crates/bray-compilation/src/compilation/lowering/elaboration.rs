@@ -165,6 +165,7 @@ impl Compilation {
 
         let rules = BorrowRules {
             carries_borrows: &|ty| types.any.known(ty),
+            carries_references: &|ty| types.references.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
             stores_named: &|ty| types.stored_named.known(ty),

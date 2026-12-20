@@ -430,6 +430,7 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
     BorrowRules {
         carries_borrows,
+        carries_references: carries_borrows,
         names_borrows: carries_borrows,
         leads_to_borrows: carries_borrows,
         stores_named: carries_borrows,

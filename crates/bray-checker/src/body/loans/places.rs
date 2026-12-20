@@ -11,7 +11,7 @@ use hashbrown::{HashMap, HashSet};
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::super::terms::value_id;
-use super::declared::{BorrowRules, InputBorrows, SharedChanges};
+use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::parts::{CallPart, Parts};
 use super::state::{is_behind_reference, reference_depth};
 
@@ -502,7 +502,9 @@ impl<'body> Loans<'body> {
     /// Returns whether the result of the body may hold a loan.
     pub(in crate::body) fn may_return(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
-            LoanOrigin::Borrow(_) => self.vouched.contains(loan) || self.can_leave_body(loan),
+            LoanOrigin::Borrow(_) => {
+                (self.vouched.contains(loan) || self.can_leave_body(loan)) && !self.mutably_borrows_shared_part(loan)
+            }
             LoanOrigin::Lent(position) => {
                 let declared = self.rules.body.expect("only a declaration says that an input is lent");
 
@@ -512,7 +514,71 @@ impl<'body> Loans<'body> {
                     None => !matches!(declared.input(position), InputBorrows::Lent { kept: false, .. }),
                 }
             }
-            LoanOrigin::Contents(_) => true,
+            // A declaration that lists what the result depends on may leave an input out.
+            LoanOrigin::Contents(position) => self
+                .rules
+                .body
+                .is_none_or(|declared| declared.stored(position) != StoredBorrows::Nothing),
+        }
+    }
+
+    /// Returns whether a loan is a mutable borrow of a part of an input that the body's declaration lets the result keep
+    /// only shared.
+    pub(in crate::body) fn mutably_borrows_shared_part(&self, loan: LoanId) -> bool {
+        let loan = self.loan(loan);
+
+        loan.kind() == BorrowKind::Mutable
+            && self.parts.keeps_shared(loan.place().storage(), loan.place().projections())
+    }
+
+    /// Returns the `isolated(...)` postconditions of the body's declaration for inputs that the body has storage for, as
+    /// the input that nothing may point into, its storage, and the storage of the other input that it is isolated from or
+    /// none for what lies outside the program.
+    pub(in crate::body) fn isolations(&self) -> Vec<(u32, MirStorageId, Option<MirStorageId>)> {
+        let Some(declared) = self.rules.body else {
+            return Vec::new();
+        };
+
+        let input = |position| {
+            self.unit.storages_with_ids().find_map(|(id, storage)| {
+                matches!(
+                    *storage.kind(),
+                    MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == position
+                )
+                .then_some(id)
+            })
+        };
+
+        declared
+            .isolated
+            .iter()
+            .filter_map(|&(storage, from)| {
+                let from = match from {
+                    Some(from) if from == storage => return None,
+                    Some(from) => Some(input(from)?),
+                    None => None,
+                };
+
+                Some((storage, input(storage)?, from))
+            })
+            .collect()
+    }
+
+    /// Returns whether a loan points into the storage of the input at a position, whose storage in the body is
+    /// `storage`: the borrow that the call lends through it, the borrows that a raw pointer in an owned input brings, or
+    /// a borrow that the body makes of it.
+    pub(in crate::body) fn points_into_input(&self, loan: LoanId, position: u32, storage: MirStorageId) -> bool {
+        let loan = self.loan(loan);
+
+        let lent = self
+            .rules
+            .body
+            .is_some_and(|body| matches!(body.input(position), InputBorrows::Lent { .. }));
+
+        match loan.origin() {
+            LoanOrigin::Lent(at) => at == position,
+            LoanOrigin::Contents(at) => at == position && !lent,
+            LoanOrigin::Borrow(_) => loan.place().storage() == storage,
         }
     }
 
@@ -595,6 +661,11 @@ impl<'body> Loans<'body> {
     /// Returns whether a value of a type can contain a borrow.
     pub(in crate::body) fn carries_borrows(&self, ty: TypeId) -> bool {
         (self.rules.carries_borrows)(ty)
+    }
+
+    /// Whether a value of a type can contain a borrow that isn't a raw pointer.
+    pub(in crate::body) fn carries_references(&self, ty: TypeId) -> bool {
+        (self.rules.carries_references)(ty)
     }
 
     /// Returns the store of the types in the body.

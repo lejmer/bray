@@ -33,6 +33,9 @@ pub enum BorrowExit {
     Storage,
     /// It is still in use after control left the scope of the borrowed storage.
     Scope,
+    /// It points into the storage of an input, and is in what another input reaches although an `isolated(...)`
+    /// postcondition of the declaration says that nothing there does.
+    Isolation,
 }
 
 /// What ends a borrow at the latest.
@@ -112,10 +115,25 @@ pub fn escaping_borrows(ownership: &BodyOwnership<'_>) -> Vec<EscapingBorrow> {
         }
     }
 
-    escaping
-        .into_iter()
-        .map(|((loan, exit), location)| escaping_borrow(unit, loans, loan, exit, location))
-        .collect()
+    // A lent borrow that is stored outside is already an error there.
+    for (loan, location) in first_broken_isolations(ownership, &analysis) {
+        if !escaping.contains_key(&(loan, BorrowExit::Storage)) {
+            escaping.insert((loan, BorrowExit::Isolation), location);
+        }
+    }
+
+    // A borrow and the borrows inside the same input can leave in one place, which is one error.
+    let mut found = Vec::<EscapingBorrow>::with_capacity(escaping.len());
+
+    for ((loan, exit), location) in escaping {
+        let escaping = escaping_borrow(unit, loans, loan, exit, location);
+
+        if !found.contains(&escaping) {
+            found.push(escaping);
+        }
+    }
+
+    found
 }
 
 /// Finds where each of these loans is first stored outside the body.
@@ -150,6 +168,38 @@ fn first_stores(
     found
 }
 
+/// Finds where each loan that breaks an `isolated(...)` postcondition of the body's declaration first gets into what the
+/// other input reaches.
+fn first_broken_isolations(
+    ownership: &BodyOwnership<'_>,
+    analysis: &LoanAnalysis<'_>,
+) -> BTreeMap<LoanId, BodyLocation> {
+    let mut found = BTreeMap::new();
+
+    if ownership.loans.loans.isolations().is_empty() {
+        return found;
+    }
+
+    for block in ownership.facts.order() {
+        ownership
+            .loans
+            .held
+            .replay(analysis, ownership.unit, *block, |location, state| {
+                let BodyLocation::Operation(id) = location else {
+                    return;
+                };
+
+                let operation = ownership.unit.operation(id).expect("a block lists operations of its body");
+
+                for (loan, _) in analysis.after(state, id, operation).broken_isolations(&ownership.loans.loans) {
+                    found.entry(loan).or_insert(location);
+                }
+            });
+    }
+
+    found
+}
+
 fn escaping_borrow(
     unit: &MirUnit,
     loans: &Loans<'_>,
@@ -157,6 +207,8 @@ fn escaping_borrow(
     exit: BorrowExit,
     location: BodyLocation,
 ) -> EscapingBorrow {
+    // A borrow that the declaration doesn't allow in the result is limited by the declaration.
+    let declared = loans.mutably_borrows_shared_part(loan);
     let loan = loans.loan(loan);
 
     let storage = unit
@@ -171,6 +223,7 @@ fn escaping_borrow(
         source: source(unit, location).expect("a body that borrows has source"),
         exit,
         limit: match loan.origin() {
+            LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) => BorrowLimit::Storage,
             LoanOrigin::Lent(_) | LoanOrigin::Contents(_) => BorrowLimit::Declaration,
         },

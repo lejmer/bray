@@ -409,7 +409,7 @@ impl<'body> TermAnalysis<'body> {
             )
         });
 
-        is_input && self.body.loans.carries_borrows(paths.ty(path))
+        is_input && self.body.loans.carries_references(paths.ty(path))
     }
 
     fn runs_other_code(&self, location: BodyLocation) -> bool {

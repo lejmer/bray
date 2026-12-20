@@ -144,7 +144,13 @@ impl InterfaceSemantics {
         let borrows = signature.borrows().unwrap_or_default().iter().map(|entry| (entry, false));
         let writes = signature.writes().unwrap_or_default().iter().map(|entry| (entry, true));
 
-        for (entry, is_write) in borrows.chain(writes) {
+        // An `isolated(...)` postcondition is isolated from a path or from `external`, like a write.
+        let isolated = signature
+            .isolated()
+            .iter()
+            .flat_map(|isolation| [(isolation.storage(), false), (isolation.from(), true)]);
+
+        for (entry, is_write) in borrows.chain(writes).chain(isolated) {
             let is_valid = match entry.root() {
                 bray_symbols::AccessPathRoot::Receiver => signature.receiver().is_some(),
                 bray_symbols::AccessPathRoot::Parameter(ordinal) => {

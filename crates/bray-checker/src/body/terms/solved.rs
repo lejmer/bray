@@ -163,9 +163,9 @@ impl<'body> BodyTerms<'body> {
         body_value(BodyValueName::Unused(position), ty)
     }
 
-    /// Whether a value of a type can contain a borrow.
-    pub(in crate::body) fn carries_borrows(&self, ty: TypeId) -> bool {
-        self.analysis.body.loans.carries_borrows(ty)
+    /// Whether a value of a type can contain a borrow that isn't a raw pointer.
+    pub(in crate::body) fn carries_references(&self, ty: TypeId) -> bool {
+        self.analysis.body.loans.carries_references(ty)
     }
 
     /// Returns the term of an operand before the effects of a location.

@@ -250,6 +250,11 @@ pub enum DiagnosticNoteKind {
     BorrowMentionedInput,
     /// Remove `external` from the write set of a `const` function, or remove `const`.
     RemoveExternalWrite,
+    /// Borrow with `&` an entry that the call is lent only shared.
+    BorrowEntryShared,
+    /// Name an owned input in a `borrows(...)` clause without `&`.
+    NameOwnedEntryValue,
+    KeepIsolatedStorageUnreached,
     /// Keep a value with its own storage or cleanup in a static.
     KeepUniqueValueInStatic,
     /// Compute one constant in a cycle without reading the others.
@@ -415,6 +420,9 @@ impl DiagnosticNoteKind {
             Self::DeclareTrustedCapability => "declare_trusted_capability",
             Self::BorrowMentionedInput => "borrow_mentioned_input",
             Self::RemoveExternalWrite => "remove_external_write",
+            Self::BorrowEntryShared => "borrow_entry_shared",
+            Self::NameOwnedEntryValue => "name_owned_entry_value",
+            Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",

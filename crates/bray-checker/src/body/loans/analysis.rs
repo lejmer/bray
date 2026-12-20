@@ -6,7 +6,7 @@ use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
     MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{BorrowKind, ExecutionProperty, SemanticValueStore, TypeData, TypeId};
 
 use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
 use super::super::dense::{DenseIndex, DenseSet};
@@ -14,7 +14,7 @@ use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::super::writes::WriteSet;
-use super::declared::{BorrowRules, InputBorrows};
+use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
 use super::places::{LoanId, Loans};
 use super::state::{HandedOver, Held, LoanState, is_behind_reference, reference_depth};
 
@@ -158,6 +158,15 @@ impl<'body> LoanAnalysis<'body> {
         self.apply_operation(&mut state, id, operation);
 
         state.stored_outside().clone()
+    }
+
+    /// Returns the state after an operation.
+    pub(in crate::body) fn after(&self, state: &LoanState, id: MirOperationId, operation: &MirOperation) -> LoanState {
+        let mut state = state.clone();
+
+        self.apply_operation(&mut state, id, operation);
+
+        state
     }
 
     /// Adds the loans that an operand may hold.
@@ -319,13 +328,28 @@ impl<'body> LoanAnalysis<'body> {
                 (None, _) => InputBorrows::Owned,
             };
 
-            let keeps_stored = declared.as_ref().is_none_or(|declared| declared.keeps_stored(position));
+            let stored = declared
+                .as_ref()
+                .map_or(StoredBorrows::Kept, |declared| declared.stored(position));
 
-            (argument.value(), borrows, position, keeps_stored)
+            (argument.value(), borrows, position, stored)
         });
 
-        let writes = declared.as_ref().and_then(|declared| declared.writes.as_ref());
-        let given = self.hand_over(state, inputs, writes, Some(operation));
+        // A pure call changes nothing that its caller can reach, so it stores no borrow there.
+        let nothing = WriteSet::nothing();
+
+        let is_pure = call
+            .phase_behaviors()
+            .is_some_and(|behaviors| behaviors.body().promises(ExecutionProperty::Pure));
+
+        let writes = if is_pure {
+            Some(&nothing)
+        } else {
+            declared.as_ref().and_then(|declared| declared.writes.as_ref())
+        };
+
+        let isolated = declared.as_ref().map_or(&[][..], |declared| &declared.isolated);
+        let given = self.hand_over(state, inputs, writes, isolated, Some(operation));
 
         if is_async {
             // The frame keeps every argument until the child completes.
@@ -381,11 +405,12 @@ impl<'body> LoanAnalysis<'body> {
     ) -> Held {
         // An operation that replaces a call keeps what the declaration of the callable says.
         let mut given = if let Some(declared) = (self.loans.rules.declared)(kind) {
-            let inputs = memory.operands().iter().zip(0..).map(|(operand, position)| {
-                (operand, declared.input(position), position, declared.keeps_stored(position))
-            });
+            let inputs =
+                memory.operands().iter().zip(0..).map(|(operand, position)| {
+                    (operand, declared.input(position), position, declared.stored(position))
+                });
 
-            self.hand_over(state, inputs, declared.writes.as_ref(), Some(operation))
+            self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation))
         } else {
             let kind = memory.kind();
 
@@ -407,10 +432,10 @@ impl<'body> LoanAnalysis<'body> {
                             InputBorrows::Owned
                         };
 
-                        (operand, borrows, position, true)
+                        (operand, borrows, position, StoredBorrows::Kept)
                     });
 
-            self.hand_over(state, inputs, None, None)
+            self.hand_over(state, inputs, None, &[], None)
         };
 
         // A borrow anchored to an owner or capability depends on its root, but reaches only what its pointer addresses.
@@ -433,8 +458,9 @@ impl<'body> LoanAnalysis<'body> {
     fn hand_over<'operand>(
         &self,
         state: &mut LoanState,
-        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32, bool)>,
+        inputs: impl Iterator<Item = (&'operand MirOperand, InputBorrows, u32, StoredBorrows)>,
         writes: Option<&WriteSet>,
+        isolated: &[(u32, Option<u32>)],
         operation: Option<MirOperationId>,
     ) -> Given {
         let mut given = Given {
@@ -445,7 +471,7 @@ impl<'body> LoanAnalysis<'body> {
 
         let mut handed = Vec::new();
 
-        for (operand, borrows, position, keeps_stored) in inputs {
+        for (operand, borrows, position, stored_borrows) in inputs {
             let mut held = self.nothing();
 
             self.add_operand(state, operand, &mut held);
@@ -453,8 +479,10 @@ impl<'body> LoanAnalysis<'body> {
             let mut passed_on = state.reached_through(self.loans, &held);
 
             // What the result leads to through this input.
-            let leads_to_result = match borrows {
-                InputBorrows::Lent { .. } if !keeps_stored => self.behind_stored(state, &held),
+            let leads_to_result = match (borrows, stored_borrows) {
+                (_, StoredBorrows::Nothing) => Some(self.nothing().own),
+                // What is stored behind a lent borrow or behind a raw pointer in an owned input.
+                (_, StoredBorrows::Behind) => self.behind_stored(state, &held),
                 _ => None,
             };
 
@@ -464,7 +492,7 @@ impl<'body> LoanAnalysis<'body> {
 
             match borrows {
                 InputBorrows::Owned => {
-                    if keeps_stored {
+                    if stored_borrows == StoredBorrows::Kept {
                         given.result.union_with(&held.own);
                     }
 
@@ -499,22 +527,36 @@ impl<'body> LoanAnalysis<'body> {
                 }
             }
 
+            let own = held.own.clone();
             let mut leads_to = held.own;
 
             leads_to.union_with(&held.inside);
             given.arguments.union_with(&leads_to);
 
             let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
+            let stores_named = self.loans.rules.stores_named;
+
+            // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
+            // names parts of this input, those are all it can change.
+            let written_parts = operation
+                .and_then(|operation| self.loans.call_parts(operation, position))
+                .map(|parts| parts.iter().filter(|part| part.written).collect::<Vec<_>>())
+                .filter(|written| !written.is_empty());
 
             handed.push(HandedOver {
+                position,
+                own,
                 leads_to,
                 passed_on: stored.unwrap_or(passed_on),
                 is_changed: writes.is_none_or(|writes| writes.includes(position)),
-                stores_named: (self.loans.rules.stores_named)(ty),
+                stores_named: match written_parts {
+                    Some(written) => written.iter().any(|part| stores_named(part.place.ty())),
+                    None => stores_named(ty),
+                },
             });
         }
 
-        state.store_by_callee(self.loans, &handed);
+        state.store_by_callee(self.loans, &handed, isolated);
         given.result.union_with(&given.result_leads_to);
 
         given

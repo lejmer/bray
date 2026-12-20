@@ -311,6 +311,6 @@ impl<'body> TermAnalysis<'body> {
         };
 
         !matches!(self.constants.type_data(ty), TypeData::Borrow { kind: BorrowKind::Shared, .. })
-            && self.body.loans.carries_borrows(ty)
+            && self.body.loans.carries_references(ty)
     }
 }

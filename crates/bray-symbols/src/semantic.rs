@@ -86,7 +86,7 @@ pub use representation::{
 };
 pub use signature::{
     AccessPath, AccessPathRoot, AccessPathStep, CallableInvocation, CallableParameterSignature, CallableSignature,
-    CallableSignatureTemplate, CallableSignatureTemplateError, ReceiverMode, ReceiverParameterSignature,
+    CallableSignatureTemplate, CallableSignatureTemplateError, Isolation, ReceiverMode, ReceiverParameterSignature,
 };
 pub use static_storage::{
     StaticInstanceKey, StaticInstanceTemplate, StaticInstanceTemplateId, StaticReferenceSelection,

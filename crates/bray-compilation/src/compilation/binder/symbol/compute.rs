@@ -763,6 +763,18 @@ fn bind_callable_signature(
     let borrows = resolve(access_paths.borrows)?;
     let writes = resolve(access_paths.writes)?;
 
+    let mut isolated = Vec::with_capacity(access_paths.isolated.len());
+
+    for (storage, from) in access_paths.isolated.iter() {
+        match (
+            resolve_clause_path(context, &signature, storage)?,
+            resolve_clause_path(context, &signature, from)?,
+        ) {
+            (Ok(storage), Ok(from)) => isolated.push(bray_symbols::Isolation::new(storage, from)),
+            (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
+        }
+    }
+
     let invocation = if surface.has_body && !native_body {
         bray_symbols::CallableInvocation::Bray
     } else {
@@ -774,7 +786,8 @@ fn bind_callable_signature(
             .with_body(surface.has_body)
             .with_invocation(invocation)
             .with_borrows(borrows)
-            .with_writes(writes),
+            .with_writes(writes)
+            .with_isolated(isolated),
         diagnostics,
     ))
 }

@@ -22,14 +22,24 @@ pub enum InputBorrows {
     },
 }
 
+/// What a call's result can depend on among the borrows already inside one of its inputs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StoredBorrows {
+    /// The borrows stored directly in the input, or in what a lent input's borrow reaches, and what they reach.
+    Kept,
+    /// Only what those stored borrows reach.
+    Behind,
+    /// Nothing, because the declaration lists what the result depends on and doesn't name the input.
+    Nothing,
+}
+
 /// What a declaration says about its inputs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredInputs {
     /// The inputs in the order of the declaration, where a receiver comes first.
     pub inputs: Box<[InputBorrows]>,
-    /// For each input, whether the result can depend on the borrows stored directly in it, or in what a lent input's
-    /// borrow reaches. Otherwise it depends only on what those stored borrows reach.
-    pub keeps_stored: Box<[bool]>,
+    /// For each input, what the result can depend on among the borrows already inside it.
+    pub stored: Box<[StoredBorrows]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -40,6 +50,10 @@ pub struct DeclaredInputs {
     pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
+    /// The `isolated(...)` postconditions, each as the position of the input whose storage nothing points into and the
+    /// position of the input that it is isolated from, or none for `external`. Callers and the body read each one for
+    /// the whole inputs, which is what the body is checked against.
+    pub isolated: Box<[(u32, Option<u32>)]>,
 }
 
 /// A part of a lent input that the clauses of a declaration name.
@@ -54,6 +68,8 @@ pub struct InputPart<Path> {
     pub path: Path,
     /// Whether the result can keep a borrow of the part.
     pub kept: bool,
+    /// Whether the result keeps only a shared borrow of the part, though the input may be lent mutably.
+    pub shared: bool,
     /// Whether a call can change the part.
     pub written: bool,
 }
@@ -69,13 +85,14 @@ impl DeclaredInputs {
             .unwrap_or(InputBorrows::Owned)
     }
 
-    /// Returns whether the result can depend on the borrows stored directly in the input at a position.
-    pub(in crate::body) fn keeps_stored(&self, position: u32) -> bool {
+    /// Returns what the result can depend on among the borrows already inside the input at a position.
+    pub(in crate::body) fn stored(&self, position: u32) -> StoredBorrows {
         usize::try_from(position)
             .ok()
-            .and_then(|position| self.keeps_stored.get(position))
+            .and_then(|position| self.stored.get(position))
             .copied()
-            .unwrap_or(true)
+            // A variadic argument has no parameter.
+            .unwrap_or(StoredBorrows::Kept)
     }
 }
 
@@ -107,6 +124,9 @@ pub type SharedChanges = Arc<[Box<[StorageProjection]>]>;
 pub struct BorrowRules<'body> {
     /// Whether a value of a type can contain a borrow.
     pub carries_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type can contain a borrow that isn't a raw pointer. A call can't change a raw pointer that
+    /// it gets, and trusted claims follow the memory that it addresses.
+    pub carries_references: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type can contain a borrow that the body itself can name.
     ///
     /// A type parameter stands for a type that the body doesn't know. A value of it holds what it came with, and it can

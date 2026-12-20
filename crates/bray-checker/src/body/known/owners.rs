@@ -221,7 +221,7 @@ impl BodyPremises<'_> {
                 let ty = operand.and_then(|operand| self.unit.operand_type(operand));
 
                 match ty {
-                    Some(ty) if !self.terms.carries_borrows(ty) => contents.as_owner(),
+                    Some(ty) if !self.terms.carries_references(ty) => contents.as_owner(),
                     _ => owner.as_owner(),
                 }
             });
@@ -270,7 +270,7 @@ impl BodyPremises<'_> {
         let carries_borrow = operation.result().is_some_and(|result| {
             let ty = self.unit.value(result).expect("a result belongs to its body").ty();
 
-            self.terms.carries_borrows(ty)
+            self.terms.carries_references(ty)
         });
 
         carries_borrow
