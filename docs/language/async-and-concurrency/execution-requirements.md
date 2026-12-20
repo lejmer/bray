@@ -70,7 +70,8 @@ with _ = std.run.blocking()
 
 A missing announcement can delay other tasks and has no other effect.
 
-A product has a highest number of threads. When it is reached, an announced operation waits until it can have a thread.
+A product runs tasks on only as many threads as its target lets it start. When the target can't start another, the
+tasks of a blocked thread wait for the other threads.
 
 A program can wait forever. This can happen when:
 
