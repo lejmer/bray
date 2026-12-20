@@ -207,6 +207,7 @@ syntax_kind_phrases! {
         WithClause => "with clause",
         UsesClause => "uses clause",
         BorrowsClause => "borrows clause",
+        DependencyEntry => "dependency entry",
         WritesClause => "writes clause",
         OverloadModifiers => "overload modifiers",
         CallableOverloadDeclaration => "callable overload declaration",

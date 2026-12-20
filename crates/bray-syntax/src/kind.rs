@@ -101,6 +101,8 @@ pub enum SyntaxKind {
     UsesClause,
     /// `borrows(...)` dependency clause.
     BorrowsClause,
+    /// One entry of a `borrows(...)` clause.
+    DependencyEntry,
     /// `writes(...)` write-set clause.
     WritesClause,
     /// Optional overload declaration modifiers in source order.
@@ -569,6 +571,7 @@ impl SyntaxKind {
                 | Self::WithClause
                 | Self::UsesClause
                 | Self::BorrowsClause
+                | Self::DependencyEntry
                 | Self::WritesClause
                 | Self::OverloadModifiers
                 | Self::CallableOverloadDeclaration
@@ -936,6 +939,7 @@ impl SyntaxKind {
             Self::WithClause => "with_clause",
             Self::UsesClause => "uses_clause",
             Self::BorrowsClause => "borrows_clause",
+            Self::DependencyEntry => "dependency_entry",
             Self::WritesClause => "writes_clause",
             Self::OverloadModifiers => "overload_modifiers",
             Self::CallableOverloadDeclaration => "callable_overload_declaration",

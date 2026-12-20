@@ -156,7 +156,7 @@ pub fn bind_access_path_clauses(
             };
 
         if let Some(clause) = child.cast::<BorrowsClauseSyntax>() {
-            bind(&mut clause.access_paths(), false, &mut borrows);
+            bind(&mut clause.entries().map(|entry| entry.access_path()), false, &mut borrows);
         } else if let Some(clause) = child.cast::<WritesClauseSyntax>() {
             bind(&mut clause.access_paths(), true, &mut writes);
         }
