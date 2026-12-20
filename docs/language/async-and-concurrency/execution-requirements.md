@@ -46,7 +46,8 @@ func redraw(pos window: &mut Window)
 ## Which thread runs a task
 
 A task can continue on another thread after each `await` when its inputs and its result are transferable. Otherwise it
-stays on the thread that started it.
+stays on the thread that started it. While cleanup waits for an async finalizer, the task stays on the thread that
+runs it.
 
 An async body that keeps a value or an active borrow that isn't transferable across an `await` must declare
 `requires(same_thread_execution())`, unless the value came in through a parameter. A value that the body moves into the
