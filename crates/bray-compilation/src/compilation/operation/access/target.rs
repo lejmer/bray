@@ -4,6 +4,7 @@ use bray_diagnostics::{
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::compilation::Compilation;
@@ -14,7 +15,7 @@ use crate::fact::FactQueryError;
 use super::super::model::{OperationSite, SemanticResolution};
 
 impl Compilation {
-    /// Types `receiver.*` as the target of the borrow or box that the receiver holds.
+    /// Types `receiver.*` as the target of the borrow, box or raw data pointer that the receiver holds.
     pub(super) fn resolve_target_selection(
         &self,
         site: &OperationSite<'_, '_>,
@@ -24,9 +25,23 @@ impl Compilation {
         let binding_context = site.binding_context;
         let receiver_type = self.resolve_contextual_self_type(binding_context, receiver_type, diagnostics)?;
 
-        match binding_context.semantic_values().type_data(receiver_type) {
+        let values = binding_context.semantic_values();
+
+        match values.type_data(receiver_type) {
             TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => {
                 Ok(Some(SemanticResolution::new(site.expression, *target, [], None)))
+            }
+            // The target of a raw data pointer is a raw place.
+            TypeData::Named { definition, .. }
+                if crate::compilation::foreign::compiler_known_representation(self, *definition)
+                    == Some(RepresentationRole::RawPointer) =>
+            {
+                let target = self
+                    .available_compiler_known_symbols()
+                    .unary_representation_argument(values, RepresentationRole::RawPointer, receiver_type)
+                    .expect("a raw data pointer keeps the type that it points to");
+
+                Ok(Some(SemanticResolution::new(site.expression, target, [], None)))
             }
             _ => {
                 let anchor = site
