@@ -180,11 +180,11 @@ trusted internal func link_slot(pos anchor: &mut LinkAccess) -> &mut Slot
             trusted core.memory.valid_write<Slot>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<Slot>(pointer = pointer),
             trusted core.memory.aligned_for<Slot>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Slot>(pointer = pointer),
-            trusted core.memory.epoch_current<Slot>(pointer = pointer),
-            trusted core.memory.synchronized_access<Slot>(pointer = pointer),
-            trusted core.memory.movement_stable<Slot>(pointer = pointer),
-            trusted core.memory.finalization_pending<Slot>(pointer = pointer)
+            trusted core.memory.exclusive_alias_valid<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Slot>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Slot>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

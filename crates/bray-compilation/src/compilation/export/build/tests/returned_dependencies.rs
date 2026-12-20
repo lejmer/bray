@@ -438,11 +438,11 @@ fn borrowed_call_projections_outlive_their_retired_descriptors() {
                     trusted core.memory.valid_read<Payload>(pointer = owner.pointer, count = 1),
                     trusted core.memory.initialized_as<Payload>(pointer = owner.pointer),
                     trusted core.memory.aligned_for<Payload>(pointer = owner.pointer),
-                    trusted core.memory.shared_alias_valid<Payload>(pointer = owner.pointer),
-                    trusted core.memory.epoch_current<Payload>(pointer = owner.pointer),
-                    trusted core.memory.synchronized_access<Payload>(pointer = owner.pointer),
-                    trusted core.memory.movement_stable<Payload>(pointer = owner.pointer),
-                    trusted core.memory.finalization_pending<Payload>(pointer = owner.pointer)
+                    trusted core.memory.shared_alias_valid<Payload>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.epoch_current<Payload>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.synchronized_access<Payload>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.movement_stable<Payload>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.finalization_pending<Payload>(pointer = owner.pointer, count = 1)
                 )
                 executes(pure, total)
             {

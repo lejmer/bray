@@ -158,11 +158,11 @@ trusted internal func arena(pos owner: &ArenaReference) -> &Arena
             trusted core.memory.valid_read<Arena>(pointer = owner.pointer.address, count = 1),
             trusted core.memory.initialized_as<Arena>(pointer = owner.pointer.address),
             trusted core.memory.aligned_for<Arena>(pointer = owner.pointer.address),
-            trusted core.memory.shared_alias_valid<Arena>(pointer = owner.pointer.address),
-            trusted core.memory.epoch_current<Arena>(pointer = owner.pointer.address),
-            trusted core.memory.synchronized_access<Arena>(pointer = owner.pointer.address),
-            trusted core.memory.movement_stable<Arena>(pointer = owner.pointer.address),
-            trusted core.memory.finalization_pending<Arena>(pointer = owner.pointer.address)
+            trusted core.memory.shared_alias_valid<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.epoch_current<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.synchronized_access<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.movement_stable<Arena>(pointer = owner.pointer.address, count = 1),
+            trusted core.memory.finalization_pending<Arena>(pointer = owner.pointer.address, count = 1)
         )
         executes(pure, total) {};
 
@@ -248,11 +248,11 @@ trusted internal func arena_entries(pos anchor: &mut ArenaAnchor) -> &mut Entrie
             trusted core.memory.valid_write<Entries>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<Entries>(pointer = pointer),
             trusted core.memory.aligned_for<Entries>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Entries>(pointer = pointer),
-            trusted core.memory.epoch_current<Entries>(pointer = pointer),
-            trusted core.memory.synchronized_access<Entries>(pointer = pointer),
-            trusted core.memory.movement_stable<Entries>(pointer = pointer),
-            trusted core.memory.finalization_pending<Entries>(pointer = pointer)
+            trusted core.memory.exclusive_alias_valid<Entries>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Entries>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Entries>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Entries>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Entries>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 
@@ -374,11 +374,11 @@ trusted internal func borrow_arena_reference(pos input: &DataPointer<ArenaRefere
             trusted core.memory.valid_read<ArenaReference>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<ArenaReference>(pointer = pointer),
             trusted core.memory.aligned_for<ArenaReference>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<ArenaReference>(pointer = pointer),
-            trusted core.memory.epoch_current<ArenaReference>(pointer = pointer),
-            trusted core.memory.synchronized_access<ArenaReference>(pointer = pointer),
-            trusted core.memory.movement_stable<ArenaReference>(pointer = pointer),
-            trusted core.memory.finalization_pending<ArenaReference>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<ArenaReference>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<ArenaReference>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<ArenaReference>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<ArenaReference>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<ArenaReference>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

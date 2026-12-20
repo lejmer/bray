@@ -55,11 +55,11 @@ trusted internal func root_value(pos owner: &RootBorrow) -> &Residency
             trusted core.memory.valid_read<Residency>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Residency>(pointer = result),
             trusted core.memory.initialized_as<Residency>(pointer = result),
-            trusted core.memory.shared_alias_valid<Residency>(pointer = result),
-            trusted core.memory.epoch_current<Residency>(pointer = result),
-            trusted core.memory.synchronized_access<Residency>(pointer = result),
-            trusted core.memory.movement_stable<Residency>(pointer = result),
-            trusted core.memory.finalization_pending<Residency>(pointer = result)
+            trusted core.memory.shared_alias_valid<Residency>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<Residency>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<Residency>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<Residency>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<Residency>(pointer = result, count = 1)
         )
         executes(total)
         uses(intrinsic)
@@ -110,11 +110,11 @@ trusted internal func callback_value(pos callback: &RootCallback) -> &Residency
             trusted core.memory.valid_read<Residency>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Residency>(pointer = result),
             trusted core.memory.initialized_as<Residency>(pointer = result),
-            trusted core.memory.shared_alias_valid<Residency>(pointer = result),
-            trusted core.memory.epoch_current<Residency>(pointer = result),
-            trusted core.memory.synchronized_access<Residency>(pointer = result),
-            trusted core.memory.movement_stable<Residency>(pointer = result),
-            trusted core.memory.finalization_pending<Residency>(pointer = result)
+            trusted core.memory.shared_alias_valid<Residency>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<Residency>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<Residency>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<Residency>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<Residency>(pointer = result, count = 1)
         )
         executes(total)
         uses(intrinsic)

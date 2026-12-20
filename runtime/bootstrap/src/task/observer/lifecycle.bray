@@ -397,11 +397,11 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
             trusted core.memory.valid_write<Outcomes>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<Outcomes>(pointer = pointer),
             trusted core.memory.aligned_for<Outcomes>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<Outcomes>(pointer = pointer),
-            trusted core.memory.epoch_current<Outcomes>(pointer = pointer),
-            trusted core.memory.synchronized_access<Outcomes>(pointer = pointer),
-            trusted core.memory.movement_stable<Outcomes>(pointer = pointer),
-            trusted core.memory.finalization_pending<Outcomes>(pointer = pointer)
+            trusted core.memory.exclusive_alias_valid<Outcomes>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Outcomes>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Outcomes>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Outcomes>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Outcomes>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

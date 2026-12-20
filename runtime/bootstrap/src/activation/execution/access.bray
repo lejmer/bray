@@ -158,11 +158,26 @@ trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run
             trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
             trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
-            trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(pointer = cursor.root),
+            trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.root,
+                count = 1
+            ),
+            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.root,
+                count = 1
+            ),
+            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.root,
+                count = 1
+            ),
+            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.root,
+                count = 1
+            ),
+            trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.root,
+                count = 1
+            ),
         )
     }
     when(!root)
@@ -175,13 +190,24 @@ trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run
             trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
             trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
             trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.activation.Header>(
-                pointer = cursor.pointer
+                pointer = cursor.pointer,
+                count = 1
             ),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(pointer = cursor.pointer),
+            trusted core.memory.epoch_current<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.pointer,
+                count = 1
+            ),
+            trusted core.memory.synchronized_access<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.pointer,
+                count = 1
+            ),
+            trusted core.memory.movement_stable<bray.runtime.bootstrap.activation.Header>(
+                pointer = cursor.pointer,
+                count = 1
+            ),
             trusted core.memory.finalization_pending<bray.runtime.bootstrap.activation.Header>(
-                pointer = cursor.pointer
+                pointer = cursor.pointer,
+                count = 1
             ),
         )
     }

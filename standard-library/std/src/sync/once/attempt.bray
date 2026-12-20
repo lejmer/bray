@@ -47,11 +47,11 @@ struct Attempt<T>
                 trusted core.memory.valid_write<Uninit<T>>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<Uninit<T>>(pointer = pointer),
                 trusted core.memory.initialized_as<Uninit<T>>(pointer = pointer),
-                trusted core.memory.exclusive_alias_valid<Uninit<T>>(pointer = pointer),
-                trusted core.memory.epoch_current<Uninit<T>>(pointer = pointer),
-                trusted core.memory.synchronized_access<Uninit<T>>(pointer = pointer),
-                trusted core.memory.movement_stable<Uninit<T>>(pointer = pointer),
-                trusted core.memory.finalization_pending<Uninit<T>>(pointer = pointer),
+                trusted core.memory.exclusive_alias_valid<Uninit<T>>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<Uninit<T>>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<Uninit<T>>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<Uninit<T>>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<Uninit<T>>(pointer = pointer, count = 1),
             )
             executes(pure, total) {};
 
@@ -69,11 +69,11 @@ struct Attempt<T>
                     trusted core.memory.valid_read<T>(pointer = payload, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = payload),
                     trusted core.memory.initialized_as<T>(pointer = payload),
-                    trusted core.memory.shared_alias_valid<T>(pointer = payload),
-                    trusted core.memory.epoch_current<T>(pointer = payload),
-                    trusted core.memory.synchronized_access<T>(pointer = payload),
-                    trusted core.memory.movement_stable<T>(pointer = payload),
-                    trusted core.memory.finalization_pending<T>(pointer = payload),
+                    trusted core.memory.shared_alias_valid<T>(pointer = payload, count = 1),
+                    trusted core.memory.epoch_current<T>(pointer = payload, count = 1),
+                    trusted core.memory.synchronized_access<T>(pointer = payload, count = 1),
+                    trusted core.memory.movement_stable<T>(pointer = payload, count = 1),
+                    trusted core.memory.finalization_pending<T>(pointer = payload, count = 1),
                 )
                 executes(pure, total) {};
 

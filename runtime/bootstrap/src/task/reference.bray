@@ -189,11 +189,11 @@ trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &R
             trusted core.memory.valid_read<Reference>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Reference>(pointer = pointer),
             trusted core.memory.initialized_as<Reference>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Reference>(pointer = pointer),
-            trusted core.memory.epoch_current<Reference>(pointer = pointer),
-            trusted core.memory.synchronized_access<Reference>(pointer = pointer),
-            trusted core.memory.movement_stable<Reference>(pointer = pointer),
-            trusted core.memory.finalization_pending<Reference>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Reference>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 
@@ -213,11 +213,11 @@ trusted internal func cell(pos owner: &Reference) -> &Slot
             trusted core.memory.valid_read<Slot>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Slot>(pointer = result),
             trusted core.memory.initialized_as<Slot>(pointer = result),
-            trusted core.memory.shared_alias_valid<Slot>(pointer = result),
-            trusted core.memory.epoch_current<Slot>(pointer = result),
-            trusted core.memory.synchronized_access<Slot>(pointer = result),
-            trusted core.memory.movement_stable<Slot>(pointer = result),
-            trusted core.memory.finalization_pending<Slot>(pointer = result)
+            trusted core.memory.shared_alias_valid<Slot>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<Slot>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<Slot>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<Slot>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<Slot>(pointer = result, count = 1)
         )
         executes(pure, total)
     {
@@ -245,11 +245,11 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
                 trusted core.memory.valid_read<std.sync.SpinLock<Control>>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<std.sync.SpinLock<Control>>(pointer = pointer),
                 trusted core.memory.initialized_as<std.sync.SpinLock<Control>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.SpinLock<Control>>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.SpinLock<Control>>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.SpinLock<Control>>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.SpinLock<Control>>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.SpinLock<Control>>(pointer = pointer)
+                trusted core.memory.shared_alias_valid<std.sync.SpinLock<Control>>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<std.sync.SpinLock<Control>>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<std.sync.SpinLock<Control>>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<std.sync.SpinLock<Control>>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<std.sync.SpinLock<Control>>(pointer = pointer, count = 1)
             )
             executes(pure, total) {};
 

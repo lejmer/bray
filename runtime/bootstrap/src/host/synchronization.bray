@@ -39,11 +39,11 @@ trusted internal func synchronization_pointer() -> DataPointer<Synchronization>
         trusted core.memory.valid_read<Synchronization>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Synchronization>(pointer = result),
         trusted core.memory.initialized_as<Synchronization>(pointer = result),
-        trusted core.memory.shared_alias_valid<Synchronization>(pointer = result),
-        trusted core.memory.epoch_current<Synchronization>(pointer = result),
-        trusted core.memory.synchronized_access<Synchronization>(pointer = result),
-        trusted core.memory.movement_stable<Synchronization>(pointer = result),
-        trusted core.memory.finalization_pending<Synchronization>(pointer = result)
+        trusted core.memory.shared_alias_valid<Synchronization>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Synchronization>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Synchronization>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Synchronization>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Synchronization>(pointer = result, count = 1)
     )
     executes(total)
 {
@@ -75,11 +75,11 @@ trusted internal func lease_synchronization(pos lease: &HostLease) -> &Synchroni
             trusted core.memory.valid_read<Synchronization>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Synchronization>(pointer = pointer),
             trusted core.memory.initialized_as<Synchronization>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Synchronization>(pointer = pointer),
-            trusted core.memory.epoch_current<Synchronization>(pointer = pointer),
-            trusted core.memory.synchronized_access<Synchronization>(pointer = pointer),
-            trusted core.memory.movement_stable<Synchronization>(pointer = pointer),
-            trusted core.memory.finalization_pending<Synchronization>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Synchronization>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Synchronization>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Synchronization>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Synchronization>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Synchronization>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

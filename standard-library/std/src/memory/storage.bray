@@ -37,11 +37,11 @@ extern trusted func borrow_from<T, Owner>(pos owner: &Owner, pos pointer: DataPo
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias);
@@ -54,11 +54,11 @@ extern trusted func borrow_mut_from<T, Capability>(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias);
@@ -141,11 +141,11 @@ trusted func anchored_view<T, Owner>(pos owner: &Owner, pos pointer: DataPointer
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
     uses(raw_memory, unchecked_alias)
 {
@@ -176,11 +176,11 @@ trusted func anchored_view_mut<T, Capability>(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
         trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer),
-        trusted core.memory.epoch_current<T>(pointer = pointer),
-        trusted core.memory.synchronized_access<T>(pointer = pointer),
-        trusted core.memory.movement_stable<T>(pointer = pointer),
-        trusted core.memory.finalization_pending<T>(pointer = pointer),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
     uses(raw_memory, unchecked_alias)
 {

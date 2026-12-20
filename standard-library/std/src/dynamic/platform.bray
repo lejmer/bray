@@ -98,11 +98,11 @@ trusted internal func platform_dynamic_library_open_path(
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
-        trusted core.memory.exclusive_alias_valid<u64>(pointer = opened),
-        trusted core.memory.epoch_current<u64>(pointer = opened),
-        trusted core.memory.synchronized_access<u64>(pointer = opened),
-        trusted core.memory.movement_stable<u64>(pointer = opened),
-        trusted core.memory.finalization_pending<u64>(pointer = opened),
+        trusted core.memory.exclusive_alias_valid<u64>(pointer = opened, count = 1),
+        trusted core.memory.epoch_current<u64>(pointer = opened, count = 1),
+        trusted core.memory.synchronized_access<u64>(pointer = opened, count = 1),
+        trusted core.memory.movement_stable<u64>(pointer = opened, count = 1),
+        trusted core.memory.finalization_pending<u64>(pointer = opened, count = 1),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -136,11 +136,11 @@ trusted internal func platform_dynamic_library_symbol(
         trusted core.memory.initialized_range_as<u8>(pointer = name, count = length as usize),
         trusted core.memory.valid_write<DataPointer<u8>>(pointer = address, count = 1),
         trusted core.memory.aligned_for<DataPointer<u8>>(pointer = address),
-        trusted core.memory.exclusive_alias_valid<DataPointer<u8>>(pointer = address),
-        trusted core.memory.epoch_current<DataPointer<u8>>(pointer = address),
-        trusted core.memory.synchronized_access<DataPointer<u8>>(pointer = address),
-        trusted core.memory.movement_stable<DataPointer<u8>>(pointer = address),
-        trusted core.memory.finalization_pending<DataPointer<u8>>(pointer = address),
+        trusted core.memory.exclusive_alias_valid<DataPointer<u8>>(pointer = address, count = 1),
+        trusted core.memory.epoch_current<DataPointer<u8>>(pointer = address, count = 1),
+        trusted core.memory.synchronized_access<DataPointer<u8>>(pointer = address, count = 1),
+        trusted core.memory.movement_stable<DataPointer<u8>>(pointer = address, count = 1),
+        trusted core.memory.finalization_pending<DataPointer<u8>>(pointer = address, count = 1),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -168,11 +168,11 @@ trusted internal func platform_dynamic_library_open_system(
     requires(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
-        trusted core.memory.exclusive_alias_valid<u64>(pointer = opened),
-        trusted core.memory.epoch_current<u64>(pointer = opened),
-        trusted core.memory.synchronized_access<u64>(pointer = opened),
-        trusted core.memory.movement_stable<u64>(pointer = opened),
-        trusted core.memory.finalization_pending<u64>(pointer = opened),
+        trusted core.memory.exclusive_alias_valid<u64>(pointer = opened, count = 1),
+        trusted core.memory.epoch_current<u64>(pointer = opened, count = 1),
+        trusted core.memory.synchronized_access<u64>(pointer = opened, count = 1),
+        trusted core.memory.movement_stable<u64>(pointer = opened, count = 1),
+        trusted core.memory.finalization_pending<u64>(pointer = opened, count = 1),
     )
     uses(raw_memory, unchecked_init)
 {

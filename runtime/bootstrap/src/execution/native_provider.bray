@@ -195,11 +195,11 @@ trusted internal func install_native_provider(pos selected: &Current, pos provid
             trusted core.memory.valid_write<(NativeProviderScope?)>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<(NativeProviderScope?)>(pointer = pointer),
             trusted core.memory.aligned_for<(NativeProviderScope?)>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<(NativeProviderScope?)>(pointer = pointer),
-            trusted core.memory.epoch_current<(NativeProviderScope?)>(pointer = pointer),
-            trusted core.memory.synchronized_access<(NativeProviderScope?)>(pointer = pointer),
-            trusted core.memory.movement_stable<(NativeProviderScope?)>(pointer = pointer),
-            trusted core.memory.finalization_pending<(NativeProviderScope?)>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<(NativeProviderScope?)>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<(NativeProviderScope?)>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<(NativeProviderScope?)>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<(NativeProviderScope?)>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<(NativeProviderScope?)>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

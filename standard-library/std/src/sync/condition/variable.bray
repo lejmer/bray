@@ -42,11 +42,20 @@ struct ConditionVariable
                 trusted core.memory.valid_read<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
                 trusted core.memory.initialized_as<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
             )
             executes(pure, total) {};
 
@@ -72,11 +81,20 @@ struct ConditionVariable
                 trusted core.memory.valid_read<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
                 trusted core.memory.initialized_as<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
             )
             executes(pure, total) {};
 
@@ -97,11 +115,11 @@ struct ConditionVariable
                 trusted core.memory.valid_read<std.sync.condition.Waiter>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<std.sync.condition.Waiter>(pointer = pointer),
                 trusted core.memory.initialized_as<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.condition.Waiter>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<std.sync.condition.Waiter>(pointer = pointer, count = 1),
             )
             executes(pure, total) {};
 
@@ -227,11 +245,20 @@ struct ConditionVariable
                 trusted core.memory.valid_read<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
                 trusted core.memory.initialized_as<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
-                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.epoch_current<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
+                trusted core.memory.movement_stable<SpinLock<std.sync.condition.Queue>>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<SpinLock<std.sync.condition.Queue>>(
+                    pointer = pointer,
+                    count = 1
+                ),
             )
             executes(pure, total) {};
 
@@ -252,11 +279,11 @@ struct ConditionVariable
                 trusted core.memory.valid_read<std.sync.condition.Waiter>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<std.sync.condition.Waiter>(pointer = pointer),
                 trusted core.memory.initialized_as<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.shared_alias_valid<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.epoch_current<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.synchronized_access<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.movement_stable<std.sync.condition.Waiter>(pointer = pointer),
-                trusted core.memory.finalization_pending<std.sync.condition.Waiter>(pointer = pointer),
+                trusted core.memory.shared_alias_valid<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.epoch_current<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.synchronized_access<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.movement_stable<std.sync.condition.Waiter>(pointer = pointer, count = 1),
+                trusted core.memory.finalization_pending<std.sync.condition.Waiter>(pointer = pointer, count = 1),
             )
             executes(pure, total) {};
 

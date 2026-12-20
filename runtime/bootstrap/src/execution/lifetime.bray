@@ -92,11 +92,11 @@ trusted internal func binding_driver(pos context: DataPointer<Context>) -> Curre
             trusted core.memory.valid_read<Context>(pointer = context, count = 1),
             trusted core.memory.initialized_as<Context>(pointer = context),
             trusted core.memory.aligned_for<Context>(pointer = context),
-            trusted core.memory.shared_alias_valid<Context>(pointer = context),
-            trusted core.memory.epoch_current<Context>(pointer = context),
-            trusted core.memory.synchronized_access<Context>(pointer = context),
-            trusted core.memory.movement_stable<Context>(pointer = context),
-            trusted core.memory.finalization_pending<Context>(pointer = context)
+            trusted core.memory.shared_alias_valid<Context>(pointer = context, count = 1),
+            trusted core.memory.epoch_current<Context>(pointer = context, count = 1),
+            trusted core.memory.synchronized_access<Context>(pointer = context, count = 1),
+            trusted core.memory.movement_stable<Context>(pointer = context, count = 1),
+            trusted core.memory.finalization_pending<Context>(pointer = context, count = 1)
         )
         executes(pure, total) {};
 

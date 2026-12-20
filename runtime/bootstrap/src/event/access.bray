@@ -26,11 +26,11 @@ trusted internal func borrow_reference(pos owner: &DataPointer<Reference>) -> &R
             trusted core.memory.valid_read<Reference>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Reference>(pointer = pointer),
             trusted core.memory.initialized_as<Reference>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Reference>(pointer = pointer),
-            trusted core.memory.epoch_current<Reference>(pointer = pointer),
-            trusted core.memory.synchronized_access<Reference>(pointer = pointer),
-            trusted core.memory.movement_stable<Reference>(pointer = pointer),
-            trusted core.memory.finalization_pending<Reference>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Reference>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Reference>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 
@@ -55,11 +55,11 @@ trusted internal func owner_pointer(pos owner: &Reference) -> DataPointer<Domain
         trusted core.memory.valid_read<Domain>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Domain>(pointer = result),
         trusted core.memory.initialized_as<Domain>(pointer = result),
-        trusted core.memory.shared_alias_valid<Domain>(pointer = result),
-        trusted core.memory.epoch_current<Domain>(pointer = result),
-        trusted core.memory.synchronized_access<Domain>(pointer = result),
-        trusted core.memory.movement_stable<Domain>(pointer = result),
-        trusted core.memory.finalization_pending<Domain>(pointer = result)
+        trusted core.memory.shared_alias_valid<Domain>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<Domain>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<Domain>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<Domain>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<Domain>(pointer = result, count = 1)
     )
     executes(pure, total)
 {
@@ -122,11 +122,11 @@ trusted internal func event_state(
             trusted core.memory.valid_write<State>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<State>(pointer = pointer),
             trusted core.memory.aligned_for<State>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<State>(pointer = pointer),
-            trusted core.memory.epoch_current<State>(pointer = pointer),
-            trusted core.memory.synchronized_access<State>(pointer = pointer),
-            trusted core.memory.movement_stable<State>(pointer = pointer),
-            trusted core.memory.finalization_pending<State>(pointer = pointer)
+            trusted core.memory.exclusive_alias_valid<State>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<State>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<State>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<State>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<State>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

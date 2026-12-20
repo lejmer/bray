@@ -133,11 +133,11 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
                         trusted core.memory.valid_read<Owner>(pointer = address, count = 1),
                         trusted core.memory.aligned_for<Owner>(pointer = address),
                         trusted core.memory.initialized_as<Owner>(pointer = address),
-                        trusted core.memory.shared_alias_valid<Owner>(pointer = address),
-                        trusted core.memory.epoch_current<Owner>(pointer = address),
-                        trusted core.memory.synchronized_access<Owner>(pointer = address),
-                        trusted core.memory.movement_stable<Owner>(pointer = address),
-                        trusted core.memory.finalization_pending<Owner>(pointer = address)
+                        trusted core.memory.shared_alias_valid<Owner>(pointer = address, count = 1),
+                        trusted core.memory.epoch_current<Owner>(pointer = address, count = 1),
+                        trusted core.memory.synchronized_access<Owner>(pointer = address, count = 1),
+                        trusted core.memory.movement_stable<Owner>(pointer = address, count = 1),
+                        trusted core.memory.finalization_pending<Owner>(pointer = address, count = 1)
                     )
                     executes(pure, total) {{}};
                 trusted permit(address);
@@ -153,11 +153,11 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
                         trusted core.memory.valid_write<Owner>(pointer = address, count = 1),
                         trusted core.memory.aligned_for<Owner>(pointer = address),
                         trusted core.memory.initialized_as<Owner>(pointer = address),
-                        trusted core.memory.exclusive_alias_valid<Owner>(pointer = address),
-                        trusted core.memory.epoch_current<Owner>(pointer = address),
-                        trusted core.memory.synchronized_access<Owner>(pointer = address),
-                        trusted core.memory.movement_stable<Owner>(pointer = address),
-                        trusted core.memory.finalization_pending<Owner>(pointer = address)
+                        trusted core.memory.exclusive_alias_valid<Owner>(pointer = address, count = 1),
+                        trusted core.memory.epoch_current<Owner>(pointer = address, count = 1),
+                        trusted core.memory.synchronized_access<Owner>(pointer = address, count = 1),
+                        trusted core.memory.movement_stable<Owner>(pointer = address, count = 1),
+                        trusted core.memory.finalization_pending<Owner>(pointer = address, count = 1)
                     )
                     executes(pure, total) {{}};
                 trusted permit(address);
@@ -905,6 +905,14 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
             within_limit(count);
             within_bytes<T>(count);
         }
+        trusted func aliased<T>(pos pointer: DataPointer<T>, pos count: usize)
+            requires(trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = count))
+            executes(total)
+        {
+            _ = pointer;
+            within_limit(count);
+            within_bytes<T>(count);
+        }
         trusted func allocated(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize)
             requires(trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align))
             executes(total)
@@ -962,6 +970,7 @@ fn slice_lengths_and_trusted_extents_stay_within_the_size_limit() {
     for (function, valid) in [
         ("length", true),
         ("readable", true),
+        ("aliased", true),
         ("allocated", true),
         ("laid_out", true),
         ("unlimited", false),

@@ -67,11 +67,11 @@ trusted internal func owned_scope(pos owner: &bray.runtime.bootstrap.host.Execut
             trusted core.memory.valid_read<Scope>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<Scope>(pointer = pointer),
             trusted core.memory.initialized_as<Scope>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Scope>(pointer = pointer),
-            trusted core.memory.epoch_current<Scope>(pointer = pointer),
-            trusted core.memory.synchronized_access<Scope>(pointer = pointer),
-            trusted core.memory.movement_stable<Scope>(pointer = pointer),
-            trusted core.memory.finalization_pending<Scope>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Scope>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Scope>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Scope>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Scope>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Scope>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

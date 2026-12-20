@@ -22,11 +22,11 @@ struct SpinLockGuard<T>
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
             trusted core.memory.initialized_as<T>(pointer = result),
-            trusted core.memory.exclusive_alias_valid<T>(pointer = result),
-            trusted core.memory.epoch_current<T>(pointer = result),
-            trusted core.memory.synchronized_access<T>(pointer = result),
-            trusted core.memory.movement_stable<T>(pointer = result),
-            trusted core.memory.finalization_pending<T>(pointer = result),
+            trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
         )
         executes(pure, total)
     {

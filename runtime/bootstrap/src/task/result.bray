@@ -211,11 +211,14 @@ trusted internal func borrow_transfer_outcome(
             trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
             trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.epoch_current<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.synchronized_access<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.movement_stable<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
-            trusted core.memory.finalization_pending<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer)
+            trusted core.memory.exclusive_alias_valid<bray.runtime.bootstrap.ReportOutcome>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.epoch_current<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

@@ -31,11 +31,11 @@ trusted internal func borrow_native_owner(pos input: &DataPointer<Owner>) -> &Ow
             trusted core.memory.valid_read<Owner>(pointer = pointer, count = 1),
             trusted core.memory.initialized_as<Owner>(pointer = pointer),
             trusted core.memory.aligned_for<Owner>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Owner>(pointer = pointer),
-            trusted core.memory.epoch_current<Owner>(pointer = pointer),
-            trusted core.memory.synchronized_access<Owner>(pointer = pointer),
-            trusted core.memory.movement_stable<Owner>(pointer = pointer),
-            trusted core.memory.finalization_pending<Owner>(pointer = pointer)
+            trusted core.memory.shared_alias_valid<Owner>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Owner>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Owner>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Owner>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Owner>(pointer = pointer, count = 1)
         )
         executes(pure, total) {};
 

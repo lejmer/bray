@@ -524,11 +524,11 @@ fn readdressed_borrowed_views_preserve_the_original_storage_type() {
                         trusted core.memory.valid_read<Header>(pointer = pointer, count = 1),
                         trusted core.memory.aligned_for<Header>(pointer = pointer),
                         trusted core.memory.initialized_as<Header>(pointer = pointer),
-                        trusted core.memory.shared_alias_valid<Header>(pointer = pointer),
-                        trusted core.memory.epoch_current<Header>(pointer = pointer),
-                        trusted core.memory.synchronized_access<Header>(pointer = pointer),
-                        trusted core.memory.movement_stable<Header>(pointer = pointer),
-                        trusted core.memory.finalization_pending<Header>(pointer = pointer)
+                        trusted core.memory.shared_alias_valid<Header>(pointer = pointer, count = 1),
+                        trusted core.memory.epoch_current<Header>(pointer = pointer, count = 1),
+                        trusted core.memory.synchronized_access<Header>(pointer = pointer, count = 1),
+                        trusted core.memory.movement_stable<Header>(pointer = pointer, count = 1),
+                        trusted core.memory.finalization_pending<Header>(pointer = pointer, count = 1)
                     )
                     executes(pure, total) {};
 
@@ -4328,11 +4328,11 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
                         trusted core.memory.valid_write<State>(pointer = pointer, count = 1),
                         trusted core.memory.aligned_for<State>(pointer = pointer),
                         trusted core.memory.initialized_as<State>(pointer = pointer),
-                        trusted core.memory.exclusive_alias_valid<State>(pointer = pointer),
-                        trusted core.memory.epoch_current<State>(pointer = pointer),
-                        trusted core.memory.synchronized_access<State>(pointer = pointer),
-                        trusted core.memory.movement_stable<State>(pointer = pointer),
-                        trusted core.memory.finalization_pending<State>(pointer = pointer)
+                        trusted core.memory.exclusive_alias_valid<State>(pointer = pointer, count = 1),
+                        trusted core.memory.epoch_current<State>(pointer = pointer, count = 1),
+                        trusted core.memory.synchronized_access<State>(pointer = pointer, count = 1),
+                        trusted core.memory.movement_stable<State>(pointer = pointer, count = 1),
+                        trusted core.memory.finalization_pending<State>(pointer = pointer, count = 1)
                     )
                     executes(pure, total)
                 {

@@ -232,11 +232,11 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
             trusted core.memory.valid_read<Domain>(pointer = result, count = 1),
             trusted core.memory.aligned_for<Domain>(pointer = result),
             trusted core.memory.initialized_as<Domain>(pointer = result),
-            trusted core.memory.shared_alias_valid<Domain>(pointer = result),
-            trusted core.memory.epoch_current<Domain>(pointer = result),
-            trusted core.memory.synchronized_access<Domain>(pointer = result),
-            trusted core.memory.movement_stable<Domain>(pointer = result),
-            trusted core.memory.finalization_pending<Domain>(pointer = result)
+            trusted core.memory.shared_alias_valid<Domain>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<Domain>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<Domain>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<Domain>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<Domain>(pointer = result, count = 1)
         )
         executes(pure, total)
     {
