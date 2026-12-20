@@ -277,8 +277,13 @@ trait Iterator
 {
     type Element;
 
+    const ELEMENTS_BORROW_CURSOR: bool = false;
+
     mut func next() -> Element?
-        borrows(self);
+        when(!ELEMENTS_BORROW_CURSOR)
+        {
+            borrows()
+        };
 }
 ```
 

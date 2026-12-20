@@ -605,8 +605,13 @@ trait Iterator
 {
     type Element;
 
+    const ELEMENTS_BORROW_CURSOR: bool = false;
+
     mut func next() -> Element?
-        borrows(self);
+        when(!ELEMENTS_BORROW_CURSOR)
+        {
+            borrows()
+        };
 }
 ```
 
@@ -614,9 +619,43 @@ trait Iterator
 natural exhaustion. Once a cursor returns `none`, every later call to `next` on that cursor must return `none`. The
 cursor can mutate its own state while advancing.
 
-An element can borrow the cursor, as the `borrows(self)` clause states. It is then valid until the cursor is used again,
-and the cursor has to outlive it. A cursor can therefore lend mutable access to one element after another, without
-proving that it never returns the same element twice:
+`ELEMENTS_BORROW_CURSOR` states that an element can borrow the cursor. Its default is `false`, and then no element
+depends on the cursor, as the `borrows()` clause states. An element can be kept while the cursor advances, and after the
+cursor ends. A cursor whose elements only reach storage outside the cursor keeps the default:
+
+```bray
+struct ReadCursor<T>
+{
+    internal values: &[T];
+    internal mut index: usize = 0;
+}
+
+impl ReadCursor<T>(Iterator)
+{
+    type Element = &T;
+
+    mut func next() -> (&T)?
+    {
+        let index = self.index;
+
+        if index == self.values.length()
+        {
+            return none;
+        }
+
+        self.index += 1;
+
+        return &self.values[index];
+    }
+}
+```
+
+The element borrows from the slice that the cursor holds, not from the cursor, as
+[result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) describes.
+
+An implementation whose elements borrow the cursor sets `ELEMENTS_BORROW_CURSOR` to `true`. An element is then valid
+until the cursor is used again, and the cursor has to outlive it. A cursor can therefore lend mutable access to one
+element after another, without proving that it never returns the same element twice:
 
 ```bray
 struct WriteCursor<T>
@@ -628,6 +667,8 @@ struct WriteCursor<T>
 impl WriteCursor<T>(Iterator)
 {
     type Element = &mut T;
+
+    const ELEMENTS_BORROW_CURSOR: bool = true;
 
     mut func next() -> (&mut T)?
     {
@@ -645,25 +686,29 @@ impl WriteCursor<T>(Iterator)
 }
 ```
 
-An implementation whose elements don't depend on the cursor states that with its own clause, as
-[result dependencies](../ownership-and-borrowing/dependency-contracts.md#result-dependencies) describes. Its elements
-can be kept while the cursor advances, and after the cursor ends:
+A generic declaration that keeps elements while it advances a cursor states that they don't borrow the cursor:
 
 ```bray
-impl ReadCursor<T>(Iterator)
+func last<I>(pos cursor: &mut I) -> I(Iterator).Element?
+    with(
+        I: Iterator,
+        !I(Iterator).ELEMENTS_BORROW_CURSOR,
+        disposable<I(Iterator).Element>(),
+    )
 {
-    type Element = &T;
+    let mut last: I(Iterator).Element? = none;
 
-    mut func next() -> (&T)?
-        borrows()
+    while let ?element = cursor.next()
     {
-        ...
+        last = element;
     }
+
+    return last;
 }
 ```
 
-An element whose type can't contain a borrow never depends on the cursor. A generic declaration that only knows that a
-type implements `Iterator` can't keep an element of an unknown type while it advances the cursor.
+Without that condition, a generic declaration can keep an element while it advances the cursor only when the element
+type can't contain a borrow.
 
 `Iterable` is the source contract:
 
