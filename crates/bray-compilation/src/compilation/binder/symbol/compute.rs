@@ -640,6 +640,57 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
     }
 }
 
+/// What a `borrows(...)` or `writes(...)` clause allows, or nothing when no clause limits it.
+type AccessLimit = Option<Arc<[bray_symbols::AccessPath]>>;
+
+/// Returns what a callable may borrow and write where the static guard at `guard` holds: what its declaration and each
+/// `when(...)` group on the way to that guard all allow.
+pub(in crate::compilation) fn guarded_access_paths(
+    context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+    guard: bray_declarations::SyntaxAnchor,
+) -> BindingQueryResult<(AccessLimit, AccessLimit)> {
+    let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
+    let signature = signature.value();
+
+    let mut borrows = signature.borrows().map(Arc::from);
+    let mut writes = signature.writes().map(Arc::from);
+
+    let narrow = |limit: &mut AccessLimit, entries: Option<Arc<[ClausePath]>>| -> BindingQueryResult<()> {
+        let Some(entries) = entries else {
+            return Ok(());
+        };
+
+        let mut resolved = Vec::with_capacity(entries.len());
+
+        for entry in entries.iter() {
+            // The base check reports an entry that names nothing.
+            if let Ok(path) = resolve_clause_path(context, signature, entry)? {
+                resolved.push(path);
+            }
+        }
+
+        *limit = Some(match limit.take() {
+            None => resolved.into(),
+            Some(outer) => outer
+                .iter()
+                .filter(|path| resolved.iter().any(|inner| inner.covers(path)))
+                .chain(resolved.iter().filter(|path| outer.iter().any(|outer| outer.covers(path))))
+                .cloned()
+                .collect(),
+        });
+
+        Ok(())
+    };
+
+    for group in super::surface::guarded_access_path_clauses(context, callable.into_any(), guard)? {
+        narrow(&mut borrows, group.borrows)?;
+        narrow(&mut writes, group.writes)?;
+    }
+
+    Ok((borrows, writes))
+}
+
 fn bind_callable_signature(
     context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,

@@ -134,6 +134,22 @@ impl Compilation {
     }
 }
 
+/// Returns the name of a callable member of a trait.
+pub(in crate::compilation) fn trait_member_name(
+    context: &CompilationBindingContext<'_>,
+    member: TraitCallableMemberSymbolId,
+) -> Result<bray_symbols::SymbolName, FactQueryError> {
+    Ok(context
+        .symbols()
+        .member_name(member.into())
+        .cloned()
+        .or(context
+            .imported_symbols()
+            .map_err(binding_query_error)?
+            .and_then(|symbols| symbols.member_name(member.into()).cloned()))
+        .expect("a trait callable member has a name"))
+}
+
 /// Returns the member of the refined trait that `member` restates, or `member` itself when its trait refines nothing.
 pub(in crate::compilation) fn refined_trait_member(
     context: &CompilationBindingContext<'_>,
@@ -152,15 +168,7 @@ pub(in crate::compilation) fn refined_trait_member(
         return Ok(member);
     };
 
-    let name = context
-        .symbols()
-        .member_name(member.into())
-        .cloned()
-        .or(context
-            .imported_symbols()
-            .map_err(binding_query_error)?
-            .and_then(|symbols| symbols.member_name(member.into()).cloned()))
-        .expect("a trait callable member has a name");
+    let name = trait_member_name(context, member)?;
 
     let definition = context.semantic_values().trait_application_data(refined).definition();
 
@@ -277,18 +285,48 @@ impl Compilation {
             return Ok(false);
         }
 
-        // What an element or a result can borrow narrows from the trait member to the restated member.
+        // What an element or a result can borrow narrows from the trait member to the restated member. A `when(...)`
+        // group whose static guards hold for the implementation can narrow it too.
         if let Some(restated_borrows) = restated_signature.value().borrows() {
-            let declared = declaration_signature
-                .value()
-                .borrows()
-                .or_else(|| member_signature.value().borrows())
-                .unwrap_or_default();
+            let covered = |declared: Option<&[bray_symbols::AccessPath]>| {
+                declared
+                    .or_else(|| member_signature.value().borrows())
+                    .unwrap_or_default()
+                    .iter()
+                    .all(|path| restated_borrows.iter().any(|restated| restated.covers(path)))
+            };
 
-            if !declared
-                .iter()
-                .all(|path| restated_borrows.iter().any(|restated| restated.covers(path)))
-            {
+            let mut promised = covered(declaration_signature.value().borrows());
+
+            if !promised {
+                let substitution = values.implementation_instance_data(implementation).substitution();
+
+                let groups = crate::compilation::binder::static_guard_groups(&binding_context, declaration)
+                    .map_err(binding_query_error)?;
+
+                for (group, guards) in groups {
+                    let mut holds = true;
+
+                    for (subject, application) in guards {
+                        holds = holds
+                            && self.resolved_trait_condition_holds(subject, application, substitution, cancellation)?;
+                    }
+
+                    if holds {
+                        let (borrows, _) =
+                            crate::compilation::binder::guarded_access_paths(&binding_context, declaration, group)
+                                .map_err(binding_query_error)?;
+
+                        promised = covered(borrows.as_deref());
+                    }
+
+                    if promised {
+                        break;
+                    }
+                }
+            }
+
+            if !promised {
                 return Ok(false);
             }
         }

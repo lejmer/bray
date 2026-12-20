@@ -224,7 +224,7 @@ impl Compilation {
     ) -> Result<Vec<CallSizes>, FactQueryError> {
         let key = &group[caller];
 
-        let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, cancellation, |analysis| {
+        let (_, compared) = self.analyze_body(unit, &EndCalls::new(), key, None, cancellation, |analysis| {
             self.with_proofs(analysis, key, cancellation, |proofs| {
                 let plan = self
                     .planned_cleanup(key, analysis.mir, proofs, cancellation)?

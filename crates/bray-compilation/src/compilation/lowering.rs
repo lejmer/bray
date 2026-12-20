@@ -10,6 +10,7 @@ mod defaults;
 mod elaboration;
 mod end_calls;
 mod ended;
+mod guarded;
 mod kept_fields;
 mod promises;
 mod query;

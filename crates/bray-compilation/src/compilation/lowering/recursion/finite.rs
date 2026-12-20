@@ -156,7 +156,7 @@ impl Compilation {
         let sizes = input_sizes(&mir, constants, &|ty| self.is_unsigned_integer(constants, ty));
         let returns = element_returns(&mir, constants);
 
-        let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
+        let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
             self.with_proofs_when(analysis, key, true, cancellation, |proofs| {
                 proofs
                     .obligations

@@ -214,7 +214,7 @@ impl Compilation {
 
         let mut reads_pointer_width = false;
 
-        let (mir, facts) = self.analyze_body(mir, &EndCalls::new(), key, cancellation, |analysis| {
+        let (mir, facts) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {
             let BodyAnalysis { mir, facts, terms, predicates, defaults, .. } = *analysis;
 
             let named = called_constants(constants, mir, &clauses, predicates.values())

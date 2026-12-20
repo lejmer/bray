@@ -305,7 +305,7 @@ fn resolve_type_template(
         .ok_or_else(|| missing_semantic_data(query_context, SemanticDataKind::Type))
 }
 
-fn resolve_trait_satisfaction_templates(
+pub(super) fn resolve_trait_satisfaction_templates(
     context: &CompilationBindingContext<'_>,
     subject: &bray_symbols::TypeExpressionTemplate,
     application: &bray_symbols::TraitApplicationTemplate,
