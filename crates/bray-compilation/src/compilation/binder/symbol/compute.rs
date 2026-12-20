@@ -7,9 +7,10 @@ use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
     ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
     ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery,
+    StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -482,6 +483,38 @@ impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery> for Compi
     }
 }
 
+impl CompilationSymbolQueryEvaluator<RefinedTraitApplicationQuery> for CompilationSymbolSemantics {
+    fn cache(&self) -> &SymbolQueryCache<RefinedTraitApplicationQuery> {
+        &self.refined_traits
+    }
+
+    fn bind(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        request: SymbolQueryRequest<RefinedTraitApplicationQuery>,
+    ) -> BindingQueryResult<
+        bray_diagnostics::DiagnosticResult<<RefinedTraitApplicationQuery as bray_symbols::SymbolQueryContract>::Value>,
+    > {
+        let symbol = request.symbol();
+
+        if let Some(address) = context.imported_semantic_address(symbol)? {
+            return super::imported::imported_refined_trait_application(context, address);
+        }
+
+        let syntax = super::surface::with_declaration_root(context, symbol, |root| {
+            Ok(root
+                .cast::<bray_syntax::TraitDeclarationSyntax>()
+                .and_then(|declaration| declaration.refined_trait_application()))
+        })?;
+
+        let Some(syntax) = syntax else {
+            return Ok(DiagnosticResult::without_diagnostics(None));
+        };
+
+        type_binder(context, symbol)?.bind_trait_application(&syntax)
+    }
+}
+
 impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<ImplementationCoherenceQuery> {
         &self.implementation_coherence
@@ -561,6 +594,43 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 Some(application)
             }
             None => None,
+        };
+
+        // Nothing implements a refinement. Without its trait the implementation takes no part in selection.
+        let trait_application = match trait_application {
+            Some(application)
+                if crate::compilation::trait_refinement::refined_trait_application(
+                    context,
+                    context.semantic_values().trait_application_data(application).definition(),
+                )?
+                .is_some() =>
+            {
+                let syntax = declaration_child::<TraitApplicationSyntax>(context, owner.into_any())?;
+
+                let source = bray_source::SourceSpan::new(
+                    bray_syntax::SourceSyntaxNode::source(&syntax).source_id(),
+                    syntax.range(),
+                );
+
+                diagnostics.add(
+                    bray_diagnostics::Diagnostic::new(
+                        bray_diagnostics::DiagnosticId::new(source.start().bytes()),
+                        bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
+                        bray_diagnostics::SeverityKind::Error,
+                    )
+                    .with_primary_span(source)
+                    .with_label(bray_diagnostics::DiagnosticLabel::primary(
+                        bray_diagnostics::DiagnosticLabelKind::RefinementImplemented,
+                        source,
+                    ))
+                    .with_note(bray_diagnostics::DiagnosticNote::new(
+                        bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
+                    )),
+                );
+
+                None
+            }
+            application => application,
         };
 
         Ok(DiagnosticResult::new(

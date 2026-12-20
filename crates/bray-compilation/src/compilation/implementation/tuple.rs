@@ -1,14 +1,9 @@
-use bray_binder::BindingQueryContext;
-use bray_checker::{ConstantEvaluationLimits, EvaluatedConstantCall};
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantDefinitionState, ConstantInstanceKey, ConstantValueData,
-    ConstantValueKind, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, TypeData,
+    AnySymbolId, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, TypeData,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::FactQueryError;
 
 impl Compilation {
     /// Whether `implementation` is a built-in implementation for tuples of any length. Its one parameter stands for
@@ -39,68 +34,6 @@ impl Compilation {
         element_substitutions(values, substitution)
             .map(|substitutions| substitutions.unwrap_or_else(|| vec![substitution]))
             .map_err(FactQueryError::SemanticValueStore)
-    }
-
-    /// Returns the value of a constant of a built-in implementation for tuples, which holds when it holds for each
-    /// element, such as `TOTAL_ORDER`. Returns nothing for any other constant.
-    pub(in crate::compilation) fn tuple_constant_instance(
-        &self,
-        instance: ConstantInstanceKey,
-        limits: ConstantEvaluationLimits,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
-        if !matches!(instance.definition(), AnyConstantDefinitionId::TraitFulfillment(_)) {
-            return Ok(None);
-        }
-
-        let Some(owner) = self
-            .binding_context(cancellation)?
-            .containing_symbol(instance.definition().into_any())
-            .map_err(binding_query_error)?
-        else {
-            return Ok(None);
-        };
-
-        let substitutions = self.element_substitutions(owner, instance.substitution())?;
-
-        if substitutions == [instance.substitution()] {
-            return Ok(None);
-        }
-
-        let mut diagnostics = DiagnosticBag::new();
-
-        for substitution in substitutions {
-            let element = self.constant_instance_with_limits(
-                ConstantInstanceKey::new(instance.definition(), substitution, None),
-                limits,
-                cancellation,
-            )?;
-
-            diagnostics.add_range(element.diagnostics().iter().cloned());
-
-            let values = self.semantic_value_store()?;
-
-            if values.constant_value_data(element.value().value()).kind() != &ConstantValueKind::Boolean(true) {
-                return Ok(Some(DiagnosticResult::new(element.value().clone(), diagnostics)));
-            }
-        }
-
-        let definition = self.constant_definition_with_cancellation(instance.definition(), cancellation)?;
-
-        let ConstantDefinitionState::Defined(definition) = definition.value() else {
-            panic!("a built-in tuple constant has a definition: {instance:?}");
-        };
-
-        let values = self.semantic_value_store()?;
-
-        let value = values
-            .intern_constant_value(ConstantValueData::new(definition.ty(), ConstantValueKind::Boolean(true)))
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        Ok(Some(DiagnosticResult::new(
-            EvaluatedConstantCall::new(value, Default::default()),
-            diagnostics,
-        )))
     }
 }
 

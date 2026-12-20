@@ -85,10 +85,6 @@ impl Compilation {
             }
         }
 
-        if let Some(tuple) = self.tuple_constant_instance(instance, limits, cancellation)? {
-            return Ok(tuple);
-        }
-
         if let Some(value) = self.target_constant_value(instance.definition())? {
             return Ok(DiagnosticResult::without_diagnostics(target_constant(
                 instance.definition(),

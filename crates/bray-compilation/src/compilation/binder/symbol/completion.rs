@@ -10,13 +10,13 @@ use bray_symbols::{
     ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
     ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery,
     ModuleSymbolId, PredicateDefinitionQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
-    StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldSymbolId, StructFieldTypeQuery, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionQuery,
-    SymbolQueryContract, SymbolQueryKind, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
-    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId,
-    UnionPayloadFieldTypeQuery,
+    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldSymbolId, StructFieldTypeQuery, SymbolCompletionEvaluator,
+    SymbolCompletionLevel, SymbolCompletionQuery, SymbolQueryContract, SymbolQueryKind, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery, TraitPredicateFulfillmentDefinitionQuery,
+    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldSymbolId, UnionPayloadFieldTypeQuery,
 };
 
 use super::super::binding_query_error;
@@ -109,6 +109,13 @@ impl SymbolCompletionEvaluator for CompilationBindingContext<'_> {
                     .ok_or_else(|| unexpected_symbol_category(request, SemanticSymbolCategory::Implementation))?;
 
                 evaluate_typed::<ImplementedTraitApplicationQuery>(self, owner)
+            }
+            SymbolQueryKind::RefinedTraitApplication => {
+                let AnySymbolId::Trait(owner) = request.symbol() else {
+                    return Err(unexpected_symbol_category(request, SemanticSymbolCategory::Trait));
+                };
+
+                evaluate_typed::<RefinedTraitApplicationQuery>(self, owner)
             }
             SymbolQueryKind::ImplementationCoherence => {
                 let owner = ImplementationSymbolId::try_from_any(request.symbol())

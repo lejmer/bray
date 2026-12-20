@@ -220,6 +220,22 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             if contextual != MemberLookupResult::NotFound {
                 return Ok(contextual);
             }
+
+            if let Some(application) = self.refined_application {
+                let refined = self.semantic_values.trait_application_data(application).definition();
+
+                let inherited = lookup_surface_name_with_imports(
+                    self.symbols,
+                    self.imports.imported_symbols()?,
+                    refined.into(),
+                    first,
+                    crate::lookup::NameAccess::Internal,
+                );
+
+                if inherited != MemberLookupResult::NotFound {
+                    return Ok(inherited);
+                }
+            }
         }
 
         let ambient = lookup_surface_name(

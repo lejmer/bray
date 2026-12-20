@@ -201,6 +201,18 @@ impl Compilation {
         let result_type =
             self.concrete_codegen_type(signature.result(), Some(substitution), Some(instance), cancellation)?;
 
+        // A member that presents `T` for a trait member's `T?` returns the trait member's `T?`.
+        let result_type = if crate::compilation::implementation::presents_optional_trait_result(
+            &binding_context,
+            definition.callable_symbol(),
+        )? {
+            values
+                .intern_type(TypeData::Nullable(result_type))
+                .map_err(FactQueryError::SemanticValueStore)?
+        } else {
+            result_type
+        };
+
         let result = if callable.execution() == CallableExecution::Asynchronous {
             let future = self
                 .available_compiler_known_symbols()

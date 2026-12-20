@@ -14,7 +14,7 @@ use super::contract::callable_contract_mismatch;
 use super::mismatch::TraitFulfillmentMismatch;
 use super::types::type_templates_are_compatible;
 
-pub(super) fn callable_is_compatible(
+pub(in crate::compilation::implementation::conformance) fn callable_is_compatible(
     context: &CompatibilityContext<'_, '_>,
     requirement: CallableSymbolId,
     fulfillment: CallableSymbolId,
@@ -148,13 +148,34 @@ pub(super) fn callable_is_compatible(
         }
     }
 
-    if !type_templates_are_compatible(
+    // Where the trait member returns `T?`, the implementation member can return `T`.
+    let present_result = match requirement_type.result() {
+        TypeExpressionTemplate::Nullable(target) => Some(target.as_ref().clone()),
+        TypeExpressionTemplate::Resolved(ty) => match values.type_data(*ty) {
+            TypeData::Nullable(target) => Some(TypeExpressionTemplate::Resolved(*target)),
+            _ => None,
+        },
+        _ => None,
+    };
+
+    let result_is_compatible = type_templates_are_compatible(
         context,
         fulfillment_context,
         generic_substitution,
         requirement_type.result(),
         fulfillment_type.result(),
-    )? {
+    )? || match present_result {
+        Some(target) => type_templates_are_compatible(
+            context,
+            fulfillment_context,
+            generic_substitution,
+            &target,
+            fulfillment_type.result(),
+        )?,
+        None => false,
+    };
+
+    if !result_is_compatible {
         return Ok(Some(TraitFulfillmentMismatch::CallableResultType {
             required: requirement_type.result().clone(),
             provided: fulfillment_type.result().clone(),

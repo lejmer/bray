@@ -298,6 +298,12 @@ impl Compilation {
 
         let application = substitute_contextual_self_in_application(values, application, contextual_self)?;
 
+        // The implementation of the refined application provides the members that a refinement restates.
+        let application =
+            crate::compilation::trait_refinement::applied_refined_trait_application(&binding_context, application)
+                .map_err(crate::compilation::binder::binding_query_error)?
+                .unwrap_or(application);
+
         let requirement = self.realize_codegen_requirement(ImplementationRequirementKey::new(subject, application))?;
 
         let mut witnesses =
@@ -367,6 +373,8 @@ impl Compilation {
 
         let member = TraitCallableMemberSymbolId::try_from_any(member_symbol)
             .expect("checked generic dispatch selects a trait callable member");
+
+        let member = crate::compilation::trait_refinement::refined_trait_member(&binding_context, member)?;
 
         let implementation = values.implementation_instance_data(witness);
 

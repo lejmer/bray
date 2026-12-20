@@ -185,6 +185,10 @@ pub enum DiagnosticLabelKind {
     FoldCursorNotFinite,
     /// Label for an implementation that needs itself again for a larger type.
     GrowingImplementationSearch,
+    /// Label for a guard with a static condition on a declaration with a body.
+    StaticGuardOnBody,
+    /// Label for a trait refinement that an implementation names.
+    RefinementImplemented,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
@@ -338,6 +342,8 @@ impl DiagnosticLabelKind {
             Self::FoldElementNotBool => "fold_element_not_bool",
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",
+            Self::StaticGuardOnBody => "static_guard_on_body",
+            Self::RefinementImplemented => "refinement_implemented",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",

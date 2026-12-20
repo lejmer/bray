@@ -36,6 +36,8 @@ pub struct LoweringInput<'unit> {
     semantic_values: &'unit SemanticValueStore,
     constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
     runtime_calls: &'unit [(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)],
+    present_result_calls: &'unit [bray_symbols::CallableDefinitionId],
+    presents_result: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
@@ -143,6 +145,8 @@ impl<'unit> LoweringInput<'unit> {
             semantic_values,
             constant_reference_operands,
             runtime_calls: &[],
+            present_result_calls: &[],
+            presents_result: false,
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
@@ -273,6 +277,25 @@ impl<'unit> LoweringInput<'unit> {
         self.runtime_calls = calls;
 
         self
+    }
+
+    /// Adds the callables that declare `T` where the trait member they stand for returns `T?`, and whether the body
+    /// being lowered belongs to such a callable. Those callables return the trait member's `T?`.
+    pub fn with_present_results(mut self, calls: &'unit [bray_symbols::CallableDefinitionId], body: bool) -> Self {
+        self.present_result_calls = calls;
+        self.presents_result = body;
+
+        self
+    }
+
+    /// Whether a call of `declaration` returns the `T?` of a trait member where the declaration says `T`.
+    pub(crate) fn presents_result(&self, declaration: bray_symbols::CallableDefinitionId) -> bool {
+        self.present_result_calls.contains(&declaration)
+    }
+
+    /// Whether the body being lowered returns the `T?` of a trait member where its declaration says `T`.
+    pub(crate) const fn body_presents_result(&self) -> bool {
+        self.presents_result
     }
 
     /// Borrows the asserted postconditions that this body checks at each normal return.

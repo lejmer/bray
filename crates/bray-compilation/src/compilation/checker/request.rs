@@ -478,6 +478,15 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn refined_trait_application(
+        &self,
+        application: bray_symbols::TraitApplicationId,
+    ) -> CheckerQueryResult<Option<bray_symbols::TraitApplicationId>> {
+        crate::compilation::trait_refinement::applied_refined_trait_application(&self.binding_context, application)
+            .map_err(crate::compilation::binder::binding_query_error)
+            .map_err(checker_query_error)
+    }
+
     fn implementation_selection_with_constraint_evidence(
         &self,
         requirement: ImplementationRequirementKey,

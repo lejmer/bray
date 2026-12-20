@@ -1,0 +1,375 @@
+use bray_bound_tree::BoundCallResult;
+use bray_diagnostics::DiagnosticKind;
+use bray_ir::{MirAggregateKind, MirOperationKind};
+use bray_symbols::TypeData;
+
+use crate::support::fixtures::source_errors;
+use crate::test_support::{
+    compilation, lowered_mir, source_function_body_key, source_trait_callable_fulfillment_body_key,
+};
+
+const SHAPES: &str = r#"
+    module app;
+
+    trait Shape
+    {
+        func area() -> r64;
+    }
+
+    trait PureShape = Shape
+    {
+        func area() -> r64
+            executes(pure, total);
+    }
+
+    struct Square
+    {
+        side: r64;
+    }
+
+    impl Square(Shape)
+    {
+        func area() -> r64
+            executes(pure, total)
+        {
+            return self.side * self.side;
+        }
+    }
+
+    struct Blob
+    {
+        size: r64;
+    }
+
+    impl Blob(Shape)
+    {
+        func area() -> r64
+        {
+            return self.size;
+        }
+    }
+
+    func total_area<S>(pos shapes: &[S]) -> r64
+        with(S: PureShape)
+        executes(pure, total)
+    {
+        let mut sum: r64 = 0.0;
+        let mut index: usize = 0;
+
+        while index < shapes.length()
+        {
+            sum += shapes[index].area();
+            index += 1;
+        }
+
+        return sum;
+    }
+"#;
+
+#[test]
+fn a_type_meets_a_refinement_when_its_declarations_promise_enough() {
+    let source = format!(
+        r#"{SHAPES}
+        func squares(pos shapes: &[Square]) -> r64 {{ return total_area(shapes); }}
+        func blobs(pos blobs: &[Blob]) -> r64 {{ return total_area(blobs); }}
+    "#
+    );
+
+    let errors = source_errors(&source);
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, "total_area(blobs)".to_owned()))
+            && errors.iter().all(|(_, text)| text.starts_with("total_area")),
+        "{errors:#?}"
+    );
+}
+
+const MEASURES: &str = r#"
+    module app;
+
+    trait Measure
+    {
+        func size() -> u32?;
+    }
+
+    trait KnownMeasure = Measure
+    {
+        func size() -> u32;
+    }
+
+    struct Crate
+    {
+        count: u32;
+    }
+
+    impl Crate(Measure)
+    {
+        func size() -> u32
+        {
+            return self.count;
+        }
+    }
+
+    struct Bag
+    {
+        count: u32;
+    }
+
+    impl Bag(Measure)
+    {
+        func size() -> u32?
+        {
+            return self.count;
+        }
+    }
+
+    func direct(pos value: &Crate) -> u32
+    {
+        return value.size();
+    }
+
+    func known<M>(pos value: &M) -> u32
+        with(M: KnownMeasure)
+    {
+        return value.size();
+    }
+
+    func optional<M>(pos value: &M) -> u32?
+        with(M: Measure)
+    {
+        return value.size();
+    }
+
+    func crates(pos value: &Crate) -> u32
+    {
+        return known(value);
+    }
+
+    func maybe_crates(pos value: &Crate) -> u32?
+    {
+        return optional(value);
+    }
+"#;
+
+#[test]
+fn an_implementation_member_can_return_t_where_the_trait_member_returns_t_optional() {
+    let errors = source_errors(MEASURES);
+
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        func bags(pos value: &Bag) -> u32 {{ return known(value); }}
+    "#
+    ));
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, "known(value)".to_owned()))
+            && errors.iter().all(|(_, text)| text.starts_with("known")),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn a_member_that_returns_t_for_t_optional_shares_the_trait_member_result_at_runtime() {
+    let compilation = compilation(MEASURES);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
+
+    // Whether the MIR of `key` calls a callable that returns a `u32?`, and builds the present state of one.
+    let shape = |key| {
+        let lowered = compilation.lowered_unit(key).expect("fixture bodies must lower");
+        let mir = lowered_mir(&lowered);
+
+        let calls_optional = mir.operations().iter().any(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Call(call) if matches!(
+                    call.result(),
+                    BoundCallResult::Immediate(ty) if matches!(values.type_data(ty), TypeData::Nullable(_))
+                )
+            )
+        });
+
+        let builds_present = mir.operations().iter().any(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Aggregate(aggregate) if aggregate.kind() == MirAggregateKind::NullablePresent
+            )
+        });
+
+        (calls_optional, builds_present)
+    };
+
+    assert_eq!(
+        shape(source_trait_callable_fulfillment_body_key(&compilation, "size")),
+        (false, true)
+    );
+
+    assert_eq!(shape(source_function_body_key(&compilation, "direct")), (true, false));
+    assert_eq!(shape(source_function_body_key(&compilation, "known")), (true, false));
+}
+
+#[test]
+fn a_static_guard_on_a_declaration_with_a_body_is_rejected_for_now() {
+    let errors = source_errors(&format!(
+        r#"{MEASURES}
+        struct Pair<A>
+        {{
+            first: A;
+        }}
+
+        impl Pair<A>(Measure)
+            with(A: Measure)
+        {{
+            func size() -> u32?
+                when(A: KnownMeasure)
+                {{
+                    ensures(result matches ?_)
+                }}
+            {{
+                return self.first.size();
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingStaticGuardOnBody, "A: KnownMeasure".to_owned())]
+    );
+}
+
+#[test]
+fn nothing_implements_a_trait_refinement() {
+    let errors = source_errors(&format!(
+        r#"{SHAPES}
+        struct Circle
+        {{
+            radius: r64;
+        }}
+
+        impl Circle(PureShape)
+        {{
+            func area() -> r64
+                executes(pure, total)
+            {{
+                return self.radius;
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(
+        errors,
+        [(DiagnosticKind::CheckingRefinementImplemented, "PureShape".to_owned())]
+    );
+}
+
+#[test]
+fn a_restated_member_must_match_a_member_of_the_refined_trait() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait Shape
+        {
+            func area() -> r64;
+        }
+
+        trait WideShape = Shape
+        {
+            func area() -> u64;
+        }
+
+        trait NamedShape = Shape
+        {
+            func name() -> u64;
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors,
+        [
+            (
+                DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                "func area() -> u64;".to_owned()
+            ),
+            (DiagnosticKind::CheckingExtraTraitFulfillment, "func name() -> u64;".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn an_iterator_is_independent_when_its_elements_borrow_nothing_from_it() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        struct Counter
+        {
+            mut left: u32;
+        }
+
+        impl Counter(Iterator)
+        {
+            type Element = u32;
+
+            mut func next() -> u32? borrows()
+            {
+                if self.left == 0
+                {
+                    return none;
+                }
+
+                self.left = self.left - 1;
+
+                return self.left;
+            }
+        }
+
+        struct Window
+        {
+            mut left: u32;
+        }
+
+        impl Window(Iterator)
+        {
+            type Element = u32;
+
+            mut func next() -> u32?
+            {
+                return none;
+            }
+        }
+
+        func independent<I>() with(I: IndependentIterator) {}
+
+        func calls()
+        {
+            independent<Counter>();
+            independent<Window>();
+        }
+    "#,
+    )
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+    .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        [(
+            DiagnosticKind::CheckingNoApplicableCandidate,
+            "independent<Window>()".to_owned()
+        )]
+    );
+}

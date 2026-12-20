@@ -237,7 +237,7 @@ impl Parser {
         builder.push_when_keyword(self.expect(SyntaxKind::WhenKeyword));
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        builder.push_condition(self.parse_contract_clause_expression(Parser::at_guarantee_boundary));
+        builder.push_condition(self.parse_static_predicate_expression(Parser::at_guarantee_boundary));
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
         builder.push_open_brace_token(self.expect(SyntaxKind::OpenBraceToken));
@@ -741,6 +741,32 @@ mod tests {
 
     use crate::parser::parse_compilation_unit;
     use crate::test_support::parse_diagnostic_kinds;
+
+    #[test]
+    fn guards_can_be_static_conditions() {
+        let source = r#"
+        module main;
+        func next<I>() -> unit with(I: Iterator) borrows(self) when(I: IndependentIterator) { borrows() } {}
+        "#;
+
+        let result = parse_compilation_unit(&source_store([source]));
+        let unit = &result.syntax_tree().root().source_units()[0];
+
+        let declaration = unit
+            .function_declarations()
+            .next()
+            .expect("fixture iterator must provide its expected item");
+
+        let group = declaration
+            .when_clauses()
+            .next()
+            .expect("fixture iterator must provide its expected item");
+
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
+        assert_eq!(unit.full_text(), source);
+        assert!(group.condition().trait_satisfaction_constraint().is_some());
+        assert_eq!(group.borrows_clauses().count(), 1);
+    }
 
     #[test]
     fn guarded_guarantees_preserve_nested_clauses_and_the_ordinary_body() {

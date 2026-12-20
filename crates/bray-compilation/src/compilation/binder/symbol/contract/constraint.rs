@@ -82,6 +82,13 @@ fn bind_generic_type_constraints(
         constraints.push(constraint);
     }
 
+    let first_ordinal =
+        u32::try_from(template.value().constraints().len()).expect("a declaration has fewer than 2^32 constraints");
+
+    let refined = crate::compilation::trait_refinement::refined_constraints(context, &constraints, first_ordinal)?;
+
+    constraints.extend(refined);
+
     Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), diagnostics))
 }
 

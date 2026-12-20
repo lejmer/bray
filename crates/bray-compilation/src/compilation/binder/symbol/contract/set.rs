@@ -242,13 +242,14 @@ fn bind_callable_static_constraints(
         .filter(|expression| expression.kind() == bray_symbols::DeclarationPredicateClauseKind::Static)
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        expressions.len(),
-        checked.value().constraints().len(),
-        "static clauses retain each generic constraint identity"
-    );
+    // The constraints that trait refinements establish follow the declared ones and are no clauses of their own.
+    let declared = checked
+        .value()
+        .constraints()
+        .get(..expressions.len())
+        .expect("static clauses retain each generic constraint identity");
 
-    for (constraint, expression) in checked.value().constraints().iter().zip(expressions) {
+    for (constraint, expression) in declared.iter().zip(expressions) {
         let ordinal = expression.ordinal();
 
         let clause = match constraint.kind() {

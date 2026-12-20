@@ -16,7 +16,7 @@ const VERSIONS: &str = r#"
 
     impl Version(Comparable<Version>)
     {
-        const func compare(pos rhs: &Version) -> Ordering?
+        const func compare(pos rhs: &Version) -> Ordering
         {
             if self.major < rhs.major
             {
@@ -38,17 +38,10 @@ const VERSIONS: &str = r#"
 
     impl Unordered(Comparable<Unordered>)
     {
-        const TOTAL_ORDER: bool = false;
-
         const func compare(pos rhs: &Unordered) -> Ordering?
         {
             return none;
         }
-    }
-
-    const func total<T>() -> bool with(T: Comparable<T>)
-    {
-        return T(Comparable<T>).TOTAL_ORDER;
     }
 
     impl Version(Equatable<Version>)
@@ -71,71 +64,52 @@ const VERSIONS: &str = r#"
 "#;
 
 #[test]
-fn built_in_comparisons_state_whether_their_order_is_total() {
-    let compilation = compilation(&format!(
+fn a_type_meets_total_order_when_its_compare_always_returns_an_ordering() {
+    let cases = [
+        ("i32", true),
+        ("bool", true),
+        ("char", true),
+        ("string", true),
+        ("r64", false),
+        ("Version", true),
+        ("Unordered", false),
+        ("u32?", true),
+        ("r64?", false),
+        ("[Version; 2]", true),
+        ("[r32]", false),
+        ("&u8", true),
+        ("[r64?; 3]", false),
+        ("(u32, Version, bool)", true),
+        ("(u32, r64)", false),
+        ("(r32,)", false),
+        ("((u8, char), [Version; 2])", true),
+        ("box[Heap] Version", true),
+        ("box[Heap] r64", false),
+    ];
+
+    let calls = cases
+        .iter()
+        .map(|(argument, _)| format!("ordered<{argument}>();"))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let errors = source_errors(&format!(
         r#"{VERSIONS}
-        const INTEGER: bool = i32(Comparable<i32>).TOTAL_ORDER;
-        const BOOLEAN: bool = bool(Comparable<bool>).TOTAL_ORDER;
-        const CHARACTER: bool = char(Comparable<char>).TOTAL_ORDER;
-        const REAL: bool = r64(Comparable<r64>).TOTAL_ORDER;
-        const GENERIC_INTEGER: bool = total<u8>();
-        const GENERIC_REAL: bool = total<r32>();
-        const SOURCE_DEFAULT: bool = total<Version>();
-        const SOURCE_OVERRIDE: bool = total<Unordered>();
+        func ordered<T>() with(T: TotalOrder<T>) {{}}
+        func calls() {{ {calls} }}
     "#
-    ));
+    ))
+    .into_iter()
+    .filter(|(kind, _)| *kind == DiagnosticKind::CheckingNoApplicableCandidate)
+    .collect::<Vec<_>>();
 
-    assert_boolean_constants(
-        &compilation,
-        &[
-            ("INTEGER", true),
-            ("BOOLEAN", true),
-            ("CHARACTER", true),
-            ("REAL", false),
-            ("GENERIC_INTEGER", true),
-            ("GENERIC_REAL", false),
-            ("SOURCE_DEFAULT", true),
-            ("SOURCE_OVERRIDE", false),
-        ],
-    );
-}
+    let expected = cases
+        .iter()
+        .filter(|(_, total)| !total)
+        .map(|(argument, _)| (DiagnosticKind::CheckingNoApplicableCandidate, format!("ordered<{argument}>()")))
+        .collect::<Vec<_>>();
 
-#[test]
-fn type_forms_order_totally_when_their_parts_do() {
-    let compilation = compilation(&format!(
-        r#"{VERSIONS}
-        const NULLABLE: bool = total<u32?>();
-        const NULLABLE_REAL: bool = total<r64?>();
-        const ARRAY: bool = total<[Version; 2]>();
-        const SLICE_REAL: bool = total<[r32]>();
-        const BORROW: bool = total<&u8>();
-        const NESTED_REAL: bool = total<[r64?; 3]>();
-        const TUPLE: bool = total<(u32, Version, bool)>();
-        const TUPLE_REAL: bool = total<(u32, r64)>();
-        const SINGLE_REAL: bool = total<(r32,)>();
-        const NESTED_TUPLE: bool = total<((u8, char), [Version; 2])>();
-        const BOX: bool = total<box[Heap] Version>();
-        const BOX_REAL: bool = total<box[Heap] r64>();
-    "#
-    ));
-
-    assert_boolean_constants(
-        &compilation,
-        &[
-            ("NULLABLE", true),
-            ("NULLABLE_REAL", false),
-            ("ARRAY", true),
-            ("SLICE_REAL", false),
-            ("BORROW", true),
-            ("NESTED_REAL", false),
-            ("TUPLE", true),
-            ("TUPLE_REAL", false),
-            ("SINGLE_REAL", false),
-            ("NESTED_TUPLE", true),
-            ("BOX", true),
-            ("BOX_REAL", false),
-        ],
-    );
+    assert_eq!(errors, expected);
 }
 
 #[test]
@@ -462,25 +436,6 @@ fn relational_operators_test_the_ordering_and_are_false_without_one() {
 }
 
 #[test]
-fn total_order_constraints_reject_reals() {
-    let source = format!(
-        r#"{VERSIONS}
-        func sort<T>() with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER) {{}}
-        func holds() {{ sort<i32>(); sort<bool>(); sort<Version>(); }}
-        func fails() {{ sort<r64>(); }}
-    "#
-    );
-
-    let errors = source_errors(&source);
-
-    assert!(
-        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, "sort<r64>()".to_owned()))
-            && errors.iter().all(|(_, text)| text.starts_with("sort")),
-        "{errors:#?}"
-    );
-}
-
-#[test]
 fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
     // Whether a call that needs a total order, with `argument` as its type, says to use a type that has one.
     let hinted = |argument: &str| {
@@ -490,7 +445,7 @@ fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
             {{
             }}
 
-            func sort<T>() with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER) {{}}
+            func sort<T>() with(T: TotalOrder<T>) {{}}
             func fails() {{ sort<{argument}>(); }}
         "#
         ));
@@ -504,7 +459,7 @@ fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
         selection
             .notes()
             .iter()
-            .any(|note| note.kind() == DiagnosticNoteKind::UseTotallyOrderedType)
+            .any(|note| note.kind() == DiagnosticNoteKind::MeetTraitRefinement)
     };
 
     assert!(hinted("r64"));
@@ -647,12 +602,9 @@ fn a_total_order_always_returns_an_ordering() {
     let source = r#"
         module app;
 
-        func total<T>(pos left: &T, pos right: &T) -> Ordering with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
+        func total<T>(pos left: &T, pos right: &T) -> Ordering with(T: TotalOrder<T>)
         {
-            return if let ?ordering = left.compare(right)
-            {
-                yield ordering;
-            };
+            return left.compare(right);
         }
 
         func partial<T>(pos left: &T, pos right: &T) -> Ordering with(T: Comparable<T>)

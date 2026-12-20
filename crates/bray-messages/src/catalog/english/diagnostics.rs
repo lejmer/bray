@@ -2243,6 +2243,12 @@ const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplate
 const NOTE_NEED_TRAIT_FOR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Change the `with(...)` clause of the implementation so that it needs the trait only for parts of the implementing type, such as its type parameters, and not for a larger type.",
 )];
+const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
+)];
+const NOTE_PROMISE_WITHOUT_STATIC_GUARD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "State the promise without the guard if it holds for every type, or leave it out for now.",
+)];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2324,7 +2330,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
-        | DiagnosticNoteKind::UseTotallyOrderedType
+        | DiagnosticNoteKind::MeetTraitRefinement
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
@@ -2380,6 +2386,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ShrinkCursorBeforeElement
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
+        | DiagnosticNoteKind::PromiseWithoutStaticGuard
+        | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
@@ -2683,6 +2691,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't"),
         ]),
+        DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a trait refinement can't be implemented",
+        )]),
+        DiagnosticKind::CheckingStaticGuardOnBody => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a guard that holds for some types and not others can't guard the promises of a declaration with a body yet",
+        )]),
         DiagnosticKind::CheckingGrowingImplementationSearch => MessageTemplate::new(&[
             MessageTemplatePart::Text("can't show that "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3423,8 +3437,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
         )]),
-        DiagnosticNoteKind::UseTotallyOrderedType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "This type has values that can't be ordered, so its `TOTAL_ORDER` is `false`, and the declaration requires `TOTAL_ORDER`. Use a type whose values can all be ordered, for example a wrapper whose `compare` always returns an ordering.",
+        DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
         )]),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
@@ -3484,6 +3498,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
+        DiagnosticNoteKind::PromiseWithoutStaticGuard => MessageTemplate::new(NOTE_PROMISE_WITHOUT_STATIC_GUARD),
+        DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
     }

@@ -10,11 +10,12 @@ use bray_symbols::{
     GenericTypeConstraintsQuery, ImplementationCoherenceQuery, ImplementationHeadTemplateQuery,
     ImplementationOverloadTemplateQuery, ImplementationSubjectQuery, ImplementedTraitApplicationQuery,
     InherentTypeMemberValueQuery, ModuleSurfaceQuery, PredicateDefinitionQuery, PredicateSignatureTemplateQuery,
-    StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantFulfillmentDefinitionQuery, TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery,
-    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery,
-    UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
+    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery,
+    StructFieldDefaultTemplateQuery, StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitConstantMemberDefinitionQuery, TraitPredicateFulfillmentDefinitionQuery,
+    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery, UnionPayloadFieldTypeQuery,
 };
 
 use super::super::binding_query_error;
@@ -74,6 +75,7 @@ define_compilation_symbol_semantics! {
     trait_type_fulfillment_values: TraitTypeFulfillmentValueQuery,
     implementation_subjects: ImplementationSubjectQuery,
     implemented_traits: ImplementedTraitApplicationQuery,
+    refined_traits: RefinedTraitApplicationQuery,
     implementation_coherence: ImplementationCoherenceQuery,
     implementation_head_templates: ImplementationHeadTemplateQuery,
     callable_parameter_default_templates: CallableParameterDefaultTemplateQuery,

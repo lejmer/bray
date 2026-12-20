@@ -140,6 +140,22 @@ impl Parser {
         builder.build()
     }
 
+    /// Parses a restated member of a trait refinement, which has no body.
+    pub(in crate::parser) fn parse_trait_restated_member_declaration(
+        &mut self,
+    ) -> TraitCallableMemberDeclarationSyntax {
+        let start = self.peek().full_range().start();
+
+        let mut builder = TraitCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);
+
+        builder.push_trait_callable_member_modifiers(self.parse_trait_callable_member_modifiers());
+        self.parse_callable_member_header(&mut builder);
+        self.recover_until_trait_callable_member_declaration_end(&mut builder);
+        builder.push_semicolon_token(self.expect(SyntaxKind::SemicolonToken));
+
+        builder.build()
+    }
+
     fn parse_trait_callable_member_modifiers(&mut self) -> TraitCallableMemberModifiersSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TraitCallableMemberModifiersSyntax::builder(self.syntax_source(), start);

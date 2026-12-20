@@ -7,9 +7,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ImplementationSymbolId, TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness,
-    diagnostic_callable_execution, diagnostic_callable_parameter_mode, diagnostic_callable_position,
-    diagnostic_callable_trust,
+    TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
+    diagnostic_callable_parameter_mode, diagnostic_callable_position, diagnostic_callable_trust,
 };
 
 use super::compatibility::{
@@ -23,11 +22,11 @@ use crate::fact::{CancellationToken, FactQueryError};
 impl Compilation {
     pub(super) fn diagnostic_trait_mismatch(
         &self,
-        implementation: ImplementationSymbolId,
+        owner: bray_symbols::AnySymbolId,
         mismatch: TraitFulfillmentMismatch,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticTraitFulfillmentMismatch, FactQueryError> {
-        let diagnostic_count = |value| diagnostic_count(implementation, value);
+        let diagnostic_count = |value| diagnostic_count(owner, value);
 
         let type_value = |template: &TypeExpressionTemplate| {
             crate::compilation::foreign::diagnostic::template_diagnostic_type(self, template, cancellation)
@@ -61,8 +60,7 @@ impl Compilation {
                 }
                 GenericSurfaceMismatch::Constraints(mismatch) => {
                     DiagnosticTraitFulfillmentMismatch::GenericConstraints(diagnostic_generic_constraint_mismatch(
-                        implementation,
-                        mismatch,
+                        owner, mismatch,
                     )?)
                 }
             },
@@ -143,8 +141,7 @@ impl Compilation {
             }
             TraitFulfillmentMismatch::CallableContract(mismatch) => {
                 DiagnosticTraitFulfillmentMismatch::CallableContract(diagnostic_callable_contract_mismatch(
-                    implementation,
-                    mismatch,
+                    owner, mismatch,
                 )?)
             }
             TraitFulfillmentMismatch::ConstantType { required, provided } => {
@@ -183,10 +180,10 @@ impl Compilation {
     }
 }
 
-fn diagnostic_count(implementation: ImplementationSymbolId, value: usize) -> Result<u64, FactQueryError> {
+fn diagnostic_count(owner: bray_symbols::AnySymbolId, value: usize) -> Result<u64, FactQueryError> {
     u64::try_from(value).map_err(|_| {
         crate::compilation::SemanticQueryFailure::contract(
-            crate::compilation::SemanticQueryContext::Symbol(implementation.into_any()),
+            crate::compilation::SemanticQueryContext::Symbol(owner),
             crate::compilation::SemanticQueryViolation::CapacityExceeded {
                 data: crate::compilation::SemanticDataKind::Diagnostic,
                 value,
@@ -197,10 +194,10 @@ fn diagnostic_count(implementation: ImplementationSymbolId, value: usize) -> Res
 }
 
 fn diagnostic_generic_constraint_mismatch(
-    implementation: ImplementationSymbolId,
+    owner: bray_symbols::AnySymbolId,
     mismatch: GenericConstraintMismatch,
 ) -> Result<DiagnosticGenericConstraintMismatch, FactQueryError> {
-    let diagnostic_count = |value| diagnostic_count(implementation, value);
+    let diagnostic_count = |value| diagnostic_count(owner, value);
 
     let mismatch = match mismatch {
         GenericConstraintMismatch::Count { required, provided } => DiagnosticGenericConstraintMismatch::Count {
@@ -235,10 +232,10 @@ fn diagnostic_generic_constraint_mismatch(
 }
 
 fn diagnostic_callable_contract_mismatch(
-    implementation: ImplementationSymbolId,
+    owner: bray_symbols::AnySymbolId,
     mismatch: CallableContractMismatch,
 ) -> Result<DiagnosticCallableContractMismatch, FactQueryError> {
-    let diagnostic_count = |value| diagnostic_count(implementation, value);
+    let diagnostic_count = |value| diagnostic_count(owner, value);
 
     let mismatch = match mismatch {
         CallableContractMismatch::AddedRequirement { index } => {

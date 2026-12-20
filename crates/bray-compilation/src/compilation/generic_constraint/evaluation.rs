@@ -347,6 +347,32 @@ impl Compilation {
         )
     }
 
+    /// Whether `subject` meets `application` under `substitution`, where the substitution makes both concrete.
+    pub(in crate::compilation) fn trait_condition_holds(
+        &self,
+        subject: &TypeExpressionTemplate,
+        application: &TraitApplicationTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let resolved = self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
+
+        let Some((subject, application)) = *resolved.value() else {
+            return Ok(false);
+        };
+
+        let outcome = self.evaluate_resolved_trait_satisfaction(
+            None,
+            subject,
+            application,
+            substitution,
+            cancellation,
+            DiagnosticBag::new(),
+        )?;
+
+        Ok(*outcome.value() == ProofOutcome::Proven)
+    }
+
     pub(super) fn resolve_trait_satisfaction_constraint(
         &self,
         subject: &TypeExpressionTemplate,
@@ -410,9 +436,34 @@ impl Compilation {
 
         let application_data = values.trait_application_data(application);
 
-        let context = CompilationCheckerContext::new(self.binding_context(cancellation)?);
+        let binding_context = self.binding_context(cancellation)?;
 
-        let outcome = if bray_checker::is_built_in_conversion(&context, subject, application) {
+        let refined =
+            crate::compilation::trait_refinement::applied_refined_trait_application(&binding_context, application)
+                .map_err(crate::compilation::binder::binding_query_error)?;
+
+        let context = CompilationCheckerContext::new(binding_context);
+
+        let outcome = if let Some(refined) = refined {
+            // A type meets a refinement when the implementation of the refined application promises enough.
+            let requirement = ImplementationRequirementKey::new(subject, refined);
+
+            let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+
+            diagnostics = diagnostics.merged(selection.diagnostics());
+
+            match selection.value() {
+                ImplementationSelection::Selected(implementation) => {
+                    if self.implementation_meets_refinement(application, *implementation, cancellation)? {
+                        ProofOutcome::Proven
+                    } else {
+                        ProofOutcome::Disproven
+                    }
+                }
+                ImplementationSelection::Deferred => ProofOutcome::Unknown,
+                ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_) => ProofOutcome::Disproven,
+            }
+        } else if bray_checker::is_built_in_conversion(&context, subject, application) {
             ProofOutcome::Proven
         } else if self.is_copyable_trait(application_data.definition())? {
             self.evaluate_copyable_constraint(unit, subject, substitution, cancellation, &mut diagnostics)?

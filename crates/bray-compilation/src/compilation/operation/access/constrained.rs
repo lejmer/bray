@@ -188,6 +188,17 @@ impl Compilation {
             *diagnostics = diagnostics.merged(&inaccessible);
         }
 
+        // A refinement restates the member of the application it refines, and a call follows the restated contract.
+        let refined = matches
+            .iter()
+            .map(|(application, _)| {
+                crate::compilation::trait_refinement::applied_refined_trait_application(binding_context, *application)
+            })
+            .collect::<Result<BTreeSet<_>, _>>()
+            .map_err(binding_query_error)?;
+
+        matches.retain(|(application, _)| !refined.contains(&Some(*application)));
+
         let [(application, member)] = matches.as_slice() else {
             return Ok(None);
         };

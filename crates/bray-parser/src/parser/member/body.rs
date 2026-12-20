@@ -71,6 +71,21 @@ impl Parser {
         self.parse_member_body_items(builder, Parser::parse_trait_body_item);
     }
 
+    pub(in crate::parser) fn parse_trait_refinement_body_items(&mut self, builder: &mut TraitBodySyntaxBuilder) {
+        self.parse_member_body_items(builder, Parser::parse_trait_refinement_body_item);
+    }
+
+    fn parse_trait_refinement_body_item(&mut self, builder: &mut TraitBodySyntaxBuilder) {
+        if self.should_parse_trait_callable_member_declaration() {
+            builder.push_trait_callable_member_declaration(self.parse_trait_restated_member_declaration());
+
+            return;
+        }
+
+        // Recover syntax that is not a restated member.
+        self.recover_body_item(builder);
+    }
+
     pub(in crate::parser) fn parse_implementation_body_items(&mut self, builder: &mut ImplementationBodySyntaxBuilder) {
         self.parse_member_body_items(builder, Parser::parse_implementation_body_item);
     }

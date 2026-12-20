@@ -173,6 +173,54 @@ impl<'unit> Lowerer<'unit> {
         }
     }
 
+    /// Whether this body returns the `T?` of a trait member where its declaration says `T`.
+    fn presents_result(&self) -> bool {
+        self.input.body_presents_result() && matches!(self.input.unit().root(), BoundUnitRoot::CallableBody { .. })
+    }
+
+    /// Returns the type that the body returns, which is the trait member's `T?` where the declaration says `T`.
+    pub(super) fn returned_result_type(&self) -> Result<Option<bray_symbols::TypeId>, LoweringError> {
+        let result = self.input.expression_types().callable_result_type();
+
+        match result {
+            Some(result) if self.presents_result() => Ok(Some(
+                self.input
+                    .semantic_values()
+                    .intern_type(bray_symbols::TypeData::Nullable(result))?,
+            )),
+            result => Ok(result),
+        }
+    }
+
+    /// Returns the value that the body returns for a completed result `value`: its present state where the body
+    /// returns the trait member's `T?`.
+    pub(super) fn present_result(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        value: MirOperand,
+    ) -> Result<MirOperand, LoweringError> {
+        if !self.presents_result() {
+            return Ok(value);
+        }
+
+        let result = self
+            .returned_result_type()?
+            .expect("a body that presents a result has a result type");
+
+        let commit = self.builder.push_operation(
+            block,
+            Self::retained_source(source),
+            bray_ir::MirOperationKind::Aggregate(bray_ir::MirAggregate::new(
+                bray_ir::MirAggregateKind::NullablePresent,
+                [value],
+            )),
+            Some(result),
+        )?;
+
+        Ok(MirOperand::Value(commit.result().expect("an aggregate produces its value")))
+    }
+
     fn lower(mut self) -> Result<MirUnit, LoweringError> {
         let root = self.input.unit().root();
         let source = self.source(BoundNodeOrigin::source(self.input.unit().key().source()));
@@ -230,18 +278,17 @@ impl<'unit> Lowerer<'unit> {
                 });
 
                 let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
+                let value = self.present_result(block, &completion.source, value)?;
 
                 self.publish_completion(block, &completion.source, value)?;
             } else {
-                self.return_completed(block, &completion.source, completion.value);
+                self.return_completed(block, &completion.source, completion.value)?;
             }
         }
 
         let completion_state = if self.input.unit_kind().protected_frame().is_some() {
             let result_type = self
-                .input
-                .expression_types()
-                .callable_result_type()
+                .returned_result_type()?
                 .expect("protected frame retains its checked result type");
 
             self.frame_completion(&source, result_type)?
@@ -255,7 +302,7 @@ impl<'unit> Lowerer<'unit> {
         self.record_scope_ends();
 
         if let Some(frame) = self.input.unit_kind().protected_frame() {
-            let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
+            let result_type = self.returned_result_type()?.unwrap_or_else(|| {
                 panic!(
                     "lowering contract violation: protected frame {frame:?} in unit {:?} has no callable result type",
                     self.input.unit().key()

@@ -31,6 +31,13 @@ impl EvaluatedConstantCall {
         self
     }
 
+    /// Replaces the result, keeping the work usage and the final values of mutable formal referents.
+    pub fn with_value(mut self, value: ConstantValueId) -> Self {
+        self.value = value;
+
+        self
+    }
+
     /// Returns committed mutable formal values in receiver-first ordinal order.
     pub fn states(&self) -> &[(u32, ConstantValueId)] {
         self.states.as_deref().unwrap_or(&[])

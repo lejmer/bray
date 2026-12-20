@@ -72,6 +72,8 @@ pub enum SymbolQueryKind {
     ImplementationSubject,
     /// The trait-application template implemented by an implementation.
     ImplementedTraitApplication,
+    /// The trait-application template that a trait refinement refines.
+    RefinedTraitApplication,
     /// A complete implementation header template.
     ImplementationHeadTemplate,
     /// Stable implementation coherence keys.
@@ -82,7 +84,7 @@ pub enum SymbolQueryKind {
     OverloadSignatureTemplate,
 }
 
-pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 31] = [
+pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 32] = [
     SymbolQueryKind::Members,
     SymbolQueryKind::Imports,
     SymbolQueryKind::Directives,
@@ -110,6 +112,7 @@ pub(super) const SYMBOL_QUERY_KINDS: [SymbolQueryKind; 31] = [
     SymbolQueryKind::UnionVariantPayload,
     SymbolQueryKind::ImplementationSubject,
     SymbolQueryKind::ImplementedTraitApplication,
+    SymbolQueryKind::RefinedTraitApplication,
     SymbolQueryKind::ImplementationHeadTemplate,
     SymbolQueryKind::ImplementationCoherence,
     SymbolQueryKind::OverloadArms,
@@ -147,6 +150,7 @@ impl SymbolQueryKind {
             Self::UnionVariantPayload => "union_variant_payload",
             Self::ImplementationSubject => "implementation_subject",
             Self::ImplementedTraitApplication => "implemented_trait_application",
+            Self::RefinedTraitApplication => "refined_trait_application",
             Self::ImplementationHeadTemplate => "implementation_head_template",
             Self::ImplementationCoherence => "implementation_coherence",
             Self::OverloadArms => "overload_arms",
@@ -220,6 +224,7 @@ impl SymbolQueryKind {
             | Self::ImplementedTraitApplication
             | Self::ImplementationHeadTemplate
             | Self::ImplementationCoherence => supports_implementation_semantics(kind),
+            Self::RefinedTraitApplication => matches!(kind, SymbolKind::Trait),
             Self::OverloadArms | Self::OverloadSignatureTemplate => {
                 matches!(kind, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload)
             }

@@ -207,6 +207,7 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: MirSourceAnchor,
         call: MirCall,
+        result_type: bray_symbols::TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let task_operation = self.input.task_operation(expression);
 
@@ -255,8 +256,6 @@ impl Lowerer<'_> {
                 }),
             },
         };
-
-        let result_type = self.expression_type(expression);
 
         let admission = match &operation {
             MirOperationKind::Async(MirAsyncOperation::CreateFrame {

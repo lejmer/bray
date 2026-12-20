@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundExpressionId, SelectedArgument, SelectedCall, SemanticSelection,
+    BoundCallResult, BoundCallableTarget, BoundExpression, BoundExpressionId, PatternProjection, SelectedArgument,
+    SelectedCall, SemanticSelection,
 };
 use bray_ir::{
     MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirConstantCall, MirOperationContract,
     MirSourceAnchor,
 };
-use bray_symbols::CallableConstness;
+use bray_symbols::{CallableConstness, TypeData};
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -209,9 +210,34 @@ impl Lowerer<'_> {
             target.expect("selected call retains its invocation target")
         };
 
-        let call = self.selected_mir_call(selection, target, arguments);
+        let result_type = self.expression_type(id);
 
-        let (current, value) = self.lower_call_operation(id, current, Self::retained_source(&source), call)?;
+        // A declaration that says `T` where its trait member returns `T?` returns the present state of a `T?`.
+        let presented = matches!(target, MirCallTarget::Direct(_))
+            && matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
+            && selection
+                .target()
+                .declaration()
+                .is_some_and(|declaration| self.input.presents_result(declaration));
+
+        let (result, call_type) = if presented {
+            let nullable = self.input.semantic_values().intern_type(TypeData::Nullable(result_type))?;
+
+            (BoundCallResult::Immediate(nullable), nullable)
+        } else {
+            (selection.resolution().result(), result_type)
+        };
+
+        let call = self.selected_mir_call(selection, target, result, arguments);
+
+        let (current, value) =
+            self.lower_call_operation(id, current, Self::retained_source(&source), call, call_type)?;
+
+        let value = if presented {
+            self.project_pattern_value(id, current, &source, value, PatternProjection::NullableValue, result_type)?
+        } else {
+            value
+        };
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
     }
@@ -220,12 +246,13 @@ impl Lowerer<'_> {
         &self,
         selection: &bray_bound_tree::SelectedCall,
         target: MirCallTarget,
+        result: BoundCallResult,
         arguments: Vec<MirCallArgument>,
     ) -> MirCall {
         // MIR owns the immutable checked call contract independently of the selection table.
         MirCall::selected(
             target,
-            selection.resolution().result(),
+            result,
             arguments,
             selection.phase_behaviors().clone(),
             selection.contract().cloned(),

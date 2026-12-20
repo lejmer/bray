@@ -6,7 +6,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::{
     BorrowsClauseSyntax, EnsuresClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
-    SyntaxWalkEvent, WritesClauseSyntax, walk_direct_child_nodes, walk_syntax_node,
+    SyntaxWalkEvent, WhenClauseSyntax, WritesClauseSyntax, walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -55,6 +55,9 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
                     reject_access_path_clause(node, &mut diagnostics);
                 }
+                // A static guard holds for some types and not others. The binder rejects it on a declaration with a
+                // body, and deciding it for a type is a matter of the implementation the type selects.
+                SyntaxKind::WhenClause if node.cast::<WhenClauseSyntax>().is_some_and(|clause| clause.is_static()) => {}
                 SyntaxKind::WhenClause => {
                     result.clauses.push(anchor);
 
@@ -72,7 +75,8 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
             SyntaxWalkControl::SkipChildren
         }
         SyntaxWalkEvent::ExitNode(node)
-            if node.kind() == SyntaxKind::WhenClause || SyntaxAnchor::from_node(&node) == root =>
+            if node.cast::<WhenClauseSyntax>().is_some_and(|clause| !clause.is_static())
+                || SyntaxAnchor::from_node(&node) == root =>
         {
             if let Some(domain) = domains.pop() {
                 result.domains.push(domain);

@@ -26,7 +26,7 @@ struct OwnedOrderedValue
 
 impl OwnedOrderedValueComparable = OwnedOrderedValue(Comparable<OwnedOrderedValue>)
 {
-    func compare(pos rhs: &OwnedOrderedValue) -> Ordering?
+    func compare(pos rhs: &OwnedOrderedValue) -> Ordering
     {
         if self.identity < rhs.identity
         {

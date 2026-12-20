@@ -421,9 +421,13 @@ impl<'unit> Lowerer<'unit> {
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: Option<MirOperand>,
-    ) {
+    ) -> Result<(), LoweringError> {
+        let value = value.map(|value| self.present_result(block, source, value)).transpose()?;
+
         self.builder
             .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Return { value });
+
+        Ok(())
     }
 
     fn finish_cleanup(
@@ -619,9 +623,7 @@ impl<'unit> Lowerer<'unit> {
                 MirTerminatorKind::Goto(MirEdge::new(target, value))
             }
             CleanupDestination::Return => {
-                self.return_completed(block, source, value);
-
-                return Ok(());
+                return self.return_completed(block, source, value);
             }
             CleanupDestination::PropagatePanic => MirTerminatorKind::PropagatePanic {
                 report: value.unwrap_or_else(|| {
