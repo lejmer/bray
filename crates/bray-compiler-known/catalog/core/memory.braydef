@@ -178,9 +178,9 @@ scope CoreMemory at core.memory {
 
         surface {
             internal trusted func assign_raw_place<T>(
+                pos owner: &DataPointer<T>,
                 pos pointer: DataPointer<T>,
-                pos value: T,
-            ) -> unit
+            ) -> &mut T
                 requires(
                     trusted core.memory.valid_write(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
