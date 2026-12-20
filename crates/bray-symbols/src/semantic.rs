@@ -34,7 +34,7 @@ pub use contract::{
     GenericDeclarationTemplateQuery, GenericTypeConstraintsQuery, ImplementationCandidateSetQuery,
     ImplementationCoherenceQuery, ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery,
     ImplementationParticipationQuery, ImplementationSelectionQuery, ImplementationSubjectQuery,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery, PredicateDefinitionQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, ModuleSurfaceQuery, PredicateDefinitionQuery,
     PredicateSignatureTemplateQuery, SemanticQueryContract, StaticDeclaredTypeQuery, StaticInstanceTemplateQuery,
     StructFieldDefaultQuery, StructFieldDefaultTemplateQuery, StructFieldTypeQuery, SymbolQueryContract,
     SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantFulfillmentDefinitionQuery,

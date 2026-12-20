@@ -7,7 +7,8 @@ use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
     ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
     ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery,
+    StructFieldTypeQuery,
     SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
     TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
 };
@@ -479,6 +480,38 @@ impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery> for Compi
         let binder = type_binder(context, symbol)?;
 
         binder.bind_trait_application(&syntax)
+    }
+}
+
+impl CompilationSymbolQueryEvaluator<RefinedTraitApplicationQuery> for CompilationSymbolSemantics {
+    fn cache(&self) -> &SymbolQueryCache<RefinedTraitApplicationQuery> {
+        &self.refined_traits
+    }
+
+    fn bind(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        request: SymbolQueryRequest<RefinedTraitApplicationQuery>,
+    ) -> BindingQueryResult<
+        bray_diagnostics::DiagnosticResult<
+            <RefinedTraitApplicationQuery as bray_symbols::SymbolQueryContract>::Value,
+        >,
+    > {
+        let symbol = request.symbol();
+
+        if let Some(address) = context.imported_semantic_address(symbol)? {
+            return super::imported::imported_refined_trait_application(context, address);
+        }
+
+        let syntax = super::surface::with_declaration_root(context, symbol, |root| {
+            Ok(root.cast::<bray_syntax::TraitDeclarationSyntax>().and_then(|declaration| declaration.refined_trait_application()))
+        })?;
+
+        let Some(syntax) = syntax else {
+            return Ok(DiagnosticResult::without_diagnostics(None));
+        };
+
+        type_binder(context, symbol)?.bind_trait_application(&syntax)
     }
 }
 

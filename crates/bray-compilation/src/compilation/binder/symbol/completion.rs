@@ -9,6 +9,7 @@ use bray_symbols::{
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationCoherenceQuery,
     ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery, ImplementationSubjectQuery,
     ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, ModuleSurfaceQuery,
+    RefinedTraitApplicationQuery,
     ModuleSymbolId, PredicateDefinitionQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
     StaticDeclaredTypeQuery, StaticInstanceTemplateQuery, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
     StructFieldSymbolId, StructFieldTypeQuery, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionQuery,
@@ -109,6 +110,13 @@ impl SymbolCompletionEvaluator for CompilationBindingContext<'_> {
                     .ok_or_else(|| unexpected_symbol_category(request, SemanticSymbolCategory::Implementation))?;
 
                 evaluate_typed::<ImplementedTraitApplicationQuery>(self, owner)
+            }
+            SymbolQueryKind::RefinedTraitApplication => {
+                let AnySymbolId::Trait(owner) = request.symbol() else {
+                    return Err(unexpected_symbol_category(request, SemanticSymbolCategory::Trait));
+                };
+
+                evaluate_typed::<RefinedTraitApplicationQuery>(self, owner)
             }
             SymbolQueryKind::ImplementationCoherence => {
                 let owner = ImplementationSymbolId::try_from_any(request.symbol())

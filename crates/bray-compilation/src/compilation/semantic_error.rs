@@ -257,6 +257,7 @@ pub(crate) enum SemanticSymbolCategory {
     RuntimeDefaultProvider,
     RuntimeDefaultSubject,
     StructField,
+    Trait,
     UnionPayloadField,
 }
 

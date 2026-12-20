@@ -1,6 +1,6 @@
 use bray_symbols::{
     AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, GenericTypeParameterSymbolId,
-    ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName,
+    ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName, TraitApplicationId,
 };
 
 /// The lexical semantic scope used while binding a declaration's type expressions.
@@ -10,6 +10,7 @@ pub struct TypeExpressionScope {
     pub(super) module: Option<ModuleSymbolId>,
     pub(super) type_parameters: Vec<TypeParameterBinding>,
     pub(super) self_type: Option<SelfTypeContext>,
+    pub(super) refined_application: Option<TraitApplicationId>,
 }
 
 impl TypeExpressionScope {
@@ -25,7 +26,17 @@ impl TypeExpressionScope {
             module,
             type_parameters: type_parameters.into_iter().collect(),
             self_type,
+            refined_application: None,
         }
+    }
+
+    /// Makes the names of a refined trait visible, for the members of a trait refinement.
+    ///
+    /// A name that the refinement doesn't declare means what it means inside the refined trait: one of its type-valued
+    /// members, projected from `Self` through `application`, or one of its parameters, as `application` binds it.
+    pub fn with_refined_application(mut self, application: TraitApplicationId) -> Self {
+        self.refined_application = Some(application);
+        self
     }
 }
 

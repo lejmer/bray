@@ -50,6 +50,7 @@ mod symbol_surface;
 mod template;
 mod testing;
 mod tooling;
+mod trait_refinement;
 mod type_conditions;
 mod type_representation;
 mod type_requirements;

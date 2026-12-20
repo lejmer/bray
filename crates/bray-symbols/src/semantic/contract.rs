@@ -4,7 +4,7 @@ use crate::{
     AnySymbolId, CallableContractSymbolId, CallableParameterSymbolId, CallableSymbolId, ConstantSymbolId,
     GenericConstParameterSymbolId, GenericOwnerId, ImplementationSymbolId, InherentTypeMemberSymbolId, ModuleSymbolId,
     PredicateSymbolId, StaticSymbolId, StructFieldSymbolId, TraitConstantFulfillmentSymbolId,
-    TraitConstantMemberSymbolId, TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
+    TraitConstantMemberSymbolId, TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitSymbolId,
     TraitTypeFulfillmentSymbolId, UnionPayloadFieldSymbolId,
 };
 
@@ -355,6 +355,13 @@ define_resolve_symbol_query_contract! {
         value: Option<TraitApplicationTemplate>,
         kind: ImplementedTraitApplication,
         erase: |owner: ImplementationSymbolId| owner.into_any(),
+    }
+    /// The trait-application template that one trait refines, present only for a trait refinement.
+    RefinedTraitApplicationQuery {
+        owner: TraitSymbolId,
+        value: Option<TraitApplicationTemplate>,
+        kind: RefinedTraitApplication,
+        erase: |owner: TraitSymbolId| owner.into(),
     }
     /// The complete unevaluated header of one implementation declaration.
     ImplementationHeadTemplateQuery {

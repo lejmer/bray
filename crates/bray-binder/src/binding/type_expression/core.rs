@@ -8,7 +8,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, BorrowKind, ConstantTermData, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
     GenericSubstitutionData, GenericTypeParameterSymbolId, ImportedSymbolSkeleton, ModuleSymbolId, SelfTypeContext,
-    SemanticValueStore, SymbolGraph, SymbolName, TraitApplicationData, TraitApplicationTemplate,
+    SemanticValueStore, SymbolGraph, SymbolName, TraitApplicationData, TraitApplicationId, TraitApplicationTemplate,
     TraitTypeMemberSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{ImplementationSubjectSyntax, PathSyntax, SyntaxToken, TraitApplicationSyntax, TypeExpressionSyntax};
@@ -114,6 +114,7 @@ pub struct TypeExpressionBinder<'binding_context, Upstream = std::convert::Infal
     pub(super) module: Option<ModuleSymbolId>,
     pub(super) type_parameters: BTreeMap<SymbolName, GenericTypeParameterSymbolId>,
     pub(super) self_type: Option<SelfTypeContext>,
+    pub(super) refined_application: Option<TraitApplicationId>,
     pub(super) cancellation: &'binding_context dyn Cancellation,
     pub(super) diagnostics: DiagnosticBag,
 }
@@ -141,6 +142,7 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
             module: scope.module,
             type_parameters,
             self_type: scope.self_type,
+            refined_application: scope.refined_application,
             cancellation,
             diagnostics: DiagnosticBag::new(),
         }
@@ -355,6 +357,19 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         let Some(context @ SelfTypeContext::Trait(trait_definition)) = self.self_type else {
             return self.error_type_template();
         };
+
+        // A member of a refined trait is projected through the application that the refinement refines.
+        if let Some(application) = self.refined_application
+            && self.symbols.containing_symbol(member.into()) != Some(trait_definition.into())
+        {
+            return self
+                .intern_type(TypeData::TypeValuedMemberProjection {
+                    subject: self.intern_type(TypeData::ContextualSelf(context))?,
+                    application,
+                    member,
+                })
+                .map(TypeExpressionTemplate::Resolved);
+        }
 
         let parameters = self.trait_parameters(trait_definition)?;
 

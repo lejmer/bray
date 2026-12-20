@@ -281,6 +281,14 @@ pub(in crate::compilation) fn imported_implementation(
     Ok(DiagnosticResult::new(implementation.clone(), result.diagnostics().clone()))
 }
 
+/// Returns the refined application of an imported trait. Compiled interfaces record no trait refinements yet.
+pub(super) fn imported_refined_trait_application(
+    _context: &CompilationBindingContext<'_>,
+    _address: ImportedSemanticAddress,
+) -> BindingQueryResult<DiagnosticResult<Option<TraitApplicationTemplate>>> {
+    Ok(DiagnosticResult::without_diagnostics(None))
+}
+
 pub(super) fn imported_implemented_trait_application(
     context: &CompilationBindingContext<'_>,
     address: ImportedSemanticAddress,
