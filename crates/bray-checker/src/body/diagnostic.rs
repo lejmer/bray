@@ -24,7 +24,7 @@ use crate::portable_condition::{body_condition, condition_over, portable_conditi
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
-/// lacks, or all of it, as the body passes it. `callable` states the requirement of an operation that the source doesn't
+/// lacks, or all of it, as the body passes it. `callable` states the requirement of a memory operation that the source doesn't
 /// write as a call, such as access to a raw place.
 pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -81,7 +81,7 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             request,
             selections,
             source,
-            requirement.callable,
+            requirement.callable.filter(|_| requirement.memory),
             kind,
             requirement.condition,
             requirement.missing,

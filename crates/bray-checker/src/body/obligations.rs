@@ -224,6 +224,9 @@ pub struct UnprovenRequirement {
     pub callable: Option<CallableInstanceData>,
     /// Whether the call cleans up, so no expression makes it.
     pub cleanup: bool,
+    /// Whether a memory operation keeps the declaration's contract, as an access to a raw place does, which the source
+    /// can write as a place instead of a call.
+    pub memory: bool,
     /// What the requirement speaks of: values, trusted conditions that only trusted evidence establishes, or the thread
     /// that runs the code.
     pub domain: PredicateDomain,

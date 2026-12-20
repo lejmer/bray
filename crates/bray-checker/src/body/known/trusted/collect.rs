@@ -299,6 +299,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                 source: source(self.premises.unit, location),
                 callable: call.callable(),
                 cleanup: call.is_cleanup(),
+                memory: call.is_memory(),
                 domain: PredicateDomain::Trusted,
                 condition: predicate.condition(),
                 missing: None,
