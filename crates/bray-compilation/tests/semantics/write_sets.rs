@@ -402,7 +402,7 @@ fn a_body_changes_only_the_fields_that_its_clause_names() {
 
             func unlimited(pos pair: &mut Pair) writes(pair.first) { anything_in(pair); }
 
-            func first_of(pos pair: &mut Pair) -> &mut Cell borrows(pair.first) writes() { return &mut pair.first; }
+            func first_of(pos pair: &mut Pair) -> &mut Cell borrows(&mut pair.first) writes() { return &mut pair.first; }
             func anything_in(pos pair: &mut Pair) {}
         "#,
         &[

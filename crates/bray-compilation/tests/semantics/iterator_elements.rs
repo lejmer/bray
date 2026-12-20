@@ -42,7 +42,7 @@ const CURSORS: &str = r#"
         type Element = &T;
 
         mut func next() -> (&T)?
-            borrows()
+            borrows(self)
         {
             let index = self.index;
 

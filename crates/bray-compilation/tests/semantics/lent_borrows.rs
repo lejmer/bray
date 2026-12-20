@@ -327,9 +327,9 @@ fn a_body_returns_only_lent_borrows_that_its_declaration_keeps() {
 #[test]
 fn a_body_returns_what_lies_inside_its_inputs() {
     for declaration in [
-        "func inner(pos slot: &mut Slot<&Item>) -> &Item borrows() { return slot.item; }",
-        "func deeper(pos slot: &Slot<&Item>) -> &i32 borrows() { return &slot.item.id; }",
-        "func owned(pos slot: Slot<&Item>) -> &Item borrows() { return slot.item; }",
+        "func inner(pos slot: &mut Slot<&Item>) -> &Item borrows(slot.item) { return slot.item; }",
+        "func deeper(pos slot: &Slot<&Item>) -> &i32 borrows(&slot.item.id) { return &slot.item.id; }",
+        "func owned(pos slot: Slot<&Item>) -> &Item borrows(slot.item) { return slot.item; }",
         r#"
             struct Own { mut item: (&Item); }
             trait Next { type Output; mut func next() -> Output; }
@@ -337,6 +337,15 @@ fn a_body_returns_what_lies_inside_its_inputs() {
         "#,
     ] {
         assert_borrows(declaration, true);
+    }
+
+    // An empty clause says that the result depends on nothing, also not on what lies inside the inputs.
+    for declaration in [
+        "func inner(pos slot: &mut Slot<&Item>) -> &Item borrows() { return slot.item; }",
+        "func deeper(pos slot: &Slot<&Item>) -> &i32 borrows() { return &slot.item.id; }",
+        "func owned(pos slot: Slot<&Item>) -> &Item borrows() { return slot.item; }",
+    ] {
+        assert_rejected(declaration, DiagnosticKind::CheckingUndeclaredResultBorrow, None);
     }
 }
 
@@ -482,15 +491,15 @@ const SHELF: &str = r#"
 #[test]
 fn a_clause_entry_names_targets_tuple_elements_elements_and_ranges() {
     for declaration in [
-        "func lend(pos item: &Item) -> &i32 borrows(item.*.id) { return &item.id; }",
-        "func lend(pos item: &Item) -> &Item borrows(item.*) { return item; }",
-        "func lend(pos pair: &(Item, Item)) -> &Item borrows(pair.0) { return &pair.0; }",
-        "func lend(pos shelf: &Shelf, pos index: usize) -> &Item borrows(shelf.items[index]) { return &shelf.items[index]; }",
-        "func lend(pos shelf: &Shelf) -> &Item borrows(shelf.items[0]) { return &shelf.items[0]; }",
-        "func lend(pos shelf: &Shelf) -> &[Item] borrows(shelf.items[0..2]) { return &shelf.items[0..2]; }",
-        "func lend(pos shelf: &Shelf) -> &[Item] borrows(shelf.items[shelf.count..]) { return &shelf.items[2..]; }",
-        "func lend(pos rack: &Rack) -> &Item borrows(rack.shelf.items[0]) { return &rack.shelf.items[0]; }",
-        "func lend(pos rack: &Rack) -> &Item borrows(rack.shelf.*.items[0]) { return &rack.shelf.items[0]; }",
+        "func lend(pos item: &Item) -> &i32 borrows(&item.*.id) { return &item.id; }",
+        "func lend(pos item: &Item) -> &Item borrows(&item.*) { return item; }",
+        "func lend(pos pair: &(Item, Item)) -> &Item borrows(&pair.0) { return &pair.0; }",
+        "func lend(pos shelf: &Shelf, pos index: usize) -> &Item borrows(&shelf.items[index]) { return &shelf.items[index]; }",
+        "func lend(pos shelf: &Shelf) -> &Item borrows(&shelf.items[0]) { return &shelf.items[0]; }",
+        "func lend(pos shelf: &Shelf) -> &[Item] borrows(&shelf.items[0..2]) { return &shelf.items[0..2]; }",
+        "func lend(pos shelf: &Shelf) -> &[Item] borrows(&shelf.items[shelf.count..]) { return &shelf.items[2..]; }",
+        "func lend(pos rack: &Rack) -> &Item borrows(&rack.shelf.items[0]) { return &rack.shelf.items[0]; }",
+        "func lend(pos rack: &Rack) -> &Item borrows(&rack.shelf.*.items[0]) { return &rack.shelf.items[0]; }",
     ] {
         assert_borrows(&format!("{SHELF}{declaration}"), true);
     }
@@ -531,7 +540,7 @@ fn a_result_that_borrows_through_a_borrow_field_leaves_the_rest_free() {
             &format!(
                 r#"
                 {SHELF}
-                func first(pos rack: &mut Rack) -> &mut Item borrows(rack.shelf.items[0])
+                func first(pos rack: &mut Rack) -> &mut Item borrows(&mut rack.shelf.items[0])
                 {{
                     return &mut rack.shelf.items[0];
                 }}
@@ -564,7 +573,7 @@ fn a_result_that_borrows_through_a_shared_borrow_field_leaves_the_holder_free() 
                 r#"
                 {SHELF}
                 struct Holder {{ mut shelf: &Shelf; mut label: Item; }}
-                func first(pos holder: &mut Holder) -> &Item borrows(holder.shelf.items[0])
+                func first(pos holder: &mut Holder) -> &Item borrows(&holder.shelf.items[0])
                 {{
                     return &holder.shelf.items[0];
                 }}
@@ -587,8 +596,8 @@ fn a_result_that_borrows_through_a_shared_borrow_field_leaves_the_holder_free() 
 #[test]
 fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the_rest_alone() {
     for (clause, valid) in [
-        ("borrows(buffer.pointer.address[0..buffer.count])", true),
-        ("borrows(buffer.pointer.address.*)", true),
+        ("borrows(&buffer.pointer.address[0..buffer.count])", true),
+        ("borrows(&buffer.pointer.address.*)", true),
         ("", false),
     ] {
         let source = format!(
@@ -660,7 +669,7 @@ const PAIR: &str = r#"
     struct Inner { mut item: Item; }
     struct Pair { mut left: Inner; mut right: Inner; }
 
-    func left(pos pair: &mut Pair) -> &mut Inner borrows(pair.left) { return &mut pair.left; }
+    func left(pos pair: &mut Pair) -> &mut Inner borrows(&mut pair.left) { return &mut pair.left; }
 "#;
 
 #[test]
@@ -715,7 +724,7 @@ fn a_body_returns_only_the_fields_that_its_declaration_keeps() {
             r#"
                 {PAIR}
                 func whole(pos pair: &mut Pair) -> &mut Pair {{ return pair; }}
-                func narrow(pos pair: &mut Pair) -> &mut {result} borrows(pair.left) {{ {body} }}
+                func narrow(pos pair: &mut Pair) -> &mut {result} borrows(&mut pair.left) {{ {body} }}
             "#
         );
 
@@ -733,16 +742,16 @@ fn a_body_returns_only_the_fields_that_its_declaration_keeps() {
     for (field, valid) in [("item", true), ("other", false)] {
         for declaration in [
             format!(
-                "struct Own {{ item: Item; other: Item; func get() -> &Item borrows(self.item) {{ return &self.{field}; }} }}"
+                "struct Own {{ item: Item; other: Item; func get() -> &Item borrows(&self.item) {{ return &self.{field}; }} }}"
             ),
             format!(
                 r#"
                     struct Own {{ mut item: Item; mut other: Item; }}
-                    trait Next {{ type Output; mut func next() -> Output borrows(self); }}
+                    trait Next {{ type Output; mut func next() -> Output borrows(&mut self); }}
                     impl Own(Next)
                     {{
                         type Output = (&Item);
-                        mut func next() -> &Item borrows(self.item) {{ return &self.{field}; }}
+                        mut func next() -> &Item borrows(&self.item) {{ return &self.{field}; }}
                     }}
                 "#
             ),
@@ -762,7 +771,7 @@ fn a_body_returns_only_the_fields_that_its_declaration_keeps() {
         let source = format!(
             r#"
                 {PAIR}
-                func narrow(pos pair: &Pair) -> &Inner borrows(pair.left) {{ {body} }}
+                func narrow(pos pair: &Pair) -> &Inner borrows(&pair.left) {{ {body} }}
             "#
         );
 
@@ -1017,6 +1026,40 @@ fn a_call_can_store_a_borrow_in_guarded_storage_behind_a_shared_borrow() {
             assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
         } else {
             assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+        }
+    }
+}
+
+#[test]
+fn a_raw_pointer_result_keeps_what_the_call_was_lent() {
+    let lend = "trusted func lend(pos value: &u32) -> DataPointer<u32> { return core.memory.address_of<u32>(value); }";
+
+    for (body, kind) in [
+        (
+            "trusted func leak() -> DataPointer<u32> { let local: u32 = 1; return core.memory.address_of<u32>(&local); }",
+            Some(DiagnosticKind::CheckingEscapingStorageDependency),
+        ),
+        (
+            "struct Hold { mut pointer: DataPointer<u32>; }
+             trusted func leak(pos hold: &mut Hold) { let local: u32 = 1; hold.pointer = core.memory.address_of<u32>(&local); }",
+            Some(DiagnosticKind::CheckingEscapingStorageDependency),
+        ),
+        (
+            "trusted func leak() -> DataPointer<u32> { let local: u32 = 1; return lend(&local); }",
+            Some(DiagnosticKind::CheckingEscapingStorageDependency),
+        ),
+        (
+            "trusted func hold(pos value: &u32) -> DataPointer<u32> borrows() { return core.memory.address_of<u32>(value); }",
+            Some(DiagnosticKind::CheckingUndeclaredResultBorrow),
+        ),
+        ("trusted func pass(pos value: &u32) -> DataPointer<u32> { return lend(value); }", None),
+    ] {
+        let application = compilation(&format!("trusted module app;\nusing core.memory;\n{lend}\n{body}"));
+        let diagnostics = application.check_diagnostics();
+
+        match kind {
+            Some(kind) => assert_goal_state_diagnostic_kind(diagnostics, kind),
+            None => assert!(!diagnostics.has_errors(), "{body}: {diagnostics:#?}"),
         }
     }
 }

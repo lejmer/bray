@@ -1,0 +1,111 @@
+use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
+
+use crate::test_support::compilation;
+
+const PAIR: &str = r#"
+    module app;
+
+    struct Inner { mut id: i32; }
+    struct Pair { mut left: Inner; mut right: Inner; }
+"#;
+
+fn assert_accepted(source: &str) {
+    let application = compilation(&format!("{PAIR}{source}"));
+    let diagnostics = application.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+}
+
+fn assert_rejected(source: &str, kind: DiagnosticKind) {
+    assert_goal_state_diagnostic_kind(compilation(&format!("{PAIR}{source}")).check_diagnostics(), kind);
+}
+
+#[test]
+fn a_shared_entry_on_a_mutable_input_lets_the_caller_read_the_part_while_the_result_lives() {
+    for (changed, valid) in [
+        ("let read: i32 = pair.left.id;", true),
+        ("pair.right.id = 2;", true),
+        ("pair.left.id = 2;", false),
+    ] {
+        let source = format!(
+            r#"
+            func left(pos pair: &mut Pair) -> &Inner borrows(&pair.left) {{ return &pair.left; }}
+            func caller(pos pair: &mut Pair) -> i32
+            {{
+                let part = left(pair);
+
+                {changed}
+
+                return part.id;
+            }}
+            "#
+        );
+
+        if valid {
+            assert_accepted(&source);
+        } else {
+            assert_rejected(&source, DiagnosticKind::CheckingConflictingBorrow);
+        }
+    }
+}
+
+#[test]
+fn a_body_keeps_only_a_shared_borrow_of_a_part_that_a_shared_entry_names() {
+    assert_accepted("func left(pos pair: &mut Pair) -> &Inner borrows(&pair.left) { return &pair.left; }");
+
+    assert_rejected(
+        "func left(pos pair: &mut Pair) -> &mut Inner borrows(&pair.left) { return &mut pair.left; }",
+        DiagnosticKind::CheckingUndeclaredResultBorrow,
+    );
+}
+
+#[test]
+fn an_entry_cannot_borrow_mutably_what_the_call_is_lent_shared() {
+    for declaration in [
+        "func left(pos pair: &Pair) -> &Inner borrows(&mut pair.left) { return &pair.left; }",
+        "func whole(pos pair: &Pair) -> &Pair borrows(&mut pair) { return pair; }",
+    ] {
+        assert_rejected(declaration, DiagnosticKind::CheckingBorrowsEntryMutableThroughShared);
+    }
+}
+
+#[test]
+fn an_entry_cannot_borrow_an_input_that_the_call_owns() {
+    assert_rejected(
+        "func left(pos pair: Pair) -> i32 borrows(&pair.left) { return pair.left.id; }",
+        DiagnosticKind::CheckingBorrowsEntryOwnedInput,
+    );
+}
+
+#[test]
+fn an_entry_through_a_raw_pointer_names_the_value_stored_where_it_points() {
+    for (entry, valid) in [("pointer.*", true), ("pointer", false)] {
+        let source = format!(
+            r#"
+            trusted module app;
+
+            using core.memory;
+
+            struct Bytes {{ mut address: DataPointer<u8>; }}
+            extern func pointer_to<T>(pos storage: &T) -> DataPointer<T>;
+            extern trusted func read<T>(pos pointer: DataPointer<T>) -> T borrows({entry});
+            trusted func copy(pos bytes: Bytes) -> Bytes borrows(bytes)
+            {{
+                let local: Bytes = bytes;
+
+                return read<Bytes>(pointer_to<Bytes>(&local));
+            }}
+            "#
+        );
+
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        if valid {
+            assert!(!diagnostics.has_errors(), "{entry}: {diagnostics:#?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+        }
+    }
+}
