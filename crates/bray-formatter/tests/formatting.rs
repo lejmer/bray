@@ -2776,7 +2776,7 @@ func read(){let status:std.platform.PlatformStatus=trusted platform_file_metadat
 fn places_access_path_clauses_on_their_own_lines() {
     let source = concat!(
         "module app;",
-        "func pick(pos items: &Items,pos log: &mut Log)-> &Item borrows(items)writes(log.count,external)",
+        "func pick(pos items: &Items,pos log: &mut Log)-> &Item borrows(items,& log.name,&mut  log.count)writes(log.count,external)",
         "{return first;}",
         "func check()writes(){}",
     );
@@ -2789,7 +2789,7 @@ fn places_access_path_clauses_on_their_own_lines() {
             "module app;\n",
             "\n",
             "func pick(pos items: &Items, pos log: &mut Log) -> &Item\n",
-            "    borrows(items)\n",
+            "    borrows(items, &log.name, &mut log.count)\n",
             "    writes(log.count, external)\n",
             "{\n",
             "    return first;\n",
