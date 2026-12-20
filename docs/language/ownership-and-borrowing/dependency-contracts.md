@@ -140,13 +140,11 @@ struct Reader<T>
 
 func next_copy<T>(pos copier: &mut Copier<T>) -> T?
     with(T: Copyable)
-    borrows()
 {
     ...
 }
 
 func read<T>(pos reader: &Reader<T>) -> T
-    borrows()
 {
     ...
 }
@@ -156,28 +154,48 @@ The result of `next_copy` depends on the borrows within the copied `T` value, bu
 list, also when `T` is a borrow type. The result of `read` can depend on `record`, because `read` can make a borrow from
 it.
 
-A `borrows(...)` clause limits what the result can depend on through lent borrows. Each entry is an access path whose
-root is a parameter, `self`, a static, or `external`. The result can depend on that root, and through it the result
-reaches only storage within what the path [reaches](storage-and-access-paths.md#reachable-storage). An entry can name
-part of what a borrow reaches, such as `item.name`, or the whole of it, such as `item`. `borrows()` states that the
-result depends on no lent borrow. A clause replaces the rule about the declared type, so it can also name a borrow that
-the declared type has no place for.
+A `borrows(...)` clause lists what the result can depend on. The result depends on nothing else, neither on lent
+borrows nor on borrows that were already inside the inputs. The clause replaces the rules above, so it can also allow a
+dependency that they don't. `borrows()` states that the result depends on no input.
 
-When the path goes through a shared borrow stored in an input, such as `reader.record.*`, the entry names the last such
-borrow instead of the root. The result depends on that borrow, and not on the root or on the borrows on the way to it,
-as a borrow made through `reader.record` in a body does. The entry also lets the result depend on that borrow where the
-rule about the declared type doesn't.
+Each entry is read like an expression evaluated when the call starts. Its root is a parameter, `self`, a static, or
+`external`. The result can depend on what the entry's value depends on, as the same expression would in a body:
+
+- A parameter that is a borrow, such as `item`, has the lent borrow as its value.
+- A borrow expression, such as `&item.name` or `&mut item.name`, is a borrow of that part. The result keeps the borrow
+  through which it reaches the part, of the kind written, and reaches only that part.
+- Any other path has the value stored there. The result can depend on the borrows that this value holds, but not on the
+  borrows through which the path reaches it. `slot.*` stands for the borrows held in the slot, not for the borrow of the
+  slot. `reader.record` stands for the borrow stored in `reader.record`, not for `reader`.
+- An owned parameter or a part of one, such as `window.address`, stands for the dependencies that its value carries. A
+  raw pointer carries the dependencies of what it addresses.
+
+A dependency on a borrow covers the borrows held in the storage that it reaches, because that storage keeps them while
+the borrow is kept.
 
 ```bray
 func take_item(pos slot: &mut Slot<&Item>) -> &Item
-    borrows()
+    borrows(slot.*)
+{
+    ...
+}
+
+struct Window
+{
+    address: DataPointer<u8>;
+    length: usize;
+}
+
+func start(pos window: Window, pos fallback: DataPointer<u8>) -> DataPointer<u8>
+    borrows(window.address)
 {
     ...
 }
 ```
 
-Without the clause, the result of `take_item` could be a borrow of something inside the slot, so it would keep `slot`
-borrowed.
+The result of `take_item` can be the borrow held in the slot, and it doesn't keep `slot` borrowed. Without the clause,
+it would keep `slot` borrowed, because its type has a place for a borrow. The result of `start` can address what
+`window.address` addresses, but not what `fallback` addresses.
 
 An implementation of a trait member has the result dependencies of the trait's declaration. Its own `borrows(...)`
 clause can narrow them, and so can the rules above when they are read with the implementation's types in place of
@@ -192,9 +210,9 @@ depends on every input.
 
 A result can depend on product-static storage without naming it. A result can't depend on thread-local static storage.
 
-The kind of each dependency follows from the entry's type and the parameter's mode. A dependency through a borrow
-requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the call carries its
-own dependency contract to the result.
+The kind of each dependency follows from the parameter's mode, or from the borrow that an entry writes. A dependency
+through a borrow requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the
+call carries its own dependency contract to the result.
 
 ```bray
 func pick(pos left: &Item, right: &Item, use_left: bool) -> &Item

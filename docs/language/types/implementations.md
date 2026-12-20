@@ -662,7 +662,7 @@ impl ReadCursor<T>(Iterator)
     type Element = &T;
 
     mut func next() -> (&T)?
-        borrows()
+        borrows(self.values)
     {
         let index = self.index;
 
@@ -678,8 +678,8 @@ impl ReadCursor<T>(Iterator)
 }
 ```
 
-An element borrows the slice that the cursor holds, not the cursor. An element whose type has no place for a borrow
-never depends on the cursor, and its implementation needs no clause.
+An element borrows the slice that the cursor holds, not the cursor, as `borrows(self.values)` states. An element whose
+type has no place for a borrow never depends on the cursor, and its implementation needs no clause.
 
 `IndependentIterator` is the built-in [refinement](traits.md#trait-refinements) for cursors whose elements don't depend
 on the cursor:
@@ -688,12 +688,12 @@ on the cursor:
 trait IndependentIterator = Iterator
 {
     mut func next() -> Element?
-        borrows();
+        borrows(self.*);
 }
 ```
 
-`ReadCursor<T>` meets it, and `WriteCursor<T>` doesn't. A generic declaration that keeps elements while it advances a
-cursor states it:
+`self.*` stands for what the cursor holds, so an element can depend on that, but not on the cursor. `ReadCursor<T>`
+meets it, and `WriteCursor<T>` doesn't. A generic declaration that keeps elements while it advances a cursor states it:
 
 ```bray
 func last<I>(pos cursor: &mut I) -> I(Iterator).Element?
@@ -732,7 +732,7 @@ impl Limit<I, E>(Iterator)
         borrows(self)
         when(I: IndependentIterator)
         {
-            borrows()
+            borrows(self.*)
         }
     {
         if self.remaining == 0

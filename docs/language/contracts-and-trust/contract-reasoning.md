@@ -235,7 +235,7 @@ because the predicate is symmetric. A declaration states with it that its result
 
 ```bray
 func current_state(pos machine: &Machine) -> &State
-    borrows(machine.state)
+    borrows(&machine.state)
     ensures(same(result.*, machine.state))
 {
     return &machine.state;
