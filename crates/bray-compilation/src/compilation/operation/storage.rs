@@ -313,7 +313,7 @@ pub(in crate::compilation) fn raw_place_callable(
         )
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    let callable = CallableInstanceData::new(
+    let callable: CallableInstanceData = CallableInstanceData::new(
         bray_symbols::CallableDefinitionId::try_new(function.into())
             .expect("a built-in function is a callable definition"),
         substitution,

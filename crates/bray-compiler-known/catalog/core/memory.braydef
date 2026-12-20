@@ -173,6 +173,23 @@ scope CoreMemory at core.memory {
         }
     }
 
+    declaration RawPlaceAssign {
+        availability RawMemory;
+
+        surface {
+            internal trusted func assign_raw_place<T>(
+                pos pointer: DataPointer<T>,
+                pos value: T,
+            ) -> unit
+                requires(
+                    trusted core.memory.valid_write(pointer = pointer, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_as<T>(pointer = pointer),
+                )
+                uses(raw_memory);
+        }
+    }
+
     declaration MemoryCopy {
         availability RawMemory;
         implementation MemoryCopy;
