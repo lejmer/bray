@@ -12,9 +12,10 @@ use crate::profile::{
 use std::fmt;
 
 use super::scheduler::FactScheduler;
+use super::stack::evaluate_on_bounded_stack;
 use super::task::{
-    FactTaskContext, FactTaskIdentity, RuntimeIdentity, capture_evaluations, check_request_cycle, current_context,
-    current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
+    FactTaskContext, FactTaskIdentity, RuntimeIdentity, active_facts, capture_evaluations, check_request_cycle,
+    current_context, current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
 };
 use super::{
     CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle, FactDependencyRecord,
@@ -299,6 +300,14 @@ impl FactRuntime {
         }
 
         Ok(())
+    }
+
+    /// Returns what `select` picks from the facts that the current task is evaluating, outermost first.
+    pub(crate) fn active_facts<T>(
+        &self,
+        select: impl FnMut(&CompilationFactKey) -> Option<T>,
+    ) -> Result<Vec<T>, FactQueryError> {
+        active_facts(self.identity(), select)
     }
 
     pub(crate) fn same_task_cycle(&self, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
@@ -713,8 +722,12 @@ pub(crate) struct EvaluationGuard<'a> {
 }
 
 impl<'a> EvaluationGuard<'a> {
-    pub(crate) fn run<T>(&self, operation: impl FnOnce() -> Result<T, FactQueryError>) -> Result<T, FactQueryError> {
-        self.context.run(operation)
+    pub(crate) fn run<T: Send>(
+        &self,
+        operation: impl FnOnce() -> Result<T, FactQueryError> + Send,
+    ) -> Result<T, FactQueryError> {
+        self.context
+            .run(|| evaluate_on_bounded_stack(&self.key, self.context.identity(), operation))
     }
 
     pub(crate) fn prepare<T>(mut self, value: &T) -> Result<EvaluationCommit<'a>, FactQueryError>

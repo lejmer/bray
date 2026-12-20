@@ -1,6 +1,7 @@
 mod candidate;
 mod context;
 mod evaluation;
+mod growth;
 mod instantiation;
 mod predicate;
 mod query;

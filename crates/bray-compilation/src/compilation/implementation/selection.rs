@@ -126,6 +126,19 @@ impl Compilation {
         for candidate in candidates.value().candidates() {
             cancellation.check()?;
 
+            // A search that needs the implementation for ever larger types never decides it.
+            if self.implementation_search_grows(candidate.substitution())? {
+                diagnostics.add(self.growing_implementation_diagnostic(
+                    key,
+                    candidate.implementation(),
+                    cancellation,
+                )?);
+
+                has_unknown = true;
+
+                continue;
+            }
+
             let outcome = self.implementation_candidate_constraint_outcome_with_evidence(
                 candidate,
                 evidence,

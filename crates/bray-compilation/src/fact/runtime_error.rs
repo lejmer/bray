@@ -7,6 +7,8 @@ use super::{CompilationFactKey, FactTaskIdentity};
 pub enum FactRuntimeErrorKind {
     /// A bounded runtime identity or counter could not represent another value.
     CapacityExhausted,
+    /// The system could not start a thread to continue a deep chain of nested evaluations.
+    EvaluationStackUnavailable,
 }
 
 /// Exact failure retained by the compiler's demand-driven query runtime.
@@ -45,10 +47,6 @@ impl From<FactRuntimeFailure> for FactRuntimeError {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-#[expect(
-    clippy::enum_variant_names,
-    reason = "each variant names the capacity that ran out, so the shared postfix is the failure itself"
-)]
 pub(crate) enum FactRuntimeFailure {
     CapacityExhausted {
         resource: CapacityResource,
@@ -62,6 +60,11 @@ pub(crate) enum FactRuntimeFailure {
         unit: BoundUnitKey,
         source_ordinal: u32,
     },
+    EvaluationStackUnavailable {
+        fact: CompilationFactKey,
+        task: FactTaskIdentity,
+        cause: bray_diagnostics::DiagnosticIoErrorKind,
+    },
 }
 
 impl FactRuntimeFailure {
@@ -70,6 +73,7 @@ impl FactRuntimeFailure {
             Self::CapacityExhausted { .. }
             | Self::UnitSourceCapacityExhausted { .. }
             | Self::UnitIdentityCapacityExhausted { .. } => FactRuntimeErrorKind::CapacityExhausted,
+            Self::EvaluationStackUnavailable { .. } => FactRuntimeErrorKind::EvaluationStackUnavailable,
         }
     }
 }
@@ -119,6 +123,7 @@ pub(crate) enum TaskLocalOperation {
     Current,
     Cycle,
     Enter,
+    Inspect,
     Replace,
 }
 

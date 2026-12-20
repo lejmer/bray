@@ -313,3 +313,76 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
         }
     }
 }
+
+#[test]
+fn implementations_that_need_themselves_for_ever_larger_types_are_rejected() {
+    for declarations in [
+        // The constraint wraps the implementing type once more.
+        "impl Wrap<T>(Show) with(Wrap<Wrap<T>>: Show) {}
+         func use_it() { need<Wrap<i32>>(); }",
+        // The constraint puts the type argument in a tuple, and generic code needs the implementation.
+        "impl Wrap<T>(Show) with(Wrap<(T,)>: Show) {}
+         func use_it<U>() { need<Wrap<U>>(); }",
+        // The growing type argument belongs to another struct.
+        "struct Pair<T> { left: T; }
+         impl Pair<T>(Show) with(Pair<Wrap<T>>: Show) {}
+         func use_it() { need<Pair<i32>>(); }",
+    ] {
+        let application = compilation(&format!(
+            "module app; trait Show {{}} struct Wrap<T> {{ value: T; }} func need<T>() with(T: Show) {{}} {declarations}"
+        ));
+
+        assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingGrowingImplementationSearch,
+        );
+    }
+}
+
+/// Constants contain no other constants, so a search whose generic arguments only grow in a constant stops where it
+/// needs the same implementation as often as the semantic recursion limit allows. That search nests far deeper than
+/// the stack of a test thread holds.
+#[test]
+fn implementations_that_grow_only_in_constants_stop_at_the_recursion_limit() {
+    let application = compilation(
+        "module app;
+         trait Show {}
+         struct Counter<const N: usize> { value: i32; }
+         impl Counter<N>(Show) with(Counter<N + 1>: Show) {}
+         func need<T>() with(T: Show) {}
+         func use_it() { need<Counter<0>>(); }",
+    );
+
+    assert_goal_state_diagnostic_kind(
+        application.check_diagnostics(),
+        DiagnosticKind::CheckingGrowingImplementationSearch,
+    );
+}
+
+#[test]
+fn implementations_needed_for_deep_but_shrinking_types_are_accepted() {
+    for declarations in [
+        // Each level needs the implementation for the smaller type inside.
+        "impl Wrap<T>(Show) with(T: Show) {}
+         impl Leaf(Show) {}
+         func use_it() { need<Wrap<Wrap<Wrap<Wrap<Leaf>>>>>(); }",
+        // A larger type that another implementation provides doesn't grow the search.
+        "trait Plain {}
+         impl Wrap<T>(Show) with(T: Plain) {}
+         impl Leaf(Plain) {}
+         impl Leaf(Show) with(Wrap<Leaf>: Show) {}
+         func use_it() { need<Leaf>(); }",
+        // Generic code relies on its own constraint for the innermost type.
+        "impl Wrap<T>(Show) with(T: Show) {}
+         func use_it<U>() with(U: Show) { need<Wrap<Wrap<U>>>(); }",
+    ] {
+        let application = compilation(&format!(
+            "module app; trait Show {{}} struct Wrap<T> {{ value: T; }} struct Leaf {{ marker: i32; }}
+             func need<T>() with(T: Show) {{}} {declarations}"
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        assert!(diagnostics.is_empty(), "{declarations}: {diagnostics:?}");
+    }
+}

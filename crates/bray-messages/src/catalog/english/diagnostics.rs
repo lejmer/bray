@@ -2240,6 +2240,9 @@ const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTempl
 const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement `FiniteIterator` for the cursor type when its `next` returns `none` after a limited number of elements.",
 )];
+const NOTE_NEED_TRAIT_FOR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Change the `with(...)` clause of the implementation so that it needs the trait only for parts of the implementing type, such as its type parameters, and not for a larger type.",
+)];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
 )];
@@ -2376,6 +2379,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::EndValueBeforeAwait
         | DiagnosticNoteKind::ShrinkCursorBeforeElement
         | DiagnosticNoteKind::ImplementFiniteIterator
+        | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
@@ -2678,6 +2682,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Text("`all` and `any` need a cursor that implements `FiniteIterator`, but "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't"),
+        ]),
+        DiagnosticKind::CheckingGrowingImplementationSearch => MessageTemplate::new(&[
+            MessageTemplatePart::Text("can't show that "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" implements "),
+            MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
+            MessageTemplatePart::Text(", because the implementation needs itself for ever larger types"),
         ]),
         DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3472,6 +3483,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
+        DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
     }

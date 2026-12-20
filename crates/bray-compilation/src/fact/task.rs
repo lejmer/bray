@@ -325,6 +325,25 @@ pub(crate) fn run_with_evaluations<T>(
     operation()
 }
 
+/// Returns how many evaluations the current thread nests, including the ones that it continues from other threads.
+pub(crate) fn evaluation_depth() -> Result<usize, FactQueryError> {
+    local_evaluations(TaskLocalOperation::Inspect, |active| Ok(active.len()))
+}
+
+/// Returns what `select` picks from the facts that the current task is evaluating, outermost first.
+pub(crate) fn active_facts<T>(
+    runtime: RuntimeIdentity,
+    mut select: impl FnMut(&CompilationFactKey) -> Option<T>,
+) -> Result<Vec<T>, FactQueryError> {
+    local_evaluations(TaskLocalOperation::Inspect, |active| {
+        Ok(active
+            .iter()
+            .filter(|context| context.data.runtime == runtime)
+            .filter_map(|context| select(&context.data.key))
+            .collect())
+    })
+}
+
 pub(crate) fn current_cycle(runtime: RuntimeIdentity, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
     local_evaluations(TaskLocalOperation::Cycle, |active| {
         task_cycle(active, runtime, key).ok_or_else(|| {
