@@ -24,7 +24,7 @@ Allowed in static predicate expressions:
 
 - references to generic parameters,
 - type expressions,
-- trait applications,
+- trait applications and [trait refinements](../types/traits.md#trait-refinements),
 - type-valued member references,
 - compile-time constants and constant generic values,
 - boolean operators,

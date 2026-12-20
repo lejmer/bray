@@ -17,7 +17,8 @@ The same list form applies to `requires(...)`, `ensures(...)`, `with(...)`, `use
 `writes(...)`.
 
 `executes(...)` lists execution-property names. A `when(condition) { ... }` group contains conditional guarantees.
-It accepts only `executes(...)`, `ensures(...)`, `borrows(...)`, `writes(...)`, and nested `when(...)` groups. See
+It accepts only `executes(...)`, `ensures(...)`, `borrows(...)`, `writes(...)`, and nested `when(...)` groups. Its
+condition is a predicate expression or a static condition. See
 [conditional execution guarantees](execution-guarantees.md) for entry-state semantics, property verification, and
 callable compatibility.
 

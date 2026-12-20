@@ -26,7 +26,8 @@ The built-in surface consists of:
 - target-control operations and trusted predicates under `core.target`,
 - built-in target properties under the ambient `target` path,
 - the built-in type-form support trait `Storage<T>`,
-- the built-in iteration traits `Iterable`, `Iterator`, and `FiniteIterator`,
+- the built-in iteration traits `Iterable`, `Iterator`, and `FiniteIterator`, and the built-in refinement
+  `IndependentIterator`,
 - the built-in boolean folds `all(values)` and `any(values)`,
 - the built-in conversion traits `ConvertTo<Target>` and `CheckedConvertTo<Target>`,
 - built-in indexing traits `ElementIndex<Selector>`, `MutableElementIndex<Selector>`, `SliceIndex<Bound>`, and
@@ -34,6 +35,7 @@ The built-in surface consists of:
 - the built-in `Copyable` contract used by static constraints,
 - the built-in `RangeElement` marker implemented only by target-available integer scalar types,
 - the built-in operator traits defined by the type rules, including `Add<Rhs>`, `Equatable<Rhs>`, and `Comparable<Rhs>`,
+  and the built-in refinement `TotalOrder<Rhs>`,
 - the built-in `Ordering` result used by relational comparison,
 - the [built-in implementations](built-in-trait-implementations.md#built-in-implementations) of `Equatable` and
   `Comparable` for scalar types, `string`, and type forms, of the arithmetic operator traits for numeric types, and of

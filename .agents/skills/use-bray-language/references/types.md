@@ -266,6 +266,57 @@ predicate selected_valid(value: &PacketBuffer) = PacketBuffer(BufferContract).va
 
 Traits are compile-time behavioral contracts, not storable value types. Generic constraints retain the concrete type. A `view TraitApplication` hides it and dispatches through one implementation witness. Qualified members use `Subject(Trait).Member`, with grouped subjects such as `(&T)(Iterable).Element` for borrow implementations.
 
+### Trait refinements
+
+```bray
+trait PureShape = Shape
+{
+    func area() -> r64
+        executes(pure, total);
+}
+
+func total_area<S>(pos shapes: &[S]) -> r64
+    with(S: PureShape)
+    executes(pure, total)
+{
+    let mut sum: r64 = 0.0;
+    let mut index: usize = 0;
+
+    while index < shapes.length()
+    {
+        sum += shapes[index].area();
+        index += 1;
+    }
+
+    return sum;
+}
+
+impl Limit<I, E>(Iterator)
+    with(I: Iterator, I(Iterator).Element == E)
+{
+    type Element = E;
+
+    mut func next() -> E?
+        borrows(self)
+        when(I: IndependentIterator)
+        {
+            borrows()
+        }
+    {
+        if self.remaining == 0
+        {
+            return none;
+        }
+
+        self.remaining -= 1;
+
+        return self.source.next();
+    }
+}
+```
+
+A [refinement](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md#trait-refinements) restates members of one trait with stronger contracts. Nothing implements it. A type meets it when its implementation's own member declarations promise at least as much, so state the strong contract on the member itself: `-> Ordering` for a total `compare`, and `borrows()` on a `next` whose elements don't borrow the cursor. Ask for a refinement in `with(...)`, and pass it on from parts with a `when(...)` guard. Use the built-in `TotalOrder<T>` for sorting and ordered keys, and `IndependentIterator` to keep elements while a cursor advances.
+
 ## Implementations and member selection
 
 ### Inherent, unnamed, named, generic, and borrow subjects

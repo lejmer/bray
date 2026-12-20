@@ -37,14 +37,14 @@ size.
 one string is a prefix of the other, the shorter string comes first.
 
 For each target-available real type `T`, `T(Equatable<T>)` uses IEEE equality. Positive and negative zero are equal,
-and NaN is unequal to every value, itself included. `T(Comparable<T>)` uses IEEE ordering, and `compare` returns no
-value when either operand is NaN. Its `TOTAL_ORDER` is `false`.
+and NaN is unequal to every value, itself included. `T(Comparable<T>)` uses IEEE ordering. Its `compare` returns
+`Ordering?`, with no value when either operand is NaN, so real types don't meet `TotalOrder`.
 
 For each target-available complex type `T`, `T(Equatable<T>)` holds when both components are equal under IEEE equality.
 Complex types have no `Comparable` implementation.
 
-The other `Comparable` implementations for scalar types and strings have `TOTAL_ORDER` set to `true`. These
-`Equatable` and `Comparable` implementations promise `pure` and `total`.
+The `compare` of every other `Comparable` implementation for scalar types and strings returns `Ordering`, so these
+types meet `TotalOrder`. These `Equatable` and `Comparable` implementations promise `pure` and `total`.
 
 ### Arithmetic
 
@@ -78,9 +78,10 @@ let narrowed: Result<u8, ConversionError> = std.convert<u8>(value);
 
 ### Type forms
 
-Each implementation for a type form exists when its parts have the implementation that it uses. Its `TOTAL_ORDER` is
-`true` when the `TOTAL_ORDER` of every part is `true`. It is `const` when the implementations of its parts are, and it
-promises `pure` or `total` when they do.
+Each implementation for a type form exists when its parts have the implementation that it uses. Its `compare` returns
+`Ordering?` and promises a value when every part meets `TotalOrder`, as a `when(...)` group guarded by those
+refinements would state. The type form then meets `TotalOrder` too. The implementation is `const` when the
+implementations of its parts are, and it promises `pure` or `total` when they do.
 
 The parts are compared from left to right, and the comparison stops at the first pair that decides the result. For
 `Comparable`, a pair decides when its `compare` returns anything other than `Equal`. A pair that returns no value makes

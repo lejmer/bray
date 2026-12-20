@@ -810,7 +810,12 @@ generic satisfaction, or public API compatibility.
 An implementation member must satisfy the caller-visible contract of the trait member it fulfills.
 
 It can promise more than the trait member. A call to a known implementation member can rely on that. A call through the
-trait member can't.
+trait member can't, unless the caller states a [refinement](#trait-refinements) that asks for it.
+
+Where the trait member's result type is `T?`, the implementation member can declare the result type `T`. It then
+promises that every normal completion produces a value, as `ensures(result matches ?_)` would. A call to the known
+implementation member produces a `T`. A call through the trait member produces the same value in the present state of
+a `T?`.
 
 Whether an implementation member asserts a condition doesn't affect whether it satisfies the trait member. A call
 through the trait member follows the trait member's
@@ -830,6 +835,134 @@ subject type's own [requirements](type-declarations.md#type-requirements) must p
 requirements to its subject type.
 
 Code that uses a value through a generic constraint or a trait view can rely on the trait's requirements.
+
+## Trait refinements
+
+A **trait refinement** names a trait application together with stronger contracts for some of its callable members.
+Generic code asks for the stronger contracts by stating the refinement. An implementation provides them by declaring
+its own members that way.
+
+```bray
+trait Shape
+{
+    func area() -> r64;
+}
+
+trait PureShape = Shape
+{
+    func area() -> r64
+        executes(pure, total);
+}
+```
+
+The trait application after `=` is the refined application. It must name a trait, not another refinement. Any visible
+trait can be refined, in any package.
+
+The body restates callable members of the refined trait. A restated member has no body. It has the name, receiver mode,
+parameter names, parameter types and execution mode of the trait member it restates. Its result type is the trait
+member's, or `T` where the trait member's is `T?`, as [trait contracts](#trait-contracts) describes. Its contract must
+promise at least what the trait member's contract promises, by the rules that an
+[implementation member](implementations.md#implementation-members) must meet. The body restates only the members it
+makes stronger, and each of them once.
+
+Inside the body, names mean what they mean inside the refined trait: `Self`, the trait's parameters, and its
+type-valued, constant-valued and predicate members.
+
+A refinement can be generic, and its `with(...)` clause can constrain its own parameters. Its visibility follows the
+rules for [trait visibility](#trait-visibility).
+
+A refinement has no implementations. An implementation that names a refinement is rejected.
+
+A type **meets** a refinement when it implements the refined application, and the selected declaration of each
+restated member promises at least what the restated member promises. The comparison reads the selected declaration
+with its implementing subject and type-valued member bindings in place. A `when(...)` guard in the selected
+declaration that is a static condition is decided for that type. Only declarations count, never bodies.
+
+```bray
+struct Square
+{
+    side: r64;
+}
+
+impl Square(Shape)
+{
+    func area() -> r64
+        executes(pure, total)
+    {
+        return self.side * self.side;
+    }
+}
+```
+
+`Square` meets `PureShape`, because its own `area` declares `executes(pure, total)`.
+
+Whether a type meets a refinement depends only on its implementation of the refined application. A refinement adds no
+implementation, so it takes no part in [trait coherence](implementations.md#trait-coherence) and can't overlap one.
+
+A refinement can be used wherever a trait application states a requirement on a type:
+
+- in a `with(...)` clause, as in `with(S: PureShape)`,
+- as the guard of a `when(...)` group, as [conditional execution
+  guarantees](../contracts-and-trust/execution-guarantees.md#entry-and-completion) describes,
+- in a trait view, as in `&view PureShape`.
+
+A constraint that a type meets a refinement also establishes that the type implements the refined application. Code
+under the constraint can use the refined trait's members and [qualified trait member
+references](#qualified-trait-member-references) through the refined application. A call to a restated member follows
+the restated contract. When several established refinements restate the same member, the call follows all of them.
+
+```bray
+func total_area<S>(pos shapes: &[S]) -> r64
+    with(S: PureShape)
+    executes(pure, total)
+{
+    let mut sum: r64 = 0.0;
+    let mut index: usize = 0;
+
+    while index < shapes.length()
+    {
+        sum += shapes[index].area();
+        index += 1;
+    }
+
+    return sum;
+}
+```
+
+A type that contains other types can pass a refinement on from its parts. Its declaration states the stronger contract
+in a `when(...)` group whose guard is the refinement for the part. This example uses the built-in
+[`TotalOrder`](#operator-traits):
+
+```bray
+struct Pair<A, B>
+{
+    first: A;
+    second: B;
+}
+
+impl Pair<A, B>(Comparable<Pair<A, B>>)
+    with(A: Comparable<A>, B: Comparable<B>)
+{
+    func compare(pos rhs: &Pair<A, B>) -> Ordering?
+        when(A: TotalOrder<A>)
+        {
+            when(B: TotalOrder<B>)
+            {
+                ensures(result matches ?_)
+            }
+        }
+    {
+        ...
+    }
+}
+```
+
+`Pair<i32, string>` meets `TotalOrder`, and `Pair<i32, r64>` doesn't.
+
+A trait view of a refinement can be formed only from a value whose type meets the refinement. A call through the view
+follows the restated contracts.
+
+A qualified trait member reference names the refined application, not the refinement.
 
 ## Conversion traits
 
@@ -1043,13 +1176,7 @@ Relational comparison uses `Comparable<Rhs>`:
 ```bray
 trait Comparable<Rhs>
 {
-    const TOTAL_ORDER: bool = true;
-
-    func compare(pos rhs: &Rhs) -> Ordering?
-        when(TOTAL_ORDER)
-        {
-            ensures(result matches ?_)
-        };
+    func compare(pos rhs: &Rhs) -> Ordering?;
 }
 ```
 
@@ -1072,12 +1199,35 @@ are false.
 
 The relational operators are not implemented separately.
 
-`TOTAL_ORDER` states that every two values can be ordered. Its default is `true`, and an implementation whose values
-can't always be ordered sets it to `false`. Generic code that relies on a total order, such as sorting, states it:
+`TotalOrder<Rhs>` is the built-in [refinement](#trait-refinements) for a total order, in which every two values can be
+ordered:
+
+```bray
+trait TotalOrder<Rhs> = Comparable<Rhs>
+{
+    func compare(pos rhs: &Rhs) -> Ordering;
+}
+```
+
+An implementation whose values can always be ordered declares that `compare` returns `Ordering`, and then its type
+meets `TotalOrder`:
+
+```bray
+impl Version(Comparable<Version>)
+{
+    func compare(pos rhs: &Version) -> Ordering
+    {
+        ...
+    }
+}
+```
+
+An implementation whose values can't always be ordered declares `Ordering?`, as the built-in implementations for reals
+do. Generic code that relies on a total order, such as sorting, states it:
 
 ```bray
 func sort<T>(pos values: &mut [T])
-    with(T: Comparable<T>, T(Comparable<T>).TOTAL_ORDER)
+    with(T: TotalOrder<T>)
 {
     ...
 }

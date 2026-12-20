@@ -106,6 +106,7 @@ module-level-declaration =
     | callable-contract-declaration
     | type-declaration
     | trait-declaration
+    | trait-refinement-declaration
     | implementation-declaration
     | overload-declaration
     | predicate-declaration ;
@@ -1312,7 +1313,7 @@ executes-clause =
     "executes" "(" identifier { "," identifier } [ "," ] ")" ;
 
 when-clause =
-    "when" "(" predicate-expression ")" "{" { guarded-guarantee-clause } "}" ;
+    "when" "(" static-predicate-expression ")" "{" { guarded-guarantee-clause } "}" ;
 
 guarded-guarantee-clause =
       executes-clause
@@ -1886,6 +1887,23 @@ static constraints for the trait declaration. Header `requires(...)` clauses sta
 Visibility is the declaration header modifier. `public` is optional because it is the default.
 
 Trait members inherit the visibility of the trait. Individual trait members do not accept `public` or `internal`.
+
+### Trait refinement declarations
+
+[Trait refinements](types/traits.md#trait-refinements) defines refinements and when a type meets one.
+
+```ebnf
+trait-refinement-declaration =
+    trait-modifiers "trait" identifier [ generic-parameter-list ]
+    { with-clause } "=" trait-application
+    "{" { trait-restated-member-declaration } "}" ;
+
+trait-restated-member-declaration =
+    trait-callable-member-modifiers "func" identifier [ generic-parameter-list ]
+    parameter-list [ callable-result-clause ] callable-contract-clauses ";" ;
+```
+
+The refined trait application follows `=`. Each restated member is a callable member signature without a body.
 
 ### Trait callable members
 
