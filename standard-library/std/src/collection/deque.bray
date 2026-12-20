@@ -393,6 +393,8 @@ impl DequeReadCursorIterator = DequeReadCursor<T>(Iterator)
     }
 }
 
+impl DequeReadCursorFinite = DequeReadCursor<T>(FiniteIterator) {}
+
 impl DequeReadIterable = &Deque<T>(Iterable)
 {
     type Element = &T;
@@ -439,6 +441,8 @@ impl DequeWriteCursorIterator = DequeWriteCursor<T>(Iterator)
     }
 }
 
+impl DequeWriteCursorFinite = DequeWriteCursor<T>(FiniteIterator) {}
+
 impl DequeWriteIterable = &mut Deque<T>(Iterable)
 {
     type Element = &mut T;
@@ -459,6 +463,7 @@ impl DequeWriteIterable = &mut Deque<T>(Iterable)
 struct DequeMoveCursor<T>
 {
     internal mut values: Deque<T>;
+    internal mut left: usize;
 }
 
 impl DequeMoveCursorIterator = DequeMoveCursor<T>(Iterator)
@@ -468,9 +473,18 @@ impl DequeMoveCursorIterator = DequeMoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         return trusted self.values.pop_front();
     }
 }
+
+impl DequeMoveCursorFinite = DequeMoveCursor<T>(FiniteIterator) {}
 
 impl DequeMoveIterable = Deque<T>(Iterable)
 {
@@ -479,9 +493,12 @@ impl DequeMoveIterable = Deque<T>(Iterable)
 
     consume func iterate() -> DequeMoveCursor<T>
     {
+        let left: usize = self.length();
+
         return
         {
             values = self,
+            left = left,
         };
     }
 }

@@ -308,6 +308,8 @@ impl ReadCursorIterator = ReadCursor<T>(Iterator)
     }
 }
 
+impl ReadCursorFinite = ReadCursor<T>(FiniteIterator) {}
+
 impl ListReadIterable = &List<T>(Iterable)
 {
     type Element = &T;
@@ -356,6 +358,8 @@ impl WriteCursorIterator = WriteCursor<T>(Iterator)
     }
 }
 
+impl WriteCursorFinite = WriteCursor<T>(FiniteIterator) {}
+
 impl ListWriteIterable = &mut List<T>(Iterable)
 {
     type Element = &mut T;
@@ -378,6 +382,7 @@ impl ListWriteIterable = &mut List<T>(Iterable)
 struct MoveCursor<T>
 {
     internal mut values: List<T>;
+    internal mut left: usize;
 }
 
 impl MoveCursorIterator = MoveCursor<T>(Iterator)
@@ -387,9 +392,18 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         return trusted pop<T>(&mut self.values);
     }
 }
+
+impl MoveCursorFinite = MoveCursor<T>(FiniteIterator) {}
 
 impl ListMoveIterable = List<T>(Iterable)
 {
@@ -399,10 +413,12 @@ impl ListMoveIterable = List<T>(Iterable)
     consume func iterate() -> MoveCursor<T>
     {
         let values: List<T> = trusted reverse_owned<T>(self);
+        let left: usize = length<T>(&values);
 
         let cursor: MoveCursor<T> =
         {
             values = values,
+            left = left,
         };
 
         return cursor;

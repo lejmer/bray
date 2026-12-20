@@ -401,6 +401,7 @@ struct HashMapReadCursor<Key, Value>
 {
     internal map: &HashMap<Key, Value>;
     internal mut index: usize = 0;
+    internal mut left: usize;
 }
 
 impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
@@ -410,6 +411,13 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
     mut func next() -> HashMapReference<Key, Value>?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
 
         while self.index < bucket_count
@@ -443,6 +451,8 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
     }
 }
 
+impl HashMapReadCursorFinite = HashMapReadCursor<Key, Value>(FiniteIterator) {}
+
 impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
 {
     type Element = HashMapReference<Key, Value>;
@@ -450,9 +460,12 @@ impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
 
     consume func iterate() -> HashMapReadCursor<Key, Value>
     {
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
         };
     }
 }
@@ -469,6 +482,7 @@ struct HashMapWriteCursor<Key, Value>
 {
     internal mut map: &mut HashMap<Key, Value>;
     internal mut index: usize = 0;
+    internal mut left: usize;
 }
 
 impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
@@ -477,6 +491,13 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
     mut func next() -> HashMapReferenceMut<Key, Value>?
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
 
         while self.index < bucket_count
@@ -510,6 +531,8 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
     }
 }
 
+impl HashMapWriteCursorFinite = HashMapWriteCursor<Key, Value>(FiniteIterator) {}
+
 impl HashMapWriteIterable = &mut HashMap<Key, Value>(Iterable)
 {
     type Element = HashMapReferenceMut<Key, Value>;
@@ -517,9 +540,12 @@ impl HashMapWriteIterable = &mut HashMap<Key, Value>(Iterable)
 
     consume func iterate() -> HashMapWriteCursor<Key, Value>
     {
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
         };
     }
 }
@@ -529,6 +555,7 @@ struct HashMapMoveCursor<Key, Value>
 {
     internal mut map: HashMap<Key, Value>;
     internal mut index: usize = 0;
+    internal mut left: usize;
 }
 
 impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
@@ -538,6 +565,13 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
     mut func next() -> (Key, Value)?
         borrows()
     {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
         let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
 
         while self.index < bucket_count
@@ -568,6 +602,8 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
     }
 }
 
+impl HashMapMoveCursorFinite = HashMapMoveCursor<Key, Value>(FiniteIterator) {}
+
 impl HashMapMoveIterable = HashMap<Key, Value>(Iterable)
 {
     type Element = (Key, Value);
@@ -575,9 +611,12 @@ impl HashMapMoveIterable = HashMap<Key, Value>(Iterable)
 
     consume func iterate() -> HashMapMoveCursor<Key, Value>
     {
+        let left: usize = self.length();
+
         return
         {
             map = self,
+            left = left,
         };
     }
 }
