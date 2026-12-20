@@ -188,8 +188,9 @@ impl Lowerer<'_> {
             cursor_value
         };
 
+        // The cursor comes from what the loop walks, so its storage points there.
         let cursor = self.iteration_place(
-            id,
+            source_expression,
             StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(id)),
             selection.cursor_type(),
         )?;
@@ -432,6 +433,7 @@ impl Lowerer<'_> {
             })
     }
 
+    /// Returns the place of a storage that a loop makes, with the origin of `expression`.
     fn iteration_place(
         &mut self,
         expression: BoundExpressionId,
