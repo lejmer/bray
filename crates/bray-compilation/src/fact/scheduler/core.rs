@@ -507,9 +507,66 @@ impl Drop for ActiveSchedulerGuard {
     }
 }
 
+#[derive(Clone)]
 struct ActiveScheduler {
     identity: usize,
     lease: Arc<ExecutionLease>,
+}
+
+/// The execution slots that a thread holds, for work that another thread continues while this one waits.
+pub(crate) struct HeldSlots(Vec<ActiveScheduler>);
+
+/// Returns the execution slots that the current thread holds.
+pub(crate) fn held_slots() -> HeldSlots {
+    HeldSlots(scheduler_locals(SchedulerLocalOperation::Inspect, |active| active.clone()))
+}
+
+impl HeldSlots {
+    /// Runs `operation` on the current thread, which holds these slots while it runs.
+    pub(crate) fn run<T>(self, operation: impl FnOnce() -> T) -> T {
+        let previous = scheduler_locals(SchedulerLocalOperation::Enter, |active| std::mem::replace(active, self.0));
+
+        let _restore = RestoreHeldSlots(Some(previous));
+
+        operation()
+    }
+}
+
+struct RestoreHeldSlots(Option<Vec<ActiveScheduler>>);
+
+impl Drop for RestoreHeldSlots {
+    fn drop(&mut self) {
+        let previous = self.0.take().unwrap_or_default();
+
+        // Restoring may run while a panic unwinds, so it can't fail on its own.
+        let _ = ACTIVE_SCHEDULERS.try_with(|active| {
+            if let Ok(mut active) = active.try_borrow_mut() {
+                *active = previous;
+            }
+        });
+    }
+}
+
+fn scheduler_locals<T>(operation: SchedulerLocalOperation, access: impl FnOnce(&mut Vec<ActiveScheduler>) -> T) -> T {
+    ACTIVE_SCHEDULERS
+        .try_with(|active| {
+            let mut active = active.try_borrow_mut().unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    operation,
+                    LocalStateFailure::BorrowConflict
+                )
+            });
+
+            access(&mut active)
+        })
+        .unwrap_or_else(|_| {
+            panic!(
+                "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                operation,
+                LocalStateFailure::Unavailable
+            )
+        })
 }
 
 #[cfg(test)]

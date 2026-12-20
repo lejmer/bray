@@ -27,6 +27,15 @@ pub(crate) fn diagnostic_fact_runtime_failure(error: &FactRuntimeError) -> Diagn
                 count_field("source_ordinal", u64::from(*source_ordinal)),
             ],
         ),
+        Failure::EvaluationStackUnavailable { fact, task, cause } => {
+            let mut context = Vec::new();
+
+            push_fact(&mut context, "fact_kind", "fact_identity", fact);
+            context.push(task_field("task", *task));
+            context.push(key_field("cause", cause.as_str()));
+
+            ("evaluation_stack_unavailable", context)
+        }
     };
 
     DiagnosticFactRuntimeFailure::new(reason, context)

@@ -325,6 +325,11 @@ pub(crate) fn run_with_evaluations<T>(
     operation()
 }
 
+/// Returns how many evaluations the current thread nests, including the ones that it continues from other threads.
+pub(crate) fn evaluation_depth() -> Result<usize, FactQueryError> {
+    local_evaluations(TaskLocalOperation::Inspect, |active| Ok(active.len()))
+}
+
 pub(crate) fn current_cycle(runtime: RuntimeIdentity, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
     local_evaluations(TaskLocalOperation::Cycle, |active| {
         task_cycle(active, runtime, key).ok_or_else(|| {
