@@ -179,7 +179,10 @@ fn generic_named_cleanup_defers_unknown_receiver_tails() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            );
         }
     }
 }
@@ -300,7 +303,10 @@ fn generic_cleanup_resolves_selected_associated_types() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            );
         }
     }
 }
@@ -333,7 +339,7 @@ fn recursive_generic_destructor_cleanup_reaches_a_finite_summary() {
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     diagnostics,
-                    DiagnosticKind::CheckingNoApplicableCandidate,
+                    DiagnosticKind::CheckingTypeConditionNotSatisfied,
                 );
             }
         }
@@ -697,7 +703,10 @@ fn generic_inactive_future_cleanup_checks_remaining_captures() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            );
         }
     }
 }
@@ -820,7 +829,7 @@ fn generic_cleanup_checks_runtime_defaults_where_declared() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             application.check_diagnostics(),
-            DiagnosticKind::CheckingNoApplicableCandidate,
+            DiagnosticKind::CheckingTypeConditionNotSatisfied,
         );
     }
 }
@@ -851,7 +860,10 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
         if valid {
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+            );
         }
     }
 }

@@ -46,7 +46,7 @@ fn errors(declarations: &str) -> Vec<(DiagnosticKind, isize)> {
 fn assert_unsatisfied_calls(declarations: &str, lines: &[isize]) {
     let expected = lines
         .iter()
-        .map(|line| (DiagnosticKind::CheckingNoApplicableCandidate, *line))
+        .map(|line| (DiagnosticKind::CheckingTypeConditionNotSatisfied, *line))
         .collect::<Vec<_>>();
 
     assert_eq!(errors(declarations), expected, "{declarations}");
@@ -115,6 +115,33 @@ fn a_disposable_value_has_no_finalizer_that_can_fail() {
         }";
 
     assert_unsatisfied_calls(declarations, &[3, 4]);
+}
+
+#[test]
+fn a_call_names_the_type_condition_that_its_argument_misses() {
+    let source =
+        format!("module app;\nusing core.memory;{CONDITIONS}\nfunc check(pos holder: Holder) {{ keep(holder); }}");
+
+    let application = compilation(&source);
+
+    let diagnostic = application
+        .check_diagnostics()
+        .iter()
+        .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTypeConditionNotSatisfied)
+        .expect("the call reports the condition");
+
+    let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
+
+    assert_eq!(rendered.message(), "app.Holder doesn't satisfy 'self_contained'");
+
+    assert_eq!(
+        rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
+        [
+            "The called declaration states this condition in its `with(...)` clause. Pass a value of a type that \
+             satisfies it. In generic code, state the condition for your own type parameters, as in \
+             `with(transferable<T>())`."
+        ]
+    );
 }
 
 #[test]
@@ -190,7 +217,7 @@ fn every_type_that_implements_a_trait_satisfies_what_the_trait_states_about_itse
         errors(declarations),
         [
             (DiagnosticKind::CheckingTypeConditionNotSatisfied, 4),
-            (DiagnosticKind::CheckingNoApplicableCandidate, 8),
+            (DiagnosticKind::CheckingTypeConditionNotSatisfied, 8),
         ]
     );
 }
@@ -324,7 +351,7 @@ fn a_type_whose_parts_grow_without_end_does_not_meet_a_condition() {
     let errors = errors(declarations);
 
     assert!(
-        errors.contains(&(DiagnosticKind::CheckingNoApplicableCandidate, 2)),
+        errors.contains(&(DiagnosticKind::CheckingTypeConditionNotSatisfied, 2)),
         "{errors:?}"
     );
 }

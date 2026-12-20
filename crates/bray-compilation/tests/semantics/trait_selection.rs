@@ -262,13 +262,13 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
             "trait Other {} trait Source { func show() with(Self: Other) {} }
              impl ProducerSource = Producer(Source) {} impl ProducerOther = Producer(Other) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            true,
+            None,
         ),
         (
             "trait Other {} trait Source { func show() with(Self: Other) {} }
              impl ProducerSource = Producer(Source) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            false,
+            Some(DiagnosticKind::CheckingNoApplicableCandidate),
         ),
         // A condition on the trait's own type parameter reads the implemented trait's argument.
         (
@@ -276,14 +276,14 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
              trait Holder<T> { func show() with(T: Other) {} }
              impl ProducerHolder = Producer(Holder<Marked>) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            true,
+            None,
         ),
         (
             "trait Other {} struct Marked {}
              trait Holder<T> { func show() with(T: Other) {} }
              impl ProducerHolder = Producer(Holder<Marked>) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            false,
+            Some(DiagnosticKind::CheckingNoApplicableCandidate),
         ),
         // Generic code calls the method only where its own conditions give the method's.
         (
@@ -291,26 +291,25 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
              impl ProducerSource = Producer(Source) { type Item = i32; func item() -> i32 { return 1; } }
              func drop_all<P>(pos producer: P) with(P: Source, disposable<P>(), disposable<P(Source).Item>()) { producer.discard(); }
              func main() { drop_all(Producer { marker = 0 }); }",
-            true,
+            None,
         ),
         (
             "trait Source { type Item; func item() -> Item; func discard() with(disposable<Item>()) { let kept = self.item(); } }
              impl ProducerSource = Producer(Source) { type Item = i32; func item() -> i32 { return 1; } }
              func drop_all<P>(pos producer: P) with(P: Source, disposable<P>()) { producer.discard(); }
              func main() { drop_all(Producer { marker = 0 }); }",
-            false,
+            Some(DiagnosticKind::CheckingTypeConditionNotSatisfied),
         ),
     ];
 
-    for (declarations, valid) in cases {
+    for (declarations, expected) in cases {
         let application = compilation(&format!("module app; struct Producer {{ marker: i32; }} {declarations}"));
 
         let diagnostics = application.check_diagnostics();
 
-        if valid {
-            assert!(diagnostics.is_empty(), "{declarations}: {diagnostics:?}");
-        } else {
-            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+        match expected {
+            None => assert!(diagnostics.is_empty(), "{declarations}: {diagnostics:?}"),
+            Some(kind) => assert_goal_state_diagnostic_kind(diagnostics, kind),
         }
     }
 }
