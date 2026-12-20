@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use bray_bound_tree::{PatternOperation, StorageProjection};
+use bray_bound_tree::{CheckedMemoryOperationKind, PatternOperation, StorageProjection};
 use bray_diagnostics::DiagnosticWitnessTransferKind as Transfer;
 use bray_ir::{
     MirAggregateKind, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind,
@@ -106,9 +106,15 @@ impl TrustedConditions<'_, '_> {
                 let kind = self.premises.operation(id).kind();
 
                 // A call gets its arguments for its own run, and its declaration says what it keeps of them. So does a
-                // temporary that only hands a value on. Neither copies a value.
+                // temporary that only hands a value on, and a borrow of a raw place, which keeps nothing of the pointer
+                // that it borrows through. None of them copies a value.
                 let is_handed_on = match kind {
                     MirOperationKind::Cleanup { .. } | MirOperationKind::Call(_) => true,
+                    MirOperationKind::Memory(memory) => matches!(
+                        memory.kind(),
+                        CheckedMemoryOperationKind::BorrowFrom { .. }
+                            | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
+                    ),
                     MirOperationKind::Store { destination, .. } => matches!(
                         unit.storage(destination.storage()).map(|storage| storage.kind()),
                         Some(MirStorageKind::Temporary)
