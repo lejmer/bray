@@ -2184,6 +2184,42 @@ fn rejects_forging_an_imported_owner_with_a_trusted_destructor() {
 }
 
 #[test]
+fn imported_predicate_iteration_reuses_checked_producer_bodies_and_finite_evidence() {
+    let provider = compilation(&crate::test_support::finite_iterator_source(
+        "self.remaining -= 1; return true;",
+    ));
+
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
+
+    let bundle = export(&provider);
+
+    assert!(!bundle.constant_callable_bodies().is_empty());
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+        module app;
+        using example.package.api;
+
+        func caller(pos value: example.package.api.Items)
+            requires(example.package.api.every(value = value))
+        {
+        }
+        "#,
+        [super::fixtures::implementation_dependency(bundle)],
+    );
+
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
+}
+
+#[test]
 fn imported_const_trait_calls_retain_their_declared_generic_premises() {
     assert_execution_consumer_checks(
         r#"

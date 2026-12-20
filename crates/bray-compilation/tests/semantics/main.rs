@@ -39,6 +39,7 @@ mod contract_conditions;
 mod element_conditions;
 mod execution_promises;
 mod expression_typing;
+mod finite_iteration;
 mod generic_cleanup;
 mod generic_recovery;
 mod generic_selection;

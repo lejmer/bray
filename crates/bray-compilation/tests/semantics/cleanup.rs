@@ -56,7 +56,7 @@ fn iteration_cursor_cleanup_lowers_valid_mir() {
             static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
             struct Items {{}}
             struct IterationCursor {{
-                mut pending: bool;
+                mut pending: u32;
 
                 async finalize() {{
                     let previous = core.atomic.load<usize, 1>(&COUNT);
@@ -66,18 +66,19 @@ fn iteration_cursor_cleanup_lowers_valid_mir() {
             impl &Items(Iterable) {{
                 type Element = bool;
                 type Cursor = IterationCursor;
-                consume func iterate() -> IterationCursor {{ return IterationCursor {{ pending = true }}; }}
+                consume func iterate() -> IterationCursor {{ return IterationCursor {{ pending = 1 }}; }}
             }}
             impl IterationCursor(Iterator) {{
                 type Element = bool;
                 mut func next() -> bool? {{
-                    if !self.pending {{ return none; }}
+                    if self.pending == 0 {{ return none; }}
 
-                    self.pending = false;
+                    self.pending -= 1;
 
                     return true;
                 }}
             }}
+            impl IterationCursor(FiniteIterator) {{}}
             async func probe() {{ let items = Items {{}}; {body} }}
             "#
         );

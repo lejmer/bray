@@ -1218,12 +1218,13 @@ mod tests {
             ("return true;", false),
             ("self.remaining = 3; return true;", false),
             ("self.remaining += 1; return true;", false),
+            ("self.remaining -= 1; return true;", true),
         ] {
             let source = crate::test_support::finite_iterator_source(step);
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
-                (!valid).then_some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
                 step,
             );
         }

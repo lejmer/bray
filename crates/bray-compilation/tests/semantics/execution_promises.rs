@@ -194,6 +194,74 @@ fn a_loop_over_a_range_ends() {
 }
 
 #[test]
+fn a_loop_over_a_finite_cursor_ends() {
+    assert_broken(
+        r#"
+            struct Countdown { mut left: u32; }
+            struct Forever { mut seen: u32; }
+
+            impl CountdownIterable = Countdown(Iterable)
+            {
+                type Element = u32;
+                type Cursor = Countdown;
+
+                consume func iterate() -> Countdown executes(pure, total) { return self; }
+            }
+
+            impl CountdownIterator = Countdown(Iterator)
+            {
+                type Element = u32;
+
+                mut func next() -> u32? executes(total)
+                {
+                    if self.left == 0 { return none; }
+
+                    self.left -= 1;
+
+                    return self.left;
+                }
+            }
+
+            impl CountdownFinite = Countdown(FiniteIterator) {}
+
+            impl ForeverIterable = Forever(Iterable)
+            {
+                type Element = u32;
+                type Cursor = Forever;
+
+                consume func iterate() -> Forever executes(pure, total) { return self; }
+            }
+
+            impl ForeverIterator = Forever(Iterator)
+            {
+                type Element = u32;
+
+                mut func next() -> u32? executes(total) { return self.seen; }
+            }
+
+            func add_up(pos count: u32) -> u32 executes(total)
+            {
+                let mut sum: u32 = 0;
+
+                for left in move Countdown { left = count } { sum = sum ^ left; }
+
+                return sum;
+            }
+
+            func endless(pos count: u32) -> u32 executes(total)
+            {
+                let mut sum: u32 = 0;
+
+                for seen in move Forever { seen = count } { sum = sum ^ seen; }
+
+                return sum;
+            }
+        "#,
+        &[("total", "for seen in move Forever { seen = count } { sum = sum ^ seen; }")],
+    );
+}
+
+#[test]
 fn a_loop_ends_when_a_bounded_index_grows() {
     assert_broken(
         r#"

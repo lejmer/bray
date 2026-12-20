@@ -100,6 +100,10 @@ pub(crate) fn finite_iterator_source(step: &str) -> String {
                     }}
                 }}
 
+                impl CursorFinite = Cursor(FiniteIterator)
+                {{
+                }}
+
                 predicate every(value: Items) = all(&value);
 
                 func root(pos value: Items)

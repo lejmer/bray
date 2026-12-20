@@ -119,7 +119,7 @@ const CONTROL_LOWERING_SOURCE: &str = concat!(
     "struct ItemsCursor\n",
     "{\n",
     "    fail: bool;\n",
-    "    mut pending: bool;\n",
+    "    mut pending: u32;\n",
     "}\n",
     "\n",
     "impl &Items(Iterable)\n",
@@ -129,7 +129,7 @@ const CONTROL_LOWERING_SOURCE: &str = concat!(
     "\n",
     "    consume func iterate() -> ItemsCursor\n",
     "    {\n",
-    "        return ItemsCursor { fail = self.fail, pending = true };\n",
+    "        return ItemsCursor { fail = self.fail, pending = 1 };\n",
     "    }\n",
     "}\n",
     "\n",
@@ -140,11 +140,13 @@ const CONTROL_LOWERING_SOURCE: &str = concat!(
     "    mut func next() -> bool?\n",
     "    {\n",
     "        if self.fail { panic(\"iteration failed\"); }\n",
-    "        if !self.pending { return none; }\n",
-    "        self.pending = false;\n",
+    "        if self.pending == 0 { return none; }\n",
+    "        self.pending -= 1;\n",
     "        return true;\n",
     "    }\n",
     "}\n",
+    "\n",
+    "impl ItemsCursor(FiniteIterator) {}\n",
     "\n",
     "func main(pos fail_all: bool, pos fail_any: bool, pos fail_for: bool)\n",
     "{\n",
@@ -984,6 +986,7 @@ fn completing_and_panicking_iteration_sources_check_and_lower() {
                             type Element = bool;
                             mut func next() -> bool? {{ return none; }}
                         }}
+                        impl IterationCursor(FiniteIterator) {{}}
                         func produce() -> {ty} {{ {production} }}
                         {execution}func main() {{ {statement} }}
                         "#
