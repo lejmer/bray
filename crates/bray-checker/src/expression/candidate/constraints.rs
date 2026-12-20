@@ -5,7 +5,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
     CheckedConstraintKind, ConstantTermData, ConstantValueKind, GenericConstraintObligationKey,
     GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
-    ImplementationSelection, ProofOutcome, SymbolQueryRequest,
+    ImplementationSelection, ProofOutcome, SymbolQueryRequest, TypeCondition, TypeId,
 };
 
 use crate::{
@@ -42,7 +42,7 @@ pub(super) fn admit_candidate<C>(
     request: CheckerUnitView<'_, C>,
     candidate: CallableCandidate,
     admitted: &mut Vec<CallableCandidate>,
-    rejection_hint: &mut Option<DiagnosticNoteKind>,
+    rejection_hint: &mut Option<CandidateRejection>,
     diagnostics: &mut DiagnosticBag,
 ) -> CheckerQueryResult<(), C::UpstreamError>
 where
@@ -62,13 +62,31 @@ where
                 *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
             }
         }
-        ProofOutcome::Recovered | ProofOutcome::Unknown => {}
+        // What the enclosing declarations state doesn't give an open type the condition.
+        ProofOutcome::Unknown => {
+            if rejection_hint.is_none() {
+                *rejection_hint = candidate_condition_rejection(request, &candidate, diagnostics)?;
+            }
+        }
+        ProofOutcome::Recovered => {}
     }
 
     Ok(())
 }
 
-/// Returns the hint for a candidate whose constraints were disproven, or nothing when none applies.
+/// Why the only candidates of a call were rejected, when that says more than that none applies.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum CandidateRejection {
+    /// A hint for the error that no candidate applies.
+    Hint(DiagnosticNoteKind),
+    /// A type that the call gives doesn't satisfy a type condition of the candidate.
+    Condition {
+        condition: TypeCondition,
+        subject: TypeId,
+    },
+}
+
+/// Returns why a candidate whose constraints were disproven was rejected, or nothing when no more is known.
 ///
 /// A recognized integer arithmetic policy has one constraint, that its type argument is an integer type. Any other
 /// candidate gets a hint when one of its constraints reads `X(Comparable<X>).TOTAL_ORDER` and that is `false`.
@@ -76,7 +94,7 @@ fn disproven_candidate_hint<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
     diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<Option<DiagnosticNoteKind>, C::UpstreamError>
+) -> CheckerQueryResult<Option<CandidateRejection>, C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<GenericConstraintsQuery>
@@ -91,7 +109,13 @@ where
         .implementation_hook(instance.definition().symbol())?
         .is_some_and(|hook| hook.hook().is_integer_arithmetic())
     {
-        return Ok(Some(DiagnosticNoteKind::IntegerPolicyNeedsIntegerType));
+        return Ok(Some(CandidateRejection::Hint(
+            DiagnosticNoteKind::IntegerPolicyNeedsIntegerType,
+        )));
+    }
+
+    if let Some(rejection) = candidate_condition_rejection(request, candidate, diagnostics)? {
+        return Ok(Some(rejection));
     }
 
     let Some(substitution) = candidate.generic_substitution() else {
@@ -154,11 +178,94 @@ where
         diagnostics.extend(evaluated.iter().cloned());
 
         if value.is_some_and(|value| values.constant_value_data(value).kind() == &ConstantValueKind::Boolean(false)) {
-            return Ok(Some(DiagnosticNoteKind::UseTotallyOrderedType));
+            return Ok(Some(CandidateRejection::Hint(DiagnosticNoteKind::UseTotallyOrderedType)));
         }
     }
 
     Ok(None)
+}
+
+/// Returns the first type condition of a candidate that a type of the call doesn't satisfy, where the constraints of
+/// the enclosing declarations hold.
+fn candidate_condition_rejection<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<Option<CandidateRejection>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let Some(substitution) = candidate.generic_substitution() else {
+        return Ok(None);
+    };
+
+    let owner = request.semantic_values().generic_substitution_data(substitution).owner();
+    let required = request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))?;
+    let constraints = required.value().constraints();
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
+    let mut premises = None;
+
+    for constraint in constraints {
+        let CheckedConstraintKind::Condition { condition, subject } = constraint.kind() else {
+            continue;
+        };
+
+        let subject = request
+            .semantic_values()
+            .substitute_type(subject, substitution)
+            .expect("checked condition substitution is valid");
+
+        let subject = normalizer.normalize_type(subject)?;
+
+        if premises.is_none() {
+            let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+
+            premises = Some(condition_premises(request, &active)?);
+        }
+
+        let premises = premises.as_deref().expect("the premises were just found");
+
+        if !request.context().type_condition_holds(condition, subject, premises)? {
+            diagnostics.extend(normalizer.take_diagnostics());
+
+            return Ok(Some(CandidateRejection::Condition { condition, subject }));
+        }
+    }
+
+    diagnostics.extend(normalizer.take_diagnostics());
+
+    Ok(None)
+}
+
+/// Returns the type conditions that some active constraints state, with copyable types as disposable.
+fn condition_premises<C>(
+    request: CheckerUnitView<'_, C>,
+    active: &BTreeSet<CheckedConstraintKind>,
+) -> CheckerQueryResult<Vec<(TypeCondition, TypeId)>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut premises = Vec::new();
+
+    for constraint in active.iter().copied() {
+        match constraint {
+            CheckedConstraintKind::Condition { condition, subject } => premises.push((condition, subject)),
+            // A copyable type declares no finalizer or destructor, so it can end anywhere.
+            CheckedConstraintKind::TraitSatisfaction { subject, .. }
+                if request
+                    .context()
+                    .statically_establishes_copyability(request.semantic_context(), subject)? =>
+            {
+                premises.push((TypeCondition::Disposable, subject));
+            }
+            _ => {}
+        }
+    }
+
+    Ok(premises)
 }
 
 /// Checks static obligations using established lexical premises and cached instance evaluation.
@@ -275,22 +382,7 @@ where
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
-                let mut premises = Vec::new();
-
-                for constraint in &active {
-                    match *constraint {
-                        CheckedConstraintKind::Condition { condition, subject } => premises.push((condition, subject)),
-                        // A copyable type declares no finalizer or destructor, so it can end anywhere.
-                        CheckedConstraintKind::TraitSatisfaction { subject, .. }
-                            if request
-                                .context()
-                                .statically_establishes_copyability(request.semantic_context(), subject)? =>
-                        {
-                            premises.push((bray_symbols::TypeCondition::Disposable, subject));
-                        }
-                        _ => {}
-                    }
-                }
+                let premises = condition_premises(request, &active)?;
 
                 if !request.context().type_condition_holds(condition, subject, &premises)? {
                     return Ok(false);

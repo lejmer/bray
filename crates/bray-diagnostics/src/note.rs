@@ -279,6 +279,8 @@ pub enum DiagnosticNoteKind {
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
+    /// Pass a value whose type satisfies the type condition that the called declaration states.
+    CallNeedsTypeCondition,
     ChangeFieldTypeOrStateCondition,
     ImplementForSatisfyingTypes,
     MeetTypeConstraints,
@@ -424,6 +426,7 @@ impl DiagnosticNoteKind {
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",
+            Self::CallNeedsTypeCondition => "call_needs_type_condition",
             Self::ChangeFieldTypeOrStateCondition => "change_field_type_or_state_condition",
             Self::ImplementForSatisfyingTypes => "implement_for_satisfying_types",
             Self::MeetTypeConstraints => "meet_type_constraints",

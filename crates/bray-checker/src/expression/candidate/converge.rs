@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedArgument, SemanticSelection, SemanticSelectionEntry,
 };
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+};
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
 
 use super::super::built_in_operator::{self};
@@ -13,6 +16,7 @@ use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
 };
 
+use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates};
 use super::prepare::{PreparedCall, PreparedExpressions};
@@ -230,11 +234,11 @@ where
                 let (selection, selection_diagnostics) = result.into_parts();
 
                 match materialized.rejection_hint {
-                    Some(hint) => diagnostics.extend(
-                        selection_diagnostics
-                            .into_iter()
-                            .map(|diagnostic| with_rejection_hint(diagnostic, hint)),
-                    ),
+                    Some(rejection) => {
+                        for diagnostic in selection_diagnostics {
+                            diagnostics.add(explained(request, diagnostic, rejection)?);
+                        }
+                    }
                     None => diagnostics.add_range(selection_diagnostics),
                 }
 
@@ -257,16 +261,37 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
-/// Explains a call that found no candidate because the constraints of a candidate were disproven.
-fn with_rejection_hint(
-    diagnostic: bray_diagnostics::Diagnostic,
-    hint: bray_diagnostics::DiagnosticNoteKind,
-) -> bray_diagnostics::Diagnostic {
-    if diagnostic.kind() != bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate {
-        return diagnostic;
+/// Explains a call that found no candidate because the constraints of a candidate were disproven. A type condition
+/// that a type of the call doesn't satisfy becomes the error itself.
+fn explained<C>(
+    request: CheckerUnitView<'_, C>,
+    diagnostic: Diagnostic,
+    rejection: CandidateRejection,
+) -> crate::CheckerQueryResult<Diagnostic, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if diagnostic.kind() != DiagnosticKind::CheckingNoApplicableCandidate {
+        return Ok(diagnostic);
     }
 
-    diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(hint))
+    Ok(match rejection {
+        CandidateRejection::Hint(hint) => diagnostic.with_note(DiagnosticNote::new(hint)),
+        CandidateRejection::Condition { condition, subject } => {
+            let span = diagnostic.primary_span().expect("a call without candidates has a span");
+
+            Diagnostic::new(
+                diagnostic.id(),
+                DiagnosticKind::CheckingTypeConditionNotSatisfied,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), subject)?))
+            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
+        }
+    })
 }
 
 fn select_prepared_call<C>(

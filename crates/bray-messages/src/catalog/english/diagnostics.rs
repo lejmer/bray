@@ -2195,6 +2195,9 @@ const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePa
     "Pass arguments that meet every `with(...)` constraint of the static.",
 )];
 
+const NOTE_CALL_NEEDS_TYPE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "The called declaration states this condition in its `with(...)` clause. Pass a value of a type that satisfies it. In generic code, state the condition for your own type parameters, as in `with(transferable<T>())`.",
+)];
 const NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "State the condition for the type parameters in the `with(...)` clause, as in `with(transferable<T>())`, or remove the condition from this type.",
 )];
@@ -2360,6 +2363,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::FixStaticSelfReferenceArguments
         | DiagnosticNoteKind::MeetStaticConstraints
         | DiagnosticNoteKind::StateConditionForTypeParameters
+        | DiagnosticNoteKind::CallNeedsTypeCondition
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTypeConstraints
@@ -3449,6 +3453,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StateConditionForTypeParameters => {
             MessageTemplate::new(NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS)
         }
+        DiagnosticNoteKind::CallNeedsTypeCondition => MessageTemplate::new(NOTE_CALL_NEEDS_TYPE_CONDITION),
         DiagnosticNoteKind::ChangeFieldTypeOrStateCondition => {
             MessageTemplate::new(NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION)
         }
