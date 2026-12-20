@@ -900,6 +900,10 @@ impl DiagnosticKind {
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::ImplementFiniteIterator]),
             ),
+            Self::CheckingRefinementImplemented => Self::quality_source(
+                &[],
+                note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]),
+            ),
             Self::CheckingStaticGuardOnBody => Self::quality_source(
                 &[],
                 note_components!(&[], [DiagnosticNoteKind::PromiseWithoutStaticGuard]),

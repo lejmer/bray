@@ -14,7 +14,7 @@ use super::contract::callable_contract_mismatch;
 use super::mismatch::TraitFulfillmentMismatch;
 use super::types::type_templates_are_compatible;
 
-pub(super) fn callable_is_compatible(
+pub(in crate::compilation::implementation::conformance) fn callable_is_compatible(
     context: &CompatibilityContext<'_, '_>,
     requirement: CallableSymbolId,
     fulfillment: CallableSymbolId,

@@ -2243,6 +2243,9 @@ const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplate
 const NOTE_NEED_TRAIT_FOR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Change the `with(...)` clause of the implementation so that it needs the trait only for parts of the implementing type, such as its type parameters, and not for a larger type.",
 )];
+const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
+)];
 const NOTE_PROMISE_WITHOUT_STATIC_GUARD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "State the promise without the guard if it holds for every type, or leave it out for now.",
 )];
@@ -2384,6 +2387,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::PromiseWithoutStaticGuard
+        | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
@@ -2687,6 +2691,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't"),
         ]),
+        DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a trait refinement can't be implemented",
+        )]),
         DiagnosticKind::CheckingStaticGuardOnBody => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a guard that holds for some types and not others can't guard the promises of a declaration with a body yet",
         )]),
@@ -3492,6 +3499,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::PromiseWithoutStaticGuard => MessageTemplate::new(NOTE_PROMISE_WITHOUT_STATIC_GUARD),
+        DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
     }

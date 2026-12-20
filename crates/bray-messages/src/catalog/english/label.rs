@@ -359,6 +359,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this source may give elements forever",
         )]),
+        DiagnosticLabelKind::RefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this names a trait refinement",
+        )]),
         DiagnosticLabelKind::StaticGuardOnBody => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this guard depends on the types the declaration is used with",
         )]),

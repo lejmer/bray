@@ -280,6 +280,8 @@ pub enum DiagnosticNoteKind {
     NeedTraitForSmallerTypes,
     /// State a promise without a static guard, or leave it out, on a declaration with a body.
     PromiseWithoutStaticGuard,
+    /// Implement the trait that a refinement refines instead of the refinement.
+    ImplementRefinedTrait,
     FixStaticSelfReferenceArguments,
     MeetStaticConstraints,
     StateConditionForTypeParameters,
@@ -429,6 +431,7 @@ impl DiagnosticNoteKind {
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::PromiseWithoutStaticGuard => "promise_without_static_guard",
+            Self::ImplementRefinedTrait => "implement_refined_trait",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",

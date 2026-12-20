@@ -243,3 +243,58 @@ fn a_static_guard_on_a_declaration_with_a_body_is_rejected_for_now() {
         [(DiagnosticKind::CheckingStaticGuardOnBody, "A: KnownMeasure".to_owned())]
     );
 }
+
+#[test]
+fn nothing_implements_a_trait_refinement() {
+    let errors = source_errors(&format!(
+        r#"{SHAPES}
+        struct Circle
+        {{
+            radius: r64;
+        }}
+
+        impl Circle(PureShape)
+        {{
+            func area() -> r64
+                executes(pure, total)
+            {{
+                return self.radius;
+            }}
+        }}
+    "#
+    ));
+
+    assert_eq!(errors, [(DiagnosticKind::CheckingRefinementImplemented, "PureShape".to_owned())]);
+}
+
+#[test]
+fn a_restated_member_must_match_a_member_of_the_refined_trait() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait Shape
+        {
+            func area() -> r64;
+        }
+
+        trait WideShape = Shape
+        {
+            func area() -> u64;
+        }
+
+        trait NamedShape = Shape
+        {
+            func name() -> u64;
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingIncompatibleTraitFulfillment, "func area() -> u64;".to_owned()),
+            (DiagnosticKind::CheckingExtraTraitFulfillment, "func name() -> u64;".to_owned()),
+        ]
+    );
+}
