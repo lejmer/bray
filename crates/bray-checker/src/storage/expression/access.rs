@@ -263,6 +263,10 @@ where
                 self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached)
             }
             MemberStorage::Projection(projection) => {
+                if projection == StorageProjection::AddressTarget {
+                    self.plan_raw_places(self.expression_type(expression).ty())?;
+                }
+
                 let receiver = self.through_boxes(expression, receiver, None)?;
 
                 self.project_access(expression, receiver, projection, self.expression_type(expression))

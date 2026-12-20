@@ -450,6 +450,17 @@ pub trait CheckerRequestContext: Sync {
         Ok(DiagnosticResult::without_diagnostics(None))
     }
 
+    /// Selects the built-in declaration whose contract an access of a raw place of `pointee` meets, with its signature
+    /// for that type.
+    fn raw_place_callable(
+        &self,
+        pointee: TypeId,
+        key: &bray_compiler_known::CompilerKnownDeclarationKey,
+    ) -> CheckerQueryResult<
+        DiagnosticResult<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>,
+        Self::UpstreamError,
+    >;
+
     /// Selects a storage-policy protocol member that a generic constraint of `owner` supplies.
     ///
     /// The result names the trait member, its signature with the policy as `Self`, and the

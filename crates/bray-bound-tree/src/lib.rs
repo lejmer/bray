@@ -118,7 +118,7 @@ pub use storage::{
     StorageIdentity, StorageIdentityId, StorageInitialization, StorageMoves, StorageMutation, StorageMutationTarget,
     StorageObservationKind, StorageObservationTransition, StorageObservedTarget, StorageOperationDecision,
     StorageOperationStatus, StorageOrigin, StorageOutcomeRows, StoragePath, StoragePlan, StoragePlanBuildError,
-    StoragePlanBuilder, StorageProjection, StorageProtocolCall, StorageReferencePath, StorageReferenceStep,
+    StoragePlanBuilder, StorageProjection, StorageProtocolCall, RawPlaceAccess, StorageReferencePath, StorageReferenceStep,
     StorageRelationship, StorageReplacementDecision, StorageReplacementState, StorageScope, StorageScopeBuildError,
     StorageScopeOwners, StorageSnapshotRoot, StorageStateTarget, StorageSuspensionState, StorageTarget,
     StorageTargetRetirement, StorageTaskOutcome, StorageValueBinding, StorageValueBoundary, StorageValueCapture,

@@ -633,6 +633,22 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         ))
     }
 
+    fn raw_place_callable(
+        &self,
+        pointee: TypeId,
+        key: &bray_compiler_known::CompilerKnownDeclarationKey,
+    ) -> CheckerQueryResult<DiagnosticResult<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>
+    {
+        crate::compilation::operation::raw_place_callable(
+            self.binding_context.compilation(),
+            &self.binding_context,
+            pointee,
+            key,
+            self.binding_context.cancellation(),
+        )
+        .map_err(checker_query_error)
+    }
+
     fn constrained_storage_protocol_callable(
         &self,
         owner: AnySymbolId,

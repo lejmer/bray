@@ -237,6 +237,16 @@ impl CheckerRequestContext for TestCheckerContext {
         ))
     }
 
+    fn raw_place_callable(
+        &self,
+        pointee: TypeId,
+        key: &bray_compiler_known::CompilerKnownDeclarationKey,
+    ) -> CheckerQueryResult<
+        bray_diagnostics::DiagnosticResult<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>,
+    > {
+        panic!("checker test units use no raw places, pointee: {pointee:?}, key: {key:?}")
+    }
+
     fn storage_declaration_type(
         &self,
         member: AnySymbolId,

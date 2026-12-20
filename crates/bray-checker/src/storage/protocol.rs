@@ -1,4 +1,4 @@
-use bray_bound_tree::StorageProtocolCall;
+use bray_bound_tree::{RawPlaceAccess, StorageProtocolCall};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{TypeData, TypeId};
@@ -38,6 +38,31 @@ pub(crate) fn selected_storage_protocol_call<C: CheckerRequestContext + ?Sized>(
 }
 
 impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
+    /// Records the built-in declaration whose contract each kind of access of a raw place of `pointee` meets.
+    pub(in crate::storage) fn plan_raw_places(
+        &mut self,
+        pointee: TypeId,
+    ) -> Result<(), super::plan::PlanError<C::UpstreamError>> {
+        for (access, key) in [
+            (RawPlaceAccess::Read, "RawPointerRead"),
+            (RawPlaceAccess::Assign, "RawPlaceAssign"),
+            (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Shared), "BorrowFrom"),
+            (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Mutable), "BorrowMutFrom"),
+        ] {
+            let key = CompilerKnownDeclarationKey::try_new(key)
+                .unwrap_or_else(|| panic!("a raw place access names a built-in declaration key, key: {key}"));
+
+            let selected = self.request.context().raw_place_callable(pointee, &key)?;
+
+            let ((callable, signature), diagnostics) = selected.into_parts();
+
+            self.diagnostics.add_range(diagnostics);
+            self.builder_mut().set_raw_place(pointee, access, (callable, signature.callable_type()));
+        }
+
+        Ok(())
+    }
+
     pub(in crate::storage) fn plan_owned_borrows(
         &mut self,
         owner: bray_symbols::TypeId,
