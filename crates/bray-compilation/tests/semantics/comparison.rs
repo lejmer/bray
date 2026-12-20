@@ -673,6 +673,11 @@ fn a_total_order_always_returns_an_ordering() {
         ),
         "{errors:#?}"
     );
+
+    assert_goal_state_diagnostic_kind(
+        compilation(source).check_diagnostics(),
+        DiagnosticKind::CheckingElseBodyRequired,
+    );
 }
 
 #[test]

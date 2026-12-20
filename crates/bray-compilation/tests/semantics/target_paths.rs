@@ -148,6 +148,13 @@ fn a_target_selection_needs_an_indirection() {
         errors("func wrong(pos counter: Counter) -> i64 { return counter.*.value; }"),
         [DiagnosticKind::CheckingTargetSelectionNeedsIndirection]
     );
+
+    let source = format!("{DECLARATIONS}func wrong(pos value: i64) -> i64 {{ return value.*; }}");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingTargetSelectionNeedsIndirection,
+    );
 }
 
 #[test]
@@ -158,6 +165,13 @@ fn a_star_directly_after_a_target_selection_is_an_error() {
     );
 
     assert_eq!(errors("func power(pos value: &i64) -> i64 { return value.* ** 2; }"), []);
+
+    let source = format!("{DECLARATIONS}func power(pos value: &i64) -> i64 {{ return value.**2; }}");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::LexicalStarAfterTargetSelection,
+    );
 }
 
 #[test]
