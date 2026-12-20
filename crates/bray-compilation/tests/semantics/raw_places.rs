@@ -545,3 +545,50 @@ fn a_mutable_range_borrow_needs_exclusive_elements() {
 
     assert_eq!(found, Vec::<String>::new());
 }
+
+#[test]
+fn a_borrow_through_a_pointer_outlives_the_pointer_variable() {
+    let found = errors(&format!(
+        "trusted func get(pos owner: &u32, pos pointer: DataPointer<u32>) -> &u32
+    requires({SHARED}
+    )
+    uses(raw_memory, unchecked_alias)
+{{
+    {{
+        let local = pointer;
+
+        return trusted &local.*;
+    }};
+}}
+"
+    ));
+
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[test]
+fn borrowing_through_a_pointer_does_not_copy_it() {
+    let found = errors(&format!(
+        "trusted predicate slot(owner: &DataPointer<u32>);
+
+trusted func get(pos owner: &DataPointer<u32>) -> &u32
+    requires(trusted slot(owner = owner))
+    uses(raw_memory, unchecked_alias)
+{{
+    let pointer = trusted core.memory.read<DataPointer<u32>>(core.memory.address_of<DataPointer<u32>>(owner));
+
+    let permit = trusted lambda(pos owner: &DataPointer<u32>, pos pointer: DataPointer<u32>)
+        requires(trusted slot(owner = owner))
+        ensures({SHARED}
+        )
+        executes(pure, total) {{}};
+
+    trusted permit(owner, pointer);
+
+    return trusted &pointer.*;
+}}
+"
+    ));
+
+    assert_eq!(found, Vec::<String>::new());
+}
