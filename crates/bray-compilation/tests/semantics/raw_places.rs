@@ -284,3 +284,49 @@ trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory) {
         ],
     );
 }
+
+#[test]
+fn a_field_of_a_raw_place_needs_what_the_whole_target_needs() {
+    let found = errors(
+        "struct Pair { left: u32; right: u32; }
+
+trusted func left(pos pointer: DataPointer<Pair>) -> u32 uses(raw_memory) {
+    return trusted pointer.*.left;
+}
+",
+    );
+
+    assert_unproven(
+        found,
+        "pointer.*",
+        &[
+            "valid_read<app.Pair>(pointer, 1)",
+            "aligned_for<app.Pair>(pointer)",
+            "initialized_as<app.Pair>(pointer)",
+        ],
+    );
+}
+
+#[test]
+fn each_raw_place_in_a_nested_access_names_its_own_pointer() {
+    let mut found = errors(
+        "trusted func get(pos pointer: DataPointer<DataPointer<u32>>) -> u32 uses(raw_memory) {
+    return trusted pointer.*.*;
+}
+",
+    );
+
+    let mut expected = [
+        unproven("pointer.*", "valid_read<DataPointer<u32>>(pointer, 1)"),
+        unproven("pointer.*", "aligned_for<DataPointer<u32>>(pointer)"),
+        unproven("pointer.*", "initialized_as<DataPointer<u32>>(pointer)"),
+        unproven("pointer.*.*", "valid_read<u32>(pointer.*, 1)"),
+        unproven("pointer.*.*", "aligned_for<u32>(pointer.*)"),
+        unproven("pointer.*.*", "initialized_as<u32>(pointer.*)"),
+    ];
+
+    found.sort_unstable();
+    expected.sort_unstable();
+
+    assert_eq!(found, expected);
+}
