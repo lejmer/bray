@@ -400,8 +400,8 @@ scope CoreMemory at core.memory {
         implementation BorrowFrom;
 
         surface {
-            trusted func borrow_from<T, Owner>(
-                pos owner: &Owner,
+            internal trusted func borrow_raw_place<T>(
+                pos owner: &DataPointer<T>,
                 pos pointer: DataPointer<T>,
             ) -> &T
                 requires(
@@ -424,8 +424,8 @@ scope CoreMemory at core.memory {
         implementation BorrowMutFrom;
 
         surface {
-            trusted func borrow_mut_from<T, Capability>(
-                pos capability: &mut Capability,
+            internal trusted func borrow_raw_place_mut<T>(
+                pos owner: &DataPointer<T>,
                 pos pointer: DataPointer<T>,
             ) -> &mut T
                 requires(
