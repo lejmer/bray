@@ -8,14 +8,6 @@ impl DiagnosticArg {
             DiagnosticArgValue::DependencySubjectKind(kind),
         )
     }
-
-    /// Creates an unavailable dependency requirement category argument.
-    pub const fn dependency_requirement_kind(kind: DiagnosticDependencyRequirementKind) -> Self {
-        Self::new(
-            DiagnosticArgName::DependencyRequirementKind,
-            DiagnosticArgValue::DependencyRequirementKind(kind),
-        )
-    }
 }
 
 /// Locale-neutral dependency subject category retained by await diagnostics.
@@ -42,40 +34,6 @@ impl DiagnosticDependencySubjectKind {
             Self::ProductStatic => "product_static",
             Self::ExactThreadStatic => "exact_thread_static",
             Self::LifecycleObligation => "lifecycle_obligation",
-        }
-    }
-}
-
-/// Locale-neutral state required from an await dependency.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticDependencyRequirementKind {
-    ValueDependencies,
-    StorageAlive,
-    StorageInitialized,
-    SharedBorrowActive,
-    MutableBorrowActive,
-    ExclusiveMutationAuthority,
-    ScopedCapabilityLive,
-    DestructionAttached,
-    FinalizationAttached,
-    CancellationAttached,
-    JoiningAttached,
-}
-
-impl DiagnosticDependencyRequirementKind {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::ValueDependencies => "value_dependencies",
-            Self::StorageAlive => "storage_alive",
-            Self::StorageInitialized => "storage_initialized",
-            Self::SharedBorrowActive => "shared_borrow_active",
-            Self::MutableBorrowActive => "mutable_borrow_active",
-            Self::ExclusiveMutationAuthority => "exclusive_mutation_authority",
-            Self::ScopedCapabilityLive => "scoped_capability_live",
-            Self::DestructionAttached => "destruction_attached",
-            Self::FinalizationAttached => "finalization_attached",
-            Self::CancellationAttached => "cancellation_attached",
-            Self::JoiningAttached => "joining_attached",
         }
     }
 }

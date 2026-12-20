@@ -1,13 +1,12 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem,
     DiagnosticArrayLength, DiagnosticCallbackStateProblem, DiagnosticConstructionInputRejection,
-    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticExpressionCategory, DiagnosticId,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
-    DiagnosticMemoryOperation, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticPatternCoverage,
-    DiagnosticPatternMissingCase, DiagnosticPropagationProblem, DiagnosticRefinementCapacity,
-    DiagnosticRefinementCapacitySurface, DiagnosticRejectedSelectionCandidate, DiagnosticSelectionCandidate,
-    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
-    DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSourceInput,
+    DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticLayoutOption, DiagnosticLayoutProblem, DiagnosticMemoryOperation, DiagnosticNamedType, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPropagationProblem,
+    DiagnosticRejectedSelectionCandidate, DiagnosticSelectionCandidate, DiagnosticSelectionCandidateIdentity,
+    DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates, DiagnosticSelectionKind,
+    DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSourceInput,
     DiagnosticSourceInputOrigin, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection,
     DiagnosticStorageRoot, DiagnosticType, DiagnosticTypeArgument, DiagnosticUnionTagProblem,
     DiagnosticYieldCardinality, SeverityKind,
@@ -223,16 +222,6 @@ fn renderer_localizes_checker_diagnostics() {
         [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
     ))));
 
-    let unavailable_await_dependency = Diagnostic::new(
-        DiagnosticId::new(9),
-        DiagnosticKind::CheckingUnavailableAwaitDependency,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::Storage))
-    .with_arg(DiagnosticArg::dependency_requirement_kind(
-        DiagnosticDependencyRequirementKind::StorageAlive,
-    ));
-
     let renderer = DiagnosticRenderer::english();
 
     assert_eq!(
@@ -243,26 +232,6 @@ fn renderer_localizes_checker_diagnostics() {
     assert_eq!(
         renderer.render(&named_type_mismatch).message(),
         "expected collection.MoveCursor<i32>, but found collection.ReadCursor<i32>"
-    );
-
-    assert_eq!(
-        renderer.render(&unavailable_await_dependency).message(),
-        "await requires storage to remain alive"
-    );
-
-    let carried_value_dependency = Diagnostic::new(
-        DiagnosticId::new(10),
-        DiagnosticKind::CheckingUnavailableAwaitDependency,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::Storage))
-    .with_arg(DiagnosticArg::dependency_requirement_kind(
-        DiagnosticDependencyRequirementKind::ValueDependencies,
-    ));
-
-    assert_eq!(
-        renderer.render(&carried_value_dependency).message(),
-        "await requires storage to preserve the dependencies carried by its value"
     );
 
     assert_eq!(
@@ -302,47 +271,6 @@ fn renderer_localizes_checker_diagnostics() {
         renderer.render(&non_exhaustive_match).message(),
         "match coverage is incomplete: bool is missing false"
     );
-}
-
-#[test]
-fn task_start_diagnostic_identifies_the_missing_dependency() {
-    let span = bray_source::SourceSpan::new(
-        bray_source::SourceId::new(0),
-        bray_source::TextRange::new(TextSize::new(4), TextSize::new(12)),
-    );
-
-    let subject = DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::Storage);
-    let requirement = DiagnosticArg::dependency_requirement_kind(DiagnosticDependencyRequirementKind::StorageAlive);
-
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingUnavailableTaskStartDependency,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::UnavailableTaskStartDependency,
-        span,
-    ))
-    .with_arg(subject.clone())
-    .with_arg(requirement.clone())
-    .with_note(
-        DiagnosticNote::new(DiagnosticNoteKind::DeferredDependencyUnavailable)
-            .with_arg(subject)
-            .with_arg(requirement),
-    );
-
-    let rendered = DiagnosticRenderer::english().render(&diagnostic);
-
-    assert_eq!(rendered.message(), "starting this task requires storage to remain alive");
-    assert_eq!(rendered.primary_span(), Some(span));
-
-    assert_eq!(
-        rendered.labels()[0].message(),
-        "this task start cannot supply the required state"
-    );
-
-    assert_eq!(rendered.notes()[0].message(), "storage must remain alive");
 }
 
 #[test]
@@ -505,28 +433,6 @@ fn renderer_localizes_propagation_and_array_cardinality_causes() {
     assert_eq!(
         renderer.render(&divergent_yield).message(),
         "fixed-array generator of bool over a symbolic number of elements can yield multiple values per iteration but requires a result of 2 elements"
-    );
-}
-
-#[test]
-fn renderer_localizes_exact_refinement_capacity() {
-    let capacity = DiagnosticRefinementCapacity::try_new(
-        DiagnosticRefinementCapacitySurface::PublishedRefinements,
-        16_777_217,
-        16_777_216,
-    )
-    .unwrap_or_else(|| panic!("limit plus one must be a capacity violation"));
-
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingRefinementCapacityExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::refinement_capacity(capacity));
-
-    assert_eq!(
-        DiagnosticRenderer::english().render(&diagnostic).message(),
-        "flow-sensitive analysis requires 16777217 published refinements, exceeding the configured maximum of 16777216"
     );
 }
 

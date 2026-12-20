@@ -17,14 +17,6 @@ impl DiagnosticArg {
         )
     }
 
-    /// Creates an exact configured refinement-analysis capacity violation.
-    pub const fn refinement_capacity(capacity: crate::DiagnosticRefinementCapacity) -> Self {
-        Self::new(
-            DiagnosticArgName::RefinementCapacity,
-            DiagnosticArgValue::RefinementCapacity(capacity),
-        )
-    }
-
     /// Creates an exact compiler-provided memory operation argument.
     pub const fn memory_operation(operation: crate::DiagnosticMemoryOperation) -> Self {
         Self::new(

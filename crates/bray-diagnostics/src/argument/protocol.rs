@@ -6,13 +6,13 @@ use bray_syntax::SyntaxKind;
 use super::{
     DiagnosticAlignmentKind, DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
     DiagnosticAssemblySyntaxKind, DiagnosticCallableAbi, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
-    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind,
-    DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation,
-    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
-    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind,
-    DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem,
-    DiagnosticTargetRepresentation, DiagnosticType, DiagnosticVisibility,
+    DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation,
+    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
+    DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement, DiagnosticLinkedArtifactKind,
+    DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticNativeProductFailureKind,
+    DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    DiagnosticSelectionKind, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetRepresentation, DiagnosticType,
+    DiagnosticVisibility,
 };
 use super::{DiagnosticForeignText, DiagnosticName, DiagnosticSnippet};
 use crate::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
@@ -223,7 +223,6 @@ pub enum DiagnosticArgName {
     /// Semantic entity whose state is required across an await.
     DependencySubjectKind,
     /// Exact state required across an await.
-    DependencyRequirementKind,
     /// One-based line in a structured document.
     DocumentLine,
     /// One-based column in a structured document.
@@ -280,7 +279,6 @@ pub enum DiagnosticArgName {
     /// Exact reason fixed-array generator cardinality is not provable.
     ArrayGeneratorCardinalityProblem,
     /// Exact configured refinement-analysis capacity violation.
-    RefinementCapacity,
     /// Exact compiler-provided memory operation.
     MemoryOperation,
     /// Exact callback-state source contract failure.
@@ -414,7 +412,6 @@ impl DiagnosticArgName {
             Self::DocumentParseKind => "document_parse_kind",
             Self::StandardLibraryManifestProblem => "standard_library_manifest_problem",
             Self::DependencySubjectKind => "dependency_subject_kind",
-            Self::DependencyRequirementKind => "dependency_requirement_kind",
             Self::DocumentLine => "document_line",
             Self::DocumentColumn => "document_column",
             Self::OutputSink => "output_sink",
@@ -444,7 +441,6 @@ impl DiagnosticArgName {
             Self::StoredTypeProblem => "stored_type_problem",
             Self::PropagationProblem => "propagation_problem",
             Self::ArrayGeneratorCardinalityProblem => "array_generator_cardinality_problem",
-            Self::RefinementCapacity => "refinement_capacity",
             Self::MemoryOperation => "memory_operation",
             Self::CallbackStateProblem => "callback_state_problem",
             Self::TargetControlProblem => "target_control_problem",
@@ -598,7 +594,6 @@ pub enum DiagnosticArgValue {
     /// Semantic entity whose state is required across an await.
     DependencySubjectKind(DiagnosticDependencySubjectKind),
     /// Exact state required across an await.
-    DependencyRequirementKind(DiagnosticDependencyRequirementKind),
     /// Typed external output destination.
     OutputSink(DiagnosticOutputSink),
     /// Effective declaration visibility.
@@ -664,7 +659,6 @@ pub enum DiagnosticArgValue {
     /// Exact fixed-array generator cardinality failure.
     ArrayGeneratorCardinalityProblem(crate::DiagnosticArrayGeneratorCardinalityProblem),
     /// Exact configured refinement-analysis capacity violation.
-    RefinementCapacity(crate::DiagnosticRefinementCapacity),
     /// Exact compiler-provided memory operation.
     MemoryOperation(crate::DiagnosticMemoryOperation),
     /// Exact callback-state source contract failure.

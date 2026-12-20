@@ -149,7 +149,6 @@ pub enum DiagnosticLabelKind {
     /// Label for a requirement rejected by the selected compilation target.
     UnsupportedTargetRequirement,
     /// Label for the unit whose refinement analysis exceeds a configured capacity.
-    RefinementCapacityExceeded,
     /// This declaration or expression exceeds a compiler representation limit.
     CompilerCapacityExceeded,
     /// A condition that depends on itself.
@@ -253,9 +252,7 @@ pub enum DiagnosticLabelKind {
     /// Label for the dependency declaration that selected an external artifact.
     DependencySelection,
     /// Label for an await whose required semantic state is unavailable.
-    UnavailableAwaitDependency,
     /// Label for a task start that cannot supply its computation's required state.
-    UnavailableTaskStartDependency,
     /// Label for an operation that requires an asynchronous callable body.
     InvalidAsyncOperation,
     /// Label for a trusted capability requirement rejected by callable checking.
@@ -313,7 +310,6 @@ impl DiagnosticLabelKind {
             Self::IncompatiblePropagationBoundary => "incompatible_propagation_boundary",
             Self::UnprovenArrayGeneratorCardinality => "unproven_array_generator_cardinality",
             Self::UnsupportedTargetRequirement => "unsupported_target_requirement",
-            Self::RefinementCapacityExceeded => "refinement_capacity_exceeded",
             Self::CompilerCapacityExceeded => "compiler_capacity_exceeded",
             Self::RecursiveCondition => "recursive_condition",
             Self::PredicateNestingLimitExceeded => "predicate_nesting_limit_exceeded",
@@ -365,8 +361,6 @@ impl DiagnosticLabelKind {
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",
             Self::DependencySelection => "dependency_selection",
-            Self::UnavailableAwaitDependency => "unavailable_await_dependency",
-            Self::UnavailableTaskStartDependency => "unavailable_task_start_dependency",
             Self::InvalidAsyncOperation => "invalid_async_operation",
             Self::InvalidTrustedCapabilityRequirement => "invalid_trusted_capability_requirement",
             Self::ConflictingModuleDeclaration => "conflicting_module_declaration",

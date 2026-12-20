@@ -14,15 +14,15 @@ use bray_diagnostics::{
     DiagnosticNameKind, DiagnosticNamedType, DiagnosticNativeProductFailureKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticOutputSink, DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticProductQueryFailure,
     DiagnosticProjectCommandFailure, DiagnosticProjectManifestField, DiagnosticPropagationProblem,
-    DiagnosticRefinementCapacity, DiagnosticRefinementCapacitySurface, DiagnosticRejectedSelectionCandidate,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticSelectionCandidate, DiagnosticSelectionCandidateIdentity,
-    DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates, DiagnosticSelectionKind,
-    DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, DiagnosticSemanticQueryFailure,
-    DiagnosticSemanticValueFailure, DiagnosticSourceEdit, DiagnosticStorageAccess, DiagnosticStorageAccessPurpose,
-    DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticSuggestion, DiagnosticSuggestionApplicability,
-    DiagnosticSuggestionKind, DiagnosticTargetPredicateValueKind, DiagnosticTraitFulfillmentMismatch, DiagnosticType,
-    DiagnosticTypeArgument, DiagnosticVisibility, DiagnosticYieldCardinality, SeverityKind,
+    DiagnosticRejectedSelectionCandidate, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticSelectionCandidate,
+    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
+    DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections,
+    DiagnosticSemanticQueryFailure, DiagnosticSemanticValueFailure, DiagnosticSourceEdit, DiagnosticStorageAccess,
+    DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot, DiagnosticSuggestion,
+    DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, DiagnosticTargetPredicateValueKind,
+    DiagnosticTraitFulfillmentMismatch, DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility,
+    DiagnosticYieldCardinality, SeverityKind,
 };
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_syntax::SyntaxKind;
@@ -1029,51 +1029,6 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
     assert_eq!(
         values[3]["args"][0]["value"]["value"]["context"][3]["value"],
         serde_json::json!({ "kind": "text", "value": "multiple" })
-    );
-}
-
-#[test]
-fn json_output_preserves_exact_refinement_capacity() {
-    let capacity = DiagnosticRefinementCapacity::try_new(
-        DiagnosticRefinementCapacitySurface::RetainedStateCells,
-        16_777_217,
-        16_777_216,
-    )
-    .unwrap_or_else(|| panic!("limit plus one must be a capacity violation"));
-
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingRefinementCapacityExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::refinement_capacity(capacity));
-
-    let mut output = Vec::new();
-
-    write_json_diagnostics(&DiagnosticBag::single(diagnostic), None, &mut output)
-        .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
-
-    let output: serde_json::Value =
-        serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
-
-    let value = &output["diagnostics"][0]["args"][0]["value"];
-
-    assert_eq!(value["kind"], "refinement_capacity");
-    assert_eq!(value["value"]["reason"], "capacity_exceeded");
-
-    assert_eq!(
-        value["value"]["context"][0]["value"],
-        serde_json::json!({ "kind": "text", "value": "retained_state_cells" })
-    );
-
-    assert_eq!(
-        value["value"]["context"][1]["value"],
-        serde_json::json!({ "kind": "count", "value": 16_777_217 })
-    );
-
-    assert_eq!(
-        value["value"]["context"][2]["value"],
-        serde_json::json!({ "kind": "count", "value": 16_777_216 })
     );
 }
 
