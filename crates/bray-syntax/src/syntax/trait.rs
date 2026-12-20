@@ -6,7 +6,9 @@ use super::member::{
 };
 use super::predicate::TraitPredicateMemberDeclarationSyntax;
 use crate::node::{child_nodes, define_source_syntax_node};
-use crate::{GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, WithClauseSyntax};
+use crate::{
+    GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax, WithClauseSyntax,
+};
 
 define_source_syntax_node! {
     /// Optional trait modifiers in source order.
@@ -173,7 +175,16 @@ define_source_syntax_node! {
                 slot: "trait_declaration.identifier_token";
             }
         ],
-        optional_tokens: [],
+        optional_tokens: [
+            {
+                /// Returns the equals token before the refined trait application of a trait refinement.
+                equals_token;
+                /// Appends the equals token before the refined trait application.
+                push_equals_token;
+                kind: SyntaxKind::EqualsToken;
+                slot: "trait_declaration.equals_token";
+            }
+        ],
         required_children: [
             {
                 /// Returns the trait-modifiers child.
@@ -216,12 +227,25 @@ define_source_syntax_node! {
                 push_requires_clause;
                 ty: RequiresClauseSyntax;
                 kind: SyntaxKind::RequiresClause;
+            },
+            {
+                /// Returns refined trait applications in source order.
+                trait_applications;
+                /// Appends the refined trait application of a trait refinement.
+                push_trait_application;
+                ty: TraitApplicationSyntax;
+                kind: SyntaxKind::TraitApplication;
             }
         ],
     }
 }
 
 impl TraitDeclarationSyntax {
+    /// Returns the refined trait application when the declaration is a trait refinement.
+    pub fn refined_trait_application(&self) -> Option<TraitApplicationSyntax> {
+        self.trait_applications().next()
+    }
+
     /// Returns the generic parameter list child when present.
     pub fn generic_parameter_list(&self) -> Option<GenericParameterListSyntax> {
         child_nodes(

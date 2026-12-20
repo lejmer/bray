@@ -32,7 +32,14 @@ impl Parser {
         }
 
         self.parse_trait_constraints(&mut builder);
-        builder.push_trait_body(self.parse_trait_body());
+
+        if self.at(SyntaxKind::EqualsToken) {
+            builder.push_equals_token(self.expect(SyntaxKind::EqualsToken));
+            builder.push_trait_application(self.parse_trait_application());
+            builder.push_trait_body(self.parse_trait_refinement_body());
+        } else {
+            builder.push_trait_body(self.parse_trait_body());
+        }
 
         builder.build()
     }
@@ -66,6 +73,20 @@ impl Parser {
             &mut builder,
             Parser::at_trait_body_missing_boundary,
             Parser::parse_trait_body_items,
+        );
+
+        builder.build()
+    }
+
+    /// Parses the body of a trait refinement, which holds only restated callable members.
+    fn parse_trait_refinement_body(&mut self) -> TraitBodySyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = TraitBodySyntax::builder(self.syntax_source(), start);
+
+        self.parse_braced_body_contents(
+            &mut builder,
+            Parser::at_trait_body_missing_boundary,
+            Parser::parse_trait_refinement_body_items,
         );
 
         builder.build()
@@ -285,6 +306,47 @@ mod tests {
         assert_eq!(callable.full_text(), "func read(); ");
 
         assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_parses_trait_refinements() {
+        let source = "module main; trait TotalOrder<Rhs> = Comparable<Rhs> { func compare(pos rhs: &Rhs) -> Ordering; }";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let declaration = source_unit.trait_declarations().next().expect("the refinement parses");
+
+        let members = declaration.trait_body().trait_callable_member_declarations().collect::<Vec<_>>();
+
+        let [member] = members.as_slice() else {
+            panic!("expected one restated member: {members:?}");
+        };
+
+        assert_eq!(source_unit.full_text(), source);
+        assert!(declaration.equals_token().is_some());
+
+        assert_eq!(
+            declaration.refined_trait_application().map(|application| application.full_text()),
+            Some(String::from("Comparable<Rhs> "))
+        );
+
+        assert_eq!(member.full_text(), "func compare(pos rhs: &Rhs) -> Ordering; ");
+        assert!(result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_rejects_bodies_and_other_members_in_trait_refinements() {
+        let source = "module main; trait Pure = Shape { type Area; func area() -> r64 {} }";
+        let sources = source_store([source]);
+        let result = parse_compilation_unit(&sources);
+
+        let source_unit = &result.syntax_tree().root().source_units()[0];
+        let declaration = source_unit.trait_declarations().next().expect("the refinement parses");
+
+        assert_eq!(source_unit.full_text(), source);
+        assert_eq!(declaration.trait_body().trait_type_member_declarations().count(), 0);
+        assert!(!result.diagnostics().is_empty());
     }
 
     #[test]
