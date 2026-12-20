@@ -12,6 +12,8 @@ pub enum RawPlaceAccess {
     Read,
     /// Replaces the value, disposing the old one.
     Assign,
+    /// Reads the value and replaces it, as a compound assignment does.
+    Update,
     /// Borrows the place.
     Borrow(bray_symbols::BorrowKind),
 }

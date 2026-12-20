@@ -190,6 +190,24 @@ scope CoreMemory at core.memory {
         }
     }
 
+    declaration RawPlaceUpdate {
+        availability RawMemory;
+
+        surface {
+            internal trusted func update_raw_place<T>(
+                pos owner: &DataPointer<T>,
+                pos pointer: DataPointer<T>,
+            ) -> &mut T
+                requires(
+                    trusted core.memory.valid_read(pointer = pointer, count = 1),
+                    trusted core.memory.valid_write(pointer = pointer, count = 1),
+                    trusted core.memory.aligned_for<T>(pointer = pointer),
+                    trusted core.memory.initialized_as<T>(pointer = pointer),
+                )
+                uses(raw_memory);
+        }
+    }
+
     declaration MemoryCopy {
         availability RawMemory;
         implementation MemoryCopy;

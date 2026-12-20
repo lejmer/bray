@@ -46,6 +46,7 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
         for (access, key) in [
             (RawPlaceAccess::Read, "RawPointerRead"),
             (RawPlaceAccess::Assign, "RawPlaceAssign"),
+            (RawPlaceAccess::Update, "RawPlaceUpdate"),
             (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Shared), "BorrowFrom"),
             (RawPlaceAccess::Borrow(bray_symbols::BorrowKind::Mutable), "BorrowMutFrom"),
         ] {

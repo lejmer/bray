@@ -59,7 +59,7 @@ impl Lowerer<'_> {
                     pointee,
                 )
             }
-            RawPlaceAccess::Assign | RawPlaceAccess::Borrow(_) => {
+            RawPlaceAccess::Assign | RawPlaceAccess::Update | RawPlaceAccess::Borrow(_) => {
                 let kind = if access == RawPlaceAccess::Borrow(BorrowKind::Shared) {
                     BorrowKind::Shared
                 } else {
@@ -119,13 +119,13 @@ impl Lowerer<'_> {
 
         Ok(match access {
             RawPlaceAccess::Read => place,
-            RawPlaceAccess::Assign | RawPlaceAccess::Borrow(_) => place.project(MirProjectionKind::Dereference, pointee),
+            RawPlaceAccess::Assign | RawPlaceAccess::Update | RawPlaceAccess::Borrow(_) => place.project(MirProjectionKind::Dereference, pointee),
         })
     }
 
     /// Returns how the body uses the raw place that an access reaches. A borrow of the place, as in `&p.*`, plans its
     /// own access through the borrow, which names the place's access. A use that changes the place decides over one that
-    /// only reads it.
+    /// only reads it, and an assignment that also reads the place, as `p.* += 1` does, needs what both need.
     fn raw_place_access(&self, id: StorageAccessId) -> RawPlaceAccess {
         let plan = self.input.storage_plan();
 
@@ -137,10 +137,18 @@ impl Lowerer<'_> {
                     .is_some_and(|borrow| borrow.access() == id)
         };
 
-        plan.access_plans()
+        let purposes = plan
+            .access_plans()
             .iter()
             .filter(|access| uses(access))
-            .map(|access| match plan.effective_purpose(*access) {
+            .map(|access| plan.effective_purpose(*access))
+            .collect::<Vec<_>>();
+
+        let observed = purposes.iter().any(|purpose| purpose.transfers_value() || *purpose == StorageAccessPurpose::Read);
+
+        let access = purposes
+            .into_iter()
+            .map(|purpose| match purpose {
                 StorageAccessPurpose::Borrow(kind) => RawPlaceAccess::Borrow(kind),
                 StorageAccessPurpose::Assignment | StorageAccessPurpose::Write | StorageAccessPurpose::Initialize => {
                     RawPlaceAccess::Assign
@@ -150,10 +158,16 @@ impl Lowerer<'_> {
             .max_by_key(|access| match access {
                 RawPlaceAccess::Read => 0,
                 RawPlaceAccess::Borrow(BorrowKind::Shared) => 1,
-                RawPlaceAccess::Assign => 2,
+                RawPlaceAccess::Assign | RawPlaceAccess::Update => 2,
                 RawPlaceAccess::Borrow(BorrowKind::Mutable) => 3,
             })
-            .unwrap_or(RawPlaceAccess::Read)
+            .unwrap_or(RawPlaceAccess::Read);
+
+        if access == RawPlaceAccess::Assign && observed {
+            RawPlaceAccess::Update
+        } else {
+            access
+        }
     }
 }
 
