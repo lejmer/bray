@@ -9,7 +9,7 @@ use bray_symbols::{
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::fact::FactQueryError;
 
-pub(in crate::compilation) fn enclosing_generic_constraints(
+pub(super) fn enclosing_generic_constraints(
     binding_context: &CompilationBindingContext<'_>,
     mut owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
@@ -49,6 +49,6 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
 }
 
 /// Returns what constraints say, as evidence for the implementations that they select.
-pub(in crate::compilation) fn constraint_evidence(constraints: &[CheckedConstraint]) -> Vec<CheckedConstraintKind> {
+pub(super) fn constraint_evidence(constraints: &[CheckedConstraint]) -> Vec<CheckedConstraintKind> {
     constraints.iter().map(|constraint| constraint.kind()).collect()
 }

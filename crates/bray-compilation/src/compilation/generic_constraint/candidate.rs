@@ -2,8 +2,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintTemplate, GenericConstraintsQuery,
-    ImplementationCandidate, ImplementationRequirementKey, ImplementationSelection, PredicateSemanticSummary,
-    ProofOutcome, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId, TypeId,
+    GenericSubstitutionId, ImplementationCandidate, ImplementationRequirementKey, ImplementationSelection,
+    PredicateSemanticSummary, ProofOutcome, SemanticValueStore, SymbolOrdinal, SymbolQueryRequest, TraitApplicationId,
+    TypeExpressionTemplate, TypeId,
 };
 
 use super::super::Compilation;
@@ -128,9 +129,14 @@ impl Compilation {
 
                         continue;
                     }
-                    CheckedConstraintKind::TypeEquality { .. } | CheckedConstraintKind::Condition { .. } => {
-                        return Ok(false);
+                    CheckedConstraintKind::TypeEquality { left, right } => {
+                        if !declares_equality(values, evidence, (left, right), substitution)? {
+                            return Ok(false);
+                        }
+
+                        continue;
                     }
+                    CheckedConstraintKind::Condition { .. } => return Ok(false),
                 },
                 GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
                     let resolved =
@@ -150,6 +156,17 @@ impl Compilation {
                         };
 
                     if !declared {
+                        return Ok(false);
+                    }
+
+                    continue;
+                }
+                GenericConstraintTemplate::TypeEquality {
+                    left: TypeExpressionTemplate::Resolved(left),
+                    right: TypeExpressionTemplate::Resolved(right),
+                    ..
+                } => {
+                    if !declares_equality(values, evidence, (*left, *right), substitution)? {
                         return Ok(false);
                     }
 
@@ -235,4 +252,27 @@ impl Compilation {
 
         Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
     }
+}
+
+/// Whether two types are equal for some generic arguments, or a declared constraint says that they are.
+fn declares_equality(
+    values: &SemanticValueStore,
+    evidence: ConstraintEvidence<'_>,
+    (left, right): (TypeId, TypeId),
+    substitution: GenericSubstitutionId,
+) -> Result<bool, FactQueryError> {
+    let left = values
+        .substitute_type(left, substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    let right = values
+        .substitute_type(right, substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    // A declared equality holds either way around.
+    Ok(left == right
+        || evidence.declared.contains(&CheckedConstraintKind::TypeEquality { left, right })
+        || evidence
+            .declared
+            .contains(&CheckedConstraintKind::TypeEquality { left: right, right: left }))
 }
