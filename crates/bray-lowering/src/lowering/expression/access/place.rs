@@ -140,6 +140,18 @@ impl Lowerer<'_> {
                 continue;
             }
 
+            if projection == StorageProjection::AddressTarget {
+                let pointer = MirPlace::new(storage, lowered, source_type);
+                let source = self.expression_source(expression);
+
+                let target = self.project_raw_place(current, &source, pointer, id, result_type)?;
+
+                storage = target.storage();
+                lowered = target.projections().to_vec();
+                source_type = result_type;
+                continue;
+            }
+
             let Some((continuation, kind)) = self.lower_projection(projection, current)? else {
                 return Ok(LoweredPlace::Terminated(LoweredExpression::terminated(
                     self.expression_source(expression),
