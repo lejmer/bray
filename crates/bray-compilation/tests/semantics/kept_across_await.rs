@@ -255,6 +255,23 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
         "{messages:#?}"
     );
 
+    // The cursor comes from what the loop walks, so its error points there.
+    let cursor = application
+        .check_diagnostics()
+        .iter()
+        .find(|diagnostic| {
+            DiagnosticRenderer::english()
+                .render(diagnostic)
+                .message()
+                .contains("GeneratorMoveCursor<app.Owner>")
+        })
+        .and_then(|diagnostic| diagnostic.primary_span())
+        .expect("the cursor's error points at the source");
+
+    let start = usize::try_from(cursor.range().start().bytes()).expect("a source offset fits");
+
+    assert!(source[start..].starts_with("owners {"), "{}", &source[start..]);
+
     assert!(
         messages.iter().all(|message| !message.contains("unknown type")),
         "{messages:#?}"
