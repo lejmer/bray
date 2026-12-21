@@ -35,6 +35,7 @@ mod terms;
 #[cfg(test)]
 mod test_support;
 mod types;
+mod value_diagnostic;
 mod values;
 mod writes;
 
@@ -51,8 +52,7 @@ pub use dataflow::{
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
     call_obligation, changed_input_diagnostic, missing_proof_diagnostics, unfollowed_requirement_diagnostics,
-    unproven_postcondition_diagnostics, unproven_requirement_diagnostics, unproven_value_diagnostics,
-    witness_transfer_diagnostics,
+    unproven_postcondition_diagnostics, unproven_requirement_diagnostics, witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows};
@@ -80,5 +80,6 @@ pub use suspension::{KeptValue, kept_values};
 pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::BodyTypes;
+pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

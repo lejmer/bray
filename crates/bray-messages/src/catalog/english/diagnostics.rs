@@ -2453,6 +2453,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::LifecycleRequirementFromType
+        | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
         | DiagnosticNoteKind::StoredTypeRequiresIndirection
@@ -3400,6 +3401,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
         | DiagnosticNoteKind::LifecycleRequirementFromType
+        | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
@@ -3602,6 +3604,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
         )]),
         DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
+        )]),
+        DiagnosticNoteKind::RequireConditionOfSubjectType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The trait requires this of every value, and nothing that the type requires proves it. State the condition in the `requires(...)` of the type, or implement the trait for another type.",
         )]),
         DiagnosticNoteKind::RequirementEvidenceRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "establish the condition first, for example with a branch or an assertion, or require it in the enclosing declaration",

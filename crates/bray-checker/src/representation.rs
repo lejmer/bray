@@ -17,11 +17,8 @@ pub(crate) fn borrow_target_type(values: &SemanticValueStore, ty: TypeId) -> Opt
     }
 }
 
-pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    ty: TypeId,
-) -> Option<TypeId> {
-    borrow_target_type(request.semantic_values(), ty).or_else(|| {
+pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(context: &C, ty: TypeId) -> Option<TypeId> {
+    borrow_target_type(context.semantic_values(), ty).or_else(|| {
         [
             RepresentationRole::RawPointer,
             RepresentationRole::FunctionPointer,
@@ -29,8 +26,8 @@ pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
         ]
         .into_iter()
         .find_map(|role| {
-            request.available_compiler_known_symbols().unary_representation_argument(
-                request.semantic_values(),
+            context.available_compiler_known_symbols().unary_representation_argument(
+                context.semantic_values(),
                 role,
                 ty,
             )
@@ -39,9 +36,9 @@ pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Whether `ty` represents the raw address of a value.
-pub(crate) fn is_raw_address<C: CheckerRequestContext + ?Sized>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool {
-    borrow_target_type(request.semantic_values(), ty).is_none()
-        && type_representation(request, ty).is_some_and(is_address)
+pub(crate) fn is_raw_address<C: CheckerRequestContext + ?Sized>(context: &C, ty: TypeId) -> bool {
+    borrow_target_type(context.semantic_values(), ty).is_none()
+        && type_representation_for_context(context, ty).is_some_and(is_address)
 }
 
 /// The pointer field of a recognized buffer representation, or nothing when `ty` isn't one.

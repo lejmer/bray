@@ -10,6 +10,7 @@ mod elaboration;
 mod end_calls;
 mod ended;
 mod guarded;
+mod implementations;
 mod kept_fields;
 mod packed_borrows;
 mod promises;

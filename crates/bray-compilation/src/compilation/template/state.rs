@@ -153,7 +153,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         owner: TypeId,
         projection: bray_bound_tree::StorageProjection,
     ) -> Result<TypeId, FactQueryError> {
-        let projected = bray_checker::projected_storage_type(self.checker, owner, projection)?;
+        let projected = bray_checker::projected_storage_type(self.checker.context(), owner, projection)?;
 
         assert!(
             !projected.diagnostics().has_errors(),

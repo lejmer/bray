@@ -275,7 +275,14 @@ impl Compilation {
                 continue;
             }
 
-            sources.push(self.trait_implementation_conformance(implementation)?.diagnostics().clone());
+            let conformance = self.trait_implementation_conformance(implementation)?;
+
+            sources.push(conformance.diagnostics().clone());
+
+            // A trait's requirements can call functions that an implementation with errors lacks.
+            if !conformance.diagnostics().has_errors() {
+                sources.push(self.implementation_requirement_diagnostics(implementation, cancellation)?);
+            }
         }
 
         // Scheduled diagnostics retain shared identities independently of the inventory.

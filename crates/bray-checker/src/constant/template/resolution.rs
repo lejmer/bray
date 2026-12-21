@@ -47,23 +47,44 @@ pub enum CheckedConstantTermsBuildError {
     DuplicateOccurrence(ConstantExpressionOccurrenceKey),
 }
 
+/// Checks every constant expression in the source of a type.
+pub(crate) fn checked_constant_terms<C: crate::CheckerRequestContext + ?Sized>(
+    context: &C,
+    template: &TypeExpressionTemplate,
+) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<CheckedConstantTerms>, C::UpstreamError> {
+    let mut terms = std::collections::BTreeMap::new();
+    let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+    for occurrence in template.constant_expressions() {
+        let result = context.checked_constant_expression(occurrence)?;
+
+        diagnostics.add_range(result.diagnostics().clone());
+        terms.insert(occurrence.key(), *result.value());
+    }
+
+    let checked = CheckedConstantTerms::try_from_terms(terms)
+        .unwrap_or_else(|error| panic!("a type names each of its constant expressions once: {error:?}"));
+
+    Ok(bray_diagnostics::DiagnosticResult::new(checked, diagnostics))
+}
+
 pub(crate) fn checked_substituted_type<C: crate::CheckerRequestContext + ?Sized>(
-    request: crate::CheckerUnitView<'_, C>,
+    context: &C,
     template: &TypeExpressionTemplate,
     substitution: GenericSubstitutionId,
 ) -> Result<bray_diagnostics::DiagnosticResult<Option<TypeId>>, crate::CheckerQueryError<C::UpstreamError>> {
-    let constants = request.checked_constant_terms(template)?;
+    let constants = checked_constant_terms(context, template)?;
 
-    let ty = resolve_type_expression_template(request.semantic_values(), template, constants.value());
+    let ty = resolve_type_expression_template(context.semantic_values(), template, constants.value());
 
     let ty = ty
-        .map(|ty| request.semantic_values().substitute_type(ty, substitution))
+        .map(|ty| context.semantic_values().substitute_type(ty, substitution))
         .transpose().unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in checked_substituted_type: {error:?}"));
 
     let mut diagnostics = constants.into_parts().1;
 
     let ty = ty
-        .map(|ty| crate::normalize_type_valued_members(request.context(), ty, &mut diagnostics))
+        .map(|ty| crate::normalize_type_valued_members(context, ty, &mut diagnostics))
         .transpose()?;
 
     Ok(bray_diagnostics::DiagnosticResult::new(ty, diagnostics))

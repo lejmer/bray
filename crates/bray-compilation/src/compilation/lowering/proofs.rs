@@ -2,7 +2,7 @@
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
-    BodyOwnership, BodyTypes, Obligations, calls_with_requirements, calls_with_trusted_guarantees,
+    BodyOwnership, BodyTypes, KnownCallees, Obligations, calls_with_requirements, calls_with_trusted_guarantees,
     calls_with_trusted_requirements, changed_types, evaluates_trusted, gets_trusted_evidence, limits_writes,
     transfers_values,
 };
@@ -49,7 +49,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
-        let BodyAnalysis { mir, facts, loans, terms, predicates, .. } = *analysis;
+        let BodyAnalysis { mir, facts, loans, terms, .. } = *analysis;
         let constants = self.semantic_value_store()?;
         let ended = self.ended_types(mir, facts, self.can_wait(key, cancellation)?, cancellation)?;
         let compile_time = self.proves_requirements(key, cancellation)?;
@@ -97,60 +97,13 @@ impl Compilation {
             OwnClauses::default()
         };
 
-        // What a type requires can speak of values of other types, which require something too.
-        let found = loop {
-            if !needs_proofs {
-                break None;
-            }
-
-            let clauses = own_clauses.as_body_clauses(compile_time);
-            let callees = self.known_callees(analysis, &clauses, key, cancellation)?;
-
-            let types = self.check_unit(key, cancellation, |request| {
-                BodyTypes::new(
-                    request,
-                    mir,
-                    &clauses,
-                    predicates.values(),
-                    &callees,
-                    loans.shared_change_parts(),
-                )
-            })?;
-
-            let required = self.type_requirements(types.described().iter().copied(), cancellation)?;
-
-            if required == own_clauses.types {
-                break Some((types, callees));
-            }
-
-            own_clauses.types = required;
-        };
-
-        let clauses = own_clauses.as_body_clauses(compile_time);
-
-        let (types, callees) = if let Some((types, callees)) = found {
-            // Only trusted evidence and write sets speak of raw memory. Evidence can say that a value is finished, or in a
-            // finalizer or a destructor which values are parts of its receiver. A call of a trusted predicate stands for
-            // the trusted condition.
-            let types = if calls_with_trusted_requirements(mir)
-                || evaluates_trusted(constants, predicates.values())
-                || clauses.promise_trusted_conditions()
-                || clauses.require_trusted_of_values()
-                || clauses
-                    .state_trusted_entry(constants)
-                    .map_err(FactQueryError::SemanticValueStore)?
-                || limits_writes(clauses.promises)
-                || gets_trusted_evidence(mir, &callees)
-            {
-                self.with_trusted_types(types, analysis, &clauses, &callees, key, cancellation)?
-            } else {
-                types
-            };
-
-            (types, callees)
+        let (types, callees) = if needs_proofs {
+            self.proof_types(analysis, &mut own_clauses, compile_time, cancellation)?
         } else {
             Default::default()
         };
+
+        let clauses = own_clauses.as_body_clauses(compile_time);
 
         check(&BodyProofs {
             own_clauses: &own_clauses,
@@ -161,5 +114,64 @@ impl Compilation {
             ownership: &ownership,
             obligations: &Obligations::new(mir, facts, terms, constants, clauses, types, &callees),
         })
+    }
+
+    /// Returns what the proofs of a body know about the types of its values and about the `const` functions that they
+    /// speak of, and adds what those types require to `own_clauses`.
+    pub(super) fn proof_types(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        own_clauses: &mut OwnClauses,
+        compile_time: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<(BodyTypes, KnownCallees), FactQueryError> {
+        let BodyAnalysis { mir, loans, predicates, .. } = *analysis;
+        let constants = self.semantic_value_store()?;
+
+        // What a type requires can speak of values of other types, which require something too.
+        let (types, callees) = loop {
+            let clauses = own_clauses.as_body_clauses(compile_time);
+            let callees = self.known_callees(analysis, &clauses, cancellation)?;
+            let context = self.checker_context_for(analysis.context.key(), cancellation)?;
+
+            let types = BodyTypes::new(
+                &context,
+                mir,
+                &clauses,
+                predicates.values(),
+                &callees,
+                loans.shared_change_parts(),
+            )?;
+
+            let required = self.type_requirements(types.described().iter().copied(), cancellation)?;
+
+            if required == own_clauses.types {
+                break (types, callees);
+            }
+
+            own_clauses.types = required;
+        };
+
+        let clauses = own_clauses.as_body_clauses(compile_time);
+
+        // Only trusted evidence and write sets speak of raw memory. Evidence can say that a value is finished, or in a
+        // finalizer or a destructor which values are parts of its receiver. A call of a trusted predicate stands for the
+        // trusted condition.
+        let types = if calls_with_trusted_requirements(mir)
+            || evaluates_trusted(constants, predicates.values())
+            || clauses.promise_trusted_conditions()
+            || clauses.require_trusted_of_values()
+            || clauses
+                .state_trusted_entry(constants)
+                .map_err(FactQueryError::SemanticValueStore)?
+            || limits_writes(clauses.promises)
+            || gets_trusted_evidence(mir, &callees)
+        {
+            self.with_trusted_types(types, analysis, &clauses, &callees, cancellation)?
+        } else {
+            types
+        };
+
+        Ok((types, callees))
     }
 }

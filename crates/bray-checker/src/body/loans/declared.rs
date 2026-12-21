@@ -176,5 +176,31 @@ pub struct BorrowRules<'body> {
     pub body_parts: &'body [PlacedPart],
 }
 
+impl BorrowRules<'static> {
+    /// The rules for a body that does nothing, so that nobody asks about its types and callees.
+    pub const EMPTY_BODY: Self = Self {
+        carries_borrows: &|_| false,
+        carries_references: &|_| false,
+        names_borrows: &|_| false,
+        leads_to_borrows: &|_| false,
+        stores_named: &|_| false,
+        guards_borrows: &|_| false,
+        changes_shared: &|_| false,
+        raw_pointer_target: &|_| None,
+        leads_to_pointers: &|_| false,
+        declared: &|_| None,
+        kept_parts: &|_, _| None,
+        shared_changes: &|_| None,
+        default_changes_inputs: &|_| false,
+        default_is_pure: &|_| true,
+        default_borrows: &|_, _| false,
+        end_changes: &|_| EndChanges::Nothing,
+        stays_on_thread: &|_| false,
+        body: None,
+        call_parts: &[],
+        body_parts: &[],
+    };
+}
+
 /// A part of an input whose path is the projections into the input's target, with their types in the body.
 pub type PlacedPart = InputPart<Box<[MirProjection]>>;

@@ -338,7 +338,7 @@ where
         substitution: GenericSubstitutionId,
         mut is_recovered: bool,
     ) -> Result<PatternSubject, CheckerQueryError<C::UpstreamError>> {
-        let constants = match self.request.checked_constant_terms(template) {
+        let constants = match crate::constant::checked_constant_terms(self.request.context(), template) {
             Ok(constants) => constants,
             Err(CheckerQueryError::Cancelled) => return Ok(self.recovered_subject()),
             Err(CheckerQueryError::Upstream(error)) => {

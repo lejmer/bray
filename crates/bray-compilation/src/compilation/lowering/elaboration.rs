@@ -9,7 +9,7 @@ use bray_checker::body::{
     witness_transfer_diagnostics,
 };
 use bray_checker::{
-    CheckerQueryResult, CheckerUnitView, escaping_borrow_diagnostics, incomplete_end_diagnostics,
+    CheckerQueryResult, CheckerUnitView, SemanticUnitContext, escaping_borrow_diagnostics, incomplete_end_diagnostics,
     kept_value_diagnostics, mutual_borrow_diagnostics, rejected_access_diagnostics, semantic_unit_context,
     unfinished_end_diagnostics,
 };
@@ -37,6 +37,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the body check derives from a body before it decides anything.
 pub(super) struct BodyAnalysis<'a> {
+    /// The declaration around the body, as proofs see it.
+    pub(super) context: &'a SemanticUnitContext,
     pub(super) mir: &'a MirUnit,
     /// The declaration that the body belongs to, when it is the body of a declared callable.
     pub(super) own: Option<CallableSymbolId>,
@@ -198,7 +200,11 @@ impl Compilation {
         let loans = BodyLoans::new(&mir, &facts, constants, rules);
         let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
 
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+        let context = semantic_unit_context(self.symbol_graph()?, bound.result().value());
+
         let checked = check(&BodyAnalysis {
+            context: &context,
             mir: &mir,
             own,
             facts: &facts,
@@ -398,8 +404,7 @@ impl Compilation {
         }
 
         if !values.is_empty() {
-            let unproven =
-                self.check_unit(key, cancellation, |request| unproven_value_diagnostics(request, &values))?;
+            let unproven = unproven_value_diagnostics(&self.checker_context_for(key, cancellation)?, &values)?;
 
             errors = errors.merged(&unproven);
         }

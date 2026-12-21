@@ -385,7 +385,7 @@ where
         return Ok(None);
     };
 
-    let checked = crate::constant::checked_substituted_type(request, member.ty(), substitution)
+    let checked = crate::constant::checked_substituted_type(request.context(), member.ty(), substitution)
         .map_err(CheckerOutcome::from_query_error)?;
 
     let (member_type, checked_diagnostics) = checked.into_parts();

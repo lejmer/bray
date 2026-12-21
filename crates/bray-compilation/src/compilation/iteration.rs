@@ -148,10 +148,7 @@ impl Compilation {
         let context = self.checker_context_for(key.unit(), cancellation)?;
         let semantic_context = semantic_unit_context(context.symbols(), bound);
 
-        let evidence = bray_checker::active_constraint_evidence(
-            bray_checker::CheckerUnitView::new(bound, &semantic_context, &context),
-            &mut diagnostics,
-        )?;
+        let evidence = bray_checker::active_constraint_evidence(&context, &semantic_context, &mut diagnostics)?;
 
         let (candidates, is_deferred) =
             self.iteration_candidates(&binding_context, input, &evidence, cancellation, &mut diagnostics)?;
@@ -748,9 +745,7 @@ mod tests {
             return;
         }
 
-        let target = compilation.selected_target().target();
-
-        let target = bray_ir::MirTargetContract::new(target.profile().clone(), target.runtime_abi());
+        let target = compilation.mir_target();
 
         let receiver = if iterate == bray_compiler_known::ImplementationHook::GeneratorSharedIterate {
             values
