@@ -549,7 +549,7 @@ where
         context.generic_constraint_scope(semantic_context, owner)
     })?;
 
-    for constraint in context.static_guard_constraints(semantic_context)? {
+    for constraint in context.placement_constraints(semantic_context)? {
         active.insert(normalizer.normalize_constraint(constraint)?.kind());
     }
 

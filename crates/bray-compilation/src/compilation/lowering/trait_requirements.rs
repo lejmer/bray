@@ -7,21 +7,18 @@
 
 use std::collections::BTreeSet;
 
-use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::SemanticUnitContext;
 use bray_checker::body::{ConstantCallee, TypeRequirement, TypeRequirements, condition_callees};
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CheckedConstraintKind, ConstantTermId, GenericDeclarationTemplateQuery,
-    GenericOwnerId, PredicateDomain, SelfTypeContext, SymbolQueryRequest, TraitApplicationData, TraitApplicationId,
-    TraitSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableInstanceData, CheckedConstraintKind, ConstantTermId, PredicateDomain, SelfTypeContext,
+    TraitApplicationId, TraitSymbolId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use crate::compilation::binder::{binding_query_error, symbol_ancestry};
-use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -46,7 +43,6 @@ impl Compilation {
                 CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((*subject, *application)),
                 _ => None,
             })
-            .chain(self.own_trait(key, cancellation)?)
             .collect::<Vec<_>>();
 
         self.retain_requiring(&mut found, key, cancellation)?;
@@ -156,37 +152,6 @@ impl Compilation {
             })
             .collect::<Result<_, _>>()
             .map_err(FactQueryError::SemanticValueStore)
-    }
-
-    /// Returns the trait around a body as one that `Self` implements.
-    fn own_trait(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<RequiringTrait>, FactQueryError> {
-        let Some(definition) = self.enclosing_symbols(key)?.into_iter().find_map(|symbol| match symbol {
-            AnySymbolId::Trait(definition) => Some(definition),
-            _ => None,
-        }) else {
-            return Ok(None);
-        };
-
-        let values = self.semantic_value_store()?;
-        let owner = GenericOwnerId::try_new(definition.into()).expect("a trait owns generic parameters");
-
-        let declaration = self
-            .binding_context(cancellation)?
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-            .map_err(binding_query_error)?;
-
-        let application = values.intern_trait_application(TraitApplicationData::new(
-            definition,
-            identity_substitution(values, owner, declaration.value().parameters())?,
-        ))?;
-
-        let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
-
-        Ok(Some((subject, application)))
     }
 
     /// Keeps the traits that require something that a body can rely on.

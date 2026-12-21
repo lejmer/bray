@@ -138,9 +138,9 @@ pub trait CheckerRequestContext: Sync {
         DiagnosticResult::new(&[], bray_diagnostics::DiagnosticBag::new())
     }
 
-    /// Returns the static guards of the `when(...)` groups around the current checking unit, as constraints that hold
-    /// in it besides those of its declarations.
-    fn static_guard_constraints(
+    /// Returns the constraints that hold in the current checking unit because of its place, besides those of its
+    /// declarations. Inside a trait, `Self` implements the trait, and a `when(...)` group adds its static guards.
+    fn placement_constraints(
         &self,
         context: &SemanticUnitContext,
     ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
