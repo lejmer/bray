@@ -104,17 +104,13 @@ pub fn predicate_conditions_with_inputs(
             _ => {}
         }
 
-        let mut condition = expression_condition(&normalization, root);
+        let condition = expression_condition(&normalization, root);
 
         let domain = predicate_domain(unit, semantics, root, predicates).max(if trusted {
             bray_symbols::PredicateDomain::Trusted
         } else {
             bray_symbols::PredicateDomain::Value
         });
-
-        if trusted {
-            condition = condition.requiring_trusted_predicates();
-        }
 
         conditions.push(PredicateEntry { expression: root, condition, domain, assertion });
     }
@@ -145,21 +141,10 @@ fn predicate_domain(
         }
 
         let predicate = match semantics.selections().expression(expression) {
-            Some(SemanticSelection::Call(call)) => {
-                if call
-                    .implementation_hook()
-                    .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement)
-                {
-                    domain = PredicateDomain::Execution;
-
-                    return BoundWalkControl::Stop;
-                }
-
-                match call.target() {
-                    bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
-                    _ => None,
-                }
-            }
+            Some(SemanticSelection::Call(call)) => match call.target() {
+                bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
+                _ => None,
+            },
             Some(SemanticSelection::Predicate(predicate)) => Some(bray_symbols::PredicateInstanceData::new(
                 predicate.predicate(),
                 predicate.substitution(),

@@ -3,20 +3,6 @@ use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::sync::Arc;
 
 impl ExecutionCondition {
-    pub(crate) fn requiring_trusted_predicates(self) -> Self {
-        match self.kind() {
-            K::Predicate(_, _, _) => ExecutionCondition::new(K::Trusted(Arc::new(self))),
-            K::Operation(operator, operands) => Self::operation(
-                *operator,
-                operands
-                    .iter()
-                    .map(|operand| operand.clone().requiring_trusted_predicates())
-                    .collect(),
-            ),
-            _ => self,
-        }
-    }
-
     pub(crate) fn predicate(
         predicate: bray_symbols::PredicateDefinitionSymbolId,
         substitution: bray_symbols::GenericSubstitutionId,

@@ -206,8 +206,11 @@ impl TrustedConditions<'_, '_> {
             return;
         }
 
-        // Nothing before the block can speak of a value that the block makes.
-        while !self.is_made_in(condition, block) {
+        let mut condition = condition.clone();
+
+        while let Some(before) = self.before_block(&condition, block) {
+            condition = before;
+
             let Some(edges) = self.edges.get(&block) else {
                 if self.premises.facts.entry_count(block) == 1 && block != self.premises.unit.entry() {
                     block = self.premises.dominator(block);
@@ -231,7 +234,7 @@ impl TrustedConditions<'_, '_> {
             }
 
             for (from, values) in edges {
-                self.add_merge_conditions(&brought_by(condition, values), *from, seen, inside, wanted);
+                self.add_merge_conditions(&brought_by(&condition, values), *from, seen, inside, wanted);
             }
 
             if starts_loop {
@@ -240,6 +243,25 @@ impl TrustedConditions<'_, '_> {
 
             return;
         }
+    }
+
+    /// Returns what has to hold at the start of a block for a condition to hold after it. Nothing before the block can
+    /// speak of a value that the block makes, so an ordinary alternative that does has to give way to the others.
+    fn before_block(&self, condition: &ExecutionCondition, block: MirBlockId) -> Option<ExecutionCondition> {
+        if !self.is_made_in(condition, block) {
+            return Some(condition.clone());
+        }
+
+        let mut left = condition.disjuncts();
+
+        left.retain(|alternative| alternative.contains_trusted() || !self.is_made_in(alternative, block));
+
+        let is_left = left.iter().all(|alternative| !self.is_made_in(alternative, block));
+
+        left.into_iter()
+            .filter(|_| is_left)
+            .cloned()
+            .reduce(|left, right| ExecutionCondition::operation(BoundOperator::LogicalOr, vec![left, right]))
     }
 
     /// Whether an operation of a block makes a value that a condition speaks of.

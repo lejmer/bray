@@ -632,7 +632,6 @@ where
             let value = evaluate(*operand);
 
             match operation.kind() {
-                bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary => value.requiring_trusted_predicates(),
                 bray_bound_tree::BoundStructuredExpressionKind::Borrow => {
                     borrowed_condition(normalization, expression, *operand, value)
                 }

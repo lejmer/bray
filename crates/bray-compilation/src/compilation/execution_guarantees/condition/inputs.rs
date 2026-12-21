@@ -61,9 +61,21 @@ impl Compilation {
 
                     Some(bray_checker::PredicateConditionInput::new(condition, definition.domain()))
                 }
-                bray_symbols::PredicateDefinitionState::OpaqueTrusted => Some(
-                    bray_checker::PredicateConditionInput::new(None, bray_symbols::PredicateDomain::Trusted),
-                ),
+                bray_symbols::PredicateDefinitionState::OpaqueTrusted => {
+                    let is_execution_requirement = self
+                        .available_compiler_known_symbols()
+                        .symbol_implementation(predicate.definition().into_any())
+                        .is_some_and(bray_compiler_known::ImplementationHook::is_execution_requirement);
+
+                    Some(bray_checker::PredicateConditionInput::new(
+                        None,
+                        if is_execution_requirement {
+                            bray_symbols::PredicateDomain::Execution
+                        } else {
+                            bray_symbols::PredicateDomain::Trusted
+                        },
+                    ))
+                }
                 bray_symbols::PredicateDefinitionState::Required => {
                     let context = self.binding_context(cancellation)?;
 
