@@ -46,17 +46,15 @@ trusted func assert_real_format_parts<Value>(
     let length: usize = std.format.finish_fixed(sink);
 
     let mut offset: usize = 0;
-    let mut index: usize = 0;
 
-    while index < expected.length()
+    for expected_part in expected.*
     {
-        let part: &[u8] = expected[index].as_bytes();
+        let part: &[u8] = expected_part.as_bytes();
         let end: usize = offset + part.length();
 
         assert(end <= length);
         assert(std.bytes.equals(&storage[offset..end], part));
         offset = end;
-        index += 1;
     }
 
     assert(offset == length);
