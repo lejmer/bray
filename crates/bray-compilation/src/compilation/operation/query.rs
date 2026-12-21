@@ -56,12 +56,19 @@ impl Compilation {
             // Operation diagnostics retain this shared bound-unit identity.
             let operation_key = OperationSubject::new(key.clone(), expression);
 
+            // An operand can be invalid because of what the operation expects from it. The operation then stays selected.
+            // Without it, the operand would be valid again and the selection would never settle.
+            if has_invalid_operand(&operation_key, &binding_context, bound, semantics)? {
+                resolutions.extend(existing.get(&expression).copied().cloned());
+
+                continue;
+            }
+
             if let Some(resolution) = self.resolve_operation_selection(
                 &operation_key,
                 &binding_context,
                 bound,
                 semantics,
-                existing.get(&expression).copied(),
                 cancellation,
                 &mut diagnostics,
             )? {
@@ -78,15 +85,12 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         unit: &BoundUnit,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        existing: Option<&SemanticResolution>,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let types = semantics.types();
 
-        let expression = unit.view().expression(key.expression()).ok_or_else(|| {
-            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
-        })?;
+        let expression = operation_expression(key, unit)?;
 
         if let BoundExpression::Structured(scoped) = expression
             && scoped.kind() == BoundStructuredExpressionKind::With
@@ -101,30 +105,6 @@ impl Compilation {
         }
 
         let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression);
-
-        if selection_kind != bray_bound_tree::SelectionKind::Construction {
-            for operand in expression.child_expressions() {
-                if selection_kind == bray_bound_tree::SelectionKind::Member
-                    && unit.view().is_compile_time_qualifier(operand, Some(semantics.selections()))
-                {
-                    continue;
-                }
-
-                let result = types.expression(operand).ok_or_else(|| {
-                    expression_contract_failure(
-                        key.unit(),
-                        operand,
-                        SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    )
-                })?;
-
-                // An operand can be invalid because of what the operation expects from it. The operation then stays
-                // selected. Without it, the operand would be valid again and the selection would never settle.
-                if result.is_recovered() {
-                    return Ok(existing.cloned());
-                }
-            }
-        }
 
         let resolution = match selection_kind {
             bray_bound_tree::SelectionKind::Member => self.resolve_member_operation(
@@ -440,6 +420,59 @@ pub(super) fn unit_contract_failure(unit: &BoundUnitKey, violation: SemanticQuer
 
 pub(super) fn symbol_contract_failure(symbol: AnySymbolId, violation: SemanticQueryViolation) -> FactQueryError {
     SemanticQueryFailure::contract(SemanticQueryContext::Symbol(symbol), violation).into()
+}
+
+fn operation_expression<'unit>(
+    key: &OperationSubject,
+    unit: &'unit BoundUnit,
+) -> Result<&'unit BoundExpression, FactQueryError> {
+    unit.view().expression(key.expression()).ok_or_else(|| {
+        operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
+    })
+}
+
+/// Whether an operation that needs the types of its operands has one without a valid type.
+fn has_invalid_operand(
+    key: &OperationSubject,
+    binding_context: &CompilationBindingContext<'_>,
+    unit: &BoundUnit,
+    semantics: &bray_bound_tree::CheckedExpressionSemantics,
+) -> Result<bool, FactQueryError> {
+    let expression = operation_expression(key, unit)?;
+
+    if matches!(
+        expression,
+        BoundExpression::Structured(structured) if matches!(
+            structured.kind(),
+            BoundStructuredExpressionKind::With | BoundStructuredExpressionKind::Borrow
+        )
+    ) {
+        return Ok(false);
+    }
+
+    let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression);
+
+    if selection_kind == bray_bound_tree::SelectionKind::Construction {
+        return Ok(false);
+    }
+
+    for operand in expression.child_expressions() {
+        if selection_kind == bray_bound_tree::SelectionKind::Member
+            && unit.view().is_compile_time_qualifier(operand, Some(semantics.selections()))
+        {
+            continue;
+        }
+
+        let result = semantics.types().expression(operand).ok_or_else(|| {
+            expression_contract_failure(key.unit(), operand, SemanticQueryViolation::Missing(SemanticDataKind::Type))
+        })?;
+
+        if result.is_recovered() {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 pub(in crate::compilation) fn selection_type_input(resolutions: &[SemanticResolution]) -> ExpressionTypeInput {
