@@ -465,6 +465,12 @@ impl Compilation {
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
+        // The subject can be a type that a trait implementation gives, such as `Source(Iterable).Cursor`.
+        let subject = self.normalize_constraint_type(subject, cancellation)?;
+
+        diagnostics = diagnostics.merged(subject.diagnostics());
+
+        let subject = *subject.value();
         let application_data = values.trait_application_data(application);
 
         let binding_context = self.binding_context(cancellation)?;
