@@ -13,6 +13,7 @@ use super::super::support::{
     int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value,
 };
 use crate::mapping::{LlvmTypeMappings, apply_signature_call_attributes, declare_native_entry};
+use crate::translation::clear_storage;
 
 use super::boundary::{resolve_callback_outcome, resolve_terminal_status, translate_runtime_boundary};
 
@@ -216,7 +217,7 @@ fn prepare_state<'context>(
 
         let result_type = result_type.expect("checked MIR translation requires an established mapping or value");
 
-        llvm(builder.build_store(destination, result_type.const_zero()))?;
+        clear_storage(builder, types, destination, result_type)?;
     }
 
     initialize_indirect_result(builder, symbol, trampoline, types)?;
@@ -241,7 +242,7 @@ fn initialize_indirect_result(
 
     let result_type = types.map(*pointee)?;
 
-    llvm(builder.build_store(destination, result_type.const_zero()))?;
+    clear_storage(builder, types, destination, result_type)?;
 
     Ok(())
 }

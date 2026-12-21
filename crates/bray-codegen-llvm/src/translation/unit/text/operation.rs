@@ -7,6 +7,7 @@ use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
 use super::super::support::{extract_value, integer_constant, llvm, next_helper};
+use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(in super::super) fn translate_text(
@@ -393,7 +394,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let llvm_type = self.types.map(result)?;
         let storage = self.allocate_temporary(llvm_type, "string.result")?;
 
-        llvm(self.builder.build_store(storage, llvm_type.const_zero()))?;
+        clear_storage(&self.builder, self.types, storage, llvm_type)?;
 
         let BasicTypeEnum::IntType(tag_type) = self.types.map(tag)? else {
             panic!("checked MIR text translation violated an established compiler contract");

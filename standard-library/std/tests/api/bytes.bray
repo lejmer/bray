@@ -11,7 +11,9 @@ func large_repeated_arrays_preserve_byte_and_wider_element_values()
 {
     let bytes: [u8; 4096] = [120; 4096];
     let signed: [i8; 17] = [-3; 17];
-    let words: [u16; 17] = [0x1234; 17];
+    let words: [u16; 1000] = [0x1234; 1000];
+    let pairs: [(u8, u32); 37] = [(7, 0x12345678); 37];
+    let rows: [[u32; 5]; 33] = [[1, 2, 3, 4, 5]; 33];
 
     for value in bytes
     {
@@ -27,6 +29,74 @@ func large_repeated_arrays_preserve_byte_and_wider_element_values()
     {
         assert(value == 0x1234);
     }
+
+    for value in pairs
+    {
+        assert(value.0 == 7);
+        assert(value.1 == 0x12345678);
+    }
+
+    for row in rows
+    {
+        assert(row[0] == 1);
+        assert(row[4] == 5);
+    }
+}
+
+struct TableEntry
+{
+    name: string;
+    mut limit: u64?;
+    range: (u8, u32);
+}
+
+const TABLE: [TableEntry; 3] = [
+    TableEntry
+    {
+        name = "first",
+        limit = none,
+        range = (1, 100000)
+    },
+    TableEntry
+    {
+        name = "second",
+        limit = 7,
+        range = (2, 200000)
+    },
+    TableEntry
+    {
+        name = "",
+        limit = 0,
+        range = (3, 300000)
+    },
+];
+
+func table_entry(pos index: usize) -> TableEntry
+{
+    return TABLE[index];
+}
+
+@test
+func constant_tables_keep_every_element()
+{
+    let mut changed: TableEntry = table_entry(1);
+
+    changed.limit = none;
+
+    let first: TableEntry = table_entry(0);
+    let second: TableEntry = table_entry(1);
+    let third: TableEntry = table_entry(2);
+
+    assert(changed.limit matches none);
+    assert(first.name == "first");
+    assert(first.limit matches none);
+    assert(first.range.1 == 100000);
+    assert(second.name == "second");
+    assert(second.limit matches ?7);
+    assert(second.range.0 == 2);
+    assert(third.name == "");
+    assert(third.limit matches ?0);
+    assert(third.range.1 == 300000);
 }
 
 @test

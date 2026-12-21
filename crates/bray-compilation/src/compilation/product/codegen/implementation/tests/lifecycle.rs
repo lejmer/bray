@@ -802,6 +802,55 @@ fn moving_aligned_union_values_does_not_clear_dead_payload_bytes() {
 
 #[test]
 #[ignore = "tier:native"]
+fn array_values_do_not_store_every_element_separately() {
+    let (backend, plan) = runtime_native_plan_for_product(
+        r#"
+        module app;
+
+        internal const TABLE: [[u32; 4]; 6] =
+        [
+            [1, 2, 3, 4],
+            [5, 6, 7, 8],
+            [9, 10, 11, 12],
+            [13, 14, 15, 16],
+            [17, 18, 19, 20],
+            [21, 22, 23, 24],
+        ];
+
+        func entry(pos row: usize) -> u32
+        {
+            return TABLE[row % 6][1];
+        }
+
+        func filled(pos value: u32) -> [u32; 1000]
+        {
+            return [value; 1000];
+        }
+
+        func cleared() -> [u32; 1000]
+        {
+            return [0; 1000];
+        }
+        "#,
+        ProductKind::Library,
+    );
+
+    let options = plan.options().with_optimization(OptimizationLevel::None);
+
+    let artifacts = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options);
+
+    let text = artifacts.iter().map(|bytes| String::from_utf8_lossy(bytes)).collect::<String>();
+
+    // A long repeated array stores a short prefix and then doubles it with copies.
+    let stores = text.lines().filter(|line| line.trim_start().starts_with("store i32")).count();
+
+    assert!(stores < 32, "{stores} element stores: {text}");
+    assert!(!text.contains("store [1000 x i32]"), "{text}");
+    assert!(text.contains("private unnamed_addr constant"), "{text}");
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn constrained_async_admission_realizes_the_selected_implementation() {
     let source = r#"
         module app;

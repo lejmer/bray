@@ -3,17 +3,18 @@ use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::BasicValueEnum;
 
-use super::super::LlvmTypeMappings;
+use super::LlvmTypeMappings;
 
+/// Builds the physical initializer of static storage.
 pub(super) fn static_initializer<'context>(
     module: &Module<'context>,
     mapping: &bray_codegen::CodegenStaticStorageMapping,
     mappings: &CodegenMappings,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-    static_constant(
+    physical_constant(
         module,
-        mapping,
+        Some(mapping),
         mapping.initial_value(),
         mapping.ty(),
         mapping.owner(),
@@ -22,9 +23,21 @@ pub(super) fn static_initializer<'context>(
     )
 }
 
-fn static_constant<'context>(
+/// Builds the physical initializer of a constant that a callable reads.
+pub(crate) fn constant_initializer<'context>(
     module: &Module<'context>,
-    storage: &bray_codegen::CodegenStaticStorageMapping,
+    value: bray_symbols::ConstantValueId,
+    representation: bray_symbols::TypeId,
+    owner: &bray_codegen::CodegenInstanceKey,
+    mappings: &CodegenMappings,
+    types: &mut LlvmTypeMappings<'context, '_>,
+) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    physical_constant(module, None, value, representation, owner, mappings, types)
+}
+
+fn physical_constant<'context>(
+    module: &Module<'context>,
+    storage: Option<&bray_codegen::CodegenStaticStorageMapping>,
     value: bray_symbols::ConstantValueId,
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
@@ -33,13 +46,13 @@ fn static_constant<'context>(
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
     let constant = mappings
         .constant(value)
-        .unwrap_or_else(|| panic!("static storage {storage:?} for {owner:?} references unmapped constant {value:?}"));
+        .unwrap_or_else(|| panic!("constant realization for {owner:?} references unmapped constant {value:?}"));
 
     let ty = types.map(representation)?;
 
     match constant.data().kind() {
         bray_symbols::ConstantValueKind::Borrowed(_) => {
-            panic!("constant observation reached static storage realization")
+            panic!("constant observation reached constant realization")
         }
         bray_symbols::ConstantValueKind::Boolean(value) => {
             let BasicTypeEnum::IntType(integer) = ty else {
@@ -68,24 +81,24 @@ fn static_constant<'context>(
 
             Ok(crate::translation::integer_constant(integer, value).into())
         }
-        bray_symbols::ConstantValueKind::Real(bits) => static_real_constant(types, *bits),
+        bray_symbols::ConstantValueKind::Real(bits) => real_constant(types, *bits),
         bray_symbols::ConstantValueKind::Complex { real, imaginary } => {
             let width = u64::from(crate::translation::real_width(*real)) / 8;
 
             let values = [
-                (0, width, static_real_constant(types, *real)?),
-                (width, width, static_real_constant(types, *imaginary)?),
+                (0, width, real_constant(types, *real)?),
+                (width, width, real_constant(types, *imaginary)?),
             ];
 
             physical_aggregate(types, width.saturating_mul(2), values)
         }
         bray_symbols::ConstantValueKind::String(text) => {
-            static_string_constant(module, constant.data().ty(), representation, text, owner, mappings, types)
+            string_constant(module, constant.data().ty(), representation, text, owner, mappings, types)
         }
         bray_symbols::ConstantValueKind::StaticAddress(_) => {
             let relocation = storage
-                .relocation(value)
-                .expect("static-storage realization requires an established mapping or value");
+                .and_then(|storage| storage.relocation(value))
+                .expect("a static address must belong to static storage that relocates it");
 
             let target = if let Some(target) = module.get_global(relocation.symbol().as_str()) {
                 target
@@ -108,10 +121,10 @@ fn static_constant<'context>(
         bray_symbols::ConstantValueKind::NullablePresent(child) => {
             let child = mappings
                 .constant(*child)
-                .expect("static-storage realization requires an established mapping or value");
+                .expect("constant realization requires an established mapping or value");
 
             let child_value =
-                static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
+                physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
             if child_value.get_type() == ty {
                 return Ok(child_value);
@@ -121,7 +134,7 @@ fn static_constant<'context>(
 
             let payload = fields
                 .last()
-                .expect("static-storage realization requires an established mapping or value");
+                .expect("constant realization requires an established mapping or value");
 
             let total = layout_size(owner, representation, mappings);
 
@@ -130,10 +143,10 @@ fn static_constant<'context>(
             if fields.len() > 1 {
                 let tag = fields
                     .first()
-                    .expect("static-storage realization requires an established mapping or value");
+                    .expect("constant realization requires an established mapping or value");
 
                 let BasicTypeEnum::IntType(tag_type) = types.map(tag.ty())? else {
-                    panic!("static-storage realization violated an established compiler contract");
+                    panic!("constant realization violated an established compiler contract");
                 };
 
                 values.push((
@@ -146,10 +159,10 @@ fn static_constant<'context>(
             physical_aggregate(types, total, values)
         }
         bray_symbols::ConstantValueKind::Tuple(children) => {
-            static_positional_aggregate(module, storage, representation, owner, children, mappings, types)
+            positional_aggregate(module, storage, representation, owner, children, mappings, types)
         }
         bray_symbols::ConstantValueKind::Array(children) => {
-            static_array(module, storage, representation, owner, children, mappings, types)
+            array(module, storage, representation, owner, children, mappings, types)
         }
         bray_symbols::ConstantValueKind::Product(fields) => {
             if fields.is_empty() {
@@ -164,14 +177,14 @@ fn static_constant<'context>(
                 let field_layout = layout
                     .iter()
                     .find(|layout| layout.reference() == Some(bray_ir::MirFieldReference::Struct(field.0)))
-                    .expect("static-storage realization requires an established mapping or value");
+                    .expect("constant realization requires an established mapping or value");
 
                 let child = mappings
                     .constant(field.1)
-                    .expect("static-storage realization requires an established mapping or value");
+                    .expect("constant realization requires an established mapping or value");
 
                 let value =
-                    static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
+                    physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
                 values.push((
                     field_layout.offset_bytes(),
@@ -183,15 +196,15 @@ fn static_constant<'context>(
             physical_aggregate(types, total, values)
         }
         bray_symbols::ConstantValueKind::Union { variant, fields } => {
-            static_union(module, storage, representation, owner, *variant, fields, mappings, types)
+            union(module, storage, representation, owner, *variant, fields, mappings, types)
         }
         bray_symbols::ConstantValueKind::Error => {
-            panic!("static-storage realization violated an established compiler contract")
+            panic!("constant realization violated an established compiler contract")
         }
     }
 }
 
-fn static_string_constant<'context>(
+fn string_constant<'context>(
     module: &Module<'context>,
     semantic_type: bray_symbols::TypeId,
     representation: bray_symbols::TypeId,
@@ -239,7 +252,7 @@ fn static_string_constant<'context>(
                 types,
             )
         }
-        unexpected => panic!("static-storage realization violated an established compiler contract: {unexpected:?}"),
+        unexpected => panic!("constant realization violated an established compiler contract: {unexpected:?}"),
     }
 }
 
@@ -255,14 +268,14 @@ fn string_value<'context>(
 
     let pointer = fields
         .first()
-        .expect("static-storage realization requires an established mapping or value");
+        .expect("constant realization requires an established mapping or value");
 
     let length_field = fields
         .get(2)
-        .expect("static-storage realization requires an established mapping or value");
+        .expect("constant realization requires an established mapping or value");
 
     let BasicTypeEnum::IntType(length_type) = types.map(length_field.ty())? else {
-        panic!("static-storage realization violated an established compiler contract");
+        panic!("constant realization violated an established compiler contract");
     };
 
     let length =
@@ -282,9 +295,9 @@ fn string_value<'context>(
     )
 }
 
-fn static_positional_aggregate<'context>(
+fn positional_aggregate<'context>(
     module: &Module<'context>,
-    storage: &bray_codegen::CodegenStaticStorageMapping,
+    storage: Option<&bray_codegen::CodegenStaticStorageMapping>,
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
     children: &[bray_symbols::ConstantValueId],
@@ -298,13 +311,13 @@ fn static_positional_aggregate<'context>(
     for (index, child) in children.iter().enumerate() {
         let field = fields
             .get(index)
-            .expect("static-storage realization requires an established mapping or value");
+            .expect("constant realization requires an established mapping or value");
 
         let child = mappings
             .constant(*child)
-            .expect("static-storage realization requires an established mapping or value");
+            .expect("constant realization requires an established mapping or value");
 
-        let value = static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
+        let value = physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
         values.push((field.offset_bytes(), layout_size(owner, field.ty(), mappings), value));
     }
@@ -312,9 +325,9 @@ fn static_positional_aggregate<'context>(
     physical_aggregate(types, total, values)
 }
 
-fn static_array<'context>(
+fn array<'context>(
     module: &Module<'context>,
-    storage: &bray_codegen::CodegenStaticStorageMapping,
+    storage: Option<&bray_codegen::CodegenStaticStorageMapping>,
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
     children: &[bray_symbols::ConstantValueId],
@@ -324,7 +337,7 @@ fn static_array<'context>(
     let mapping = type_mapping(owner, representation, mappings);
 
     let CodegenTypeKind::Array { length, .. } = mapping.kind() else {
-        panic!("static-storage realization violated an established compiler contract");
+        panic!("constant realization violated an established compiler contract");
     };
 
     let total = layout_size(owner, representation, mappings);
@@ -334,9 +347,9 @@ fn static_array<'context>(
     for (index, child) in children.iter().enumerate() {
         let child = mappings
             .constant(*child)
-            .expect("static-storage realization requires an established mapping or value");
+            .expect("constant realization requires an established mapping or value");
 
-        let value = static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
+        let value = physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
         let index: u64 =
             crate::conversion::resource_limit(index, bray_diagnostics::DiagnosticCodegenResource::StaticArrayIndex)?;
@@ -349,11 +362,11 @@ fn static_array<'context>(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "static union constants join selected payload, owner, storage, type mappings, and LLVM module"
+    reason = "union constants join selected payload, owner, storage, type mappings, and LLVM module"
 )]
-fn static_union<'context>(
+fn union<'context>(
     module: &Module<'context>,
-    storage: &bray_codegen::CodegenStaticStorageMapping,
+    storage: Option<&bray_codegen::CodegenStaticStorageMapping>,
     representation: bray_symbols::TypeId,
     owner: &bray_codegen::CodegenInstanceKey,
     selected: bray_symbols::UnionVariantSymbolId,
@@ -364,19 +377,19 @@ fn static_union<'context>(
     let mapping = type_mapping(owner, representation, mappings);
 
     let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
-        panic!("static-storage realization violated an established compiler contract");
+        panic!("constant realization violated an established compiler contract");
     };
 
     let variant = mapping
         .kind()
         .union_variant(selected)
-        .expect("static-storage realization requires an established mapping or value");
+        .expect("constant realization requires an established mapping or value");
 
     let mut values = Vec::new();
 
     if let (Some(tag), Some(value)) = (*tag, variant.tag()) {
         let BasicTypeEnum::IntType(tag_type) = types.map(tag)? else {
-            panic!("static-storage realization violated an established compiler contract");
+            panic!("constant realization violated an established compiler contract");
         };
 
         values.push((
@@ -389,13 +402,13 @@ fn static_union<'context>(
     for field in fields {
         let layout = variant
             .payload_field(field.0)
-            .expect("static-storage realization requires an established mapping or value");
+            .expect("constant realization requires an established mapping or value");
 
         let child = mappings
             .constant(field.1)
-            .expect("static-storage realization requires an established mapping or value");
+            .expect("constant realization requires an established mapping or value");
 
-        let value = static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
+        let value = physical_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
         values.push((layout.offset_bytes(), layout_size(owner, layout.ty(), mappings), value));
     }
@@ -403,7 +416,7 @@ fn static_union<'context>(
     physical_aggregate(types, layout_size(owner, representation, mappings), values)
 }
 
-fn static_real_constant<'context>(
+fn real_constant<'context>(
     types: &LlvmTypeMappings<'context, '_>,
     bits: bray_symbols::RealConstantBits,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -434,7 +447,7 @@ fn physical_aggregate<'context>(
 
     for (offset, size, value) in values {
         if offset < current || offset.saturating_add(size) > total {
-            panic!("static-storage realization violated an established compiler contract");
+            panic!("constant realization violated an established compiler contract");
         }
 
         push_padding(types, offset - current, &mut element_types, &mut element_values)?;
@@ -479,7 +492,7 @@ fn aggregate_fields<'mappings>(
 
     let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
         panic!(
-            "static type {ty:?} for {owner:?} must map to an aggregate, got {:?}",
+            "constant type {ty:?} for {owner:?} must map to an aggregate, got {:?}",
             mapping.kind()
         );
     };
@@ -491,7 +504,7 @@ fn layout_size(owner: &bray_codegen::CodegenInstanceKey, ty: bray_symbols::TypeI
     type_mapping(owner, ty, mappings)
         .layout()
         .map(|layout| layout.size())
-        .expect("statically realized type must have a layout")
+        .expect("constant type must have a layout")
 }
 
 fn type_mapping<'mappings>(
@@ -501,5 +514,5 @@ fn type_mapping<'mappings>(
 ) -> &'mappings bray_codegen::CodegenTypeMapping {
     mappings
         .instance_ty(owner, ty)
-        .unwrap_or_else(|| panic!("static storage requires a type mapping for {owner:?} and {ty:?}"))
+        .unwrap_or_else(|| panic!("constant realization requires a type mapping for {owner:?} and {ty:?}"))
 }

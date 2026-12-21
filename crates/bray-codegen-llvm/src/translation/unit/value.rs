@@ -1,10 +1,11 @@
 use super::core::UnitTranslator;
 use super::support::{insert_value, integer_constant, llvm, real_width, real_words};
-use bray_codegen::{CodegenConstantMapping, CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
+use bray_codegen::{CodegenConstantMapping, CodegenFailure, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping};
 use bray_ir::{MirImmediateValue, MirOperand, MirPlace};
 use bray_symbols::{ConstantValueId, ConstantValueKind, RealConstantBits};
+use inkwell::module::Linkage;
 use inkwell::types::BasicTypeEnum;
-use inkwell::values::{BasicValueEnum, PointerValue};
+use inkwell::values::{BasicValueEnum, PointerValue, UnnamedAddress};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn operand(&mut self, operand: &MirOperand) -> Result<BasicValueEnum<'context>, CodegenFailure> {
@@ -94,9 +95,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .constant_with_representation(value, representation)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        let (semantic_type, representation, kind) = owned_constant_parts(mapping);
-
-        self.mapped_constant_as(semantic_type, representation, kind)
+        self.mapped_constant(mapping)
     }
 
     pub(super) fn clear_moved_reports(&mut self) -> Result<(), CodegenFailure> {
@@ -237,20 +236,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .constant(value)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        let (semantic_type, representation, kind) = owned_constant_parts(mapping);
-
-        self.mapped_constant_as(semantic_type, representation, kind)
+        self.mapped_constant(mapping)
     }
 
-    fn mapped_constant_as(
+    fn mapped_constant(
         &mut self,
-        semantic_type: bray_symbols::TypeId,
-        representation: bray_symbols::TypeId,
-        kind: ConstantValueKind,
+        mapping: &CodegenConstantMapping,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let ty = representation;
+        let ty = mapping.representation();
 
-        match kind {
+        match mapping.data().kind() {
             ConstantValueKind::Error | ConstantValueKind::Borrowed(_) | ConstantValueKind::StaticAddress(_) => {
                 panic!("checked MIR value translation violated an established compiler contract")
             }
@@ -259,21 +254,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR value translation violated an established compiler contract");
                 };
 
-                Ok(ty.const_int(u64::from(value), false).into())
+                Ok(ty.const_int(u64::from(*value), false).into())
             }
             ConstantValueKind::Character(value) => {
                 let BasicTypeEnum::IntType(ty) = self.types.map(ty)? else {
                     panic!("checked MIR value translation violated an established compiler contract");
                 };
 
-                Ok(ty.const_int(u64::from(u32::from(value)), false).into())
+                Ok(ty.const_int(u64::from(u32::from(*value)), false).into())
             }
-            ConstantValueKind::Integer(value) => self.integer_constant(ty, &value),
-            ConstantValueKind::Real(bits) => self.real_constant(ty, bits),
+            ConstantValueKind::Integer(value) => self.integer_constant(ty, value),
+            ConstantValueKind::Real(bits) => self.real_constant(ty, *bits),
             ConstantValueKind::Complex { real, imaginary } => {
                 let mut value = self.types.map(ty)?.const_zero();
-                let real = self.real_constant_component(real)?;
-                let imaginary = self.real_constant_component(imaginary)?;
+                let real = self.real_constant_component(*real)?;
+                let imaginary = self.real_constant_component(*imaginary)?;
 
                 value = insert_value(&self.builder, value, real, 0)?;
 
@@ -281,39 +276,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.initialize_value(value, ty, "constant.complex")
             }
-            ConstantValueKind::String(text) => self.string_constant(semantic_type, representation, &text),
-            ConstantValueKind::Unit | ConstantValueKind::NullableAbsent => {
-                let zero = self.types.map(ty)?.const_zero();
-
-                self.initialize_value(zero, ty, "constant.empty")
-            }
+            ConstantValueKind::String(text) => self.string_constant(mapping.semantic_type(), ty, text),
+            ConstantValueKind::Unit | ConstantValueKind::NullableAbsent => self.zeroed_value(ty, "constant.empty"),
             ConstantValueKind::NullablePresent(child) => {
-                let child = self.constant(child)?;
+                let child = self.constant(*child)?;
 
                 self.construct_nullable_present(ty, child)
             }
-            ConstantValueKind::Tuple(children) | ConstantValueKind::Array(children) => {
-                self.aggregate_constant(ty, children.iter().copied())
+            ConstantValueKind::Tuple(_) | ConstantValueKind::Array(_) | ConstantValueKind::Product(_) => {
+                self.aggregate_constant(mapping.value(), ty)
             }
-            ConstantValueKind::Product(fields) => {
-                let layout = self.aggregate_fields(ty);
-                let zero = self.types.map(ty)?.const_zero();
-                let mut value = self.initialize_value(zero, ty, "constant.product")?;
-
-                for field in fields.iter() {
-                    let field_value = self.constant(field.1)?;
-
-                    let index = layout
-                        .iter()
-                        .position(|layout| layout.reference() == Some(bray_ir::MirFieldReference::Struct(field.0)))
-                        .expect("constant product field has its checked layout");
-
-                    value = self.insert_aggregate_field(value, &layout, index, field_value)?;
-                }
-
-                Ok(value)
-            }
-            ConstantValueKind::Union { variant, fields } => self.union_constant(ty, variant, &fields),
+            ConstantValueKind::Union { variant, fields } => self.union_constant(ty, *variant, fields),
         }
     }
 
@@ -381,31 +354,42 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         llvm(self.builder.build_bit_cast(integer, float, "constant.real"))
     }
 
-    pub(super) fn aggregate_constant(
+    /// Reads a constant aggregate from a read-only global.
+    ///
+    /// Building it from stores would repeat the work of a whole table at every use.
+    fn aggregate_constant(
         &mut self,
+        value: ConstantValueId,
         ty: bray_symbols::TypeId,
-        children: impl IntoIterator<Item = ConstantValueId>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let fields = self.type_mapping(ty).and_then(|mapping| match mapping.kind() {
-            // Constant materialization mutates the value cache after this lookup.
-            CodegenTypeKind::Aggregate(fields) => Some(fields.clone()),
-            CodegenTypeKind::Array { .. } => None,
-            _ => None,
-        });
+        let initializer = crate::mapping::constant::constant_initializer(
+            self.module,
+            value,
+            ty,
+            self.instance.key(),
+            self.request.mappings(),
+            self.types,
+        )?;
 
-        let zero = self.types.map(ty)?.const_zero();
-        let mut value = self.initialize_value(zero, ty, "constant.aggregate")?;
-
-        for (index, child) in children.into_iter().enumerate() {
-            let child = self.constant(child)?;
-
-            value = match &fields {
-                Some(fields) => self.insert_aggregate_field(value, fields, index, child)?,
-                None => self.insert_array_element(value, ty, index, child)?,
-            };
+        if matches!(initializer, BasicValueEnum::StructValue(initializer) if initializer.is_null()) {
+            return self.zeroed_value(ty, "constant.empty");
         }
 
-        Ok(value)
+        let alignment = self
+            .type_mapping(ty)
+            .and_then(CodegenTypeMapping::layout)
+            .and_then(|layout| u32::try_from(layout.alignment().get()).ok())
+            .expect("constant aggregates have an established layout");
+
+        let global = self.module.add_global(initializer.get_type(), None, "constant.aggregate");
+
+        global.set_linkage(Linkage::Private);
+        global.set_constant(true);
+        global.set_unnamed_address(UnnamedAddress::Global);
+        global.set_alignment(alignment);
+        global.set_initializer(&initializer);
+
+        self.place_value(global.as_pointer_value(), ty, "constant.aggregate")
     }
 
     pub(super) fn construct_nullable_present(
@@ -427,7 +411,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(child);
         }
 
-        let mut value = self.initialize_value(mapped.const_zero(), ty, "nullable.value")?;
+        let mut value = self.zeroed_value(ty, "nullable.value")?;
 
         let storage = self
             .types
@@ -630,19 +614,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return llvm(self.builder.build_struct_gep(layout, pointer, 1, "representation.field"));
         }
 
-        // LLVM's safe array construction API has u32 extents. Larger layouts retain
-        // the same numerical address without imposing another source layout limit.
-        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
+        // LLVM's safe array construction API has u32 extents, so larger layouts need a byte offset.
+        let offset = self.pointer_integer_type().const_int(offset, false);
 
-        let address = llvm(self.builder.build_ptr_to_int(pointer, integer_type, "address"))?;
-
-        let address = llvm(self.builder.build_int_add(
-            address,
-            integer_type.const_int(offset, false),
-            "address.offset",
-        ))?;
-
-        llvm(self.builder.build_int_to_ptr(address, pointer.get_type(), "address.pointer"))
+        llvm(crate::pointer::build_offset_pointer(
+            self.types.context(),
+            &self.builder,
+            pointer,
+            offset,
+            "address.pointer",
+        ))
     }
 
     pub(super) fn operand_type(&self, operand: &MirOperand) -> bray_symbols::TypeId {
@@ -658,14 +639,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperand::Copy(place) | MirOperand::Move(place) => place.ty(),
         }
     }
-}
-
-fn owned_constant_parts(
-    mapping: &CodegenConstantMapping,
-) -> (bray_symbols::TypeId, bray_symbols::TypeId, ConstantValueKind) {
-    // Recursive materialization mutably borrows the translator, so release its request mapping
-    // borrow by taking one owned payload at this narrow code generation boundary.
-    (mapping.semantic_type(), mapping.representation(), mapping.data().kind().clone())
 }
 
 #[cfg(test)]

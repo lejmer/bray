@@ -7,8 +7,13 @@ use bray_ir::{
     ConstructionInputId, ConstructionTarget, ConversionTarget, MirAggregate, MirAggregateKind, MirConstruction,
     MirHelperReference, MirOperation, SelectedConversion,
 };
-use inkwell::types::BasicTypeEnum;
-use inkwell::values::BasicValueEnum;
+use bray_symbols::TypeId;
+use inkwell::values::{BasicValueEnum, PointerValue};
+
+/// The longest repeated array prefix that gets one store per element.
+///
+/// Separate stores let LLVM keep the elements of a small array in registers.
+const MAXIMUM_DIRECT_ELEMENTS: u64 = 16;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_aggregate(
@@ -24,28 +29,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|mapping| mapping.kind().clone())
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let mapped = self.types.map(result)?;
-
         if aggregate.kind() == MirAggregateKind::RepeatedArray
             && self.types.is_address_value(result)?
-            && let CodegenTypeKind::Array { element, length } = &kind
-            && let BasicTypeEnum::IntType(byte) = self.types.map(*element)?
-            && byte.get_bit_width() == 8
+            && let CodegenTypeKind::Array { element: element_type, length } = &kind
         {
             let [element] = aggregate.operands() else {
                 panic!("a checked repeated array has exactly one element operand");
             };
 
-            let element = self.operand(element)?.into_int_value();
-            let storage = self.allocate_temporary(mapped, "aggregate.bytes")?;
-            let count = self.pointer_integer_type().const_int(*length, false);
+            let element = self.operand(element)?;
 
-            llvm(self.builder.build_memset(storage, 1, element, count))?;
-
-            return Ok(storage.into());
+            return self.repeated_array(result, *element_type, *length, element).map(Into::into);
         }
 
-        let mut value = self.initialize_value(mapped.const_zero(), result, "aggregate.value")?;
+        let mut value = self.zeroed_value(result, "aggregate.value")?;
 
         match aggregate.kind() {
             MirAggregateKind::Tuple | MirAggregateKind::Range => {
@@ -98,6 +95,63 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         Ok(value)
+    }
+
+    /// Builds an address-valued array whose elements all have the same value.
+    ///
+    /// The number of instructions must not depend on a large array length, because one store per element makes the
+    /// optimization time of the unit grow much faster than the array.
+    fn repeated_array(
+        &mut self,
+        ty: TypeId,
+        element_type: TypeId,
+        length: u64,
+        element: BasicValueEnum<'context>,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let mapped = self.types.map(ty)?;
+        let storage = self.allocate_temporary(mapped, "aggregate.repeated")?;
+
+        if let BasicValueEnum::IntValue(element) = element {
+            let byte = self.types.context().i8_type();
+
+            let repeated = if element.is_null() {
+                Some(byte.const_zero())
+            } else {
+                (element.get_type() == byte).then_some(element)
+            };
+
+            if let Some(repeated) = repeated {
+                let count = self.pointer_integer_type().const_int(self.mapped_type_size(ty), false);
+
+                llvm(self.builder.build_memset(storage, 1, repeated, count))?;
+
+                return Ok(storage);
+            }
+        }
+
+        let direct = length.min(MAXIMUM_DIRECT_ELEMENTS);
+        let stride = self.mapped_type_size(element_type);
+
+        for index in 0..direct {
+            let destination = self.representation_offset_pointer(storage, array_offset(stride, index))?;
+
+            self.store_value(destination, element, element_type)?;
+        }
+
+        // Every copy doubles the initialized prefix until it covers the array.
+        let mut initialized = direct;
+
+        while initialized < length {
+            let copied = initialized.min(length - initialized);
+            let destination = self.representation_offset_pointer(storage, array_offset(stride, initialized))?;
+            let bytes = self.pointer_integer_type().const_int(array_offset(stride, copied), false);
+
+            llvm(self.builder.build_memcpy(destination, 1, storage, 1, bytes))?;
+
+            initialized += copied;
+        }
+
+        Ok(storage)
     }
 
     pub(super) fn translate_construction(
@@ -186,9 +240,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Field layout is shared and must outlive the mapping borrow during operand translation.
         let fields = fields.clone();
-        let mapped = self.types.map(result)?;
 
-        let mut value = self.initialize_value(mapped.const_zero(), result, "construction.product")?;
+        let mut value = self.zeroed_value(result, "construction.product")?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -281,10 +334,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             ConversionTarget::Composite(children) => {
                 let target_fields = self.aggregate_fields(conversion.target_type());
-                let mapped = self.types.map(conversion.target_type())?;
-
-                let mut result =
-                    self.initialize_value(mapped.const_zero(), conversion.target_type(), "conversion.value")?;
+                let mut result = self.zeroed_value(conversion.target_type(), "conversion.value")?;
 
                 for (index, child) in children.iter().enumerate() {
                     let child_value = self.aggregate_field_value(value, conversion.source_type(), index)?;
@@ -298,4 +348,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }
     }
+}
+
+fn array_offset(stride: u64, index: u64) -> u64 {
+    stride.checked_mul(index).expect("array element offset fits its checked layout")
 }

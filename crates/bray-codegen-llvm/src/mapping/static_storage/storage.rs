@@ -8,12 +8,13 @@ use inkwell::values::{BasicValueEnum, FunctionValue, GlobalValue, PointerValue};
 use inkwell::{GlobalVisibility, IntPredicate};
 
 use super::super::LlvmTypeMappings;
+use super::super::constant::static_initializer;
 use super::boundary::{mapped_instance_function, static_outcome};
-use super::constant::static_initializer;
 use super::host::{
     StaticLifecycleCallbacks, declare_product_descriptor, declare_product_host, declare_static_host_entry,
     declare_thread_static_registration,
 };
+use crate::translation::clear_storage;
 
 pub(in crate::mapping) fn declare_static_storages<'context, 'mappings>(
     module: &Module<'context>,
@@ -625,9 +626,7 @@ fn declare_static_detach<'context>(
             .build_store(attachment, context.i64_type().const_zero())
             .map_err(CodegenFailure::backend_library)?;
     } else if mapping.finalize().is_some() || mapping.destroy().is_some() {
-        builder
-            .build_store(storage, initializer.get_type().const_zero())
-            .map_err(CodegenFailure::backend_library)?;
+        clear_storage(&builder, types, storage, initializer.get_type())?;
     }
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;

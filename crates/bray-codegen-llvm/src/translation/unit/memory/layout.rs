@@ -7,6 +7,7 @@ use inkwell::values::BasicValueEnum;
 
 use super::super::core::UnitTranslator;
 use super::super::support::{int_value, llvm};
+use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_layout_query(
@@ -212,7 +213,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let llvm_type = self.types.map(ty)?;
         let storage = self.allocate_temporary(llvm_type, "memory.union")?;
 
-        llvm(self.builder.build_store(storage, llvm_type.const_zero()))?;
+        clear_storage(&self.builder, self.types, storage, llvm_type)?;
 
         self.store_union_tag(storage, ty, variant.tag())?;
 
