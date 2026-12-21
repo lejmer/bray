@@ -12,12 +12,13 @@ pub(in crate::compilation::template) struct LoopBinding {
 /// Owns lexical binder identities, while current values remain in the builder's single state map.
 pub(in crate::compilation::template) struct LoopScope {
     pub(in crate::compilation::template) start: CheckedTemplateNodeId,
+    pub(in crate::compilation::template) checkpoint: usize,
     pub(in crate::compilation::template) bindings: BTreeMap<StorageIdentityId, LoopBinding>,
 }
 
 impl LoopScope {
-    pub(in crate::compilation::template) fn new(start: CheckedTemplateNodeId) -> Self {
-        Self { start, bindings: BTreeMap::new() }
+    pub(in crate::compilation::template) fn new(start: CheckedTemplateNodeId, checkpoint: usize) -> Self {
+        Self { start, checkpoint, bindings: BTreeMap::new() }
     }
 }
 

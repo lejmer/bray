@@ -297,6 +297,11 @@ where
 
                 self.diagnostics = self.diagnostics.merged(result.diagnostics());
 
+                // A call that failed has no final state for its inputs.
+                if result.diagnostics().has_errors() {
+                    return Err(TemplateEvaluationFailure::Diagnosed);
+                }
+
                 if let Some((owner, ordinals)) = outputs {
                     let mut states = vec![None; request.arguments().len()];
 
@@ -307,7 +312,7 @@ where
                                 .states()
                                 .iter()
                                 .find_map(|(input, state)| (input == ordinal).then_some(*state))
-                                .expect("checked observational call retains every mutable formal result"),
+                                .expect("checked call retains every mutable formal result"),
                         );
                     }
 

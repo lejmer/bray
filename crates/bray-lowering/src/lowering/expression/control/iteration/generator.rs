@@ -48,11 +48,8 @@ impl Lowerer<'_> {
             .value_slot(result_id)
             .expect("generator retains its planned accumulation slot");
 
-        let access = storage
-            .root_access(owner)
-            .expect("generator accumulation retains its planned access");
-
-        let destination = self.place_for_access(access, false)?;
+        // Lowering fills this storage itself and reads it only when it is full, so no planned access describes it.
+        let destination = self.place_for_identity(owner, result_type, expression.origin())?;
 
         let (array_count, range) = if kind == GeneratorKind::Array {
             let integer = self.representation_type(RepresentationRole::ScalarUsize)?;

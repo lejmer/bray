@@ -547,6 +547,7 @@ pub(super) const fn format_english_expression_category(kind: DiagnosticExpressio
         DiagnosticExpressionCategory::ControlFlow => "control-flow expression",
         DiagnosticExpressionCategory::Generator => "generator expression",
         DiagnosticExpressionCategory::Construction => "construction expression",
+        DiagnosticExpressionCategory::Borrow => "borrow",
         DiagnosticExpressionCategory::MemberAccess => "member access",
         DiagnosticExpressionCategory::TraitMemberAccess => "trait-qualified member access",
         DiagnosticExpressionCategory::Recovered => "recovered expression",

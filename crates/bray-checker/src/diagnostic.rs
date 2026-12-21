@@ -49,6 +49,7 @@ pub(crate) const fn expression_category(expression: &BoundExpression) -> Diagnos
             BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator => {
                 DiagnosticExpressionCategory::Generator
             }
+            BoundStructuredExpressionKind::Borrow => DiagnosticExpressionCategory::Borrow,
             BoundStructuredExpressionKind::PatternTest
             | BoundStructuredExpressionKind::Condition
             | BoundStructuredExpressionKind::PatternBinding
@@ -56,7 +57,6 @@ pub(crate) const fn expression_category(expression: &BoundExpression) -> Diagnos
             | BoundStructuredExpressionKind::While
             | BoundStructuredExpressionKind::Loop
             | BoundStructuredExpressionKind::With
-            | BoundStructuredExpressionKind::Borrow
             | BoundStructuredExpressionKind::TrustBoundary
             | BoundStructuredExpressionKind::Assertion
             | BoundStructuredExpressionKind::Catch

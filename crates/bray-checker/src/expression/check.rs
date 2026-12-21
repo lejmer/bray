@@ -390,11 +390,18 @@ where
 
     entries.extend(operation_selections.iter().cloned());
 
-    // Iteration discovery retains its cached selections while this table owns its entries.
+    // The operations selected since then can give a source its exact type. Discovery then selects its iteration again.
     entries.extend(
-        iteration_sources.iter().cloned().map(|selection| {
-            SemanticSelectionEntry::new(selection.expression(), SemanticSelection::Iteration(selection))
-        }),
+        iteration_sources
+            .iter()
+            .filter(|selection| {
+                types
+                    .expression(selection.source())
+                    .is_some_and(|source| source.ty() == selection.source_type())
+            })
+            .map(|selection| {
+                SemanticSelectionEntry::new(selection.expression(), SemanticSelection::Iteration(selection.clone()))
+            }),
     );
 
     let selections = match CheckedSemanticSelections::try_new(request.unit(), &types, entries) {

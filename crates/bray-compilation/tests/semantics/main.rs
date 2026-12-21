@@ -31,6 +31,7 @@ mod complex_literals;
 mod condition_refinements;
 mod confined_execution;
 mod const_bodies;
+mod const_changes;
 mod constant_evaluation;
 mod constant_patterns;
 mod construction;

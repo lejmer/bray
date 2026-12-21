@@ -92,7 +92,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                         .as_ref()
                         .expect("checked default construction retains its template");
 
-                    (*input, self.apply_template(template, &[], Some(substitution))?, *ordinal)
+                    let copies = self.apply_template(template, &[], Some(substitution))?;
+
+                    let value =
+                        copies[usize::try_from(template.result().raw()).expect("checked template result fits host")];
+
+                    (*input, value, *ordinal)
                 }
             };
 

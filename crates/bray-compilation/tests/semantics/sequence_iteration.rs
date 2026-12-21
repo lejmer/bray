@@ -115,6 +115,14 @@ fn borrowed_elements_outlive_the_cursor_and_mutable_ones_end_at_the_next_step() 
 }
 
 #[test]
+fn a_range_bound_can_be_read_through_a_borrow() {
+    assert_outcome(
+        "func main(pos count: &mut usize) { for index in 0..count.* { let copied: usize = index; } }",
+        None,
+    );
+}
+
+#[test]
 fn arrays_and_slices_iterate_through_generic_code() {
     assert_outcome(
         "func finite<I>(pos items: I)

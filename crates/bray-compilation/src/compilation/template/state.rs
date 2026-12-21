@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundAssignmentExpression, BoundAssignmentOperator, BoundExpressionId, BoundReferenceTarget, CheckedTemplateNodeId,
     CheckedTemplateOperation, OperatorTarget, SelectedOperation, SemanticSelection, StorageBinding,
     StorageBindingTarget, StorageIdentityId,
 };
-use bray_symbols::TypeId;
+use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
@@ -51,15 +52,46 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok((base, component))
     }
 
-    pub(super) fn reference_value(&mut self, target: BoundReferenceTarget) -> Option<CheckedTemplateNodeId> {
-        let current = StorageBindingTarget::from_reference_target(target)
-            .and_then(|target| self.storage.binding(target))
-            .and_then(|binding| match binding {
-                StorageBinding::Identity(root) => self.current_state(root),
-                StorageBinding::Access(_) => None,
-            });
+    pub(super) fn reference_value(
+        &mut self,
+        target: BoundReferenceTarget,
+    ) -> Result<Option<CheckedTemplateNodeId>, FactQueryError> {
+        let binding =
+            StorageBindingTarget::from_reference_target(target).and_then(|target| self.storage.binding(target));
 
-        current.or_else(|| self.bindings.get(&target).copied())
+        let path = match binding {
+            Some(StorageBinding::Access(access)) => self.access_path(access),
+            _ => self.borrowed_paths.get(&target).cloned(),
+        };
+
+        if let Some(path) = path
+            && let Some(root) = self.current_state(path.root)
+        {
+            return self.project_path(root, &path.projections).map(Some);
+        }
+
+        let current = match binding {
+            Some(StorageBinding::Identity(root)) => self.current_state(root),
+            _ => None,
+        };
+
+        Ok(current.or_else(|| self.bindings.get(&target).copied()))
+    }
+
+    /// Returns a node without a value. It stands for a change of storage that this template does not hold.
+    pub(super) fn unheld_change(
+        &mut self,
+        operand: CheckedTemplateNodeId,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let target = self.nodes[usize::try_from(operand.raw()).expect("checked place fits host")].ty();
+        let values = self.context.semantic_values();
+
+        let ty = match values.type_data(target) {
+            TypeData::Borrow { kind: BorrowKind::Mutable, .. } => target,
+            _ => values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })?,
+        };
+
+        Ok(self.push_node(CheckedTemplateOperation::Borrow { kind: BorrowKind::Mutable, operand }, ty))
     }
 
     pub(super) fn state_root(&mut self, root: StorageIdentityId) -> Result<CheckedTemplateNodeId, FactQueryError> {
@@ -116,6 +148,23 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(value)
     }
 
+    pub(super) fn projected_type(
+        &self,
+        owner: TypeId,
+        projection: bray_bound_tree::StorageProjection,
+    ) -> Result<TypeId, FactQueryError> {
+        let projected = bray_checker::projected_storage_type(self.checker, owner, projection)?;
+
+        assert!(
+            !projected.diagnostics().has_errors(),
+            "checked state projection retains valid declarations"
+        );
+
+        Ok(projected
+            .value()
+            .expect("checked inline state projection retains its component type"))
+    }
+
     pub(super) fn project_path(
         &mut self,
         mut value: CheckedTemplateNodeId,
@@ -124,16 +173,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         for projection in projections {
             let ty = self.nodes[usize::try_from(value.raw()).expect("checked owner fits host")].ty();
 
-            let projected = bray_checker::projected_storage_type(self.checker, ty, *projection)?;
-
-            assert!(
-                !projected.diagnostics().has_errors(),
-                "checked state projection retains valid declarations"
-            );
-
-            let ty = projected
-                .value()
-                .expect("checked inline state projection retains its component type");
+            let ty = self.projected_type(ty, *projection)?;
 
             let operation = self.value_projection(value, *projection)?;
 
@@ -168,6 +208,26 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Returns the states that the owners changed since `checkpoint` had there.
+    pub(super) fn states_at(&self, checkpoint: usize) -> BTreeMap<StorageIdentityId, CheckedTemplateNodeId> {
+        let mut introduced = std::collections::BTreeSet::new();
+        let mut states = BTreeMap::new();
+
+        for change in &self.state_changes[checkpoint..] {
+            match change {
+                StateChange::Introduced(root) => {
+                    introduced.insert(*root);
+                }
+                StateChange::Assigned(root, previous) if !introduced.contains(root) => {
+                    states.entry(*root).or_insert(*previous);
+                }
+                StateChange::Assigned(..) => {}
+            }
+        }
+
+        states
     }
 
     pub(super) fn assign_state(&mut self, target: StorageIdentityId, value: CheckedTemplateNodeId) {
@@ -287,13 +347,17 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         assignment: &BoundAssignmentExpression,
         ty: TypeId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let [_, source] = assignment.operands() else {
+        let [destination, source] = assignment.operands() else {
             panic!("checked assignment has its destination and source");
         };
 
-        let path = self
-            .assignment_path(expression)
-            .expect("a constant body assigns only local inline storage");
+        let Some(path) = self.assignment_path(expression)? else {
+            let destination = self.place_expression(*destination)?;
+            let before = self.unheld_change(destination)?;
+            let value = self.unit_node(ty);
+
+            return Ok(CheckedTemplateOperation::Sequence { before, value });
+        };
 
         let target = path.root;
 

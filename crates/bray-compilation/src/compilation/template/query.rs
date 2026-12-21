@@ -124,7 +124,9 @@ impl Compilation {
             },
         )?;
 
-        Ok(DiagnosticResult::new(Some(template), diagnostics))
+        let (template, template_diagnostics) = template.into_parts();
+
+        Ok(DiagnosticResult::new(template, diagnostics.merged(&template_diagnostics)))
     }
 
     /// Adds the errors of a callable body that constant evaluation reads. Only a body that keeps what its declaration

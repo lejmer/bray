@@ -180,8 +180,8 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         arguments: Arc<[CheckedTemplateNodeId]>,
         /// Receiver-first parameter ordinal for each evaluated argument.
         ordinals: Arc<[u32]>,
-        /// Mutable receiver-first inputs for an internal observational invocation.
-        /// An empty list still distinguishes an ordinary provider from a source const call.
+        /// The receiver-first mutable inputs whose final state the caller reads.
+        /// It is present, and may be empty, for a callable that isn't declared `const`.
         state_inputs: Option<Arc<[u32]>>,
         /// Saved implementation declarations and generic applications in lookup priority order.
         #[expect(
@@ -459,7 +459,7 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
         }
     }
 
-    /// Marks an internal observational call with the exact mutable formal inputs it returns.
+    /// Makes the final state of these mutable inputs available to the caller.
     pub fn with_state_inputs(mut self, inputs: impl IntoIterator<Item = u32>) -> Self {
         let Self::Call { state_inputs, .. } = &mut self else {
             panic!("mutable input state belongs to a checked call");
