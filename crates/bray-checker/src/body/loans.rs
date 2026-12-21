@@ -7,6 +7,7 @@ mod state;
 pub use analysis::{BodyLoans, LoanAnalysis};
 pub use declared::{
     BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, PlacedPart, SharedChanges,
+    StoredBorrows,
 };
 pub(super) use places::Holder;
 pub use places::{Loan, LoanId, LoanOrigin, Loans};

@@ -426,6 +426,10 @@ pub(super) struct FunctionDescription {
     pub(super) ensures: Vec<String>,
     #[serde(default)]
     pub(super) executes: Vec<String>,
+    /// The inputs that the result can depend on, when the binding limits them. An empty list says that it depends on
+    /// none, as for a function that returns memory it allocates.
+    #[serde(default)]
+    pub(super) borrows: Option<Vec<String>>,
     #[serde(default)]
     pub(super) dependencies: Vec<String>,
 }

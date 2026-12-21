@@ -4,8 +4,8 @@ use bray_compiler_known::{
 };
 use bray_symbols::{GenericArgument, TraitApplicationId, TypeId};
 
-use crate::CheckerRequestContext;
 use crate::representation::type_representation_for_context;
+use crate::{CheckerQueryResult, CheckerRequestContext};
 
 use super::conversion::built_in_conversion_plan_for_context;
 
@@ -13,7 +13,11 @@ use super::conversion::built_in_conversion_plan_for_context;
 /// conversion: every other built-in trait operation is an implementation in the catalog.
 ///
 /// `false` leaves the requirement to ordinary implementation selection.
-pub fn is_built_in_conversion<C>(request: &C, subject: TypeId, application: TraitApplicationId) -> bool
+pub fn is_built_in_conversion<C>(
+    request: &C,
+    subject: TypeId,
+    application: TraitApplicationId,
+) -> CheckerQueryResult<bool, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -23,11 +27,11 @@ where
         .available_compiler_known_symbols()
         .operation_contract(CompilerKnownOperationRole::PlainConversion)
     else {
-        return false;
+        return Ok(false);
     };
 
     if contract.trait_definition() != application.definition() {
-        return false;
+        return Ok(false);
     }
 
     let substitution = request.semantic_values().generic_substitution_data(application.substitution());
@@ -40,7 +44,7 @@ where
         panic!("a plain conversion target is a type, not {binding:?}");
     };
 
-    built_in_conversion_plan_for_context(request, subject, target).is_some()
+    Ok(built_in_conversion_plan_for_context(request, subject, target)?.is_some())
 }
 
 /// Returns whether the target representation supplies one source operator directly. `unary` selects the prefix form of

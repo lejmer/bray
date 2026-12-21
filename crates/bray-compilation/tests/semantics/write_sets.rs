@@ -366,8 +366,10 @@ fn a_writes_clause_names_inputs_and_their_fields_in_a_declaration() {
             DiagnosticKind::BindingUnresolvedName,
         ),
         ("func check(pos cell: &mut Cell) writes(external.value) {}", unsupported),
-        ("func check(pos action: func(pos cell: &mut Cell) writes(cell)) {}", unsupported),
-        ("callable Action = func(pos cell: &mut Cell) writes();", unsupported),
+        (
+            "func check(pos action: func(pos cell: &mut Cell) writes(missing)) {}",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
     ] {
         assert!(
             errors(body).iter().any(|(found, _)| *found == kind),
@@ -402,7 +404,7 @@ fn a_body_changes_only_the_fields_that_its_clause_names() {
 
             func unlimited(pos pair: &mut Pair) writes(pair.first) { anything_in(pair); }
 
-            func first_of(pos pair: &mut Pair) -> &mut Cell borrows(pair.first) writes() { return &mut pair.first; }
+            func first_of(pos pair: &mut Pair) -> &mut Cell borrows(&mut pair.first) writes() { return &mut pair.first; }
             func anything_in(pos pair: &mut Pair) {}
         "#,
         &[

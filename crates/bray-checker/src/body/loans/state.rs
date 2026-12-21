@@ -35,6 +35,10 @@ impl Held {
 
 /// What a callee gets from the body through one input.
 pub(super) struct HandedOver {
+    /// The position of the input in the declaration.
+    pub(super) position: u32,
+    /// The loans of the input itself, without what lies inside what it borrows.
+    pub(super) own: DenseSet<LoanId>,
     /// The loans that the input holds.
     pub(super) leads_to: DenseSet<LoanId>,
     /// The loans that the callee may store in what it can change.
@@ -225,6 +229,36 @@ impl LoanState {
         into.union_with(&held.inside);
     }
 
+    /// Returns the loans that point into the storage of an input although an `isolated(...)` postcondition of the body's
+    /// declaration says that nothing the other input reaches does, with the position of that input. For what lies
+    /// outside the program it takes everything stored outside the body, which includes the storage of callers.
+    pub(in crate::body) fn broken_isolations(&self, loans: &Loans<'_>) -> Vec<(LoanId, u32)> {
+        let mut broken = Vec::new();
+
+        for (position, storage, from) in loans.isolations() {
+            let reached = from.map_or_else(
+                || self.stored_outside.clone(),
+                |from| {
+                    let held = self.storage(loans, from);
+                    let mut reached = self.reached_through(loans, &held);
+
+                    reached.union_with(&held.inside);
+
+                    reached
+                },
+            );
+
+            broken.extend(
+                reached
+                    .iter()
+                    .filter(|loan| loans.points_into_input(*loan, position, storage))
+                    .map(|loan| (loan, position)),
+            );
+        }
+
+        broken
+    }
+
     /// Returns the loans that code may reach through the references in a value, without those of the value itself.
     pub(super) fn reached_through(&self, loans: &Loans<'_>, held: &Held) -> DenseSet<LoanId> {
         let mut reached = held.inside.clone();
@@ -237,6 +271,12 @@ impl LoanState {
         while let Some(loan) = pending.pop() {
             let place = loans.loan(loan).place();
             let around = self.storage(loans, place.storage());
+
+            if loans.leaves_out_pointer(loan) {
+                reached.union_with(&around.inside);
+
+                continue;
+            }
 
             // Behind a reference lies what the reference leads to, not the reference itself.
             if !loans.loan(loan).is_behind_reference() {
@@ -343,8 +383,15 @@ impl LoanState {
     /// Records what a callee may store behind the mutable borrows in its inputs.
     ///
     /// It can't store a borrow from an input in what that same borrow leads to, because the borrow would outlive its own
-    /// storage. What another input leads to can take it in, also when both borrow from one storage.
-    pub(super) fn store_by_callee(&mut self, loans: &Loans<'_>, inputs: &[HandedOver]) {
+    /// storage. What another input leads to can take it in, also when both borrow from one storage. An `isolated(...)`
+    /// postcondition, given as the positions of the two inputs, says that the callee stores nothing that points into the
+    /// first input in what the second one leads to.
+    pub(super) fn store_by_callee(
+        &mut self,
+        loans: &Loans<'_>,
+        inputs: &[HandedOver],
+        isolated: &[(u32, Option<u32>)],
+    ) {
         let mut stored = Vec::new();
 
         for (target, into) in inputs.iter().enumerate().filter(|(_, into)| into.is_changed) {
@@ -359,7 +406,13 @@ impl LoanState {
             }
 
             for (source, from) in inputs.iter().enumerate() {
-                for loan in loans.taken_in(&from.passed_on, into.stores_named).iter() {
+                let mut passed_on = loans.taken_in(&from.passed_on, into.stores_named);
+
+                if isolated.contains(&(from.position, Some(into.position))) {
+                    passed_on.to_mut().subtract(&from.own);
+                }
+
+                for loan in passed_on.iter() {
                     let mut held = DenseSet::empty(loans.len());
 
                     held.insert(loan);

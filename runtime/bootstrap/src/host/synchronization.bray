@@ -62,6 +62,7 @@ trusted internal func lease_synchronization(pos lease: &HostLease) -> &Synchroni
     requires(trusted host_access_live(owner = &lease.acquisition))
     ensures(trusted host_access_live(owner = &lease.acquisition))
     executes(pure, total)
+    borrows(lease.synchronization)
     uses(raw_memory, unchecked_alias)
 {
     let pointer = std.memory.uninit_pointer<Synchronization>(lease.synchronization);

@@ -407,7 +407,6 @@ fn independent_witness_survives_a_released_production_guard_in_a_loop() {
         struct Receipt
         {
             marker: Marker;
-            pointer: DataPointer<u32>;
         }
         trusted predicate held(owner: &Marker);
         trusted func produce(pos payload: &u32) -> Receipt
@@ -415,7 +414,7 @@ fn independent_witness_survives_a_released_production_guard_in_a_loop() {
         {
             return
             {
-                marker = Marker {}, pointer = core.memory.address_of<u32>(payload)
+                marker = Marker {}
             };
         }
         func observe(pos receipt: Receipt)

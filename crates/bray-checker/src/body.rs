@@ -61,7 +61,7 @@ pub use initialization::{InitializationAnalysis, InitializationState, Initializa
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, EndChanges, InputBorrows, InputPart, KeptParts, Loan, LoanAnalysis, LoanId,
-    LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges,
+    LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StoredBorrows,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{

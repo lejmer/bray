@@ -51,7 +51,7 @@ impl InterfaceSemantics {
 
         let input_count = signature.input_count();
 
-        self.validate_promise_terms(contract.contract.phase_behaviors(), input_count, surface)?;
+        self.validate_phase_inputs(contract.contract.phase_behaviors(), input_count, surface)?;
 
         let execution = contract.contract.execution_contract();
 

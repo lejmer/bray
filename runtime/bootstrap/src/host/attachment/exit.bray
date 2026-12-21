@@ -57,9 +57,10 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
             trusted core.target.abort();
         }
 
+        let mut anchor: HostAnchor = trusted host_anchor(&lease);
+
         let pointers: (DataPointer<Attachment>, DataPointer<usize>, usize) =
         {
-            let mut anchor: HostAnchor = trusted host_anchor(&lease);
             let host: &mut HostOwner = trusted host_value(&lease, &mut anchor);
 
             let payload: &mut HostStorage = if let ?storage = host.storage
@@ -70,6 +71,13 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
             {
                 yield trusted core.target.abort();
             };
+
+            if payload.active == 0
+            {
+                trusted core.target.abort();
+            }
+
+            let remaining_active = payload.active - 1;
 
             let record: DataPointer<Attachment> =
             {
@@ -88,18 +96,13 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
                             (std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?)
                         >(&mut entry.domains, retired_domains);
 
-                        yield std.memory.address_of_mut<Attachment>(entry);
+                        yield trusted resident_pointer<Attachment>(&lease, entry);
                     }
                     case none { yield trusted core.target.abort(); }
                 };
             };
 
-            if payload.active == 0
-            {
-                trusted core.target.abort();
-            }
-
-            yield (record, std.memory.address_of_mut<usize>(&mut payload.active), payload.active - 1);
+            yield (record, trusted resident_pointer<usize>(&lease, &mut payload.active), remaining_active);
         };
 
         let (record, active, remaining_active): (DataPointer<Attachment>, DataPointer<usize>, usize) = pointers;
@@ -204,7 +207,6 @@ trusted internal func thread_attachment_leave() -> u32
 
 internal struct AttachmentSlot
 {
-    value: DataPointer<AttachmentExit>;
     storage: DataPointer<(AttachmentExit?)>;
 }
 
@@ -214,24 +216,25 @@ trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &Att
     requires(
         trusted host_access_live(owner = &lease.acquisition),
         trusted retained_attachment_exit(slot = slot, lease = lease),
-        trusted core.memory.valid_read<AttachmentExit>(pointer = slot.value, count = 1),
-        trusted core.memory.aligned_for<AttachmentExit>(pointer = slot.value),
-        trusted core.memory.initialized_as<AttachmentExit>(pointer = slot.value),
+        trusted core.memory.valid_read<(AttachmentExit?)>(pointer = slot.storage, count = 1),
+        trusted core.memory.initialized_as<(AttachmentExit?)>(pointer = slot.storage),
         trusted core.memory.valid_write<(AttachmentExit?)>(pointer = slot.storage, count = 1),
         trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = slot.storage)
     )
     ensures(trusted host_access_live(owner = &lease.acquisition), trusted attachment_exit_selected(owner = &result))
-    borrows()
-    executes(total)
-    uses(raw_memory, unchecked_init)
+    borrows(slot.storage.*)
+    uses(raw_memory, unchecked_init, intrinsic)
 {
-    let value = slot.value;
     let storage = slot.storage;
-    let selected: AttachmentExit = trusted std.memory.read<AttachmentExit>(value);
+    let selected = trusted std.memory.read<(AttachmentExit?)>(storage);
 
     trusted std.memory.write<(AttachmentExit?)>(storage, none);
 
-    return selected;
+    return match consume selected
+    {
+        case ?owner { yield owner; }
+        case none { yield trusted core.target.abort(); }
+    };
 }
 
 trusted internal func release_attachment_exit(pos lease: HostLease, pos selected: AttachmentExit) -> AttachmentExit
@@ -291,9 +294,8 @@ trusted internal func select_attachment_slot(
     ensures(
         trusted host_access_live(owner = &lease.acquisition),
         !result.pending || trusted retained_attachment_exit(slot = &result.slot, lease = lease),
-        !result.pending || trusted core.memory.valid_read<AttachmentExit>(pointer = result.slot.value, count = 1),
-        !result.pending || trusted core.memory.aligned_for<AttachmentExit>(pointer = result.slot.value),
-        !result.pending || trusted core.memory.initialized_as<AttachmentExit>(pointer = result.slot.value),
+        !result.pending || trusted core.memory.valid_read<(AttachmentExit?)>(pointer = result.slot.storage, count = 1),
+        !result.pending || trusted core.memory.initialized_as<(AttachmentExit?)>(pointer = result.slot.storage),
         !result.pending || trusted core.memory.valid_write<(AttachmentExit?)>(pointer = result.slot.storage, count = 1),
         !result.pending || trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = result.slot.storage)
     )
@@ -304,7 +306,6 @@ trusted internal func select_attachment_slot(
     {
         slot =
         {
-            value = std.memory.null<AttachmentExit>(),
             storage = std.memory.null<(AttachmentExit?)>()
         },
         pending = false,
@@ -366,7 +367,6 @@ trusted internal func select_attachment_slot(
                     {
                         slot =
                         {
-                            value = std.memory.null<AttachmentExit>(),
                             storage = std.memory.null<(AttachmentExit?)>()
                         },
                         pending = false,
@@ -405,20 +405,15 @@ trusted internal func select_attachment_slot(
 
                 entry.closing = true;
 
-                let slot_storage = std.memory.address_of_mut<(AttachmentExit?)>(&mut entry.cleanup);
-
                 if let ?owner = entry.cleanup
                 {
                     owner.domain_cleanup = domain_cleanup;
-
-                    let value = std.memory.address_of_mut<AttachmentExit>(&mut owner);
 
                     return
                     {
                         slot =
                         {
-                            value = value,
-                            storage = slot_storage
+                            storage = std.memory.address_of_mut<(AttachmentExit?)>(&mut entry.cleanup)
                         },
                         pending = true,
                         status = 0
@@ -450,7 +445,6 @@ trusted internal func select_attachment_slot(
     {
         slot =
         {
-            value = std.memory.null<AttachmentExit>(),
             storage = std.memory.null<(AttachmentExit?)>()
         },
         pending = false,

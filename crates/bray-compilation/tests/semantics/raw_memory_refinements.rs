@@ -149,7 +149,7 @@ fn a_borrow_anchored_to_a_guard_reaches_only_the_guarded_value() {
             }
 
             trusted mut func get() -> &mut T
-                borrows(self)
+                borrows(&mut self)
                 uses(raw_memory, unchecked_alias)
             {
                 let value = self.pointer();
@@ -190,7 +190,7 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
         extern trusted func residency(pos provider: &Provider) -> &Residency;
         struct Row { mut key: usize; mut provider: Provider?; }
         trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
-            borrows(rows.pointer.address[0..rows.initialized])
+            borrows(&mut rows.pointer.address[0..rows.initialized])
             uses(raw_memory)
         {
             let slots = trusted std.memory.initialized_slice_mut<Row>(rows);
@@ -251,7 +251,7 @@ fn a_result_lent_from_the_elements_of_a_buffer_leaves_the_buffer_alone() {
         using std.memory;
         struct Row { mut key: usize; mut count: usize; }
         trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
-            borrows(rows.pointer.address[0..rows.initialized])
+            borrows(&mut rows.pointer.address[0..rows.initialized])
             uses(raw_memory)
         {
             let slots = trusted std.memory.initialized_slice_mut<Row>(rows);

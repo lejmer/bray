@@ -138,6 +138,7 @@ trusted internal func commit(
         ensures(trusted owned_reference(owner = owner))
     }
     ensures(trusted optional_delivery(owner = &result.2))
+    borrows(owner)
     uses(intrinsic)
 {
     let lease = trusted event_access(owner);
@@ -167,6 +168,7 @@ trusted internal func commit_locked(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
         trusted optional_delivery(owner = &result.2)
     )
+    borrows(anchor.owner)
 {
     let state = trusted event_state(lease, anchor);
 
@@ -196,6 +198,7 @@ trusted internal func commit_locked(
 trusted internal func detach(pos owner: &mut State) -> bray.runtime.bootstrap.task.Delivery
     requires(trusted collection_owned(owner = &owner.*))
     ensures(trusted bray.runtime.bootstrap.task.delivery_owned(owner = &result))
+    borrows(owner.head)
 {
     let next = owner.head;
 

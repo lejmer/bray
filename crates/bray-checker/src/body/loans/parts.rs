@@ -35,6 +35,8 @@ struct BodyPart {
     projections: Box<[MirProjection]>,
     loan: LoanId,
     kept: bool,
+    /// Whether the body's result may keep only a shared borrow of the part.
+    shared: bool,
     written: bool,
 }
 
@@ -98,6 +100,13 @@ impl Parts {
 
                 let origin = LoanOrigin::Borrow(operation_id);
 
+                // The result keeps the part with the kind of borrow that the declaration says.
+                let kind = if part.shared {
+                    BorrowKind::Shared
+                } else {
+                    kind
+                };
+
                 let loan = if !named.iter().any(|projection| is_shared_reference(values, projection)) {
                     Some(borrow(origin, place.clone(), kind))
                 } else {
@@ -125,8 +134,13 @@ impl Parts {
             .map(|part| {
                 let (storage, input) = unit
                     .storages_with_ids()
-                    .find(|(_, storage)| *storage.kind() == MirStorageKind::Parameter(part.position))
-                    .expect("a body has a storage for every input");
+                    .find(|(_, storage)| {
+                        matches!(
+                            *storage.kind(),
+                            MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == part.position
+                        )
+                    })
+                    .expect("lowering places only the parts of inputs that the body has storage for");
 
                 let (kind, mut projections, ty) = match values.type_data(input.ty()) {
                     TypeData::Borrow { kind, target } => (
@@ -151,6 +165,7 @@ impl Parts {
                     projections: projections.into(),
                     loan: borrow(LoanOrigin::Lent(part.position), place, kind),
                     kept: part.kept,
+                    shared: part.shared,
                     written: part.written,
                 }
             })
@@ -183,6 +198,14 @@ impl Parts {
             })
             .max_by_key(|part| part.projections.len())
             .map(|part| (part.position, part.loan))
+    }
+
+    /// Returns whether the body's result may keep only a shared borrow of a place, because the narrowest part of a body's
+    /// input that it lies within says so.
+    pub(super) fn keeps_shared(&self, storage: MirStorageId, projections: &[MirProjection]) -> bool {
+        self.of_input(storage, projections)
+            .and_then(|(_, loan)| self.body.iter().find(|part| part.loan == loan))
+            .is_some_and(|part| part.shared)
     }
 
     /// Returns the loan of the narrowest part of a body's input that a place lies within, when the part lies behind every
@@ -220,7 +243,8 @@ impl Parts {
             return Some((part.kept, part.written));
         }
 
-        let (LoanOrigin::Lent(position) | LoanOrigin::Contents(position)) = origin else {
+        let (LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position)) = origin
+        else {
             return None;
         };
 

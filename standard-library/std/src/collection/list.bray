@@ -56,13 +56,13 @@ trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usi
         return unit;
     }
 
-    let left_pointer: DataPointer<T> = std.memory.address_of_mut<T>(&mut values[left]);
-    let temporary: T = trusted std.memory.read<T>(left_pointer);
-    let right_pointer: DataPointer<T> = std.memory.address_of_mut<T>(&mut values[right]);
-    let replacement: T = trusted std.memory.read<T>(right_pointer);
+    // Each pointer borrows its element only for the one access, so the two never overlap.
+    let temporary: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(&mut values[left]));
 
-    trusted std.memory.write<T>(left_pointer, replacement);
-    trusted std.memory.write<T>(right_pointer, temporary);
+    let replacement: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(&mut values[right]));
+
+    trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[left]), replacement);
+    trusted std.memory.write<T>(std.memory.address_of_mut<T>(&mut values[right]), temporary);
 }
 
 trusted internal func reverse_values<T>(pos list: &mut List<T>, count: usize) -> unit
@@ -288,7 +288,7 @@ impl ReadCursorIterator = ReadCursor<T>(Iterator)
     type Element = &T;
 
     mut func next() -> (&T)?
-        borrows()
+        borrows(self)
     {
         let index: usize = self.index;
 
@@ -390,7 +390,7 @@ impl MoveCursorIterator = MoveCursor<T>(Iterator)
     type Element = T;
 
     mut func next() -> T?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {

@@ -107,6 +107,7 @@ internal func divide_word_slice(
     pos divisor: u64,
     pos destination: &mut [u64]
 ) -> bool
+    ensures(isolated(storage = source.*, from = destination))
 {
     let shift: u64 = std.numeric.truncate_to<u64>(64 - significant_bits(divisor));
     let normalized: u64 = divisor << shift;

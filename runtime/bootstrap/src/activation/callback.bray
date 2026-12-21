@@ -112,7 +112,8 @@ trusted internal func prepare_invocation(
         trusted authorized(owner = &result.acquisition),
         trusted outputs_owned(owner = &result.acquisition)
     )
-    borrows(progress, records)
+    borrows(execution, description, progress, records)
+    writes()
     uses(intrinsic)
 {
     let (context, address) =
@@ -147,6 +148,35 @@ trusted internal func prepare_invocation(
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
         admission = 0
     };
+}
+
+// Fills the record slot that the invocation names, before the callback reads it.
+trusted internal func supply_records(
+    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
+    pos owner: &Invocation,
+    pos records: bray.runtime.bootstrap.ReportRecords
+)
+    requires(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
+        trusted outputs_owned(owner = &owner.acquisition)
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
+        trusted outputs_owned(owner = &owner.acquisition)
+    )
+    writes(owner.records.*)
+    uses(raw_memory, unchecked_init)
+{
+    let permit = trusted lambda(pos owner: &Invocation)
+        requires(trusted outputs_owned(owner = &owner.acquisition))
+        ensures(
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = owner.records)
+        )
+        executes(pure, total) {};
+
+    trusted permit(owner);
+    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(owner.records, records);
 }
 
 trusted internal predicate native_invocation(pointer: DataPointer<Invocation>);
@@ -195,18 +225,18 @@ trusted internal func borrow_invocation(
 }
 
 trusted internal func admit(
-    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
     pos callback: Ready,
     pos owner: &mut Invocation
 )
     requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted authorized(owner = &owner.acquisition),
         trusted outputs_owned(owner = &owner.acquisition)
     )
     ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
+        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
         trusted authorized(owner = &owner.acquisition),
         trusted outputs_owned(owner = &owner.acquisition)
     )
@@ -283,6 +313,7 @@ trusted internal func take_returned(
 
 trusted internal func selected_operation(pos operation: u32, pos argument: usize) -> Operation
     requires(operation < 6, operation != 3 || argument < bray.runtime.bootstrap.activation.callback.EXIT_COUNT)
+    executes(pure, total)
     uses(intrinsic)
 {
     return match operation

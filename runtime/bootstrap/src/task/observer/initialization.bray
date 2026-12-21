@@ -158,6 +158,7 @@ trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtim
     {
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = &result))
     }
+    borrows(owner.reference)
     uses(intrinsic)
 {
     if owner.reference.handle == 0
@@ -188,6 +189,7 @@ trusted internal func take_state_provider(pos owner: &mut State) -> bray.runtime
     {
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = &owner.reference))
     }
+    borrows(owner.provider)
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.provider,

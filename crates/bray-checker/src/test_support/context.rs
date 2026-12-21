@@ -79,6 +79,10 @@ impl bray_base::Cancellation for TestCheckerContext {
 }
 
 impl CheckerRequestContext for TestCheckerContext {
+    fn may_contain_borrow(&self, _: TypeId) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(true)
+    }
+
     fn classify_trusted_completion(
         &self,
         contract: &mut crate::TrustedCallContract,

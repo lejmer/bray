@@ -401,7 +401,7 @@ impl<'body> PromiseScan<'body> {
             .filter(|loan| loans.is_outside(*loan))
             .all(|loan| match loans.loan(loan).origin() {
                 // A declaration that names parts of an input lets the body change only those.
-                LoanOrigin::Lent(position) | LoanOrigin::Contents(position) => {
+                LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => {
                     loans.changes_part(loan).unwrap_or_else(|| permitted.includes(position))
                 }
                 // No clause can name a static yet.

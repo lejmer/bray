@@ -29,19 +29,23 @@ trusted internal func invoke(pos scope: &Scope, pos operation: u32, pos argument
 
     if outcome.state == bray.runtime.bootstrap.RUN_PANICKED
     {
-        let pointer = std.memory.address_of_mut<bray.runtime.bootstrap.PanicReportData>(&mut outcome.report);
+        let report_slot = trusted lambda(
+            pos report: &mut bray.runtime.bootstrap.PanicReportData
+        ) -> DataPointer<bray.runtime.bootstrap.PanicReportData>
+            requires(trusted bray.runtime.bootstrap.native_report_callbacks(report = &report.*))
+            ensures(
+                trusted bray.runtime.bootstrap.native_report_slot_callbacks(pointer = result),
+                trusted core.memory.valid_read<bray.runtime.bootstrap.PanicReportData>(pointer = result, count = 1),
+                trusted core.memory.valid_write<bray.runtime.bootstrap.PanicReportData>(pointer = result, count = 1),
+                trusted core.memory.aligned_for<bray.runtime.bootstrap.PanicReportData>(pointer = result),
+                trusted core.memory.initialized_as<bray.runtime.bootstrap.PanicReportData>(pointer = result)
+            )
+            executes(pure, total)
+        {
+            return std.memory.address_of_mut<bray.runtime.bootstrap.PanicReportData>(report);
+        };
 
-        let authorize = trusted lambda(
-            pos report: &bray.runtime.bootstrap.PanicReportData,
-            pos pointer: DataPointer<bray.runtime.bootstrap.PanicReportData>
-        )
-            requires(trusted bray.runtime.bootstrap.native_report_callbacks(report = report))
-            ensures(trusted bray.runtime.bootstrap.native_report_slot_callbacks(pointer = pointer))
-            executes(pure, total) {};
-
-        trusted authorize(&outcome.report, pointer);
-
-        _ = trusted bray.runtime.bootstrap.panic_reporting(pointer);
+        _ = trusted bray.runtime.bootstrap.panic_reporting(trusted report_slot(&mut outcome.report));
     }
 
     return result;
@@ -105,15 +109,12 @@ trusted internal func invoke_owned(
 
     let status = trusted perform(callback, context, operation, &input, scope_pointer, argument, output);
 
-    let returned = trusted lambda(
-        pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        pos outcome: &mut bray.runtime.bootstrap.ReportOutcome
-    )
-        requires(trusted callback_returned(outcome = pointer))
+    // `perform` returned, so the callback finished writing the report that `outcome` now holds.
+    let returned = trusted lambda(pos outcome: &mut bray.runtime.bootstrap.ReportOutcome)
         ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report))
         executes(pure, total) {};
 
-    trusted returned(output, outcome);
+    trusted returned(outcome);
 
     return status;
 }

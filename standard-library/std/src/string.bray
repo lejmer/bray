@@ -53,11 +53,13 @@ extern internal func empty(pos value: &string) -> bool;
 
 extern internal func scalar_at(pos value: &string, index: usize) -> char?;
 
-extern internal func scalar_slice(pos value: &string, start: usize, end: usize) -> string;
+extern internal func scalar_slice(pos value: &string, start: usize, end: usize) -> string
+    borrows();
 
 extern internal func utf8(pos value: &string) -> &[u8];
 
-extern internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>;
+extern internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+    borrows();
 
 struct ScalarCursor
 {

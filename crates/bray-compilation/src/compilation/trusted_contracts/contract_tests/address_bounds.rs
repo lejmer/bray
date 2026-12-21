@@ -120,7 +120,7 @@ fn returned_address_components_retain_their_distinct_storage_owners() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             observed,
         );
     }
@@ -227,7 +227,7 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!live).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                (!live).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
                 format_args!("{helper}\n{body}"),
             );
         }
@@ -249,7 +249,7 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
         ),
         (
             "let receipt = { let payload: u32 = 0; yield await shifted(core.memory.address_of<u32>(&payload)); }; observe_marker(&receipt);",
-            true,
+            false,
         ),
     ] {
         let application = compilation(&format!(
@@ -285,7 +285,7 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             body,
         );
     }
@@ -340,7 +340,7 @@ fn indirect_owned_inputs_keep_address_bounds_through_callable_values() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             body,
         );
     }
@@ -395,7 +395,7 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
                 format_args!("{forwarding}\n{field}"),
             );
         }
@@ -458,7 +458,7 @@ fn input_address_postconditions_preserve_independent_field_origins() {
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
-                (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+                (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
                 format_args!("{call}: {field}"),
             );
         }
@@ -518,7 +518,7 @@ fn mutated_address_sources_preserve_their_entry_bounds() {
                 if expired {
                     bray_testing::assert_goal_state_diagnostic_kind(
                         diagnostics,
-                        DiagnosticKind::CheckingTrustedObligationNotProven,
+                        DiagnosticKind::CheckingEscapingStorageDependency,
                     );
                 }
             }

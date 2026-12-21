@@ -116,6 +116,7 @@ trusted internal func describe(
 ) -> bray.runtime.bootstrap.activation.Descriptor
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    borrows()
     uses(intrinsic, raw_memory)
 {
     let header = trusted read(cursor);

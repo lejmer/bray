@@ -332,8 +332,9 @@ impl Compilation {
 
             let context = crate::compilation::checker::CompilationCheckerContext::new(binding_context);
 
-            let conversion =
-                bray_checker::built_in_conversion_plan_for_context(&context, subject, target).ok_or_else(|| {
+            let conversion = bray_checker::built_in_conversion_plan_for_context(&context, subject, target)
+                .map_err(FactQueryError::from)?
+                .ok_or_else(|| {
                     ProductQueryFailure::missing(
                         ProductQueryContext::ImplementationRequirement(requirement),
                         ProductDataKind::ConversionPlan,

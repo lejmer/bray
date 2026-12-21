@@ -572,7 +572,7 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
                     trusted destruct()
                         ensures(trusted valid(&self.cell.marker)) executes(total) {{}}
                     trusted func owner() -> &Cell<T>
-                        borrows()
+                        borrows(self.cell)
                         ensures(trusted valid(&result.marker)) executes(pure, total)
                     {{
                         return self.cell;

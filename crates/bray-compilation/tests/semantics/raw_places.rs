@@ -15,6 +15,17 @@ const SHARED: &str = "
         trusted core.memory.movement_stable<u32>(pointer = pointer, count = 1),
         trusted core.memory.finalization_pending<u32>(pointer = pointer, count = 1),";
 
+const BORROW_CONDITIONS: [&str; 8] = [
+    "aligned_for<u32>(pointer)",
+    "epoch_current<u32>(pointer, 1)",
+    "finalization_pending<u32>(pointer, 1)",
+    "initialized_as<u32>(pointer)",
+    "movement_stable<u32>(pointer, 1)",
+    "shared_alias_valid<u32>(pointer, 1)",
+    "synchronized_access<u32>(pointer, 1)",
+    "valid_read<u32>(pointer, 1)",
+];
+
 /// Checks a module and returns each error as its kind, the source it names and its message.
 fn errors(body: &str) -> Vec<String> {
     let source = format!("{HEADER}{body}");
@@ -138,20 +149,19 @@ trusted func unproven(pos pointer: DataPointer<u32>) -> u32 uses(raw_memory, unc
 "
     ));
 
-    assert_unproven(
-        found,
-        "&pointer.*",
-        &[
-            "aligned_for<u32>(pointer)",
-            "epoch_current<u32>(pointer, 1)",
-            "finalization_pending<u32>(pointer, 1)",
-            "initialized_as<u32>(pointer)",
-            "movement_stable<u32>(pointer, 1)",
-            "shared_alias_valid<u32>(pointer, 1)",
-            "synchronized_access<u32>(pointer, 1)",
-            "valid_read<u32>(pointer, 1)",
-        ],
+    assert_unproven(found, "&pointer.*", &BORROW_CONDITIONS);
+}
+
+#[test]
+fn an_unproven_raw_borrow_in_an_argument_is_reported() {
+    let found = errors(
+        "trusted func unproven(pos pointer: DataPointer<u32>) uses(raw_memory, unchecked_alias) {
+    _ = core.memory.address_of<u32>(trusted &pointer.*);
+}
+",
     );
+
+    assert_unproven(found, "trusted &pointer.*", &BORROW_CONDITIONS);
 }
 
 #[test]
@@ -246,6 +256,76 @@ trusted func value(pos slot: &Slot) -> &u32
     ));
 
     assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn a_value_that_holds_a_borrow_of_a_raw_place_depends_only_on_what_its_declaration_says() {
+    let came_in = "let pointer = trusted owned(address);";
+    let borrowed = "core.memory.address_of<u32>(trusted &pointer.*)";
+
+    // The declaration vouches for the target of a pointer that came in, but the body's own storage ends with it. A
+    // result that holds the pointer itself depends on more than the borrow of its target.
+    for (setup, target, expected) in [
+        (came_in, borrowed, None),
+        (
+            "let mut own: u32 = 1; let pointer = trusted owned(core.memory.address_of_mut<u32>(&mut own));",
+            borrowed,
+            Some("CheckingEscapingStorageDependency"),
+        ),
+        (
+            "let pointer = trusted owned(address); let read = core.memory.address_of<u32>(trusted &pointer.*);",
+            "pointer",
+            Some("CheckingUndeclaredResultBorrow"),
+        ),
+    ] {
+        let found = errors(&format!(
+            "struct Shared {{ target: DataPointer<u32>; }}
+
+trusted func shared(pos address: DataPointer<u32>) -> Shared borrows() uses(raw_memory, unchecked_alias)
+{{
+    let owned = trusted lambda(pos pointer: DataPointer<u32>) -> DataPointer<u32>
+        ensures({}
+        )
+    {{
+        return pointer;
+    }};
+
+    {setup}
+
+    return {{ target = {target} }};
+}}
+",
+            SHARED.replace("pointer = pointer", "pointer = result")
+        ));
+
+        match expected {
+            None => assert!(found.is_empty(), "{found:#?}"),
+            Some(expected) => {
+                assert_eq!(found.len(), 1, "{found:#?}");
+                assert!(found[0].starts_with(expected), "{found:#?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_entry_for_what_a_pointer_leads_to_does_not_cover_the_pointer_itself() {
+    for (entry, expected) in [
+        ("pointer", None),
+        ("pointer.*", Some("CheckingUndeclaredResultBorrow `return pointer`")),
+    ] {
+        let found = errors(&format!(
+            "func same(pos pointer: DataPointer<u32>) -> DataPointer<u32> borrows({entry}) {{ return pointer; }}"
+        ));
+
+        match expected {
+            None => assert!(found.is_empty(), "{found:#?}"),
+            Some(expected) => {
+                assert_eq!(found.len(), 1, "{found:#?}");
+                assert!(found[0].starts_with(expected), "{found:#?}");
+            }
+        }
+    }
 }
 
 #[test]

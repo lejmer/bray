@@ -58,16 +58,17 @@ trusted internal func retain_locked(
     requires(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted arena_access(owner = &anchor.*)
+        trusted arena_access(owner = &anchor.*, lease = lease)
     )
     ensures(
         trusted retained_option(owner = &result.0),
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted arena_access(owner = &anchor.*)
+        trusted arena_access(owner = &anchor.*, lease = lease)
     )
+    borrows(anchor.owner.pointer.address.*)
 {
     let runtime = (trusted arena(anchor.owner)).identity;
-    let entries = trusted arena_entries(anchor);
+    let entries = trusted arena_entries(lease, anchor);
     let index = std.numeric.truncate_to<usize, u64>(handle & 0xffffffff);
     let generation = std.numeric.truncate_to<u32, u64>(handle >> 32);
 
@@ -97,6 +98,7 @@ trusted internal func retain_locked(
             trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
         )
         executes(total)
+        borrows(slot.*)
         uses(intrinsic)
     {
         return
@@ -287,6 +289,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     {
         ensures(trusted resolution_owner(owner = owner))
     }
+    borrows(owner.pointer.address.*)
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(owner);

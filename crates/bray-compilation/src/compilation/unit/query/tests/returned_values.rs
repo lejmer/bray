@@ -262,7 +262,7 @@ fn scoped_entries_returning_nested_references_are_accepted() {
         module app;
         struct Resource { value: &bool; }
         impl Resource {
-            enter() -> &bool borrows() { return self.value; }
+            enter() -> &bool borrows(self.value) { return self.value; }
             exit(pos lease: &bool) {}
         }
         func caller(pos PARAMETER) -> &bool { BODY }

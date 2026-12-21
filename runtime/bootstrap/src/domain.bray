@@ -86,6 +86,7 @@ trusted internal func read(pos selection: &Selection) -> View
     requires(trusted selected_binding(owner = selection), selection.address > 1)
     ensures(trusted admitted_view(owner = selection, value = &result))
     executes(total)
+    borrows()
     uses(raw_memory)
 {
     // The sole publisher is bind, whose native owner retains the exact view and

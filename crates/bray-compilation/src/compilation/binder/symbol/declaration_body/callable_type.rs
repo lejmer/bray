@@ -4,11 +4,12 @@ use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_cla
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary, SymbolName,
-    TypeData, TypeExpressionTemplate, TypeId,
+    AccessClauses, AnySymbolId, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
+    SymbolName, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxNodeView};
 
+use super::super::clause_path::{ClauseInputs, resolve_access_clauses};
 use super::clause::{ContractClauseEntries, ContractClauseEntry};
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
@@ -131,9 +132,27 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         Vec::new()
     };
 
+    // A guard only adds a condition for the clauses around it.
+    let clauses = if selected_clauses.is_none() {
+        let (clauses, clause_diagnostics) = bray_binder::bind_access_path_clauses(
+            syntax,
+            false,
+            callable.constness() == bray_symbols::CallableConstness::Constant,
+            &parameters,
+        )
+        .into_parts();
+
+        diagnostics.add_range(clause_diagnostics);
+
+        resolve_access_clauses(context, &ClauseInputs::of_type(callable), &clauses, &mut diagnostics)?
+    } else {
+        AccessClauses::default()
+    };
+
     let phases = callable
         .phase_behaviors()
         .clone()
+        .with_clauses(clauses)
         .with_predicates(requirements, guarantees)
         .with_execution_promises(execution_promises)
         .with_trusted_capabilities(capabilities.value().iter().map(|capability| capability.requirement()));
@@ -234,22 +253,15 @@ fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterL
                 Vec::new(),
             ));
         } else if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
-            clauses.push((
-                bray_declarations::SyntaxAnchor::from_node(&clause),
-                clause.expressions().collect::<Vec<_>>(),
-                true,
-                Vec::new(),
-            ));
+            clauses.push(postcondition_clause(&clause, Vec::new()));
         }
 
         bray_syntax::SyntaxWalkControl::SkipChildren
     });
 
     for (guards, clause) in super::super::contract::conditional_postconditions(syntax) {
-        clauses.push((
-            bray_declarations::SyntaxAnchor::from_node(&clause),
-            clause.expressions().collect::<Vec<_>>(),
-            true,
+        clauses.push(postcondition_clause(
+            &clause,
             guards.into_iter().map(|guard| guard.condition()).collect(),
         ));
     }
@@ -257,6 +269,22 @@ fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterL
     let parameter_list = parameter_list.expect("callable type has parameters");
 
     (parameter_list, clauses)
+}
+
+/// Returns an `ensures` clause with its conditions. The storage predicate `isolated` takes access paths, so it isn't one.
+fn postcondition_clause(
+    clause: &bray_syntax::EnsuresClauseSyntax,
+    guards: Vec<bray_syntax::ExpressionSyntax>,
+) -> CallableTypeClause {
+    (
+        bray_declarations::SyntaxAnchor::from_node(clause),
+        clause
+            .expressions()
+            .filter(|expression| !bray_binder::is_isolation(expression))
+            .collect(),
+        true,
+        guards,
+    )
 }
 
 /// Returns the expressions of the `when` guards that the unit `bound` of the clause `clause` of

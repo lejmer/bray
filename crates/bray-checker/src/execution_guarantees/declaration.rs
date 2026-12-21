@@ -21,7 +21,8 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
     let mut assertions = Vec::new();
     let root = SyntaxAnchor::from_node(&declaration);
 
-    let has_signature = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
+    // Only the declaration of a callable is checked again for each static guard.
+    let checks_static_guards = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
 
     walk_syntax_node(&declaration, |event| match event {
         SyntaxWalkEvent::EnterNode(node) => {
@@ -52,17 +53,16 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
 
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
-                // The signature, or a check of the body for each static guard, states these clauses.
-                SyntaxKind::BorrowsClause if has_signature && domain.guards.is_empty() => {}
-                SyntaxKind::WritesClause
-                    if has_signature && domain.guards.is_empty() && !domain.static_guards.is_empty() => {}
-                SyntaxKind::WritesClause if has_signature && domain.guards.is_empty() => {
+                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
+                    if !domain.guards.is_empty() || !(checks_static_guards || domain.static_guards.is_empty()) =>
+                {
+                    reject_access_path_clause(node, &mut diagnostics);
+                }
+                // The signature or the callable type, or a check of the body for each static guard, states these clauses.
+                SyntaxKind::WritesClause if domain.static_guards.is_empty() => {
                     result
                         .write_set
                         .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
-                }
-                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause => {
-                    reject_access_path_clause(node, &mut diagnostics);
                 }
                 // A static guard holds for some types and not others, so its group's promises hold only for those.
                 SyntaxKind::WhenClause if node.cast::<WhenClauseSyntax>().is_some_and(|clause| clause.is_static()) => {

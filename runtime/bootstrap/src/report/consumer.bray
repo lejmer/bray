@@ -346,6 +346,7 @@ trusted internal func take_provider(pos primary: &mut StoredReportPrimary) -> br
         trusted bray.runtime.bootstrap.provider.native_owned_reference(reference = &result),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    borrows(primary.provider)
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut primary.provider,

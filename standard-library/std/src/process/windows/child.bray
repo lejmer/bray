@@ -57,10 +57,6 @@ trusted internal func platform_child_spawn(
 
     let mut security: [u64; 3] = [0, 0, 0];
 
-    let security_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-        std.memory.address_of_mut<u64>(&mut security[0])
-    );
-
     trusted internal write_windows_u32(
         &mut security[..],
         offset = std.os.windows.SECURITY_ATTRIBUTES_LENGTH_OFFSET,
@@ -71,6 +67,10 @@ trusted internal func platform_child_spawn(
         &mut security[..],
         offset = std.os.windows.SECURITY_ATTRIBUTES_INHERIT_OFFSET,
         value = 1,
+    );
+
+    let security_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+        std.memory.address_of_mut<u64>(&mut security[0])
     );
 
     let input: WindowsChildHandles = match trusted internal windows_child_handles(
@@ -193,10 +193,6 @@ trusted internal func platform_child_spawn(
 
     let mut startup: [u64; 14] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    let startup_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-        std.memory.address_of_mut<u64>(&mut startup[0])
-    );
-
     trusted internal write_windows_u32(
         &mut startup[..],
         offset = 0,
@@ -231,6 +227,10 @@ trusted internal func platform_child_spawn(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_ATTRIBUTE_LIST_OFFSET,
         value = attributes_pointer,
+    );
+
+    let startup_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+        std.memory.address_of_mut<u64>(&mut startup[0])
     );
 
     let mut process_information: [u64; 3] = [0, 0, 0];

@@ -409,7 +409,7 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
     type Element = HashMapReference<Key, Value>;
 
     mut func next() -> HashMapReference<Key, Value>?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {
@@ -563,7 +563,7 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
     type Element = (Key, Value);
 
     mut func next() -> (Key, Value)?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {

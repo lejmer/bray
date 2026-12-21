@@ -53,7 +53,7 @@ fn writing_through_an_address_does_not_extend_its_owner_lifetime() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
+        DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
 
@@ -251,7 +251,7 @@ fn address_guarantees_expire_with_the_borrowed_storage_owner() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             "",
         );
     }
@@ -316,7 +316,7 @@ fn returned_address_authority_expires_with_its_original_owner() {
 
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
-        DiagnosticKind::CheckingTrustedObligationNotProven,
+        DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
 
@@ -396,7 +396,7 @@ fn returned_borrow_alias_keeps_address_authority_tied_to_physical_storage() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
+            (!valid).then_some(DiagnosticKind::CheckingEscapingStorageDependency),
             &source,
         );
     }

@@ -125,7 +125,7 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
         trusted retained(owner = &owner.marker),
         result matches none || trusted retained_worker(owner = &optional_worker(&result).marker)
     )
-    borrows()
+    borrows(state.*)
     uses(raw_memory)
 {
     if let ?entries = state.entries
@@ -331,9 +331,10 @@ trusted internal func publish_worker(
         trusted forming(owner = &result.marker),
         trusted retained_worker(owner = &result.reference.marker)
     )
+    borrows(node.pointer.address.*)
     uses(intrinsic)
 {
-    let pointer = std.memory.pointer<Worker>(&node);
+    let pointer = node.pointer.address;
 
     if let ?entries = state.entries
     {

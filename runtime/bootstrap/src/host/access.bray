@@ -31,6 +31,7 @@ trusted internal func host_anchor(pos lease: &HostLease) -> HostAnchor
         trusted host_anchor_matches(anchor = &result.acquisition, lease = &lease.acquisition),
     )
     executes(pure, total)
+    borrows(lease.owner)
 {
     return
     {
@@ -50,6 +51,7 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
         trusted host_anchor_matches(anchor = &anchor.acquisition, lease = &lease.acquisition),
     )
     executes(pure, total)
+    borrows(anchor, lease.owner)
     uses(raw_memory, unchecked_alias)
 {
     let pointer = std.memory.uninit_pointer<HostOwner>(lease.owner);
@@ -73,6 +75,37 @@ trusted internal func host_value(pos lease: &HostLease, pos anchor: &mut HostAnc
     trusted authorize(lease, pointer);
 
     return trusted &mut pointer.*;
+}
+
+// The caller vouches that `slot` lies in the storage that the lease protects. The lease keeps that storage in place, so
+// the result doesn't depend on the anchor that `slot` was reached through.
+trusted internal func resident_pointer<T>(pos lease: &HostLease, pos slot: &mut T) -> DataPointer<T>
+    requires(lease.active, trusted host_access_live(owner = &lease.acquisition))
+    ensures(trusted host_access_live(owner = &lease.acquisition))
+    executes(pure, total)
+    borrows(lease.owner, slot.*)
+    uses(raw_memory, unchecked_alias)
+{
+    let resident = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
+        ensures(
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
+            trusted core.memory.valid_write<T>(pointer = result, count = 1),
+            trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.aligned_for<T>(pointer = result),
+            trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = result, count = 1)
+        )
+        executes(pure, total)
+    {
+        return pointer;
+    };
+
+    let pointer = trusted resident(std.memory.address_of_mut<T>(slot));
+
+    return std.memory.address_of_mut<T>(trusted &mut pointer.*);
 }
 
 // The acquisition lease names the actual host storage and lock. Payload mutation

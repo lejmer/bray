@@ -268,7 +268,7 @@ impl OrderedSetReadCursorIterator = OrderedSetReadCursor<Value>(Iterator)
     type Element = &Value;
 
     mut func next() -> (&Value)?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {
@@ -318,7 +318,7 @@ impl OrderedSetMoveCursorIterator = OrderedSetMoveCursor<Value>(Iterator)
     type Element = Value;
 
     mut func next() -> Value?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {
@@ -382,7 +382,7 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
     type Element = &Value;
 
     mut func next() -> (&Value)?
-        borrows()
+        borrows(self)
     {
         if self.left == 0
         {

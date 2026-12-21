@@ -271,7 +271,7 @@ where
             available_errors.push(target_error);
         }
 
-        if let Some(conversion) = built_in_conversion_plan(request, error_type, target_error) {
+        if let Some(conversion) = built_in_conversion_plan(request, error_type, target_error)? {
             return Ok(Ok((boundary, conversion)));
         }
     }

@@ -152,6 +152,7 @@ trusted internal func borrow_execution(pos owner: &bray.runtime.bootstrap.host.E
         trusted view_owned(owner = &result.acquisition),
         result.status == 0
     )
+    borrows()
     uses(intrinsic)
 {
     let value = trusted owned_context(owner);

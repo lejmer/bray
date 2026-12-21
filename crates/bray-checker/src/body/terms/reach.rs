@@ -205,6 +205,11 @@ impl Reach {
                                 analysis.add_operation_loans(state, operation, given.with(None));
                             } else {
                                 writes.for_each_operand(operation, |operand, position| {
+                                    // Terms follow what a raw pointer addresses as an exposed place.
+                                    if unit.operand_type(operand).is_some_and(|ty| !loans.carries_references(ty)) {
+                                        return;
+                                    }
+
                                     let into = given.with(unit.operand_type(operand));
 
                                     // A call whose declaration names parts of an input changes only those.
@@ -476,6 +481,11 @@ fn add_written(
         None if by_other_code => unit.storage(storage).map(MirStorage::ty),
         None => return,
     };
+
+    // Terms follow what a raw pointer addresses as an exposed place.
+    if ty.is_some_and(|ty| !body.loans.carries_references(ty)) {
+        return;
+    }
 
     let (storage, _) = facts.move_paths().named(storage, projections);
 

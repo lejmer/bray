@@ -74,6 +74,13 @@ impl<I: DenseIndex> DenseSet<I> {
         }
     }
 
+    /// Removes every member that `other` contains.
+    pub fn subtract(&mut self, other: &Self) {
+        for (word, removed) in self.words.iter_mut().zip(&other.words) {
+            *word &= !removed;
+        }
+    }
+
     /// Iterates the members in ascending order.
     pub fn iter(&self) -> impl Iterator<Item = I> + '_ {
         self.words.iter().enumerate().flat_map(|(index, word)| {

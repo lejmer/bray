@@ -12,7 +12,9 @@ mod lookup;
 mod static_constraint;
 
 pub use abi::bind_callable_abi;
-pub use access_paths::{AccessPathClauses, ClauseBound, ClauseName, ClausePath, ClauseStep, bind_access_path_clauses};
+pub use access_paths::{
+    AccessPathClauses, ClauseBound, ClauseName, ClausePath, ClauseStep, bind_access_path_clauses, is_isolation,
+};
 pub use contract::{CallableTypeQualifiers, TypeExpressionScope, TypeParameterBinding};
 pub use core::{TypeExpressionBinder, TypeExpressionImports};
 pub use diagnostic::generic_argument_count_diagnostic;

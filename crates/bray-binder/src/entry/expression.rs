@@ -447,7 +447,7 @@ where
     let source = key.source();
     let syntax = source.syntax();
 
-    if expressions.is_empty() {
+    if expressions.is_empty() && !holds_only_storage_predicates(binding_context, syntax) {
         return Err(missing_syntax(&key));
     }
 
@@ -501,6 +501,17 @@ where
     Ok((output, root))
 }
 
+/// Returns whether an anchor is an `ensures(...)` clause whose entries are all storage predicates, which the
+/// declaration's clauses bind. Its unit has no expressions.
+fn holds_only_storage_predicates<C>(binding_context: &C, anchor: bray_declarations::SyntaxAnchor) -> bool
+where
+    C: BindingQueryContext + ?Sized,
+{
+    anchor.syntax_kind() == SyntaxKind::EnsuresClause
+        && anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
+            .is_some_and(|clause| clause.expressions().all(|expression| crate::is_isolation(&expression)))
+}
+
 fn anchored_expression_sequence<C>(
     binding_context: &C,
     anchor: bray_declarations::SyntaxAnchor,
@@ -516,8 +527,15 @@ where
             .map(|clause| vec![clause.condition()]),
         SyntaxKind::RequiresClause => anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
             .map(|clause| clause.expressions().collect()),
-        SyntaxKind::EnsuresClause => anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
-            .map(|clause| clause.expressions().collect()),
+        // The declaration's clauses bind a storage predicate, because its arguments are access paths.
+        SyntaxKind::EnsuresClause => {
+            anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor).map(|clause| {
+                clause
+                    .expressions()
+                    .filter(|expression| !crate::is_isolation(expression))
+                    .collect()
+            })
+        }
         SyntaxKind::WithClause => anchored_descendant::<_, WithClauseSyntax>(binding_context, anchor).map(|clause| {
             clause
                 .expressions()
