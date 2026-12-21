@@ -168,7 +168,7 @@ impl Compilation {
             .iter()
             .map(|unit| {
                 unit.as_ref().map_or_else(Vec::new, |unit| {
-                    input_sizes(unit, constants, &|ty| self.is_unsigned_integer(constants, ty))
+                    input_sizes(unit, constants, &|ty| self.integer_representation(constants, ty))
                 })
             })
             .collect::<Vec<_>>();
@@ -213,16 +213,14 @@ impl Compilation {
         Ok(errors)
     }
 
-    pub(super) fn is_unsigned_integer(&self, values: &SemanticValueStore, ty: TypeId) -> bool {
+    pub(super) fn integer_representation(
+        &self,
+        values: &SemanticValueStore,
+        ty: TypeId,
+    ) -> Option<IntegerRepresentation> {
         self.available_compiler_known_symbols()
             .type_representation(values, ty)
             .and_then(RepresentationRole::integer_representation)
-            .is_some_and(|integer| {
-                matches!(
-                    integer,
-                    IntegerRepresentation::Unsigned(_) | IntegerRepresentation::TargetUnsigned
-                )
-            })
     }
 
     /// Compares the sizes of the inputs in the calls of a body that stay inside of a group, and removes the bodies that it

@@ -153,7 +153,7 @@ impl Compilation {
         };
 
         let constants = self.semantic_value_store()?;
-        let sizes = input_sizes(&mir, constants, &|ty| self.is_unsigned_integer(constants, ty));
+        let sizes = input_sizes(&mir, constants, &|ty| self.integer_representation(constants, ty));
         let returns = element_returns(&mir, constants);
 
         let (_, endless) = self.analyze_body(mir, &EndCalls::new(), key, None, cancellation, |analysis| {

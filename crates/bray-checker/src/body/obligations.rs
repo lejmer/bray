@@ -18,7 +18,6 @@ use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
-use super::known::gaps;
 use super::known::{BodyInput, BodyPremises, CalleeBodies, ContractCall, ImpliedFacts, KnownFacts};
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{CallSizes, InputSize, RecursiveCall, endless_call};
@@ -642,7 +641,7 @@ impl<'body> Obligations<'body> {
     ) -> Result<Option<CallSizes>, SemanticValueStoreError> {
         let returned = self.premises.returned_sizes(self.known()?, sizes, returns);
 
-        Ok(endless_call(&returned, &[sizes.len() + gaps(sizes).len()]).cloned())
+        Ok(endless_call(&returned, &[sizes.len()]).cloned())
     }
 
     /// Whether a finalizer's graceful step for `owner` is complete at `location`, so cleanup there skips it. Some
