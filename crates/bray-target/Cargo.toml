@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
+# Gives the tests of other crates ready-made targets.
 test-support = []
 
 [dependencies]

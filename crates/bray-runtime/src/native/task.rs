@@ -1,6 +1,9 @@
+// rust-style: allow(separate-test-module, reason = "the tests cover cancellation through activation, state, fixtures and the report provider together")
 #[cfg(test)]
 mod cancellation_tests;
 mod context;
+
+// rust-style: allow(separate-test-module, reason = "the tests cover transferred outcomes and run result layouts together")
 #[cfg(test)]
 mod result;
 

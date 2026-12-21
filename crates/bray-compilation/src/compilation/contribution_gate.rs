@@ -10,7 +10,7 @@ use bray_declarations::ModulePartId;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetFact, DiagnosticTargetValue, SeverityKind,
+    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetDependency, DiagnosticTargetValue, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -92,12 +92,12 @@ impl Compilation {
         let context = self.checker_context(&self.state.cancellation)?;
         let name = DiagnosticName::qualified(&bray_checker::declaration_path(&context, owner)?);
 
-        let (fact, expected, actual) = match (recorded, selected) {
+        let (dependency, expected, actual) = match (recorded, selected) {
             (TargetDependency::Property(recorded), Some(TargetDependency::Property(selected))) => {
                 let property = bray_checker::declaration_path(&context, AnySymbolId::from(recorded.property()))?;
 
                 (
-                    DiagnosticTargetFact::Property(DiagnosticName::qualified(&property)),
+                    DiagnosticTargetDependency::Property(DiagnosticName::qualified(&property)),
                     self.diagnostic_target_value(recorded.value())?,
                     self.diagnostic_target_value(selected.value())?,
                 )
@@ -128,7 +128,7 @@ impl Compilation {
                     .expect("differing layouts differ in one measure");
 
                 (
-                    DiagnosticTargetFact::Layout {
+                    DiagnosticTargetDependency::Layout {
                         ty: bray_checker::diagnostic_type(&context, recorded.ty())?,
                         measure,
                     },
@@ -137,7 +137,7 @@ impl Compilation {
                 )
             }
             (recorded, selected) => {
-                panic!("the selected target answers every recorded target fact: {recorded:?} {selected:?}")
+                panic!("the selected target answers every recorded target dependency: {recorded:?} {selected:?}")
             }
         };
 
@@ -148,7 +148,7 @@ impl Compilation {
                 SeverityKind::Error,
             )
             .with_arg(DiagnosticArg::declaration_name(name))
-            .with_arg(DiagnosticArg::target_fact(fact))
+            .with_arg(DiagnosticArg::target_dependency(dependency))
             .with_arg(DiagnosticArg::expected_target_value(expected))
             .with_arg(DiagnosticArg::actual_target_value(actual)),
         );
@@ -171,7 +171,7 @@ impl Compilation {
         })
     }
 
-    /// Returns the selected target's value of one target fact, if the target has one.
+    /// Returns the selected target's value of one target dependency, if the target has one.
     pub(in crate::compilation) fn target_dependency(
         &self,
         input: TargetInput,

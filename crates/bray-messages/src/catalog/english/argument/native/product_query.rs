@@ -13,5 +13,5 @@ pub(super) fn format_english_product_query_failure(
         Reason::InterfaceValidation => "a package interface needed by this product cannot be used",
     };
 
-    super::artifact::format_failure_detail(message, failure.facts())
+    super::artifact::format_failure_detail(message, failure.presented_values())
 }

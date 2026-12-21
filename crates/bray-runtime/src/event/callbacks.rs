@@ -9,6 +9,7 @@ use crate::{CancellationContext, RootCancellationHandle, TaskWakeCause, TaskWake
 // Each native task admits one callback resource before its frame transfers.
 // Source owns membership and descriptor copies. This table owns only native
 // context/provider resources, which cannot be recovered from raw ABI addresses.
+// rust-style: allow(global-mutable-state, reason = "a native callback passes only an address, and this table finds the resources that belong to it")
 static CALLBACKS: LazyLock<Mutex<HashMap<usize, Binding>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) enum Resources {

@@ -9,6 +9,7 @@ use crate::{CompilationOptions, CompilationProfileReport, WorkerBudget};
 use super::Compilation;
 
 pub(super) fn shared_catalog() -> Arc<CompilerKnownSymbolProvider> {
+    // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share one")
     static PROVIDER: OnceLock<Arc<CompilerKnownSymbolProvider>> = OnceLock::new();
 
     let provider = PROVIDER.get_or_init(|| {
@@ -24,6 +25,7 @@ pub(super) fn shared_catalog() -> Arc<CompilerKnownSymbolProvider> {
 
 /// Returns the syntax of the shared catalog's declarations, which every compilation's syntax tree resolves.
 pub(super) fn shared_catalog_syntax() -> Arc<bray_syntax::GeneratedSyntax> {
+    // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share its syntax")
     static SYNTAX: OnceLock<Arc<bray_syntax::GeneratedSyntax>> = OnceLock::new();
 
     Arc::clone(SYNTAX.get_or_init(|| Arc::new(shared_catalog().declaration_syntax())))

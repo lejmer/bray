@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "a trait application names a trait with generic arguments wherever a trait is used, and is not part of the trait declarations in trait")
 use crate::node::define_source_syntax_node;
 use crate::{GenericArgumentListSyntax, PathSyntax, SyntaxKind};
 

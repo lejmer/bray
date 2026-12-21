@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "type expressions name types in every position, while type holds only the struct and union declarations")
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallableDirectivesSyntax, CallableModifiersSyntax, CallableResultClauseSyntax, EnsuresClauseSyntax,

@@ -7,9 +7,13 @@ mod callback;
 mod entry;
 #[cfg(test)]
 pub(crate) use entry::bray_runtime_foreign_callback_execution;
+
+// rust-style: allow(separate-test-module, reason = "the tests cover event signalling through the exports and the task resources together")
 #[cfg(test)]
 mod event_tests;
 mod export;
+
+// rust-style: allow(separate-test-module, reason = "the file holds shared fixtures for the tests of several native modules")
 #[cfg(test)]
 mod fixtures;
 mod host;
@@ -23,6 +27,8 @@ mod state;
 pub(crate) use state::test_runtime_isolation;
 mod static_cleanup;
 mod task;
+
+// rust-style: allow(separate-test-module, reason = "the tests cover worker ownership through the exports, fixtures and state together")
 #[cfg(test)]
 mod workers_tests;
 

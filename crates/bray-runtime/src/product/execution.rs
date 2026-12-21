@@ -9,9 +9,11 @@ use bray_runtime_abi::{
 
 use crate::native::RetainedRuntime;
 
+// rust-style: allow(global-mutable-state, reason = "resource numbers cross the native boundary, so they are unique in the process")
 static NEXT_RESOURCE: AtomicUsize = AtomicUsize::new(1);
 // Each resource holds one Source service claim. Callouts share it through the
 // Arc count, so a borrow never needs a driver or attachment to release a claim.
+// rust-style: allow(global-mutable-state, reason = "native code passes only a resource number, and this table finds the resource")
 static RESOURCES: OnceLock<Mutex<BTreeMap<usize, Option<Arc<RetainedRuntime>>>>> = OnceLock::new();
 
 fn resources() -> &'static Mutex<BTreeMap<usize, Option<Arc<RetainedRuntime>>>> {

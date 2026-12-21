@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "a callable contract declaration is a declaration form of its own, not part of the modifiers, parameters and result that callable covers")
 use bray_syntax::{
     CallableContractDeclarationSyntax, CallableContractDeclarationSyntaxBuilder, CallableContractModifiersSyntax,
     SyntaxKind,

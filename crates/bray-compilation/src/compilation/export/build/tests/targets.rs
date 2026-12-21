@@ -1,7 +1,7 @@
 //! An interface keeps the target facts that a declaration's checked contract and results relied on.
 
 use bray_diagnostics::{
-    DiagnosticArgValue, DiagnosticKind, DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetValue,
+    DiagnosticArgValue, DiagnosticKind, DiagnosticLayoutMeasure, DiagnosticTargetDependency, DiagnosticTargetValue,
 };
 
 use crate::{Compilation, CompilationRequest};
@@ -245,7 +245,10 @@ fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
     assert!(
         values.iter().any(|value| matches!(
             value,
-            DiagnosticArgValue::TargetFact(DiagnosticTargetFact::Layout { measure: DiagnosticLayoutMeasure::Size, .. })
+            DiagnosticArgValue::TargetDependency(DiagnosticTargetDependency::Layout {
+                measure: DiagnosticLayoutMeasure::Size,
+                ..
+            })
         )),
         "{values:?}"
     );

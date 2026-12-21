@@ -36,7 +36,7 @@ bray-runtime-interface = { path = "../bray-runtime-interface" }
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 bray-target = { path = "../bray-target" }
 bray-test-protocol = { path = "../bray-test-protocol" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 
 [dev-dependencies]
 bray-bound-tree = { path = "../bray-bound-tree", features = ["test-support"] }

@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm};
 
+// rust-style: allow(global-mutable-state, reason = "spool files of one process need different names")
 static NEXT_SPOOL_ID: AtomicU64 = AtomicU64::new(0);
 const SPOOL_CREATE_ATTEMPTS: usize = 128;
 

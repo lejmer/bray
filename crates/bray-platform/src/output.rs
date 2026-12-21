@@ -233,6 +233,7 @@ struct CaptureState {
 
 // Context contents belong to explicit scopes and runtime retirement. The slot itself
 // remains available to native TLS callbacks regardless of Rust destructor order.
+// rust-style: allow(global-mutable-state, reason = "code that writes to a standard stream takes no context, so the thread selects the output of its run")
 thread_local! {
     static CURRENT_RUN_OUTPUT: ManuallyDrop<RefCell<Option<RunOutputContext>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }

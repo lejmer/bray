@@ -14,7 +14,6 @@ mod ownership;
 mod preservation;
 mod store;
 mod substitution;
-mod substitution_apply;
 mod traversal;
 mod ty;
 mod walk;

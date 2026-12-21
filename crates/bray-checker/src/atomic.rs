@@ -77,7 +77,7 @@ where
     use ImplementationHook as Hook;
 
     let operation =
-        crate::memory_diagnostics::diagnostic_memory_operation(hook).unwrap_or_else(|| panic!("classify_atomic_operation requires memory operation diagnostic classification, expression: {expression:?}, hook: {hook:?}"));
+        crate::memory::diagnostics::diagnostic_memory_operation(hook).unwrap_or_else(|| panic!("classify_atomic_operation requires memory operation diagnostic classification, expression: {expression:?}, hook: {hook:?}"));
 
     let parsed = match parse_atomic_arguments(request, arguments) {
         Some(parsed) => parsed,
@@ -479,7 +479,7 @@ where
 {
     let span = expression_span(request, expression);
 
-    crate::memory_diagnostics::add_target_memory_operation_unavailable(
+    crate::memory::diagnostics::add_target_memory_operation_unavailable(
         span,
         request.selected_target().identity(),
         operation,

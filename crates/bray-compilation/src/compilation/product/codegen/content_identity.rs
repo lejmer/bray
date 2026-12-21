@@ -16,7 +16,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::product::specialization_identity::content::{
+use crate::compilation::product::specialization::identity::content::{
     StructuralSemanticValue, structural_semantic_identity,
 };
 use crate::fact::FactQueryError;

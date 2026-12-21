@@ -7,7 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 bray-diagnostics = { path = "../bray-diagnostics" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 
 [dev-dependencies]
 serde_json = "1"

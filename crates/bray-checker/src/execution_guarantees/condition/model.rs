@@ -403,9 +403,11 @@ impl ExecutionCondition {
 
     /// Returns a shared Boolean condition.
     pub fn boolean(value: bool) -> Self {
+        // rust-style: allow(global-mutable-state, reason = "the value never changes after its first use builds it")
         static TRUE: std::sync::LazyLock<ExecutionCondition> =
             std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(true)));
 
+        // rust-style: allow(global-mutable-state, reason = "the value never changes after its first use builds it")
         static FALSE: std::sync::LazyLock<ExecutionCondition> =
             std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Boolean(false)));
 
@@ -418,6 +420,7 @@ impl ExecutionCondition {
 
     /// Returns the shared unknown condition.
     pub fn unknown() -> Self {
+        // rust-style: allow(global-mutable-state, reason = "the value never changes after its first use builds it")
         static UNKNOWN: std::sync::LazyLock<ExecutionCondition> =
             std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Unknown));
 
@@ -426,6 +429,7 @@ impl ExecutionCondition {
 
     /// Returns the shared completion result condition.
     pub fn result() -> Self {
+        // rust-style: allow(global-mutable-state, reason = "the value never changes after its first use builds it")
         static RESULT: std::sync::LazyLock<ExecutionCondition> =
             std::sync::LazyLock::new(|| ExecutionCondition::new(ExecutionConditionKind::Result));
 

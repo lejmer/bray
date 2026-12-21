@@ -2,6 +2,7 @@ use std::sync::Once;
 
 use inkwell::targets::{InitializationConfig, Target};
 
+// rust-style: allow(global-mutable-state, reason = "LLVM keeps its targets in process-wide state that is initialized once")
 static INITIALIZE_LLVM: Once = Once::new();
 
 pub(crate) fn initialize() {

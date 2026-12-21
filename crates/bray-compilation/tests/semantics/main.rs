@@ -25,8 +25,6 @@ mod call_result_lowering;
 mod callable_value_clauses;
 mod callbacks;
 mod cleanup;
-mod cleanup_contracts;
-mod cleanup_shapes;
 mod comparison;
 mod complex_literals;
 mod condition_refinements;

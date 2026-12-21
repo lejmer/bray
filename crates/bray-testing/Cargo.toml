@@ -6,12 +6,14 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
+# Builds bound units for tests.
 bound-unit = [
     "dep:bray-bound-tree",
     "dep:bray-declarations",
     "dep:bray-parser",
     "dep:bray-symbols",
 ]
+# Builds MIR units for tests.
 mir-unit = [
     "bound-unit",
     "dep:bray-ir",
@@ -19,7 +21,9 @@ mir-unit = [
     "dep:bray-runtime-interface",
     "dep:bray-target",
 ]
+# Checks that the parser survives any input.
 parser-robustness = ["dep:bray-parser"]
+# Builds the index of a native runtime for tests.
 runtime-artifact = ["dep:bray-native-artifact", "dep:bray-runtime-interface", "dep:bray-target"]
 
 [dependencies]
@@ -37,6 +41,7 @@ bray-source = { path = "../bray-source" }
 bray-symbols = { path = "../bray-symbols", features = ["test-support"], optional = true }
 bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target", features = ["test-support"], optional = true }
+# `std` is the smallest feature set that clap builds with.
 clap = { version = "4", default-features = false, features = ["std"] }
 tempfile = "3"
 

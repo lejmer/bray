@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "these field helpers serve every diagnostic module of the error tree, not only the binding and cycle diagnostics in diagnostic")
 use std::hash::Hash;
 
 use bray_base::StableDigestHasher;

@@ -58,6 +58,13 @@ members = [
 default-members = ["crates/bray", "crates/brayc", "xtask", "xtask/compiler"]
 resolver = "3"
 
+[workspace.dependencies]
+# The command line tools share one command surface. `derive` keeps argument types beside the commands, `error-context`,
+# `help` and `usage` describe wrong arguments and render the help view, and `color` applies the terminal palette.
+clap = { version = "4", default-features = false, features = ["color", "derive", "error-context", "help", "std", "usage"] }
+# `derive` keeps every serialized format explicit in its own types.
+serde = { version = "1", features = ["derive"] }
+
 [workspace.package]
 edition = "2024"
 license = "AGPL-3.0-only"

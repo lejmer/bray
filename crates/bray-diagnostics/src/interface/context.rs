@@ -92,6 +92,7 @@ pub enum DiagnosticInterfaceSemanticRecordKind {
     /// Complete callable contract set.
     CallableContracts,
     /// What callers know about a visible body.
+    // rust-style: allow(reserved-word, reason = "an interface records what is proven to hold after a call")
     CallFacts,
     /// What is true of every value of a type.
     TypeRequirements,

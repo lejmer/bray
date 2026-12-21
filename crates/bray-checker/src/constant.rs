@@ -19,7 +19,6 @@ mod operation;
 pub(crate) mod operator;
 mod sequence;
 mod template;
-mod template_evaluation;
 
 pub(crate) use array::known_array_length;
 pub use array::{ArrayLengthError, check_array_length};
@@ -44,12 +43,10 @@ pub use machine::{fold_machine_integer_binary, fold_machine_integer_truncate, fo
 pub(crate) use operation::{fold_binary, fold_numeric_sign};
 pub(crate) use template::checked_substituted_type;
 pub use template::{
-    CheckedConstantTerms, CheckedConstantTermsBuildError, resolve_callable_signature_template,
-    resolve_trait_application_template, resolve_type_expression_template,
-};
-pub use template_evaluation::{
-    evaluate_constant_call, evaluate_constant_definition_template, evaluate_constant_term,
-    evaluate_generic_constraint_template, evaluate_static_initializer_template,
+    CheckedConstantTerms, CheckedConstantTermsBuildError, evaluate_constant_call,
+    evaluate_constant_definition_template, evaluate_constant_term, evaluate_generic_constraint_template,
+    evaluate_static_initializer_template, resolve_callable_signature_template, resolve_trait_application_template,
+    resolve_type_expression_template,
 };
 
 pub use intrinsic::evaluate_constant_intrinsic;

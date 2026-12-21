@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticFailureFact, DiagnosticNativeProductFailureKind};
+use bray_diagnostics::{DiagnosticNativeProductFailureKind, DiagnosticPresentedValue};
 use bray_runtime_interface::RuntimeArtifactSelectionError;
 
 use super::context::failure_detail;
@@ -19,23 +19,28 @@ pub(super) fn runtime_selection_failure_kind(
                 Compatibility::Target => failure_detail(Reason::TargetMismatch, []),
                 Compatibility::PanicAbi => failure_detail(Reason::PanicAbiMismatch, []),
                 Compatibility::FrameAbi(operation) => failure_detail(Reason::FrameAbiMismatch, [])
-                    .with_facts([DiagnosticFailureFact::FrameOperation((*operation).into())]),
+                    .with_presented_values([DiagnosticPresentedValue::FrameOperation(
+                        (*operation).into(),
+                    )]),
                 Compatibility::MissingCapability(capability) => failure_detail(Reason::MissingCapability, [])
-                    .with_facts([DiagnosticFailureFact::RuntimeCapability(
+                    .with_presented_values([DiagnosticPresentedValue::RuntimeCapability(
                         (*capability).into(),
                     )]),
-                Compatibility::MissingRole(role) => failure_detail(Reason::MissingRole, [])
-                    .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
+                Compatibility::MissingRole(role) => failure_detail(Reason::MissingRole, []).with_presented_values([
+                    DiagnosticPresentedValue::RuntimeRole(role.diagnostic_role()),
+                ]),
             };
 
             Kind::RuntimeSelectionIncompatible(detail)
         }
-        RuntimeArtifactSelectionError::MissingRoleOwner(role) => Kind::RuntimeSelectionMissingRoleOwner(
-            failure_detail((), []).with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
-        ),
+        RuntimeArtifactSelectionError::MissingRoleOwner(role) => {
+            Kind::RuntimeSelectionMissingRoleOwner(failure_detail((), []).with_presented_values([
+                DiagnosticPresentedValue::RuntimeRole(role.diagnostic_role()),
+            ]))
+        }
         RuntimeArtifactSelectionError::MissingCapabilityOwner(capability) => {
-            Kind::RuntimeSelectionMissingCapabilityOwner(failure_detail((), []).with_facts([
-                DiagnosticFailureFact::RuntimeCapability((*capability).into()),
+            Kind::RuntimeSelectionMissingCapabilityOwner(failure_detail((), []).with_presented_values([
+                DiagnosticPresentedValue::RuntimeCapability((*capability).into()),
             ]))
         }
     }

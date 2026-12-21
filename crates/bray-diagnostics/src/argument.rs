@@ -46,12 +46,13 @@ pub use semantic::{
 pub use source::{DiagnosticModuleTrust, DiagnosticNameKind, DiagnosticVisibility};
 pub use standard_library::DiagnosticStandardLibraryManifestProblem;
 pub use target::{
-    DiagnosticLayoutMeasure, DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue,
+    DiagnosticLayoutMeasure, DiagnosticTargetDependency, DiagnosticTargetRepresentation, DiagnosticTargetValue,
 };
 pub use text::{
     DiagnosticForeignSource, DiagnosticForeignText, DiagnosticName, DiagnosticNameSource, DiagnosticSnippet,
     DiagnosticSnippetSource, bounded_snippet,
 };
 
+// rust-style: allow(separate-test-module, reason = "the tests cover argument names, values and the artifact, link and product failure arguments together")
 #[cfg(test)]
 mod tests;

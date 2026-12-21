@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+// rust-style: allow(global-mutable-state, reason = "snapshots of the same path need different identities in one process")
 static NEXT_FILE_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};

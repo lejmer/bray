@@ -2,7 +2,6 @@ mod context;
 mod error;
 mod symbol;
 mod value_type;
-mod value_type_surface;
 
 pub(super) use context::CompilationBindingContext;
 pub(in crate::compilation) use error::{

@@ -177,7 +177,7 @@ impl Compilation {
         specialization: &bray_codegen::CodegenSpecialization,
         cancellation: &CancellationToken,
     ) -> Result<bray_ir::MirPredicateKey, CodegenPreparationError> {
-        use crate::compilation::product::specialization_identity::content::{
+        use crate::compilation::product::specialization::identity::content::{
             StructuralSemanticValue, structural_semantic_identity,
         };
 

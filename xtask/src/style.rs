@@ -26,20 +26,26 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
             check_fixture_source_names(&root)
         })?;
 
+        crate::progress::run("Checking Cargo manifests", || crate::manifests::check_feature_comments(&root))?;
+
         if check_only {
             crate::progress::run("Checking Rust formatting", || rustfmt(&root, true))?;
             crate::progress::run("Checking Rust structural style", || check_rust_style(&root, deny_warnings))?;
 
             crate::progress::run("Checking the generated TextMate grammar", || {
-                crate::editor_grammar::check(&root)
+                crate::editor::grammar::check(&root)
             })?;
 
             crate::source_format::check_workspace(&root)
         } else {
             // Rustfmt runs first so that the structural blank-line fixes apply to its final layout.
             crate::progress::run("Formatting Rust sources", || rustfmt(&root, false))?;
-            crate::progress::run("Applying Rust structural style", || rust_style::fix_workspace(&root))?;
-            crate::progress::run("Generating the TextMate grammar", || crate::editor_grammar::write(&root))?;
+
+            crate::progress::run("Applying Rust structural style", || {
+                rust_style::fix_workspace(&root, &RUST_POLICY)
+            })?;
+
+            crate::progress::run("Generating the TextMate grammar", || crate::editor::grammar::write(&root))?;
 
             crate::source_format::write_workspace(&root)
         }
@@ -55,9 +61,39 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
+/// What the structural checks need to know about this repository.
+const RUST_POLICY: rust_style::Policy<'_> = rust_style::Policy {
+    abbreviations: &[
+        ("diag", "diagnostic"),
+        ("idx", "index"),
+        ("src", "source"),
+        ("sym", "symbol"),
+    ],
+    reserved_words: &[rust_style::ReservedWord {
+        forms: ["fact", "facts"],
+        meaning: "a result of the query system, or something that is provable at a point of a program",
+        directories: &[
+            "crates/bray-checker",
+            "crates/bray-compilation",
+            "crates/bray-package-interface/src/semantic",
+            "crates/bray-symbols/src/semantic",
+        ],
+    }],
+    unsafe_directories: &[
+        "crates/bray-codegen-llvm",
+        "crates/bray-platform-abi",
+        "crates/bray-platform-abi-support",
+        "crates/bray-platform-abi-temporal",
+        "crates/bray-runtime",
+        "crates/bray-runtime-adapter",
+        // The native test programs call the runtime through its native interface.
+        "xtask/fixtures",
+    ],
+};
+
 /// Checks the Rust structural style. Warnings fail the check only when `deny_warnings` is set, which CI uses.
 fn check_rust_style(root: &Path, deny_warnings: bool) -> Result<(), String> {
-    let warning_count = rust_style::check_workspace(root)?;
+    let warning_count = rust_style::check_workspace(root, &RUST_POLICY)?;
 
     if deny_warnings && warning_count > 0 {
         return Err(format!(

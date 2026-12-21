@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticPresentedValue,
 };
 
 use super::context::{failure_detail, identity_failure_detail, key_failure_field};
@@ -30,7 +30,9 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
                         "instance", instance,
                     )],
                 )
-                .with_facts([DiagnosticFailureFact::RuntimeRole(role.diagnostic_role())]),
+                .with_presented_values([DiagnosticPresentedValue::RuntimeRole(
+                    role.diagnostic_role(),
+                )]),
             ))
         }
         CodegenPreparationError::UnsupportedType(ty) => {
@@ -72,13 +74,13 @@ fn runtime_role_signature_failure_detail(
             crate::fact::diagnostic_context::identity_field("actual_result", actual.result()),
         ],
     )
-    .with_facts([
-        DiagnosticFailureFact::RuntimeRole(role.diagnostic_role()),
-        DiagnosticFailureFact::ExpectedVariadic(expected.is_variadic()),
-        DiagnosticFailureFact::ActualVariadic(actual.is_variadic()),
-        DiagnosticFailureFact::ExpectedPanicReportContext(expected.has_panic_report_context()),
-        DiagnosticFailureFact::ActualPanicReportContext(actual.has_panic_report_context()),
-        DiagnosticFailureFact::ExpectedParameters(expected_parameters),
-        DiagnosticFailureFact::ActualParameters(actual_parameters),
+    .with_presented_values([
+        DiagnosticPresentedValue::RuntimeRole(role.diagnostic_role()),
+        DiagnosticPresentedValue::ExpectedVariadic(expected.is_variadic()),
+        DiagnosticPresentedValue::ActualVariadic(actual.is_variadic()),
+        DiagnosticPresentedValue::ExpectedPanicReportContext(expected.has_panic_report_context()),
+        DiagnosticPresentedValue::ActualPanicReportContext(actual.has_panic_report_context()),
+        DiagnosticPresentedValue::ExpectedParameters(expected_parameters),
+        DiagnosticPresentedValue::ActualParameters(actual_parameters),
     ])
 }

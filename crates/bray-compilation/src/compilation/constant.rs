@@ -2,6 +2,8 @@ mod call;
 mod contract;
 mod definition;
 mod embedded;
+
+// rust-style: allow(separate-test-module, reason = "the tests compile whole programs to check layout queries on every native target, so they cover constant evaluation and layout lookup together")
 #[cfg(test)]
 mod layout_tests;
 mod repetition;

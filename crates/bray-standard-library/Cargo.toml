@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
+# Lets the tests of other crates build artifact lists by hand.
 test-support = []
 
 [dependencies]
@@ -15,7 +16,7 @@ bray-package-interface = { path = "../bray-package-interface" }
 bray-runtime-interface = { path = "../bray-runtime-interface" }
 bray-symbols = { path = "../bray-symbols" }
 bray-target = { path = "../bray-target" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 serde_json = "1"
 
 [dev-dependencies]

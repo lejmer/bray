@@ -949,7 +949,7 @@ const BINDING_CYCLIC_TYPE_DEFINITION: &[MessageTemplatePart] = &[
 const BINDING_INTERFACE_TARGET_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
     MessageTemplatePart::Text(" was checked for a target where "),
-    MessageTemplatePart::Arg(DiagnosticArgName::TargetFact),
+    MessageTemplatePart::Arg(DiagnosticArgName::TargetDependency),
     MessageTemplatePart::Text(" is "),
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedTargetValue),
     MessageTemplatePart::Text(", but it is "),

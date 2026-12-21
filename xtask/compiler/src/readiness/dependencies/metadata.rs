@@ -40,11 +40,11 @@ impl CargoMetadata {
             })?;
 
             for target in &mut package.targets {
-                target.src_path = target.src_path.canonicalize().map_err(|error| {
+                target.source_path = target.source_path.canonicalize().map_err(|error| {
                     format!(
                         "could not resolve readiness target {} at {}: {error}",
                         target.name,
-                        target.src_path.display()
+                        target.source_path.display()
                     )
                 })?;
             }
@@ -117,7 +117,8 @@ pub(in crate::readiness) struct PackageDependencies {
 pub(in crate::readiness) struct CargoTarget {
     pub(in crate::readiness) name: String,
     pub(in crate::readiness) kind: Vec<String>,
-    pub(in crate::readiness) src_path: PathBuf,
+    #[serde(rename = "src_path")]
+    pub(in crate::readiness) source_path: PathBuf,
     pub(in crate::readiness) test: bool,
 }
 
@@ -231,7 +232,7 @@ mod tests {
 
         assert_eq!(
             target
-                .src_path
+                .source_path
                 .strip_prefix(&root)
                 .expect("target belongs to the resolved workspace"),
             std::path::Path::new("crates/boundary/src/lib.rs")

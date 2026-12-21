@@ -1,3 +1,4 @@
+pub(in crate::compilation::product) mod identity;
 mod instance;
 mod reachability;
 mod selection;

@@ -11,6 +11,8 @@ mod layout;
 mod lifecycle;
 mod names;
 mod native_statics;
+
+// rust-style: allow(separate-test-module, reason = "the tests cover numeric runtime source bodies and their signatures together")
 #[cfg(test)]
 mod numeric_tests;
 mod operations;

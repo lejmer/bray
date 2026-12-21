@@ -11,9 +11,10 @@ bray-diagnostics = { path = "../bray-diagnostics" }
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 bray-source = { path = "../bray-source" }
 bray-symbols = { path = "../bray-symbols" }
-serde = { version = "1", features = ["derive"], optional = true }
+serde = { workspace = true, optional = true }
 
 [features]
+# Reads and writes protocol values with `serde`. The test host does without it.
 serialization = ["dep:serde"]
 
 [lints]

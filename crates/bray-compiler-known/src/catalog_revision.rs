@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "the build script includes this file by path as a crate root module, beside catalog_digest, so it can't live in the catalog module")
 /// Exact revision of the private compiler-known catalog source grammar.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CatalogGrammarRevision(u32);

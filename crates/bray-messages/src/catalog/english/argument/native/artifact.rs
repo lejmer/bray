@@ -26,7 +26,7 @@ pub(crate) fn format_english_emission_evaluation_failure(
     let message = match failure {
         Failure::Cancelled => "evaluation was cancelled",
         Failure::Cycle(_) => "evaluation encountered a dependency cycle",
-        Failure::Runtime(_) => FACT_RUNTIME_FAILURE,
+        Failure::Runtime(_) => RESOURCE_LIMIT_EXCEEDED,
         Failure::SemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during evaluation"
         }
@@ -62,12 +62,12 @@ fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticS
                     "this construct exceeds the supported number of {}",
                     format_english_semantic_data(data)
                 ),
-                failure.facts(),
+                failure.presented_values(),
             );
         }
     };
 
-    format_failure_detail(message, failure.facts())
+    format_failure_detail(message, failure.presented_values())
 }
 
 pub(crate) fn format_english_native_product_failure(
@@ -86,7 +86,7 @@ pub(crate) fn format_english_native_product_failure(
         }
         Kind::EvaluationCancelled => "product construction was cancelled",
         Kind::EvaluationCycle(_) => "evaluation encountered a dependency cycle",
-        Kind::EvaluationRuntime(_) => FACT_RUNTIME_FAILURE,
+        Kind::EvaluationRuntime(_) => RESOURCE_LIMIT_EXCEEDED,
         Kind::EvaluationSemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during product construction"
         }
@@ -104,22 +104,28 @@ pub(crate) fn format_english_native_product_failure(
         Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
         Kind::NativeResolution(detail) => format_english_native_resolution_reason(detail),
         Kind::RuntimeSelectionIncompatible(detail) => {
-            return format_failure_detail(format_english_runtime_selection_reason(detail.reason()), detail.facts());
+            return format_failure_detail(
+                format_english_runtime_selection_reason(detail.reason()),
+                detail.presented_values(),
+            );
         }
         Kind::RuntimeSelectionMissingRoleOwner(detail) => {
-            return format_failure_detail("the selected runtime has no owner for a required role", detail.facts());
+            return format_failure_detail(
+                "the selected runtime has no owner for a required role",
+                detail.presented_values(),
+            );
         }
         Kind::RuntimeSelectionMissingCapabilityOwner(detail) => {
             return format_failure_detail(
                 "the selected runtime has no owner for a required capability",
-                detail.facts(),
+                detail.presented_values(),
             );
         }
         Kind::CodegenBackendUnsupportedTarget => "the native-code generator does not support the selected target",
         Kind::CodegenBackendUnbuiltTarget(detail) => {
             return format_failure_detail(
                 "the native-code generator was built without support for the selected target",
-                detail.facts(),
+                detail.presented_values(),
             );
         }
         Kind::CodegenBackendTargetMachineUnavailable => {
@@ -128,32 +134,41 @@ pub(crate) fn format_english_native_product_failure(
         Kind::CodegenBackendTargetLimit(detail) => {
             return format_failure_detail(
                 "native code generation cannot compile for the selected target",
-                detail.facts(),
+                detail.presented_values(),
             );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
         Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",
         Kind::CodegenBackendInvalidConfigurationDetail(detail) => {
-            return format_failure_detail("native-code configuration is internally inconsistent", detail.facts());
+            return format_failure_detail(
+                "native-code configuration is internally inconsistent",
+                detail.presented_values(),
+            );
         }
         Kind::CodegenBackendArtifactContentLimit(detail) => {
-            return format_failure_detail("native code generation cannot produce a requested artifact", detail.facts());
+            return format_failure_detail(
+                "native code generation cannot produce a requested artifact",
+                detail.presented_values(),
+            );
         }
         Kind::CodegenBackendResourceLimit(detail) => {
             return format_failure_detail(
                 "native code generation exceeded an available resource budget",
-                detail.facts(),
+                detail.presented_values(),
             );
         }
         Kind::CodegenBackendLibraryFailure(detail) => {
             return format_failure_detail(
                 "backend-library processing failed for valid native-code input",
-                detail.facts(),
+                detail.presented_values(),
             );
         }
         Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
         Kind::CodegenBackendArtifactConstruction(detail) => {
-            return format_failure_detail("a requested native artifact could not be constructed", detail.facts());
+            return format_failure_detail(
+                "a requested native artifact could not be constructed",
+                detail.presented_values(),
+            );
         }
         Kind::CodegenBackendArtifactRead(_) => "native artifact storage could not be read",
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
@@ -208,7 +223,7 @@ fn format_runtime_role_abi_failure(
         Reason::Contract => "a runtime role source function does not satisfy its entry contract",
     };
 
-    format_failure_detail(message, detail.facts())
+    format_failure_detail(message, detail.presented_values())
 }
 
 fn format_english_source_role(role: &bray_diagnostics::DiagnosticSourceRole) -> String {
@@ -218,7 +233,7 @@ fn format_english_source_role(role: &bray_diagnostics::DiagnosticSourceRole) -> 
     }
 }
 
-const FACT_RUNTIME_FAILURE: &str = "this compilation exceeds a compiler resource limit";
+const RESOURCE_LIMIT_EXCEEDED: &str = "this compilation exceeds a compiler resource limit";
 
 pub(crate) fn format_english_runtime_artifact_problem(
     problem: &bray_diagnostics::DiagnosticRuntimeArtifactProblem,
@@ -345,54 +360,54 @@ pub(crate) const fn format_english_semantic_value_failure_detail(
 
 pub(in crate::catalog::english::argument) fn format_failure_detail(
     message: &str,
-    facts: &[bray_diagnostics::DiagnosticFailureFact],
+    presented_values: &[bray_diagnostics::DiagnosticPresentedValue],
 ) -> String {
-    use bray_diagnostics::DiagnosticFailureFact as Fact;
+    use bray_diagnostics::DiagnosticPresentedValue as Value;
 
     let mut output = message.to_owned();
 
-    for fact in facts {
-        let (label, value) = match fact {
-            Fact::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
-            Fact::ActualValue(value) => ("actual value", value.to_string()),
-            Fact::SupportedLimit(limit) => ("supported limit", limit.to_string()),
-            Fact::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
-            Fact::RequestedProduct(product) => ("requested product", product.to_string()),
-            Fact::LoadedPackage(package) => ("loaded package", package.to_string()),
-            Fact::LoadedProductKind(kind) => (
+    for presented in presented_values {
+        let (label, value) = match presented {
+            Value::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
+            Value::ActualValue(value) => ("actual value", value.to_string()),
+            Value::SupportedLimit(limit) => ("supported limit", limit.to_string()),
+            Value::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
+            Value::RequestedProduct(product) => ("requested product", product.to_string()),
+            Value::LoadedPackage(package) => ("loaded package", package.to_string()),
+            Value::LoadedProductKind(kind) => (
                 "loaded product kind",
                 super::super::emission::format_english_product_kind(*kind).to_owned(),
             ),
-            Fact::ExpectedVariadic(variadic) => ("expected variadic signature", variadic.to_string()),
-            Fact::ActualVariadic(variadic) => ("actual variadic signature", variadic.to_string()),
-            Fact::ExpectedPanicReportContext(context) => ("expected panic report context", context.to_string()),
-            Fact::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
-            Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
-            Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
-            Fact::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
-            Fact::FrameOperation(operation) => (
+            Value::ExpectedVariadic(variadic) => ("expected variadic signature", variadic.to_string()),
+            Value::ActualVariadic(variadic) => ("actual variadic signature", variadic.to_string()),
+            Value::ExpectedPanicReportContext(context) => ("expected panic report context", context.to_string()),
+            Value::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
+            Value::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
+            Value::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
+            Value::RuntimeRole(role) => ("runtime role", format_english_runtime_role(*role).to_owned()),
+            Value::FrameOperation(operation) => (
                 "task execution operation",
                 format_english_frame_operation(*operation).to_owned(),
             ),
-            Fact::RuntimeCapability(capability) => {
+            Value::RuntimeCapability(capability) => {
                 ("runtime capability", format_english_runtime_capability(*capability).to_owned())
             }
-            Fact::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
-            Fact::FirstRole(role) => ("first role", format_english_source_role(role)),
-            Fact::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
-            Fact::InterfaceValidation(failure) => {
+            Value::PlatformRole(role) => ("platform role", format_english_quoted_text(role.bounded())),
+            Value::FirstRole(role) => ("first role", format_english_source_role(role)),
+            Value::DuplicateRole(role) => ("duplicate role", format_english_source_role(role)),
+            Value::InterfaceValidation(failure) => {
                 output.push_str(". ");
                 output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
 
                 continue;
             }
-            Fact::BackendReport(report) => {
+            Value::BackendReport(report) => {
                 output.push_str(". the native-code generator reported ");
                 output.push_str(&super::super::source::format_english_foreign_text(report));
 
                 continue;
             }
-            Fact::CodegenLimit(limit) => {
+            Value::CodegenLimit(limit) => {
                 output.push_str(". ");
                 output.push_str(&format_english_codegen_limit(*limit));
 
@@ -573,7 +588,7 @@ const fn format_english_frame_operation(operation: bray_diagnostics::DiagnosticF
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
+    use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue, DiagnosticPresentedValue};
 
     #[test]
     fn capacity_rendering_retains_the_count_without_internal_identities() {
@@ -585,7 +600,7 @@ mod tests {
                     DiagnosticFailureValue::Identity([7; 32]),
                 )],
             )
-            .with_facts([DiagnosticFailureFact::ActualValue(4294967296)]),
+            .with_presented_values([DiagnosticPresentedValue::ActualValue(4294967296)]),
         );
 
         assert!(message.contains("declaration count"));

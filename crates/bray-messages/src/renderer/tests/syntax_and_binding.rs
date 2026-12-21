@@ -377,33 +377,33 @@ fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
 }
 
 #[test]
-fn interface_target_mismatch_names_the_target_fact_and_both_values() {
+fn interface_target_mismatch_names_the_target_dependency_and_both_values() {
     use bray_diagnostics::{
-        DiagnosticLayoutMeasure, DiagnosticNamedType, DiagnosticTargetFact, DiagnosticTargetValue, DiagnosticType,
+        DiagnosticLayoutMeasure, DiagnosticNamedType, DiagnosticTargetDependency, DiagnosticTargetValue, DiagnosticType,
     };
 
-    let mismatch = |id, fact, expected, actual| {
+    let mismatch = |id, dependency, expected, actual| {
         Diagnostic::new(
             DiagnosticId::new(id),
             DiagnosticKind::BindingInterfaceTargetMismatch,
             SeverityKind::Error,
         )
         .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("geometry.area")))
-        .with_arg(DiagnosticArg::target_fact(fact))
+        .with_arg(DiagnosticArg::target_dependency(dependency))
         .with_arg(DiagnosticArg::expected_target_value(expected))
         .with_arg(DiagnosticArg::actual_target_value(actual))
     };
 
     let property = mismatch(
         0,
-        DiagnosticTargetFact::Property(crate::test_support::name("target.identity.SYSTEM")),
+        DiagnosticTargetDependency::Property(crate::test_support::name("target.identity.SYSTEM")),
         DiagnosticTargetValue::String(crate::test_support::snippet("linux")),
         DiagnosticTargetValue::String(crate::test_support::snippet("windows")),
     );
 
     let layout = mismatch(
         1,
-        DiagnosticTargetFact::Layout {
+        DiagnosticTargetDependency::Layout {
             ty: DiagnosticType::Named(DiagnosticNamedType::new(
                 [
                     crate::test_support::name("geometry"),

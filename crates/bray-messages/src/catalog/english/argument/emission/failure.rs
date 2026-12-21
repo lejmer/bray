@@ -159,7 +159,7 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
 
     match failure {
         Failure::Unavailable => "package-interface output was requested without export configuration".to_owned(),
-        Failure::InvalidCompilationCause { reason, facts, .. } => {
+        Failure::InvalidCompilationCause { reason, presented_values, .. } => {
             use bray_diagnostics::DiagnosticInvalidCompilationReason as Reason;
 
             let message = match reason {
@@ -169,7 +169,7 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
                             "the library interface exceeds the supported number of {}",
                             format_english_interface_capacity(*capacity)
                         ),
-                        facts,
+                        presented_values,
                     );
                 }
                 Reason::RuntimeIdentityMismatch => "the exported declarations require different runtimes",
@@ -184,7 +184,7 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
                 Reason::PackageMismatch => "the request names a package other than the compiled package",
             };
 
-            super::super::native::format_failure_detail(message, facts)
+            super::super::native::format_failure_detail(message, presented_values)
         }
         Failure::SemanticValueStoreCreate => format_english_package_interface_store_create(),
         Failure::SemanticValue(failure) => format_english_package_interface_semantic_value(*failure),

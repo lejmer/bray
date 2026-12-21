@@ -1,6 +1,8 @@
 mod publication;
 mod recursion;
 mod source;
+
+// rust-style: allow(separate-test-module, reason = "the tests compile whole programs to check source, unit and unused diagnostics together")
 #[cfg(test)]
 mod tests;
 mod unit;

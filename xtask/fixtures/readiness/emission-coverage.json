@@ -47,7 +47,7 @@
     },
     {
       "name": "planning cancellation",
-      "production": { "path": "crates/bray-compilation/src/compilation/product_emission/execution.rs", "item": "Compilation::emit_product_with_cancellation" },
+      "production": { "path": "crates/bray-compilation/src/compilation/product/emission/execution.rs", "item": "Compilation::emit_product_with_cancellation" },
       "test": "cancellation_before_planning_preserves_existing_output"
     },
     {
@@ -77,7 +77,7 @@
     },
     {
       "name": "bounded compiler workers",
-      "production": { "path": "crates/bray-compilation/src/fact/runtime.rs", "item": "FactRuntime::map_indexed" },
+      "production": { "path": "crates/bray-compilation/src/fact/runtime/core.rs", "item": "FactRuntime::map_indexed" },
       "test": "nested_indexed_work_uses_available_workers_without_exceeding_the_budget"
     },
     {

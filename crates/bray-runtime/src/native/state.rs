@@ -1,4 +1,6 @@
 mod owner;
+
+// rust-style: allow(separate-test-module, reason = "the tests cover retiring source claims through the exports, fixtures and state together")
 #[cfg(test)]
 mod retirement_tests;
 #[cfg(test)]

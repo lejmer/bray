@@ -7,7 +7,9 @@ rust-version.workspace = true
 
 [features]
 default = ["compiler"]
+# Compares the identities of reusable build outputs.
 build-identity = ["dep:bray-emitter", "dep:bray-symbols"]
+# Loads and inspects programs without generating code.
 analysis = [
     "dep:bray-bound-tree",
     "dep:bray-compilation",
@@ -23,6 +25,7 @@ analysis = [
     "dep:bray-syntax",
     "dep:bray-target",
 ]
+# Adds everything that a tool needs to generate and link code.
 compiler = [
     "analysis",
     "build-identity",
@@ -60,7 +63,7 @@ bray-target = { path = "../bray-target", optional = true }
 clap = { version = "4", default-features = false, features = ["color", "std"] }
 
 # Inspection and diagnostic reports use explicit local serialization DTOs.
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true }
 serde_json = "1"
 
 [dev-dependencies]

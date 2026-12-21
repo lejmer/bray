@@ -18,6 +18,7 @@ struct Interner {
 /// Weak references to live nodes, with their structural hashes.
 type Shard = Mutex<hashbrown::HashTable<(u64, Weak<ConditionNode>)>>;
 
+// rust-style: allow(global-mutable-state, reason = "equal conditions share one node in the whole process, so comparing them compares pointers")
 static INTERNER: LazyLock<Interner> = LazyLock::new(|| Interner {
     shards: std::array::from_fn(|_| Mutex::new(hashbrown::HashTable::new())),
 });

@@ -9,13 +9,11 @@ mod fingerprint;
 mod key;
 mod priority;
 mod runtime;
-mod runtime_error;
 mod scheduler;
 mod stack;
 mod symbol;
 mod task;
 mod unit;
-mod unit_identity;
 
 pub use cancellation::CancellationToken;
 pub use completion::SymbolCompletionError;
@@ -28,7 +26,7 @@ pub(crate) use error::{
 };
 pub use key::ImportedSemanticRecordKey;
 pub use priority::QueryPriority;
-pub use runtime_error::{FactRuntimeError, FactRuntimeErrorKind};
+pub use runtime::{FactRuntimeError, FactRuntimeErrorKind};
 
 pub(crate) use batch::{BatchCompletionError, BatchWork};
 pub(crate) use cache::FactCell;
@@ -49,13 +47,12 @@ pub(crate) use key::{
 pub(crate) use priority::QueryPriorityDemand;
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
-pub(crate) use runtime::{EvaluationCommit, FactRuntime};
-pub(crate) use runtime_error::{
+pub(crate) use runtime::{
     CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
     SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation, TaskOperation,
 };
+pub(crate) use runtime::{EvaluationCommit, FactRuntime};
 pub(crate) use stack::continue_on_new_stack;
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;
-pub(crate) use unit::{PublishedUnitResult, UnitQueryCache};
-pub(crate) use unit_identity::BoundUnitIdentityMap;
+pub(crate) use unit::{BoundUnitIdentityMap, PublishedUnitResult, UnitQueryCache};

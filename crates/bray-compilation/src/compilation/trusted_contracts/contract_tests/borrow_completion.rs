@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "these tests cover postconditions over scoped mutable aliases, a different subject from the borrowed ownership markers that borrow tests")
 use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticArgValue, DiagnosticContractObligationKind, DiagnosticKind};
 

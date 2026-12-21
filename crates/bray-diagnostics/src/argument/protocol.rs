@@ -64,7 +64,7 @@ pub enum DiagnosticArgName {
     ActualRuntimeAbi,
     /// Target identity supplied by a runtime artifact.
     ActualTargetIdentity,
-    /// Value of a target fact on the target being compiled for.
+    /// Value of a target dependency on the target being compiled for.
     ActualTargetValue,
     /// Semantic type found by checking.
     ActualType,
@@ -119,7 +119,7 @@ pub enum DiagnosticArgName {
     /// Exact selected target triple.
     TargetTriple,
     /// Target property or type layout measure that a checked result relied on.
-    TargetFact,
+    TargetDependency,
     /// Target triple required by a request or compilation.
     ExpectedTargetTriple,
     /// Target triple that conflicted with a request or compilation.
@@ -239,7 +239,7 @@ pub enum DiagnosticArgName {
     ExpectedRuntimeAbi,
     /// Target identity required by a runtime artifact contract.
     ExpectedTargetIdentity,
-    /// Value of a target fact that a dependency interface recorded.
+    /// Value of a target dependency that a dependency interface recorded.
     ExpectedTargetValue,
     /// Typed runtime-artifact metadata or catalog failure.
     RuntimeArtifactProblem,
@@ -360,7 +360,7 @@ impl DiagnosticArgName {
             Self::ExpectedProductIdentity => "expected_product_identity",
             Self::ActualProductIdentity => "actual_product_identity",
             Self::TargetTriple => "target_triple",
-            Self::TargetFact => "target_fact",
+            Self::TargetDependency => "target_dependency",
             Self::ExpectedTargetTriple => "expected_target_triple",
             Self::ActualTargetTriple => "actual_target_triple",
             Self::NativeProductFailureKind => "native_product_failure_kind",
@@ -536,8 +536,8 @@ pub enum DiagnosticArgValue {
     /// Canonical compilation target identity.
     TargetIdentity(DiagnosticName),
     /// Target property or type layout measure that a checked result relied on.
-    TargetFact(crate::DiagnosticTargetFact),
-    /// Value of one target fact.
+    TargetDependency(crate::DiagnosticTargetDependency),
+    /// Value of one target dependency.
     TargetValue(crate::DiagnosticTargetValue),
     /// Exact structured reason native product planning could not complete.
     NativeProductFailureKind(DiagnosticNativeProductFailureKind),

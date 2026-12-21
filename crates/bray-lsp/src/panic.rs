@@ -25,6 +25,7 @@ impl ContainedPanic {
     }
 }
 
+// rust-style: allow(global-mutable-state, reason = "Rust reports the location of a panic only to the panic hook, which takes no context")
 thread_local! {
     /// The location of the latest panic on this thread, which only the panic hook can observe.
     static PANIC_LOCATION: Cell<Option<String>> = const { Cell::new(None) };
@@ -49,6 +50,7 @@ pub(crate) fn contain<T>(work: impl FnOnce() -> T) -> Result<T, ContainedPanic> 
 /// The hook is process-wide because Rust reports a panic location only to the hook. It records the location in a
 /// thread-local slot and then calls the hook it replaced.
 fn install_location_hook() {
+    // rust-style: allow(global-mutable-state, reason = "the panic hook belongs to the process, so it is installed once")
     static INSTALL: Once = Once::new();
 
     INSTALL.call_once(|| {

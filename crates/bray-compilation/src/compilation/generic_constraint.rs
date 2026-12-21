@@ -6,6 +6,7 @@ mod instantiation;
 mod predicate;
 mod query;
 
+// rust-style: allow(separate-test-module, reason = "the tests compile whole programs through constraint selection, caching and growth together")
 #[cfg(test)]
 mod tests;
 

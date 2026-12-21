@@ -10,6 +10,7 @@ mod report;
 mod resource;
 mod tree;
 
+// rust-style: allow(separate-test-module, reason = "the tests cover the managed store, its records, leases and maintenance together")
 #[cfg(test)]
 mod tests;
 

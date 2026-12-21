@@ -188,7 +188,7 @@
       "diagnostic_source_tests": ["an_unused_capability_points_at_its_declaration"],
       "valid_source_tests": ["a_result_keeps_the_borrows_that_lie_inside_its_inputs", "returned_values_preserve_caller_storage_and_owned_results"],
       "boundary_tests": ["a_mutable_element_ends_when_its_cursor_is_used_again", "returned_values_preserve_default_wrapper_dependencies_in_interfaces"],
-      "published": [{ "path": "crates/bray-bound-tree/src/dependency_table/table.rs", "item": "CheckedDependencyContracts" }]
+      "published": [{ "path": "crates/bray-bound-tree/src/dependency/table.rs", "item": "CheckedDependencyContracts" }]
     },
     {
       "name": "callable-contracts",
@@ -280,7 +280,7 @@
     },
     {
       "name": "concurrent-requests",
-      "production": [{ "path": "crates/bray-compilation/src/fact/runtime.rs", "item": "FactRuntime" }],
+      "production": [{ "path": "crates/bray-compilation/src/fact/runtime/core.rs", "item": "FactRuntime" }],
       "tests": [
         "independent_queries_compute_concurrently",
         "concurrent_requests_compute_one_value",

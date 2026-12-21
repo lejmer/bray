@@ -62,7 +62,7 @@ pub(super) fn collect_parser_sources(
         .filter(|target| target.kind.iter().any(|kind| matches!(kind.as_str(), "lib" | "bin" | "test")))
     {
         let relative = target
-            .src_path
+            .source_path
             .strip_prefix(root)
             .map_err(|_| format!("parser target {} is outside the workspace", target.name))?
             .to_string_lossy()

@@ -148,6 +148,7 @@ pub enum InterfaceInspectionRecordKind {
     /// Callable contracts.
     CallableContracts,
     /// What callers know about visible bodies.
+    // rust-style: allow(reserved-word, reason = "an interface records what is proven to hold after a call")
     CallFacts,
     /// What is true of every value of types.
     TypeRequirements,

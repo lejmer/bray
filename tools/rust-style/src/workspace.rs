@@ -7,13 +7,16 @@ use ra_ap_syntax::{AstNode, Edition, SourceFile};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 
 use super::diagnostic::{Diagnostic, Severity};
-use super::{blank_line, comment, exemption, failure, source, structure};
+use super::policy::Policy;
+use super::{
+    blank_line, comment, exemption, failure, global_state, module_files, names, source, structure, unsafe_code,
+};
 
 /// Applies deterministic fixes and then validates every Rust source file under `root`.
 ///
 /// Diagnostics are written to standard error. The operation fails when source discovery or
 /// rewriting fails, or when validation produces any error-level diagnostic.
-pub fn fix_workspace(root: &Path) -> Result<(), String> {
+pub fn fix_workspace(root: &Path, policy: &Policy<'_>) -> Result<(), String> {
     let paths = source::rust_source_paths(root)?;
     let fix_count = fix_sources(&paths)?;
 
@@ -21,7 +24,7 @@ pub fn fix_workspace(root: &Path) -> Result<(), String> {
         eprintln!("fixed {fix_count} style violation(s)");
     }
 
-    validate_workspace(root, &paths).map(|_| ())
+    validate_workspace(root, &paths, policy).map(|_| ())
 }
 
 /// Validates every Rust source file under `root` without changing it and returns the number of
@@ -29,10 +32,10 @@ pub fn fix_workspace(root: &Path) -> Result<(), String> {
 ///
 /// Diagnostics are written to standard error. The operation fails when source discovery fails or
 /// validation produces any error-level diagnostic.
-pub fn check_workspace(root: &Path) -> Result<usize, String> {
+pub fn check_workspace(root: &Path, policy: &Policy<'_>) -> Result<usize, String> {
     let paths = source::rust_source_paths(root)?;
 
-    validate_workspace(root, &paths)
+    validate_workspace(root, &paths, policy)
 }
 
 fn fix_sources(paths: &[PathBuf]) -> Result<usize, String> {
@@ -75,14 +78,53 @@ fn replace_source(path: &Path, contents: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<usize, String> {
-    let failure_policy = failure::Policy::from_paths(paths)?;
+/// What the check of one source file needs to know about the whole workspace.
+struct Context<'a> {
+    failure_policy: failure::Policy,
+    /// Files that only `#[cfg(test)]` modules of other files declare. The directory beside such a file is test-only too.
+    test_files: Vec<PathBuf>,
+    root: &'a Path,
+    policy: &'a Policy<'a>,
+}
+
+impl Context<'_> {
+    fn is_test_source(&self, path: &Path) -> bool {
+        source::is_test_source(path)
+            || path.components().any(|component| component.as_os_str() == "fixtures")
+            || self
+                .test_files
+                .iter()
+                .any(|file| path == file || path.starts_with(file.with_extension("")))
+    }
+}
+
+fn find_test_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let files = paths
+        .par_iter()
+        .map(|path| {
+            let source = read_source(path)?;
+            let file = SourceFile::parse(&source, Edition::Edition2024).tree();
+
+            Ok(module_files::test_only_files(path, &source, &file))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    Ok(files.into_iter().flatten().collect())
+}
+
+fn validate_workspace(root: &Path, paths: &[PathBuf], policy: &Policy<'_>) -> Result<usize, String> {
+    let context = Context {
+        failure_policy: failure::Policy::from_paths(paths)?,
+        test_files: find_test_files(paths)?,
+        root,
+        policy,
+    };
 
     let results = paths
         .par_iter()
         .map(|path| {
             let source = read_source(path)?;
-            let diagnostics = source_diagnostics(path, &source, &failure_policy);
+            let diagnostics = source_diagnostics(path, &source, &context)?;
 
             let relative_path = path.strip_prefix(root).unwrap_or(path);
 
@@ -118,21 +160,43 @@ fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<usize, String> {
     }
 }
 
-fn source_diagnostics(path: &Path, source: &str, failure_policy: &failure::Policy) -> Vec<Diagnostic> {
+fn source_diagnostics(path: &Path, source: &str, context: &Context<'_>) -> Result<Vec<Diagnostic>, String> {
     let file = SourceFile::parse(source, Edition::Edition2024).tree();
     let mut diagnostics = blank_line::check_syntax(source, file.syntax());
 
     diagnostics.extend(structure::check(path, source, &file));
-    diagnostics.extend(failure::check_categories(path, source, &file, failure_policy));
+    diagnostics.extend(failure::check_categories(path, source, &file, &context.failure_policy));
     diagnostics.extend(failure::check_discards(path, source, &file));
     diagnostics.extend(comment::check(&file));
+
+    let policy = context.policy;
+    let relative = path.strip_prefix(context.root).unwrap_or(path);
+
+    diagnostics.extend(module_files::check_sibling_prefix(path));
+    diagnostics.extend(module_files::check_separate_tests(path, source, &file)?);
+
+    if !context.is_test_source(path) {
+        let test_ranges = source::test_only_ranges(&file, source);
+
+        diagnostics.extend(global_state::check(&file, &test_ranges));
+        diagnostics.extend(names::check_abbreviations(&file, &test_ranges, policy.abbreviations));
+
+        diagnostics.extend(names::check_reserved_words(
+            relative,
+            &file,
+            &test_ranges,
+            policy.reserved_words,
+        ));
+    }
+
+    diagnostics.extend(unsafe_code::check(relative, &file, policy.unsafe_directories));
 
     let mut diagnostics = exemption::apply(source, &file, diagnostics);
 
     diagnostics.sort_by_key(|diagnostic| (diagnostic.offset, diagnostic.rule));
     diagnostics.dedup();
 
-    diagnostics
+    Ok(diagnostics)
 }
 
 fn read_source(path: &Path) -> Result<String, String> {

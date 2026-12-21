@@ -125,14 +125,14 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
         Reason::Json => "could not serialize its JSON report",
     };
 
-    super::native::format_failure_detail(message, detail.facts())
+    super::native::format_failure_detail(message, detail.presented_values())
 }
 
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticFailureFact, DiagnosticInspectionFailureDetail, DiagnosticInspectionFailureReason,
-        DiagnosticInspectionResource,
+        DiagnosticInspectionFailureDetail, DiagnosticInspectionFailureReason, DiagnosticInspectionResource,
+        DiagnosticPresentedValue,
     };
 
     #[test]
@@ -141,18 +141,17 @@ mod tests {
             DiagnosticInspectionFailureReason::ResourceLimit(DiagnosticInspectionResource::TypeDepth),
             [],
         )
-        .with_facts([DiagnosticFailureFact::SupportedLimit(256)]);
+        .with_presented_values([DiagnosticPresentedValue::SupportedLimit(256)]);
 
         let rendered = super::inspection_detail_cause(&limit);
 
         assert!(rendered.contains("type nesting depth"));
         assert!(rendered.contains("supported limit: 256"));
 
-        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::Json, []).with_facts([
-            DiagnosticFailureFact::HostReport(bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other(
-                "invalid map key",
-            ))),
-        ]);
+        let report = DiagnosticInspectionFailureDetail::new(DiagnosticInspectionFailureReason::Json, [])
+            .with_presented_values([DiagnosticPresentedValue::HostReport(
+                bray_diagnostics::DiagnosticForeignText::of(&std::io::Error::other("invalid map key")),
+            )]);
 
         let rendered = super::inspection_detail_cause(&report);
 

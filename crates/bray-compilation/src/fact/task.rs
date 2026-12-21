@@ -8,6 +8,7 @@ use super::{
     LocalStateFailure, TaskLocalOperation, TaskOperation,
 };
 
+// rust-style: allow(global-mutable-state, reason = "a nested query finds the evaluation that the current thread runs")
 thread_local! {
     static LOCAL_EVALUATIONS: RefCell<Vec<FactTaskContext>> = const { RefCell::new(Vec::new()) };
 }

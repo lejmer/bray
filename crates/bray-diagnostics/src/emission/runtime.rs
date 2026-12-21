@@ -56,6 +56,7 @@ pub enum DiagnosticFailureValue {
 }
 
 /// Exact compiler query-runtime failure exposed at a diagnostic boundary.
+// rust-style: allow(reserved-word, reason = "a failure of the query system itself")
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticFactRuntimeFailure {
     reason: &'static str,

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bray_profile::ProfileOperation;
 
+// rust-style: allow(global-mutable-state, reason = "a profile span finds the enclosing span of the current thread")
 thread_local! {
     static THREAD_STATES: RefCell<Vec<SessionThreadState>> = const { RefCell::new(Vec::new()) };
 }

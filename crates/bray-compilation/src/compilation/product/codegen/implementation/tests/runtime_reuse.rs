@@ -1,3 +1,4 @@
+// rust-style: allow(sibling-module-prefix, reason = "these tests cover how a product reuses a runtime artifact, which is a different subject from the runtime role tests in runtime")
 use super::support::compilation::test_product_identity;
 use super::support::compilation::{codegen_compilation, source_request_with_runtime};
 use super::support::dependencies::{

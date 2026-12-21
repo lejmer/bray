@@ -5,6 +5,7 @@ use ra_ap_syntax::{AstNode, AstToken, NodeOrToken, SyntaxNode, TextRange, TextSi
 
 use super::diagnostic::{Diagnostic, ExemptionScope, Rule, Target};
 use super::source::source_text;
+use super::{global_state, names};
 
 pub(super) fn apply(source: &str, file: &ast::SourceFile, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let (mut exemptions, mut exemption_diagnostics) = parse(source, file);
@@ -213,15 +214,27 @@ fn adjacent_item_range(rule: Rule, source: &str, syntax: &SyntaxNode, comment_en
             .filter_map(ast::Fn::cast)
             .map(|function| function.syntax().text_range())
             .collect::<Vec<_>>(),
+        Rule::GlobalMutableState => syntax
+            .descendants()
+            .filter(global_state::is_static_owner)
+            .map(|node| node.text_range())
+            .collect::<Vec<_>>(),
+        Rule::PublicAbbreviation | Rule::ReservedWord => syntax
+            .descendants()
+            .filter(names::is_declaration)
+            .map(|node| node.text_range())
+            .collect::<Vec<_>>(),
         Rule::WildcardImport => syntax
             .descendants()
             .filter_map(ast::Use::cast)
             .map(|use_item| use_item.syntax().text_range())
             .collect::<Vec<_>>(),
-        Rule::NonThinLibRoot | Rule::NonThinModuleRoot => ast::SourceFile::cast(syntax.clone())?
-            .items()
-            .map(|item| item.syntax().text_range())
-            .collect::<Vec<_>>(),
+        Rule::NonThinLibRoot | Rule::NonThinModuleRoot | Rule::SeparateTestModule => {
+            ast::SourceFile::cast(syntax.clone())?
+                .items()
+                .map(|item| item.syntax().text_range())
+                .collect::<Vec<_>>()
+        }
         _ => return None,
     };
 

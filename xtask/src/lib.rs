@@ -4,9 +4,9 @@
 
 pub mod command;
 mod editor;
-mod editor_grammar;
 mod formatter_reference;
 pub mod json;
+mod manifests;
 pub mod progress;
 mod pull_request;
 mod source_format;

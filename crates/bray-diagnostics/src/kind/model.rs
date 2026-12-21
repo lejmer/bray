@@ -297,7 +297,7 @@ define_diagnostic_kinds! {
     BindingCyclicModuleExport,
     /// A type-valued declaration depends on its own value through one or more type references.
     BindingCyclicTypeDefinition,
-    /// An imported declaration was checked against a target fact that differs on this target.
+    /// An imported declaration was checked against a target dependency that differs on this target.
     BindingInterfaceTargetMismatch,
     /// A re-exported name conflicts with another declaration in the exporting module.
     BindingConflictingModuleExport,
