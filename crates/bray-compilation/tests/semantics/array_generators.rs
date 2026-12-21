@@ -6,8 +6,7 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn fixed_array_generators_report_divergent_yield_cardinality() {
-    assert_generator_problem(
-        r#"
+    let source = r#"
         module app;
 
         func main()
@@ -18,9 +17,15 @@ fn fixed_array_generators_report_divergent_yield_cardinality() {
                 yield item;
             }];
         }
-        "#,
-        "[each",
-        |problem| matches!(problem, Problem::YieldCountNotExact { .. }),
+        "#;
+
+    assert_generator_problem(source, "[each", |problem| {
+        matches!(problem, Problem::YieldCountNotExact { .. })
+    });
+
+    assert_goal_state_diagnostic_kind(
+        compilation(source).check_diagnostics(),
+        DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
     );
 }
 
@@ -311,7 +316,11 @@ fn assert_generator_problem(source: &str, place: &str, expected: impl Fn(&Proble
         panic!("expected one generator error: {source}\n{diagnostics:#?}");
     };
 
-    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable);
+    assert_eq!(
+        error.kind(),
+        DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
+        "{source}"
+    );
 
     assert!(
         error.args().iter().any(|argument| matches!(argument.value(),

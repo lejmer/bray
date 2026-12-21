@@ -104,6 +104,11 @@ fn generic_packed_fields_cannot_be_borrowed_without_a_known_alignment() {
     );
 
     assert_misaligned(&source, &["&source.values"]);
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source).check_diagnostics(),
+        DiagnosticKind::CheckingMisalignedPackedBorrow,
+    );
 }
 
 #[test]
@@ -241,8 +246,4 @@ fn assert_misaligned(source: &str, places: &[&str]) {
         .collect::<Vec<_>>();
 
     assert_eq!(found, expected, "{source}");
-
-    if !places.is_empty() {
-        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMisalignedPackedBorrow);
-    }
 }
