@@ -121,6 +121,16 @@ pub(crate) fn maintained_sources(root: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
+/// Returns the Bray sources in a directory and the directories inside it.
+pub fn bray_sources(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+
+    collect_sources(directory, &mut paths)?;
+    paths.sort_unstable();
+
+    Ok(paths)
+}
+
 fn collect_sources(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), String> {
     if !directory.exists() {
         return Ok(());

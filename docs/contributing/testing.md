@@ -360,8 +360,8 @@ cargo xtask readiness native-execution
 ```
 
 The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `dependencies`,
-`lowering`, `memory`, `codegen`, `emission`, or `linker` to run one structural audit. The command parses the Rust
-workspace once and shares that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures
+`lowering`, `memory`, `codegen`, `emission`, `linker`, or `target-parity` to run one structural audit. The command parses
+the Rust workspace once and shares that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures
 twice, inspect their native objects, and execute the linked products. Ordinary Rust test runs do not run these
 comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
 Windows for every pull request that changes code or the grammar.
@@ -383,6 +383,13 @@ The dependency audit checks the production dependency boundaries that `BOUNDARIE
 `xtask/compiler/src/readiness/dependencies/boundaries.rs` derives from phase and package responsibilities. It inspects
 Cargo's normal and build declarations across all targets using package identities, including renamed and inherited
 dependencies. Development-only fixtures are excluded from production boundaries.
+
+The target parity audit compares what the standard library and the runtime declare on every supported target. It looks
+at the parts of a module that a `@target` directive selects. A declaration that other modules can use has to exist on
+every target, and a declaration that several targets have needs the same signature on each of them. Bodies, `uses`
+clauses, initial values, and the ABI and linking directives may differ. When a declaration has to differ, add it to
+`DIFFERENCES` in `xtask/compiler/src/readiness/target_parity.rs` with the reason. The audit also rejects an entry there
+that no longer differs.
 
 The native execution fixtures live under `xtask/fixtures/native-execution/`. The startup fixture verifies deterministic
 objects and executables, the expected ELF structure and direct-call relocation, and a successful process exit. The ABI
