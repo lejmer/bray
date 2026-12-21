@@ -304,3 +304,20 @@ fn custom_slice_without_a_bound_type_reports_selection_failure() {
         bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
     );
 }
+
+#[test]
+fn a_built_in_index_of_another_integer_type_is_an_error() {
+    for body in [
+        "let values: [u32; 2] = [3, 4]; let at = 1; _ = values[at];",
+        "let values: [u32; 2] = [3, 4]; let at: u8 = 1; _ = values[at];",
+        "let values: [u32; 2] = [3, 4]; let part: &[u32] = &values[..]; let at: i32 = 1; _ = part[at];",
+        "let values: [u32; 2] = [3, 4]; for index in 0..2 { _ = values[index]; }",
+    ] {
+        let application = compilation(&format!("module app; func caller() {{ {body} }}"));
+
+        assert_goal_state_diagnostic_kind(
+            application.check_diagnostics(),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        );
+    }
+}

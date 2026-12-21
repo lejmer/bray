@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, qualified_union_variant};
 use bray_bound_tree::{
@@ -38,7 +38,10 @@ impl Compilation {
     ) -> Result<(Vec<SemanticResolution>, DiagnosticBag), FactQueryError> {
         let binding_context = self.binding_context_for(key, cancellation)?;
 
-        let existing = existing.iter().map(SemanticResolution::expression).collect::<BTreeSet<_>>();
+        let existing = existing
+            .iter()
+            .map(|resolution| (resolution.expression(), resolution))
+            .collect::<BTreeMap<_, _>>();
 
         let mut resolutions = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -46,7 +49,7 @@ impl Compilation {
         let views = trait_view_borrows(&binding_context, bound, semantics.types());
 
         for expression in expressions.iter().copied().chain(views) {
-            if semantics.selections().expression(expression).is_some() && !existing.contains(&expression) {
+            if semantics.selections().expression(expression).is_some() && !existing.contains_key(&expression) {
                 continue;
             }
 
@@ -58,6 +61,7 @@ impl Compilation {
                 &binding_context,
                 bound,
                 semantics,
+                existing.get(&expression).copied(),
                 cancellation,
                 &mut diagnostics,
             )? {
@@ -74,6 +78,7 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         unit: &BoundUnit,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        existing: Option<&SemanticResolution>,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
@@ -113,8 +118,10 @@ impl Compilation {
                     )
                 })?;
 
+                // An operand can be invalid because of what the operation expects from it. The operation then stays
+                // selected. Without it, the operand would be valid again and the selection would never settle.
                 if result.is_recovered() {
-                    return Ok(None);
+                    return Ok(existing.cloned());
                 }
             }
         }
