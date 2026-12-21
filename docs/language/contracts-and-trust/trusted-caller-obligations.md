@@ -14,7 +14,6 @@ A trusted caller obligation represents a condition Bray cannot prove or check th
 
 Trusted caller obligations must come from at least one of:
 
-- an explicit trust boundary,
 - an enclosing trusted obligation,
 - a live trusted witness value,
 - a trusted declaration that establishes the condition,
@@ -75,7 +74,7 @@ trusted func copy_bytes_unchecked(
 }
 ```
 
-The caller must provide, preserve, or acknowledge those conditions.
+The caller must provide, preserve, or expose those conditions.
 
 ## Establishing trusted guarantees
 
@@ -85,7 +84,7 @@ from a checked deduction. A trusted declaration remains subject to ordinary type
 borrowing, initialization, lifecycle, effect and execution-property checks.
 
 A trusted implementation capability permits its named operations. It does not by itself establish a predicate.
-A trust boundary acknowledges its operand's caller obligations. It does not turn those obligations into established
+A [trust boundary](trust-boundaries.md) shows where the obligations matter. It does not turn them into established
 postconditions or hide unresolved obligations from the enclosing declaration's callers.
 
 A trusted premise about raw memory uses the language-defined meaning of the selected memory predicate. It cannot

@@ -34,7 +34,7 @@ trusted internal func real_power(
     let a = trusted read_real(left);
     let b = trusted read_real(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = trusted bray.runtime.bootstrap.numeric.power.real_power(&format, real_bits(a), real_bits(b));
+    let result = bray.runtime.bootstrap.numeric.power.real_power(&format, real_bits(a), real_bits(b));
 
     trusted write_real(output, real_record(result));
 }
@@ -51,7 +51,7 @@ trusted internal func complex_multiply(
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = trusted bray.runtime.bootstrap.numeric.complex.multiply(&format, complex_bits(a), complex_bits(b));
+    let result = bray.runtime.bootstrap.numeric.complex.multiply(&format, complex_bits(a), complex_bits(b));
 
     trusted write_complex(output, complex_record(result));
 }
@@ -68,7 +68,7 @@ trusted internal func complex_divide(
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = trusted bray.runtime.bootstrap.numeric.complex.divide(&format, complex_bits(a), complex_bits(b));
+    let result = bray.runtime.bootstrap.numeric.complex.divide(&format, complex_bits(a), complex_bits(b));
 
     trusted write_complex(output, complex_record(result));
 }
@@ -85,7 +85,7 @@ trusted internal func complex_power(
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = trusted bray.runtime.bootstrap.numeric.power.complex_power(&format, complex_bits(a), complex_bits(b));
+    let result = bray.runtime.bootstrap.numeric.power.complex_power(&format, complex_bits(a), complex_bits(b));
 
     trusted write_complex(output, complex_record(result));
 }

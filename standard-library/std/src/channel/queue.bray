@@ -29,7 +29,7 @@ internal struct WaitQueue
 
     trusted construct() -> Self
     {
-        let entries: std.collection.List<WaiterEntry> = match trusted std.collection.List<WaiterEntry>()
+        let entries: std.collection.List<WaiterEntry> = match std.collection.List<WaiterEntry>()
         {
             case Ok(list) { yield list; }
             case Error(_) { panic("channel waiter storage cannot be allocated"); }
@@ -45,7 +45,7 @@ internal struct WaitQueue
 
     trusted mut func enqueue() -> usize
     {
-        trusted self.compact();
+        self.compact();
 
         if self.next_ticket == ~0
         {
@@ -62,7 +62,7 @@ internal struct WaitQueue
             event = 0,
         };
 
-        match trusted std.collection.push<WaiterEntry>(&mut self.entries, entry)
+        match std.collection.push<WaiterEntry>(&mut self.entries, entry)
         {
             case Ok(_) {}
             case Error(_) { panic("channel waiter storage cannot be allocated"); }
@@ -182,7 +182,7 @@ internal struct WaitQueue
                 entry.event = 0;
 
                 // A waiting operation leaves the queue before its event ends, so the event is alive here.
-                trusted internal std.task.signal(event);
+                internal std.task.signal(event);
             }
         }
     }
@@ -205,7 +205,7 @@ internal struct WaitQueue
 
         if self.head == length
         {
-            trusted std.collection.clear<WaiterEntry>(&mut self.entries);
+            std.collection.clear<WaiterEntry>(&mut self.entries);
             self.head = 0;
         }
     }
@@ -232,7 +232,7 @@ internal struct WaitQueue
             }
         }
 
-        trusted std.collection.truncate<WaiterEntry>(&mut self.entries, new_length = remaining);
+        std.collection.truncate<WaiterEntry>(&mut self.entries, new_length = remaining);
         self.head = 0;
     }
 }

@@ -116,7 +116,6 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
     super::super::contract::validate_declared_trusted_capabilities(
         context,
-        owner,
         callable.trust(),
         capabilities.value(),
         &mut diagnostics,

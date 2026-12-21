@@ -32,7 +32,7 @@ internal func invalid_provider(pos status: u32) -> ProviderObservation
 trusted internal func provider_observation(pos key: usize, pos observation: Observation) -> ProviderObservation
     requires(trusted native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if lease.active
     {
@@ -41,7 +41,7 @@ trusted internal func provider_observation(pos key: usize, pos observation: Obse
 
         if let ?products = host.products
         {
-            if let ?product = trusted find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key)
             {
                 if let ?provider = product.provider
                 {
@@ -127,7 +127,7 @@ trusted internal func form_provider(
 trusted internal func pin_handle(pos key: usize, pos epoch: u64) -> RootCallback?
     requires(trusted native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -139,7 +139,7 @@ trusted internal func pin_handle(pos key: usize, pos epoch: u64) -> RootCallback
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?provider = product.provider
             {
@@ -195,9 +195,9 @@ trusted internal func acquire_provider_root(
 ) -> u32
     requires(trusted native_host())
 {
-    let mut root = trusted bray.runtime.bootstrap.provider.resident_reference();
+    let mut root = bray.runtime.bootstrap.provider.resident_reference();
     let mut status: u32 = 3;
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if lease.active
     {
@@ -206,7 +206,7 @@ trusted internal func acquire_provider_root(
 
         if let ?products = host.products
         {
-            if let ?product = trusted find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key)
             {
                 if let ?provider = product.provider
                 {
@@ -252,7 +252,7 @@ trusted internal func notify_provider(
         let mut pinned: RootCallback? = none;
 
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -264,7 +264,7 @@ trusted internal func notify_provider(
 
             if let ?products = host.products
             {
-                if let ?product = trusted find_product(&mut products, key)
+                if let ?product = find_product(&mut products, key)
                 {
                     if let ?provider = product.provider
                     {

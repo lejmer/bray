@@ -30,12 +30,12 @@ trusted internal func root_scope() -> EntryScope
 {
     let nested =
     {
-        let selected = trusted current();
+        let selected = current();
 
         yield selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
     };
 
-    let mut scope = trusted entry_scope(nested);
+    let mut scope = entry_scope(nested);
 
     if !nested || scope.status != 0
     {
@@ -71,7 +71,7 @@ trusted internal func root_scope() -> EntryScope
         return scope;
     }
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Context>(),
         align = std.memory.align_of<Context>()
     )
@@ -89,7 +89,7 @@ trusted internal func root_scope() -> EntryScope
 
     if scope.status == 0
     {
-        scope.operation = trusted current();
+        scope.operation = current();
     }
 
     return scope;
@@ -254,7 +254,7 @@ trusted internal func resume_operation() -> BindingResume
         ensures(trusted core.memory.callable_address_valid<BindingResume>(pointer = pointer))
         executes(pure, total) {};
 
-    trusted authorize(pointer);
+    authorize(pointer);
 
     return trusted std.memory.callable_from_pointer<BindingResume>(pointer);
 }

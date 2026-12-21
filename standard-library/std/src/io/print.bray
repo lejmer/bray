@@ -19,7 +19,7 @@ internal func flush_after_write<Sink>(pos sink: &mut Sink, written: usize) -> Re
 
 internal func try_print(pos text: string) -> Result<unit, IoError>
 {
-    let lock: StandardOutputLock = try trusted acquire_standard_output();
+    let lock: StandardOutputLock = try acquire_standard_output();
     let mut output: UnlockedStandardOutput = unlocked_standard_output();
     let bytes: &[u8] = text.as_bytes();
     let length: usize = bytes.length();
@@ -31,7 +31,7 @@ internal func try_print(pos text: string) -> Result<unit, IoError>
 
 internal func try_print_line(pos text: string) -> Result<unit, IoError>
 {
-    let lock: StandardOutputLock = try trusted acquire_standard_output();
+    let lock: StandardOutputLock = try acquire_standard_output();
     let mut output: UnlockedStandardOutput = unlocked_standard_output();
     let bytes: &[u8] = text.as_bytes();
     let length: usize = bytes.length();

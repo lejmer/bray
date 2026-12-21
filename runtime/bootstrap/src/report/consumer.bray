@@ -43,7 +43,7 @@ internal callable ReportConsumer =
 
 trusted internal func consume_address() -> usize
 {
-    return trusted bray.runtime.bootstrap.domain.report_consumer_address();
+    return bray.runtime.bootstrap.domain.report_consumer_address();
 }
 
 trusted internal func local_consume_address() -> usize
@@ -350,7 +350,7 @@ trusted internal func take_provider(pos primary: &mut StoredReportPrimary) -> br
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut primary.provider,
-        trusted bray.runtime.bootstrap.provider.resident_reference()
+        bray.runtime.bootstrap.provider.resident_reference()
     );
 }
 
@@ -359,7 +359,7 @@ trusted internal func consume_panic(pos stored: &StoredReportPrimary, pos report
 {
     let copy = stored.copy_message;
     let callback = stored.release_message;
-    let primary = trusted serialized_primary(stored);
+    let primary = serialized_primary(stored);
     let mut status: u32 = STATUS_SUCCESS;
 
     if reporting != 0 && primary.primary_present != 0

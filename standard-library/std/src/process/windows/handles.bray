@@ -20,9 +20,9 @@ trusted internal func windows_child_handles(
         {
             let handle: DataPointer<u8> = trusted std.os.windows.get_standard_handle(stream);
 
-            if !trusted internal valid_windows_handle(handle)
+            if !internal valid_windows_handle(handle)
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             let process: DataPointer<u8> = trusted std.os.windows.get_current_process();
@@ -38,7 +38,7 @@ trusted internal func windows_child_handles(
                 options = std.os.windows.DUPLICATE_SAME_ACCESS,
             ) == 0
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             return Ok(
@@ -74,9 +74,9 @@ trusted internal func windows_child_handles(
                 template_file = std.memory.null<u8>(),
             );
 
-            if !trusted internal valid_windows_handle(handle)
+            if !internal valid_windows_handle(handle)
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             return Ok(
@@ -100,7 +100,7 @@ trusted internal func windows_child_handles(
                 size = 0,
             ) == 0
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             let parent: DataPointer<u8> = if reads
@@ -127,7 +127,7 @@ trusted internal func windows_child_handles(
                 flags = 0,
             ) == 0
             {
-                let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+                let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
                 _ = trusted std.os.windows.close_handle(read_pipe);
                 _ = trusted std.os.windows.close_handle(write_pipe);
 
@@ -149,8 +149,8 @@ trusted internal func windows_child_handles(
 
 trusted internal func release_windows_child_handles(pos handles: WindowsChildHandles) -> unit
 {
-    trusted internal release_windows_child_ends(handles);
-    trusted internal release_windows_parent_ends(handles);
+    internal release_windows_child_ends(handles);
+    internal release_windows_parent_ends(handles);
 }
 
 trusted internal func release_windows_child_ends(pos handles: WindowsChildHandles) -> unit
@@ -174,7 +174,7 @@ trusted internal func release_windows_parent_ends(pos handles: WindowsChildHandl
 trusted internal func close_valid_windows_handle(pos handle: DataPointer<u8>) -> unit
     uses(foreign_call)
 {
-    if trusted internal valid_windows_handle(handle)
+    if internal valid_windows_handle(handle)
     {
         _ = trusted std.os.windows.close_handle(handle);
     }
@@ -183,16 +183,16 @@ trusted internal func close_valid_windows_handle(pos handle: DataPointer<u8>) ->
 trusted internal func close_windows_process(pos handle: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let process: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
+    let process: DataPointer<u8> = internal std.platform.handle_pointer(handle);
 
-    if !trusted internal valid_windows_handle(process)
+    if !internal valid_windows_handle(process)
     {
         return internal std.platform.invalid_input_status();
     }
 
     if trusted std.os.windows.close_handle(process) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -200,7 +200,7 @@ trusted internal func close_windows_process(pos handle: u64) -> std.platform.Pla
 
 trusted internal func valid_windows_handle(pos handle: DataPointer<u8>) -> bool
 {
-    let value: u64 = trusted internal std.platform.pointer_handle(handle);
+    let value: u64 = internal std.platform.pointer_handle(handle);
 
     return value != 0 && value != std.numeric.U64_MAX;
 }
@@ -212,5 +212,5 @@ trusted internal func windows_handle(pos handle: DataPointer<u8>) -> u64
         return 0;
     }
 
-    return trusted internal std.platform.pointer_handle(handle);
+    return internal std.platform.pointer_handle(handle);
 }

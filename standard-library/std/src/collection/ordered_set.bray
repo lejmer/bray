@@ -25,9 +25,7 @@ struct OrderedSet<Value>
     /// Creates an empty set able to retain at least `capacity` values without growing.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let tree: OrderedTree<OrderedSetItem<Value>> = try trusted OrderedTree<OrderedSetItem<Value>>(
-            capacity = capacity
-        );
+        let tree: OrderedTree<OrderedSetItem<Value>> = try OrderedTree<OrderedSetItem<Value>>(capacity = capacity);
 
         return Ok(
             {
@@ -57,7 +55,7 @@ struct OrderedSet<Value>
     /// Reserves room for at least `additional` more values.
     trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return trusted ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
+        return ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
     }
 
     /// Borrows the stored value equal to `value`.
@@ -67,7 +65,7 @@ struct OrderedSet<Value>
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value);
 
         let index: usize = search.found?;
-        let item: &OrderedSetItem<Value> = trusted ordered_tree_item<OrderedSetItem<Value>>(&self.tree, index = index);
+        let item: &OrderedSetItem<Value> = ordered_tree_item<OrderedSetItem<Value>>(&self.tree, index = index);
 
         let stored: &Value = &item.value;
         let mut result: (&Value)? = none;
@@ -98,14 +96,14 @@ struct OrderedSet<Value>
             case none {}
         }
 
-        try trusted self.reserve(additional = 1);
+        try self.reserve(additional = 1);
 
         let item: OrderedSetItem<Value> =
         {
             value = value,
         };
 
-        _ = trusted ordered_tree_insert_at<OrderedSetItem<Value>>(&mut self.tree, item, search = search);
+        _ = ordered_tree_insert_at<OrderedSetItem<Value>>(&mut self.tree, item, search = search);
 
         return Ok(true);
     }
@@ -120,12 +118,12 @@ struct OrderedSet<Value>
         {
             case ?index
             {
-                let item: OrderedSetItem<Value> = trusted internal std.collection.slot.take<OrderedSetItem<Value>>(
+                let item: OrderedSetItem<Value> = internal std.collection.slot.take<OrderedSetItem<Value>>(
                     &mut self.tree.items,
                     index = index,
                 );
 
-                trusted internal std.collection.slot.write<OrderedSetItem<Value>>(
+                internal std.collection.slot.write<OrderedSetItem<Value>>(
                     &mut self.tree.items,
                     {
                         value = value,
@@ -142,14 +140,14 @@ struct OrderedSet<Value>
             case none {}
         }
 
-        try trusted self.reserve(additional = 1);
+        try self.reserve(additional = 1);
 
         let item: OrderedSetItem<Value> =
         {
             value = value,
         };
 
-        _ = trusted ordered_tree_insert_at<OrderedSetItem<Value>>(&mut self.tree, item, search = search);
+        _ = ordered_tree_insert_at<OrderedSetItem<Value>>(&mut self.tree, item, search = search);
 
         return Ok(none);
     }
@@ -158,7 +156,7 @@ struct OrderedSet<Value>
     trusted mut func remove(pos value: &Value) -> bool
         with(Value: TotalOrder<Value>, disposable<Value>())
     {
-        return (trusted self.take(value)).is_present();
+        return self.take(value).is_present();
     }
 
     /// Removes and returns the stored value equal to `value`.
@@ -169,10 +167,7 @@ struct OrderedSet<Value>
 
         let index: usize = search.found?;
 
-        let item: OrderedSetItem<Value> = trusted ordered_tree_remove_at<OrderedSetItem<Value>>(
-            &mut self.tree,
-            index = index,
-        );
+        let item: OrderedSetItem<Value> = ordered_tree_remove_at<OrderedSetItem<Value>>(&mut self.tree, index = index);
 
         let mut result: Value? = none;
 
@@ -239,13 +234,13 @@ struct OrderedSet<Value>
     trusted mut func clear()
         with(disposable<Value>())
     {
-        trusted ordered_tree_clear<OrderedSetItem<Value>>(&mut self.tree);
+        ordered_tree_clear<OrderedSetItem<Value>>(&mut self.tree);
     }
 }
 
 internal func ordered_set_reference_at<Value>(pos set: &OrderedSet<Value>, index: usize) -> (&Value)?
 {
-    let item: &OrderedSetItem<Value> = trusted ordered_tree_item<OrderedSetItem<Value>>(&set.tree, index = index);
+    let item: &OrderedSetItem<Value> = ordered_tree_item<OrderedSetItem<Value>>(&set.tree, index = index);
 
     let stored: &Value = &item.value;
     let mut result: (&Value)? = none;
@@ -331,7 +326,7 @@ impl OrderedSetMoveCursorIterator = OrderedSetMoveCursor<Value>(Iterator)
 
         self.current = ordered_tree_successor<OrderedSetItem<Value>>(&self.set.tree, index = index);
 
-        let item: OrderedSetItem<Value> = trusted ordered_tree_take_for_iteration<OrderedSetItem<Value>>(
+        let item: OrderedSetItem<Value> = ordered_tree_take_for_iteration<OrderedSetItem<Value>>(
             &mut self.set.tree,
             index = index,
         );
@@ -393,10 +388,7 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
 
         let index: usize = self.current?;
 
-        let item: &OrderedSetItem<Value> = trusted ordered_tree_item<OrderedSetItem<Value>>(
-            &self.set.tree,
-            index = index,
-        );
+        let item: &OrderedSetItem<Value> = ordered_tree_item<OrderedSetItem<Value>>(&self.set.tree, index = index);
 
         if !ordered_key_within_end<Value>(&item.value, self.upper, inclusive = self.upper_inclusive)
         {

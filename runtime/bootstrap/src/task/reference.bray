@@ -38,7 +38,7 @@ trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u6
     requires(trusted arena_retained(owner = owner))
     ensures(trusted arena_retained(owner = owner), trusted retained_option(owner = &result.0))
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -77,7 +77,7 @@ trusted internal func retain_locked(
         return (none, 7);
     }
 
-    let slot = trusted slot_at(entries, index);
+    let slot = slot_at(entries, index);
 
     if slot.generation != generation || slot.runtime != runtime || slot.control matches none
     {
@@ -99,12 +99,11 @@ trusted internal func retain_locked(
         )
         executes(total)
         borrows(slot.*)
-        uses(intrinsic)
     {
         return
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = trusted std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
+            pointer = std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
             runtime = runtime,
             handle = handle
         };
@@ -114,9 +113,9 @@ trusted internal func retain_locked(
 
     {
         let mut guard = trusted lock_cell(&reference);
-        let control = trusted guard.get();
+        let control = guard.get();
 
-        if !trusted retain(control)
+        if !retain(control)
         {
             return (none, 7);
         }
@@ -266,7 +265,7 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
 
         trusted initialized(owner, lock);
 
-        return trusted lock.lock();
+        return lock.lock();
     }
 
     trusted core.target.abort();
@@ -293,9 +292,9 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(owner);
-    let control = trusted guard.get();
+    let control = guard.get();
 
-    if !trusted retain(control)
+    if !retain(control)
     {
         trusted core.target.abort();
     }
@@ -303,7 +302,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     return
     {
         acquisition = Marker {},
-        pointer = trusted std.memory.shared_owner<Slot>(owner.pointer.address),
+        pointer = std.memory.shared_owner<Slot>(owner.pointer.address),
         runtime = owner.runtime,
         handle = owner.handle
     };

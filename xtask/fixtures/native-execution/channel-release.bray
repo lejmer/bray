@@ -9,9 +9,9 @@ func main()
     {
         case Ok((sender, receiver))
         {
-            assert(sender.try_send(1) matches Ok(_));
-            assert(receiver.try_receive() matches Received(_));
-            assert(sender.try_send(2) matches Ok(_));
+            assert(trusted sender.try_send(1) matches Ok(_));
+            assert(trusted receiver.try_receive() matches Received(_));
+            assert(trusted sender.try_send(2) matches Ok(_));
         }
         case Error(_) { panic("a small channel must fit in memory"); }
     }

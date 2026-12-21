@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::{
     CheckedMemoryOperationKind, MemoryAddressKind, MemoryOffsetUnit, MemoryReadKind, RawPlaceAccess, StorageAccessId,
-    StorageAccessPlan, StorageAccessPurpose, StorageProjection,
+    StorageAccessPurpose, StorageProjection,
 };
 use bray_ir::{
     MirBlockId, MirMemoryOperation, MirOperand, MirOperationContract, MirOperationKind, MirPlace, MirProjectionKind,
@@ -149,14 +149,7 @@ impl Lowerer<'_> {
         pointee: TypeId,
         range: Option<RawRange>,
     ) -> Result<MirPlace, LoweringError> {
-        let access = match (&range, self.raw_place_access(id)) {
-            (None, access) => access,
-            (Some(_), RawPlaceAccess::Borrow(kind)) => RawPlaceAccess::BorrowRange(kind),
-            (Some(_), RawPlaceAccess::Assign | RawPlaceAccess::Update) => {
-                RawPlaceAccess::BorrowRange(BorrowKind::Mutable)
-            }
-            (Some(_), _) => RawPlaceAccess::BorrowRange(BorrowKind::Shared),
-        };
+        let access = self.input.storage_plan().raw_place_access(id, range.is_some());
 
         let target = range.as_ref().map_or(pointee, |range| range.slice);
 
@@ -257,55 +250,5 @@ impl Lowerer<'_> {
             | RawPlaceAccess::Borrow(_)
             | RawPlaceAccess::BorrowRange(_) => place.project(MirProjectionKind::Dereference, target),
         })
-    }
-
-    /// Returns how the body uses the raw place that an access reaches. A borrow of the place, as in `&p.*`, plans its
-    /// own access through the borrow, which names the place's access. A use that changes the place decides over one that
-    /// only reads it, and an assignment that also reads the place, as `p.* += 1` does, needs what both need.
-    fn raw_place_access(&self, id: StorageAccessId) -> RawPlaceAccess {
-        let plan = self.input.storage_plan();
-
-        let uses = |access: &StorageAccessPlan| {
-            access.access() == id
-                || plan
-                    .borrow_for_plan(*access)
-                    .and_then(|borrow| plan.borrow_capability(borrow))
-                    .is_some_and(|borrow| borrow.access() == id)
-        };
-
-        let purposes = plan
-            .access_plans()
-            .iter()
-            .filter(|access| uses(access))
-            .map(|access| plan.effective_purpose(*access))
-            .collect::<Vec<_>>();
-
-        let observed = purposes
-            .iter()
-            .any(|purpose| purpose.transfers_value() || *purpose == StorageAccessPurpose::Read);
-
-        let access = purposes
-            .into_iter()
-            .map(|purpose| match purpose {
-                StorageAccessPurpose::Borrow(kind) => RawPlaceAccess::Borrow(kind),
-                StorageAccessPurpose::Assignment | StorageAccessPurpose::Write | StorageAccessPurpose::Initialize => {
-                    RawPlaceAccess::Assign
-                }
-                _ => RawPlaceAccess::Read,
-            })
-            .max_by_key(|access| match access {
-                RawPlaceAccess::Read => 0,
-                RawPlaceAccess::Borrow(BorrowKind::Shared) => 1,
-                RawPlaceAccess::Assign | RawPlaceAccess::Update => 2,
-                RawPlaceAccess::Borrow(BorrowKind::Mutable) => 3,
-                RawPlaceAccess::BorrowRange(_) => unreachable!("a single raw place has no range"),
-            })
-            .unwrap_or(RawPlaceAccess::Read);
-
-        if access == RawPlaceAccess::Assign && observed {
-            RawPlaceAccess::Update
-        } else {
-            access
-        }
     }
 }

@@ -90,7 +90,7 @@ internal struct RootCallback
             ensures(trusted root_callback_live(owner = &callback.acquisition))
             executes(pure, total) {};
 
-        trusted owned(&self);
+        owned(&self);
 
         let value = trusted callback_value(&self);
 
@@ -149,7 +149,7 @@ trusted internal func root_retain(pos context: usize)
 
         if acquired
         {
-            trusted revise_residency(value);
+            revise_residency(value);
 
             return;
         }
@@ -216,7 +216,7 @@ trusted internal func start_root_callback(pos owner: RootBorrow) -> RootCallback
     let value = trusted root_value(&owner);
     let mut count = core.atomic.load<usize, 1>(&value.callbacks);
 
-    trusted revise_residency(value);
+    revise_residency(value);
 
     while true
     {
@@ -284,7 +284,7 @@ trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.boots
     uses(raw_memory, unchecked_init)
 {
     let pointer = std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(&ROOT_CALLBACKS);
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {

@@ -17,7 +17,7 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func new_arena_identity() -> u64
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -108,7 +108,7 @@ trusted internal func admit(pos directory: &ArenaReference) -> Reference?
 {
     // This report allowance belongs to the task, independently of any frame's
     // body panic. Admission and recycling happen outside the host acquisition.
-    let mut failure_records = trusted bray.runtime.bootstrap.report.chain.admit(1);
+    let mut failure_records = bray.runtime.bootstrap.report.chain.admit(1);
 
     if failure_records.status != 0
     {
@@ -132,7 +132,7 @@ trusted internal func admit(pos directory: &ArenaReference) -> Reference?
     {
         let request =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -159,7 +159,7 @@ trusted internal func admit(pos directory: &ArenaReference) -> Reference?
             };
         };
 
-        if !trusted prepare_growth(&mut prepared, request)
+        if !prepare_growth(&mut prepared, request)
         {
             return none;
         }
@@ -180,7 +180,7 @@ internal func admit_locked(
 
     while true
     {
-        match consume trusted grow(entries, prepared)
+        match consume grow(entries, prepared)
         {
             case Ok(ready)
             {
@@ -193,7 +193,7 @@ internal func admit_locked(
         }
 
         let index = entries.free;
-        let slot = trusted slot_at(entries, index);
+        let slot = slot_at(entries, index);
 
         if slot.generation == 0x7fffffff
         {
@@ -218,13 +218,13 @@ internal func admit_locked(
         slot.arena_owner = internal std.memory.store_without_cleanup<(ArenaReference?)>(storage_owner);
 
         slot.control = internal std.memory.store_without_cleanup<std.sync.SpinLock<Control>>(
-            trusted std.sync.SpinLock<Control>(prepare(failure_records))
+            std.sync.SpinLock<Control>(prepare(failure_records))
         );
 
         entries.free = next;
         entries.active += 1;
 
-        let committed = trusted slot_at(entries, index);
+        let committed = slot_at(entries, index);
         let handle = std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index);
 
         let commit = trusted lambda(pos slot: &Slot, pos runtime: u64, pos handle: u64) -> Reference
@@ -238,7 +238,7 @@ internal func admit_locked(
             return
             {
                 acquisition = bray.runtime.bootstrap.task.Marker {},
-                pointer = trusted std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
+                pointer = std.memory.shared_owner<Slot>(std.memory.address_of<Slot>(slot)),
                 runtime = runtime,
                 handle = handle
             };
@@ -246,7 +246,7 @@ internal func admit_locked(
 
         // Initialization commits both the source claim and this storage pin.
         // Forward their actual canonical reference out of the host acquisition.
-        let reference: Reference? = trusted commit(&committed.*, runtime, handle);
+        let reference: Reference? = commit(&committed.*, runtime, handle);
 
         return Ok(reference);
     }
@@ -267,7 +267,7 @@ trusted internal func native_context_publication(pos pointer: DataPointer<Refere
 {
     let reference = trusted borrow_reference(&pointer);
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if !(control.phase matches Phase.Admitted) || control.registration != 0 || control.native_context != 0
     {

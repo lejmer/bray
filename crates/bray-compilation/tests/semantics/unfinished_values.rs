@@ -366,7 +366,7 @@ fn trusted_evidence_makes_a_value_a_part_of_the_value_that_cleanup_ends() {
 
             trusted destruct()
             {
-                let session: Session = trusted take(&self);
+                let session: Session = take(&self);
 
                 let vouch = trusted lambda(pos value: &Session, pos owner: &Holder)
                     ensures(trusted core.memory.part_of<Session, Holder>(value = value, owner = owner))
@@ -520,7 +520,7 @@ fn trusted_evidence_makes_a_value_a_part_in_generic_cleanup() {
 
             trusted destruct()
             {
-                let item: T = trusted take<T>(&self);
+                let item: T = take<T>(&self);
 
                 let vouch = trusted lambda(pos value: &T, pos owner: &Holder<T>)
                     ensures(trusted core.memory.part_of<T, Holder<T>>(value = value, owner = owner))
@@ -546,7 +546,7 @@ fn trusted_evidence_makes_a_matched_payload_a_part() {
 
             trusted finalize()
             {
-                let outcome: T? = trusted take<T>(&self);
+                let outcome: T? = take<T>(&self);
 
                 match consume outcome
                 {
@@ -600,7 +600,7 @@ fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
                 if self.active
                 {
                     self.active = false;
-                    let item: T? = trusted take<T>(&self);
+                    let item: T? = take<T>(&self);
 
                     let vouch = trusted lambda(pos value: &T?, pos owner: &Holder<T>)
                         ensures(trusted core.memory.part_of<T?, Holder<T>>(value = value, owner = owner))

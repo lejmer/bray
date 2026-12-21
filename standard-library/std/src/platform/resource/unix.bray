@@ -14,9 +14,9 @@ trusted internal func close(pos handle: u64) -> (std.platform.PlatformStatus, bo
     };
 
     // Linux and Darwin remove these unguarded descriptors before reporting close errors.
-    if trusted std.os.unix.close(descriptor) != 0
+    if std.os.unix.close(descriptor) != 0
     {
-        return (trusted internal std.platform.unix_error_status(), true);
+        return (internal std.platform.unix_error_status(), true);
     }
 
     return (internal std.platform.success_status(), true);

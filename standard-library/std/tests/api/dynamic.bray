@@ -35,7 +35,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
 
     let invalid: bytes = b"\0";
 
-    let invalid_result: Result<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError> = trusted library.symbol<
+    let invalid_result: Result<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError> = library.symbol<
         CStringLength
     >(&invalid[..]);
 
@@ -49,7 +49,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
     {
         let missing_name: bytes = b"bray_missing_symbol";
 
-        let missing: Result<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError> = trusted library.symbol<
+        let missing: Result<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError> = library.symbol<
             CStringLength
         >(&missing_name[..]);
 
@@ -63,7 +63,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
         let name: bytes = b"strlen";
 
         _ = std.testing.assert_ok<std.dynamic.DynamicSymbol<CStringLength>, std.ffi.ForeignError>(
-            trusted library.symbol<CStringLength>(&name[..])
+            library.symbol<CStringLength>(&name[..])
         );
     }
 

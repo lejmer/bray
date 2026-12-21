@@ -30,7 +30,7 @@ trusted internal func creation(
         trusted bray.runtime.bootstrap.scheduler.borrow_reference(&scheduler, scheduler)
     );
 
-    match consume create(scheduler_owner, none, limit)
+    match consume trusted create(scheduler_owner, none, limit)
     {
         case Ok(owner)
         {
@@ -77,7 +77,7 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
     );
 
-    match consume create(scheduler, execution, limit)
+    match consume trusted create(scheduler, execution, limit)
     {
         case Ok(owner) { return Ok(owner); }
         case Error((rejected_scheduler, rejected, status))
@@ -128,7 +128,7 @@ internal func create(
         return Error(rejected);
     }
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
     )
@@ -200,7 +200,7 @@ trusted internal func initialize(
             wait_service = wait_service,
             retire_service = retire_backing,
             destroy_service = destruction,
-            state = trusted std.sync.SpinLock<State>(
+            state = std.sync.SpinLock<State>(
                 {
                     next = 1,
                     entries = none
@@ -212,7 +212,7 @@ trusted internal func initialize(
     return
     {
         acquisition = Marker {},
-        pointer = trusted std.memory.shared_owner<Domain>(pointer)
+        pointer = std.memory.shared_owner<Domain>(pointer)
     };
 }
 
@@ -279,7 +279,7 @@ trusted internal func lock(pos owner: &Domain) -> std.sync.SpinLockGuard<State>
         trusted acquisition_for(owner = owner, marker = &result.acquisition)
     )
 {
-    return trusted owner.state.lock();
+    return owner.state.lock();
 }
 
 trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLockGuard<State>) -> &mut State
@@ -296,7 +296,7 @@ trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLoc
     )
     borrows(guard)
 {
-    return trusted guard.get();
+    return guard.get();
 }
 
 trusted internal func notify(pos owner: &Reference)
@@ -304,7 +304,7 @@ trusted internal func notify(pos owner: &Reference)
 {
     let value = trusted domain(owner);
 
-    bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(owner));
+    trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(owner));
 }
 
 @abi(c)
@@ -391,10 +391,10 @@ trusted internal func destroy_storage(pos owner: Reference)
     let (scheduler, owned_state, allocation) = trusted take(owner);
 
     {
-        let mut guard = trusted owned_state.lock();
-        let current = trusted guard.get();
+        let mut guard = owned_state.lock();
+        let current = guard.get();
 
-        if trusted count(&current.*) != 0
+        if count(&current.*) != 0
         {
             trusted core.target.abort();
         }
@@ -472,7 +472,7 @@ trusted internal func retire_backing(pos pointer: DataPointer<Reference>)
 
     // Detach the cycle before running deadline cleanup, while this local pin
     // keeps the execution alive through every callback and its cleanup.
-    close(owner);
+    trusted close(owner);
 
     trusted bray.runtime.bootstrap.execution.release_pin(trusted bray.runtime.bootstrap.execution.take_pin(backing));
 }

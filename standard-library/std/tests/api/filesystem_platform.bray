@@ -132,7 +132,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
         creation = std.fs.FileCreation.OpenExisting,
     );
 
-    let raw: u64 = try trusted std.fs.open_file_handle(&child, options = raw_options);
+    let raw: u64 = try std.fs.open_file_handle(&child, options = raw_options);
     let mut file_released: u32 = 9;
 
     let invalid_file_close: std.platform.PlatformStatus = trusted internal std.fs.platform_file_close(
@@ -143,7 +143,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     assert(invalid_file_close.category == 5 && file_released == 0);
 
-    let raw_close: (Result<unit, std.io.IoError>, bool) = trusted std.fs.close_file_handle(raw);
+    let raw_close: (Result<unit, std.io.IoError>, bool) = std.fs.close_file_handle(raw);
 
     assert(raw_close.1);
 

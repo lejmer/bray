@@ -14,7 +14,7 @@ trusted internal func windows_environment(
 {
     let count: usize = entries.length();
 
-    let mut ordered: std.memory.RawBuffer<usize> = match trusted std.memory.RawBuffer<usize>(capacity = count)
+    let mut ordered: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>(capacity = count)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
@@ -47,15 +47,15 @@ trusted internal func windows_environment(
         total += units;
         key_total += key_units;
 
-        trusted internal std.memory.initialize_spare<usize>(&mut ordered, index);
+        internal std.memory.initialize_spare<usize>(&mut ordered, index);
 
         index += 1;
     }
 
-    let mut keys: std.memory.RawBuffer<u16> = try trusted internal std.platform.zeroed_windows_text(key_total);
+    let mut keys: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(key_total);
     let key_units: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut keys);
 
-    let mut offsets: std.memory.RawBuffer<usize> = match trusted std.memory.RawBuffer<usize>(capacity = count)
+    let mut offsets: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>(capacity = count)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
@@ -67,14 +67,14 @@ trusted internal func windows_environment(
 
     while index < count
     {
-        trusted internal std.memory.initialize_spare<usize>(&mut offsets, key_offset);
+        internal std.memory.initialize_spare<usize>(&mut offsets, key_offset);
 
         let key: &[u8] = entries[index].key;
         let mut unit_index: usize = 0;
 
         while unit_index < key.length() / 2
         {
-            key_units[key_offset] = trusted internal windows_text_unit(key, unit_index);
+            key_units[key_offset] = internal windows_text_unit(key, unit_index);
             key_offset += 1;
             unit_index += 1;
         }
@@ -92,7 +92,7 @@ trusted internal func windows_environment(
 
     order.sort_unstable();
 
-    let mut storage: std.memory.RawBuffer<u16> = try trusted internal std.platform.zeroed_windows_text(total);
+    let mut storage: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(total);
     let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
     let values: &[usize] = trusted std.memory.initialized_slice<usize>(&ordered);
     let mut offset: usize = 0;
@@ -107,7 +107,7 @@ trusted internal func windows_environment(
 
         while unit_index < entry.key.length() / 2
         {
-            destination[offset] = trusted internal windows_text_unit(entry.key, unit_index);
+            destination[offset] = internal windows_text_unit(entry.key, unit_index);
             offset += 1;
             unit_index += 1;
         }
@@ -118,7 +118,7 @@ trusted internal func windows_environment(
 
         while unit_index < entry.value.length() / 2
         {
-            destination[offset] = trusted internal windows_text_unit(entry.value, unit_index);
+            destination[offset] = internal windows_text_unit(entry.value, unit_index);
             offset += 1;
             unit_index += 1;
         }
@@ -178,7 +178,7 @@ impl WindowsEnvironmentOrderedSequence = WindowsEnvironmentOrder(std.order.Order
         let left: usize = self.indices[index];
         let start: usize = self.offsets[left];
         let length: usize = self.entries[left].key.length() / 2;
-        let compared: i32 = trusted internal windows_environment_compare(&self.keys[start..start + length], value);
+        let compared: i32 = internal windows_environment_compare(&self.keys[start..start + length], value);
 
         if compared == 1
         {

@@ -25,7 +25,7 @@ internal func no_wait_link() -> WaitLink
 {
     return
     {
-        pointer = trusted std.memory.shared_pointer<Slot>(std.memory.null<Slot>())
+        pointer = std.memory.shared_pointer<Slot>(std.memory.null<Slot>())
     };
 }
 

@@ -29,7 +29,7 @@ struct Owner
     trusted destruct()
         uses(foreign_call)
     {
-        record(2);
+        trusted record(2);
         assert(self.value == 73);
     }
 }
@@ -43,7 +43,7 @@ internal callable MakeOwner =
 trusted func value(pos input: u64) -> u64
     uses(foreign_call)
 {
-    record(1);
+    trusted record(1);
 
     return input + 1;
 }
@@ -53,7 +53,7 @@ trusted func value(pos input: u64) -> u64
 trusted func nested(pos input: u64) -> u64
     uses(foreign_call)
 {
-    return reenter(input);
+    return trusted reenter(input);
 }
 
 @abi(c)
@@ -61,7 +61,7 @@ trusted func nested(pos input: u64) -> u64
 trusted func create() -> Owner
     uses(foreign_call)
 {
-    record(3);
+    trusted record(3);
 
     return
     {
@@ -81,17 +81,17 @@ func dispose(pos owner: Owner)
 trusted func returned_owner() -> u64
     uses(foreign_call)
 {
-    let before = count(2);
+    let before = trusted count(2);
 
     {
         let callback: MakeOwner = create;
-        let owner = callback();
+        let owner = trusted callback();
 
         assert(owner.value == 73);
-        assert(count(2) == before);
+        assert(trusted count(2) == before);
     }
 
-    assert(count(2) == before + 1);
+    assert(trusted count(2) == before + 1);
 
     return 73;
 }
@@ -101,5 +101,5 @@ trusted func returned_owner() -> u64
 trusted func closing() -> u64
     uses(foreign_call)
 {
-    return close_inside();
+    return trusted close_inside();
 }

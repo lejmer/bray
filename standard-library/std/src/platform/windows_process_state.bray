@@ -64,8 +64,8 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
     }
 
     let bytes: usize = required as usize * 2;
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal context_buffer(bytes);
-    let filled: bool = trusted internal fill_working_directory(&mut buffer, required = required);
+    let mut buffer: std.memory.RawBuffer<u8> = internal context_buffer(bytes);
+    let filled: bool = internal fill_working_directory(&mut buffer, required = required);
 
     if !filled
     {
@@ -77,7 +77,7 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
 
 trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 {
-    let owner: LocalAllocation = trusted internal native_arguments();
+    let owner: LocalAllocation = internal native_arguments();
     let mut total: usize = 0;
     let mut index: usize = 0;
 
@@ -128,7 +128,7 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
     uses(raw_memory)
 {
-    let mut owner: EnvironmentBlock = trusted internal native_environment();
+    let mut owner: EnvironmentBlock = internal native_environment();
 
     if std.memory.is_null<u16>(owner.pointer)
     {
@@ -136,7 +136,7 @@ trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, 
             let null_owner: EnvironmentBlock = owner;
         };
 
-        return Error(trusted internal windows_error_status());
+        return Error(internal windows_error_status());
     }
 
     let mut total: usize = 0;
@@ -313,13 +313,13 @@ trusted internal func environment_keys_equal(pos left: &[u8], pos right: &[u8]) 
         return false;
     }
 
-    let left_text: AlignedWindowsText = match trusted internal aligned_windows_text(left)
+    let left_text: AlignedWindowsText = match internal aligned_windows_text(left)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("the platform environment comparison cannot be allocated"); }
     };
 
-    let right_text: AlignedWindowsText = match trusted internal aligned_windows_text(right)
+    let right_text: AlignedWindowsText = match internal aligned_windows_text(right)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("the platform environment comparison cannot be allocated"); }
@@ -445,7 +445,7 @@ trusted internal func prepare_native_arguments_buffer(
     requires(trusted native_arguments_live(owner = &owner.identity))
     ensures(trusted native_arguments_live(owner = &owner.identity))
 {
-    return trusted internal std.memory.allocate_bytes(capacity = capacity);
+    return internal std.memory.allocate_bytes(capacity = capacity);
 }
 
 trusted internal func native_environment() -> EnvironmentBlock
@@ -613,13 +613,13 @@ trusted internal func prepare_native_environment_buffer(
     requires(trusted native_environment_live(owner = &owner.identity))
     ensures(trusted native_environment_live(owner = &owner.identity))
 {
-    return trusted internal std.memory.allocate_bytes(capacity = capacity);
+    return internal std.memory.allocate_bytes(capacity = capacity);
 }
 
 trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>, required: u32) -> bool
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let wide: std.memory.RawBuffer<u16> = match trusted internal zeroed_windows_text(required as usize)
+    let wide: std.memory.RawBuffer<u16> = match internal zeroed_windows_text(required as usize)
     {
         case Ok(value) { yield value; }
         case Error(_) { return false; }
@@ -636,7 +636,7 @@ trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuff
     }
 
     let count: usize = written as usize * 2;
-    let initialized: usize = trusted internal std.memory.fill_spare_bytes(buffer, value = 0, count = count);
+    let initialized: usize = internal std.memory.fill_spare_bytes(buffer, value = 0, count = count);
 
     trusted std.memory.set_initialized_count<u8>(buffer, count = initialized);
 

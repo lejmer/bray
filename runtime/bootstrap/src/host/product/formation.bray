@@ -53,19 +53,16 @@ trusted internal func commit_formation_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if !(product.state.phase matches Forming)
             {
                 trusted core.target.abort();
             }
 
-            trusted internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
-                &mut product.statics,
-                statics
-            );
+            internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(&mut product.statics, statics);
 
-            trusted internal std.memory.swap_values<(Execution?)>(&mut product.execution, execution);
+            internal std.memory.swap_values<(Execution?)>(&mut product.execution, execution);
 
             product.state.initialized = initialized;
             product.failure = failure;
@@ -127,7 +124,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
         }
     }
 
-    let initialized = trusted bray.runtime.bootstrap.host.initialize_host();
+    let initialized = bray.runtime.bootstrap.host.initialize_host();
 
     if initialized != 0
     {
@@ -135,7 +132,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
     }
 
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -147,9 +144,9 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
         if let ?products = host.products
         {
-            if let ?product = trusted find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key)
             {
-                if !trusted same_identity(product.identity, selected.identity)
+                if !same_identity(product.identity, selected.identity)
                 {
                     if product.provider matches ?_ || product.callers != 0 || !(product.state.phase matches Closed |
                         Failed)
@@ -192,7 +189,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
     {
         let reserved: ProductReservation =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -223,7 +220,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
             case Failed(status) { return unavailable(status); }
             case Grow(capacity)
             {
-                prepared = trusted internal bray.runtime.bootstrap.heap.try_buffer<Product>(capacity);
+                prepared = internal bray.runtime.bootstrap.heap.try_buffer<Product>(capacity);
 
                 if prepared matches none
                 {
@@ -243,7 +240,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
         if failure matches none && selected.static_count != 0
         {
-            statics = trusted internal bray.runtime.bootstrap.heap.try_buffer<StaticOwner>(selected.static_count);
+            statics = internal bray.runtime.bootstrap.heap.try_buffer<StaticOwner>(selected.static_count);
 
             if statics matches none
             {
@@ -333,7 +330,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
     let committed: Observation =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {

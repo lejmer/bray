@@ -1114,6 +1114,26 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::KeepIsolatedStorageUnreached
                 ),
             ),
+            Self::CheckingMissingTrustBoundary => Self::quality_source(
+                &[],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::AddTrustBoundary],
+                        args: &[],
+                    },
+                ],
+            ),
+            Self::CheckingRedundantTrustBoundary => Self::quality_source(
+                &[],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::RemoveTrustBoundary],
+                        args: &[],
+                    },
+                ],
+            ),
             Self::CheckingCircularBorrow => Self::quality_source(
                 &[],
                 related_note_components!(

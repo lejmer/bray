@@ -24,7 +24,7 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
         return 4;
     }
 
-    match consume trusted value.workers.claim()
+    match consume value.workers.claim()
     {
         case none { return 0; }
         case ?attempt
@@ -35,11 +35,11 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
                 call = worker_callback
             };
 
-            match consume bray.runtime.bootstrap.worker.create_execution(trusted pin(owner), callback)
+            match consume trusted bray.runtime.bootstrap.worker.create_execution(trusted pin(owner), callback)
             {
                 case Ok(service)
                 {
-                    _ = trusted attempt.publish(service);
+                    _ = attempt.publish(service);
 
                     return 0;
                 }
@@ -60,14 +60,14 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
 trusted internal func announce_blocking(pos entering: bool)
     uses(intrinsic)
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return;
     }
 
-    if !has_execution(&selected) || !(trusted context(&selected)).worker_attached
+    if !trusted has_execution(&selected) || !(trusted context(&selected)).worker_attached
     {
         return;
     }
@@ -117,14 +117,14 @@ trusted internal func workers_startup() -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }

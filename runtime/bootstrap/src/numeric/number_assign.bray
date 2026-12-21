@@ -9,9 +9,9 @@ using internal bray.runtime.bootstrap.numeric.integer;
 trusted internal func copy_from(pos value: &mut Number, pos source: &Number)
     ensures(isolated(storage = source.*, from = value))
 {
-    let words = trusted bray.runtime.bootstrap.numeric.integer.read_words(&source.mantissa);
+    let words = bray.runtime.bootstrap.numeric.integer.read_words(&source.mantissa);
 
-    trusted bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, words);
+    bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, words);
     value.negative = source.negative;
     value.kind = source.kind;
     value.scale = source.scale;
@@ -30,7 +30,7 @@ trusted internal func set_integer(pos value: &mut Number, pos integer: u64)
         yield 1;
     };
 
-    trusted bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, &words[0..count]);
+    bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, &words[0..count]);
     value.negative = false;
     value.kind = 0;
     value.scale = 0;
@@ -41,7 +41,7 @@ trusted internal func round_assign(pos value: &mut Number, pos precision: usize)
     let mut scratch: [u64; 32] = [0; 32];
 
     {
-        let source = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+        let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
         let mut index: usize = 0;
 
         while index < source.length()
@@ -54,7 +54,7 @@ trusted internal func round_assign(pos value: &mut Number, pos precision: usize)
     let negative: bool = value.negative;
     let scale: i64 = value.scale;
 
-    trusted store_rounded(value, &mut scratch[..], scale, negative, precision);
+    store_rounded(value, &mut scratch[..], scale, negative, precision);
 }
 
 trusted internal func store_rounded(
@@ -120,7 +120,7 @@ trusted internal func store_rounded(
         result_scale += std.numeric.truncate_to<i64>(shift);
     }
 
-    trusted bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, &words[0..count]);
+    bray.runtime.bootstrap.numeric.integer.write_from(&mut value.mantissa, &words[0..count]);
     value.scale = result_scale;
     value.negative = negative;
     value.kind = 0;
@@ -133,7 +133,7 @@ trusted internal func product_assign(pos value: &mut Number, pos factor: &Number
         bray.runtime.bootstrap.numeric.integer.word_count(&value.mantissa) > 16 ||
         bray.runtime.bootstrap.numeric.integer.word_count(&factor.mantissa) > 16
     {
-        let replacement = trusted product(&value.*, factor, precision);
+        let replacement = product(&value.*, factor, precision);
 
         value.* = replacement;
 
@@ -145,13 +145,13 @@ trusted internal func product_assign(pos value: &mut Number, pos factor: &Number
     let scale: i64 = value.scale + factor.scale;
 
     {
-        let left = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
-        let right = trusted bray.runtime.bootstrap.numeric.integer.read_words(&factor.mantissa);
+        let left = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+        let right = bray.runtime.bootstrap.numeric.integer.read_words(&factor.mantissa);
 
         bray.runtime.bootstrap.numeric.integer.multiply_to(left, right, &mut scratch[..]);
     }
 
-    trusted store_rounded(value, &mut scratch[..], scale, negative, precision);
+    store_rounded(value, &mut scratch[..], scale, negative, precision);
 }
 
 trusted internal func square_assign(pos value: &mut Number, pos precision: usize)
@@ -160,7 +160,7 @@ trusted internal func square_assign(pos value: &mut Number, pos precision: usize
         &value.mantissa
     ) > 16
     {
-        let replacement = trusted product(&value.*, &value.*, precision);
+        let replacement = product(&value.*, &value.*, precision);
 
         value.* = replacement;
 
@@ -171,12 +171,12 @@ trusted internal func square_assign(pos value: &mut Number, pos precision: usize
     let scale: i64 = value.scale * 2;
 
     {
-        let source = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+        let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
 
         bray.runtime.bootstrap.numeric.integer.multiply_to(source, source, &mut scratch[..]);
     }
 
-    trusted store_rounded(value, &mut scratch[..], scale, false, precision);
+    store_rounded(value, &mut scratch[..], scale, false, precision);
 }
 
 trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u64, pos precision: usize)
@@ -185,7 +185,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
         &value.mantissa
     ) > 16
     {
-        let replacement = trusted divide_small(&value.*, divisor, precision);
+        let replacement = divide_small(&value.*, divisor, precision);
 
         value.* = replacement;
 
@@ -197,7 +197,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
         return;
     }
 
-    let bits: usize = trusted bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa);
+    let bits: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa);
     let desired: usize = precision + 4 + bray.runtime.bootstrap.numeric.integer.significant_bits(divisor);
 
     let shift: usize = if desired > bits
@@ -214,7 +214,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
     let mut inexact: bool = false;
 
     {
-        let source = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+        let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
 
         inexact = bray.runtime.bootstrap.numeric.integer.divide_word_slice(
             source,
@@ -232,7 +232,7 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
     let scale: i64 = value.scale - std.numeric.truncate_to<i64>(shift);
     let negative: bool = value.negative;
 
-    trusted store_rounded(value, &mut scratch[..], scale, negative, precision);
+    store_rounded(value, &mut scratch[..], scale, negative, precision);
 }
 
 trusted internal func combine_assign(
@@ -249,11 +249,11 @@ trusted internal func combine_assign(
     {
         let replacement = if subtract
         {
-            yield trusted difference(&value.*, right, precision);
+            yield difference(&value.*, right, precision);
         }
         else
         {
-            yield trusted sum(&value.*, right, precision);
+            yield sum(&value.*, right, precision);
         };
 
         value.* = replacement;
@@ -272,22 +272,22 @@ trusted internal func combine_assign(
 
     if is_zero(right)
     {
-        trusted round_assign(value, precision);
+        round_assign(value, precision);
 
         return;
     }
 
     if is_zero(&value.*)
     {
-        trusted copy_from(value, right);
+        copy_from(value, right);
         value.negative = right_negative;
-        trusted round_assign(value, precision);
+        round_assign(value, precision);
 
         return;
     }
 
-    let a_top: i64 = trusted exponent(&value.*);
-    let b_top: i64 = trusted exponent(right);
+    let a_top: i64 = exponent(&value.*);
+    let b_top: i64 = exponent(right);
 
     let top: i64 = if a_top > b_top
     {
@@ -328,8 +328,8 @@ trusted internal func combine_assign(
     let mut index: usize = 0;
 
     {
-        let left_words = trusted bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
-        let right_words = trusted bray.runtime.bootstrap.numeric.integer.read_words(&right.mantissa);
+        let left_words = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
+        let right_words = bray.runtime.bootstrap.numeric.integer.read_words(&right.mantissa);
         let left_shift: i64 = value.scale - scale;
         let right_shift: i64 = right.scale - scale;
 
@@ -365,5 +365,5 @@ trusted internal func combine_assign(
         &mut scratch[0..count]
     );
 
-    trusted store_rounded(value, &mut scratch[..], scale, negative, precision);
+    store_rounded(value, &mut scratch[..], scale, negative, precision);
 }

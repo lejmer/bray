@@ -110,14 +110,14 @@ trusted internal func native_scope_enter(
     ensures(trusted native_scope_initialized(owner = &storage))
     uses(intrinsic)
 {
-    trusted validate_native_scope(bytes, align);
+    validate_native_scope(bytes, align);
 
     if isolate > 1
     {
         trusted core.target.abort();
     }
 
-    return trusted publish_native_scope(&storage, trusted entry_scope(isolate != 0), bytes = bytes, align = align);
+    return trusted publish_native_scope(&storage, entry_scope(isolate != 0), bytes = bytes, align = align);
 }
 
 trusted internal func validate_native_scope(pos bytes: usize, pos align: usize)
@@ -220,7 +220,7 @@ trusted internal func native_scope_finish(pos storage: DataPointer<u8>) -> u32
     let take = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>) -> EntryScope
         requires(trusted native_scope_initialized(owner = storage))
         ensures(trusted entry_scope_owned(owner = &result))
-        uses(raw_memory, intrinsic)
+        uses(raw_memory)
     {
         let permit = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>)
             requires(trusted native_scope_initialized(owner = storage))
@@ -252,7 +252,7 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
         ensures(trusted bray.runtime.bootstrap.entry.native_entry())
     }
 {
-    let selected = trusted current();
+    let selected = current();
 
     if !isolate
     {
@@ -288,7 +288,7 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
         };
     }
 
-    let cleared = trusted bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>());
+    let cleared = bray.runtime.bootstrap.host.execution_context(std.memory.null<u8>());
 
     let status = match consume cleared
     {
@@ -336,7 +336,7 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
             trusted optional_current(owner = &result.2),
             result.1 matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result.1)
         )
-        uses(raw_memory, intrinsic)
+        uses(raw_memory)
     {
         return (
             trusted std.memory.read<Current>(std.memory.address_of<Current>(&owner.current)),

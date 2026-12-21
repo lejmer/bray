@@ -320,7 +320,7 @@ fn production_guard_reacquisition_retains_original_lock_dependency() {
             ensures(trusted std.sync.mutex.acquired(&result.acquisition))
         {
             let mutex = guard.owner();
-            guard.unlock();
+            trusted guard.unlock();
             return mutex.lock();
         }
     "#,

@@ -347,7 +347,7 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "forwarded_task_cannot_create_witness",
-        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let forwarded = api.forward<Task<api.Marker>>(task); let value = try await forwarded.join(); api.observe(&value);",
+        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let forwarded = api.forward<Task<api.Marker>>(task); let value = try await forwarded.join(); trusted api.observe(&value);",
         false,
     ),
     (
@@ -472,38 +472,38 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "opaque_future_fabricated_after_completion",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); };let value = await pending;if !choice { api.observe(&value); }",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); };let value = await pending;if !choice { trusted api.observe(&value); }",
         false,
     ),
     (
         "opaque_task_fabricated_after_completion",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); };let task = pending.start(); let value = try await task.join();if !choice { api.observe(&value); }",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); };let task = pending.start(); let value = try await task.join();if !choice { trusted api.observe(&value); }",
         false,
     ),
     (
         "returned_task_outcome_fabricated",
         r"let result = await api.task_result(api.Marker {}, choice);
-            if let RunResult.Completed(value) = result { api.observe(&value); }",
+            if let RunResult.Completed(value) = result { trusted api.observe(&value); }",
         false,
     ),
     (
         "unknown_alternative",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; let value = await pending; api.observe(&value);",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "unknown_selected",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; if !choice { let value = await pending; api.observe(&value); }",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; if !choice { let value = await pending; trusted api.observe(&value); }",
         false,
     ),
     (
         "unknown_mutated_selector",
-        r"let mut selected = choice; let pending = if selected { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; selected = true; let value = await pending; api.observe(&value);",
+        r"let mut selected = choice; let pending = if selected { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; selected = true; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "copied_guard_normal",
-        r"let mut run = choice; let pending = api.only<api.Marker>(api.Marker {}, run); run = false; let value = await pending; api.observe(&value);",
+        r"let mut run = choice; let pending = api.only<api.Marker>(api.Marker {}, run); run = false; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
@@ -513,22 +513,22 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "both_fabricated",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.Marker {}); } else { yield api.other<api.Marker>(api.Marker {}); }; let value = await pending; api.observe(&value);",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.Marker {}); } else { yield api.other<api.Marker>(api.Marker {}); }; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "left_fabricated",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.Marker {}); } else { yield api.other<api.Marker>(api.make()); }; let value = await pending; api.observe(&value);",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.Marker {}); } else { yield api.other<api.Marker>(api.make()); }; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "right_fabricated",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; let value = await pending; api.observe(&value);",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "selected_fabrication",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; if !choice { let value = await pending; api.observe(&value); }",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; if !choice { let value = await pending; trusted api.observe(&value); }",
         false,
     ),
     (
@@ -538,12 +538,12 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "diverging_or_fabrication",
-        r"let pending = if choice { yield api.only<api.Marker>(api.make(), false); } else { yield api.only<api.Marker>(api.Marker {}, true); }; let value = await pending; api.observe(&value);",
+        r"let pending = if choice { yield api.only<api.Marker>(api.make(), false); } else { yield api.only<api.Marker>(api.Marker {}, true); }; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
         "mutated_selector_fabrication",
-        r"let mut selected = choice; let pending = if selected { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; selected = true; let value = await pending; api.observe(&value);",
+        r"let mut selected = choice; let pending = if selected { yield api.pass<api.Marker>(api.make()); } else { yield api.other<api.Marker>(api.Marker {}); }; selected = true; let value = await pending; trusted api.observe(&value);",
         false,
     ),
     (
@@ -563,7 +563,7 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "swap_fabrication",
-        r"let pending = if choice { yield api.swap<api.Marker>(api.make(), api.Marker {}); } else { yield api.swap<api.Marker>(api.make(), api.Marker {}); }; let (left, right) = await pending; api.observe(&left);",
+        r"let pending = if choice { yield api.swap<api.Marker>(api.make(), api.Marker {}); } else { yield api.swap<api.Marker>(api.make(), api.Marker {}); }; let (left, right) = await pending; trusted api.observe(&left);",
         false,
     ),
     (
@@ -578,12 +578,12 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "task_cancel_fabrication",
-        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let value = try await task.cancel(); api.observe(&value);",
+        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let value = try await task.cancel(); trusted api.observe(&value);",
         false,
     ),
     (
         "task_unknown_alternative",
-        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; let task = pending.start(); let value = try await task.join(); api.observe(&value);",
+        r"let pending = if choice { yield api.pass<api.Marker>(api.make()); } else { yield api.opaque(api.Marker {}); }; let task = pending.start(); let value = try await task.join(); trusted api.observe(&value);",
         false,
     ),
     (
@@ -653,17 +653,17 @@ const CASES: &[(&str, &str, bool)] = &[
     ),
     (
         "task_fabrication",
-        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let value = try await task.join(); api.observe(&value);",
+        r"let task = api.pass<api.Marker>(api.Marker {}).start(); let value = try await task.join(); trusted api.observe(&value);",
         false,
     ),
     (
         "captured_guard_unselected",
-        r"let marker = if choice { yield api.make(); } else { yield api.Marker {}; }; let pending = api.pass<api.Marker>(marker); if !choice { let value = await pending; api.observe(&value); }",
+        r"let marker = if choice { yield api.make(); } else { yield api.Marker {}; }; let pending = api.pass<api.Marker>(marker); if !choice { let value = await pending; trusted api.observe(&value); }",
         false,
     ),
     (
         "captured_guard_mutated",
-        r"let mut selected = choice; let marker = if selected { yield api.make(); } else { yield api.Marker {}; }; let pending = api.pass<api.Marker>(marker); selected = true; if selected { let value = await pending; api.observe(&value); }",
+        r"let mut selected = choice; let marker = if selected { yield api.make(); } else { yield api.Marker {}; }; let pending = api.pass<api.Marker>(marker); selected = true; if selected { let value = await pending; trusted api.observe(&value); }",
         false,
     ),
     (

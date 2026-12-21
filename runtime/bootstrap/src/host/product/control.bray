@@ -41,11 +41,11 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
         return current;
     }
 
-    let identity = trusted bray.runtime.bootstrap.host.current_native_thread_identity();
+    let identity = bray.runtime.bootstrap.host.current_native_thread_identity();
 
     if operation == 10 || operation == 11
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -58,7 +58,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
         {
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-            yield if let ?domain = trusted domain_in_host(host, identity, key)
+            yield if let ?domain = domain_in_host(host, identity, key)
             {
                 yield operation == 11 && domain.depth != 0 || operation == 10 && domain.depth == 0;
             }

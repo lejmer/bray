@@ -85,7 +85,7 @@ trusted internal func enter_attachment_locked(
 
     if identity != 0
     {
-        let selected = trusted find_attachment(storage, identity, 0);
+        let selected = find_attachment(storage, identity, 0);
 
         match consume selected
         {
@@ -116,7 +116,7 @@ trusted internal func enter_attachment_locked(
 
     let active = previous + 1;
 
-    let inserted: bool = match consume trusted insert_attachment(storage, next, native_thread, prepared)
+    let inserted: bool = match consume insert_attachment(storage, next, native_thread, prepared)
     {
         case Ok(inserted) { yield inserted; }
         case Error(capacity) { return Error(capacity); }
@@ -131,11 +131,11 @@ trusted internal func enter_attachment_locked(
 
     let pointer: DataPointer<u8> = trusted core.target.from_exposed_address<u8>(address = next as usize);
 
-    let context = trusted internal std.thread.platform_thread_storage_store(storage.cleanup_key, pointer);
+    let context = internal std.thread.platform_thread_storage_store(storage.cleanup_key, pointer);
 
     let published: std.platform.PlatformStatus = if context.category == 0
     {
-        yield trusted internal std.thread.platform_thread_storage_store(key, pointer);
+        yield internal std.thread.platform_thread_storage_store(key, pointer);
     }
     else
     {
@@ -144,10 +144,10 @@ trusted internal func enter_attachment_locked(
 
     if published.category != 0
     {
-        _ = trusted internal std.thread.platform_thread_storage_store(storage.cleanup_key, std.memory.null<u8>());
+        _ = internal std.thread.platform_thread_storage_store(storage.cleanup_key, std.memory.null<u8>());
 
         {
-            let selected = trusted find_attachment(storage, next, 0);
+            let selected = find_attachment(storage, next, 0);
 
             match consume selected
             {

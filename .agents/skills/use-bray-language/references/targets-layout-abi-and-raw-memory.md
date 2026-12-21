@@ -523,17 +523,16 @@ trusted func stop_now() -> never
     trusted core.target.abort();
 }
 
-trusted func impossible() -> never
+func impossible() -> never
     requires(false)
-    uses(intrinsic)
 {
-    trusted core.target.unreachable();
+    core.target.unreachable();
 }
 ```
 
 Address exposure discards provenance. Reconstruction restores only an address-shaped raw pointer and establishes none of the conditions required for access. `address_equal` and `address_less` compare target-width exposed addresses, not provenance or allocation identity.
 
-A single-thread fence orders observations on the current thread, including code that interrupts it, and creates no hardware synchronization edge. A hardware fence performs a target synchronization fence. Both reject `Relaxed`. `spin_loop_hint` neither yields a task nor observes cancellation. `abort` skips cleanup and propagation, `debugger_trap` may continue after debugger resumption, and `unreachable` terminates a violated trusted reachability claim.
+A single-thread fence orders observations on the current thread, including code that interrupts it, and creates no hardware synchronization edge. A hardware fence performs a target synchronization fence. Both reject `Relaxed`. `spin_loop_hint` neither yields a task nor observes cancellation. `abort` skips cleanup and propagation, `debugger_trap` may continue after debugger resumption, and `unreachable` has the requirement `false`, so it is valid only where the point is proven unreachable. Use `panic` or `abort` for a point that can't be proven unreachable.
 
 ## Inline assembly
 

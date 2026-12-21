@@ -73,9 +73,9 @@ trusted internal func platform_file_flush(pos handle: u64) -> std.platform.Platf
         case Error(status) { return status; }
     };
 
-    if trusted std.os.unix.flush(native_descriptor) != 0
+    if std.os.unix.flush(native_descriptor) != 0
     {
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 
     return internal std.platform.success_status();
@@ -118,7 +118,7 @@ trusted internal func prepare_file_seek(
         case _ { return Error(internal std.platform.invalid_input_status()); }
     };
 
-    let result: i64 = trusted std.os.unix.seek(
+    let result: i64 = std.os.unix.seek(
         native_descriptor,
         offset = std.numeric.truncate_to<i64>(offset_bits),
         origin = native_origin,
@@ -126,7 +126,7 @@ trusted internal func prepare_file_seek(
 
     if result < 0
     {
-        return Error(trusted internal std.platform.unix_error_status());
+        return Error(internal std.platform.unix_error_status());
     }
 
     return Ok(std.numeric.truncate_to<u64>(result));
@@ -166,15 +166,11 @@ trusted internal func prepare_file_open(
                 is_open = false,
             };
 
-            let native_descriptor: i32 = trusted std.os.unix.open_file(
-                terminated_path.pointer,
-                flags = flags,
-                mode = 438,
-            );
+            let native_descriptor: i32 = std.os.unix.open_file(terminated_path.pointer, flags = flags, mode = 438);
 
             if native_descriptor < 0
             {
-                return Error(trusted internal std.platform.unix_error_status());
+                return Error(internal std.platform.unix_error_status());
             }
 
             owner.handle = std.numeric.truncate_to<u64>(native_descriptor);
@@ -199,9 +195,7 @@ trusted internal func platform_path_create_directory(pos path: PlatformPath) -> 
     {
         case Ok(terminated_path)
         {
-            return trusted internal path_operation_status(
-                trusted std.os.unix.create_directory(terminated_path.pointer, mode = 511)
-            );
+            return internal path_operation_status(std.os.unix.create_directory(terminated_path.pointer, mode = 511));
         }
         case Error(status) { return status; }
     }
@@ -220,7 +214,7 @@ trusted internal func platform_path_remove_file(pos path: PlatformPath) -> std.p
     {
         case Ok(terminated_path)
         {
-            return trusted internal path_operation_status(trusted std.os.unix.remove_file(terminated_path.pointer));
+            return internal path_operation_status(std.os.unix.remove_file(terminated_path.pointer));
         }
         case Error(status) { return status; }
     }
@@ -239,9 +233,7 @@ trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> 
     {
         case Ok(terminated_path)
         {
-            return trusted internal path_operation_status(
-                trusted std.os.unix.remove_directory(terminated_path.pointer)
-            );
+            return internal path_operation_status(std.os.unix.remove_directory(terminated_path.pointer));
         }
         case Error(status) { return status; }
     }
@@ -274,8 +266,8 @@ trusted internal func platform_path_rename(
             {
                 case Ok(destination_path)
                 {
-                    return trusted internal path_operation_status(
-                        trusted std.os.unix.rename_path(source_path.pointer, destination = destination_path.pointer)
+                    return internal path_operation_status(
+                        std.os.unix.rename_path(source_path.pointer, destination = destination_path.pointer)
                     );
                 }
                 case Error(status) { return status; }
@@ -335,7 +327,7 @@ trusted internal func path_operation_status(pos result: i32) -> std.platform.Pla
 {
     if result != 0
     {
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 
     return internal std.platform.success_status();
@@ -350,14 +342,14 @@ trusted internal func platform_file_metadata_value(pos handle: u64) -> Result<Fi
     };
 
     let mut storage: [u64; 18] = [0; 18];
-    let data: DataPointer<u8> = trusted internal unix_status_storage(&mut storage);
+    let data: DataPointer<u8> = internal unix_status_storage(&mut storage);
 
-    if trusted std.os.unix.file_status(native_descriptor, status = data) != 0
+    if std.os.unix.file_status(native_descriptor, status = data) != 0
     {
-        return Error(trusted internal unix_io_error());
+        return Error(internal unix_io_error());
     }
 
-    return trusted internal unix_metadata(&storage[..]);
+    return internal unix_metadata(&storage[..]);
 }
 
 trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Result<FileMetadata, std.io.IoError>
@@ -374,14 +366,14 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
         {
             let mut storage: [u64; 18] = [0; 18];
 
-            let data: DataPointer<u8> = trusted internal unix_status_storage(&mut storage);
+            let data: DataPointer<u8> = internal unix_status_storage(&mut storage);
 
-            if trusted std.os.unix.path_status(terminated_path.pointer, status = data) != 0
+            if std.os.unix.path_status(terminated_path.pointer, status = data) != 0
             {
-                return Error(trusted internal unix_io_error());
+                return Error(internal unix_io_error());
             }
 
-            return trusted internal unix_metadata(&storage[..]);
+            return internal unix_metadata(&storage[..]);
         }
         case Error(status) { return Error(internal std.io.platform_status_error(status)); }
     }
@@ -432,14 +424,14 @@ trusted internal func native_directory_open(
     {
         case Ok(terminated_path)
         {
-            let directory: DataPointer<u8> = trusted std.os.unix.open_directory(terminated_path.pointer);
+            let directory: DataPointer<u8> = std.os.unix.open_directory(terminated_path.pointer);
 
             if std.memory.is_null<u8>(directory)
             {
-                return Error(trusted internal unix_io_error());
+                return Error(internal unix_io_error());
             }
 
-            return Ok(trusted internal std.platform.pointer_handle(directory));
+            return Ok(internal std.platform.pointer_handle(directory));
         }
         case Error(status) { return Error(internal std.io.platform_status_error(status)); }
     }
@@ -455,25 +447,25 @@ trusted internal func native_directory_next(
     requires(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_init)
 {
-    let directory: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
-    let descriptor: i32 = trusted std.os.unix.directory_descriptor(directory);
+    let directory: DataPointer<u8> = internal std.platform.handle_pointer(handle);
+    let descriptor: i32 = std.os.unix.directory_descriptor(directory);
 
     if descriptor < 0
     {
-        return Error(trusted internal unix_io_error());
+        return Error(internal unix_io_error());
     }
 
     loop
     {
-        trusted internal std.platform.clear_unix_error();
+        internal std.platform.clear_unix_error();
 
-        let name: DataPointer<u8> = trusted internal next_unix_directory_name(directory);
+        let name: DataPointer<u8> = internal next_unix_directory_name(directory);
 
         if core.memory.is_null<u8>(name)
         {
-            if trusted internal std.platform.unix_error_code() != 0
+            if internal std.platform.unix_error_code() != 0
             {
-                return Error(trusted internal unix_io_error());
+                return Error(internal unix_io_error());
             }
 
             let exhausted: NativeDirectoryEntry? = none;
@@ -521,17 +513,17 @@ trusted internal func native_directory_next(
 
         let mut storage: [u64; 18] = [0; 18];
 
-        let data: DataPointer<u8> = trusted internal unix_status_storage(&mut storage);
+        let data: DataPointer<u8> = internal unix_status_storage(&mut storage);
 
-        if trusted std.os.unix.file_status_at(descriptor, name, status = data, flags = 0) != 0
+        if std.os.unix.file_status_at(descriptor, name, status = data, flags = 0) != 0
         {
-            return Error(trusted internal unix_io_error());
+            return Error(internal unix_io_error());
         }
 
         let entry: NativeDirectoryEntry =
         {
             length = length,
-            metadata = try trusted internal unix_metadata(&storage[..]),
+            metadata = try internal unix_metadata(&storage[..]),
         };
 
         let mut result: NativeDirectoryEntry? = none;
@@ -547,11 +539,11 @@ trusted internal func native_directory_close_handle(
     pos terminal: bool
 ) -> (std.platform.PlatformStatus, bool)
 {
-    let closed: i32 = trusted std.os.unix.close_directory(trusted internal std.platform.handle_pointer(handle));
+    let closed: i32 = std.os.unix.close_directory(internal std.platform.handle_pointer(handle));
 
     if closed != 0
     {
-        return (trusted internal std.platform.unix_error_status(), true);
+        return (internal std.platform.unix_error_status(), true);
     }
 
     return (internal std.platform.success_status(), true);
@@ -653,7 +645,7 @@ trusted internal func unix_metadata(pos storage: &[u64]) -> Result<FileMetadata,
 trusted internal func next_unix_directory_name(pos directory: DataPointer<u8>) -> DataPointer<u8>
     ensures(core.memory.is_null<u8>(result) || trusted core.memory.nul_terminated_read(pointer = result))
 {
-    let entry: DataPointer<u8> = trusted std.os.unix.read_directory(directory);
+    let entry: DataPointer<u8> = std.os.unix.read_directory(directory);
 
     if core.memory.is_null<u8>(entry)
     {
@@ -699,5 +691,5 @@ trusted internal func unix_dot_entry(pos name: DataPointer<u8>, length: usize) -
 
 trusted internal func unix_io_error() -> std.io.IoError
 {
-    return internal std.io.platform_status_error(trusted internal std.platform.unix_error_status());
+    return internal std.io.platform_status_error(internal std.platform.unix_error_status());
 }

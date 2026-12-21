@@ -62,11 +62,11 @@ struct Sender<T>
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
 
-        trusted internal retain_counter(&shared.owners);
+        internal retain_counter(&shared.owners);
 
-        let owner = trusted internal std.channel.owner.from_core<T>(self.owner.core.address);
+        let owner = internal std.channel.owner.from_core<T>(self.owner.core.address);
 
-        trusted internal retain_counter(&shared.senders);
+        internal retain_counter(&shared.senders);
 
         return
         {
@@ -93,7 +93,7 @@ struct Sender<T>
         authorize(&owner.instance);
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
-        let mut pending: PendingValue<T> = trusted PendingValue<T>(value);
+        let mut pending: PendingValue<T> = PendingValue<T>(value);
 
         // The event ends after the registration, which takes it out of the queue first.
         let mut event: std.task.TaskEvent? = none;
@@ -123,14 +123,14 @@ struct Sender<T>
                     {
                         _ = channel.send_waiters.remove(registration.ticket);
 
-                        yield trusted pending.take();
+                        yield pending.take();
                     };
 
-                    trusted registration.complete();
+                    registration.complete();
 
                     let closed_failure: SendError<T> = .Closed(closed_message);
 
-                    trusted channel.wake_waiters();
+                    channel.wake_waiters();
 
                     return Error(closed_failure);
                 }
@@ -141,9 +141,9 @@ struct Sender<T>
                     assert(pending.storage.is_absent(), "a completed rendezvous left its message pending");
 
                     channel.send_waiters.pop_head();
-                    trusted registration.complete();
+                    registration.complete();
 
-                    trusted channel.wake_waiters();
+                    channel.wake_waiters();
 
                     return Ok(unit);
                 }
@@ -159,14 +159,14 @@ struct Sender<T>
                     else
                     {
                         channel.send_waiters.pop_head();
-                        trusted registration.complete();
+                        registration.complete();
 
-                        trusted channel.wake_waiters();
+                        channel.wake_waiters();
 
                         return Ok(unit);
                     }
 
-                    trusted channel.wake_waiters();
+                    channel.wake_waiters();
                 }
 
                 let mut recorded: bool = false;
@@ -191,11 +191,11 @@ struct Sender<T>
             }
             else
             {
-                event = trusted internal std.task.event();
+                event = internal std.task.event();
             }
         }
 
-        let unreachable_message: T = trusted pending.take();
+        let unreachable_message: T = pending.take();
         let unreachable_failure: SendError<T> = .Closed(unreachable_message);
 
         return Error(unreachable_failure);
@@ -217,7 +217,7 @@ struct Sender<T>
 
         authorize(&self.owner.instance);
 
-        let mut pending: PendingValue<T> = trusted PendingValue<T>(value);
+        let mut pending: PendingValue<T> = PendingValue<T>(value);
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
         let mut state = shared.state.lock();
         let channel: &mut ChannelState<T> = state.get();
@@ -230,20 +230,20 @@ struct Sender<T>
 
         if !channel.receiver_open
         {
-            let closed_failure: TrySendError<T> = .Closed(trusted pending.take());
+            let closed_failure: TrySendError<T> = .Closed(pending.take());
 
             return Error(closed_failure);
         }
 
         if !channel.send_waiters.is_empty() || !channel.send_can_commit()
         {
-            let full_failure: TrySendError<T> = .Full(trusted pending.take());
+            let full_failure: TrySendError<T> = .Full(pending.take());
 
             return Error(full_failure);
         }
 
         trusted channel.store_message(&mut pending);
-        trusted channel.wake_waiters();
+        channel.wake_waiters();
 
         return Ok(unit);
     }
@@ -350,24 +350,22 @@ struct Receiver<T>
 
                 if channel.receive_waiters.is_head(registration.ticket) && channel.length > 0
                 {
-                    trusted registration.complete();
+                    registration.complete();
                     channel.receive_waiters.pop_head();
 
                     let message: T = trusted channel.take_received_message();
 
-                    trusted channel.wake_waiters();
+                    channel.wake_waiters();
 
                     return ReceiveResult.Received(message);
                 }
 
-                if channel.receive_waiters.is_head(registration.ticket) && trusted internal all_senders_closed<T>(
-                    shared
-                )
+                if channel.receive_waiters.is_head(registration.ticket) && internal all_senders_closed<T>(shared)
                 {
                     channel.receive_waiters.pop_head();
-                    trusted registration.complete();
+                    registration.complete();
 
-                    trusted channel.wake_waiters();
+                    channel.wake_waiters();
 
                     return ReceiveResult.Closed;
                 }
@@ -394,7 +392,7 @@ struct Receiver<T>
             }
             else
             {
-                event = trusted internal std.task.event();
+                event = internal std.task.event();
             }
         }
 
@@ -431,12 +429,12 @@ struct Receiver<T>
         {
             let message: T = trusted channel.take_received_message();
 
-            trusted channel.wake_waiters();
+            channel.wake_waiters();
 
             return TryReceiveResult.Received(message);
         }
 
-        if trusted internal all_senders_closed<T>(shared)
+        if internal all_senders_closed<T>(shared)
         {
             return TryReceiveResult.Closed;
         }

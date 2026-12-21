@@ -17,7 +17,7 @@ trusted internal func windows_optional_text_pointer(pos buffer: &std.memory.RawB
         return std.memory.null<u16>();
     }
 
-    return trusted internal windows_text_pointer(buffer);
+    return internal windows_text_pointer(buffer);
 }
 
 internal func write_windows_unit(pos destination: &mut [u16], pos value: u16, index: usize) -> unit
@@ -44,12 +44,12 @@ trusted internal func write_windows_pointer(
 {
     assert(offset % 8 == 0, "native pointer field is misaligned");
 
-    destination[offset / 8] = trusted internal std.platform.pointer_handle(value);
+    destination[offset / 8] = internal std.platform.pointer_handle(value);
 }
 
 trusted internal func read_windows_pointer(pos source: &[u64], offset: usize) -> DataPointer<u8>
 {
     assert(offset % 8 == 0, "native pointer field is misaligned");
 
-    return trusted internal std.platform.handle_pointer(source[offset / 8]);
+    return internal std.platform.handle_pointer(source[offset / 8]);
 }

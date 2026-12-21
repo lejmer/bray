@@ -43,7 +43,7 @@ trusted internal func origin_context(pos attachment: bray.runtime.bootstrap.host
         registration = core.atomic.initialize<u64>(0),
         lane = core.atomic.initialize<u32>(0),
         invocation = core.atomic.initialize<usize>(0),
-        pending = trusted std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
+        pending = std.sync.SpinLock<(bray.runtime.bootstrap.scheduler.Observation?)>(none)
     };
 }
 
@@ -99,7 +99,7 @@ trusted internal func initialize_context(
         )
         executes(pure, total) {};
 
-    trusted permit(pointer);
+    permit(pointer);
     trusted std.memory.write<Context>(pointer, owner);
 
     let bind: bray.runtime.bootstrap.host.ExecutionEnter = enter_driver;
@@ -108,7 +108,7 @@ trusted internal func initialize_context(
     return
     {
         acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
-        resource = trusted std.memory.shared_owner<u8>(std.memory.byte_address<Context>(pointer)),
+        resource = std.memory.shared_owner<u8>(std.memory.byte_address<Context>(pointer)),
         bind = bind,
         retire = retire
     };
@@ -161,7 +161,7 @@ trusted internal func borrow_execution(pos owner: &bray.runtime.bootstrap.host.E
     let address = trusted core.target.expose_address<u8>(owner.resource.address);
     let pointer = trusted core.target.from_exposed_address<Context>(address = address);
 
-    trusted acquire_view(value);
+    acquire_view(value);
 
     return
     {
@@ -181,7 +181,7 @@ trusted internal func enter_driver(
 {
     // Native key destructors may have cleared execution TLS before the host's
     // attachment callback. The actual owner, rather than key order, binds it.
-    match consume trusted bray.runtime.bootstrap.host.execution_context(owner.resource.address)
+    match consume bray.runtime.bootstrap.host.execution_context(owner.resource.address)
     {
         case Ok(_) {}
         case Error(_) { trusted core.target.abort(); }

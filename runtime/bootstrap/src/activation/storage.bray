@@ -85,7 +85,7 @@ trusted internal func retained_address(pos token: &Producer, pos descriptor: &De
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    if let ?entry = trusted resident_frame_slot(guard.get(), &token.token, descriptor)
+    if let ?entry = resident_frame_slot(guard.get(), &token.token, descriptor)
     {
         return entry.address + descriptor.header;
     }

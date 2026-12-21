@@ -1504,11 +1504,11 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
 #[test]
 fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
     for (enter_contract, exit_contract, body, valid) in [
-        ("", "", "example.package.api.observe(&lease);", false),
+        ("", "", "trusted example.package.api.observe(&lease);", false),
         (
             "ensures(trusted live(&result))",
             "",
-            "example.package.api.observe(&lease);",
+            "trusted example.package.api.observe(&lease);",
             true,
         ),
         ("", "requires(trusted live(&lease))", "", false),
@@ -1624,7 +1624,7 @@ fn imported_scoped_exit_must_explicitly_transfer_trusted_authority() {
                     _ = copied;
                 };
 
-                example.package.api.observe(resource.tag);
+                trusted example.package.api.observe(resource.tag);
             }
             "#,
         );
@@ -2065,7 +2065,7 @@ fn static_formation_defers_retained_cleanup_but_rejects_temporary_cleanup() {
                 {
                 };
 
-                yield trusted kept<Wrapper>(
+                yield kept<Wrapper>(
                     {
                         value = prepared
                     }

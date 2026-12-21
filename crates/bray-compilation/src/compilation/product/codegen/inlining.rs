@@ -1010,7 +1010,7 @@ mod tests {
             {
                 progress.* = 0;
                 if length == 0 { return 0; }
-                let count: i32 = native_read(request_length(length));
+                let count: i32 = trusted native_read(request_length(length));
                 return transfer_result(count, progress = progress);
             }
 
@@ -1019,7 +1019,7 @@ mod tests {
             {
                 progress.* = 0;
                 if length == 0 { return 0; }
-                let count: i32 = native_write(request_length(length));
+                let count: i32 = trusted native_write(request_length(length));
                 return transfer_result(count, progress = progress);
             }
         "#;

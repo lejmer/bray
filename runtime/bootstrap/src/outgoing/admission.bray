@@ -32,7 +32,7 @@ trusted internal func admission(
 
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
         outcome,
-        trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
+        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
 }
 
@@ -47,14 +47,14 @@ trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) 
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            yield match consume trusted accept_locked(guard.get(), bundle, &mut prepared)
+            yield match consume accept_locked(guard.get(), bundle, &mut prepared)
             {
                 case Ok(accepted) { return accepted; }
                 case Error(request) { yield request; }
             };
         };
 
-        if !trusted bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
         {
             return false;
         }
@@ -76,7 +76,7 @@ trusted internal func accept_locked(
 
     let requested = pool.credits + bundle.records;
 
-    match consume trusted bray.runtime.bootstrap.reserve_records(pool, requested, prepared)
+    match consume bray.runtime.bootstrap.reserve_records(pool, requested, prepared)
     {
         case Ok(ready)
         {
@@ -88,7 +88,7 @@ trusted internal func accept_locked(
         case Error(request) { return Error(request); }
     }
 
-    match consume trusted bray.runtime.bootstrap.storage.reserve_bundle(pool, bundle.descriptors, prepared)
+    match consume bray.runtime.bootstrap.storage.reserve_bundle(pool, bundle.descriptors, prepared)
     {
         case Ok(ready)
         {
@@ -124,6 +124,6 @@ trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.
         trusted core.target.abort();
     }
 
-    trusted bray.runtime.bootstrap.storage.discharge_bundle(pool, bundle.descriptors, bundle.descriptors.length());
+    bray.runtime.bootstrap.storage.discharge_bundle(pool, bundle.descriptors, bundle.descriptors.length());
     pool.credits -= bundle.records;
 }

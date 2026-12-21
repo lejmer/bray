@@ -46,7 +46,7 @@ fn scoped_exit_must_explicitly_transfer_trusted_authority() {
             func caller(pos resource: &Resource)
             {{
                 with lease = resource {{ let copied = lease.tag; _ = copied; }};
-                observe({observation}resource.tag);
+                trusted observe({observation}resource.tag);
             }}
             "#,
         ));
@@ -64,11 +64,11 @@ fn scoped_exit_must_explicitly_transfer_trusted_authority() {
 #[test]
 fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
     for (body, valid) in [
-        ("observe(&owner);", true),
-        ("let alias = &owner; observe(alias);", true),
-        ("observe(&owner); observe(&owner);", true),
-        ("let alias = &owner; observe(alias); observe(&owner);", true),
-        ("observe_mut(&mut owner);", true),
+        ("trusted observe(&owner);", true),
+        ("let alias = &owner; trusted observe(alias);", true),
+        ("trusted observe(&owner); trusted observe(&owner);", true),
+        ("let alias = &owner; trusted observe(alias); trusted observe(&owner);", true),
+        ("trusted observe_mut(&mut owner);", true),
         ("panic(\"stopped\");", true),
         ("if owner.epoch == 1 { panic(\"stopped\"); }", true),
         ("while owner.epoch == 1 { panic(\"stopped\"); }", true),
@@ -78,10 +78,10 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
             "let pending: Cleanup = { tag = 0 }; let mut index: usize = 0; index = 1; index += 1; { let released: Owner = owner; };",
             true,
         ),
-        ("observe(&owner); owner.epoch = 2;", false),
-        ("let alias = &owner; observe(alias); owner.epoch = 2;", false),
+        ("trusted observe(&owner); owner.epoch = 2;", false),
+        ("let alias = &owner; trusted observe(alias); owner.epoch = 2;", false),
         ("forget(&owner);", true),
-        ("may_fail(&owner, fail);", true),
+        ("trusted may_fail(&owner, fail);", true),
     ] {
         let source = format!(
             r#"

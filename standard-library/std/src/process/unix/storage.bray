@@ -90,65 +90,65 @@ trusted internal func spawn_storage(
         index += 1;
     }
 
-    let mut text: std.memory.RawBuffer<u8> = match trusted std.memory.RawBuffer<u8>(capacity = total)
+    let mut text: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = total)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
-    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = match trusted std.memory.RawBuffer<
-        DataPointer<u8>
-    >(capacity = argument_count + 2)
+    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<DataPointer<u8>>(
+        capacity = argument_count + 2
+    )
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
-    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = match trusted std.memory.RawBuffer<
-        DataPointer<u8>
-    >(capacity = environment_count + 1)
+    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<DataPointer<u8>>(
+        capacity = environment_count + 1
+    )
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
-    let executable_pointer: DataPointer<u8> = trusted internal copy_native_text(&mut text, executable);
+    let executable_pointer: DataPointer<u8> = internal copy_native_text(&mut text, executable);
 
     let mut working_directory: DataPointer<u8> = std.memory.null<u8>();
 
     if working_length > 0
     {
-        working_directory = trusted internal copy_native_text(&mut text, working_directory_span);
+        working_directory = internal copy_native_text(&mut text, working_directory_span);
     }
 
-    trusted internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, executable_pointer);
+    internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, executable_pointer);
     index = 0;
 
     while index < argument_count
     {
         let span: &[u8] = arguments[index];
-        let copied: DataPointer<u8> = trusted internal copy_native_text(&mut text, span);
+        let copied: DataPointer<u8> = internal copy_native_text(&mut text, span);
 
-        trusted internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, copied);
+        internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, copied);
 
         index += 1;
     }
 
-    trusted internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, std.memory.null<u8>());
+    internal std.memory.initialize_spare<DataPointer<u8>>(&mut argument_pointers, std.memory.null<u8>());
 
     index = 0;
 
     while index < environment_count
     {
         let entry: PlatformEnvironmentEntry = environment[index];
-        let copied: DataPointer<u8> = trusted internal copy_environment_entry(&mut text, entry);
+        let copied: DataPointer<u8> = internal copy_environment_entry(&mut text, entry);
 
-        trusted internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, copied);
+        internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, copied);
 
         index += 1;
     }
 
-    trusted internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, std.memory.null<u8>());
+    internal std.memory.initialize_spare<DataPointer<u8>>(&mut environment_pointers, std.memory.null<u8>());
 
     return Ok(
         {
@@ -190,7 +190,7 @@ trusted internal func native_text_length(
 
 trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, std.platform.PlatformStatus>
 {
-    let length: usize = match trusted internal native_text_length(text, allow_empty = false)
+    let length: usize = match internal native_text_length(text, allow_empty = false)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
@@ -259,10 +259,10 @@ trusted internal func copy_native_text(
         panic("process text exceeds its prepared storage");
     }
 
-    let initialized: usize = trusted internal std.memory.copy_spare_bytes(destination, text, count = length);
+    let initialized: usize = internal std.memory.copy_spare_bytes(destination, text, count = length);
 
     trusted std.memory.set_initialized_count<u8>(destination, count = initialized);
-    trusted internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);
+    internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);
 
     return start;
 }
@@ -287,28 +287,20 @@ trusted internal func copy_environment_entry(
         panic("process text exceeds its prepared storage");
     }
 
-    let key_initialized: usize = trusted internal std.memory.copy_spare_bytes(
-        destination,
-        entry.key,
-        count = key_length,
-    );
+    let key_initialized: usize = internal std.memory.copy_spare_bytes(destination, entry.key, count = key_length);
 
     trusted std.memory.set_initialized_count<u8>(destination, count = key_initialized);
-    trusted internal std.memory.initialize_spare<u8>(destination, b"="[0]);
+    internal std.memory.initialize_spare<u8>(destination, b"="[0]);
 
     if value_length >= destination.capacity - std.memory.initialized_count<u8>(&destination.*)
     {
         panic("process text exceeds its prepared storage");
     }
 
-    let value_initialized: usize = trusted internal std.memory.copy_spare_bytes(
-        destination,
-        entry.value,
-        count = value_length,
-    );
+    let value_initialized: usize = internal std.memory.copy_spare_bytes(destination, entry.value, count = value_length);
 
     trusted std.memory.set_initialized_count<u8>(destination, count = value_initialized);
-    trusted internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);
+    internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);
 
     return start;
 }

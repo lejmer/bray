@@ -53,7 +53,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         yield capacity;
     };
 
-    let storage: std.memory.RawBuffer<Uninit<T>> = match trusted internal std.memory.uninit_buffer<T>(
+    let storage: std.memory.RawBuffer<Uninit<T>> = match internal std.memory.uninit_buffer<T>(
         capacity = storage_capacity
     )
     {
@@ -82,7 +82,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         state = std.sync.SpinLock<ChannelState<T>>(state),
     };
 
-    let pointer: DataPointer<ChannelCore<T>> = trusted std.memory.allocate_value<ChannelCore<T>>(shared);
+    let pointer: DataPointer<ChannelCore<T>> = std.memory.allocate_value<ChannelCore<T>>(shared);
 
     let make_sender = trusted lambda(pos pointer: DataPointer<ChannelCore<T>>) -> Sender<T>
         ensures(
@@ -92,7 +92,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
     {
         return
         {
-            owner = trusted internal std.channel.owner.from_core<T>(pointer),
+            owner = internal std.channel.owner.from_core<T>(pointer),
         };
     };
 
@@ -104,7 +104,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
     {
         return
         {
-            owner = trusted internal std.channel.owner.from_core<T>(pointer),
+            owner = internal std.channel.owner.from_core<T>(pointer),
         };
     };
 

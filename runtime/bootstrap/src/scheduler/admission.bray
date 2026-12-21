@@ -44,7 +44,7 @@ trusted internal func index_of(pos state: &mut State, pos registration: u64) -> 
         return 0;
     }
 
-    let row = trusted entry(state, index);
+    let row = entry(state, index);
 
     if row.generation != std.numeric.truncate_to<u32, u64>(registration >> 32) || row.phase == 3
     {
@@ -67,7 +67,7 @@ trusted internal func try_admit(
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = trusted guard.get();
+    let state = guard.get();
 
     while true
     {
@@ -87,7 +87,7 @@ trusted internal func try_admit(
                 return Ok(0);
             }
 
-            match consume trusted bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, &mut prepared.entries)
+            match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, &mut prepared.entries)
             {
                 case Error(required) { return Error(Growth.Entries(required)); }
                 case Ok(ready)
@@ -108,7 +108,7 @@ trusted internal func try_admit(
                 yield trusted core.target.abort();
             };
 
-            match consume trusted bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, &mut prepared.queues)
+            match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, &mut prepared.queues)
             {
                 case Error(required) { return Error(Growth.Queues(required)); }
                 case Ok(ready)
@@ -126,7 +126,7 @@ trusted internal func try_admit(
                 {
                     let next = state.free_queue;
 
-                    trusted internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(next));
+                    internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(next));
                     state.free_queue = queues.initialized;
                 }
             }
@@ -137,7 +137,7 @@ trusted internal func try_admit(
                 {
                     let next = state.free;
 
-                    trusted internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry(next));
+                    internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry(next));
                     state.free = entries.initialized;
                 }
             }
@@ -147,7 +147,7 @@ trusted internal func try_admit(
 
         let (next, previous_generation) =
         {
-            let row = trusted entry(state, index);
+            let row = entry(state, index);
 
             yield (row.next, row.generation);
         };
@@ -161,7 +161,7 @@ trusted internal func try_admit(
 
         let generation =
         {
-            let row = trusted entry(state, index);
+            let row = entry(state, index);
 
             row.generation += 1;
             row.phase = 0;
@@ -248,13 +248,13 @@ trusted internal func prepare_growth(pos owner: &Reference, pos prepared: &mut P
     {
         case Growth.Entries(capacity)
         {
-            prepared.entries = trusted bray.runtime.bootstrap.heap.try_buffer<Entry>(first_capacity(capacity));
+            prepared.entries = bray.runtime.bootstrap.heap.try_buffer<Entry>(first_capacity(capacity));
 
             return prepared.entries.is_present();
         }
         case Growth.Queues(capacity)
         {
-            prepared.queues = trusted bray.runtime.bootstrap.heap.try_buffer<Queue>(first_capacity(capacity));
+            prepared.queues = bray.runtime.bootstrap.heap.try_buffer<Queue>(first_capacity(capacity));
 
             return prepared.queues.is_present();
         }
@@ -280,7 +280,7 @@ trusted internal func deadline_admission(pos owner: &Reference) -> bool
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let current = trusted guard.get();
+    let current = guard.get();
 
     return !current.deadline_closed;
 }
@@ -292,7 +292,7 @@ trusted internal func deadline_closure(pos pointer: DataPointer<Reference>)
     let owner = trusted borrow_reference(&pointer, pointer);
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let current = trusted guard.get();
+    let current = guard.get();
 
     current.deadline_closed = true;
 }

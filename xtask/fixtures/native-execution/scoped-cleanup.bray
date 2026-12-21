@@ -60,7 +60,7 @@ struct Capture
             assert(core.atomic.load<usize, 1>(&ERRORS) == 19, "a reported error did not end at once");
 
             assert(core.atomic.load<usize, 1>(&CAPTURES) == 19, "a reported error lost its inactive capture");
-            observe_cleanup();
+            trusted observe_cleanup();
         }
     }
 }
@@ -277,7 +277,7 @@ trusted async func transfer_sync(pos mode: usize) -> Result<i32, Failure>
                 previous_exits = core.atomic.load<usize, 1>(&EXITS)
             };
 
-            core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+            core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
 
             if mode == 0
             {
@@ -321,7 +321,7 @@ trusted async func transfer_async(pos mode: usize) -> Result<i32, Failure>
                 previous_exits = core.atomic.load<usize, 1>(&EXITS)
             };
 
-            core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+            core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
 
             if mode == 0
             {
@@ -567,7 +567,7 @@ trusted async func main()
     uses(foreign_call)
     requires(same_thread_execution())
 {
-    expect_cleanup();
+    trusted expect_cleanup();
 
     await normal(false, false, false);
     await normal(false, false, true);
@@ -618,7 +618,7 @@ trusted async func main()
                     case Error(error) { panic("exit error replaced the pending return"); }
                 };
 
-                let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
+                let attempts = trusted restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
 
                 assert(attempts == 0, "scoped cleanup allocated after admission");
 

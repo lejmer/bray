@@ -561,7 +561,6 @@ mod tests {
                 ("if ready { selected(ready); }", true),
                 ("selected(true);", true),
                 ("selected(ready);", false),
-                ("trusted selected(ready);", false),
             ] {
                 let source = format!(
                     r#"

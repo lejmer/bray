@@ -386,7 +386,7 @@ fn library_publication_preserves_named_native_dependencies() {
                         r#"
                         trusted func get_{suffix}_{index}() -> i32 uses(foreign_call)
                         {{
-                            return {storage}();
+                            return trusted {storage}();
                         }}
                     "#
                     )

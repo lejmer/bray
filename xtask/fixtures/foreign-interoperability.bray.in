@@ -140,7 +140,7 @@ struct NativeResource
             ensures(result matches Ok(_))
         }
     {
-        return trusted release_native_resource(&mut self, fail = false);
+        return release_native_resource(&mut self, fail = false);
     }
 
     trusted destruct()
@@ -195,7 +195,7 @@ struct NativeResource
     trusted mut func close(pos fail: bool) -> Result<unit, NativeResourceError>
         ensures(result matches Error(_) || NativeResource.complete(value = &self))
     {
-        return trusted release_native_resource(&mut self, fail = fail);
+        return release_native_resource(&mut self, fail = fail);
     }
 }
 
@@ -352,7 +352,7 @@ trusted func audit_strings()
     let narrow: std.ffi.c.OwnedNarrowString = std.testing.assert_ok<
         std.ffi.c.OwnedNarrowString,
         std.ffi.c.StringError
-    >(trusted std.ffi.c.OwnedNarrowString.from_bytes(&narrow_bytes[..]));
+    >(std.ffi.c.OwnedNarrowString.from_bytes(&narrow_bytes[..]));
 
     assert(trusted native_narrow_length(narrow.as_borrowed().pointer()) == 4);
 
@@ -366,7 +366,7 @@ trusted func audit_strings()
     let wide: std.ffi.c.OwnedWideString = std.testing.assert_ok<
         std.ffi.c.OwnedWideString,
         std.ffi.c.StringError
-    >(trusted std.ffi.c.OwnedWideString.from_units(&wide_units[..]));
+    >(std.ffi.c.OwnedWideString.from_units(&wide_units[..]));
 
     assert(trusted native_wide_length(wide.as_borrowed().pointer()) == 4);
 }
@@ -376,14 +376,14 @@ trusted func audit_resources()
 {
     assert(trusted native_resource_live_count() == 0);
 
-    match std.testing.assert_error<NativeResource, NativeResourceError>(trusted NativeResource(succeed = false))
+    match std.testing.assert_error<NativeResource, NativeResourceError>(NativeResource(succeed = false))
     {
         case NativeResourceError.Invalid {}
         case _ { assert(false); }
     }
 
     let mut owner: NativeResource = std.testing.assert_ok<NativeResource, NativeResourceError>(
-        trusted NativeResource(succeed = true),
+        NativeResource(succeed = true),
     );
 
     assert(owner.is_owned());
@@ -391,12 +391,12 @@ trusted func audit_resources()
     assert(trusted native_resource_live_count() == 1);
 
     let mut duplicate: NativeResource = std.testing.assert_ok<NativeResource, NativeResourceError>(
-        trusted owner.duplicate(),
+        owner.duplicate(),
     );
 
     assert(trusted native_resource_live_count() == 2);
 
-    let transferred: u64 = std.testing.assert_ok<u64, NativeResourceError>(trusted duplicate.transfer());
+    let transferred: u64 = std.testing.assert_ok<u64, NativeResourceError>(duplicate.transfer());
 
     assert(trusted native_resource_live_count() == 2);
     assert(trusted native_resource_release(transferred, fail = false) == 0);
@@ -404,21 +404,21 @@ trusted func audit_resources()
 
     {
         let mut failed: NativeResource = std.testing.assert_ok<NativeResource, NativeResourceError>(
-            trusted NativeResource(succeed = true),
+            NativeResource(succeed = true),
         );
 
         assert(trusted native_resource_live_count() == 2);
 
         _ = std.testing.assert_error<unit, NativeResourceError>(
-            trusted failed.close(fail = true),
+            failed.close(fail = true),
         );
 
-        std.testing.assert_ok<unit, NativeResourceError>(trusted failed.close(fail = false));
+        std.testing.assert_ok<unit, NativeResourceError>(failed.close(fail = false));
     }
 
     assert(trusted native_resource_live_count() == 1);
 
-    std.testing.assert_ok<unit, NativeResourceError>(trusted owner.close(fail = false));
+    std.testing.assert_ok<unit, NativeResourceError>(owner.close(fail = false));
 
     assert(trusted native_resource_live_count() == 0);
 }
@@ -434,13 +434,13 @@ trusted func audit_callbacks()
     let context: std.ffi.CallbackContext<i32> = std.testing.assert_ok<
         std.ffi.CallbackContext<i32>,
         std.memory.MemoryLayoutError
-    >(trusted std.ffi.CallbackContext<i32>(40));
+    >(std.ffi.CallbackContext<i32>(40));
 
     let entry: @abi(c)
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32
         uses(raw_memory) = stateful_callback;
 
-    let callback = trusted std.ffi.borrow_callback(&context, entry);
+    let callback = std.ffi.borrow_callback(&context, entry);
 
     assert(trusted native_invoke(callback.entry(), callback.context(), 2) == 42);
     assert(trusted native_invoke_on_thread(callback.entry(), callback.context(), 2) == 42);
@@ -450,7 +450,7 @@ trusted func audit_callbacks()
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32
         uses(foreign_call) = reentrant_callback;
 
-    let reentrant = trusted std.ffi.borrow_callback(&context, reentrant_entry);
+    let reentrant = std.ffi.borrow_callback(&context, reentrant_entry);
 
     assert(trusted native_invoke_reentrant(reentrant.entry(), reentrant.context(), 1) == 1);
 }
@@ -475,7 +475,7 @@ trusted func audit_dynamic_library()
             std.dynamic.DynamicSymbol<NativeRecordTransform>,
             std.ffi.ForeignError
         >(
-            trusted library.symbol<NativeRecordTransform>(&name[..]),
+            library.symbol<NativeRecordTransform>(&name[..]),
         );
 
         _ = symbol.library();
@@ -487,7 +487,7 @@ trusted func audit_dynamic_library()
         let error: std.ffi.ForeignError = std.testing.assert_error<
             std.dynamic.DynamicSymbol<u8>,
             std.ffi.ForeignError
-        >(trusted library.symbol<u8>(&missing_name[..]));
+        >(library.symbol<u8>(&missing_name[..]));
 
         match error.kind()
         {
@@ -513,19 +513,19 @@ trusted func audit_native_data()
 
 trusted func main() -> i32
 {
-    trusted audit_target_handle();
-    trusted audit_record_calls();
+    audit_target_handle();
+    audit_record_calls();
     __TARGET_AGGREGATE_ABI_AUDIT__
-    trusted audit_strings();
-    trusted audit_resources();
-    trusted audit_requirements();
-    trusted audit_requirement_scopes();
+    audit_strings();
+    audit_resources();
+    audit_requirements();
+    audit_requirement_scopes();
     audit_operator_requirements();
-    trusted audit_predicate_computation();
-    trusted audit_callbacks();
-    trusted audit_dynamic_library();
-    trusted audit_native_data();
-    trusted audit_numeric_truncation();
+    audit_predicate_computation();
+    audit_callbacks();
+    audit_dynamic_library();
+    audit_native_data();
+    audit_numeric_truncation();
 
     return 0;
 }
@@ -559,7 +559,7 @@ func runtime_unsigned(pos value: u64) -> u64
 trusted func consume_with_requirement(pos mut owner: NativeResource, pos value: i32)
     requires(assert(value > 0))
 {
-    std.testing.assert_ok<unit, NativeResourceError>(trusted owner.close(fail = false));
+    std.testing.assert_ok<unit, NativeResourceError>(owner.close(fail = false));
 }
 
 trusted func audit_requirements()
@@ -572,10 +572,10 @@ trusted func audit_requirements()
     let failed: Result<i32, PanicReport> = catch
     {
         let mut owner: NativeResource = std.testing.assert_ok<NativeResource, NativeResourceError>(
-            trusted NativeResource(succeed = true),
+            NativeResource(succeed = true),
         );
         let value: i32 = trusted native_requirement_entry(runtime_integer(0));
-        std.testing.assert_ok<unit, NativeResourceError>(trusted owner.close(fail = false));
+        std.testing.assert_ok<unit, NativeResourceError>(owner.close(fail = false));
 
         yield value;
     };
@@ -592,10 +592,10 @@ trusted func audit_requirements()
     let failed_transfer: Result<unit, PanicReport> = catch
     {
         let owner: NativeResource = std.testing.assert_ok<NativeResource, NativeResourceError>(
-            trusted NativeResource(succeed = true),
+            NativeResource(succeed = true),
         );
 
-        trusted consume_with_requirement(owner, runtime_integer(0));
+        consume_with_requirement(owner, runtime_integer(0));
 
         yield unit;
     };
@@ -748,7 +748,7 @@ trusted func audit_requirement_scopes()
         yield with lease = RequirementExit { ready = runtime_integer(0) > 0 }
         {
             yield std.testing.assert_ok<NativeResource, NativeResourceError>(
-                trusted NativeResource(succeed = true),
+                NativeResource(succeed = true),
             );
         };
     };
@@ -1078,12 +1078,12 @@ trusted func audit_numeric_truncation()
     assert(std.numeric.truncate_to<u128>(wide) == WIDE_UNSIGNED);
     assert(std.numeric.truncate_to<u8>(runtime_unsigned(std.numeric.U64_MAX)) == std.numeric.U8_MAX);
 
-    trusted reject_numeric_domain(SIGNED_LOWER_BOUND_BITS);
-    trusted reject_numeric_domain(POSITIVE_INFINITY_BITS);
-    trusted reject_numeric_domain(NEGATIVE_INFINITY_BITS);
-    trusted reject_numeric_domain(QUIET_NAN_BITS);
-    trusted reject_numeric_domain(SIGNALING_NAN_BITS);
-    trusted reject_numeric_domain(UNSIGNED_UPPER_BOUND_BITS);
+    reject_numeric_domain(SIGNED_LOWER_BOUND_BITS);
+    reject_numeric_domain(POSITIVE_INFINITY_BITS);
+    reject_numeric_domain(NEGATIVE_INFINITY_BITS);
+    reject_numeric_domain(QUIET_NAN_BITS);
+    reject_numeric_domain(SIGNALING_NAN_BITS);
+    reject_numeric_domain(UNSIGNED_UPPER_BOUND_BITS);
 
     let upper: r64 = trusted native_real_from_bits(SIGNED_UPPER_BOUND_BITS);
 

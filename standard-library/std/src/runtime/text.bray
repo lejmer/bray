@@ -273,7 +273,7 @@ trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) ->
         return
         {
             valid = false,
-            text = trusted empty_text(),
+            text = empty_text(),
         };
     }
 
@@ -459,12 +459,12 @@ trusted internal func copy_text(pos data: DataPointer<u8>, pos length: usize) ->
 
     if length != 0
     {
-        let destination: DataPointer<u8> = trusted text_destination(&text);
+        let destination: DataPointer<u8> = text_destination(&text);
 
         trusted std.memory.copy_overlapping<u8>(data, destination = destination, count = length);
     }
 
-    let reference_count: DataPointer<usize> = trusted text_reference_count(&text);
+    let reference_count: DataPointer<usize> = text_reference_count(&text);
 
     trusted std.memory.write<usize>(reference_count, value = 1);
 

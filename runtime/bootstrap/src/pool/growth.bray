@@ -47,48 +47,38 @@ trusted internal func prepare(pos prepared: &mut Prepared, pos request: Request)
     {
         case Records(count)
         {
-            prepared.records = trusted bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.ReportRecord>(
-                count
-            );
+            prepared.records = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.ReportRecord>(count);
 
             yield prepared.records matches ?_;
         }
         case RecordSlabs(count)
         {
-            prepared.record_slabs = trusted bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.ReportSlab>(
-                count
-            );
+            prepared.record_slabs = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.ReportSlab>(count);
 
             yield prepared.record_slabs matches ?_;
         }
         case Shapes(count)
         {
-            prepared.shapes = trusted bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Shape>(
-                count
-            );
+            prepared.shapes = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Shape>(count);
 
             yield prepared.shapes matches ?_;
         }
         case StorageSlabs(count)
         {
-            prepared.storage_slabs = trusted bray.runtime.bootstrap.heap.try_buffer<
-                bray.runtime.bootstrap.storage.Slab
-            >(count);
+            prepared.storage_slabs = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Slab>(count);
 
             yield prepared.storage_slabs matches ?_;
         }
         case Storage(counts)
         {
-            prepared.bytes = trusted bray.runtime.bootstrap.heap.try_buffer<u8>(counts.0);
+            prepared.bytes = bray.runtime.bootstrap.heap.try_buffer<u8>(counts.0);
 
             if prepared.bytes matches none
             {
                 return false;
             }
 
-            prepared.slots = trusted bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Slot>(
-                counts.1
-            );
+            prepared.slots = bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.storage.Slot>(counts.1);
 
             yield prepared.slots matches ?_;
         }

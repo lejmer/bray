@@ -67,10 +67,7 @@ trusted internal func reserve_records(
         additional = pool.total;
     }
 
-    match consume trusted internal bray.runtime.bootstrap.heap.reserve<ReportSlab>(
-        &mut pool.slabs,
-        &mut prepared.record_slabs
-    )
+    match consume internal bray.runtime.bootstrap.heap.reserve<ReportSlab>(&mut pool.slabs, &mut prepared.record_slabs)
     {
         case Ok(ready)
         {
@@ -127,7 +124,7 @@ trusted internal func reserve_records(
                 records = slab
             };
 
-            trusted internal std.memory.initialize_spare<ReportSlab>(trusted slab_index(pool), entry);
+            internal std.memory.initialize_spare<ReportSlab>(slab_index(pool), entry);
             pool.free = head;
             pool.available += additional;
             pool.total += additional;
@@ -146,7 +143,7 @@ trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &m
         trusted core.target.abort();
     }
 
-    let index: &mut std.memory.RawBuffer<ReportSlab> = trusted slab_index(pool);
+    let index: &mut std.memory.RawBuffer<ReportSlab> = slab_index(pool);
     let slabs: &mut [ReportSlab] = trusted std.memory.initialized_slice_mut<ReportSlab>(index);
     let mut low: usize = 0;
     let mut high: usize = slabs.length();
@@ -184,7 +181,7 @@ trusted internal func activate_record(pos pool: &mut ReportPool) -> usize
 
     let next: usize =
     {
-        let entry: &mut ReportRecord = trusted record(pool, head);
+        let entry: &mut ReportRecord = record(pool, head);
         let next: usize = entry.next;
 
         entry.next = 0;
@@ -249,7 +246,7 @@ trusted internal func admit_record_values(
 
             let requested = pool.credits + count;
 
-            yield match consume trusted reserve_records(pool, requested, &mut prepared)
+            yield match consume reserve_records(pool, requested, &mut prepared)
             {
                 case Error(request) { yield request; }
                 case Ok(ready)
@@ -263,9 +260,9 @@ trusted internal func admit_record_values(
 
                     while remaining != 0
                     {
-                        let handle = trusted activate_record(pool);
+                        let handle = activate_record(pool);
 
-                        trusted append_record(pool, &mut output, handle);
+                        append_record(pool, &mut output, handle);
                         remaining -= 1;
                     }
 
@@ -274,7 +271,7 @@ trusted internal func admit_record_values(
             };
         };
 
-        if !trusted bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
         {
             return (1, output);
         }
@@ -286,12 +283,12 @@ trusted internal func pop_record_value(pos mut value: ReportRecords) -> (ReportR
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get();
-    let handle: usize = trusted detach_record(pool, &mut value);
+    let handle: usize = detach_record(pool, &mut value);
     let head: usize = pool.free;
 
     let payload: StoredReportPrimary =
     {
-        let entry: &mut ReportRecord = trusted record(pool, handle);
+        let entry: &mut ReportRecord = record(pool, handle);
 
         let payload = std.memory.replace<StoredReportPrimary>(
             &mut entry.value,

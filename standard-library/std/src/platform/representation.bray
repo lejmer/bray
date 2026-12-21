@@ -44,7 +44,7 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
         panic("the platform process context text is invalid");
     }
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = count);
+    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = count);
 
     if count > 0
     {
@@ -62,7 +62,7 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
 
 trusted internal func context_buffer(pos capacity: usize) -> std.memory.RawBuffer<u8>
 {
-    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = trusted std.memory.RawBuffer<u8>(
+    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<u8>(
         capacity = capacity
     );
 
@@ -98,7 +98,7 @@ trusted internal func terminated_native_text(
 
     let total: usize = count + terminator_bytes;
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = total);
+    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = total);
 
     if count > 0
     {
@@ -111,11 +111,7 @@ trusted internal func terminated_native_text(
         trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
     }
 
-    let initialized: usize = trusted internal std.memory.fill_spare_bytes(
-        &mut buffer,
-        value = 0,
-        count = terminator_bytes,
-    );
+    let initialized: usize = internal std.memory.fill_spare_bytes(&mut buffer, value = 0, count = terminator_bytes);
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = initialized);
 

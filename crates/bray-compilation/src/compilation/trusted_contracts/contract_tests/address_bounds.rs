@@ -111,7 +111,7 @@ fn returned_address_components_retain_their_distinct_storage_owners() {
                     let expired: u32 = 0;
                     yield produce(&expired, &retained);
                 }};
-                observe(addresses.{observed});
+                trusted observe(addresses.{observed});
             }}
         "#
         ));
@@ -140,7 +140,7 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
                     return core.memory.offset<u32>(receipt.pointer, elements = 0);
                 }
             "#,
-            "adapt(produce(&payload))",
+            "trusted adapt(produce(&payload))",
             "returned",
         ),
         (
@@ -152,7 +152,7 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
                     return core.memory.offset<u32>(pair.0.pointer, elements = 0);
                 }
             "#,
-            "adapt((produce(&payload), true))",
+            "trusted adapt((produce(&payload), true))",
             "returned",
         ),
         (
@@ -161,10 +161,10 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
                     requires(trusted core.memory.valid_read<u32>(pointer = pointer, count = 1))
                     ensures(trusted core.memory.valid_read<u32>(pointer = result.pointer, count = 1))
                 {
-                    return shifted(pointer);
+                    return trusted shifted(pointer);
                 }
             "#,
-            "adapt(core.memory.address_of<u32>(&payload))",
+            "trusted adapt(core.memory.address_of<u32>(&payload))",
             "returned.pointer",
         ),
         (
@@ -179,15 +179,15 @@ fn address_bounds_survive_owned_inputs_forwarders_and_runtime_defaults() {
                     }
                 }
             "#,
-            "produce(&payload).derived()",
+            "trusted produce(&payload).derived()",
             "returned",
         ),
     ] {
         for live in [true, false] {
             let body = if live {
-                format!("let payload: u32 = 0; let returned = {expression}; observe({observed});")
+                format!("let payload: u32 = 0; let returned = {expression}; trusted observe({observed});")
             } else {
-                format!("let returned = {{ let payload: u32 = 0; yield {expression}; }}; observe({observed});")
+                format!("let returned = {{ let payload: u32 = 0; yield {expression}; }}; trusted observe({observed});")
             };
 
             let application = compilation(&format!(
@@ -240,15 +240,15 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
 
     for (body, valid) in [
         (
-            "let payload: u32 = 0; let receipt = await shifted(core.memory.address_of<u32>(&payload)); observe(receipt.pointer);",
+            "let payload: u32 = 0; let receipt = await trusted shifted(core.memory.address_of<u32>(&payload)); trusted observe(receipt.pointer);",
             true,
         ),
         (
-            "let receipt = { let payload: u32 = 0; yield await shifted(core.memory.address_of<u32>(&payload)); }; observe(receipt.pointer);",
+            "let receipt = { let payload: u32 = 0; yield await trusted shifted(core.memory.address_of<u32>(&payload)); }; trusted observe(receipt.pointer);",
             false,
         ),
         (
-            "let receipt = { let payload: u32 = 0; yield await shifted(core.memory.address_of<u32>(&payload)); }; observe_marker(&receipt);",
+            "let receipt = { let payload: u32 = 0; yield await trusted shifted(core.memory.address_of<u32>(&payload)); }; trusted observe_marker(&receipt);",
             false,
         ),
     ] {
@@ -295,11 +295,11 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
 fn indirect_owned_inputs_keep_address_bounds_through_callable_values() {
     for (body, valid) in [
         (
-            "let payload: u32 = 0; let pointer = trusted derive(produce(&payload)); observe(pointer);",
+            "let payload: u32 = 0; let pointer = trusted derive(produce(&payload)); trusted observe(pointer);",
             true,
         ),
         (
-            "let pointer = { let payload: u32 = 0; yield trusted derive(produce(&payload)); }; observe(pointer);",
+            "let pointer = { let payload: u32 = 0; yield trusted derive(produce(&payload)); }; trusted observe(pointer);",
             false,
         ),
     ] {
@@ -385,8 +385,8 @@ fn forwarding_keeps_sibling_address_lifetimes_distinct() {
                 func caller()
                 {{
                     let retained: u32 = 1;
-                    let values = {{ let expired: u32 = 0; yield forward(produce(&expired, &retained)); }};
-                    observe(values.{field});
+                    let values = {{ let expired: u32 = 0; yield trusted forward(produce(&expired, &retained)); }};
+                    trusted observe(values.{field});
                 }}
             "#
             ));
@@ -415,33 +415,36 @@ fn input_address_postconditions_preserve_independent_field_origins() {
         ("set(&mut values, &expired, &retained);", false),
         ("values.set(&expired, &retained);", false),
         (
-            "let sources = produce(&expired, &retained); copy_owned(&mut values, sources);",
+            "let sources = produce(&expired, &retained); trusted copy_owned(&mut values, sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); copy_borrowed(&mut values, &sources);",
+            "let sources = produce(&expired, &retained); trusted copy_borrowed(&mut values, &sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); derive_owned(&mut values, sources);",
+            "let sources = produce(&expired, &retained); trusted derive_owned(&mut values, sources);",
             false,
         ),
         (
-            "let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);",
+            "let sources = produce(&expired, &retained); trusted derive_borrowed(&mut values, &sources);",
             false,
         ),
-        ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
+        (
+            "let sources = produce(&expired, &retained); yield trusted copy_from(&sources);",
+            true,
+        ),
     ] {
         {
             let (field, valid) = ("left", false);
 
             let body = if returned {
                 format!(
-                    "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; observe(values.{field});"
+                    "let retained: u32 = 1; let values = {{ let expired: u32 = 0; {call} }}; trusted observe(values.{field});"
                 )
             } else {
                 format!(
-                    "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} observe(values.{field});"
+                    "let retained: u32 = 1; let mut values = empty(); {{ let expired: u32 = 0; {call} }} trusted observe(values.{field});"
                 )
             };
 
@@ -475,10 +478,10 @@ fn mutated_address_sources_preserve_their_entry_bounds() {
     );
 
     for operation in [
-        "transfer(&mut destination, &mut source);",
-        "destination = take(&mut source);",
-        "destination.receive(&mut source);",
-        "destination = source.take();",
+        "trusted transfer(&mut destination, &mut source);",
+        "destination = trusted take(&mut source);",
+        "trusted destination.receive(&mut source);",
+        "destination = trusted source.take();",
     ] {
         for clear in [false, true] {
             for expired in [false, true] {
@@ -495,7 +498,7 @@ fn mutated_address_sources_preserve_their_entry_bounds() {
                 };
 
                 let body = format!(
-                    "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} observe(destination.pointer);"
+                    "let retained: u32 = 1; let mut source = produce(&retained); let mut destination = empty(); {{ let expired: u32 = 0; source = produce(&{payload}); {operation} }} trusted observe(destination.pointer);"
                 );
 
                 let application = compilation(&format!(

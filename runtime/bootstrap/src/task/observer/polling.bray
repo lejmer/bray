@@ -50,7 +50,7 @@ trusted internal func wait_task(pos owner: &Invocation, pos retirement: u8) -> u
     )
     ensures(trusted invoked(owner = &owner.acquisition.claim))
 {
-    let selected = trusted bray.runtime.bootstrap.execution.current();
+    let selected = bray.runtime.bootstrap.execution.current();
 
     if selected.status != 0
     {
@@ -123,7 +123,7 @@ trusted internal func observe_into(
         result != 0 || trusted bray.runtime.bootstrap.task.terminal_output(pointer = output)
     )
 {
-    match consume bray.runtime.bootstrap.task.observe_reference(trusted task_reference(owner))
+    match consume trusted bray.runtime.bootstrap.task.observe_reference(trusted task_reference(owner))
     {
         case Ok(outcome)
         {
@@ -206,7 +206,7 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
 
     if (trusted read_state(&owner.*)).phase == READY || (trusted read_state(&owner.*)).phase == FAILED
     {
-        let status = bray.runtime.bootstrap.task.retire_reference(trusted task_reference(&owner.*));
+        let status = trusted bray.runtime.bootstrap.task.retire_reference(trusted task_reference(&owner.*));
 
         if status == 6
         {

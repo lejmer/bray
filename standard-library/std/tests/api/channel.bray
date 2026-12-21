@@ -50,11 +50,11 @@ async func buffered_send_completes_before_receiving()
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 1));
 
-    let send: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(13).start();
+    let send: Task<Result<unit, std.channel.SendError<i32>>> = trusted sender.send(13).start();
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await send.join());
 
-    if let Received(value) = receiver.try_receive()
+    if let Received(value) = trusted receiver.try_receive()
     {
         assert(value == 13);
     }
@@ -63,8 +63,8 @@ async func buffered_send_completes_before_receiving()
         assert(false);
     }
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 @test
@@ -75,10 +75,10 @@ async func buffered_channel_transfers_messages_in_commit_order()
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 2));
 
-    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(11).start().join());
-    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(29).start().join());
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await trusted sender.send(11).start().join());
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await trusted sender.send(29).start().join());
 
-    if let Received(value) = try await receiver.receive().start().join()
+    if let Received(value) = try await trusted receiver.receive().start().join()
     {
         assert(value == 11);
     }
@@ -87,7 +87,7 @@ async func buffered_channel_transfers_messages_in_commit_order()
         assert(false);
     }
 
-    if let Received(value) = try await receiver.receive().start().join()
+    if let Received(value) = try await trusted receiver.receive().start().join()
     {
         assert(value == 29);
     }
@@ -96,8 +96,8 @@ async func buffered_channel_transfers_messages_in_commit_order()
         assert(false);
     }
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 @test
@@ -108,7 +108,7 @@ async func rendezvous_send_requires_a_receiver()
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 0));
 
-    let pending = std.testing.assert_error<unit, std.channel.TrySendError<i32>>(sender.try_send(41));
+    let pending = std.testing.assert_error<unit, std.channel.TrySendError<i32>>(trusted sender.try_send(41));
 
     let recovered: i32 = match consume pending
     {
@@ -118,9 +118,9 @@ async func rendezvous_send_requires_a_receiver()
 
     assert(recovered == 41);
 
-    let send: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(recovered).start();
+    let send: Task<Result<unit, std.channel.SendError<i32>>> = trusted sender.send(recovered).start();
 
-    if let Received(value) = try await receiver.receive().start().join()
+    if let Received(value) = try await trusted receiver.receive().start().join()
     {
         assert(value == 41);
     }
@@ -131,8 +131,8 @@ async func rendezvous_send_requires_a_receiver()
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await send.join());
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 @test
@@ -143,19 +143,19 @@ async func cancelling_a_rendezvous_wait_withdraws_it_before_reuse()
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 0));
 
-    let blocked: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(17).start();
+    let blocked: Task<Result<unit, std.channel.SendError<i32>>> = trusted sender.send(17).start();
 
-    while !internal has_registered_sender(&receiver)
+    while !trusted internal has_registered_sender(&receiver)
     {
         await std.task.yield_now();
     }
 
     std.testing.assert_cancelled<Result<unit, std.channel.SendError<i32>>>(await blocked.cancel());
-    assert(!internal has_registered_sender(&receiver));
+    assert(!trusted internal has_registered_sender(&receiver));
 
-    let next: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(23).start();
+    let next: Task<Result<unit, std.channel.SendError<i32>>> = trusted sender.send(23).start();
 
-    if let Received(value) = try await receiver.receive().start().join()
+    if let Received(value) = try await trusted receiver.receive().start().join()
     {
         assert(value == 23);
     }
@@ -166,8 +166,8 @@ async func cancelling_a_rendezvous_wait_withdraws_it_before_reuse()
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await next.join());
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 trusted internal func has_registered_sender(pos receiver: &std.channel.Receiver<i32>) -> bool
@@ -202,13 +202,13 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
 
     // End the task's result and cleanup scope before consuming the endpoints.
     {
-        let waiting: Task<std.channel.ReceiveResult<i32>> = receiver.receive().start();
+        let waiting: Task<std.channel.ReceiveResult<i32>> = trusted receiver.receive().start();
         let mut pending: i32 = 31;
         let mut committed: bool = false;
 
         while !committed
         {
-            match sender.try_send(pending)
+            match trusted sender.try_send(pending)
             {
                 case Ok(_) { committed = true; }
                 case Error(error)
@@ -242,7 +242,7 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
             }
             case Cancelled
             {
-                if let Received(value) = try await receiver.receive().start().join()
+                if let Received(value) = try await trusted receiver.receive().start().join()
                 {
                     assert(value == 31);
                 }
@@ -255,8 +255,8 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
         }
     }
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 }
 
 @test
@@ -267,35 +267,35 @@ async func endpoint_closure_preserves_unsent_values_and_terminal_receives()
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 1));
 
-    let mut duplicate: std.channel.Sender<i32> = sender.duplicate();
+    let mut duplicate: std.channel.Sender<i32> = trusted sender.duplicate();
 
-    sender.close();
-    receiver.close();
+    trusted sender.close();
+    trusted receiver.close();
 
-    match consume std.testing.assert_error<unit, std.channel.TrySendError<i32>>(duplicate.try_send(73))
+    match consume std.testing.assert_error<unit, std.channel.TrySendError<i32>>(trusted duplicate.try_send(73))
     {
         case Closed(value) { assert(value == 73); }
         case Full(_) { assert(false); }
     }
 
-    duplicate.close();
+    trusted duplicate.close();
 
     let (mut draining_sender, mut draining_receiver) = std.testing.assert_ok<
         (std.channel.Sender<i32>, std.channel.Receiver<i32>),
         std.channel.ChannelError
     >(std.channel.bounded<i32>(capacity = 1));
 
-    std.testing.assert_ok<unit, std.channel.TrySendError<i32>>(draining_sender.try_send(41));
-    draining_sender.close();
+    std.testing.assert_ok<unit, std.channel.TrySendError<i32>>(trusted draining_sender.try_send(41));
+    trusted draining_sender.close();
 
-    match consume try await draining_receiver.receive().start().join()
+    match consume try await trusted draining_receiver.receive().start().join()
     {
         case Received(value) { assert(value == 41); }
         case Closed { assert(false); }
     }
 
-    assert((try await draining_receiver.receive().start().join()) matches Closed);
-    draining_receiver.close();
+    assert((try await trusted draining_receiver.receive().start().join()) matches Closed);
+    trusted draining_receiver.close();
 }
 
 @test
@@ -323,7 +323,7 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                 while advanced < head
                 {
                     std.testing.assert_ok<unit, std.channel.TrySendError<ChannelCleanupProbe>>(
-                        sender.try_send(
+                        trusted sender.try_send(
                             ChannelCleanupProbe
                             {
                                 value = 0
@@ -331,7 +331,7 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                         )
                     );
 
-                    match consume receiver.try_receive()
+                    match consume trusted receiver.try_receive()
                     {
                         case Received(value) {}
                         case Empty { assert(false); }
@@ -350,7 +350,7 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
                 while queued < length
                 {
                     std.testing.assert_ok<unit, std.channel.TrySendError<ChannelCleanupProbe>>(
-                        sender.try_send(
+                        trusted sender.try_send(
                             ChannelCleanupProbe
                             {
                                 value = expected
@@ -364,11 +364,11 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
 
                 let expected_values: u32 = (1 << expected) - 1;
 
-                receiver.close();
+                trusted receiver.close();
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_COUNT) == expected);
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_VALUES) == expected_values);
 
-                sender.close();
+                trusted sender.close();
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_COUNT) == expected);
                 assert(core.atomic.load<u32, 1>(&CHANNEL_CLEANUP_VALUES) == expected_values);
                 length += 1;
@@ -402,16 +402,16 @@ async func discarded_unstarted_sends_retain_the_endpoint_owners()
     >(std.channel.bounded<i32>(capacity = 1));
 
     {
-        let pending = sender.send(11);
+        let pending = trusted sender.send(11);
     }
 
     {
-        _ = sender.send(29);
+        _ = trusted sender.send(29);
     }
 
-    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(37).start().join());
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await trusted sender.send(37).start().join());
 
-    if let Received(value) = try await receiver.receive().start().join()
+    if let Received(value) = try await trusted receiver.receive().start().join()
     {
         assert(value == 37);
     }

@@ -659,7 +659,7 @@ mod tests {
                     uses(foreign_call)
                     executes(total)
                 {
-                    return native_value(ARGUMENT);
+                    return trusted native_value(ARGUMENT);
                 }
             "#
             .replace("REQUIREMENT", requirement)
@@ -1050,23 +1050,25 @@ mod tests {
             for (body, failure) in [
                 (
                     format!(
-                        "let (value, outgoing) = {call};\n                        initialize(&value, context, outgoing);"
+                        "let (value, outgoing) = {call};\n                        trusted initialize(&value, context, outgoing);"
                     ),
                     None,
                 ),
                 (
-                    format!("let pair = {call};\n                        initialize(&pair.0, context, pair.1);"),
+                    format!(
+                        "let pair = {call};\n                        trusted initialize(&pair.0, context, pair.1);"
+                    ),
                     None,
                 ),
                 (
                     format!(
-                        "let pair = {call};\n                        let (value, outgoing) = pair;\n                        initialize(&value, context, outgoing);"
+                        "let pair = {call};\n                        let (value, outgoing) = pair;\n                        trusted initialize(&value, context, outgoing);"
                     ),
                     Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
                 ),
                 (
                     format!(
-                        "let (value, outgoing) = {call};\n                        initialize(&value, context + 1, outgoing);"
+                        "let (value, outgoing) = {call};\n                        trusted initialize(&value, context + 1, outgoing);"
                     ),
                     Some(DiagnosticKind::CheckingTrustedObligationNotProven),
                 ),
@@ -1189,21 +1191,21 @@ mod tests {
 
         for (asynchronous, outside_origin) in [("", false), ("async ", false), ("", true), ("async ", true)] {
             for (body, valid) in [
-                ("observe(selected(container, other, bypass));", true),
+                ("trusted observe(selected(container, other, bypass));", true),
                 (
                     r#"match container
                         {
-                            case Container.Left(value) { observe(&value); }
-                            case Container.Right(value) { observe(&value); }
+                            case Container.Left(value) { trusted observe(&value); }
+                            case Container.Right(value) { trusted observe(&value); }
                         }"#,
                     !outside_origin,
                 ),
-                ("observe(other);", false),
+                ("trusted observe(other);", false),
                 (
                     r#"match container
                         {
-                            case Container.Left(_) { observe(other); }
-                            case Container.Right(_) { observe(other); }
+                            case Container.Left(_) { trusted observe(other); }
+                            case Container.Right(_) { trusted observe(other); }
                         }"#,
                     false,
                 ),
@@ -1287,7 +1289,7 @@ mod tests {
                 source = source
                     .replace("callable Close = trusted func", "callable Close = trusted async func")
                     .replace("func close_binding", "async func close_binding")
-                    .replace("yield close(value);", "yield await close(value);");
+                    .replace("yield trusted close(value);", "yield trusted await close(value);");
             }
 
             let missing_entry = source.replacen("    requires(trusted valid(owner = &owner))\n", "", 1);
@@ -1341,7 +1343,7 @@ mod tests {
                     .replace("trusted func release_pin", "trusted async func release_pin")
                     .replace("func dispose", "async func dispose")
                     .replace("func produced", "async func produced")
-                    .replace("let status = release_pin", "let status = await release_pin");
+                    .replace("let status = trusted release_pin", "let status = trusted await release_pin");
             }
 
             let missing_arena = source.replace(" && live(marker = &owner.arena.marker)", "");
@@ -1400,7 +1402,7 @@ mod tests {
         }
 
         let independent = include_str!("fixtures/fresh-allocation-returns.bray")
-            .replace("return core.memory.allocate(bytes = 8, align = 8);", "let temporary = core.memory.allocate(bytes = 8, align = 8);\n    trusted core.memory.deallocate(temporary, bytes = 8, align = 8);\n    return trusted existing();")
+            .replace("return trusted core.memory.allocate(bytes = 8, align = 8);", "let temporary = trusted core.memory.allocate(bytes = 8, align = 8);\n    trusted core.memory.deallocate(temporary, bytes = 8, align = 8);\n    return existing();")
             + "\nextern trusted func existing() -> DataPointer<u8>\n    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8));\n";
 
         // A mutable borrow is incompatible with any other operation that ends the storage that it reaches, so no
@@ -1420,12 +1422,11 @@ mod tests {
                 "trusted func caller(pos owner: &mut Owner)",
                 "trusted func caller(pos owner: &Owner)",
             )
-            .replace("observe(&owner);", "observe(owner);")
             .replace(
-                "return core.memory.allocate(bytes = 8, align = 8);",
-                "let temporary = core.memory.allocate(bytes = 8, align = 8);
+                "return trusted core.memory.allocate(bytes = 8, align = 8);",
+                "let temporary = trusted core.memory.allocate(bytes = 8, align = 8);
     trusted core.memory.deallocate(temporary, bytes = 8, align = 8);
-    return trusted existing();",
+    return existing();",
             )
             + "
 extern trusted func existing() -> DataPointer<u8>
@@ -1441,9 +1442,9 @@ extern trusted func existing() -> DataPointer<u8>
     #[test]
     fn produced_owner_receivers_use_the_same_value_as_explicit_borrows() {
         for call in [
-            "owner.access();",
-            "observe(&owner);",
-            "let anchor_value = &owner;\n                            anchor_value.access();",
+            "trusted owner.access();",
+            "trusted observe(&owner);",
+            "let anchor_value = &owner;\n                            trusted anchor_value.access();",
         ] {
             let source = format!(
                 r#"
@@ -1528,12 +1529,12 @@ extern trusted func existing() -> DataPointer<u8>
         for (asynchronous, wait) in [("", ""), ("async ", "await ")] {
             for (body, valid) in [
                 (
-                    format!("{wait}owner.advance();\n                        observe(&owner);"),
+                    format!("{wait}trusted owner.advance();\n                        trusted observe(&owner);"),
                     true,
                 ),
                 (
                     format!(
-                        "{wait}owner.advance();\n                        {wait}owner.advance();\n                        observe(&owner);"
+                        "{wait}trusted owner.advance();\n                        {wait}trusted owner.advance();\n                        trusted observe(&owner);"
                     ),
                     true,
                 ),
@@ -1543,14 +1544,17 @@ extern trusted func existing() -> DataPointer<u8>
 
                         while index != 2
                         {{
-                            {wait}owner.advance();
-                            observe(&owner);
+                            {wait}trusted owner.advance();
+                            trusted observe(&owner);
                             index += 1;
                         }}"#
                     ),
                     true,
                 ),
-                ("owner.visits += 1;\n                        observe(&owner);".to_owned(), false),
+                (
+                    "owner.visits += 1;\n                        trusted observe(&owner);".to_owned(),
+                    false,
+                ),
             ] {
                 let source = format!(
                     r#"
@@ -1608,15 +1612,15 @@ extern trusted func existing() -> DataPointer<u8>
 
         for asynchronous in ["", "async "] {
             for (requirement, body, valid) in [
-                (weaker, "invoke(cursor, operation, argument);", true),
+                (weaker, "trusted invoke(cursor, operation, argument);", true),
                 (
                     "operation < 4 || (operation == 5 && trusted retiring(cursor.pointer))",
-                    "invoke(cursor, operation, argument);",
+                    "trusted invoke(cursor, operation, argument);",
                     false,
                 ),
                 (
                     weaker,
-                    "cursor.pointer = 1;\n                        invoke(cursor, operation, argument);",
+                    "cursor.pointer = 1;\n                        trusted invoke(cursor, operation, argument);",
                     false,
                 ),
             ] {

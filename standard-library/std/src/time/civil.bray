@@ -34,13 +34,13 @@ struct Date
     /// Creates a validated date from calendar components.
     construct(pos year: i32, pos month: u32, pos day: u32) -> Result<Self, TimeError>
     {
-        return trusted validate_date(year, month, day);
+        return validate_date(year, month, day);
     }
 
     /// Parses an ISO 8601 date.
     construct parse(pos text: &string) -> Result<Self, TimeError>
     {
-        let value: PlatformTemporalValue = try trusted parse_temporal_value(kind = 0, text = text);
+        let value: PlatformTemporalValue = try parse_temporal_value(kind = 0, text = text);
 
         return Ok(date_from_platform(&value.local));
     }
@@ -62,12 +62,12 @@ struct Date
 
     func add(pos period: CalendarPeriod, adjustment: DateAdjustment = Reject) -> Result<Date, TimeError>
     {
-        return trusted add_date(&self, period, adjustment = adjustment);
+        return add_date(&self, period, adjustment = adjustment);
     }
 
     func iso8601() -> Result<string, TimeError>
     {
-        return trusted format_temporal_value(kind = 0, value = temporal_value(local = date_to_platform(&self)));
+        return format_temporal_value(kind = 0, value = temporal_value(local = date_to_platform(&self)));
     }
 }
 
@@ -139,7 +139,7 @@ struct TimeOfDay
     /// Parses an ISO 8601 time.
     construct parse(pos text: &string) -> Result<Self, TimeError>
     {
-        let value: PlatformTemporalValue = try trusted parse_temporal_value(kind = 1, text = text);
+        let value: PlatformTemporalValue = try parse_temporal_value(kind = 1, text = text);
 
         return Ok(time_from_platform(&value.local));
     }
@@ -166,7 +166,7 @@ struct TimeOfDay
 
     func iso8601() -> Result<string, TimeError>
     {
-        return trusted format_temporal_value(kind = 1, value = temporal_value(local = time_to_platform(&self)));
+        return format_temporal_value(kind = 1, value = temporal_value(local = time_to_platform(&self)));
     }
 }
 
@@ -196,7 +196,7 @@ struct LocalDateTime
     /// Parses an ISO 8601 local date-time.
     construct parse(pos text: &string) -> Result<Self, TimeError>
     {
-        let value: PlatformTemporalValue = try trusted parse_temporal_value(kind = 2, text = text);
+        let value: PlatformTemporalValue = try parse_temporal_value(kind = 2, text = text);
 
         return Ok(local_from_platform(&value.local));
     }
@@ -213,7 +213,7 @@ struct LocalDateTime
 
     func at_offset(pos offset: UtcOffset) -> Result<Timestamp, TimeError>
     {
-        let resolution: PlatformTemporalResolution = try trusted resolve_local_platform(
+        let resolution: PlatformTemporalResolution = try resolve_local_platform(
             zone = 0,
             fixed_offset_seconds = offset.seconds(),
             local = local_to_platform(&self),
@@ -243,7 +243,7 @@ struct LocalDateTime
 
     func iso8601() -> Result<string, TimeError>
     {
-        return trusted format_temporal_value(kind = 2, value = temporal_value(local = local_to_platform(&self)));
+        return format_temporal_value(kind = 2, value = temporal_value(local = local_to_platform(&self)));
     }
 }
 

@@ -414,7 +414,7 @@ trusted func select(pos terminate_now: bool) -> u64
 {
     if terminate_now
     {
-        return trusted terminate();
+        return terminate();
     }
 
     return 7;

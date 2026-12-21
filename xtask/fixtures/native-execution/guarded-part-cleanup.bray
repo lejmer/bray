@@ -101,7 +101,7 @@ impl InlineStorage<T>(Storage<T>)
 
         take_over(&value);
 
-        _ = core.memory.uninit_write<T>(&mut storage, value);
+        _ = trusted core.memory.uninit_write<T>(&mut storage, value);
 
         return
         {

@@ -39,7 +39,7 @@ fn publishing_a_static_address_keeps_what_is_known_about_statics() {
                     trusted func publish(pos owner: &Owner) -> usize
                         uses(intrinsic)
                     {{
-                        return core.target.expose_address<Marker>(
+                        return trusted core.target.expose_address<Marker>(
                             core.memory.address_of<Marker>({address})
                         );
                     }}
@@ -52,12 +52,12 @@ fn publishing_a_static_address_keeps_what_is_known_about_statics() {
                         requires(trusted live(marker)) executes(pure, total) {{}}
                     func caller()
                     {{
-                        observe(&TOKEN);
-                        observe(&OTHER);
+                        trusted observe(&TOKEN);
+                        trusted observe(&OTHER);
                         let owner = create();
                         _ = relay(&owner);
                         opaque();
-                        observe(&{observed});
+                        trusted observe(&{observed});
                     }}
                     "#,
                 );
@@ -101,7 +101,7 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
                 trusted func publish(pos owner: &Owner) -> usize
                     uses(intrinsic)
                 {{
-                    return core.target.expose_address<Marker>(core.memory.address_of<Marker>({address}));
+                    return trusted core.target.expose_address<Marker>(core.memory.address_of<Marker>({address}));
                 }}
                 extern func opaque();
                 extern trusted func observe(pos owner: Owner)
@@ -111,7 +111,7 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
                     let owner = create();
                     _ = publish(&owner);
                     opaque();
-                    observe(owner);
+                    trusted observe(owner);
                 }}
                 "#,
             );
@@ -158,8 +158,8 @@ fn address_retirement_preserves_only_independent_returned_guarantees() {
     let receipt_declarations = super::fixtures::RECEIPT_DECLARATIONS;
 
     for (after, valid) in [
-        ("observe_marker(&receipt);", false),
-        ("observe_address(&receipt);", false),
+        ("trusted observe_marker(&receipt);", false),
+        ("trusted observe_address(&receipt);", false),
     ] {
         let source = format!(
             r#"
@@ -206,19 +206,19 @@ fn address_guarantees_follow_derived_values_without_revoking_independent_markers
 
     for (body, valid) in [
         (
-            "let payload: u32 = 0; let receipt = shifted(core.memory.address_of<u32>(&payload)); observe(receipt.pointer);",
+            "let payload: u32 = 0; let receipt = trusted shifted(core.memory.address_of<u32>(&payload)); trusted observe(receipt.pointer);",
             true,
         ),
         (
-            "let receipt = { let payload: u32 = 0; yield shifted(core.memory.address_of<u32>(&payload)); }; observe(receipt.pointer);",
+            "let receipt = { let payload: u32 = 0; yield trusted shifted(core.memory.address_of<u32>(&payload)); }; trusted observe(receipt.pointer);",
             false,
         ),
         (
-            "let receipt = { let payload: u32 = 0; yield shifted(core.memory.address_of<u32>(&payload)); }; observe_marker(&receipt);",
+            "let receipt = { let payload: u32 = 0; yield trusted shifted(core.memory.address_of<u32>(&payload)); }; trusted observe_marker(&receipt);",
             false,
         ),
         (
-            "let receipt = { let payload: u32 = 0; yield shifted(core.memory.address_of<u32>(&payload)); }; let complete = receipt; observe_marker(&complete);",
+            "let receipt = { let payload: u32 = 0; yield trusted shifted(core.memory.address_of<u32>(&payload)); }; let complete = receipt; trusted observe_marker(&complete);",
             false,
         ),
     ] {
@@ -271,7 +271,7 @@ fn input_postconditions_expire_only_their_address_access() {
                     receipt.pointer = core.memory.address_of<u32>(payload);
                 }
             "#,
-            "set(&mut receipt, &payload)",
+            "trusted set(&mut receipt, &payload)",
         ),
         (
             r#"
@@ -285,7 +285,7 @@ fn input_postconditions_expire_only_their_address_access() {
                     }
                 }
             "#,
-            "receipt.set(&payload)",
+            "trusted receipt.set(&payload)",
         ),
         (
             r#"
@@ -297,20 +297,20 @@ fn input_postconditions_expire_only_their_address_access() {
                     return Marker {};
                 }
             "#,
-            "set(&mut receipt, &payload)",
+            "trusted set(&mut receipt, &payload)",
         ),
     ] {
         for (body, valid) in [
             (
-                format!("let payload: u32 = 0; let returned = {call}; observe(receipt.pointer);"),
+                format!("let payload: u32 = 0; let returned = {call}; trusted observe(receipt.pointer);"),
                 true,
             ),
             (
-                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; trusted observe(receipt.pointer);"),
                 false,
             ),
             (
-                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"),
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; trusted observe_marker(&receipt);"),
                 false,
             ),
         ] {

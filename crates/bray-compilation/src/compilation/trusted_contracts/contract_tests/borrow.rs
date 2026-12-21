@@ -13,11 +13,8 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
         ("Data", "Data { value = 1 }"),
         ("OtherPayload", "OtherPayload { marker = OtherMarker {}, value = 1 }"),
         ("[u32; 2]", "[1, 2]"),
-        ("Uninit<[u32; 2]>", "trusted kept<[u32; 2]>([1, 2])"),
-        (
-            "Uninit<Payload>",
-            "trusted kept<Payload>(Payload { marker = Marker {}, value = 1 })",
-        ),
+        ("Uninit<[u32; 2]>", "kept<[u32; 2]>([1, 2])"),
+        ("Uninit<Payload>", "kept<Payload>(Payload { marker = Marker {}, value = 1 })"),
         ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
         for (operation, capabilities) in [
@@ -27,14 +24,14 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
             ),
             (format!("_ = trusted core.memory.read<{pointee}>(destination);"), "raw_memory"),
         ] {
-            let exposed_routes: &[_] = &[("owner", None), ("forward(owner)", None)];
+            let exposed_routes: &[_] = &[("owner", None), ("trusted forward(owner)", None)];
 
             let hidden_routes: &[_] = &[
-                ("forward(owner)", None),
-                ("forward(owner)", Some("trusted transfer(destination);")),
-                ("forward(owner)", Some("trusted forward_transfer(borrowed);")),
-                ("forward(owner)", Some("trusted transfer_external();")),
-                ("forward(owner)", Some("trusted transfer_unresolved(address);")),
+                ("trusted forward(owner)", None),
+                ("trusted forward(owner)", Some("trusted transfer(destination);")),
+                ("trusted forward(owner)", Some("trusted forward_transfer(borrowed);")),
+                ("trusted forward(owner)", Some("transfer_external();")),
+                ("trusted forward(owner)", Some("trusted transfer_unresolved(address);")),
             ];
 
             for (mutable, expose, routes) in [
@@ -63,7 +60,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                 let borrowed = {borrowed};
                 let destination = trusted pointer(borrowed);
                 {invoke}
-                observe(borrowed);
+                trusted observe(borrowed);
             }}
             "#
                         )
@@ -122,7 +119,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                 )
                 executes(pure, total) uses(foreign_call)
             {{
-                return native_pointer(core.memory.address_of<Owner>(owner));
+                return trusted native_pointer(core.memory.address_of<Owner>(owner));
             }}
             trusted predicate known_address(address: usize);
             @abi(c)
@@ -138,14 +135,14 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
             trusted func transfer_external()
                 uses(foreign_call, {capabilities})
             {{
-                let destination = external_pointer();
+                let destination = trusted external_pointer();
                 {operation}
             }}
             trusted func transfer_unresolved(pos address: usize)
                 requires(trusted known_address(address))
                 uses(intrinsic, {capabilities})
             {{
-                let destination = core.target.from_exposed_address<{pointee}>(address = address);
+                let destination = trusted core.target.from_exposed_address<{pointee}>(address = address);
                 let permit = trusted lambda(pos destination: DataPointer<{pointee}>, pos address: usize)
                     requires(trusted known_address(address))
                     ensures(
@@ -246,7 +243,7 @@ fn borrowed_payload_writes_preserve_marker_evidence_without_retiring_the_carrier
                     let mut payload: Payload = {{ value = false, counts = [zero, zero] }};
                     let mut guard = acquire(&mut payload);
                     {mutation}
-                    observe(&guard);
+                    trusted observe(&guard);
                 }}
             "#
             );

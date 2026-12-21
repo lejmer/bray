@@ -27,7 +27,7 @@ fn unproved_asserted_requirements_execute_before_declared_calls() {
                 requires(assert(value > 0), assert(value < 100))
                 uses(foreign_call);
         "#,
-            "selected(input);",
+            "trusted selected(input);",
             "uses(foreign_call)",
         ),
     ] {
@@ -551,7 +551,7 @@ fn opaque_predicate_aliases_remain_compile_time_obligations() {
 
         func caller(pos value: i32)
         {
-            let admitted_value = trusted issue(value);
+            let admitted_value = issue(value);
             trusted selected(admitted_value);
         }
     "#,
@@ -770,7 +770,7 @@ fn an_asserted_check_after_assembly_that_gets_a_pointer_to_the_value_stays() {
             let mut value: u8 = 11;
             let pointer = core.memory.address_of_mut<u8>(&mut value);
 
-            core.target.assembly<(DataPointer<u8>,), unit>(
+            trusted core.target.assembly<(DataPointer<u8>,), unit>(
                 template = "",
                 constraints = "m",
                 clobbers = "memory",

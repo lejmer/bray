@@ -329,7 +329,7 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
             {
                 match consume choice
                 {
-                    case api.Choice.Existing(value) { api.observe(&value); }
+                    case api.Choice.Existing(value) { trusted api.observe(&value); }
                     case api.Choice.Backing {}
                 }
             }
@@ -348,7 +348,7 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
             {
                 match consume optional
                 {
-                    case ?value { api.observe(&value); }
+                    case ?value { trusted api.observe(&value); }
                     case none {}
                 }
             }
@@ -375,7 +375,7 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
                     {
                         match consume choice
                         {
-                            case api.Choice.Existing(value) { api.observe(&value); }
+                            case api.Choice.Existing(value) { trusted api.observe(&value); }
                             case api.Choice.Backing {}
                         }
                     }
@@ -445,7 +445,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -472,7 +472,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -492,7 +492,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -510,7 +510,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -532,7 +532,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -552,7 +552,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case Ok(value) { api.observe(&value); }
+            case Ok(value) { trusted api.observe(&value); }
             case Error(_) {}
         }
     ",
@@ -576,7 +576,7 @@ const CASES: &[(&str, &str, bool)] = &[
             {
                 match consume choice
                 {
-                    case api.Choice.Existing(value) { api.observe(&value); }
+                    case api.Choice.Existing(value) { trusted api.observe(&value); }
                     case api.Choice.Backing {}
                 }
             }
@@ -590,7 +590,7 @@ const CASES: &[(&str, &str, bool)] = &[
         r"
         let value = api.choose_owned(existing);
 
-        api.observe_owned(&value);
+        trusted api.observe_owned(&value);
     ",
         false,
     ),
@@ -604,10 +604,10 @@ const CASES: &[(&str, &str, bool)] = &[
                 value = 0
             };
 
-            yield api.forward_owned(api.make_owned(), &mut state);
+            yield trusted api.forward_owned(api.make_owned(), &mut state);
         };
 
-        api.observe_tuple(&value);
+        trusted api.observe_tuple(&value);
     ",
         true,
     ),
@@ -620,7 +620,7 @@ const CASES: &[(&str, &str, bool)] = &[
         {
         };
 
-        api.observe(&value);
+        trusted api.observe(&value);
     ",
         false,
     ),
@@ -640,7 +640,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
             match consume selected
             {
-                case api.Choice.Existing(value) { api.observe(&value); }
+                case api.Choice.Existing(value) { trusted api.observe(&value); }
                 case api.Choice.Backing {}
             }
 
@@ -671,7 +671,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address_marker(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address_marker(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -696,7 +696,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -720,7 +720,7 @@ const CASES: &[(&str, &str, bool)] = &[
         {
             match &selected
             {
-                case api.Choice.Existing(value) { api.observe(&value); }
+                case api.Choice.Existing(value) { trusted api.observe(&value); }
                 case api.Choice.Backing {}
             }
 
@@ -773,7 +773,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -816,7 +816,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.Choice.Existing(value) { api.observe(&value); }
+            case api.Choice.Existing(value) { trusted api.observe(&value); }
             case api.Choice.Backing {}
         }
     ",
@@ -856,7 +856,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -883,7 +883,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -910,7 +910,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -937,7 +937,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -964,7 +964,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case api.AddressChoice.Existing(value) { api.observe_address(&value); }
+            case api.AddressChoice.Existing(value) { trusted api.observe_address(&value); }
             case api.AddressChoice.Backing {}
         }
     ",
@@ -984,7 +984,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1000,7 +1000,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1021,7 +1021,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1046,7 +1046,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1073,7 +1073,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1098,7 +1098,7 @@ const CASES: &[(&str, &str, bool)] = &[
 
         match consume selected
         {
-            case ?value { api.observe(&value); }
+            case ?value { trusted api.observe(&value); }
             case none {}
         }
     ",
@@ -1118,11 +1118,11 @@ const CASES: &[(&str, &str, bool)] = &[
                     value = 0
                 };
 
-                yield api.forward_address_inferred(api.make_address(&payload), &mut state);
+                yield trusted api.forward_address_inferred(api.make_address(&payload), &mut state);
             };
         };
 
-        api.observe_address(&value.1);
+        trusted api.observe_address(&value.1);
     ",
         false,
     ),
@@ -1271,10 +1271,10 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
     });
 
     let declared = [
-        ("authored_active_payload", "api.observe(&value);", true),
+        ("authored_active_payload", "trusted api.observe(&value);", true),
         (
             "authored_replaced_payload",
-            "let mut replacement = value; replacement.marker = api.Marker {}; api.observe(&replacement);",
+            "let mut replacement = value; replacement.marker = api.Marker {}; trusted api.observe(&replacement);",
             false,
         ),
     ]

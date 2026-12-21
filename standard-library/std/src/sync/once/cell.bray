@@ -39,11 +39,11 @@ struct Once<T>
     trusted destruct()
         uses(raw_memory)
     {
-        let state = trusted self.state();
+        let state = self.state();
 
         if core.atomic.load<u32, 1>(&state.phase) == std.sync.once.INITIALIZED
         {
-            let pointer = trusted std.sync.once.value_address<T>(state);
+            let pointer = std.sync.once.value_address<T>(state);
 
             let authorize = trusted lambda(pos pointer: DataPointer<T>)
                 ensures(
@@ -80,7 +80,7 @@ struct Once<T>
 
                 return attempt.publish(value);
             }
-            case none { return self.value(); }
+            case none { return trusted self.value(); }
         }
     }
 
@@ -96,7 +96,7 @@ struct Once<T>
                     case Error(error) { return Error(error); }
                 }
             }
-            case none { return Ok(self.value()); }
+            case none { return Ok(trusted self.value()); }
         }
     }
 
@@ -105,9 +105,9 @@ struct Once<T>
         executes(pure, total)
         uses(raw_memory, unchecked_alias)
     {
-        let state = trusted self.state();
+        let state = self.state();
 
-        let pointer = trusted std.sync.once.value_address<T>(state);
+        let pointer = std.sync.once.value_address<T>(state);
 
         let authorize = trusted lambda(pos pointer: DataPointer<T>)
             ensures(

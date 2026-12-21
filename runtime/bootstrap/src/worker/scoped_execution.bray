@@ -69,7 +69,7 @@ trusted internal func enter_scope_execution(pos owner: &Scope)
             trusted scope_live(owner = &owner.marker),
             result matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(owner = &result)
         )
-        uses(raw_memory, unchecked_init, intrinsic)
+        uses(raw_memory, unchecked_init)
     {
         let pointer = trusted execution_storage(owner);
         let previous = trusted std.memory.read<(bray.runtime.bootstrap.host.ExecutionOwner?)>(pointer);

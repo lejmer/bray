@@ -168,7 +168,7 @@ trusted internal func current() -> Current
     }
     uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    let address = match consume trusted bray.runtime.bootstrap.host.execution_context(none)
+    let address = match consume bray.runtime.bootstrap.host.execution_context(none)
     {
         case Ok(value) { yield value; }
         case Error(status)
@@ -209,7 +209,7 @@ trusted internal func current() -> Current
         )
         executes(pure, total) {};
 
-    trusted permit(pointer);
+    permit(pointer);
 
     let value = trusted &pointer.*;
 
@@ -223,9 +223,9 @@ trusted internal func current() -> Current
 
     // Only an established Root, worker or cleanup owner publishes a Context in
     // this native-thread slot. The counted view retains its actual entry epoch.
-    trusted acquire_view(value);
+    acquire_view(value);
 
-    trusted entered(value);
+    entered(value);
 
     return
     {

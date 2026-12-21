@@ -10,7 +10,7 @@ using std.order;
 trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, environment: bool) -> ProcessContextTable
     uses(raw_memory)
 {
-    let width: usize = trusted internal std.platform.native_text_width() / 8;
+    let width: usize = internal std.platform.native_text_width() / 8;
     let source: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
 
     if width != 1 && width != 2 || source.length() % width != 0
@@ -31,8 +31,9 @@ trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, envir
 
     let count: usize = source_count - skipped;
 
-    let created: Result<std.memory.RawBuffer<ProcessContextEntry>, std.memory.MemoryLayoutError> =
-        trusted std.memory.RawBuffer<ProcessContextEntry>(capacity = count);
+    let created: Result<std.memory.RawBuffer<ProcessContextEntry>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
+        ProcessContextEntry
+    >(capacity = count);
 
     let mut entries: std.memory.RawBuffer<ProcessContextEntry> = match consume created
     {
@@ -58,7 +59,7 @@ trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, envir
                     environment = environment
                 );
 
-                trusted internal std.memory.initialize_spare(&mut entries, entry);
+                internal std.memory.initialize_spare(&mut entries, entry);
             }
 
             source_entry_index += 1;

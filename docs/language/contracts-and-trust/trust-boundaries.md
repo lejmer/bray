@@ -1,7 +1,7 @@
 # Trust boundaries
 
-Calling a declaration with trusted caller obligations requires the obligations to be established at that program point
-or visibly acknowledged at a trust boundary.
+A trust boundary shows where a body relies on something that ordinary reasoning can't check. A `uses(...)` clause and
+trusted caller obligations say that a declaration does so. The trust boundary shows where.
 
 Expression-level trust boundary syntax is defined in
 [Trust boundary expressions](../expressions/trust-boundary-expressions.md).
@@ -10,20 +10,27 @@ Expression-level trust boundary syntax is defined in
 trusted expression
 ```
 
-A trust boundary visibly accepts the exact trusted predicate requirements of its operand. Its scope is exactly the
-operand expression, including the whole block when the operand is a block.
+A **trusted operation** is one of:
 
-A caller must acknowledge a trusted obligation unless language-defined contract reasoning already establishes it at
-that program point. A safe wrapper around trusted implementation code requires no acknowledgement. A declaration
-exposing trusted caller obligations requires acknowledgement or proof.
+- an operation that uses a [trusted implementation capability](trusted-implementation-capabilities.md), such as a raw
+  memory read or a foreign call,
+- a call of a declaration or callable value with [trusted caller obligations](trusted-caller-obligations.md), also when
+  the obligations are established at that program point.
 
-Guarantees introduced solely by acknowledgement do not become conditions after the operand completes. Conditions
+Every trusted operation that a body states must be inside a trust boundary. Its scope is exactly the operand
+expression, including the whole block when the operand is a block, so one boundary can cover several operations. The
+body of a lambda expression in the operand isn't part of that scope. It states its own trust boundaries.
+
+A trust boundary whose scope has no trusted operation is rejected as redundant.
+
+Ending a value implicitly needs no trust boundary, because no expression states it.
+
+A trust boundary doesn't establish a condition. Each trusted caller obligation must still be established at that
+program point or be part of the [public contract](obligation-propagation.md) of the enclosing declaration. Conditions
 independently established by the operand's ordinary result, pattern, or `ensures(...)` behavior flow out under ordinary
 guarantee-context rules.
 
-A trust boundary expression must acknowledge at least one trusted caller obligation required by its operand.
-
-If the operand has no trusted caller obligation, the boundary is rejected as redundant.
+Calling a safe wrapper around trusted implementation code is not a trusted operation, so it has no trust boundary.
 
 `trusted expression` does not grant trusted implementation capabilities and does not satisfy ordinary requirements.
 

@@ -28,7 +28,7 @@ trusted internal func environment_cursor() -> NativeTextCursor
     ensures(trusted native_text_cursor_valid(cursor = &result))
 {
     let entries: DataPointer<DataPointer<u8>> = trusted internal read_native_pointer<DataPointer<u8>>(
-        trusted internal environment_storage_address()
+        internal environment_storage_address()
     );
 
     return
@@ -42,7 +42,7 @@ trusted internal func environment_cursor() -> NativeTextCursor
 
 trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 {
-    return trusted internal copy_native_text_list(trusted internal argument_cursor());
+    return trusted internal copy_native_text_list(internal argument_cursor());
 }
 
 trusted internal func argument_cursor() -> NativeTextCursor

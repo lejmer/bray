@@ -189,6 +189,14 @@ const DEPENDENCY_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text
 const INVALID_ASYNC_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this operation requires an asynchronous callable",
 )];
+const UNCOVERED_TRUSTED_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation has to be marked with `trusted`",
+)];
+
+const REDUNDANT_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "nothing in this expression needs `trusted`",
+)];
+
 const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this trusted capability requirement is rejected",
 )];
@@ -408,6 +416,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InvalidTrustedCapabilityRequirement => {
             MessageTemplate::new(INVALID_TRUSTED_CAPABILITY_REQUIREMENT)
         }
+        DiagnosticLabelKind::UncoveredTrustedOperation => MessageTemplate::new(UNCOVERED_TRUSTED_OPERATION),
+        DiagnosticLabelKind::RedundantTrustBoundary => MessageTemplate::new(REDUNDANT_TRUST_BOUNDARY),
         DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
     }
 }

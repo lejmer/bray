@@ -197,7 +197,7 @@ trusted internal func driver_shutdown() -> u32
 {
     let attachment =
     {
-        let selected = trusted current();
+        let selected = current();
 
         if selected.status != 0
         {
@@ -229,7 +229,7 @@ trusted internal func shutdown() -> u32
     uses(foreign_call)
 {
     let control = trusted bray.runtime.bootstrap.entry.bridge.current_control();
-    let status = trusted driver_shutdown();
+    let status = driver_shutdown();
 
     if status != 0 && status != 1
     {

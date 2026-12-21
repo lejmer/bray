@@ -6,11 +6,11 @@ use bray_diagnostics::DiagnosticKind;
 #[ignore = "tier:proof"]
 fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_ones() {
     for (body, valid, missing_witness) in [
-        ("let owner = produce(1); return observe(&owner);", true, false),
-        ("let owner = produce(2); return observe(&owner);", false, false),
-        ("let owner: Owner = { value = 1 }; return observe(&owner);", false, true),
+        ("let owner = produce(1); return trusted observe(&owner);", true, false),
+        ("let owner = produce(2); return trusted observe(&owner);", false, false),
+        ("let owner: Owner = { value = 1 }; return trusted observe(&owner);", false, true),
         (
-            "let mut owner = produce(1); change(&mut owner); return observe(&owner);",
+            "let mut owner = produce(1); change(&mut owner); return trusted observe(&owner);",
             false,
             true,
         ),
@@ -127,7 +127,7 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
             let selected = owner();
             let mut completed = trusted complete(selected);
             BODY
-            consume_completion(completed);
+            trusted consume_completion(completed);
         }
     "#
         .replace("BODY", body);

@@ -21,9 +21,9 @@ struct HashMap<Key, Value>
 
         while true
         {
-            let index: usize = (trusted hash_table_find_hash<MapItem<Key, Value>>(&self.table, previous, hash = hash))?;
+            let index: usize = hash_table_find_hash<MapItem<Key, Value>>(&self.table, previous, hash = hash)?;
 
-            let item: &MapItem<Key, Value> = trusted hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
+            let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
 
             if item.key.equals(key)
             {
@@ -41,7 +41,7 @@ struct HashMap<Key, Value>
     /// Creates an empty map able to retain at least `capacity` entries without growing.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let table: HashTable<MapItem<Key, Value>> = try trusted HashTable<MapItem<Key, Value>>(capacity = capacity);
+        let table: HashTable<MapItem<Key, Value>> = try HashTable<MapItem<Key, Value>>(capacity = capacity);
 
         return Ok(
             {
@@ -71,7 +71,7 @@ struct HashMap<Key, Value>
     /// Reserves room for at least `additional` more entries.
     trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return trusted hash_table_reserve<MapItem<Key, Value>>(&mut self.table, additional = additional);
+        return hash_table_reserve<MapItem<Key, Value>>(&mut self.table, additional = additional);
     }
 
     /// Borrows the value associated with `key` without allocating or copying the key.
@@ -79,9 +79,9 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = (trusted self.find(key, hash = hash))?;
+        let index: usize = self.find(key, hash = hash)?;
 
-        let item: &MapItem<Key, Value> = trusted hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
+        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
         let value: &Value = &item.value;
         let mut result: (&Value)? = none;
 
@@ -95,12 +95,9 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = (trusted self.find(key, hash = hash))?;
+        let index: usize = self.find(key, hash = hash)?;
 
-        let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
-            &mut self.table,
-            index = index,
-        );
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(&mut self.table, index = index);
 
         let value: &mut Value = &mut item.value;
         let mut result: (&mut Value)? = none;
@@ -116,7 +113,7 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
 
-        return (trusted self.find(key, hash = hash)).is_present();
+        return self.find(key, hash = hash).is_present();
     }
 
     /// Inserts an entry and returns the replaced value when the key was already present.
@@ -125,11 +122,11 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
-        match trusted self.find(&key, hash = hash)
+        match self.find(&key, hash = hash)
         {
             case ?index
             {
-                let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+                let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
                     &mut self.table,
                     index = index,
                 );
@@ -145,7 +142,7 @@ struct HashMap<Key, Value>
             case none {}
         }
 
-        try trusted self.reserve(additional = 1);
+        try self.reserve(additional = 1);
 
         let item: MapItem<Key, Value> =
         {
@@ -153,7 +150,7 @@ struct HashMap<Key, Value>
             value = value,
         };
 
-        _ = trusted hash_table_insert_available<MapItem<Key, Value>>(&mut self.table, item, hash = hash);
+        _ = hash_table_insert_available<MapItem<Key, Value>>(&mut self.table, item, hash = hash);
 
         return Ok(none);
     }
@@ -162,7 +159,7 @@ struct HashMap<Key, Value>
     trusted mut func remove(pos key: &Key) -> Value?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
-        let entry: (Key, Value) = (trusted self.remove_entry(key))?;
+        let entry: (Key, Value) = self.remove_entry(key)?;
 
         let (_, value) = entry;
 
@@ -178,12 +175,9 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = (trusted self.find(key, hash = hash))?;
+        let index: usize = self.find(key, hash = hash)?;
 
-        let item: MapItem<Key, Value> = trusted hash_table_remove_at<MapItem<Key, Value>>(
-            &mut self.table,
-            index = index,
-        );
+        let item: MapItem<Key, Value> = hash_table_remove_at<MapItem<Key, Value>>(&mut self.table, index = index);
 
         let mut result: (Key, Value)? = none;
 
@@ -198,13 +192,13 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
-        match trusted self.find(&key, hash = hash)
+        match self.find(&key, hash = hash)
         {
             case ?index { return Ok(occupied_map_entry<Key, Value>(&mut self, index = index)); }
             case none {}
         }
 
-        try trusted self.reserve(additional = 1);
+        try self.reserve(additional = 1);
 
         return Ok(vacant_map_entry<Key, Value>(&mut self, key, hash = hash));
     }
@@ -213,7 +207,7 @@ struct HashMap<Key, Value>
     trusted mut func clear()
         with(disposable<Key>(), disposable<Value>())
     {
-        trusted hash_table_clear<MapItem<Key, Value>>(&mut self.table);
+        hash_table_clear<MapItem<Key, Value>>(&mut self.table);
     }
 }
 
@@ -251,10 +245,7 @@ struct OccupiedEntry<Key, Value>
     /// Borrows the entry key.
     func key() -> &Key
     {
-        let item: &MapItem<Key, Value> = trusted hash_table_item<MapItem<Key, Value>>(
-            &self.map.table,
-            index = self.index,
-        );
+        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = self.index);
 
         return &item.key;
     }
@@ -262,10 +253,7 @@ struct OccupiedEntry<Key, Value>
     /// Borrows the entry value.
     func get() -> &Value
     {
-        let item: &MapItem<Key, Value> = trusted hash_table_item<MapItem<Key, Value>>(
-            &self.map.table,
-            index = self.index,
-        );
+        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = self.index);
 
         return &item.value;
     }
@@ -273,7 +261,7 @@ struct OccupiedEntry<Key, Value>
     /// Mutably borrows the entry value.
     mut func get_mut() -> &mut Value
     {
-        let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut self.map.table,
             index = self.index,
         );
@@ -286,7 +274,7 @@ struct OccupiedEntry<Key, Value>
     {
         let map: &mut HashMap<Key, Value> = self.map;
 
-        let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut map.table,
             index = self.index,
         );
@@ -297,7 +285,7 @@ struct OccupiedEntry<Key, Value>
     /// Replaces and returns the entry value.
     trusted mut func insert(pos value: Value) -> Value
     {
-        let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut self.map.table,
             index = self.index,
         );
@@ -310,10 +298,7 @@ struct OccupiedEntry<Key, Value>
     {
         let map: &mut HashMap<Key, Value> = self.map;
 
-        let item: MapItem<Key, Value> = trusted hash_table_remove_at<MapItem<Key, Value>>(
-            &mut map.table,
-            index = self.index,
-        );
+        let item: MapItem<Key, Value> = hash_table_remove_at<MapItem<Key, Value>>(&mut map.table, index = self.index);
 
         return (item.key, item.value);
     }
@@ -343,13 +328,9 @@ struct VacantEntry<Key, Value>
             value = value,
         };
 
-        let index: usize = trusted hash_table_insert_available<MapItem<Key, Value>>(
-            &mut map.table,
-            item,
-            hash = self.hash,
-        );
+        let index: usize = hash_table_insert_available<MapItem<Key, Value>>(&mut map.table, item, hash = self.hash);
 
-        let inserted: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+        let inserted: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut map.table,
             index = index,
         );
@@ -374,7 +355,7 @@ impl Entry<Key, Value>
         match consume self
         {
             case Entry.Occupied(entry) { return entry.into_mut(); }
-            case Entry.Vacant(entry) { return trusted entry.insert(default); }
+            case Entry.Vacant(entry) { return entry.insert(default); }
         }
     }
 
@@ -384,7 +365,7 @@ impl Entry<Key, Value>
         match consume self
         {
             case Entry.Occupied(entry) { return entry.into_mut(); }
-            case Entry.Vacant(entry) { return trusted entry.insert(default()); }
+            case Entry.Vacant(entry) { return entry.insert(default()); }
         }
     }
 }
@@ -426,12 +407,9 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
             self.index += 1;
 
-            if trusted hash_table_occupied(&self.map.table.buckets, index = index)
+            if hash_table_occupied(&self.map.table.buckets, index = index)
             {
-                let item: &MapItem<Key, Value> = trusted hash_table_item<MapItem<Key, Value>>(
-                    &self.map.table,
-                    index = index,
-                );
+                let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
 
                 let reference: HashMapReference<Key, Value> =
                 {
@@ -506,9 +484,9 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
             self.index += 1;
 
-            if trusted hash_table_occupied(&self.map.table.buckets, index = index)
+            if hash_table_occupied(&self.map.table.buckets, index = index)
             {
-                let item: &mut MapItem<Key, Value> = trusted hash_table_item_mut<MapItem<Key, Value>>(
+                let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
                     &mut self.map.table,
                     index = index,
                 );
@@ -577,13 +555,13 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
         while self.index < bucket_count
         {
             let index: usize = self.index;
-            let occupied: bool = trusted hash_table_occupied(&self.map.table.buckets, index = index);
+            let occupied: bool = hash_table_occupied(&self.map.table.buckets, index = index);
 
             self.index += 1;
 
             if occupied
             {
-                let item: MapItem<Key, Value> = trusted hash_table_take<MapItem<Key, Value>>(
+                let item: MapItem<Key, Value> = hash_table_take<MapItem<Key, Value>>(
                     &mut self.map.table,
                     index = index,
                 );

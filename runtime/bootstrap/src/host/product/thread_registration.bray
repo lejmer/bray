@@ -41,7 +41,7 @@ trusted internal func registration_slot_locked(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    if let ?domain = trusted domain_in_host(host, attachment, key)
+    if let ?domain = domain_in_host(host, attachment, key)
     {
         if domain.closing || !commit && domain.busy || commit && !domain.busy
         {
@@ -57,20 +57,20 @@ trusted internal func registration_slot_locked(
             {
                 if let Product(owner) = entries[index]
                 {
-                    if trusted same_identity(owner.identity, identity)
+                    if same_identity(owner.identity, identity)
                     {
                         return 1;
                     }
                 }
                 else if let ExactThread(selected, _) = entries[index]
                 {
-                    if trusted same_identity(selected, identity)
+                    if same_identity(selected, identity)
                     {
                         if commit
                         {
                             let mut transferred: AdmittedStatic? = none;
 
-                            trusted internal std.memory.swap_values<(AdmittedStatic?)>(prepared, &mut transferred);
+                            internal std.memory.swap_values<(AdmittedStatic?)>(prepared, &mut transferred);
 
                             match consume transferred
                             {
@@ -78,10 +78,7 @@ trusted internal func registration_slot_locked(
                                 {
                                     let mut value = StaticOwner.Product(owner);
 
-                                    trusted internal std.memory.swap_values<StaticOwner>(
-                                        &mut entries[index],
-                                        &mut value
-                                    );
+                                    internal std.memory.swap_values<StaticOwner>(&mut entries[index], &mut value);
                                 }
                                 case none {}
                             }
@@ -109,7 +106,7 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(raw_memory)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -121,7 +118,7 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?statics = product.statics
             {
@@ -132,7 +129,7 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
                 {
                     if let ExactThread(selected, _) = entries[index]
                     {
-                        if trusted same_identity(selected, identity)
+                        if same_identity(selected, identity)
                         {
                             return true;
                         }
@@ -161,7 +158,7 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
     {
         let owner = trusted selected.static_entry(ordinal);
 
-        if trusted same_identity(owner.identity, identity)
+        if same_identity(owner.identity, identity)
         {
             let mut dependency: usize = 0;
 
@@ -175,7 +172,7 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
                 {
                     let entry = trusted selected.static_entry(provider);
 
-                    if trusted same_identity(entry.identity, required)
+                    if same_identity(entry.identity, required)
                     {
                         found = true;
 
@@ -228,7 +225,7 @@ internal struct RegistrationGuard
     {
         if self.pending
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -239,7 +236,7 @@ internal struct RegistrationGuard
             let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-            if let ?domain = trusted domain_in_host(host, identity, self.key)
+            if let ?domain = domain_in_host(host, identity, self.key)
             {
                 domain.busy = false;
             }
@@ -291,7 +288,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     let registration = trusted std.memory.read<ThreadRegistration>(trusted source(pointer));
     let key = registration.product;
 
-    if trusted bray.runtime.bootstrap.host.current_native_thread_identity() == 0
+    if bray.runtime.bootstrap.host.current_native_thread_identity() == 0
     {
         return bray.runtime.bootstrap.STATUS_NOT_INITIALIZED;
     }
@@ -323,7 +320,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
 
     let status: u32 =
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -370,7 +367,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     };
 
     {
-        let lease = trusted bray.runtime.bootstrap.host.host_access();
+        let lease = bray.runtime.bootstrap.host.host_access();
 
         if !lease.active
         {
@@ -401,7 +398,7 @@ trusted internal func prepare_thread_templates(
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(raw_memory, unchecked_init, intrinsic)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -413,7 +410,7 @@ trusted internal func prepare_thread_templates(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if let ?statics = product.statics
             {

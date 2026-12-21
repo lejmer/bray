@@ -36,7 +36,7 @@ struct BorrowedWideString
     /// `StringError.Allocation` when the Bray string cannot be allocated.
     trusted func to_string() -> Result<string, StringError>
     {
-        return trusted decode_wide_string(&self);
+        return decode_wide_string(&self);
     }
 }
 
@@ -78,7 +78,7 @@ struct OwnedWideString
     /// cannot be allocated.
     trusted construct from_string(pos value: &string) -> Result<Self, StringError>
     {
-        return trusted encode_wide_string(value);
+        return encode_wide_string(value);
     }
 
     trusted construct from_units(pos units: &[WideChar]) -> Result<Self, StringError>
@@ -90,7 +90,7 @@ struct OwnedWideString
 
         let count: usize = units.length();
 
-        let created: Result<std.collection.List<WideChar>, std.memory.MemoryLayoutError> = trusted std.collection.List<
+        let created: Result<std.collection.List<WideChar>, std.memory.MemoryLayoutError> = std.collection.List<
             WideChar
         >(capacity = count);
 
@@ -104,7 +104,7 @@ struct OwnedWideString
 
         while index < count
         {
-            match trusted std.collection.push<WideChar>(&mut storage, units[index])
+            match std.collection.push<WideChar>(&mut storage, units[index])
             {
                 case Ok(_) {}
                 case Error(_) { return Error(StringError.Allocation); }
@@ -113,7 +113,7 @@ struct OwnedWideString
             index += 1;
         }
 
-        match trusted std.collection.push<WideChar>(&mut storage, wide_char_exact(0))
+        match std.collection.push<WideChar>(&mut storage, wide_char_exact(0))
         {
             case Ok(_) {}
             case Error(_) { return Error(StringError.Allocation); }
@@ -172,7 +172,7 @@ trusted internal func append_wide_decoded_scalar(
 
     let encoding: std.character.Utf8Encoding = character.encode_utf8();
 
-    match trusted std.bytes.append(&mut bytes.*, bytes = encoding.as_slice())
+    match std.bytes.append(&mut bytes.*, bytes = encoding.as_slice())
     {
         case Ok(_) {}
         case Error(_) { return Error(StringError.Allocation); }

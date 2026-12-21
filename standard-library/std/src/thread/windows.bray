@@ -29,10 +29,7 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
 
     let bytes: &[u8] = internal std.path.native_bytes(&native);
 
-    let terminated: std.memory.RawBuffer<u16> = match trusted internal std.platform.owned_windows_text(
-        bytes,
-        terminate = true,
-    )
+    let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(bytes, terminate = true)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(ThreadNameError.Allocation); }
@@ -63,7 +60,7 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
 @abi(system)
 trusted internal func windows_thread_entry(pos context: DataPointer<u8>) -> u32
 {
-    trusted internal run_native_thread_start(context);
+    internal run_native_thread_start(context);
 
     return 0;
 }
@@ -174,24 +171,24 @@ trusted internal func prepare_thread_create(
 
     let handle: DataPointer<u8> = trusted core.target.from_exposed_address<u8>(address = native_handle);
 
-    return (internal std.platform.success_status(), trusted internal std.platform.pointer_handle(handle), 0);
+    return (internal std.platform.success_status(), internal std.platform.pointer_handle(handle), 0);
 }
 
 @abi(c)
 trusted internal func platform_thread_join(pos owner: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let handle: DataPointer<u8> = trusted internal std.platform.handle_pointer(owner);
+    let handle: DataPointer<u8> = internal std.platform.handle_pointer(owner);
     let waited: u32 = trusted std.os.windows.wait_for_single_object(handle, std.os.windows.INFINITE);
 
     if waited != std.os.windows.WAIT_OBJECT_0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     if trusted std.os.windows.close_handle(handle) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -201,11 +198,11 @@ trusted internal func platform_thread_join(pos owner: u64) -> std.platform.Platf
 trusted internal func platform_thread_detach(pos owner: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let handle: DataPointer<u8> = trusted internal std.platform.handle_pointer(owner);
+    let handle: DataPointer<u8> = internal std.platform.handle_pointer(owner);
 
     if trusted std.os.windows.close_handle(handle) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -262,7 +259,7 @@ trusted internal func prepare_thread_storage_create(
 
     if native_key == std.os.windows.FLS_OUT_OF_INDEXES
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
     return Ok(native_key as u64);
@@ -294,7 +291,7 @@ trusted internal func prepare_thread_storage_load(
 
     if std.memory.is_null<u8>(stored) && trusted std.os.windows.get_last_error() != 0
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
     return Ok(stored);
@@ -315,7 +312,7 @@ trusted internal func platform_thread_storage_store(
 
     if trusted std.os.windows.fls_set_value(std.numeric.truncate_to<u32>(key), value) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -332,7 +329,7 @@ trusted internal func platform_thread_storage_destroy(pos key: u64) -> std.platf
 
     if trusted std.os.windows.fls_free(std.numeric.truncate_to<u32>(key)) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();

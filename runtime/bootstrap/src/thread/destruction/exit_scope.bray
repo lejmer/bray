@@ -41,7 +41,7 @@ trusted internal func explicit_exit_scope() -> ExitScope
 {
     return
     {
-        identity = trusted internal bray.runtime.bootstrap.host.current_native_thread_identity(),
+        identity = internal bray.runtime.bootstrap.host.current_native_thread_identity(),
         native = false
     };
 }

@@ -118,13 +118,13 @@ trusted internal func prepare_growth(pos prepared: &mut Prepared, pos request: G
     {
         case Growth.Slabs(capacity)
         {
-            prepared.slabs = trusted bray.runtime.bootstrap.heap.try_buffer<Slab>(capacity);
+            prepared.slabs = bray.runtime.bootstrap.heap.try_buffer<Slab>(capacity);
 
             return prepared.slabs.is_present();
         }
         case Growth.Slots(capacity)
         {
-            prepared.slots = trusted bray.runtime.bootstrap.heap.try_buffer<Slot>(capacity);
+            prepared.slots = bray.runtime.bootstrap.heap.try_buffer<Slot>(capacity);
 
             return prepared.slots.is_present();
         }
@@ -159,7 +159,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
         yield maximum - entries.total;
     };
 
-    match consume trusted bray.runtime.bootstrap.heap.reserve<Slab>(&mut entries.slabs, &mut prepared.slabs)
+    match consume bray.runtime.bootstrap.heap.reserve<Slab>(&mut entries.slabs, &mut prepared.slabs)
     {
         case Ok(ready)
         {
@@ -196,7 +196,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
             {
                 let index = first + slots.initialized;
 
-                trusted internal std.memory.initialize_spare<Slot>(
+                internal std.memory.initialize_spare<Slot>(
                     &mut slots,
                     empty_slot(
                         index,
@@ -215,7 +215,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
 
             if let ?slabs = entries.slabs
             {
-                trusted internal std.memory.initialize_spare<Slab>(
+                internal std.memory.initialize_spare<Slab>(
                     &mut slabs,
                     {
                         first = first,

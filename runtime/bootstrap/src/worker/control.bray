@@ -49,7 +49,7 @@ trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.r
 
     let scheduler = trusted scheduler_reference(&row.pool);
 
-    return bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
+    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
 }
 
 @abi(c)
@@ -90,7 +90,7 @@ trusted internal func notify_scheduler(pos reference: &Reference)
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
 {
-    bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(reference));
+    trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(reference));
 }
 
 @abi(c)
@@ -168,7 +168,7 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
         let selected = trusted lambda(pos reference: &Reference, pos index: usize) -> WorkerReference
             requires(trusted retained(owner = &reference.marker))
             ensures(trusted retained_worker(owner = &result.marker))
-            uses(intrinsic)
+            uses(intrinsic, raw_memory)
         {
             let mut guard = trusted lock(reference);
             let state = trusted locked_state(reference, &mut guard);
@@ -180,7 +180,7 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
                 return
                 {
                     marker = WorkerMarker {},
-                    pointer = trusted std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
+                    pointer = std.memory.shared_owner<Worker>(std.memory.pointer<Worker>(&rows[index]))
                 };
             }
 
@@ -212,11 +212,11 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
             // until its exact-thread cleanup and terminal acknowledgement.
             let status = if from_worker
             {
-                yield trusted internal std.thread.platform_thread_detach(handle);
+                yield internal std.thread.platform_thread_detach(handle);
             }
             else
             {
-                yield trusted internal std.thread.platform_thread_join(handle);
+                yield internal std.thread.platform_thread_join(handle);
             };
 
             if status.category != 0

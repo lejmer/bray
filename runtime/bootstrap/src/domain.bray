@@ -153,7 +153,7 @@ trusted internal func bind(pos pointer: DataPointer<View>) -> u32
     }
 
     // A published selection never changes, so this reads the same value as previous.
-    let selection = trusted selected();
+    let selection = selected();
 
     // One seals process-local storage, which no native view can join.
     if selection.address == 1
@@ -200,7 +200,7 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
     uses(raw_memory, unchecked_init)
 {
     let destination = trusted export_slot(output);
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address > 1
     {
@@ -218,20 +218,20 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
 
     // Create the shared TLS keys here as well: their destructor addresses must
     // belong to this resident service, never to the first image that binds it.
-    if trusted bray.runtime.bootstrap.host.initialize_host() != 0
+    if bray.runtime.bootstrap.host.initialize_host() != 0
     {
         return 5;
     }
 
     let current: View =
     {
-        host = std.memory.address_of<Uninit<bray.runtime.bootstrap.host.HostOwner>>(trusted host_storage()),
+        host = std.memory.address_of<Uninit<bray.runtime.bootstrap.host.HostOwner>>(host_storage()),
         synchronization = std.memory.address_of<Uninit<bray.runtime.bootstrap.host.Synchronization>>(
-            trusted synchronization_storage()
+            synchronization_storage()
         ),
-        pool = std.memory.address_of<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(trusted pool_storage()),
+        pool = std.memory.address_of<Uninit<bray.runtime.bootstrap.pool.ReportDomain>>(pool_storage()),
         callbacks = callbacks,
-        consumer = trusted report_consumer_address(),
+        consumer = report_consumer_address(),
         control = bray.runtime.bootstrap.host.product.control_provider,
         retire = bray.runtime.bootstrap.host.product.retire_provider,
         notify = bray.runtime.bootstrap.host.product.notify_provider
@@ -244,11 +244,11 @@ trusted internal func domain_access(pos output: DataPointer<View>) -> u32
 
 trusted internal func report_consumer_address() -> usize
 {
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address <= 1
     {
-        return trusted bray.runtime.bootstrap.local_consume_address();
+        return bray.runtime.bootstrap.local_consume_address();
     }
 
     let current = trusted read(&selection);
@@ -258,7 +258,7 @@ trusted internal func report_consumer_address() -> usize
 
 trusted internal func root_callbacks() -> DataPointer<bray.runtime.bootstrap.provider.Callbacks>
 {
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address == 1
     {
@@ -300,7 +300,7 @@ trusted internal func anchor<T>(pos binding: &Binding, pos pointer: DataPointer<
 
 trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.HostOwner>
 {
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address == 1
     {
@@ -326,7 +326,7 @@ trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.Host
 trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstrap.host.Synchronization>
     executes(total)
 {
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address == 1
     {
@@ -354,7 +354,7 @@ trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstra
 
 trusted internal func pool_storage() -> &Uninit<bray.runtime.bootstrap.pool.ReportDomain>
 {
-    let selection = trusted selected();
+    let selection = selected();
 
     if selection.address == 1
     {

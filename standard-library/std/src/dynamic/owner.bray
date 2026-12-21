@@ -28,7 +28,7 @@ struct DynamicLibrary
 
     internal construct open_path(pos path: &std.path.Path, pos policy: LoadPolicy) -> Result<Self, std.ffi.ForeignError>
     {
-        let handle: u64 = try trusted open_dynamic_library_path(path, policy = policy);
+        let handle: u64 = try open_dynamic_library_path(path, policy = policy);
 
         return Ok(
             {
@@ -43,7 +43,7 @@ struct DynamicLibrary
         pos policy: LoadPolicy
     ) -> Result<Self, std.ffi.ForeignError>
     {
-        let handle: u64 = try trusted open_dynamic_library_system(identity, policy = policy);
+        let handle: u64 = try open_dynamic_library_system(identity, policy = policy);
 
         return Ok(
             {
@@ -79,20 +79,20 @@ struct DynamicLibrary
             ensures(result matches Ok(_))
         }
     {
-        return trusted release_dynamic_library(&mut self);
+        return release_dynamic_library(&mut self);
     }
 
     trusted destruct()
     {
         if self.is_owned_value
         {
-            _ = trusted platform_dynamic_library_close(self.handle_value);
+            _ = platform_dynamic_library_close(self.handle_value);
         }
     }
 
     consume mut func close() -> Result<unit, std.ffi.ForeignError>
     {
-        try trusted release_dynamic_library(&mut self);
+        try release_dynamic_library(&mut self);
 
         return Ok(unit);
     }
@@ -107,7 +107,7 @@ struct DynamicLibrary
     trusted func symbol<T>(pos name: &[u8]) -> Result<DynamicSymbol<T>, std.ffi.ForeignError>
         borrows(&self)
     {
-        return trusted resolve_dynamic_symbol<T>(&self, name);
+        return resolve_dynamic_symbol<T>(&self, name);
     }
 
     /// Transfers ownership of the native handle to the caller.

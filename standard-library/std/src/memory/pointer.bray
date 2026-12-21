@@ -188,7 +188,7 @@ trusted internal func shared_pointer<T>(pos address: DataPointer<T>) -> core.mem
 
     return
     {
-        address = trusted shared(address)
+        address = shared(address)
     };
 }
 
@@ -216,7 +216,7 @@ trusted internal func shared_owner<T>(pos address: DataPointer<T>) -> core.memor
         return pointer;
     };
 
-    let slot = trusted owned(address);
+    let slot = owned(address);
 
     return
     {

@@ -73,7 +73,7 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
 
     let failed_write: std.platform.PlatformStatus = trusted internal std.platform.descriptor_write(
         -1,
-        source = trusted internal std.memory.slice_pointer<u8>(&source[..], count = 1),
+        source = internal std.memory.slice_pointer<u8>(&source[..], count = 1),
         length = 1,
         transferred = progress,
     );
@@ -107,7 +107,7 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
 
 trusted func assert_interrupted_transfer()
 {
-    let status: std.platform.PlatformStatus = trusted internal std.platform.unix_error_status();
+    let status: std.platform.PlatformStatus = internal std.platform.unix_error_status();
 
     let error: std.io.IoError = std.testing.assert_error<usize, std.io.IoError>(
         internal std.io.checked_transfer(status, transferred = 0, maximum = 4, require_progress = false)

@@ -181,7 +181,7 @@ trusted async func fail(pos outcome: Child, pos cancellation: bool, pos denied: 
         {
             if denied
             {
-                core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+                core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
             }
 
             panic("");
@@ -197,7 +197,7 @@ trusted async func fail(pos outcome: Child, pos cancellation: bool, pos denied: 
 
     if denied
     {
-        core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+        core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
     }
 
     panic("");
@@ -237,7 +237,7 @@ trusted async func verify(pos outcome: Child, pos cancellation: bool, pos denied
 
     if denied
     {
-        let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
+        let attempts = trusted restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
 
         assert(attempts == 0, "retained observation cleanup requested fresh backing");
     }

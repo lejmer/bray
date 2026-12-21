@@ -49,13 +49,13 @@ fn borrowed_heap_fields_preserve_the_anchor_without_projecting_onto_it() {
             func selected_marker(pos owner: &Owner) -> &Marker
                 requires(trusted retained(owner))
             {{
-                let backing = referent(owner);
+                let backing = trusted referent(owner);
                 return &backing.marker;
             }}
             func forwarded(pos owner: {parameter}) -> &Marker
                 requires(trusted retained({argument}))
             {{
-                return selected_marker({argument});
+                return trusted selected_marker({argument});
             }}
             "#
         );
@@ -165,7 +165,7 @@ fn nested_buffer_views_check_without_errors() {
                 return &slots[0];
             }
 
-            core.target.abort();
+            trusted core.target.abort();
         }
 
         trusted func inspect_indirect(pos owner: &LinkOwner, pos index: usize) -> &u32
@@ -224,7 +224,7 @@ fn nested_buffer_views_check_without_errors() {
                 return &mut slots[index - first];
             }
 
-            core.target.abort();
+            trusted core.target.abort();
         }
 
         trusted func inspect_forwarded(pos buffer: &mut std.memory.RawBuffer<Row>, pos index: usize) -> &mut u32

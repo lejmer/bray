@@ -20,7 +20,7 @@ trusted internal func queue(pos state: &mut State, pos index: usize) -> &mut Que
 
 trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
 {
-    let current = trusted queue(state, index);
+    let current = queue(state, index);
     let previous = current.previous;
     let next = current.next;
 
@@ -30,7 +30,7 @@ trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
     }
     else
     {
-        trusted queue(state, previous).next = next;
+        queue(state, previous).next = next;
     }
 
     if next == 0
@@ -39,14 +39,14 @@ trusted internal func unlink_queue(pos state: &mut State, pos index: usize)
     }
     else
     {
-        trusted queue(state, next).previous = previous;
+        queue(state, next).previous = previous;
     }
 }
 
 trusted internal func append_queue(pos state: &mut State, pos index: usize)
 {
     let tail = state.tail;
-    let current = trusted queue(state, index);
+    let current = queue(state, index);
 
     current.previous = tail;
     current.next = 0;
@@ -57,7 +57,7 @@ trusted internal func append_queue(pos state: &mut State, pos index: usize)
     }
     else
     {
-        trusted queue(state, tail).next = index;
+        queue(state, tail).next = index;
     }
 
     state.tail = index;
@@ -70,7 +70,7 @@ trusted internal func queue_for(pos state: &mut State, pos lane: Lane, pos cache
 {
     if cached != 0
     {
-        let current = trusted queue(state, cached);
+        let current = queue(state, cached);
 
         if current.head != 0 && same_lane(current.lane, lane)
         {
@@ -82,7 +82,7 @@ trusted internal func queue_for(pos state: &mut State, pos lane: Lane, pos cache
 
     while index != 0
     {
-        let current = trusted queue(state, index);
+        let current = queue(state, index);
 
         if same_lane(current.lane, lane)
         {
@@ -101,21 +101,21 @@ trusted internal func queue_for(pos state: &mut State, pos lane: Lane, pos cache
         trusted core.target.abort();
     }
 
-    let current = trusted queue(state, free_index);
+    let current = queue(state, free_index);
     let next = current.next;
 
     current.lane = lane;
     current.head = 0;
     current.tail = 0;
     state.free_queue = next;
-    trusted append_queue(state, free_index);
+    append_queue(state, free_index);
 
     return free_index;
 }
 
 trusted internal func unlink(pos state: &mut State, pos index: usize)
 {
-    let row = trusted entry(state, index);
+    let row = entry(state, index);
     let previous = row.previous;
     let next = row.next;
     let owner = row.queue;
@@ -125,28 +125,28 @@ trusted internal func unlink(pos state: &mut State, pos index: usize)
 
     if previous == 0
     {
-        trusted queue(state, owner).head = next;
+        queue(state, owner).head = next;
     }
     else
     {
-        trusted entry(state, previous).next = next;
+        entry(state, previous).next = next;
     }
 
     if next == 0
     {
-        trusted queue(state, owner).tail = previous;
+        queue(state, owner).tail = previous;
     }
     else
     {
-        trusted entry(state, next).previous = previous;
+        entry(state, next).previous = previous;
     }
 
-    if trusted queue(state, owner).head == 0
+    if queue(state, owner).head == 0
     {
-        trusted unlink_queue(state, owner);
+        unlink_queue(state, owner);
 
         let free = state.free_queue;
-        let current = trusted queue(state, owner);
+        let current = queue(state, owner);
 
         current.previous = 0;
         current.next = free;
@@ -158,14 +158,14 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
 {
     let (lane, cached) =
     {
-        let row = trusted entry(state, index);
+        let row = entry(state, index);
 
         yield (row.lane, row.queue);
     };
 
-    let owner = trusted queue_for(state, lane, cached);
-    let tail = trusted queue(state, owner).tail;
-    let row = trusted entry(state, index);
+    let owner = queue_for(state, lane, cached);
+    let tail = queue(state, owner).tail;
+    let row = entry(state, index);
 
     row.phase = 1;
     row.cause = cause;
@@ -176,14 +176,14 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
 
     if tail == 0
     {
-        trusted queue(state, owner).head = index;
+        queue(state, owner).head = index;
     }
     else
     {
-        trusted entry(state, tail).next = index;
+        entry(state, tail).next = index;
     }
 
-    trusted queue(state, owner).tail = index;
+    queue(state, owner).tail = index;
 }
 
 @abi(c)
@@ -223,15 +223,15 @@ trusted internal func wake_registration(
     let notifications: u32 =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return 2;
         }
 
-        let row = trusted entry(state, index);
+        let row = entry(state, index);
 
         if row.phase == 1
         {
@@ -255,12 +255,12 @@ trusted internal func wake_registration(
             return 0;
         }
 
-        trusted enqueue(state, index, cause, now);
+        enqueue(state, index, cause, now);
 
-        yield trusted prepare_signal(value, &state.*);
+        yield prepare_signal(value, &state.*);
     };
 
-    trusted notify(value, notifications);
+    notify(value, notifications);
 
     return 1;
 }
@@ -274,21 +274,21 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
     let notifications: u32 =
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return;
         }
 
-        if trusted entry(state, index).phase == 1
+        if entry(state, index).phase == 1
         {
-            trusted unlink(state, index);
+            unlink(state, index);
         }
 
         let free = state.free;
-        let row = trusted entry(state, index);
+        let row = entry(state, index);
         let slot = row.slot;
 
         row.slot = false;
@@ -304,8 +304,8 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
 
         state.free = index;
 
-        yield trusted prepare_signal(value, &state.*);
+        yield prepare_signal(value, &state.*);
     };
 
-    trusted notify(value, notifications);
+    notify(value, notifications);
 }

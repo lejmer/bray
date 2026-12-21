@@ -135,7 +135,7 @@ trusted internal func create_native_provider(pos configuration: &Configuration) 
     };
 
     let status = trusted native_enter(
-        trusted output(&mut storage),
+        output(&mut storage),
         std.memory.stride_of<[u64; 16]>(),
         std.memory.align_of<[u64; 16]>()
     );

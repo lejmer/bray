@@ -1106,6 +1106,14 @@ const CHECKING_BROKEN_ISOLATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "this stores a borrow where an `isolated(...)` postcondition of the declaration says that nothing points into its storage",
 )];
 
+const CHECKING_MISSING_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation relies on trust and has no `trusted` in front of it",
+)];
+
+const CHECKING_REDUNDANT_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this `trusted` covers no operation that relies on trust",
+)];
+
 const CHECKING_CIRCULAR_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow in storage that the same borrow reaches",
 )];
@@ -2070,6 +2078,14 @@ const NOTE_STATE_CONDITION_WITHOUT_CYCLE: &[MessageTemplatePart] = &[MessageTemp
     "State the condition without calling a predicate or function that leads back to it, for example by writing out that part of the condition directly.",
 )];
 
+const NOTE_ADD_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "write `trusted` in front of the operation, or use a `trusted { ... }` block for several operations",
+)];
+
+const NOTE_REMOVE_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove `trusted`. An operation inside a lambda needs its own `trusted` there",
+)];
+
 const NOTE_DECLARE_TRUSTED_CAPABILITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("Add "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2335,6 +2351,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::NameChangedStorage
         | DiagnosticNoteKind::StateConditionWithoutCycle
         | DiagnosticNoteKind::DeclareTrustedCapability
+        | DiagnosticNoteKind::AddTrustBoundary
+        | DiagnosticNoteKind::RemoveTrustBoundary
         | DiagnosticNoteKind::BorrowMentionedInput
         | DiagnosticNoteKind::RemoveExternalWrite
         | DiagnosticNoteKind::BorrowEntryShared
@@ -2791,6 +2809,8 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
         DiagnosticKind::CheckingCircularBorrow => MessageTemplate::new(CHECKING_CIRCULAR_BORROW),
+        DiagnosticKind::CheckingMissingTrustBoundary => MessageTemplate::new(CHECKING_MISSING_TRUST_BOUNDARY),
+        DiagnosticKind::CheckingRedundantTrustBoundary => MessageTemplate::new(CHECKING_REDUNDANT_TRUST_BOUNDARY),
         DiagnosticKind::CheckingBrokenIsolation => MessageTemplate::new(CHECKING_BROKEN_ISOLATION),
         DiagnosticKind::CheckingMissingTraitFulfillment => MessageTemplate::new(CHECKING_MISSING_TRAIT_FULFILLMENT),
         DiagnosticKind::CheckingExtraTraitFulfillment => MessageTemplate::new(CHECKING_EXTRA_TRAIT_FULFILLMENT),
@@ -3467,6 +3487,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
+        DiagnosticNoteKind::AddTrustBoundary => MessageTemplate::new(NOTE_ADD_TRUST_BOUNDARY),
+        DiagnosticNoteKind::RemoveTrustBoundary => MessageTemplate::new(NOTE_REMOVE_TRUST_BOUNDARY),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
         DiagnosticNoteKind::ShowElementsDiffer => MessageTemplate::new(NOTE_SHOW_ELEMENTS_DIFFER),
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),

@@ -91,9 +91,9 @@ trusted internal func acquire() -> Owner
     };
 
     // Secure cleanup backing before accepting the attachment obligation.
-    let mut owner = trusted inactive();
+    let mut owner = inactive();
 
-    let status = trusted bray.runtime.bootstrap.host.initialize_host();
+    let status = bray.runtime.bootstrap.host.initialize_host();
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
@@ -108,7 +108,7 @@ trusted internal func acquire() -> Owner
     {
         let entered: Result<(u32, u64), usize> =
         {
-            let lease = trusted bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
             if !lease.active
             {
@@ -130,9 +130,7 @@ trusted internal func acquire() -> Owner
         };
 
         // Reentrant allocation runs outside the host lock, before publication.
-        prepared = trusted internal bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.host.Attachment>(
-            capacity
-        );
+        prepared = internal bray.runtime.bootstrap.heap.try_buffer<bray.runtime.bootstrap.host.Attachment>(capacity);
 
         if prepared matches none
         {

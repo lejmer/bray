@@ -5,5 +5,5 @@ using core.memory;
 trusted func main()
     uses(manual_alloc)
 {
-    _ = core.memory.allocate(bytes = 8, align = 1);
+    _ = trusted core.memory.allocate(bytes = 8, align = 1);
 }

@@ -14,7 +14,10 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
             subject
         };
 
-        for (body, valid) in [("owner.bind(owner);", true), ("owner.bind(other);", false)] {
+        for (body, valid) in [
+            ("trusted owner.bind(owner);", true),
+            ("trusted owner.bind(other);", false),
+        ] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -51,8 +54,8 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
     }
 
     for (body, valid) in [
-        ("let retire = owner.retire; retire(owner);", true),
-        ("let retire = owner.retire; retire(other);", false),
+        ("let retire = owner.retire; trusted retire(owner);", true),
+        ("let retire = owner.retire; trusted retire(other);", false),
     ] {
         let source = format!(
             r#"
@@ -173,7 +176,7 @@ fn conditional_callable_types_preserve_trusted_guarantees() {
         {
             let produce: Producer = owner;
             let value = produce(true);
-            observe(&value);
+            trusted observe(&value);
         }
     "#,
     );
@@ -241,7 +244,7 @@ fn named_callable_contracts_preserve_and_enforce_obligations() {
             }}
             func caller(pos action: Action, pos value: u64) {enclosing}
             {{
-                action(value);
+                trusted action(value);
             }}
             func convert() -> Action
             {{
@@ -256,7 +259,7 @@ fn named_callable_contracts_preserve_and_enforce_obligations() {
 
 #[test]
 fn a_trust_boundary_does_not_hide_wrapper_requirements() {
-    for invocation in ["trusted observe(&value);", "observe(&value);"] {
+    for invocation in ["trusted observe(&value);", "trusted observe(&value);"] {
         let source = format!(
             r#"
             trusted module app;
@@ -310,7 +313,7 @@ fn anonymous_calls_preserve_trusted_requirements() {
                     requires(trusted live(value))
                 {{}};
 
-                action(value);
+                trusted action(value);
             }}
         "#
         );
@@ -337,10 +340,10 @@ fn anonymous_bodies_receive_their_declared_trusted_requirements() {
         {
             let action = lambda (pos value: u64) requires(trusted live(value))
             {
-                observe(value);
+                trusted observe(value);
             };
 
-            action(entry);
+            trusted action(entry);
         }
     "#,
     );
@@ -409,7 +412,7 @@ fn default_mutation_retires_authority_before_the_selected_call_entry() {
             func caller()
             {
                 let mut owner = acquire();
-                selected(&mut owner);
+                trusted selected(&mut owner);
             }
         "#
         .replace("DEFAULT", default);
@@ -451,7 +454,7 @@ trusted func production_probe(pos pointer: FunctionPointer<Callback>) -> Callbac
     executes(pure, total)
     uses(layout_reinterpret)
 {{
-    return std.memory.callable_from_pointer<Callback>(pointer);
+    return trusted std.memory.callable_from_pointer<Callback>(pointer);
 }}
 "#
         );

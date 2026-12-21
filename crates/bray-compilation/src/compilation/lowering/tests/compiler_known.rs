@@ -71,7 +71,7 @@ trusted func main() -> i32
     let pointer = core.memory.address_of_mut<u8>(&mut value);
     let inputs = (pointer,);
 
-    core.target.assembly<(DataPointer<u8>,), unit>(
+    trusted core.target.assembly<(DataPointer<u8>,), unit>(
         template = "",
         constraints = "m",
         clobbers = "memory",
@@ -83,7 +83,7 @@ trusted func main() -> i32
     let values: (i32,) = (42,);
     let labels: (func() -> never,) = (alternate,);
 
-    let branching: (i32,) = core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
+    let branching: (i32,) = trusted core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
         template = "",
         constraints = "+reg,label",
         clobbers = "",

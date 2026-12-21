@@ -40,6 +40,6 @@ trusted internal func admission_failure(pos outcome: DataPointer<bray.runtime.bo
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
         outcome,
-        trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
+        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
 }

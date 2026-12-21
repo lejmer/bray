@@ -16,7 +16,7 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func allocate_domain() -> Reference?
     ensures(trusted optional_reference(owner = &result))
 {
-    let allocation = trusted bray.runtime.bootstrap.heap.allocate(
+    let allocation = bray.runtime.bootstrap.heap.allocate(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
     );
@@ -80,7 +80,7 @@ trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Refe
 
     return
     {
-        pointer = trusted std.memory.shared_owner<Domain>(pointer),
+        pointer = std.memory.shared_owner<Domain>(pointer),
         acquisition = ReferenceAcquisition {}
     };
 }
@@ -111,7 +111,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
         {
             return
             {
-                pointer = trusted std.memory.shared_owner<Domain>(owner.pointer.address),
+                pointer = std.memory.shared_owner<Domain>(owner.pointer.address),
                 acquisition = ReferenceAcquisition {}
             };
         }

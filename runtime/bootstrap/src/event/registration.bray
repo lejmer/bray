@@ -303,7 +303,7 @@ trusted internal func wait_registration_access(
     )
     borrows()
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }
 
 // Source execution already owns its wake provider through the retained waiter.

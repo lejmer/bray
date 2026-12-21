@@ -209,8 +209,8 @@ fn initialized_protected_statics_preserve_scalar_and_product_representations() {
         }
 
         static COUNTER: Uninit<core.atomic.Atomic<u64>> =
-            trusted kept<core.atomic.Atomic<u64>>(core.atomic.initialize<u64>(17));
-        static STATE: Uninit<State> = trusted kept<State>({ count = 23, ready = true });
+            kept<core.atomic.Atomic<u64>>(core.atomic.initialize<u64>(17));
+        static STATE: Uninit<State> = kept<State>({ count = 23, ready = true });
 
         func main() -> i32
         {

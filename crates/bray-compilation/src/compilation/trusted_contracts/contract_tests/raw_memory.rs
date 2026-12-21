@@ -238,7 +238,7 @@ trusted func pointer(pos owner: &Owner) -> DataPointer<$POINTEE>
     )
     executes(pure, total) uses(foreign_call)
 {
-    return native_pointer(core.memory.address_of<Owner>(owner));
+    return trusted native_pointer(core.memory.address_of<Owner>(owner));
 }
 func observe(pos owner: &Owner)
     requires(trusted live(owner))
@@ -251,7 +251,7 @@ trusted func caller(pos owner: &Owner)
 {
     let address = trusted pointer(owner);
     $OPERATION
-    observe(owner);
+    trusted observe(owner);
 }
 "#
             .replace(
@@ -369,11 +369,11 @@ fn raw_writes_invalidate_only_the_reached_witness_observations() {
                 uses(raw_memory, unchecked_init)
             {{
                 let mut access = acquire();
-                observe(&access.lease);
+                trusted observe(&access.lease);
                 let pointer = core.memory.address_of_mut<{ty}>(&mut access.{field});
                 let alias = pointer;
                 trusted core.memory.write<{ty}>(alias, {value});
-                observe(&access.lease);
+                trusted observe(&access.lease);
             }}
         "#
         );
@@ -722,7 +722,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
             trusted func read_byte(pos pointer: DataPointer<u8>) -> u8
                 requires({requirements}) executes(pure, total) uses(raw_memory)
             {{
-                return core.memory.read<u8>(pointer);
+                return trusted core.memory.read<u8>(pointer);
             }}
         "#
         );
@@ -806,7 +806,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
             executes(total)
             uses(manual_alloc)
         {
-            return core.memory.allocate(bytes = 1, align = 1);
+            return trusted core.memory.allocate(bytes = 1, align = 1);
         }
     "#,
     );
@@ -821,8 +821,8 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
 fn shared_borrows_keep_their_storage_across_raw_writes() {
     for (observed, valid) in [
         ("", true),
-        ("observe_current(selected);", true),
-        ("observe_holder(holder);", false),
+        ("trusted observe_current(selected);", true),
+        ("trusted observe_holder(holder);", false),
     ] {
         let source = format!(
             r#"

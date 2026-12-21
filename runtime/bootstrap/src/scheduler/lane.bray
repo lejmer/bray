@@ -114,15 +114,15 @@ trusted internal func select(
     if status == 0 && registration != 0
     {
         let mut guard = trusted lock(value);
-        let state = trusted guard.get();
-        let index = trusted index_of(state, registration);
+        let state = guard.get();
+        let index = index_of(state, registration);
 
         if index == 0
         {
             return (lane, 5);
         }
 
-        if let ?driver = trusted entry(state, index).driver
+        if let ?driver = entry(state, index).driver
         {
             if (lane.placement == 0 || lane.thread == driver.thread) && (lane.placement != 3 || driver.placement == 3)
             {
@@ -172,8 +172,8 @@ trusted internal func retain_registration_driver(
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = trusted guard.get();
-    let index = trusted index_of(state, registration);
+    let state = guard.get();
+    let index = index_of(state, registration);
 
     if index == 0
     {
@@ -181,7 +181,7 @@ trusted internal func retain_registration_driver(
         return;
     }
 
-    let row = trusted entry(state, index);
+    let row = entry(state, index);
 
     if row.phase != 2 || !row.slot
     {

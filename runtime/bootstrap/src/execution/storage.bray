@@ -67,13 +67,13 @@ trusted internal func initialize_domain(
             identity = identity,
             arena = arena,
             configuration = configuration,
-            task_services = trusted task_services(),
+            task_services = task_services(),
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             completion = core.atomic.initialize<u32>(0),
-            workers = trusted std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty(),
-            deadlines = trusted std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty(),
-            failure = trusted std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(
+            workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty(),
+            deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty(),
+            failure = std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(
                 bray.runtime.bootstrap.worker.no_failure()
             )
         }
@@ -85,7 +85,7 @@ trusted internal func initialize_domain(
         execution =
         {
             acquisition = Acquisition {},
-            pointer = trusted std.memory.shared_owner<Domain>(pointer)
+            pointer = std.memory.shared_owner<Domain>(pointer)
         }
     };
 }
@@ -164,7 +164,7 @@ trusted internal func pin(
             return
             {
                 acquisition = Acquisition {},
-                pointer = trusted std.memory.shared_owner<Domain>(owner.pointer.address)
+                pointer = std.memory.shared_owner<Domain>(owner.pointer.address)
             };
         }
 

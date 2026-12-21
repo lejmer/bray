@@ -41,7 +41,7 @@ fn allocation_producers_preserve_freshness_in_source_and_imported_calls() {
                 let pointer = API.forward();
 
                 trusted core.memory.deallocate(pointer, bytes = 8, align = 8);
-                API.observe(&owner.*);
+                trusted API.observe(&owner.*);
             }
         "#
         .replace("API", prefix);
@@ -640,14 +640,14 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
 
         trusted func publish() -> usize uses(intrinsic)
         {
-            return core.target.expose_address<Marker>(
+            return trusted core.target.expose_address<Marker>(
                 core.memory.address_of<Marker>(&TOKEN)
             );
         }
 
         trusted func publish_reference(pos marker: &Marker) -> usize uses(intrinsic)
         {
-            return core.target.expose_address<Marker>(core.memory.address_of<Marker>(marker));
+            return trusted core.target.expose_address<Marker>(core.memory.address_of<Marker>(marker));
         }
 
         func observe(pos marker: &Marker)
@@ -679,7 +679,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 };
 
                 let reference = if owned {
-                    format!("{prefix}.input_reference(&owner)")
+                    format!("trusted {prefix}.input_reference(&owner)")
                 } else {
                     format!("{prefix}.global_reference()")
                 };
@@ -697,7 +697,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                         {hold}
                         _ = {prefix}.publish();
                         {effect}
-                        {prefix}.observe({observed});
+                        trusted {prefix}.observe({observed});
                         {release}
                     }}
                     "#,
@@ -755,7 +755,7 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 {{
                     {publication}
                     opaque();
-                    {prefix}.observe(holder.marker);
+                    trusted {prefix}.observe(holder.marker);
                 }}
             "#,
                 publication = if published {
@@ -808,7 +808,7 @@ fn imported_static_publication_keeps_what_is_known_about_statics() {
 
                 trusted func publish<const N: u32>(pos owner: &Owner) -> usize uses(intrinsic)
                 {{
-                    return core.target.expose_address<Marker>(
+                    return trusted core.target.expose_address<Marker>(
                         core.memory.address_of<Marker>({address})
                     );
                 }}
@@ -835,13 +835,13 @@ fn imported_static_publication_keeps_what_is_known_about_statics() {
 
                         func caller()
                         {{
-                            example.package.api.observe(&example.package.api.TOKEN<1>);
-                            example.package.api.observe(&example.package.api.TOKEN<2>);
-                            example.package.api.observe(&example.package.api.OTHER);
+                            trusted example.package.api.observe(&example.package.api.TOKEN<1>);
+                            trusted example.package.api.observe(&example.package.api.TOKEN<2>);
+                            trusted example.package.api.observe(&example.package.api.OTHER);
                             let owner = example.package.api.create();
                             _ = example.package.api.relay<1>(&owner);
                             opaque();
-                            example.package.api.observe(&example.package.api.{observed});
+                            trusted example.package.api.observe(&example.package.api.{observed});
                         }}
                         "#,
                     ),
@@ -1469,7 +1469,7 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
                 let value: u8 = 1;
                 pointer = example.package.api.forward<u8>(core.memory.address_of<u8>(&value));
             };
-            return core.memory.read<u8>(pointer);
+            return trusted core.memory.read<u8>(pointer);
         "#,
             false,
         );
@@ -1662,19 +1662,19 @@ fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
 
     for (body, failure) in [
         (
-            "let owner = api.identity<Owner>(Owner { marker = Marker {} }); observe(&owner);",
+            "let owner = api.identity<Owner>(Owner { marker = Marker {} }); trusted observe(&owner);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
-            "let owner = create(); let forged = api.identity<Owner>(Owner { marker = owner.marker }); observe(&forged);",
+            "let owner = create(); let forged = api.identity<Owner>(Owner { marker = owner.marker }); trusted observe(&forged);",
             Some(bray_diagnostics::DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
         (
-            "let owner = api.unwrap<Owner>(create_box_carrier()); observe(&owner);",
+            "let owner = api.unwrap<Owner>(create_box_carrier()); trusted observe(&owner);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
         (
-            "let owner = api.choose<Owner>(create(), Owner { marker = Marker {} }, false); observe(&owner);",
+            "let owner = api.choose<Owner>(create(), Owner { marker = Marker {} }, false); trusted observe(&owner);",
             Some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
         ),
     ] {
@@ -2003,9 +2003,9 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
             func caller()
             {{
                 let mut owner = example.package.api.make();
-                example.package.api.{operation}({borrow});
+                trusted example.package.api.{operation}({borrow});
                 example.package.api.opaque();
-                example.package.api.observe(&owner);
+                trusted example.package.api.observe(&owner);
             }}
             "#
         );
@@ -2095,7 +2095,7 @@ fn returned_union_payload_addresses_remain_bounded_after_extraction() {
             let owner = try example.package.api.make();
 
             example.package.api.touch(example.package.api.copy_pointer(&owner));
-            example.package.api.observe(&owner);
+            trusted example.package.api.observe(&owner);
             return Ok(unit);
         }
         "#,
@@ -2547,7 +2547,7 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
     let provider = compilation(source);
 
     for (body, valid) in [
-        ("let held = api.leaked(&owner); api.opaque(); api.inspect(held);", false),
+        ("let held = api.leaked(&owner); api.opaque(); trusted api.inspect(held);", false),
         ("let guard = await api.retained_suspended_result(&owner);", true),
         (
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.join();",
@@ -2557,19 +2557,22 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
             "let task = api.retained_suspended_result(&owner).start(); let outcome = await task.cancel();",
             true,
         ),
-        ("let task = api.work(&owner).start(); try await task.join();", true),
+        ("let task = trusted api.work(&owner).start(); try await task.join();", true),
         (
-            "let task = api.work(&owner).start(); let moved = task; try await moved.join();",
+            "let task = trusted api.work(&owner).start(); let moved = task; try await moved.join();",
             true,
         ),
-        ("let task = api.work(&owner).start(); await task.cancel();", true),
-        ("{ let task = api.work(&owner).start(); await api.work(&owner); }", true),
+        ("let task = trusted api.work(&owner).start(); await task.cancel();", true),
         (
-            "let task = api.work(&owner).start(); await api.work(&owner); try await task.join();",
+            "{ let task = trusted api.work(&owner).start(); await trusted api.work(&owner); }",
             true,
         ),
-        ("{ let future = api.work(&owner); }", true),
-        ("api.work(&owner);", true),
+        (
+            "let task = trusted api.work(&owner).start(); await trusted api.work(&owner); try await task.join();",
+            true,
+        ),
+        ("{ let future = trusted api.work(&owner); }", true),
+        ("trusted api.work(&owner);", true),
         ("api.retained_result(&owner);", true),
     ] {
         let caller = format!(
@@ -2582,7 +2585,7 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
                 let owner = api.make();
                 {body}
                 api.opaque();
-                api.inspect(&owner);
+                trusted api.inspect(&owner);
             }}
         "#
         );
@@ -2669,7 +2672,7 @@ fn independent_pointer_origins_survive_calls_without_publishing_other_inputs() {
                 let owner = api.make();
                 api.publish({pointer});
                 api.opaque();
-                api.inspect(&owner);
+                trusted api.inspect(&owner);
             }}
         "#
         );
@@ -2767,7 +2770,7 @@ fn publishing_a_view_into_an_owner_loses_its_trusted_guarantee() {
                 let mut owner = api.make();
                 {body}
                 api.opaque();
-                api.inspect(&owner);
+                trusted api.inspect(&owner);
             }}
         "#
         );
@@ -2811,9 +2814,9 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
         trusted func put<T>(pos storage: &mut [Uninit<T>; 2], pos index: usize, pos value: T)
             requires(index < 2)
         {
-            trusted take_over<T>(&value);
+            take_over<T>(&value);
 
-            _ = core.memory.uninit_write<T>(&mut storage[index], value);
+            _ = trusted core.memory.uninit_write<T>(&mut storage[index], value);
         }
     "#;
 
@@ -2842,8 +2845,8 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
                 uses(unchecked_init)
             {{
                 {prefix}.put<u8>(&mut owner.slots, index, 7);
-                observe(&owner.marker);
-                _ = core.memory.move_initialized<u8>(&mut owner.slots[1 - index]);
+                trusted observe(&owner.marker);
+                _ = trusted core.memory.move_initialized<u8>(&mut owner.slots[1 - index]);
             }}
         "#
         );
@@ -2892,9 +2895,9 @@ fn exclusive_inputs_preserve_guarantees_through_protected_storage_writes() {
         {
             let value: u8 = 0;
 
-            trusted take_over<u8>(&value);
+            take_over<u8>(&value);
 
-            _ = core.memory.uninit_write<u8>(storage, value);
+            _ = trusted core.memory.uninit_write<u8>(storage, value);
         }
     "#,
         crate::test_support::CLEANUP_TAKEOVER_SOURCE,
@@ -3171,7 +3174,7 @@ fn resource_acquisitions_survive_pointee_writes_but_not_resource_replacement() {
                 requires(trusted api.owned(&owner.resources), trusted api.contents_valid(&owner.resources))
             {{
                 {operation};
-                api.{check}(owner);
+                trusted api.{check}(owner);
             }}
         "#
         )
@@ -3318,8 +3321,8 @@ fn entry_union_observations_preserve_sibling_owner_values() {
         {
             match owner.target
             {
-                case Target.First(payload) { inspect(&payload); }
-                case Target.Second(payload) { inspect(&payload); }
+                case Target.First(payload) { trusted inspect(&payload); }
+                case Target.Second(payload) { trusted inspect(&payload); }
             }
         }
 
@@ -3331,11 +3334,11 @@ fn entry_union_observations_preserve_sibling_owner_values() {
 
             match owner.target
             {
-                case Target.First(payload) { inspect(&payload); }
-                case Target.Second(payload) { inspect(&payload); }
+                case Target.First(payload) { trusted inspect(&payload); }
+                case Target.Second(payload) { trusted inspect(&payload); }
             }
 
-            inspect(&other);
+            trusted inspect(&other);
 
             return other;
         }
@@ -3374,7 +3377,7 @@ fn entry_union_observations_preserve_sibling_owner_values() {
                 requires(trusted api.owned(&owner))
                 ensures(trusted api.acquired(&result.acquisition))
             {{
-                return api.{operation};
+                return trusted api.{operation};
             }}
         "#
         )
@@ -3476,9 +3479,9 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
         {
             match owner.target
             {
-                case Target.First(payload) { inspect(&payload); }
-                case Target.Second(payload, _) { inspect(&payload); }
-                case Target.Third(payload) { inspect(&payload); }
+                case Target.First(payload) { trusted inspect(&payload); }
+                case Target.Second(payload, _) { trusted inspect(&payload); }
+                case Target.Third(payload) { trusted inspect(&payload); }
             }
         }
 
@@ -3490,12 +3493,12 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
 
             match consume owner.resources.target
             {
-                case Target.First(payload) { retire(payload); }
-                case Target.Second(payload, callback) { retire(callback); retire(payload); }
-                case Target.Third(payload) { retire(payload); }
+                case Target.First(payload) { trusted retire(payload); }
+                case Target.Second(payload, callback) { trusted retire(callback); trusted retire(payload); }
+                case Target.Third(payload) { trusted retire(payload); }
             }
 
-            inspect(&other);
+            trusted inspect(&other);
             return other;
         }
 
@@ -3540,7 +3543,7 @@ fn conditional_component_guarantees_survive_complete_union_consumption() {
                 requires(trusted api.owned(&owner.resources), trusted api.ready())
                 ensures(trusted api.acquired(&result.acquisition))
             {{
-                return api.split({argument});
+                return trusted api.split({argument});
             }}
         "#
         )

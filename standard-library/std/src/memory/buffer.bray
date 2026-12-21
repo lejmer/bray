@@ -51,11 +51,11 @@ trusted internal func take_buffer<T>(pos buffer: &mut RawBuffer<T>) -> RawBuffer
 
 trusted internal func uninit_buffer<T>(capacity: usize) -> Result<RawBuffer<Uninit<T>>, MemoryLayoutError>
 {
-    let mut storage: RawBuffer<Uninit<T>> = try trusted RawBuffer<Uninit<T>>(capacity = capacity);
+    let mut storage: RawBuffer<Uninit<T>> = try RawBuffer<Uninit<T>>(capacity = capacity);
 
     while storage.initialized < storage.capacity
     {
-        trusted internal initialize_spare<Uninit<T>>(&mut storage, uninit<T>());
+        internal initialize_spare<Uninit<T>>(&mut storage, uninit<T>());
     }
 
     return Ok(storage);
@@ -63,13 +63,13 @@ trusted internal func uninit_buffer<T>(capacity: usize) -> Result<RawBuffer<Unin
 
 trusted internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T?)>, MemoryLayoutError>
 {
-    let mut storage: RawBuffer<(T?)> = try trusted RawBuffer<(T?)>(capacity = capacity);
+    let mut storage: RawBuffer<(T?)> = try RawBuffer<(T?)>(capacity = capacity);
 
     while storage.initialized < storage.capacity
     {
         let empty: T? = none;
 
-        trusted internal initialize_spare(&mut storage, empty);
+        internal initialize_spare(&mut storage, empty);
     }
 
     return Ok(storage);
@@ -194,7 +194,7 @@ trusted internal func reserve_raw_buffer<T>(
         return Ok(unit);
     }
 
-    try trusted internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
+    try internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
 
     return Ok(unit);
 }
@@ -251,7 +251,7 @@ trusted internal func grow_raw_buffer<T>(
 
 trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>) -> Result<unit, MemoryLayoutError>
 {
-    return trusted internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
+    return internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
 }
 
 trusted internal func copy_bytes(pos destination: &mut [u8], pos source: &[u8])

@@ -336,11 +336,7 @@ impl Atomic<u32>
     {
         with _ = std.run.blocking()
         {
-            trusted internal platform_wait_word_for(
-                &self.storage,
-                expected,
-                timeout_milliseconds = timeout_milliseconds
-            );
+            internal platform_wait_word_for(&self.storage, expected, timeout_milliseconds = timeout_milliseconds);
         }
     }
 }

@@ -23,7 +23,7 @@ trusted internal func initialize(
     ensures(trusted bray.runtime.bootstrap.activation.producer(token = &result))
     uses(intrinsic)
 {
-    let description = trusted describe_observer(shape, header, completion, owner.input.layout);
+    let description = describe_observer(shape, header, completion, owner.input.layout);
     let context = owner.lease.address;
 
     let token: bray.runtime.bootstrap.activation.Inactive =
@@ -49,7 +49,7 @@ trusted internal func initialize(
         ensures(trusted bray.runtime.bootstrap.activation.provider.constructing(token = token, context = context))
         executes(pure, total) {};
 
-    trusted initialized(&token, context);
+    initialized(&token, context);
     trusted bray.runtime.bootstrap.activation.provider.initialize_owned(&token, context, records);
 
     if trusted bray.runtime.bootstrap.activation.publish(&token) != 0
@@ -170,7 +170,7 @@ trusted internal func take_state_reference(pos owner: &mut State) -> bray.runtim
         &mut owner.reference,
         {
             acquisition = bray.runtime.bootstrap.task.Marker {},
-            pointer = trusted std.memory.shared_owner<bray.runtime.bootstrap.task.Slot>(
+            pointer = std.memory.shared_owner<bray.runtime.bootstrap.task.Slot>(
                 std.memory.null<bray.runtime.bootstrap.task.Slot>()
             ),
             runtime = 0,
@@ -193,7 +193,7 @@ trusted internal func take_state_provider(pos owner: &mut State) -> bray.runtime
 {
     return std.memory.replace<bray.runtime.bootstrap.provider.Reference>(
         &mut owner.provider,
-        trusted bray.runtime.bootstrap.provider.resident_reference()
+        bray.runtime.bootstrap.provider.resident_reference()
     );
 }
 
@@ -203,7 +203,7 @@ trusted internal func release_state(pos owner: State)
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    if !trusted bray.runtime.bootstrap.storage.release_value(guard.get(), &owner.lease)
+    if !bray.runtime.bootstrap.storage.release_value(guard.get(), &owner.lease)
     {
         trusted core.target.abort();
     }

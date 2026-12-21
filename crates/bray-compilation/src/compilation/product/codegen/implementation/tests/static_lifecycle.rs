@@ -33,7 +33,7 @@ fn protected_static_contents_preserve_relocations_without_implicit_cleanup() {
         }
 
         static VALUE: i32 = 73;
-        static PROTECTED: Uninit<Resource> = trusted kept<Resource>(
+        static PROTECTED: Uninit<Resource> = kept<Resource>(
             Resource { pointer = &VALUE }
         );
 
@@ -532,7 +532,7 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
             static NUMBER: i32 = 7;
             static VALUE: StaticSlot = StaticSlot
             {
-                contents = trusted kept<Resource>(Resource { value = &NUMBER })
+                contents = kept<Resource>(Resource { value = &NUMBER })
             };
 
             func main() { let storage = &VALUE; }

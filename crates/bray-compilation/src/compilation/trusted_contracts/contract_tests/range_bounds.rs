@@ -30,7 +30,7 @@ fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
                 {{
                     let observed: usize = observe(count);
 
-                    core.memory.copy_overlapping<u8>(source, destination, count = observed);
+                    trusted core.memory.copy_overlapping<u8>(source, destination, count = observed);
                 }}
             "#,
         );
@@ -120,7 +120,7 @@ fn closed_memory_ranges_can_supply_smaller_checked_ranges() {
                 )
                 uses(raw_memory, unchecked_init)
             {{
-                core.memory.write<u8>(pointer, 1);
+                trusted core.memory.write<u8>(pointer, 1);
             }}
         "#
         );
@@ -144,7 +144,7 @@ fn checked_nonempty_ranges_supply_one_element_obligations() {
                 )
                 uses(raw_memory, unchecked_init)
             {{
-                if {guard} {{ core.memory.write<u8>(pointer, 1); }}
+                if {guard} {{ trusted core.memory.write<u8>(pointer, 1); }}
             }}
         "#
         );
@@ -177,7 +177,7 @@ fn copied_range_extents_describe_storage_without_owning_it() {
         {
             let value: u8 = 1;
             let pointer = core.memory.address_of<u8>(&value);
-            let count: usize = extent(pointer);
+            let count: usize = trusted extent(pointer);
             let copied: usize = count;
             _ = copied;
         }

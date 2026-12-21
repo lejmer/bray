@@ -19,7 +19,7 @@ trusted internal func creation(
 ) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    match consume create(capabilities, main, limit)
+    match consume trusted create(capabilities, main, limit)
     {
         case ?reference
         {
@@ -39,7 +39,7 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
         )
     )
 {
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
     )
@@ -97,7 +97,7 @@ trusted internal func initialize(
             capabilities = capabilities,
             main = main,
             limit = limit,
-            state = trusted std.sync.SpinLock<State>(
+            state = std.sync.SpinLock<State>(
                 {
                     deadline_closed = false,
                     worker_closed = false,
@@ -118,7 +118,7 @@ trusted internal func initialize(
     return
     {
         acquisition = Acquisition {},
-        pointer = trusted std.memory.shared_owner<Domain>(pointer)
+        pointer = std.memory.shared_owner<Domain>(pointer)
     };
 }
 
@@ -183,7 +183,7 @@ trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>
         trusted std.sync.spin_lock.acquired(&result.acquisition)
     )
 {
-    return trusted value.state.lock();
+    return value.state.lock();
 }
 
 // The native caller transfers its actual queue owner exactly once. Other
@@ -255,7 +255,7 @@ trusted internal func worker_admission_state(pos pointer: DataPointer<Reference>
     let owner = trusted borrow_reference(&pointer, pointer);
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = trusted guard.get();
+    let state = guard.get();
 
     if close != 0
     {
@@ -279,5 +279,5 @@ trusted internal func worker_admission(pos owner: &Reference) -> bool
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
 
-    return !trusted guard.get().worker_closed;
+    return !guard.get().worker_closed;
 }

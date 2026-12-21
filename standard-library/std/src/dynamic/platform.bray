@@ -57,7 +57,7 @@ trusted internal func release_dynamic_library(pos library: &mut DynamicLibrary) 
         return Ok(unit);
     }
 
-    let status: std.platform.PlatformStatus = trusted platform_dynamic_library_close(library.handle_value);
+    let status: std.platform.PlatformStatus = platform_dynamic_library_close(library.handle_value);
 
     try internal std.ffi.checked_foreign_status(status);
     library.is_owned_value = false;

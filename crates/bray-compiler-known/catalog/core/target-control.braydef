@@ -186,7 +186,7 @@ scope CoreTargetControl at core.target {
     declaration UnreachableTermination {
         implementation UnreachableTermination;
 
-        surface { trusted func unreachable() -> never uses(intrinsic); }
+        surface { func unreachable() -> never requires(false); }
     }
 
     declaration SpinLoopHint {

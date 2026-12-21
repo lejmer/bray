@@ -43,7 +43,7 @@ fn task_cleanup_revokes_preceding_guarantees() {
                     establish(&state);
                 }}
 
-                observe(&state);
+                trusted observe(&state);
             }}
         "#
         );
@@ -245,7 +245,7 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
                     let mut pending = {initialize};
                     {await_driver}drive({argument});
                 }}
-                observe(&owner);
+                trusted observe(&owner);
             }}
         "#
         );
@@ -330,10 +330,10 @@ fn task_observation_preserves_the_shared_owner_marker() {
         async func caller()
         {
             let owner = make();
-            let task = work(&owner).start();
+            let task = trusted work(&owner).start();
 
             try await task.join();
-            observe(&owner);
+            trusted observe(&owner);
         }
     "#,
     );
@@ -421,24 +421,24 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
     let outcomes = "case Completed(_) {} case Cancelled {} case Panicked(_) {}";
 
     for (body, valid) in [
-        ("let task = owner.shared_work().start(); try await task.join();", true),
+        ("let task = trusted owner.shared_work().start(); try await task.join();", true),
         (
-            &format!("let task = owner.shared_work().start(); match await task.join() {{ {outcomes} }}"),
+            &format!("let task = trusted owner.shared_work().start(); match await task.join() {{ {outcomes} }}"),
             true,
         ),
         (
-            &format!("let task = owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"),
+            &format!("let task = trusted owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"),
             true,
         ),
-        ("await owner.mutable_work();", true),
-        ("let task = owner.mutable_work().start(); try await task.join();", true),
+        ("await trusted owner.mutable_work();", true),
+        ("let task = trusted owner.mutable_work().start(); try await task.join();", true),
         (
             &format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"),
             false,
         ),
         // `expose` keeps no borrow, and a pointer made from a shared borrow gives no permission to write.
         (
-            "expose(&owner); let task = ambient_work().start(); let seen = &owner; try await task.join(); observe(seen);",
+            "expose(&owner); let task = ambient_work().start(); let seen = &owner; try await task.join(); trusted observe(seen);",
             true,
         ),
     ] {
@@ -508,7 +508,7 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
                 let mut owner = make();
 
                 {body}
-                observe(&owner);
+                trusted observe(&owner);
             }}
         "#
         );

@@ -250,6 +250,10 @@ pub enum DiagnosticNoteKind {
     StateConditionWithoutCycle,
     /// Declare the trusted capability, which the note names, in `uses(...)`.
     DeclareTrustedCapability,
+    /// Write `trusted` in front of an operation.
+    AddTrustBoundary,
+    /// Remove `trusted` from an expression without a trusted operation.
+    RemoveTrustBoundary,
     /// Borrow an input that a postcondition mentions, or state the condition about the result.
     BorrowMentionedInput,
     /// Remove `external` from the write set of a `const` function, or remove `const`.
@@ -430,6 +434,8 @@ impl DiagnosticNoteKind {
             Self::NameChangedStorage => "name_changed_storage",
             Self::StateConditionWithoutCycle => "state_condition_without_cycle",
             Self::DeclareTrustedCapability => "declare_trusted_capability",
+            Self::AddTrustBoundary => "add_trust_boundary",
+            Self::RemoveTrustBoundary => "remove_trust_boundary",
             Self::BorrowMentionedInput => "borrow_mentioned_input",
             Self::RemoveExternalWrite => "remove_external_write",
             Self::BorrowEntryShared => "borrow_entry_shared",

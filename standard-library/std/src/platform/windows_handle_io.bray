@@ -59,7 +59,7 @@ trusted internal func prepare_handle_read(
 
     let native_handle: DataPointer<u8> = if standard_stream == 0
     {
-        yield trusted internal handle_pointer(handle);
+        yield internal handle_pointer(handle);
     }
     else
     {
@@ -76,7 +76,7 @@ trusted internal func prepare_handle_read(
         overlapped = std.memory.null<u8>(),
     );
 
-    return (trusted internal handle_transfer_status(succeeded), count as u64);
+    return (internal handle_transfer_status(succeeded), count as u64);
 }
 
 trusted internal func handle_write(
@@ -134,7 +134,7 @@ trusted internal func prepare_handle_write(
 
     let native_handle: DataPointer<u8> = if standard_stream == 0
     {
-        yield trusted internal handle_pointer(handle);
+        yield internal handle_pointer(handle);
     }
     else
     {
@@ -151,7 +151,7 @@ trusted internal func prepare_handle_write(
         overlapped = std.memory.null<u8>(),
     );
 
-    return (trusted internal handle_transfer_status(succeeded), count as u64);
+    return (internal handle_transfer_status(succeeded), count as u64);
 }
 
 internal func handle_request_length(pos length: u64) -> u32
@@ -172,7 +172,7 @@ trusted internal func handle_transfer_status(pos succeeded: i32) -> PlatformStat
     // ReadFile can report a transferred prefix on failure, including message-pipe ERROR_MORE_DATA.
     if succeeded == 0
     {
-        return trusted internal windows_error_status();
+        return internal windows_error_status();
     }
 
     return internal success_status();

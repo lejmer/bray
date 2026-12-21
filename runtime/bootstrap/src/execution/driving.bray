@@ -18,14 +18,14 @@ trusted internal func main_drive() -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }
@@ -55,7 +55,7 @@ trusted internal func pending_observation(pos selected: &Current) -> bray.runtim
 {
     let mut guard = trusted (trusted context(selected)).pending.lock();
 
-    return match trusted guard.get()
+    return match guard.get()
     {
         case ?observation { yield observation; }
         case none { yield none; }
@@ -79,7 +79,7 @@ trusted internal func acquire_ready(pos selected: &Current, pos owner: &Referenc
 
     let value = trusted context(selected);
 
-    let ready = match consume bray.runtime.bootstrap.scheduler.acquire(
+    let ready = match consume trusted bray.runtime.bootstrap.scheduler.acquire(
         trusted scheduler_reference(owner),
         value.thread,
         value.lanes
@@ -90,8 +90,8 @@ trusted internal func acquire_ready(pos selected: &Current, pos owner: &Referenc
     };
 
     {
-        let mut guard = trusted value.pending.lock();
-        let pending = trusted guard.get();
+        let mut guard = value.pending.lock();
+        let pending = guard.get();
 
         pending.* = ready;
     }
@@ -105,8 +105,8 @@ trusted internal func take_ready(pos value: &Context) -> bray.runtime.bootstrap.
     ensures(trusted std.sync.spin_lock.valid(&value.pending.prepared.instance))
     uses(intrinsic)
 {
-    let mut guard = trusted value.pending.lock();
-    let pending = trusted guard.get();
+    let mut guard = value.pending.lock();
+    let pending = guard.get();
 
     let ready = match pending
     {
@@ -266,7 +266,7 @@ trusted internal func release_ready(
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
 
-        yield trusted guard.get().phase matches bray.runtime.bootstrap.task.Phase.Terminal(_) |
+        yield guard.get().phase matches bray.runtime.bootstrap.task.Phase.Terminal(_) |
             bray.runtime.bootstrap.task.Phase.Resolved;
     };
 
@@ -319,7 +319,7 @@ trusted internal func poll_deadlines(pos owner: &bray.runtime.bootstrap.executio
             return;
         }
 
-        match consume bray.runtime.bootstrap.deadline.poll(service)
+        match consume trusted bray.runtime.bootstrap.deadline.poll(service)
         {
             case Ok(_) {}
             case Error(status) { trusted record_clock_failure(owner, status); }
@@ -341,7 +341,7 @@ trusted internal func deadline_wait(pos owner: &bray.runtime.bootstrap.execution
             return maximum;
         }
 
-        match consume bray.runtime.bootstrap.deadline.wait(service, maximum)
+        match consume trusted bray.runtime.bootstrap.deadline.wait(service, maximum)
         {
             case Ok(value) { return value; }
             case Error(status) { trusted record_clock_failure(owner, status); }
@@ -383,7 +383,7 @@ trusted internal func destroy_reference(
     let (registration, metadata) =
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-        let control = trusted guard.get();
+        let control = guard.get();
         let registration = control.registration;
         let metadata = control.native_context;
 

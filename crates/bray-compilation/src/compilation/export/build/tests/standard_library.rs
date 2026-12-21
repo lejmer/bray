@@ -123,11 +123,11 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
 
     for (replacement, rejected) in [
         (
-            "_ = core.memory.read<Packet>(pointer);",
-            "_ = core.memory.read<Packet>(pointer)",
+            "_ = trusted core.memory.read<Packet>(pointer);",
+            "_ = trusted core.memory.read<Packet>(pointer)",
         ),
         (
-            "recovered.payload = std.memory.uninit<Layer>();\n            let contents = std.memory.assume_initialized<Layer>(recovered.payload);",
+            "recovered.payload = std.memory.uninit<Layer>();\n            let contents = trusted std.memory.assume_initialized<Layer>(recovered.payload);",
             "assume_initialized<Layer>(recovered.payload)",
         ),
     ] {
@@ -164,7 +164,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             (false, "observe_marker(owner);", Some("dispose(packet)")),
         ] {
             let payload = if initialized {
-                r#"trusted kept<std.cleanup_fixture.Layer>(
+                r#"kept<std.cleanup_fixture.Layer>(
                             {
                                 buffers = storage,
                             }
@@ -197,8 +197,8 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                         payload = {payload},
                     }};
 
-                    std.cleanup_fixture.dispose(packet);
-                    std.cleanup_fixture.{observation}
+                    trusted std.cleanup_fixture.dispose(packet);
+                    trusted std.cleanup_fixture.{observation}
                 }}
             "#
             );
@@ -455,9 +455,7 @@ fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        let checked = crate::test_support::source_function_lowering(&compilation, "renew");
-
-        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, &source);
     }
 }
 
@@ -802,13 +800,13 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
                 let pointer = internal std.memory.slice_pointer_mut<i32>(values, count = 2);
                 let copied = pointer;
 
-                consume_pair(copied);
+                trusted consume_pair(copied);
                 pair[0] = 1;
             }
 
             func from_slice(pos values: &mut [i32]) {
                 if !(2 <= values.length()) { panic("storage too small"); }
-                consume_pair(internal std.memory.slice_pointer_mut<i32>(values, count = 2));
+                trusted consume_pair(internal std.memory.slice_pointer_mut<i32>(values, count = 2));
             }
 
             func empty_address(pos values: &[i32]) -> DataPointer<i32> {
@@ -841,7 +839,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
                 let values: [i32; 2] = [1, 2];
                 let pointer = internal std.memory.slice_pointer<i32>(&values[0..2], count = 2);
 
-                observe(pointer);
+                trusted observe(pointer);
             }
 
             func expired()
@@ -853,7 +851,7 @@ fn checked_slice_prefix_authority_expires_with_its_storage() {
                     yield internal std.memory.slice_pointer<i32>(&values[0..2], count = 2);
                 };
 
-                observe(pointer);
+                trusted observe(pointer);
             }
         "#]);
 
@@ -957,7 +955,7 @@ fn values_from_guard_helpers_keep_what_the_guard_requires() {
             requires(trusted std.sync.spin_lock.valid(marker = &lock.prepared.instance))
         {
             let mut guard: std.sync.SpinLockGuard<State> = lock.lock();
-            let value = state(&mut guard);
+            let value = trusted state(&mut guard);
 
             bump(value);
             guard.unlock();
@@ -1062,16 +1060,16 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         module std.collection;
 
         internal func read(pos table: &HashTable<i32>, index: usize) -> &i32 {
-            return trusted hash_table_item(table, index = index);
+            return hash_table_item(table, index = index);
         }
 
         internal func update(pos table: &mut HashTable<i32>, index: usize) {
-            let value: &mut i32 = trusted hash_table_item_mut(table, index = index);
+            let value: &mut i32 = hash_table_item_mut(table, index = index);
             value.* += 1;
         }
 
         internal func remove(pos table: &mut HashTable<i32>, index: usize) -> i32 {
-            return trusted hash_table_take(table, index = index);
+            return hash_table_take(table, index = index);
         }
         "#]));
 
@@ -1092,8 +1090,8 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             using internal std.collection;
 
             internal func escape() -> Result< &i32, std.memory.MemoryLayoutError> {
-                let table = try trusted std.collection.HashTable<i32>(capacity = 4);
-                return Ok(trusted std.collection.hash_table_item<i32>(&table, index = 0));
+                let table = try std.collection.HashTable<i32>(capacity = 4);
+                return Ok(std.collection.hash_table_item<i32>(&table, index = 0));
             }
             "#,
             bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
@@ -1105,8 +1103,8 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             using internal std.collection;
 
             internal func use_after_remove(pos table: &mut std.collection.HashTable<i32>, index: usize) {
-                let value: &mut i32 = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
-                let removed: i32 = trusted std.collection.hash_table_take<i32>(table, index = index);
+                let value: &mut i32 = std.collection.hash_table_item_mut<i32>(table, index = index);
+                let removed: i32 = std.collection.hash_table_take<i32>(table, index = index);
                 value.* += removed;
             }
             "#,
@@ -1119,7 +1117,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             using internal std.collection;
 
             internal func metadata_while_borrowed(pos table: &mut std.collection.HashTable<i32>, index: usize) {
-                let value = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
+                let value = std.collection.hash_table_item_mut<i32>(table, index = index);
                 table.count = 0;
                 value.* += 1;
             }
@@ -1141,7 +1139,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         using internal std.collection;
 
         internal func metadata(pos table: &mut std.collection.HashTable<i32>, index: usize) {
-            let value = trusted std.collection.hash_table_item_mut<i32>(table, index = index);
+            let value = std.collection.hash_table_item_mut<i32>(table, index = index);
             value.* += 1;
             table.count = 0;
         }
@@ -1150,8 +1148,8 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             pos right: &mut std.collection.HashTable<i32>,
             index: usize
         ) {
-            let value = trusted std.collection.hash_table_item_mut<i32>(left, index = index);
-            let removed = trusted std.collection.hash_table_take<i32>(right, index = index);
+            let value = std.collection.hash_table_item_mut<i32>(left, index = index);
+            let removed = std.collection.hash_table_take<i32>(right, index = index);
             value.* += removed;
         }
     "#;
@@ -1302,7 +1300,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
             requires(trusted core.memory.nul_terminated_read(pointer = pointer))
             ensures(trusted core.memory.nul_terminated_read(pointer = result))
         {
-            let address: DataPointer<u8> = preserve_text(pointer);
+            let address: DataPointer<u8> = trusted preserve_text(pointer);
             let copied: DataPointer<u8> = address;
 
             return copied;
@@ -1330,7 +1328,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
 
         func missing_termination(pos pointer: DataPointer<u8>) -> DataPointer<u8>
         {
-            return preserve_text(pointer);
+            return trusted preserve_text(pointer);
         }
         "#,
             r#"
@@ -1348,7 +1346,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         {
             trusted std.memory.write<u8>(pointer, value = 1);
 
-            return preserve_text(pointer);
+            return trusted preserve_text(pointer);
         }
         "#,
         ] {
@@ -1408,7 +1406,7 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
                 let pointer: DataPointer<u8> = trusted native_directory(destination, capacity);
                 {guard}
 
-                _ = preserve_text(pointer);
+                _ = trusted preserve_text(pointer);
             }}
         "#
         );
@@ -1493,7 +1491,7 @@ using std.numeric;
 {}
 {}
 {}
-trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_entry(&cursor); }}"#,
+trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_cursor_entry(&cursor); }}"#,
         section(
             unix,
             "internal struct NativeTextCursor",
@@ -1548,7 +1546,7 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
     windows_native.push('}');
 
     let mut windows_platform = format!(
-        "trusted internal module std.platform; using core.memory; using std.memory; using std.numeric; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = internal native_environment_entry(&owner); }}",
+        "trusted internal module std.platform; using core.memory; using std.memory; using std.numeric; using std.os.windows; {} {} {} {} {} {} {} {} trusted internal func observe_cursor() {{ BODY _ = trusted internal native_environment_entry(&owner); }}",
         section(
             representation,
             "@copy\n@layout(c)\ninternal struct PlatformStatus",
@@ -1632,8 +1630,8 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
             &windows_platform,
             [
                 "{ let arguments: LocalAllocation = internal native_arguments(); if arguments.count > 0 { _ = trusted internal native_argument(&arguments, index = 0); } }; let owner: EnvironmentBlock = internal native_environment();",
-                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = trusted internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
-                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = trusted internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
+                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
+                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
             ],
         ),
     ] {
@@ -1768,7 +1766,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                     trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result{projection}),
                 )
             {{
-                let initialized: usize = trusted internal std.memory.fill_spare_bytes(buffer, value = 11, count = count);
+                let initialized: usize = internal std.memory.fill_spare_bytes(buffer, value = 11, count = count);
 
                 return {result_value};
             }}
@@ -1776,7 +1774,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             trusted internal func consume_prefix(pos buffer: &mut std.memory.RawBuffer<u8>, count: usize) uses(unchecked_init) {{
                 let prefix: {result_type} = internal fill_prefix(buffer, count = count);
 
-                std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
+                trusted std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
             }}
         "#
         );
@@ -1812,7 +1810,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             {{
                 let prefix: {result_type} = std.platform.fill_prefix(buffer, count = count);
 
-                std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
+                trusted std.memory.set_initialized_count<u8>(buffer, count = prefix{projection});
             }}
         "#
         );
@@ -1858,7 +1856,7 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
                             diagnostic,
                             source_id,
                             &source,
-                            "std.memory.set_initialized_count<u8>(buffer, count = prefix[1])",
+                            "trusted std.memory.set_initialized_count<u8>(buffer, count = prefix[1])",
                         )
                 }),
                 "{diagnostics:#?}"
@@ -1908,7 +1906,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 uses(raw_memory)
             {{
                 if !({guard}) {{ return 0; }}
-                return internal byte_buffer_read(pointer, index = 3);
+                return trusted internal byte_buffer_read(pointer, index = 3);
             }}
         "#
         ));
@@ -2032,8 +2030,8 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         }
 
         internal func checked_slice_operations(pos source: &[u8], pos destination: &mut [u8]) {
-            trusted internal copy_bytes(&mut destination[..], source);
-            trusted internal fill_bytes(&mut destination[..], value = 7);
+            internal copy_bytes(&mut destination[..], source);
+            internal fill_bytes(&mut destination[..], value = 7);
         }
 
         trusted internal func copy_to_fresh_storage(pos source: &[u8]) -> DataPointer<u8> uses(manual_alloc, raw_memory, unchecked_init) {
@@ -2050,7 +2048,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             uses(unchecked_init)
         {
             let count: usize = source.length();
-            let created: Result<RawBuffer<u8>, MemoryLayoutError> = trusted RawBuffer<u8>(capacity = count);
+            let created: Result<RawBuffer<u8>, MemoryLayoutError> = RawBuffer<u8>(capacity = count);
 
             match consume created {
                 case Ok(buffer) {
@@ -2071,7 +2069,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 trusted core.memory.valid_read<u8>(pointer = source, count = count),
                 trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
             ) uses(unchecked_init) {
-            let mut buffer: RawBuffer<u8> = trusted internal allocate_bytes(capacity = count);
+            let mut buffer: RawBuffer<u8> = internal allocate_bytes(capacity = count);
             let initialized: usize = trusted internal copy_spare_raw_bytes(&mut buffer, source = source, count = count);
             trusted set_initialized_count(&mut buffer, count = initialized);
             return buffer;
@@ -2299,7 +2297,7 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
                 uses(raw_memory)
             {{
                 {interruption}
-                let second: {value_type} = std.memory.read<{value_type}>(pointer);
+                let second: {value_type} = trusted std.memory.read<{value_type}>(pointer);
             }}
         "#,
         );
@@ -2321,19 +2319,19 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             "let second:",
         ),
         (
-            "let second = pack(pointer = first.pointer.address, bytes = first.bytes, align = first.align);",
+            "let second = trusted pack(pointer = first.pointer.address, bytes = first.bytes, align = first.align);",
             "pack(pointer = first.pointer.address",
         ),
         (
-            "core.memory.deallocate(first.pointer.address, bytes = first.bytes, align = first.align);",
+            "trusted core.memory.deallocate(first.pointer.address, bytes = first.bytes, align = first.align);",
             "core.memory.deallocate(first.pointer.address",
         ),
         (
-            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = pack(pointer = pointer, bytes = bytes, align = align);",
+            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = trusted pack(pointer = pointer, bytes = bytes, align = align);",
             "pack(pointer = pointer",
         ),
         (
-            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = pack_with_owner(owner = first, pointer = pointer, bytes = bytes, align = align);",
+            "let pointer = first.pointer.address; let bytes = first.bytes; let align = first.align; let second = trusted pack_with_owner(owner = first, pointer = pointer, bytes = bytes, align = align);",
             "pack_with_owner(owner = first",
         ),
     ] {
@@ -2354,7 +2352,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             }}
 
             trusted func duplicate() uses(manual_alloc) {{
-                let first = std.memory.allocate(std.memory.MemoryLayout {{ bytes = 8, align = 8 }});
+                let first = trusted std.memory.allocate(std.memory.MemoryLayout {{ bytes = 8, align = 8 }});
                 {operation}
             }}
 
@@ -3449,7 +3447,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
                 ) {{
                 let status = trusted platform_thread_storage_load(key, pointer);
                 {}
-                need_initialized(pointer);
+                trusted need_initialized(pointer);
                 return std.memory.null<u8>();
             }}
             "#,
@@ -3656,7 +3654,7 @@ using std.memory.function;
                         )
                     );
 
-                    _ = std.os.{system}.pthread_create(
+                    _ = trusted std.os.{system}.pthread_create(
                         output,
                         attributes = std.memory.null<std.os.{system}.PThreadAttribute>(),
                         entry = native_entry,
@@ -4030,7 +4028,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 
             trusted func create_buffer(pos anchor: &mut Owner) -> std.memory.RawBuffer<{element}>
             {{
-                let mut storage: std.memory.RawBuffer<{element}> = match trusted std.memory.RawBuffer<{element}>(capacity = 1)
+                let mut storage: std.memory.RawBuffer<{element}> = match std.memory.RawBuffer<{element}>(capacity = 1)
                 {{
                     case Ok(buffer)
                     {{
@@ -4041,7 +4039,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                         panic("buffer layout failed");
                     }}
                 }};
-                trusted internal std.memory.initialize_spare<{element}>(&mut storage, {value});
+                internal std.memory.initialize_spare<{element}>(&mut storage, {value});
                 return storage;
             }}
         "#
@@ -4068,7 +4066,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                 let mut owner = std.buffer_fixture.make();
                 accept(std.buffer_fixture.create_buffer(&mut owner));
                 opaque();
-                inspect(&owner);
+                trusted inspect(&owner);
             }}
         "#
         );
@@ -4143,13 +4141,13 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             with(disposable<T>())
         {
             let moved = value;
-            let mut buffer: std.memory.RawBuffer<T> = match trusted std.memory.RawBuffer<T>(capacity = 1)
+            let mut buffer: std.memory.RawBuffer<T> = match std.memory.RawBuffer<T>(capacity = 1)
             {
                 case Ok(buffer) { yield buffer; }
                 case Error(_) { panic("buffer layout failed"); }
             };
 
-            trusted internal std.memory.initialize_spare<T>(&mut buffer, moved);
+            internal std.memory.initialize_spare<T>(&mut buffer, moved);
             return buffer;
         }
 
@@ -4157,7 +4155,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             with(disposable<T>())
         {
             let mut moved = buffer;
-            return trusted internal std.memory.take_last<T>(&mut moved);
+            return internal std.memory.take_last<T>(&mut moved);
         }
 
         trusted func round_trip(pos owner: Owner) -> Owner
@@ -4186,7 +4184,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
         trusted func caller()
         {
             let owner = std.buffer_fixture.round_trip(std.buffer_fixture.Owner { marker = std.buffer_fixture.Marker {} });
-            std.buffer_fixture.inspect(&owner);
+            trusted std.buffer_fixture.inspect(&owner);
         }
     "#;
 
@@ -4215,7 +4213,7 @@ fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
         (
             "usize",
             "0",
-            "core.target.expose_address<u8>(owner.pointer)",
+            "trusted core.target.expose_address<u8>(owner.pointer)",
             "self.value == 0",
             "uses(intrinsic)",
             false,
@@ -4692,7 +4690,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             "pure control",
             "",
             address,
-            "std.memory.make_ready_pure(pointer);",
+            "trusted std.memory.make_ready_pure(pointer);",
             "pointer",
             true,
             "uses(foreign_call)",
@@ -4730,7 +4728,7 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             {{
                 {setup}
                 {call}
-                std.memory.inspect({observed});
+                trusted std.memory.inspect({observed});
             }}
         "#
         );
@@ -4879,7 +4877,7 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
             {{
                 let {binding} = trusted std.range_test.ranges(&owner{argument});
 
-                std.memory.copy<Uninit<u8>>({source}, {destination}, count = {count});
+                trusted std.memory.copy<Uninit<u8>>({source}, {destination}, count = {count});
             }}
         "#
         );
@@ -4975,7 +4973,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             ensures(trusted core.memory.callable_address_valid<Callback>(pointer = result))
             uses(layout_reinterpret)
         {
-            return std.memory.function_address<Callback>(callback);
+            return trusted std.memory.function_address<Callback>(callback);
         }
 
         func construct_owner(pos pointer: FunctionPointer<Callback>, pos replacement: FunctionPointer<Callback>) -> Owner
@@ -5156,7 +5154,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
 
                 std.function_evidence.supply_field(&owner);
                 std.function_evidence.supply_slot(&owner.pointer);
-                std.function_evidence.require_slot(&original);
+                trusted std.function_evidence.require_slot(&original);
         "#,
             "original",
             false,
@@ -5170,18 +5168,12 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
                 std.function_evidence.supply_field(&owner);
                 std.function_evidence.supply_slot(&owner.pointer);
                 owner.pointer = owner.replacement;
-                std.function_evidence.require_slot(&owner.pointer);
+                trusted std.function_evidence.require_slot(&owner.pointer);
         "#,
             "original",
             false,
         ),
     ] {
-        let acknowledgement = if name.ends_with("slot authority") {
-            "trusted "
-        } else {
-            ""
-        };
-
         let source = format!(
             r#"
             trusted module app;
@@ -5201,7 +5193,7 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             {{
                 {setup}
 
-                return {acknowledgement}std.memory.callable_from_pointer<std.function_evidence.Callback>({observed});
+                return trusted std.memory.callable_from_pointer<std.function_evidence.Callback>({observed});
             }}
         "#
         );
@@ -5297,9 +5289,9 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
             {{
                 {before}
 
-                trusted std.scalar_evidence.supply({supplied});
+                std.scalar_evidence.supply({supplied});
                 {after}
-                std.scalar_evidence.require_value({observed});
+                trusted std.scalar_evidence.require_value({observed});
             }}
         "#
         );

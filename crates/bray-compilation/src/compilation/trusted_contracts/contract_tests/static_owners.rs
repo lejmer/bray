@@ -28,7 +28,7 @@ fn borrowed_completion_keeps_the_selected_static_instance() {
             func caller()
             {{
                 grant(&OWNED<u32>);
-                observe(&OWNED<{observed}>);
+                trusted observe(&OWNED<{observed}>);
             }}
             "#
         );
@@ -140,7 +140,7 @@ fn static_initializers_preserve_only_established_owner_authority() {
             extern func publish(pos pointer: DataPointer<Owner>);
             trusted func caller()
             {{
-                {mutation} observe(&OWNER);
+                {mutation} trusted observe(&OWNER);
             }}
         "#
         );

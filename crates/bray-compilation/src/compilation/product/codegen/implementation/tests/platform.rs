@@ -39,19 +39,19 @@ trusted func fence(order: FenceChoice) uses(intrinsic)
     {
         case FenceChoice.Acquire
         {
-            core.target.hardware_fence(MemoryOrder.Acquire);
+            trusted core.target.hardware_fence(MemoryOrder.Acquire);
         }
         case FenceChoice.Release
         {
-            core.target.hardware_fence(MemoryOrder.Release);
+            trusted core.target.hardware_fence(MemoryOrder.Release);
         }
         case FenceChoice.AcquireRelease
         {
-            core.target.hardware_fence(MemoryOrder.AcquireRelease);
+            trusted core.target.hardware_fence(MemoryOrder.AcquireRelease);
         }
         case FenceChoice.SequentiallyConsistent
         {
-            core.target.hardware_fence(
+            trusted core.target.hardware_fence(
                 MemoryOrder.SequentiallyConsistent,
             );
         }
@@ -121,7 +121,7 @@ using core.target;
 trusted func assemble(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let outputs: (i32, i32) = core.target.assembly<
+    let outputs: (i32, i32) = trusted core.target.assembly<
         (i32, i32, i32),
         (i32, i32),
     >(
@@ -149,7 +149,7 @@ func generic_alternate<T>(pos value: T) -> never
 trusted func assemble_addresses(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let ignored: (i32,) = core.target.assembly<
+    let ignored: (i32,) = trusted core.target.assembly<
         (func() -> never, func(pos value: i32) -> never, DataPointer<u8>),
         (i32,),
     >(
@@ -165,7 +165,7 @@ trusted func assemble_addresses(pos pointer: DataPointer<u8>)
 trusted func branch(pos value: i32) -> i32
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let output: (i32,) = core.target.branching_assembly<
+    let output: (i32,) = trusted core.target.branching_assembly<
         (i32,),
         (i32,),
         (func() -> never,),
@@ -190,7 +190,7 @@ using core.target;
 trusted func assemble_memory(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    core.target.assembly<(DataPointer<u8>,), unit>(
+    trusted core.target.assembly<(DataPointer<u8>,), unit>(
         template = "incb $0",
         constraints = "m",
         clobbers = "memory",
@@ -213,7 +213,7 @@ func alternate() -> never
 trusted func branch_void(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    core.target.branching_assembly<
+    trusted core.target.branching_assembly<
         (DataPointer<u8>,),
         unit,
         (func() -> never,),
@@ -236,7 +236,7 @@ using core.target;
 trusted func diverge() -> never
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    core.target.diverging_assembly<(i32,)>(
+    trusted core.target.diverging_assembly<(i32,)>(
         template = "ud2",
         constraints = "reg",
         clobbers = "",
@@ -261,7 +261,7 @@ trusted func device_roundtrip(pos pointer: DevicePointer<u8>, pos value: u8) -> 
 {
     trusted core.target.device_volatile_store<u8>(pointer, value);
     let result = trusted core.target.device_volatile_load<u8>(pointer);
-    core.target.assembly<(DevicePointer<u8>,), unit>(
+    trusted core.target.assembly<(DevicePointer<u8>,), unit>(
         template = "",
         constraints = "m",
         clobbers = "memory",

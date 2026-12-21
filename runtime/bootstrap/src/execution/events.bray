@@ -17,14 +17,14 @@ trusted internal func task_event_signal(pos identity: usize) -> u32
 trusted internal func task_event_creation() -> usize
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    let selected = trusted current();
+    let selected = current();
 
-    if selected.status != 0 || !has_execution(&selected)
+    if selected.status != 0 || !trusted has_execution(&selected)
     {
         return 0;
     }
 
-    let allocated = trusted bray.runtime.bootstrap.event.allocate_domain();
+    let allocated = bray.runtime.bootstrap.event.allocate_domain();
 
     if allocated matches none
     {
@@ -49,14 +49,14 @@ trusted internal func task_event_creation() -> usize
 trusted internal func task_event_destruction(pos identity: usize) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }

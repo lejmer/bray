@@ -121,7 +121,7 @@ func alternate() -> never
 trusted func main(pos pointer: DataPointer<u8>)
     uses(device_memory, intrinsic, raw_memory, unchecked_alias, unchecked_init)
 {
-    let branching: (i32,) = core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
+    let branching: (i32,) = trusted core.target.branching_assembly<(i32,), (i32,), (func() -> never,)>(
         template = "",
         constraints = "+reg,label",
         clobbers = "",

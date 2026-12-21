@@ -174,7 +174,7 @@ See [contract reasoning](https://github.com/lejmer/bray/blob/develop/docs/langua
 
 ## Trusted implementation and caller contracts
 
-Trusted implementation capabilities and trusted caller obligations are independent. A trusted declaration lists implementation authority in `uses(...)`. Trusted predicate requirements in `requires(...)` describe conditions its caller must establish, preserve, or visibly acknowledge.
+Trusted implementation capabilities and trusted caller obligations are independent. A trusted declaration lists implementation authority in `uses(...)`. Trusted predicate requirements in `requires(...)` describe conditions its caller must establish or expose in its own contract.
 
 ```bray
 using core.memory;
@@ -228,7 +228,7 @@ trusted func read_byte(pos readable: &ReadableByte) -> u8
 }
 ```
 
-`initialize_byte` and `read_byte` use the exact implementation capabilities needed by their raw operations. Their trusted requirements remain caller-facing. `assume_readable_byte` uses no trusted implementation capability, but its trusted requirements and guarantees make the returned ordinary value a witness. The live witness can establish `read_byte`'s caller obligations without another boundary.
+`initialize_byte` and `read_byte` use the exact implementation capabilities needed by their raw operations. Their trusted requirements remain caller-facing. `assume_readable_byte` uses no trusted implementation capability, but its trusted requirements and guarantees make the returned ordinary value a witness. The live witness can establish `read_byte`'s caller obligations. The call still needs `trusted` in front of it, because `read_byte` has trusted requirements.
 
 A trusted implementation can instead expose a fully ordinary API by checking or establishing every low-level invariant internally. In that case callers see ordinary requirements and errors rather than trusted obligations.
 
@@ -236,7 +236,7 @@ See [trusted implementation capabilities](https://github.com/lejmer/bray/blob/de
 
 ## Trust boundaries and witness values
 
-`trusted expression` places an explicit trust boundary around exactly one operand. It records acceptance of the trusted caller obligations required by that operand and otherwise preserves the operand's type, value category, ownership, control flow, effects, and finalization behavior.
+`trusted expression` places an explicit trust boundary around exactly one operand. It shows where a body relies on something that ordinary reasoning can't check. Every operation that uses a capability from `uses(...)` and every call with trusted caller obligations must be inside one, also when the obligations are proven. A boundary without such an operation is rejected as redundant. Otherwise it preserves the operand's type, value category, ownership, control flow, effects, and finalization behavior.
 
 ```bray
 using core.memory;
@@ -262,7 +262,7 @@ trusted func read_pair(pos first: DataPointer<u8>, pos second: DataPointer<u8>) 
 }
 ```
 
-`initialize_byte` above uses a single-expression boundary. `read_pair` uses a block operand, so both raw reads fall within one visible boundary. A trust boundary acknowledges obligations for its operand. The surrounding declaration must still establish or expose those obligations in its contract. Runtime validation remains explicit through ordinary checks or trusted API contracts, and implementation authority remains declaration-owned through `uses(...)`.
+`initialize_byte` above uses a single-expression boundary. `read_pair` uses a block operand, so both raw reads fall within one visible boundary. A lambda body inside the operand states its own boundaries, and ending a value implicitly needs none. A trust boundary proves nothing. The surrounding declaration must still establish the obligations or expose them in its contract. Runtime validation remains explicit through ordinary checks or trusted API contracts, and implementation authority remains declaration-owned through `uses(...)`.
 
 A witness value is an ordinary value whose live contract carries trusted guarantees. Its guarantees move with the value and remain available only while the value and every dependency named by those guarantees remain valid. Mutation, movement from the old path, destruction, finalization, replacement, partial separation, borrow expiry, or dependency invalidation removes affected guarantees.
 
@@ -312,8 +312,8 @@ See [obligation propagation](https://github.com/lejmer/bray/blob/develop/docs/la
 | Name an opaque trusted relation                | `trusted predicate name(...);`     |
 | Declare trusted body authority                 | `uses(...)`                        |
 | Expose a compiler-unprovable caller condition  | `requires(trusted predicate(...))` |
-| Accept trusted obligations at one use site     | `trusted expression`               |
+| Show where a body uses a trusted operation     | `trusted expression`               |
 | Check and retain an ordinary runtime condition | `assert(condition[, message])`     |
 | Carry trusted guarantees with a value          | A value-returning `ensures(...)`   |
 
-**Remember:** Requirements belong to callers, guarantees belong to successful completion, static constraints belong to generic checking, and capabilities belong to trusted implementations. A boundary acknowledges its operand's obligations, while the surrounding declaration must prove or expose them.
+**Remember:** Requirements belong to callers, guarantees belong to successful completion, static constraints belong to generic checking, and capabilities belong to trusted implementations. A boundary shows where trusted operations happen, while the surrounding declaration must prove or expose their obligations.

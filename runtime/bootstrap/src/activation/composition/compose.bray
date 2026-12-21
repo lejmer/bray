@@ -91,7 +91,7 @@ trusted internal func compose(
             )
             executes(pure, total) {};
 
-        trusted readable(token);
+        readable(token);
 
         return
         {
@@ -247,7 +247,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
             trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result.0.parent),
             result.0.request.producer matches none
         )
-        uses(intrinsic)
     {
         let take = trusted lambda(pos owner: &mut Composition) -> bray.runtime.bootstrap.activation.Producer
             requires(trusted composition_pending(owner = &owner.*))
@@ -303,7 +302,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
             trusted bray.runtime.bootstrap.activation.run.selected(cursor = &owner.parent)
         )
         ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &owner.parent))
-        uses(raw_memory, unchecked_init)
     {
         let acquire = trusted lambda(
             pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
@@ -319,13 +317,13 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         };
 
         // Resident admission returned fresh child storage, distinct from parent.
-        let mut attached_cursor = trusted acquire(child);
+        let mut attached_cursor = acquire(child);
 
         {
             let retained = trusted bray.runtime.bootstrap.activation.execution.access(&mut owner.parent);
             let attached = trusted bray.runtime.bootstrap.activation.execution.access(&mut attached_cursor);
 
-            trusted bray.runtime.bootstrap.activation.attach(
+            bray.runtime.bootstrap.activation.attach(
                 retained,
                 attached,
                 execution.address,
@@ -340,7 +338,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 
             if owner.request.disposition != 0
             {
-                _ = trusted bray.runtime.bootstrap.activation.abandon(attached);
+                _ = bray.runtime.bootstrap.activation.abandon(attached);
             }
         }
     };

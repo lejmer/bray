@@ -4,19 +4,19 @@ use bray_diagnostics::DiagnosticKind;
 #[test]
 fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
     for (body, valid) in [
-        ("observe(&guard);", true),
-        ("let moved = guard; observe(&moved);", true),
+        ("trusted observe(&guard);", true),
+        ("let moved = guard; trusted observe(&moved);", true),
         (
-            "let fake: HostAccess = { owner = guard.owner, lock = guard.lock, active = guard.active }; observe(&fake);",
+            "let fake: HostAccess = { owner = guard.owner, lock = guard.lock, active = guard.active }; trusted observe(&fake);",
             false,
         ),
         (
-            "let fake: HostAccess = { owner = &host, lock = &lock, active = true }; observe(&fake);",
+            "let fake: HostAccess = { owner = &host, lock = &lock, active = true }; trusted observe(&fake);",
             false,
         ),
-        ("guard.owner = &other; observe(&guard);", false),
-        ("guard.lock = &other_lock; observe(&guard);", false),
-        ("guard.active = !guard.active; observe(&guard);", false),
+        ("guard.owner = &other; trusted observe(&guard);", false),
+        ("guard.lock = &other_lock; trusted observe(&guard);", false),
+        ("guard.active = !guard.active; trusted observe(&guard);", false),
     ] {
         let source = format!(
             r#"
@@ -260,7 +260,7 @@ fn trusted_producers_establish_live_result_witnesses() {
             func caller()
             {
                 let value = owner();
-                observe(&value);
+                trusted observe(&value);
             }
         "#,
     ]
@@ -341,7 +341,7 @@ fn moving_a_witness_preserves_the_new_owner() {
                 {
                     let value = owner();
                     let moved = value;
-                    observe(&moved);
+                    trusted observe(&moved);
                 }
             "#,
         ]
@@ -381,7 +381,7 @@ fn an_acknowledged_producer_establishes_guarantees_when_its_obligation_is_expose
         func caller(pos epoch: u64)
             requires(trusted admitted(epoch))
         {
-            let value = trusted owner(epoch); observe(&value);
+            let value = trusted owner(epoch); trusted observe(&value);
         }
     "#,
     );
@@ -411,8 +411,8 @@ fn safe_forwarders_preserve_existing_witnesses() {
                 }
                 func caller()
                 {
-                    let value = forward(owner());
-                    observe(&value);
+                    let value = trusted forward(owner());
+                    trusted observe(&value);
                 }
             "#,
         ]
@@ -453,7 +453,7 @@ fn asserted_producer_requirements_guard_trusted_guarantees() {
             func caller(pos epoch: u64)
             {{
                 let value = owner({value});
-                observe(&value);
+                trusted observe(&value);
             }}
         "#
         ));

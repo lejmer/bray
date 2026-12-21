@@ -54,11 +54,11 @@ trusted internal func platform_file_write(
 trusted internal func platform_file_flush(pos handle: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let native_handle: DataPointer<u8> = trusted internal std.platform.handle_pointer(handle);
+    let native_handle: DataPointer<u8> = internal std.platform.handle_pointer(handle);
 
     if trusted std.os.windows.flush_file_buffers(native_handle) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -108,13 +108,13 @@ trusted internal func prepare_file_seek(
     >(std.memory.address_of_mut<i64>(&mut native_position));
 
     if trusted std.os.windows.set_file_pointer_ex(
-        trusted internal std.platform.handle_pointer(handle),
+        internal std.platform.handle_pointer(handle),
         distance = distance,
         position = native_position_pointer,
         origin = native_origin,
     ) == 0
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
     if native_position < 0
@@ -205,11 +205,11 @@ trusted internal func prepare_file_open(
                 template_file = std.memory.null<u8>(),
             );
 
-            let native_value: u64 = trusted internal std.platform.pointer_handle(native_handle);
+            let native_value: u64 = internal std.platform.pointer_handle(native_handle);
 
             if native_value == std.numeric.U64_MAX
             {
-                return Error(trusted internal std.platform.windows_error_status());
+                return Error(internal std.platform.windows_error_status());
             }
 
             owner.handle = native_value;

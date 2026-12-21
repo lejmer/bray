@@ -53,16 +53,16 @@ fn copied_pointer_components_keep_storage_facts_without_owning_the_tuple() {
             ) executes(pure, total)
         {
             let pointer = owner.pointer;
-            permit(owner, pointer);
+            trusted permit(owner, pointer);
             return pointer;
         }
         func copy_pointer(pos owner: &Access)
             requires(trusted held(owner = &owner.marker))
         {
-            permit(owner, owner.pointer);
+            trusted permit(owner, owner.pointer);
             let context = owner.context;
-            invoke(context);
-            observe(address(owner));
+            trusted invoke(context);
+            trusted observe(trusted address(owner));
         }
         trusted func pair(pos left: DataPointer<u8>, pos right: DataPointer<u8>)
             -> (DataPointer<u8>, DataPointer<u8>)
@@ -86,9 +86,9 @@ fn copied_pointer_components_keep_storage_facts_without_owning_the_tuple() {
                 trusted core.memory.valid_read<u8>(pointer = right, count = 1)
             )
         {
-            let pointers = pair(left, right);
-            observe(pointers.0);
-            observe(pointers.1);
+            let pointers = trusted pair(left, right);
+            trusted observe(pointers.0);
+            trusted observe(pointers.1);
         }
         "#,
     );
@@ -144,7 +144,7 @@ fn copied_scalar_result_does_not_copy_borrowed_authority() {
             requires(trusted live(&source.tag))
         {
             let result = copied(source);
-            observe(&result.tag);
+            trusted observe(&result.tag);
         }
     "#
     ));
@@ -254,7 +254,7 @@ fn direct_value_copy_cannot_rebind_borrowed_field_authority() {
         func caller(pos owner: &Owner)
             requires(trusted live(&owner.tag))
         {
-            observe_copy(owner.tag);
+            trusted observe_copy(owner.tag);
         }
     "#,
     );
@@ -427,7 +427,7 @@ fn aggregate_copy_checks_apply_to_the_transferred_component() {
         ("let values: [Owner; 1] = [owner()]; let copy = values[0];", false),
         ("let values: [Owner; 2] = [owner(); 2];", false),
         ("let values: [Owner; 1] = [owner(); 1];", false),
-        ("let values: [Owner; 1] = [owner()]; observe(&values[0]);", true),
+        ("let values: [Owner; 1] = [owner()]; trusted observe(&values[0]);", true),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -583,7 +583,7 @@ fn a_completion_status_can_be_copied_without_copying_the_output_authority() {
             let status = initialize(&mut value);
             let copied_status = status;
             if copied_status == 0 {
-                observe(&mut value);
+                trusted observe(&mut value);
             }
         }
     "#,
@@ -625,7 +625,7 @@ fn ordinary_field_copy_does_not_outlive_its_witness() {
                 let value = owner();
                 pointer = value.pointer;
             };
-            observe(pointer);
+            trusted observe(pointer);
         }
     "#,
     );
@@ -684,7 +684,7 @@ fn enclosing_owner_authority_cannot_be_duplicated_by_copying() {
             requires(trusted live(&value))
         {
             let copied = value;
-            observe(&copied);
+            trusted observe(&copied);
         }
     "#,
     );

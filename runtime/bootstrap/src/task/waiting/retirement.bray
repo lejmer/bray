@@ -16,7 +16,7 @@ trusted internal func request_retirement(pos pointer: DataPointer<Reference>) ->
 {
     let reference = trusted borrow_resolution_reference(&pointer);
 
-    return retire_reference(reference);
+    return trusted retire_reference(reference);
 }
 
 internal func retire_reference(pos reference: &Reference) -> u32
@@ -24,7 +24,7 @@ internal func retire_reference(pos reference: &Reference) -> u32
     ensures(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
 {
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if !control.source_owner
     {

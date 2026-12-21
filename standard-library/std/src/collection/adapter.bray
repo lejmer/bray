@@ -32,14 +32,14 @@ trait DequeAdapter<T>
     /// Reserves capacity for at least `additional` more values.
     trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return trusted self.as_deque_mut().reserve(additional = additional);
+        return self.as_deque_mut().reserve(additional = additional);
     }
 
     /// Removes every stored value while retaining the allocation.
     trusted mut func clear()
         with(disposable<T>())
     {
-        trusted self.as_deque_mut().clear();
+        self.as_deque_mut().clear();
     }
 
     /// Consumes the adapter and returns its underlying deque.

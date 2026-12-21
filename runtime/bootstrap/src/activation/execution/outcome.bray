@@ -86,7 +86,7 @@ trusted internal func admitted_record(pos admitted: &mut bray.runtime.bootstrap.
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut bray.runtime.bootstrap.ReportPool = guard.get();
 
-    return trusted bray.runtime.bootstrap.detach_record(pool, admitted);
+    return bray.runtime.bootstrap.detach_record(pool, admitted);
 }
 
 // A cleanup panic takes precedence over normal completion or cancellation. An

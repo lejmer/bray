@@ -93,7 +93,7 @@ trusted internal func prepare_directory_entry(
         trusted core.memory.aligned_for<PlatformFileMetadata>(pointer = metadata),
     )
 {
-    let required: u64 = trusted native_directory_required_capacity();
+    let required: u64 = native_directory_required_capacity();
 
     if capacity < required
     {
@@ -194,7 +194,7 @@ trusted internal func prepare_directory_close(
         trusted core.memory.aligned_for<u32>(pointer = released),
     )
 {
-    return trusted native_directory_close_handle(handle, terminal);
+    return native_directory_close_handle(handle, terminal);
 }
 
 @abi(c)

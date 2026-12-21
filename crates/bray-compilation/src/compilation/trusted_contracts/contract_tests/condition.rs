@@ -36,7 +36,7 @@ fn ordinary_consequences_of_mixed_guarantees_do_not_restore_revoked_authority() 
                 if !owner.ready
                 {{
                     {intervening}
-                    use_value(&owner);
+                    trusted use_value(&owner);
                 }}
             }}
         "#
@@ -107,7 +107,7 @@ fn conditional_trusted_guarantees_require_the_selected_entry_guard() {
             func caller()
             {{
                 let value = owner({flag});
-                observe(&value);
+                trusted observe(&value);
             }}
         "#
         ));
@@ -127,8 +127,8 @@ fn scoped_guarantees_and_requirements_use_the_actual_capability() {
         ("async ", "async ", "async "),
     ] {
         for (enter_contract, exit_contract, body, valid) in [
-            ("ensures(trusted live(&result))", "", "observe(&lease);", true),
-            ("", "", "observe(&lease);", false),
+            ("ensures(trusted live(&result))", "", "trusted observe(&lease);", true),
+            ("", "", "trusted observe(&lease);", false),
             ("ensures(trusted live(&result))", "requires(trusted live(&lease))", "", true),
             ("", "requires(trusted live(&lease))", "", false),
         ] {
@@ -205,7 +205,7 @@ fn mixed_boolean_requirements_preserve_trusted_occurrences_and_ordinary_guards()
             func caller(pos value: u64, pos flag: bool)
                 requires({precondition})
             {{
-                observe(value, flag);
+                trusted observe(value, flag);
             }}
         "#
         );
@@ -234,7 +234,7 @@ fn selecting_an_ordinary_disjunct_does_not_grant_its_trusted_qualification() {
             func caller(pos value: u64)
                 requires({requirement}, !(trusted ready(value)))
             {{
-                observe(value);
+                trusted observe(value);
             }}
         "#
         );
@@ -265,7 +265,7 @@ fn trusted_disjunctions_retain_evidence_on_either_side() {
             func caller(pos value: u64, pos flag: bool)
                 requires({requirement}, !flag)
             {{
-                observe(value);
+                trusted observe(value);
             }}
         "#
         );
@@ -294,7 +294,7 @@ fn ordinary_predicate_equalities_cannot_rename_trusted_authority() {
         func caller(pos value: u64)
             requires(trusted live(value), other(value) == live(value))
         {
-            observe(value);
+            trusted observe(value);
         }
     "#,
     );
@@ -327,7 +327,7 @@ fn ordinary_predicate_guards_select_trusted_conditional_guarantees() {
             }}
             func caller(pos value: u64) {precondition}
             {{
-                observe(make(value));
+                trusted observe(make(value));
             }}
         "#
         );
@@ -373,10 +373,10 @@ fn generic_trait_fulfillments_preserve_exact_trusted_predicates() {
 #[test]
 fn trusted_caller_obligations_require_matching_evidence() {
     for (requirement, invocation, valid) in [
-        ("", "use_owner(value);", false),
         ("", "trusted use_owner(value);", false),
-        ("requires(trusted live(value))", "use_owner(value);", true),
-        ("requires(trusted other(value))", "use_owner(value);", false),
+        ("", "trusted use_owner(value);", false),
+        ("requires(trusted live(value))", "trusted use_owner(value);", true),
+        ("requires(trusted other(value))", "trusted use_owner(value);", false),
     ] {
         let source = format!(
             r#"
@@ -420,7 +420,7 @@ fn safe_guarantees_cannot_fabricate_trusted_authority() {
         }
         func caller()
         {
-            use_owner(fabricated());
+            trusted use_owner(fabricated());
         }
     "#,
     );
@@ -478,7 +478,7 @@ fn ordinary_conditions_do_not_create_trusted_authority() {
         func caller(pos value: u64)
             requires(live(value))
         {
-            observe(value);
+            trusted observe(value);
         }
     "#,
     );
@@ -515,7 +515,7 @@ fn asserted_requirements_establish_completion_guards() {
         func caller(pos epoch: u64)
         {
             let value = owner(epoch);
-            observe(&value);
+            trusted observe(&value);
         }
     "#,
     );
@@ -538,7 +538,7 @@ fn ordinary_equalities_match_existing_trusted_conditions() {
         {
         }
         func caller(pos left: u64, pos right: u64)
-            requires(left == right, trusted live(left)) { observe(right); }
+            requires(left == right, trusted live(left)) { trusted observe(right); }
     "#,
     );
 
@@ -561,7 +561,7 @@ fn nested_trust_in_requirements_cannot_hide_obligations() {
         }
         func caller()
         {
-            observe(1);
+            trusted observe(1);
         }
     "#,
     );
@@ -622,7 +622,7 @@ fn established_observation_free_predicates_survive_opaque_execution() {
                 func run() {requirement}
                 {{
                     opaque();
-                    restricted();
+                    trusted restricted();
                 }}
                 "#,
             );

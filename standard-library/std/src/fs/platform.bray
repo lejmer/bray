@@ -212,7 +212,7 @@ trusted internal func prepare_file_metadata(
         trusted core.memory.aligned_for<PlatformFileMetadata>(pointer = output),
     )
 {
-    return trusted platform_file_metadata_value(handle);
+    return platform_file_metadata_value(handle);
 }
 
 trusted internal func prepare_path_metadata(
@@ -246,7 +246,7 @@ trusted internal func prepare_file_close(
         trusted core.memory.aligned_for<u32>(pointer = released),
     )
 {
-    return trusted internal std.platform.resource.close(handle);
+    return internal std.platform.resource.close(handle);
 }
 
 @abi(c)
@@ -364,7 +364,7 @@ trusted internal func directory_entry_path(
     )
     uses(unchecked_init)
 {
-    let mut storage: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = bytes);
+    let mut storage: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = bytes);
 
     let initialized: usize = trusted internal std.memory.copy_spare_raw_bytes(
         &mut storage,
@@ -506,7 +506,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     if path.terminated == 1
     {
-        if width == 2 && trusted internal std.platform.pointer_handle(path.address) % 2 != 0
+        if width == 2 && internal std.platform.pointer_handle(path.address) % 2 != 0
         {
             return Error(internal std.platform.invalid_input_status());
         }
@@ -521,7 +521,7 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     let capacity: usize = count + extra;
 
-    let mut buffer: std.memory.RawBuffer<u8> = trusted internal std.memory.allocate_bytes(capacity = capacity);
+    let mut buffer: std.memory.RawBuffer<u8> = internal std.memory.allocate_bytes(capacity = capacity);
 
     if count > 0
     {
@@ -536,9 +536,9 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
 
     let mut start: isize = 0;
 
-    if width == 2 && trusted internal std.platform.pointer_handle(buffer.pointer.address) % 2 != 0
+    if width == 2 && internal std.platform.pointer_handle(buffer.pointer.address) % 2 != 0
     {
-        trusted internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+        internal std.memory.initialize_spare<u8>(&mut buffer, 0);
 
         let bytes: &mut [u8] = trusted std.memory.initialized_slice_mut<u8>(&mut buffer);
         let mut index: usize = count;
@@ -552,11 +552,11 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
         start = 1;
     }
 
-    trusted internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+    internal std.memory.initialize_spare<u8>(&mut buffer, 0);
 
     if width == 2
     {
-        trusted internal std.memory.initialize_spare<u8>(&mut buffer, 0);
+        internal std.memory.initialize_spare<u8>(&mut buffer, 0);
     }
 
     let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);

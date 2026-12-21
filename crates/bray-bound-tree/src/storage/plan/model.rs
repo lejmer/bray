@@ -26,7 +26,7 @@ pub struct StoragePlan {
     identity_types: BTreeMap<StorageIdentityId, TypeId>,
     copyable_types: BTreeSet<TypeId>,
     owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
-    raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
+    pub(super) raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
     accesses: Arc<[StorageAccess]>,
     alternatives: Arc<[StorageAlternative]>,
     resolved_accesses: Arc<[Option<ResolvedStorageAccess>]>,
@@ -270,16 +270,6 @@ impl StoragePlan {
     /// Returns the selected policy call for this owned type and borrow kind.
     pub fn owned_borrow(&self, owner: TypeId, kind: BorrowKind) -> Option<crate::StorageProtocolCall> {
         self.owned_borrows.get(&(owner, kind)).copied()
-    }
-
-    /// Returns the built-in declaration, and its callable type, whose contract an access of a raw place of `pointee`
-    /// meets.
-    pub fn raw_place(
-        &self,
-        pointee: TypeId,
-        access: crate::RawPlaceAccess,
-    ) -> Option<(bray_symbols::CallableInstanceData, TypeId)> {
-        self.raw_places.get(&(pointee, access)).copied()
     }
 
     /// Returns selected policy borrows independently of exit cleanup requirements.

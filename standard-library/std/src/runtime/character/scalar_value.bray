@@ -23,7 +23,7 @@ trusted internal func from_scalar_value(pos value: u32) -> u32?
 
 trusted internal func utf8_length(pos value: u32) -> usize
 {
-    assert(trusted is_scalar(value), "character storage must contain a Unicode scalar value");
+    assert(is_scalar(value), "character storage must contain a Unicode scalar value");
 
     if value <= 0x7f
     {
@@ -45,7 +45,7 @@ trusted internal func utf8_length(pos value: u32) -> usize
 
 trusted internal func utf8_byte(pos value: u32, pos index: usize) -> u8
 {
-    let length: usize = trusted utf8_length(value);
+    let length: usize = utf8_length(value);
 
     assert(index < length, "character UTF-8 byte index must be within its encoding");
 
@@ -72,17 +72,17 @@ trusted internal func utf8_byte(pos value: u32, pos index: usize) -> u8
 
 trusted internal func is_alphabetic(pos value: u32) -> bool
 {
-    return trusted alphabetic(value);
+    return alphabetic(value);
 }
 
 trusted internal func is_numeric(pos value: u32) -> bool
 {
-    return trusted numeric(value);
+    return numeric(value);
 }
 
 trusted internal func is_whitespace(pos value: u32) -> bool
 {
-    return trusted whitespace(value);
+    return whitespace(value);
 }
 
 trusted internal func is_scalar(pos value: u32) -> bool

@@ -55,7 +55,7 @@ trusted internal func end_dispatch(pos owner: &mut Control) -> bool
 
     owner.dispatching = false;
 
-    return trusted release(owner);
+    return release(owner);
 }
 
 trusted internal func publish(
@@ -78,7 +78,7 @@ trusted internal func publish(
 trusted internal func begin_dispatch(pos owner: &mut Control) -> bool
 {
     if owner.phase matches Phase.Admitted || owner.dispatching || owner.retirement matches Retirement.Complete ||
-        !trusted retain(owner)
+        !retain(owner)
     {
         return false;
     }

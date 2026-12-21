@@ -68,7 +68,7 @@ trusted internal func read_input(
         task = task,
         layout = trusted std.memory.read<bray.runtime.bootstrap.task.result.Layout>(layout),
         glue = trusted std.memory.read<Glue>(glue),
-        outcome = trusted std.memory.shared_pointer<bray.runtime.bootstrap.ReportOutcome>(outcome)
+        outcome = std.memory.shared_pointer<bray.runtime.bootstrap.ReportOutcome>(outcome)
     };
 }
 
@@ -239,7 +239,7 @@ trusted internal func release_prepared(pos mut owner: Prepared)
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    if owner.lease.slot != 0 && !trusted bray.runtime.bootstrap.storage.release_value(guard.get(), &owner.lease)
+    if owner.lease.slot != 0 && !bray.runtime.bootstrap.storage.release_value(guard.get(), &owner.lease)
     {
         trusted core.target.abort();
     }

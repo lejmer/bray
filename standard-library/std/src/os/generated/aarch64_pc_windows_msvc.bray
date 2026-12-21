@@ -980,5 +980,5 @@ trusted func dynamic_get_tick_count(
 {
     let name: bytes = b"GetTickCount64";
 
-    return trusted library.symbol<TickCountRoutine>(&name[..]);
+    return library.symbol<TickCountRoutine>(&name[..]);
 }

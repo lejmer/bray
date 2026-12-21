@@ -177,7 +177,7 @@ trusted internal func deliver(pos pointer: DataPointer<Record>) -> u32
         report = bray.runtime.bootstrap.empty_panic_report()
     };
 
-    let mut status = trusted bray.runtime.bootstrap.report.output.typed(incident.source, incident.type_identity);
+    let mut status = bray.runtime.bootstrap.report.output.typed(incident.source, incident.type_identity);
 
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut formatted);
     let found = trusted reporter(incident.payload, output);

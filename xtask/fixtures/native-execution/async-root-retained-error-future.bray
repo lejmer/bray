@@ -93,7 +93,7 @@ trusted func fail()
         pending = inactive(Capture {})
     };
 
-    core.atomic.store<u32, 4>(&ALLOCATIONS, deny_allocation());
+    core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());
     panic("");
 }
 
@@ -107,7 +107,7 @@ trusted func verify()
         yield unit;
     };
 
-    let attempts = restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
+    let attempts = trusted restore_allocation(core.atomic.load<u32, 1>(&ALLOCATIONS));
 
     assert(attempts == 0, "mandatory cleanup requested fresh backing after admission");
     assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");

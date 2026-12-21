@@ -8,9 +8,9 @@ using internal std.platform;
 trusted internal func close(pos handle: u64) -> (std.platform.PlatformStatus, bool)
     uses(foreign_call)
 {
-    if trusted std.os.windows.close_handle(trusted internal std.platform.handle_pointer(handle)) == 0
+    if trusted std.os.windows.close_handle(internal std.platform.handle_pointer(handle)) == 0
     {
-        return (trusted internal std.platform.windows_error_status(), false);
+        return (internal std.platform.windows_error_status(), false);
     }
 
     return (internal std.platform.success_status(), true);

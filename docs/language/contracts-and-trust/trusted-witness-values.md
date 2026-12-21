@@ -58,12 +58,14 @@ Example: this body fragment occurs in a trusted declaration with `uses(raw_memor
 ```bray
 let readable = trusted assume_readable_byte(pointer);
 
-let byte = core.memory.read<u8>(readable.pointer);
+let byte = trusted core.memory.read<u8>(readable.pointer);
 ```
 
-The trust boundary in the first statement acknowledges the trusted requirements declared by `assume_readable_byte`.
+The trust boundary in the first statement covers a call with trusted requirements. The contract of the enclosing
+declaration establishes them.
 
-The second statement can use the trusted guarantees carried by `readable`.
+The one in the second statement covers a raw read. The trusted guarantees carried by `readable` establish what it
+requires.
 
 A trust boundary expression does not create a witness value by itself.
 

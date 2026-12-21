@@ -158,7 +158,7 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
         lock.try_read()
     );
 
-    let writer: Task<unit> = record_writer_order(&lock, order = &order).start();
+    let writer: Task<unit> = trusted record_writer_order(&lock, order = &order).start();
     let mut writer_pending: bool = false;
 
     while !writer_pending
@@ -173,7 +173,7 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
 
     assert(writer_pending);
 
-    let reader: Task<unit> = record_reader_order(&lock, order = &order).start();
+    let reader: Task<unit> = trusted record_reader_order(&lock, order = &order).start();
 
     initial.unlock();
 

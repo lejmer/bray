@@ -1,5 +1,6 @@
 mod contracts;
 mod model;
+mod raw_places;
 mod relationships;
 mod resolve;
 

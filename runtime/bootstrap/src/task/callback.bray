@@ -73,7 +73,7 @@ trusted internal func enter_callback(
     return
     {
         let mut guard = trusted lock_cell(reference);
-        let control = trusted guard.get();
+        let control = guard.get();
 
         if execution.address == 0 || resumable && (!control.dispatching || control.callback != 0)
         {
@@ -110,7 +110,7 @@ trusted internal func leave_callback(pos reference: &Reference, pos previous: us
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(reference);
-    let control = trusted guard.get();
+    let control = guard.get();
 
     if control.callback == 0
     {

@@ -31,7 +31,7 @@ fn failed_conjunction_names_the_missing_condition_and_keeps_the_full_requirement
         func caller(pos owner: &Owner)
         {
             supply(owner);
-            inspect(owner);
+            trusted inspect(owner);
         }
     "#,
     );
@@ -78,7 +78,7 @@ fn inline_callback_conditions_show_a_snippet_without_the_function_body() {
 
         func caller()
         {
-            inspect(
+            trusted inspect(
                 lambda() -> u32
                 {
                     return 12345;
@@ -183,7 +183,7 @@ fn conflicting_borrows_retain_the_concrete_target_and_capability() {
         func caller(pos owner: &mut Slot)
         {
             let child = &mut owner.value;
-            inspect(owner);
+            trusted inspect(owner);
             _ = child;
         }
     "#,
@@ -246,7 +246,7 @@ fn failed_conditions_name_the_complete_producer_call() {
 
             func caller(pos factory: &Factory)
             {
-                inspect(PRODUCER);
+                trusted inspect(PRODUCER);
             }
         "#
         .replace("PRODUCER", producer);
@@ -293,7 +293,7 @@ fn failed_conditions_distinguish_staged_owned_arguments() {
 
         func caller(pos first: DataPointer<u8>, pos second: DataPointer<u8>)
         {
-            inspect(first, second);
+            trusted inspect(first, second);
         }
     "#
         .replace("ABI", abi);
@@ -337,7 +337,7 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             r#"
                 func caller(pos actual_owner: Owner)
                 {
-                    inspect_owner(&actual_owner, 42);
+                    trusted inspect_owner(&actual_owner, 42);
                 }
             "#,
         ),
@@ -505,7 +505,7 @@ fn invalidated_trusted_conditions_identify_the_argument_change() {
         {
             let mut owner = acquire();
             opaque(&mut owner);
-            inspect_owner(&owner);
+            trusted inspect_owner(&owner);
         }
     "#;
 
@@ -554,7 +554,7 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         func caller(pos owner: Owner)
         {
             let mut count: usize = 42;
-            inspect_owner(&owner, count);
+            trusted inspect_owner(&owner, count);
             count = 99;
         }
     "#,
@@ -604,7 +604,7 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         {
             let returned = await identity(source);
 
-            inspect_owner(&returned);
+            trusted inspect_owner(&returned);
         }
     "#,
     );

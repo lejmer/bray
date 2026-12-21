@@ -45,7 +45,7 @@ trusted internal func fatal(pos message: string) -> never
 
     while written < bytes.length()
     {
-        match consume trusted std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
+        match consume std.io.write_standard_error_unlocked(&bytes[written..bytes.length()])
         {
             case Ok(count) { written += count; }
             case Error(_) { break; }
@@ -57,12 +57,12 @@ trusted internal func fatal(pos message: string) -> never
 
 trusted internal func acquire_state()
 {
-    trusted std.sync.acquire_blocking_word_lock(&STATE_LOCK);
+    std.sync.acquire_blocking_word_lock(&STATE_LOCK);
 }
 
 trusted internal func release_state()
 {
-    trusted std.sync.release_blocking_word_lock(&STATE_LOCK);
+    std.sync.release_blocking_word_lock(&STATE_LOCK);
 }
 
 trusted internal func observation_path() -> std.path.Path
@@ -73,25 +73,25 @@ trusted internal func observation_path() -> std.path.Path
     let key: std.path.NativeText = match consume key_result
     {
         case Ok(value) { yield value; }
-        case Error(_) { return trusted internal fatal("performance observation environment key is invalid\n"); }
+        case Error(_) { return internal fatal("performance observation environment key is invalid\n"); }
     };
 
     let current: std.path.NativeText? = match consume std.process.current_environment_value(&key)
     {
         case Ok(value) { yield value; }
-        case Error(_) { return trusted internal fatal("performance observation environment lookup failed\n"); }
+        case Error(_) { return internal fatal("performance observation environment lookup failed\n"); }
     };
 
     let value: std.path.NativeText = match consume current
     {
         case ?value { yield value; }
-        case none { return trusted internal fatal("performance observation output path is missing\n"); }
+        case none { return internal fatal("performance observation output path is missing\n"); }
     };
 
     match consume std.path.Path.from_native(value)
     {
         case Ok(path) { return path; }
-        case Error(_) { return trusted internal fatal("performance observation output path is invalid\n"); }
+        case Error(_) { return internal fatal("performance observation output path is invalid\n"); }
     }
 }
 
@@ -99,10 +99,10 @@ trusted internal func write_bytes(pos bytes: &[u8])
 {
     let handle: u64 = core.atomic.load<u64, 0>(&OUTPUT_HANDLE);
 
-    match consume trusted std.fs.write_all_file_handle(handle, bytes)
+    match consume std.fs.write_all_file_handle(handle, bytes)
     {
         case Ok(_) { return; }
-        case Error(_) { trusted internal fatal("performance observation output write failed\n"); }
+        case Error(_) { internal fatal("performance observation output write failed\n"); }
     }
 }
 
@@ -112,7 +112,7 @@ trusted internal func record(pos kind: u8, pos value: u64)
 
     if count >= MAX_RECORDS
     {
-        trusted internal fatal("performance observation record limit exceeded\n");
+        internal fatal("performance observation record limit exceeded\n");
     }
 
     let mut bytes: bytes<9> = [0; 9];
@@ -127,7 +127,7 @@ trusted internal func record(pos kind: u8, pos value: u64)
         index += 1;
     }
 
-    trusted internal write_bytes(&bytes[..]);
+    internal write_bytes(&bytes[..]);
     core.atomic.store<u64, 0>(&RECORD_COUNT, value = count + 1);
 }
 
@@ -137,7 +137,7 @@ trusted internal func observed_size(pos bytes: usize) -> u64
 
     if value as usize != bytes
     {
-        trusted internal fatal("performance observation value exceeds the record format\n");
+        internal fatal("performance observation value exceeds the record format\n");
     }
 
     return value;
@@ -145,10 +145,10 @@ trusted internal func observed_size(pos bytes: usize) -> u64
 
 trusted internal func monotonic_ticks() -> u64
 {
-    match consume trusted std.time.monotonic_nanoseconds()
+    match consume std.time.monotonic_nanoseconds()
     {
         case Ok(ticks) { return ticks; }
-        case Error(_) { return trusted internal fatal("performance observation clock failed\n"); }
+        case Error(_) { return internal fatal("performance observation clock failed\n"); }
     }
 }
 
@@ -159,27 +159,27 @@ trusted internal func initialize()
         return;
     }
 
-    core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = trusted std.thread.current_platform_identity());
+    core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = std.thread.current_platform_identity());
     core.atomic.store<u32, 2>(&INITIALIZATION_STATE, value = INITIALIZING);
 
-    let path: std.path.Path = trusted internal observation_path();
+    let path: std.path.Path = internal observation_path();
 
     let options: std.fs.OpenOptions = std.fs.OpenOptions(
         access = std.fs.FileAccess.Write,
         creation = std.fs.FileCreation.CreateOrTruncate,
     );
 
-    let handle: u64 = match consume trusted std.fs.open_file_handle(&path, options = options)
+    let handle: u64 = match consume std.fs.open_file_handle(&path, options = options)
     {
         case Ok(value) { yield value; }
-        case Error(_) { return trusted internal fatal("performance observation output could not be opened\n"); }
+        case Error(_) { return internal fatal("performance observation output could not be opened\n"); }
     };
 
     core.atomic.store<u64, 0>(&OUTPUT_HANDLE, value = handle);
 
     let header: bytes = b"BRAYPO01";
 
-    trusted internal write_bytes(&header[..]);
+    internal write_bytes(&header[..]);
     core.atomic.store<u32, 2>(&INITIALIZATION_STATE, value = READY);
     core.atomic.store<u64, 0>(&INITIALIZATION_OWNER, value = 0);
 }
@@ -191,89 +191,89 @@ trusted internal func initialization_reentered() -> bool
         return false;
     }
 
-    return core.atomic.load<u64, 0>(&INITIALIZATION_OWNER) == trusted std.thread.current_platform_identity();
+    return core.atomic.load<u64, 0>(&INITIALIZATION_OWNER) == std.thread.current_platform_identity();
 }
 
 @abi(c)
 trusted internal func memory_observation_begin()
 {
-    trusted internal acquire_state();
-    trusted internal initialize();
-    trusted internal release_state();
+    internal acquire_state();
+    internal initialize();
+    internal release_state();
 }
 
 @abi(c)
 trusted internal func memory_allocation_observation(pos bytes: usize)
 {
-    if trusted internal initialization_reentered()
+    if internal initialization_reentered()
     {
         return;
     }
 
-    trusted internal acquire_state();
-    trusted internal initialize();
-    trusted internal record(ALLOCATION_RECORD, value = trusted internal observed_size(bytes));
-    trusted internal release_state();
+    internal acquire_state();
+    internal initialize();
+    internal record(ALLOCATION_RECORD, value = internal observed_size(bytes));
+    internal release_state();
 }
 
 @abi(c)
 trusted internal func memory_copy_observation(pos bytes: usize)
 {
-    if trusted internal initialization_reentered()
+    if internal initialization_reentered()
     {
         return;
     }
 
-    trusted internal acquire_state();
-    trusted internal initialize();
-    trusted internal record(COPY_RECORD, value = trusted internal observed_size(bytes));
-    trusted internal release_state();
+    internal acquire_state();
+    internal initialize();
+    internal record(COPY_RECORD, value = internal observed_size(bytes));
+    internal release_state();
 }
 
 @abi(c)
 trusted internal func performance_interval_begin()
 {
-    trusted internal acquire_state();
-    trusted internal initialize();
+    internal acquire_state();
+    internal initialize();
 
     let state: u32 = core.atomic.load<u32, 0>(&INTERVAL_STATE);
 
     if state == 1
     {
-        trusted internal fatal("performance observation interval is already active\n");
+        internal fatal("performance observation interval is already active\n");
     }
 
     if state == 2
     {
-        trusted internal fatal("performance observation interval is already completed\n");
+        internal fatal("performance observation interval is already completed\n");
     }
 
-    core.atomic.store<u64, 0>(&INTERVAL_STARTED, value = trusted internal monotonic_ticks());
+    core.atomic.store<u64, 0>(&INTERVAL_STARTED, value = internal monotonic_ticks());
     core.atomic.store<u32, 2>(&INTERVAL_STATE, value = 1);
-    trusted internal release_state();
+    internal release_state();
 }
 
 @abi(c)
 trusted internal func performance_interval_end()
 {
-    let ended: u64 = trusted internal monotonic_ticks();
+    let ended: u64 = internal monotonic_ticks();
 
-    trusted internal acquire_state();
-    trusted internal initialize();
+    internal acquire_state();
+    internal initialize();
 
     if core.atomic.load<u32, 0>(&INTERVAL_STATE) != 1
     {
-        trusted internal fatal("performance observation interval is not active\n");
+        internal fatal("performance observation interval is not active\n");
     }
 
     let started: u64 = core.atomic.load<u64, 0>(&INTERVAL_STARTED);
 
     if ended < started
     {
-        trusted internal fatal("performance observation clock moved backwards\n");
+        internal fatal("performance observation clock moved backwards\n");
     }
 
     core.atomic.store<u32, 2>(&INTERVAL_STATE, value = 2);
-    trusted internal record(CONTROLLED_DURATION_RECORD, value = ended - started);
-    trusted internal release_state();
+    internal record(CONTROLLED_DURATION_RECORD, value = ended - started);
+    internal release_state();
 }

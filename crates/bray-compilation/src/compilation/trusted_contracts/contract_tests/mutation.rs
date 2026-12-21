@@ -48,7 +48,7 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
                     trusted live(owner = &selected.acquisition)
                 )
             {{
-                observe(selected);
+                trusted observe(selected);
                 {mutation}
                 observe({observed});
             }}
@@ -121,9 +121,9 @@ fn sibling_mutation_preserves_a_returned_component_witness() {
             func caller()
             {{
                 let mut access = acquire();
-                observe(&access.lease);
+                trusted observe(&access.lease);
                 {mutation}
-                observe(&access.lease);
+                trusted observe(&access.lease);
             }}
             "#
         );
@@ -271,7 +271,7 @@ fn replacement_guarantees_follow_the_remaining_partition() {
             {{
                 let moved = value.{moved};
                 value = replacement;
-                observe();
+                trusted observe();
             }}
         "#
         );
@@ -322,7 +322,7 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
                     ensures(trusted held(marker = &child.marker));
                 func caller(pos mut parent: {input}) -> {output}
                 {{
-                    trusted {replacement};
+                    {replacement};
                     return {expression};
                 }}
             "#
@@ -374,7 +374,7 @@ fn field_mutation_preserves_only_independent_carrier_observations() {
             {{
                 let mut guard = acquire();
                 {mutation}
-                observe(&guard);
+                trusted observe(&guard);
             }}
         "#
             );
@@ -456,7 +456,7 @@ fn input_referent_mutations_preserve_only_proven_disjoint_component_witnesses() 
                 requires(trusted held(&left.second))
             {{
                 {mutated}.{field}.value = false;
-                observe(&left.second);
+                trusted observe(&left.second);
             }}
         "#
         );

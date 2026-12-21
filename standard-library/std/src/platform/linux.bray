@@ -28,7 +28,7 @@ trusted internal func environment_cursor() -> NativeTextCursor
     ensures(trusted native_text_cursor_valid(cursor = &result))
 {
     let entries: DataPointer<DataPointer<u8>> = trusted internal read_native_pointer<DataPointer<u8>>(
-        trusted internal environment_storage_address()
+        internal environment_storage_address()
     );
 
     return
@@ -44,7 +44,7 @@ trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
 {
     let path: bytes = b"/proc/self/cmdline\0";
 
-    return trusted internal read_process_file(std.memory.address_of<u8>(&path[0]));
+    return internal read_process_file(std.memory.address_of<u8>(&path[0]));
 }
 
 trusted internal func unix_error_status() -> PlatformStatus

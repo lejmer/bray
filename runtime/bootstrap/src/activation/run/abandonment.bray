@@ -27,7 +27,7 @@ trusted internal func abandon(pos cursor: &mut Cursor) -> usize
         header.phase = bray.runtime.bootstrap.activation.CLEANUP;
     }
 
-    return trusted bray.runtime.bootstrap.activation.abandon(header);
+    return bray.runtime.bootstrap.activation.abandon(header);
 }
 
 trusted internal func broadcast(

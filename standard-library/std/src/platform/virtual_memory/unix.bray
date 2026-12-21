@@ -10,7 +10,7 @@ trusted internal func platform_map(
     access: Access,
 ) -> Result<DataPointer<u8>, std.platform.PlatformStatus>
 {
-    let address: DataPointer<u8> = trusted std.os.unix.mmap(
+    let address: DataPointer<u8> = std.os.unix.mmap(
         std.memory.null<u8>(),
         length = bytes,
         protection = unix_protection(access),
@@ -19,9 +19,9 @@ trusted internal func platform_map(
         offset = 0,
     );
 
-    if trusted internal std.platform.pointer_handle(address) == ~0
+    if internal std.platform.pointer_handle(address) == ~0
     {
-        return Error(trusted internal std.platform.unix_error_status());
+        return Error(internal std.platform.unix_error_status());
     }
 
     return Ok(address);
@@ -33,9 +33,9 @@ trusted internal func platform_protect(
     access: Access,
 ) -> std.platform.PlatformStatus
 {
-    if trusted std.os.unix.mprotect(address, length = bytes, protection = unix_protection(access)) != 0
+    if std.os.unix.mprotect(address, length = bytes, protection = unix_protection(access)) != 0
     {
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 
     return internal std.platform.success_status();
@@ -43,9 +43,9 @@ trusted internal func platform_protect(
 
 trusted internal func platform_unmap(pos address: DataPointer<u8>, bytes: usize) -> std.platform.PlatformStatus
 {
-    if trusted std.os.unix.munmap(address, length = bytes) != 0
+    if std.os.unix.munmap(address, length = bytes) != 0
     {
-        return trusted internal std.platform.unix_error_status();
+        return internal std.platform.unix_error_status();
     }
 
     return internal std.platform.success_status();

@@ -14,7 +14,7 @@ struct File
 
     construct open(pos path: &std.path.Path, options: OpenOptions) -> Result<Self, std.io.IoError>
     {
-        return trusted acquire(path, options = options);
+        return acquire(path, options = options);
     }
 
     /// Whether this owner has no unresolved resource obligation.
@@ -36,7 +36,7 @@ struct File
             ensures(result matches Ok(_))
         }
     {
-        return trusted close_file(&mut self);
+        return close_file(&mut self);
     }
 
     trusted destruct()
@@ -60,7 +60,7 @@ struct File
             return Error(internal std.io.unavailable_stream_error());
         }
 
-        return trusted file_metadata(handle = self.handle);
+        return file_metadata(handle = self.handle);
     }
 
     async func metadata_async() -> Result<FileMetadata, std.io.IoError>
@@ -70,47 +70,47 @@ struct File
 
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted read_file(&mut self, destination);
+        return read_file(&mut self, destination);
     }
 
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted write_file(&mut self, source);
+        return write_file(&mut self, source);
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
     {
-        return trusted flush_file(&mut self);
+        return flush_file(&mut self);
     }
 
     mut func seek(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
-        return trusted seek_file(&mut self, offset = offset, origin = origin);
+        return seek_file(&mut self, offset = offset, origin = origin);
     }
 
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted read_file(&mut self, destination);
+        return read_file(&mut self, destination);
     }
 
     mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted write_file(&mut self, source);
+        return write_file(&mut self, source);
     }
 
     mut async func flush_async() -> Result<unit, std.io.IoError>
     {
-        return trusted flush_file(&mut self);
+        return flush_file(&mut self);
     }
 
     mut async func seek_async(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
-        return trusted seek_file(&mut self, offset = offset, origin = origin);
+        return seek_file(&mut self, offset = offset, origin = origin);
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try trusted close_file(&mut self);
+        try close_file(&mut self);
 
         return Ok(unit);
     }
@@ -245,7 +245,7 @@ impl FileReader = File(std.io.Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted read_file(&mut self, destination);
+        return read_file(&mut self, destination);
     }
 }
 
@@ -253,12 +253,12 @@ impl FileWriter = File(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted write_file(&mut self, source);
+        return write_file(&mut self, source);
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
     {
-        return trusted flush_file(&mut self);
+        return flush_file(&mut self);
     }
 }
 
@@ -266,7 +266,7 @@ impl FileSeeker = File(std.io.Seeker)
 {
     mut func seek(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
-        return trusted seek_file(&mut self, offset = offset, origin = origin);
+        return seek_file(&mut self, offset = offset, origin = origin);
     }
 }
 
@@ -307,7 +307,7 @@ trusted internal func write_file(pos file: &mut File, pos source: &[u8]) -> Resu
         return Error(internal std.io.unavailable_stream_error());
     }
 
-    return trusted write_file_handle(file.handle, source = source);
+    return write_file_handle(file.handle, source = source);
 }
 
 trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> Result<usize, std.io.IoError>
@@ -342,7 +342,7 @@ trusted func write_all_file_handle(pos handle: u64, pos source: &[u8]) -> Result
 
     while written < source.length()
     {
-        written += try trusted write_file_handle(handle, &source[written..source.length()]);
+        written += try write_file_handle(handle, &source[written..source.length()]);
     }
 
     return Ok(unit);
@@ -357,7 +357,7 @@ trusted internal func flush_file(pos file: &mut File) -> Result<unit, std.io.IoE
 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
-        yield trusted platform_file_flush(handle = file.handle);
+        yield platform_file_flush(handle = file.handle);
     };
 
     return checked_platform_status(status);
@@ -393,7 +393,7 @@ impl FileAsyncReader = File(std.io.AsyncReader)
 {
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted read_file(&mut self, destination);
+        return read_file(&mut self, destination);
     }
 }
 
@@ -401,12 +401,12 @@ impl FileAsyncWriter = File(std.io.AsyncWriter)
 {
     mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        return trusted write_file(&mut self, source);
+        return write_file(&mut self, source);
     }
 
     mut async func flush_async() -> Result<unit, std.io.IoError>
     {
-        return trusted flush_file(&mut self);
+        return flush_file(&mut self);
     }
 }
 
@@ -414,6 +414,6 @@ impl FileAsyncSeeker = File(std.io.AsyncSeeker)
 {
     mut async func seek_async(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
-        return trusted seek_file(&mut self, offset = offset, origin = origin);
+        return seek_file(&mut self, offset = offset, origin = origin);
     }
 }

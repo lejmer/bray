@@ -9,7 +9,7 @@ struct Buffer
     /// Creates an empty byte buffer with an optional reserved capacity.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let storage: std.memory.RawBuffer<u8> = try trusted std.memory.RawBuffer<u8>(capacity = capacity);
+        let storage: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>(capacity = capacity);
 
         let buffer: Buffer =
         {
@@ -32,17 +32,13 @@ struct Buffer
 
         let mut buffer: Buffer = try Buffer();
 
-        try trusted internal std.memory.reserve_raw_buffer<u8>(
+        try internal std.memory.reserve_raw_buffer<u8>(
             &mut buffer.storage,
             additional = byte_count,
             growth = std.memory.CapacityGrowth.Exact,
         );
 
-        let initialized: usize = trusted internal std.memory.copy_spare_bytes(
-            &mut buffer.storage,
-            bytes,
-            count = byte_count,
-        );
+        let initialized: usize = internal std.memory.copy_spare_bytes(&mut buffer.storage, bytes, count = byte_count);
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut buffer.storage, count = initialized);
 
@@ -103,7 +99,7 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
 
 trusted func reserve(pos buffer: &mut Buffer, additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    return trusted internal std.memory.reserve_raw_buffer<u8>(
+    return internal std.memory.reserve_raw_buffer<u8>(
         buffer = &mut buffer.storage,
         additional = additional,
         growth = internal std.memory.CapacityGrowth.Amortized,
@@ -112,7 +108,7 @@ trusted func reserve(pos buffer: &mut Buffer, additional: usize) -> Result<unit,
 
 trusted func reserve_exact(pos buffer: &mut Buffer, additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    return trusted internal std.memory.reserve_raw_buffer<u8>(
+    return internal std.memory.reserve_raw_buffer<u8>(
         buffer = &mut buffer.storage,
         additional = additional,
         growth = internal std.memory.CapacityGrowth.Exact,
@@ -139,7 +135,7 @@ trusted func resize(
 
     try reserve(additional = additional, buffer = &mut buffer.*);
 
-    let initialized: usize = trusted internal std.memory.fill_spare_bytes(
+    let initialized: usize = internal std.memory.fill_spare_bytes(
         &mut buffer.storage,
         value = fill,
         count = new_length - current_length,
@@ -172,17 +168,17 @@ trusted func push(pos buffer: &mut Buffer, value: u8) -> Result<unit, std.memory
 
     if current_length == buffer.storage.capacity
     {
-        try trusted internal std.memory.grow_byte_buffer(&mut buffer.storage);
+        try internal std.memory.grow_byte_buffer(&mut buffer.storage);
     }
 
-    trusted internal initialize_spare_byte(buffer = buffer, value = value);
+    internal initialize_spare_byte(buffer = buffer, value = value);
 
     return Ok(unit);
 }
 
 trusted internal func initialize_spare_byte(pos buffer: &mut Buffer, value: u8) -> unit
 {
-    trusted internal std.memory.initialize_spare<u8>(&mut buffer.storage, value);
+    internal std.memory.initialize_spare<u8>(&mut buffer.storage, value);
 }
 
 trusted internal func append_slice(
@@ -199,17 +195,13 @@ trusted internal func append_slice(
         return Ok(unit);
     }
 
-    try trusted internal std.memory.reserve_raw_buffer<u8>(
+    try internal std.memory.reserve_raw_buffer<u8>(
         buffer = &mut buffer.storage,
         additional = byte_count,
         growth = internal std.memory.CapacityGrowth.Amortized,
     );
 
-    let initialized: usize = trusted internal std.memory.copy_spare_bytes(
-        &mut buffer.storage,
-        bytes,
-        count = byte_count,
-    );
+    let initialized: usize = internal std.memory.copy_spare_bytes(&mut buffer.storage, bytes, count = byte_count);
 
     trusted std.memory.set_initialized_count<u8>(buffer = &mut buffer.storage, count = initialized);
 
@@ -230,11 +222,7 @@ trusted internal func append_repeated(
 
     try reserve(additional = count, buffer = &mut buffer.*);
 
-    let initialized: usize = trusted internal std.memory.fill_spare_bytes(
-        &mut buffer.storage,
-        value = value,
-        count = count,
-    );
+    let initialized: usize = internal std.memory.fill_spare_bytes(&mut buffer.storage, value = value, count = count);
 
     trusted std.memory.set_initialized_count<u8>(buffer = &mut buffer.storage, count = initialized);
 
@@ -257,7 +245,7 @@ trusted func pop(pos buffer: &mut Buffer) -> u8?
         return none;
     }
 
-    let value: u8 = trusted std.memory.take_last<u8>(&mut buffer.storage);
+    let value: u8 = std.memory.take_last<u8>(&mut buffer.storage);
 
     let mut result: u8? = none;
 

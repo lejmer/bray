@@ -104,7 +104,7 @@ trusted internal func invoke(
     trusted prepare();
 
     let selected = trusted std.memory.callable_from_pointer<Callback>(trusted address(callback));
-    let admitted = trusted bray.runtime.bootstrap.report.chain.admit(2);
+    let admitted = bray.runtime.bootstrap.report.chain.admit(2);
 
     if admitted.status != 0
     {
@@ -112,7 +112,7 @@ trusted internal func invoke(
 
         trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
             destination,
-            trusted bray.runtime.bootstrap.allocation_failure(trusted bray.runtime.bootstrap.consume_address())
+            bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
         );
 
         return bray.runtime.bootstrap.STATUS_SUCCESS;
@@ -135,7 +135,7 @@ trusted internal func invoke(
         }
     }
 
-    let scope = trusted bray.runtime.bootstrap.execution.entry_scope(main == 0);
+    let scope = bray.runtime.bootstrap.execution.entry_scope(main == 0);
 
     let records_status = trusted bray.runtime.bootstrap.report.chain.invoke(
         &attachment,

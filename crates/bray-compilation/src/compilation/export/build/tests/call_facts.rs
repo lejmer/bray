@@ -116,9 +116,9 @@ const OWNERS: &str = r#"
 "#;
 
 const OWNER_CONSUMER: &str = r#"
-    func reached() { let owner = {api}seal(); {api}inspect({api}marker(&owner)); }
-    func first() { let owner = {api}seal(); {api}inspect({api}chosen(&owner, first = true)); }
-    func second() { let owner = {api}seal(); {api}inspect({api}chosen(&owner, first = false)); }
+    func reached() { let owner = {api}seal(); trusted {api}inspect({api}marker(&owner)); }
+    func first() { let owner = {api}seal(); trusted {api}inspect({api}chosen(&owner, first = true)); }
+    func second() { let owner = {api}seal(); trusted {api}inspect({api}chosen(&owner, first = false)); }
 "#;
 
 const STATICS: &str = r#"
@@ -215,34 +215,34 @@ const STATIC_OWNERS_CONSUMER: &str = r#"
 
     func statics()
     {
-        {api}inspect(&{api}DIRECT.mark);
+        trusted {api}inspect(&{api}DIRECT.mark);
         change();
-        {api}inspect(&{api}DIRECT.mark);
-        {api}inspect_all(&{api}DIRECT);
-        {api}inspect(&{api}BLOCK.mark);
-        {api}inspect(&{api}CHOSEN<8>.mark);
-        {api}inspect(&{api}HELD.owner.mark);
-        {api}inspect(&{api}SIZED<7>.mark, 7);
-        {api}inspect(&{api}SIZED<5>.mark);
+        trusted {api}inspect(&{api}DIRECT.mark);
+        trusted {api}inspect_all(&{api}DIRECT);
+        trusted {api}inspect(&{api}BLOCK.mark);
+        trusted {api}inspect(&{api}CHOSEN<8>.mark);
+        trusted {api}inspect(&{api}HELD.owner.mark);
+        trusted {api}inspect(&{api}SIZED<7>.mark, 7);
+        trusted {api}inspect(&{api}SIZED<5>.mark);
     }
 
-    func generic<const N: u32>() { {api}inspect(&{api}SIZED<N>.mark, N); }
-    func part() { {api}inspect(&{api}DIRECT.other); }
-    func partial() { {api}inspect(&{api}PARTIAL<8>.mark); }
-    func instance() { {api}inspect(&{api}SIZED<7>.mark, 8); }
-    func plain_value() { {api}inspect(&{api}PLAIN.mark); }
-    func memory() { {api}read(&{api}REGION); }
+    func generic<const N: u32>() { trusted {api}inspect(&{api}SIZED<N>.mark, N); }
+    func part() { trusted {api}inspect(&{api}DIRECT.other); }
+    func partial() { trusted {api}inspect(&{api}PARTIAL<8>.mark); }
+    func instance() { trusted {api}inspect(&{api}SIZED<7>.mark, 8); }
+    func plain_value() { trusted {api}inspect(&{api}PLAIN.mark); }
+    func memory() { trusted {api}read(&{api}REGION); }
 
     func defaults()
     {
-        {api}sealed_default();
-        {api}earlier_default(id = 9);
+        trusted {api}sealed_default();
+        trusted {api}earlier_default(id = 9);
 
         let kit = {api}Kit {};
-        {api}inspect(&kit.owner.mark);
+        trusted {api}inspect(&kit.owner.mark);
     }
 
-    func plain_argument() { {api}plain_default(); }
+    func plain_argument() { trusted {api}plain_default(); }
 "#;
 
 /// Checks which calls of a consumer have an unproven requirement, in the package of its provider and in another one.

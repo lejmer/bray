@@ -66,7 +66,7 @@ trusted internal func admit(pos count: usize) -> Owner
     };
 
     // Establish the cleanup obligation before publishing any admitted records.
-    let mut owner = trusted inactive();
+    let mut owner = inactive();
 
     trusted permit(&owner);
 
@@ -79,7 +79,7 @@ trusted internal func admit(pos count: usize) -> Owner
         pointer
     );
 
-    trusted commit(&mut owner, status, records);
+    commit(&mut owner, status, records);
 
     return owner;
 }

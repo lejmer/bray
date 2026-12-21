@@ -42,7 +42,7 @@ trusted internal func sift_up(pos entries: &mut std.memory.RawBuffer<Entry>, pos
         {
             let rows = trusted std.memory.initialized_slice<Entry>(&entries.*);
 
-            yield !trusted earlier(&rows[index], &rows[parent]);
+            yield !earlier(&rows[index], &rows[parent]);
         };
 
         if ordered
@@ -50,7 +50,7 @@ trusted internal func sift_up(pos entries: &mut std.memory.RawBuffer<Entry>, pos
             return;
         }
 
-        trusted swap(entries, index, parent);
+        swap(entries, index, parent);
         index = parent;
     }
 }
@@ -66,12 +66,12 @@ trusted internal func sift_down(pos entries: &mut std.memory.RawBuffer<Entry>, p
         {
             let rows = trusted std.memory.initialized_slice<Entry>(&entries.*);
 
-            if child + 1 < entries.initialized && trusted earlier(&rows[child + 1], &rows[child])
+            if child + 1 < entries.initialized && earlier(&rows[child + 1], &rows[child])
             {
                 child += 1;
             }
 
-            yield !trusted earlier(&rows[child], &rows[index]);
+            yield !earlier(&rows[child], &rows[index]);
         };
 
         if ordered
@@ -79,7 +79,7 @@ trusted internal func sift_down(pos entries: &mut std.memory.RawBuffer<Entry>, p
             return;
         }
 
-        trusted swap(entries, index, child);
+        swap(entries, index, child);
         index = child;
     }
 }
@@ -93,14 +93,14 @@ trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entr
     {
         let last = entries.initialized - 1;
 
-        trusted swap(&mut entries, index, last);
+        swap(&mut entries, index, last);
 
-        let removed = trusted internal std.memory.take_last<Entry>(&mut entries);
+        let removed = internal std.memory.take_last<Entry>(&mut entries);
 
         if index < entries.initialized
         {
-            trusted sift_up(&mut entries, index);
-            trusted sift_down(&mut entries, index);
+            sift_up(&mut entries, index);
+            sift_down(&mut entries, index);
         }
 
         return removed;

@@ -28,7 +28,7 @@ internal struct ChannelState<T>
         borrows(self.storage)
         uses(raw_memory, unchecked_init, layout_reinterpret)
     {
-        let storage = trusted internal std.memory.take_buffer<Uninit<T>>(&mut self.storage);
+        let storage = internal std.memory.take_buffer<Uninit<T>>(&mut self.storage);
 
         let mut values: std.collection.List<Uninit<T>> =
         {
@@ -52,7 +52,7 @@ internal struct ChannelState<T>
 
                 while index < length
                 {
-                    trusted internal std.collection.swap_at<Uninit<T>>(&mut values, left = index, right = head + index);
+                    internal std.collection.swap_at<Uninit<T>>(&mut values, left = index, right = head + index);
                     index += 1;
                 }
             }
@@ -66,7 +66,7 @@ internal struct ChannelState<T>
 
                     while index < suffix
                     {
-                        trusted internal std.collection.swap_at<Uninit<T>>(
+                        internal std.collection.swap_at<Uninit<T>>(
                             &mut values,
                             left = prefix + index,
                             right = head + index
@@ -75,17 +75,17 @@ internal struct ChannelState<T>
                         index += 1;
                     }
 
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = prefix);
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = length);
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = prefix);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = length);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
                 }
                 else
                 {
                     // The gap is smaller than the live suffix, so capacity < 2 * length.
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = head);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = head);
 
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = capacity);
-                    trusted internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = capacity);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
                 }
             }
         }
@@ -124,8 +124,8 @@ internal struct ChannelState<T>
     // Wakes every waiting send and receive, so that each one checks the channel again.
     trusted mut func wake_waiters()
     {
-        trusted self.send_waiters.wake_all();
-        trusted self.receive_waiters.wake_all();
+        self.send_waiters.wake_all();
+        self.receive_waiters.wake_all();
     }
 
     func send_can_commit() -> bool
@@ -186,7 +186,7 @@ internal struct ChannelState<T>
 
         self.length += 1;
 
-        slot.* = internal std.memory.store_without_cleanup<T>(trusted pending.take());
+        slot.* = internal std.memory.store_without_cleanup<T>(pending.take());
     }
 
     trusted mut func take_message() -> T

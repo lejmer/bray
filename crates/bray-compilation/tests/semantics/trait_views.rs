@@ -850,7 +850,7 @@ fn borrowed_trait_view_requires_matching_trusted_evidence() {
         func forward(pos selected: &view Value, pos value: i32) -> i32
             {requirement}
         {{
-            return selected.read(value);
+            return trusted selected.read(value);
         }}
         "#
         );

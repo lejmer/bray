@@ -222,7 +222,7 @@ fn a_static_without_an_initializer_reports_only_the_missing_initializer() {
 #[test]
 fn a_static_can_start_its_initializer_with_a_trust_boundary() {
     let source = format!(
-        "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstatic Stored: Uninit<u32> = trusted kept<u32>(3);\n"
+        "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstatic Stored: Uninit<u32> = kept<u32>(3);\n"
     );
 
     bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);

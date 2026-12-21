@@ -46,7 +46,7 @@ trusted internal func transition_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if operation == 12 && product.state.phase matches Open && product.execution matches none
             {
@@ -70,7 +70,7 @@ trusted internal func transition_locked(
 trusted internal func transition(pos key: usize, pos operation: u32) -> Observation
     requires(trusted native_host())
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -103,7 +103,7 @@ trusted internal func caller_locked(
 
     if let ?products = host.products
     {
-        if let ?product = trusted find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key)
         {
             if acquire
             {
@@ -142,7 +142,7 @@ trusted internal func acquire_caller(pos key: usize) -> Result<ShutdownOwner, u3
         pending = false
     };
 
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
@@ -168,7 +168,7 @@ trusted internal func release_caller(pos key: usize)
     requires(trusted native_host())
     uses(intrinsic)
 {
-    let lease = trusted bray.runtime.bootstrap.host.host_access();
+    let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {

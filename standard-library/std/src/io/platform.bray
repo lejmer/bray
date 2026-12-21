@@ -14,7 +14,7 @@ internal static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32
 
 trusted internal func acquire_stream_lock(pos lock: &core.atomic.Atomic<u32>) -> std.platform.PlatformStatus
 {
-    trusted std.sync.acquire_blocking_word_lock(lock);
+    std.sync.acquire_blocking_word_lock(lock);
 
     return internal std.platform.success_status();
 }
@@ -22,7 +22,7 @@ trusted internal func acquire_stream_lock(pos lock: &core.atomic.Atomic<u32>) ->
 trusted internal func release_stream_lock(pos lock: &core.atomic.Atomic<u32>) -> std.platform.PlatformStatus
     executes(total)
 {
-    trusted std.sync.release_blocking_word_lock(lock);
+    std.sync.release_blocking_word_lock(lock);
 
     return internal std.platform.success_status();
 }
@@ -30,14 +30,14 @@ trusted internal func release_stream_lock(pos lock: &core.atomic.Atomic<u32>) ->
 @abi(c)
 trusted internal func platform_standard_input_lock() -> std.platform.PlatformStatus
 {
-    return trusted internal acquire_stream_lock(&INPUT_LOCK);
+    return internal acquire_stream_lock(&INPUT_LOCK);
 }
 
 @abi(c)
 trusted internal func platform_standard_input_unlock() -> std.platform.PlatformStatus
     executes(total)
 {
-    return trusted internal release_stream_lock(&INPUT_LOCK);
+    return internal release_stream_lock(&INPUT_LOCK);
 }
 
 @abi(c)
@@ -49,14 +49,14 @@ trusted internal func platform_standard_output_flush() -> std.platform.PlatformS
 @abi(c)
 trusted internal func platform_standard_output_lock() -> std.platform.PlatformStatus
 {
-    return trusted internal acquire_stream_lock(&OUTPUT_LOCK);
+    return internal acquire_stream_lock(&OUTPUT_LOCK);
 }
 
 @abi(c)
 trusted internal func platform_standard_output_unlock() -> std.platform.PlatformStatus
     executes(total)
 {
-    return trusted internal release_stream_lock(&OUTPUT_LOCK);
+    return internal release_stream_lock(&OUTPUT_LOCK);
 }
 
 @abi(c)
@@ -68,14 +68,14 @@ trusted internal func platform_standard_error_flush() -> std.platform.PlatformSt
 @abi(c)
 trusted internal func platform_standard_error_lock() -> std.platform.PlatformStatus
 {
-    return trusted internal acquire_stream_lock(&ERROR_LOCK);
+    return internal acquire_stream_lock(&ERROR_LOCK);
 }
 
 @abi(c)
 trusted internal func platform_standard_error_unlock() -> std.platform.PlatformStatus
     executes(total)
 {
-    return trusted internal release_stream_lock(&ERROR_LOCK);
+    return internal release_stream_lock(&ERROR_LOCK);
 }
 
 internal struct StandardInputLock
@@ -87,7 +87,7 @@ internal struct StandardInputLock
     {
         if self.acquired
         {
-            _ = trusted platform_standard_input_unlock();
+            _ = platform_standard_input_unlock();
         }
     }
 }
@@ -101,7 +101,7 @@ internal struct StandardOutputLock
     {
         if self.acquired
         {
-            _ = trusted platform_standard_output_unlock();
+            _ = platform_standard_output_unlock();
         }
     }
 }
@@ -115,7 +115,7 @@ internal struct StandardErrorLock
     {
         if self.acquired
         {
-            _ = trusted platform_standard_error_unlock();
+            _ = platform_standard_error_unlock();
         }
     }
 }
@@ -264,7 +264,7 @@ internal func checked_status(pos status: std.platform.PlatformStatus) -> Result<
 
 trusted internal func acquire_standard_output() -> Result<StandardOutputLock, IoError>
 {
-    let status: std.platform.PlatformStatus = trusted platform_standard_output_lock();
+    let status: std.platform.PlatformStatus = platform_standard_output_lock();
 
     match consume checked_status(status)
     {
@@ -283,7 +283,7 @@ trusted internal func acquire_standard_output() -> Result<StandardOutputLock, Io
 
 trusted internal func acquire_standard_input() -> Result<StandardInputLock, IoError>
 {
-    let status: std.platform.PlatformStatus = trusted platform_standard_input_lock();
+    let status: std.platform.PlatformStatus = platform_standard_input_lock();
 
     match consume checked_status(status)
     {
@@ -302,7 +302,7 @@ trusted internal func acquire_standard_input() -> Result<StandardInputLock, IoEr
 
 trusted internal func acquire_standard_error() -> Result<StandardErrorLock, IoError>
 {
-    let status: std.platform.PlatformStatus = trusted platform_standard_error_lock();
+    let status: std.platform.PlatformStatus = platform_standard_error_lock();
 
     match consume checked_status(status)
     {
@@ -358,49 +358,49 @@ trusted func write_standard_error_unlocked(pos source: &[u8]) -> Result<usize, I
 
 internal func write_standard_output(pos source: &[u8]) -> Result<usize, IoError>
 {
-    let lock: StandardOutputLock = try trusted acquire_standard_output();
-    let result: Result<usize, IoError> = trusted write_standard_output_unlocked(source);
+    let lock: StandardOutputLock = try acquire_standard_output();
+    let result: Result<usize, IoError> = write_standard_output_unlocked(source);
 
     return result;
 }
 
 internal func write_standard_error(pos source: &[u8]) -> Result<usize, IoError>
 {
-    let lock: StandardErrorLock = try trusted acquire_standard_error();
+    let lock: StandardErrorLock = try acquire_standard_error();
 
-    return trusted std.io.write_standard_error_unlocked(source);
+    return std.io.write_standard_error_unlocked(source);
 }
 
 trusted internal func flush_standard_output_unlocked() -> Result<unit, IoError>
 {
-    let status: std.platform.PlatformStatus = trusted platform_standard_output_flush();
+    let status: std.platform.PlatformStatus = platform_standard_output_flush();
 
     return checked_status(status);
 }
 
 trusted internal func flush_standard_error_unlocked() -> Result<unit, IoError>
 {
-    return checked_status(trusted platform_standard_error_flush());
+    return checked_status(platform_standard_error_flush());
 }
 
 internal func flush_standard_output() -> Result<unit, IoError>
 {
-    let lock: StandardOutputLock = try trusted acquire_standard_output();
-    let result: Result<unit, IoError> = trusted flush_standard_output_unlocked();
+    let lock: StandardOutputLock = try acquire_standard_output();
+    let result: Result<unit, IoError> = flush_standard_output_unlocked();
 
     return result;
 }
 
 internal func flush_standard_error() -> Result<unit, IoError>
 {
-    let lock: StandardErrorLock = try trusted acquire_standard_error();
+    let lock: StandardErrorLock = try acquire_standard_error();
 
-    return trusted flush_standard_error_unlocked();
+    return flush_standard_error_unlocked();
 }
 
 trusted internal func read_standard_input(pos destination: &mut [u8]) -> Result<usize, IoError>
 {
-    let lock: StandardInputLock = try trusted acquire_standard_input();
+    let lock: StandardInputLock = try acquire_standard_input();
     let capacity: usize = destination.length();
     let destination_pointer: DataPointer<u8> = internal std.memory.slice_pointer_mut(destination, count = capacity);
     let mut transferred: u64 = 0;
@@ -422,7 +422,7 @@ impl StandardInputReader = StandardInput(Reader)
 {
     mut func read(pos destination: &mut [u8]) -> Result<usize, IoError>
     {
-        return trusted read_standard_input(destination);
+        return read_standard_input(destination);
     }
 }
 
@@ -456,7 +456,7 @@ impl StandardInputAsyncReader = StandardInput(AsyncReader)
 {
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, IoError>
     {
-        return trusted read_standard_input(destination);
+        return read_standard_input(destination);
     }
 }
 
@@ -490,11 +490,11 @@ impl UnlockedStandardOutputWriter = UnlockedStandardOutput(Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, IoError>
     {
-        return trusted write_standard_output_unlocked(source);
+        return write_standard_output_unlocked(source);
     }
 
     mut func flush() -> Result<unit, IoError>
     {
-        return trusted flush_standard_output_unlocked();
+        return flush_standard_output_unlocked();
     }
 }

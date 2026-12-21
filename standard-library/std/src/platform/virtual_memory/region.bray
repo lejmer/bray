@@ -22,7 +22,7 @@ struct Region
     {
         if self.active
         {
-            _ = trusted platform_unmap(self.address, bytes = self.bytes);
+            _ = platform_unmap(self.address, bytes = self.bytes);
         }
     }
 
@@ -38,11 +38,7 @@ struct Region
 
     mut func protect(pos access: Access) -> Result<unit, std.platform.PlatformStatus>
     {
-        let status: std.platform.PlatformStatus = trusted platform_protect(
-            self.address,
-            bytes = self.bytes,
-            access = access,
-        );
+        let status: std.platform.PlatformStatus = platform_protect(self.address, bytes = self.bytes, access = access);
 
         if !internal std.platform.successful_status(status)
         {
@@ -59,7 +55,7 @@ struct Region
             return Ok(unit);
         }
 
-        let status: std.platform.PlatformStatus = trusted platform_unmap(self.address, bytes = self.bytes);
+        let status: std.platform.PlatformStatus = platform_unmap(self.address, bytes = self.bytes);
 
         if !internal std.platform.successful_status(status)
         {
@@ -79,7 +75,7 @@ trusted internal func map(pos bytes: usize, access: Access) -> Result<Region, st
         return Error(internal std.platform.invalid_input_status());
     }
 
-    let mapped: Result<DataPointer<u8>, std.platform.PlatformStatus> = trusted platform_map(bytes, access = access);
+    let mapped: Result<DataPointer<u8>, std.platform.PlatformStatus> = platform_map(bytes, access = access);
 
     match consume mapped
     {

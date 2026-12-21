@@ -8,7 +8,7 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
         (
             r#"
             let moved = selected;
-            inspect(&moved);
+            trusted inspect(&moved);
         "#,
             true,
         ),

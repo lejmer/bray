@@ -212,5 +212,5 @@ trusted internal func event_access(pos owner: &Reference) -> bray.runtime.bootst
         ensures(trusted owned_reference(owner = owner))
     }
 {
-    return trusted bray.runtime.bootstrap.host.host_access();
+    return bray.runtime.bootstrap.host.host_access();
 }

@@ -31,7 +31,7 @@ trusted internal func creation(
         trusted bray.runtime.bootstrap.scheduler.borrow_reference(&scheduler, scheduler)
     );
 
-    match consume create(scheduler_owner, none, callback_owner)
+    match consume trusted create(scheduler_owner, none, callback_owner)
     {
         case Ok(owner)
         {
@@ -79,7 +79,7 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
     );
 
-    match consume create(scheduler, execution, callback)
+    match consume trusted create(scheduler, execution, callback)
     {
         case Ok(owner) { return Ok(owner); }
         case Error((rejected_scheduler, rejected, status))
@@ -131,7 +131,7 @@ internal func create(
         return Error(rejected);
     }
 
-    let allocation = match consume trusted bray.runtime.bootstrap.heap.try_allocation(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
     )
@@ -234,7 +234,7 @@ trusted internal func initialize(
             stop_service = stop_service,
             detach_service = detach_service,
             destroy_service = destruction,
-            state = trusted std.sync.SpinLock<State>(
+            state = std.sync.SpinLock<State>(
                 {
                     stopping = false,
                     entries = none,
@@ -250,7 +250,7 @@ trusted internal func initialize(
     return
     {
         marker = Marker {},
-        pointer = trusted std.memory.shared_owner<Domain>(pointer)
+        pointer = std.memory.shared_owner<Domain>(pointer)
     };
 }
 
@@ -323,7 +323,7 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
 
     trusted initialized(owner, protected);
 
-    return trusted protected.lock();
+    return protected.lock();
 }
 
 trusted internal func locked_state(pos owner: &Reference, pos guard: &mut std.sync.SpinLockGuard<State>) -> &mut State
@@ -339,7 +339,7 @@ trusted internal func locked_state(pos owner: &Reference, pos guard: &mut std.sy
     )
     borrows(guard)
 {
-    return trusted guard.get();
+    return guard.get();
 }
 
 @abi(c)

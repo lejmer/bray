@@ -44,7 +44,7 @@ trusted internal func platform_child_spawn(
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_output), value = 0);
     trusted std.memory.write<u64>(std.memory.address_of_mut<u64>(standard_error), value = 0);
 
-    let storage: WindowsSpawnStorage = match trusted internal windows_spawn_storage(
+    let storage: WindowsSpawnStorage = match internal windows_spawn_storage(
         executable,
         arguments,
         environment,
@@ -57,13 +57,13 @@ trusted internal func platform_child_spawn(
 
     let mut security: [u64; 3] = [0, 0, 0];
 
-    trusted internal write_windows_u32(
+    internal write_windows_u32(
         &mut security[..],
         offset = std.os.windows.SECURITY_ATTRIBUTES_LENGTH_OFFSET,
         value = std.numeric.truncate_to<u32>(std.os.windows.SECURITY_ATTRIBUTES_SIZE),
     );
 
-    trusted internal write_windows_u32(
+    internal write_windows_u32(
         &mut security[..],
         offset = std.os.windows.SECURITY_ATTRIBUTES_INHERIT_OFFSET,
         value = 1,
@@ -73,7 +73,7 @@ trusted internal func platform_child_spawn(
         std.memory.address_of_mut<u64>(&mut security[0])
     );
 
-    let input: WindowsChildHandles = match trusted internal windows_child_handles(
+    let input: WindowsChildHandles = match internal windows_child_handles(
         standard_input_policy,
         stream = std.os.windows.STD_INPUT_HANDLE,
         reads = true,
@@ -84,7 +84,7 @@ trusted internal func platform_child_spawn(
         case Error(status) { return status; }
     };
 
-    let output: WindowsChildHandles = match trusted internal windows_child_handles(
+    let output: WindowsChildHandles = match internal windows_child_handles(
         standard_output_policy,
         stream = std.os.windows.STD_OUTPUT_HANDLE,
         reads = false,
@@ -94,13 +94,13 @@ trusted internal func platform_child_spawn(
         case Ok(value) { yield value; }
         case Error(status)
         {
-            trusted internal release_windows_child_handles(input);
+            internal release_windows_child_handles(input);
 
             return status;
         }
     };
 
-    let error: WindowsChildHandles = match trusted internal windows_child_handles(
+    let error: WindowsChildHandles = match internal windows_child_handles(
         standard_error_policy,
         stream = std.os.windows.STD_ERROR_HANDLE,
         reads = false,
@@ -110,8 +110,8 @@ trusted internal func platform_child_spawn(
         case Ok(value) { yield value; }
         case Error(status)
         {
-            trusted internal release_windows_child_handles(input);
-            trusted internal release_windows_child_handles(output);
+            internal release_windows_child_handles(input);
+            internal release_windows_child_handles(output);
 
             return status;
         }
@@ -129,23 +129,23 @@ trusted internal func platform_child_spawn(
 
     if attribute_size == 0
     {
-        let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+        let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
 
-        trusted internal release_windows_child_handles(input);
-        trusted internal release_windows_child_handles(output);
-        trusted internal release_windows_child_handles(error);
+        internal release_windows_child_handles(input);
+        internal release_windows_child_handles(output);
+        internal release_windows_child_handles(error);
 
         return status;
     }
 
-    let mut attributes: std.memory.RawBuffer<u8> = match trusted internal windows_buffer(attribute_size)
+    let mut attributes: std.memory.RawBuffer<u8> = match internal windows_buffer(attribute_size)
     {
         case Ok(value) { yield value; }
         case Error(status)
         {
-            trusted internal release_windows_child_handles(input);
-            trusted internal release_windows_child_handles(output);
-            trusted internal release_windows_child_handles(error);
+            internal release_windows_child_handles(input);
+            internal release_windows_child_handles(output);
+            internal release_windows_child_handles(error);
 
             return status;
         }
@@ -160,11 +160,11 @@ trusted internal func platform_child_spawn(
         size = std.memory.address_of_mut<usize>(&mut attribute_size),
     ) == 0
     {
-        let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+        let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
 
-        trusted internal release_windows_child_handles(input);
-        trusted internal release_windows_child_handles(output);
-        trusted internal release_windows_child_handles(error);
+        internal release_windows_child_handles(input);
+        internal release_windows_child_handles(output);
+        internal release_windows_child_handles(error);
 
         return status;
     }
@@ -181,49 +181,49 @@ trusted internal func platform_child_spawn(
         return_size = std.memory.null<usize>(),
     ) == 0
     {
-        let status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+        let status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
 
         trusted std.os.windows.delete_proc_thread_attribute_list(attributes_pointer);
-        trusted internal release_windows_child_handles(input);
-        trusted internal release_windows_child_handles(output);
-        trusted internal release_windows_child_handles(error);
+        internal release_windows_child_handles(input);
+        internal release_windows_child_handles(output);
+        internal release_windows_child_handles(error);
 
         return status;
     }
 
     let mut startup: [u64; 14] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    trusted internal write_windows_u32(
+    internal write_windows_u32(
         &mut startup[..],
         offset = 0,
         value = std.numeric.truncate_to<u32>(std.os.windows.STARTUP_INFO_SIZE),
     );
 
-    trusted internal write_windows_u32(
+    internal write_windows_u32(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_FLAGS_OFFSET,
         value = std.os.windows.STARTF_USESTDHANDLES,
     );
 
-    trusted internal write_windows_pointer(
+    internal write_windows_pointer(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_INPUT_OFFSET,
         value = input.child,
     );
 
-    trusted internal write_windows_pointer(
+    internal write_windows_pointer(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_OUTPUT_OFFSET,
         value = output.child,
     );
 
-    trusted internal write_windows_pointer(
+    internal write_windows_pointer(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_ERROR_OFFSET,
         value = error.child,
     );
 
-    trusted internal write_windows_pointer(
+    internal write_windows_pointer(
         &mut startup[..],
         offset = std.os.windows.STARTUP_INFO_ATTRIBUTE_LIST_OFFSET,
         value = attributes_pointer,
@@ -239,11 +239,11 @@ trusted internal func platform_child_spawn(
         std.memory.address_of_mut<u64>(&mut process_information[0])
     );
 
-    let working_pointer: DataPointer<u16> = trusted internal windows_optional_text_pointer(&storage.working_directory);
+    let working_pointer: DataPointer<u16> = internal windows_optional_text_pointer(&storage.working_directory);
 
     let created: i32 = trusted std.os.windows.create_process_w(
-        trusted internal windows_text_pointer(&storage.executable),
-        trusted internal windows_text_pointer(&storage.command_line),
+        internal windows_text_pointer(&storage.executable),
+        internal windows_text_pointer(&storage.command_line),
         process_security = std.memory.null<u8>(),
         thread_security = std.memory.null<u8>(),
         inherit_handles = 1,
@@ -254,39 +254,39 @@ trusted internal func platform_child_spawn(
         process_information = process_information_pointer,
     );
 
-    let creation_status: std.platform.PlatformStatus = trusted internal std.platform.windows_error_status();
+    let creation_status: std.platform.PlatformStatus = internal std.platform.windows_error_status();
 
     trusted std.os.windows.delete_proc_thread_attribute_list(attributes_pointer);
-    trusted internal release_windows_child_ends(input);
-    trusted internal release_windows_child_ends(output);
-    trusted internal release_windows_child_ends(error);
+    internal release_windows_child_ends(input);
+    internal release_windows_child_ends(output);
+    internal release_windows_child_ends(error);
 
     if created == 0
     {
-        trusted internal release_windows_parent_ends(input);
-        trusted internal release_windows_parent_ends(output);
-        trusted internal release_windows_parent_ends(error);
+        internal release_windows_parent_ends(input);
+        internal release_windows_parent_ends(output);
+        internal release_windows_parent_ends(error);
 
         return creation_status;
     }
 
-    let process_handle: DataPointer<u8> = trusted internal read_windows_pointer(
+    let process_handle: DataPointer<u8> = internal read_windows_pointer(
         &process_information[..],
         offset = std.os.windows.PROCESS_INFORMATION_PROCESS_OFFSET,
     );
 
-    let thread_handle: DataPointer<u8> = trusted internal read_windows_pointer(
+    let thread_handle: DataPointer<u8> = internal read_windows_pointer(
         &process_information[..],
         offset = std.os.windows.PROCESS_INFORMATION_THREAD_OFFSET,
     );
 
-    if !trusted internal valid_windows_handle(process_handle) || !trusted internal valid_windows_handle(thread_handle)
+    if !internal valid_windows_handle(process_handle) || !internal valid_windows_handle(thread_handle)
     {
-        trusted internal close_valid_windows_handle(process_handle);
-        trusted internal close_valid_windows_handle(thread_handle);
-        trusted internal release_windows_parent_ends(input);
-        trusted internal release_windows_parent_ends(output);
-        trusted internal release_windows_parent_ends(error);
+        internal close_valid_windows_handle(process_handle);
+        internal close_valid_windows_handle(thread_handle);
+        internal release_windows_parent_ends(input);
+        internal release_windows_parent_ends(output);
+        internal release_windows_parent_ends(error);
 
         return internal std.platform.other_status();
     }
@@ -295,22 +295,22 @@ trusted internal func platform_child_spawn(
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(child),
-        value = trusted internal std.platform.pointer_handle(process_handle)
+        value = internal std.platform.pointer_handle(process_handle)
     );
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_input),
-        value = trusted internal windows_handle(input.parent)
+        value = internal windows_handle(input.parent)
     );
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_output),
-        value = trusted internal windows_handle(output.parent)
+        value = internal windows_handle(output.parent)
     );
 
     trusted std.memory.write<u64>(
         std.memory.address_of_mut<u64>(standard_error),
-        value = trusted internal windows_handle(error.parent)
+        value = internal windows_handle(error.parent)
     );
 
     return internal std.platform.success_status();
@@ -363,9 +363,9 @@ trusted internal func prepare_child_wait(
     )
     uses(foreign_call)
 {
-    let process: DataPointer<u8> = trusted internal std.platform.handle_pointer(child);
+    let process: DataPointer<u8> = internal std.platform.handle_pointer(child);
 
-    if !trusted internal valid_windows_handle(process)
+    if !internal valid_windows_handle(process)
     {
         return Error(internal std.platform.invalid_input_status());
     }
@@ -376,7 +376,7 @@ trusted internal func prepare_child_wait(
     {
         if waited == std.os.windows.WAIT_FAILED
         {
-            return Error(trusted internal std.platform.windows_error_status());
+            return Error(internal std.platform.windows_error_status());
         }
 
         return Error(internal std.platform.other_status());
@@ -386,7 +386,7 @@ trusted internal func prepare_child_wait(
 
     if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
     {
-        return Error(trusted internal std.platform.windows_error_status());
+        return Error(internal std.platform.windows_error_status());
     }
 
     if exit_code == std.os.windows.STILL_ACTIVE
@@ -417,9 +417,9 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
         return internal std.platform.invalid_input_status();
     }
 
-    let process: DataPointer<u8> = trusted internal std.platform.handle_pointer(child);
+    let process: DataPointer<u8> = internal std.platform.handle_pointer(child);
 
-    if !trusted internal valid_windows_handle(process)
+    if !internal valid_windows_handle(process)
     {
         return internal std.platform.invalid_input_status();
     }
@@ -428,7 +428,7 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
 
     if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     if exit_code != std.os.windows.STILL_ACTIVE
@@ -438,7 +438,7 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
 
     if trusted std.os.windows.terminate_process(process, exit_code = 1) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     return internal std.platform.success_status();
@@ -455,16 +455,16 @@ trusted internal func platform_child_reap(
         return internal std.platform.invalid_input_status();
     }
 
-    return trusted internal close_windows_process(child);
+    return internal close_windows_process(child);
 }
 
 @abi(c)
 trusted internal func platform_child_dispose(pos child: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    let process: DataPointer<u8> = trusted internal std.platform.handle_pointer(child);
+    let process: DataPointer<u8> = internal std.platform.handle_pointer(child);
 
-    if !trusted internal valid_windows_handle(process)
+    if !internal valid_windows_handle(process)
     {
         return internal std.platform.invalid_input_status();
     }
@@ -473,7 +473,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
 
     if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
     {
-        return trusted internal std.platform.windows_error_status();
+        return internal std.platform.windows_error_status();
     }
 
     let mut first_error: std.platform.PlatformStatus = internal std.platform.success_status();
@@ -482,7 +482,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
     {
         if trusted std.os.windows.terminate_process(process, exit_code = 1) == 0
         {
-            first_error = trusted internal std.platform.windows_error_status();
+            first_error = internal std.platform.windows_error_status();
         }
 
         let waited: u32 = trusted std.os.windows.wait_for_single_object(
@@ -494,7 +494,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
         {
             first_error = if waited == std.os.windows.WAIT_FAILED
             {
-                yield trusted internal std.platform.windows_error_status();
+                yield internal std.platform.windows_error_status();
             }
             else
             {
@@ -503,7 +503,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
         }
     }
 
-    let closed: std.platform.PlatformStatus = trusted internal close_windows_process(child);
+    let closed: std.platform.PlatformStatus = internal close_windows_process(child);
 
     if !internal std.platform.successful_status(first_error)
     {

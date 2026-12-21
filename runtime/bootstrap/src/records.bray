@@ -118,7 +118,7 @@ trusted internal func empty_primary() -> ReportPrimary
     ensures(trusted native_primary_callbacks(primary = &result))
     executes(pure, total)
 {
-    return report_primary_value(empty_panic_report());
+    return trusted report_primary_value(empty_panic_report());
 }
 
 internal func empty_records() -> ReportRecords
@@ -197,7 +197,7 @@ trusted internal func append_record(pos pool: &mut ReportPool, pos chain: &mut R
     }
     else
     {
-        let last: &mut ReportRecord = trusted record(pool, chain.tail);
+        let last: &mut ReportRecord = record(pool, chain.tail);
 
         last.next = handle;
     }
@@ -215,7 +215,7 @@ trusted internal func detach_record(pos pool: &mut ReportPool, pos chain: &mut R
     }
 
     let mut handle: usize = chain.head;
-    let first: &mut ReportRecord = trusted record(pool, handle);
+    let first: &mut ReportRecord = record(pool, handle);
 
     chain.head = first.next;
     first.next = 0;
@@ -283,9 +283,9 @@ trusted internal func take_record_values(
 
     while remaining != 0
     {
-        let handle: usize = trusted detach_record(pool, &mut input);
+        let handle: usize = detach_record(pool, &mut input);
 
-        trusted append_record(pool, &mut output, handle);
+        append_record(pool, &mut output, handle);
         remaining -= 1;
     }
 
@@ -348,7 +348,7 @@ trusted internal func append_record_pointer_values(
 
     if left.count != 0
     {
-        let last: &mut ReportRecord = trusted record(pool, left.tail);
+        let last: &mut ReportRecord = record(pool, left.tail);
 
         last.next = right.head;
     }
@@ -372,7 +372,7 @@ trusted internal func append_record_values(
 
     if left.count != 0
     {
-        let last: &mut ReportRecord = trusted record(pool, left.tail);
+        let last: &mut ReportRecord = record(pool, left.tail);
 
         last.next = right.head;
     }
@@ -403,14 +403,14 @@ trusted internal func exchange_primary(pos handle: usize, pos value: ReportPrima
 {
     let old = trusted exchange_record(handle, trusted stored_primary(value));
 
-    return trusted serialized_primary(&old);
+    return serialized_primary(&old);
 }
 
 trusted internal func exchange_record(pos handle: usize, pos value: StoredReportPrimary) -> StoredReportPrimary
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let entry: &mut ReportRecord = trusted record(guard.get(), handle);
+    let entry: &mut ReportRecord = record(guard.get(), handle);
 
     return std.memory.replace<StoredReportPrimary>(&mut entry.value, value);
 }

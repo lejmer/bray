@@ -159,7 +159,7 @@ trusted internal func snapshot(
     }
     else
     {
-        yield trusted entry(&header, cancellation != 0);
+        yield entry(&header, cancellation != 0);
     };
 
     let execution = match consume trusted bray.runtime.bootstrap.activation.requirements.active(
@@ -187,6 +187,6 @@ trusted internal func snapshot(
         )
         executes(pure, total) {};
 
-    trusted retained(root, output);
+    retained(root, output);
     trusted std.memory.write<bray.runtime.bootstrap.activation.requirements.Execution>(output, execution);
 }

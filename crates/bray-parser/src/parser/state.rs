@@ -1,5 +1,5 @@
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticNoteKind};
-use bray_source::SourceSnapshot;
+use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::cursor::{ParserCursor, ParserCursorCheckpoint};
@@ -13,6 +13,8 @@ pub(super) struct Parser {
     cursor: ParserCursor,
     syntax_nesting_depth: usize,
     syntax_nesting_limit_reported: bool,
+    /// Where an expression ended because it would chain operators such as `<` that can't be chained.
+    chained_operator: Option<TextSize>,
 }
 
 impl Parser {
@@ -25,7 +27,20 @@ impl Parser {
             cursor: ParserCursor::new(token_source),
             syntax_nesting_depth: 0,
             syntax_nesting_limit_reported: false,
+            chained_operator: None,
         }
+    }
+
+    /// Ends every expression that ends here, because the next operator can't follow the last one. Without this, `return`
+    /// would take `a < b` from `return a < b == c` and leave `== c` to compare the `return` itself.
+    pub(super) fn reject_chained_operator(&mut self) {
+        self.chained_operator = Some(self.peek().full_range().start());
+    }
+
+    pub(super) fn at_chained_operator(&mut self) -> bool {
+        let next = self.peek().full_range().start();
+
+        self.chained_operator == Some(next)
     }
 
     pub(super) fn finish(self) -> DiagnosticBag {
@@ -52,6 +67,7 @@ impl Parser {
             cursor: checkpoint.fork(),
             syntax_nesting_depth: self.syntax_nesting_depth,
             syntax_nesting_limit_reported: self.syntax_nesting_limit_reported,
+            chained_operator: self.chained_operator,
         }
     }
 

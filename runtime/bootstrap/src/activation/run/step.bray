@@ -195,7 +195,7 @@ trusted internal func step(
 
     // A committed child has initialized this continuation's result slot. Its
     // checked cancellation entry consumes that value before abandoning the body.
-    let (operation, argument) = trusted entry(&header, cancellation || abandon_input);
+    let (operation, argument) = entry(&header, cancellation || abandon_input);
 
     let (kind, state, payload, status) = trusted advance(&mut cursor, callback, ready, operation, argument);
 

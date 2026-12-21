@@ -57,14 +57,14 @@ func owned_ordered_value(pos identity: u64, pos byte: u8) -> Result<OwnedOrdered
 @test
 trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<u64, u64> = try trusted std.collection.OrderedMap<u64, u64>(capacity = 2);
+    let mut map: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>(capacity = 2);
     let mut key: u64 = 64;
 
     while key > 0
     {
         key -= 1;
 
-        let replaced: u64? = try trusted map.insert(key, key * 10);
+        let replaced: u64? = try map.insert(key, key * 10);
 
         std.testing.assert_absent(replaced);
     }
@@ -78,7 +78,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
 
     assert(initial == 310);
 
-    let replaced: u64? = try trusted map.insert(31, 999);
+    let replaced: u64? = try map.insert(31, 999);
 
     assert(std.testing.assert_present(replaced) == 310);
 
@@ -162,15 +162,15 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
 
     assert(incremented == 201);
 
-    let removed: (u64, u64) = std.testing.assert_present(trusted map.remove_entry(&31));
+    let removed: (u64, u64) = std.testing.assert_present(map.remove_entry(&31));
 
     assert(removed.0 == 31);
     assert(removed.1 == 311);
 
-    assert(std.testing.assert_present(trusted map.remove(&0)) == 1);
-    assert(std.testing.assert_present(trusted map.remove(&63)) == 631);
+    assert(std.testing.assert_present(map.remove(&0)) == 1);
+    assert(std.testing.assert_present(map.remove(&63)) == 631);
 
-    std.testing.assert_absent(trusted map.remove(&100));
+    std.testing.assert_absent(map.remove(&100));
 
     return Ok(unit);
 }
@@ -178,13 +178,13 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
 @test
 trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut set: std.collection.OrderedSet<u64> = try trusted std.collection.OrderedSet<u64>();
+    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
     let mut value: u64 = 0;
 
     while value < 96
     {
-        assert(try trusted set.insert(value));
-        assert(!try trusted set.insert(value));
+        assert(try set.insert(value));
+        assert(!try set.insert(value));
 
         value += 1;
     }
@@ -242,12 +242,12 @@ trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, st
         std.testing.assert_absent(cursor.next());
     }
 
-    assert(trusted set.remove(&0));
-    assert(trusted set.remove(&47));
-    assert(trusted set.remove(&95));
-    assert(!trusted set.remove(&100));
+    assert(set.remove(&0));
+    assert(set.remove(&47));
+    assert(set.remove(&95));
+    assert(!set.remove(&100));
 
-    assert(std.testing.assert_present(trusted set.take(&48)) == 48);
+    assert(std.testing.assert_present(set.take(&48)) == 48);
 
     return Ok(unit);
 }
@@ -256,13 +256,13 @@ trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, st
 trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut ascending: std.collection.OrderedMap<u64, u64> = try trusted std.collection.OrderedMap<u64, u64>();
-    let mut descending: std.collection.OrderedSet<u64> = try trusted std.collection.OrderedSet<u64>();
+    let mut ascending: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>();
+    let mut descending: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
     let mut value: u64 = 0;
 
     while value < 1024
     {
-        _ = try trusted ascending.insert(value, value);
+        _ = try ascending.insert(value, value);
 
         value += 1;
     }
@@ -273,7 +273,7 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
     {
         value -= 1;
 
-        _ = try trusted descending.insert(value);
+        _ = try descending.insert(value);
     }
 
     value = 0;
@@ -289,8 +289,8 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 
         if lookup % 2 == 0
         {
-            assert(std.testing.assert_present(trusted ascending.remove(&lookup)) == lookup);
-            assert(trusted descending.remove(&lookup));
+            assert(std.testing.assert_present(ascending.remove(&lookup)) == lookup);
+            assert(descending.remove(&lookup));
         }
 
         value += 1;
@@ -317,14 +317,16 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 @test
 trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> =
-        try trusted std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue>(capacity = 1);
+    let mut map: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> = try std.collection.OrderedMap<
+        OwnedOrderedValue,
+        OwnedOrderedValue
+    >(capacity = 1);
 
     let mut identity: u64 = 0;
 
     while identity < 48
     {
-        let replaced: OwnedOrderedValue? = try trusted map.insert(
+        let replaced: OwnedOrderedValue? = try map.insert(
             try owned_ordered_value(identity, 1),
             try owned_ordered_value(identity + 100, 2),
         );
@@ -333,35 +335,30 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
         identity += 1;
     }
 
-    let replaced: OwnedOrderedValue? = try trusted map.insert(
-        try owned_ordered_value(20, 1),
-        try owned_ordered_value(500, 2),
-    );
+    let replaced: OwnedOrderedValue? = try map.insert(try owned_ordered_value(20, 1), try owned_ordered_value(500, 2));
 
     assert(std.testing.assert_present<OwnedOrderedValue>(replaced).identity == 120);
 
     let removed_key: OwnedOrderedValue = try owned_ordered_value(10, 1);
 
-    let removed: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(
-        trusted map.remove_entry(&removed_key)
-    );
+    let removed: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(map.remove_entry(&removed_key));
 
     assert(removed.0.identity == 10);
     assert(removed.1.identity == 110);
 
-    trusted map.clear();
+    map.clear();
 
     assert(map.is_empty());
 
     {
         let mut partially_consumed: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> =
-            try trusted std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue>();
+            try std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue>();
 
         identity = 0;
 
         while identity < 12
         {
-            _ = try trusted partially_consumed.insert(
+            _ = try partially_consumed.insert(
                 try owned_ordered_value(identity, 1),
                 try owned_ordered_value(identity + 100, 2),
             );
@@ -378,25 +375,25 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
         assert(first.0.identity == 0);
     }
 
-    let mut set: std.collection.OrderedSet<OwnedOrderedValue> = try trusted std.collection.OrderedSet<
-        OwnedOrderedValue
-    >(capacity = 1);
+    let mut set: std.collection.OrderedSet<OwnedOrderedValue> = try std.collection.OrderedSet<OwnedOrderedValue>(
+        capacity = 1
+    );
 
     identity = 0;
 
     while identity < 48
     {
-        assert(try trusted set.insert(try owned_ordered_value(identity, 1)));
+        assert(try set.insert(try owned_ordered_value(identity, 1)));
         identity += 1;
     }
 
-    let replaced_value: OwnedOrderedValue? = try trusted set.replace(try owned_ordered_value(20, 2));
+    let replaced_value: OwnedOrderedValue? = try set.replace(try owned_ordered_value(20, 2));
 
     assert(std.testing.assert_present<OwnedOrderedValue>(replaced_value).identity == 20);
 
     let taken_key: OwnedOrderedValue = try owned_ordered_value(30, 1);
 
-    assert(std.testing.assert_present<OwnedOrderedValue>(trusted set.take(&taken_key)).identity == 30);
+    assert(std.testing.assert_present<OwnedOrderedValue>(set.take(&taken_key)).identity == 30);
 
     {
         let mut cursor: std.collection.OrderedSetMoveCursor<OwnedOrderedValue> = set(Iterable).iterate();
@@ -412,8 +409,8 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
 trusted func ordered_collections_cover_empty_zero_sized_and_capacity_failure(
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let map: std.collection.OrderedMap<u64, unit> = try trusted std.collection.OrderedMap<u64, unit>();
-    let set: std.collection.OrderedSet<unit> = try trusted std.collection.OrderedSet<unit>();
+    let map: std.collection.OrderedMap<u64, unit> = try std.collection.OrderedMap<u64, unit>();
+    let set: std.collection.OrderedSet<unit> = try std.collection.OrderedSet<unit>();
 
     assert(map.is_empty());
     assert(set.is_empty());
@@ -424,7 +421,7 @@ trusted func ordered_collections_cover_empty_zero_sized_and_capacity_failure(
     std.testing.assert_absent(set.last());
 
     std.testing.assert_error<std.collection.OrderedMap<u64, u64>, std.memory.MemoryLayoutError>(
-        trusted std.collection.OrderedMap<u64, u64>(capacity = ~0)
+        std.collection.OrderedMap<u64, u64>(capacity = ~0)
     );
 
     return Ok(unit);

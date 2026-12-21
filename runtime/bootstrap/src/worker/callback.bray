@@ -114,7 +114,7 @@ trusted internal func invoke_owned(
         ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report))
         executes(pure, total) {};
 
-    trusted returned(outcome);
+    returned(outcome);
 
     return status;
 }
@@ -255,7 +255,7 @@ trusted internal func retain_descriptor(pos formation: Descriptor) -> (Descripto
     let observer: WorkerReference =
     {
         marker = WorkerMarker {},
-        pointer = trusted std.memory.shared_owner<Worker>(formation.reference.pointer.address)
+        pointer = std.memory.shared_owner<Worker>(formation.reference.pointer.address)
     };
 
     return (formation, observer);

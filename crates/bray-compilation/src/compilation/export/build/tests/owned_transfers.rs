@@ -38,7 +38,7 @@ fn matching_a_returned_choice_relies_only_on_its_proven_shape() {
                 let result = {call};
                 match consume result
                 {{
-                    case .Value(value) {{ api.inspect(&value); return 19; }}
+                    case .Value(value) {{ trusted api.inspect(&value); return 19; }}
                     case .Empty {{ return 73; }}
                 }}
             }}
@@ -89,32 +89,42 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
     let branch = r#"
                 if api.opaque() != 0
                 {
-                    api.take(owner);
+                    trusted api.take(owner);
                     return 1;
                 }
 
-                api.take(owner);
+                trusted api.take(owner);
     "#;
 
     for guard in ["!(result matches Ok(_))", "result matches Error(_)"] {
         for (published, setup, body, valid) in [
-            (false, created, "_ = api.opaque();\n                api.take(owner);", true),
-            (true, created, "api.take(owner);", true),
-            (true, created, "_ = api.opaque();\n                api.take(owner);", true),
+            (
+                false,
+                created,
+                "_ = api.opaque();\n                trusted api.take(owner);",
+                true,
+            ),
+            (true, created, "trusted api.take(owner);", true),
+            (
+                true,
+                created,
+                "_ = api.opaque();\n                trusted api.take(owner);",
+                true,
+            ),
             (true, created, branch, true),
             (
                 true,
                 "let owner: api.Owner? = api.Owner\n                {\n                    value = 0\n                };",
-                "api.take(owner);",
+                "trusted api.take(owner);",
                 false,
             ),
             (
                 true,
                 created,
-                "owner = api.Owner\n                {\n                    value = 1\n                };\n                api.take(owner);",
+                "owner = api.Owner\n                {\n                    value = 1\n                };\n                trusted api.take(owner);",
                 false,
             ),
-            (true, "let owner: api.Owner? = none;", "api.take(owner);", true),
+            (true, "let owner: api.Owner? = none;", "trusted api.take(owner);", true),
         ] {
             let publication = if published {
                 "publish(&owner);"
@@ -248,9 +258,9 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
             }
 
             for (guard, cleanup, created, valid) in [
-                ("", "", "trusted api.create()", true),
-                ("let guard = api.Guard\n{\n};", "", "trusted api.create()", true),
-                ("let guard = api.Guard\n{\n};", "release();", "trusted api.create()", true),
+                ("", "", "api.create()", true),
+                ("let guard = api.Guard\n{\n};", "", "api.create()", true),
+                ("let guard = api.Guard\n{\n};", "release();", "api.create()", true),
                 (
                     "let guard = api.Guard\n{\n};",
                     "release();",
@@ -341,7 +351,7 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                 {{
                     case api.Choice.Existing(owner)
                     {{
-                        api.inspect(&owner);
+                        trusted api.inspect(&owner);
                     }}
                     case api.Choice.Empty
                     {{
@@ -380,7 +390,7 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                             r#"
                     case api.Choice.Created(owner)
                     {
-                        api.inspect(&owner);
+                        trusted api.inspect(&owner);
                     }
                     case api.Choice.Backing
                     {
@@ -497,11 +507,11 @@ fn caught_nullable_results_preserve_container_evidence() {
         assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
         for (name, setup, valid) in [
-            ("direct", "let value = trusted api.create();", true),
+            ("direct", "let value = api.create();", true),
             (
                 "caught",
                 r#"
-            let caught = catch trusted api.create();
+            let caught = catch api.create();
             let value = match consume caught
             {
                 case Ok(owner)
@@ -542,7 +552,7 @@ fn caught_nullable_results_preserve_container_evidence() {
                     return;
                 }}
 
-                api.take(value);
+                trusted api.take(value);
             }}
         "#
             );
@@ -550,7 +560,7 @@ fn caught_nullable_results_preserve_container_evidence() {
             let source = if asynchronous {
                 source
                     .replace("func caller()", "async func caller()")
-                    .replace("trusted api.create()", "await trusted api.create()")
+                    .replace("api.create()", "await api.create()")
             } else {
                 source
             };
@@ -770,7 +780,7 @@ async func pause()
                 {{
                     let request: u32 =
                     {{
-                        let lease = trusted api.acquire();
+                        let lease = api.acquire();
                         let mut anchor = trusted api.arena_anchor(&owner.*, &lease);
                         let current = trusted api.entries(&mut anchor);
                         trusted api.update(current, &owner.*);
@@ -779,7 +789,7 @@ async func pause()
                     }};
 
                     {mutate}
-                    api.inspect(&owner.*);
+                    trusted api.inspect(&owner.*);
                 }}
             }}
         "#

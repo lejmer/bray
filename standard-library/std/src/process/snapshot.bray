@@ -36,21 +36,15 @@ internal func create_process_context() -> ProcessContext
 {
     return
     {
-        arguments = trusted internal context_table(
-            trusted internal std.platform.argument_storage(),
-            environment = false
-        ),
-        environment = trusted internal context_table(
-            trusted internal required_environment_storage(),
-            environment = true
-        ),
-        directory = trusted internal std.platform.working_directory_storage(),
+        arguments = internal context_table(internal std.platform.argument_storage(), environment = false),
+        environment = internal context_table(internal required_environment_storage(), environment = true),
+        directory = internal std.platform.working_directory_storage(),
     };
 }
 
 trusted internal func required_environment_storage() -> std.memory.RawBuffer<u8>
 {
-    match consume trusted internal std.platform.environment_storage()
+    match consume internal std.platform.environment_storage()
     {
         case Ok(value) { return value; }
         case Error(_) { panic("the platform process environment is unavailable"); }

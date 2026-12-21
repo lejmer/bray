@@ -9,7 +9,7 @@ pub(in crate::compilation) use error::{
     semantic_contract_binding_error, symbol_query_contract_binding_error,
 };
 pub(in crate::compilation) use symbol::{
-    ClauseInputs, CompilationSymbolSemantics, ContractClauseEntries, bind_clause_unit,
+    ClauseInputs, CompilationSymbolSemantics, ContractClauseEntries, PermittedCapabilities, bind_clause_unit,
     bind_declared_execution_requirements, bind_module_part_directives_for_selection, callable_clause_conditions,
     callable_postcondition_sources, callable_requirement_source, clause_header, clauses_in_force,
     compiler_known_type_requirements, contract_entry_predicate, contract_target_inputs, generic_parameter_ids,

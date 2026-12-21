@@ -19,7 +19,7 @@ trusted internal func task_allocation() -> Admission
     )
     ensures(result.status != 0 || trusted resolution_input(owner = &result.task))
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
@@ -30,7 +30,7 @@ trusted internal func task_allocation() -> Admission
         };
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return
         {
@@ -79,7 +79,7 @@ trusted internal func task_start(
         return 3;
     }
 
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
@@ -104,7 +104,7 @@ trusted internal func task_destruction(pos handle: u64) -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {

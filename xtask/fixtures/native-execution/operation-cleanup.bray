@@ -587,16 +587,19 @@ trusted func main() -> i32
     assert_cleanup_counts(42, 9, 19);
     verify_generator_iteration();
     verify_nested_generator_cleanup();
-    trusted verify_denied_generator_growth(0);
-    trusted verify_denied_generator_growth(4);
+    verify_denied_generator_growth(0);
+    verify_denied_generator_growth(4);
     verify_generator_predicates(0);
     verify_generator_predicates(1);
 
-    let allocation_state = deny_allocation();
+    let allocation_state = trusted deny_allocation();
 
     verify_generator_predicates(observed_count());
 
-    assert(restore_allocation(allocation_state) == 0, "predicate generator observation allocated collection storage");
+    assert(
+        trusted restore_allocation(allocation_state) == 0,
+        "predicate generator observation allocated collection storage"
+    );
 
     verify_interrupted_iteration_sources();
 
@@ -968,7 +971,7 @@ trusted func verify_denied_generator_growth(pos completed: usize)
 
                 if item == completed
                 {
-                    allocation_state = deny_allocation();
+                    allocation_state = trusted deny_allocation();
                 }
 
                 yield value;
@@ -978,7 +981,7 @@ trusted func verify_denied_generator_growth(pos completed: usize)
         yield unit;
     };
 
-    let attempts = restore_allocation(allocation_state);
+    let attempts = trusted restore_allocation(allocation_state);
 
     assert(attempts > 0, "generator growth did not reach the denied allocator");
 

@@ -8,7 +8,7 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
         ("unchanged();", true),
         ("if flag { unchanged(); }", true),
         ("epoch = 2;", true),
-        ("epoch = 2; _ = await owner(epoch);", false),
+        ("epoch = 2; _ = await trusted owner(epoch);", false),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -46,10 +46,10 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
             async func caller(pos mut epoch: u64, flag: bool)
                 requires(trusted admitted(epoch), same_thread_execution())
             {{
-                let future = owner(epoch);
+                let future = trusted owner(epoch);
                 {intervening}
                 let value = await future;
-                observe(&value);
+                trusted observe(&value);
             }}
         "#
         ));
@@ -88,7 +88,7 @@ fn deferred_producers_publish_witnesses_after_await() {
         {
             let future = owner();
             let value = await future;
-            observe(&value);
+            trusted observe(&value);
         }
     "#,
     );
@@ -103,8 +103,8 @@ fn deferred_producers_publish_witnesses_after_await() {
 #[test]
 fn deferred_body_effects_apply_when_driven_and_harmless_await_preserves_evidence() {
     for (body, observation, valid) in [
-        ("", "await future; observe(&value);", true),
-        ("opaque();", "observe(&value); await future;", true),
+        ("", "await future; trusted observe(&value);", true),
+        ("opaque();", "trusted observe(&value); await future;", true),
     ] {
         let source = format!(
             r#"
@@ -178,7 +178,7 @@ fn deferred_completion_guarantees_do_not_escape_a_caught_panic() {
             {{
                 let value = Owner {{ tag = true }};
                 {body}
-                observe(&value);
+                trusted observe(&value);
             }}
         "#
         );
@@ -215,7 +215,7 @@ fn failing_cleanup_does_not_publish_normal_completion_guarantees_to_a_catch() {
             }}
             func caller()
             {{
-                {body} observe();
+                {body} trusted observe();
             }}
         "#
         );
@@ -264,7 +264,7 @@ fn failing_scoped_exit_does_not_publish_guarantees_to_a_catch() {
             }}
             func caller(pos resource: &Resource)
             {{
-                {body} observe();
+                {body} trusted observe();
             }}
         "#
         );

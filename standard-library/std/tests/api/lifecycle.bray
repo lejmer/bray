@@ -103,7 +103,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try trusted std.memory.RawBuffer<BufferElement>(capacity = 2);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -117,9 +117,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    let mut replacement: std.memory.RawBuffer<BufferElement> = try trusted std.memory.RawBuffer<BufferElement>(
-        capacity = 2
-    );
+    let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut replacement,
@@ -146,7 +144,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure(
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try trusted std.memory.RawBuffer<BufferElement>(capacity = 4);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 4);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -205,11 +203,11 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
     let counts = cleanup_counts();
 
     {
-        let mut destination: std.memory.RawBuffer<BufferElement> = try trusted std.memory.RawBuffer<BufferElement>(
+        let mut destination: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(
             capacity = 1
         );
 
-        let mut replacement: std.memory.RawBuffer<BufferElement> = try trusted std.memory.RawBuffer<BufferElement>(
+        let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(
             capacity = 1
         );
 
@@ -418,7 +416,7 @@ trusted func every_owner_ends_once()
 
     let read = cleanup_counts();
 
-    trusted read_owner(&read);
+    read_owner(&read);
 
     assert(core.atomic.load<usize, 1>(&read.finalized) == 67);
     assert(core.atomic.load<usize, 1>(&read.destroyed) == 67);

@@ -34,7 +34,7 @@ struct Blocking
     consume enter() -> Self
         executes(total)
     {
-        trusted announce_blocking(true);
+        announce_blocking(true);
 
         return self;
     }
@@ -42,7 +42,7 @@ struct Blocking
     exit(pos announcement: Self)
         executes(total)
     {
-        trusted announce_blocking(false);
+        announce_blocking(false);
     }
 }
 

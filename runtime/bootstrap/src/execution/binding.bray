@@ -153,7 +153,7 @@ trusted internal func release_driver_binding(pos owner: &bray.runtime.bootstrap.
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     uses(foreign_call, intrinsic)
 {
-    let previous = match consume trusted bray.runtime.bootstrap.host.execution_context(owner.resource.address)
+    let previous = match consume bray.runtime.bootstrap.host.execution_context(owner.resource.address)
     {
         case Ok(value) { yield value; }
         case Error(_) { yield trusted core.target.abort(); }
@@ -173,7 +173,7 @@ trusted internal func release_driver_binding(pos owner: &bray.runtime.bootstrap.
         }
     }
 
-    match consume trusted bray.runtime.bootstrap.host.execution_context(previous)
+    match consume bray.runtime.bootstrap.host.execution_context(previous)
     {
         case Ok(_) {}
         case Error(_) { trusted core.target.abort(); }

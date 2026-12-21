@@ -163,11 +163,11 @@ trusted internal func panic_report_construction(
         )
     );
 
-    report.consumer = trusted consume_address();
+    report.consumer = consume_address();
 
     trusted bray.runtime.bootstrap.pool.report_constructed();
 
-    let mut provider = trusted bray.runtime.bootstrap.provider.resident_reference();
+    let mut provider = bray.runtime.bootstrap.provider.resident_reference();
 
     if trusted bray.runtime.bootstrap.provider.acquire(
         provider_key,
@@ -237,7 +237,7 @@ trusted internal func allocate_message_storage(
         trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
     )
 {
-    return trusted internal bray.runtime.bootstrap.heap.try_buffer<u8>(count);
+    return internal bray.runtime.bootstrap.heap.try_buffer<u8>(count);
 }
 
 trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u8>) -> usize
@@ -260,7 +260,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
 
             let requested = pool.credits + 1;
 
-            yield match consume trusted reserve_records(pool, requested, &mut prepared)
+            yield match consume reserve_records(pool, requested, &mut prepared)
             {
                 case Error(request) { yield request; }
                 case Ok(ready)
@@ -270,8 +270,8 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
                         return 0;
                     }
 
-                    let handle = trusted activate_record(pool);
-                    let entry = trusted record(pool, handle);
+                    let handle = activate_record(pool);
+                    let entry = record(pool, handle);
 
                     entry.message = storage;
 
@@ -280,7 +280,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
             };
         };
 
-        if !trusted bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
         {
             return 0;
         }
@@ -313,7 +313,7 @@ trusted internal func message_storage(
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = count))
     uses(intrinsic)
 {
-    let entry: &mut ReportRecord = trusted record(pool, handle);
+    let entry: &mut ReportRecord = record(pool, handle);
 
     if let ?storage = entry.message
     {
@@ -356,7 +356,7 @@ trusted internal func panic_message_copy(
         return 3;
     }
 
-    let source: DataPointer<u8> = trusted internal std.memory.slice_pointer<u8>(selected, count = count);
+    let source: DataPointer<u8> = internal std.memory.slice_pointer<u8>(selected, count = count);
 
     _ = trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = count);
 
@@ -373,7 +373,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
 
     let storage: std.memory.RawBuffer<u8>? =
     {
-        let entry: &mut ReportRecord = trusted record(pool, handle);
+        let entry: &mut ReportRecord = record(pool, handle);
 
         let previous: std.memory.RawBuffer<u8>? = std.memory.replace<(std.memory.RawBuffer<u8>?)>(
             &mut entry.message,

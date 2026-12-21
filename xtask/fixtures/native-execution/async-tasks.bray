@@ -127,7 +127,7 @@ async func buffer_task()
 trusted async func represented_tasks()
     uses(raw_memory, unchecked_init)
 {
-    let mut owners: std.memory.RawBuffer<TaskOwner> = match trusted std.memory.RawBuffer<TaskOwner>(capacity = 3)
+    let mut owners: std.memory.RawBuffer<TaskOwner> = match std.memory.RawBuffer<TaskOwner>(capacity = 3)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("buffer layout"); }

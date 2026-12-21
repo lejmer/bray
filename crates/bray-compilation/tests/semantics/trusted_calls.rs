@@ -34,7 +34,7 @@ func receives(pos pointer: DataPointer<u8>) {}
 
 trusted func kept() uses(manual_alloc)
 {
-    let region = trusted take_region();
+    let region = take_region();
 
     unrelated();
     trusted core.memory.deallocate(region.pointer, bytes = 8, align = 8);
@@ -42,7 +42,7 @@ trusted func kept() uses(manual_alloc)
 
 trusted func known_elsewhere()
 {
-    let region = trusted take_region();
+    let region = take_region();
 
     unrelated();
     trusted fill(region.other);
@@ -50,7 +50,7 @@ trusted func known_elsewhere()
 
 trusted func given_away()
 {
-    let region = trusted take_region();
+    let region = take_region();
 
     receives(region.pointer);
     unrelated();
@@ -59,7 +59,7 @@ trusted func given_away()
 
 trusted func owned_only_sometimes(pos is_owned: bool)
 {
-    let pointer = trusted maybe_owned(is_owned);
+    let pointer = maybe_owned(is_owned);
 
     unrelated();
     trusted fill(pointer);
@@ -152,7 +152,7 @@ fn looking_at_an_address_changes_nothing_but_lets_other_code_find_the_memory() {
         r#"
 trusted func compared(pos pointer: DataPointer<u8>) uses(intrinsic, raw_memory, unchecked_init)
 {
-    trusted writable(pointer);
+    writable(pointer);
 
     let address = trusted core.target.expose_address<u8>(pointer);
 
@@ -161,7 +161,7 @@ trusted func compared(pos pointer: DataPointer<u8>) uses(intrinsic, raw_memory, 
 
 trusted func exposed(pos pointer: DataPointer<u8>) uses(intrinsic, raw_memory, unchecked_init)
 {
-    trusted writable(pointer);
+    writable(pointer);
 
     let address = trusted core.target.expose_address<u8>(pointer);
 
@@ -273,39 +273,39 @@ trusted func mark(pos counter: &core.atomic.Atomic<u32>) ensures(trusted settled
 func stored(pos counter: &core.atomic.Atomic<u32>) requires(trusted settled(counter = counter))
 {
     look(counter);
-    needs(counter);
+    trusted needs(counter);
     core.atomic.store<u32, 0>(counter, 1);
-    needs(counter);
+    trusted needs(counter);
 }
 
 func shared(pos counter: &core.atomic.Atomic<u32>) requires(trusted settled(counter = counter))
 {
     share(counter);
-    needs(counter);
+    trusted needs(counter);
 }
 
 func whole(pos counter: &Counter)
     requires(trusted settled(counter = &counter.value), trusted fixed(value = &counter.plain), counter.plain > 3)
 {
     share_whole(counter);
-    needs_fixed(&counter.plain);
+    trusted needs_fixed(&counter.plain);
     needs_plain(counter);
-    needs(&counter.value);
+    trusted needs(&counter.value);
 }
 
 func local(pos plain: u32) requires(plain > 3)
 {
     let counter = Counter { value = core.atomic.initialize<u32>(0), plain = plain };
-    trusted mark(&counter.value);
+    mark(&counter.value);
     share_whole(&counter);
     needs_plain(&counter);
-    needs(&counter.value);
+    trusted needs(&counter.value);
 }
 
 func guarded(pos lock: &Lock) requires(trusted held(value = &lock.value))
 {
     share_lock(lock);
-    needs_held(&lock.value);
+    trusted needs_held(&lock.value);
 }
 
 struct Marker {}
@@ -377,7 +377,7 @@ struct Ticketed<T>
     {
         core.atomic.store<u32, 0>(&self.tickets, 1);
         share(&self.tickets);
-        needs_ready(&self.instance);
+        trusted needs_ready(&self.instance);
     }
 }
 
@@ -385,7 +385,7 @@ func ticketed(pos ticketed: &Ticketed<u32>)
 {
     core.atomic.store<u32, 0>(&ticketed.tickets, 1);
     share(&ticketed.tickets);
-    needs_ready(&ticketed.instance);
+    trusted needs_ready(&ticketed.instance);
 }
 "#;
 

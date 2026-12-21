@@ -54,7 +54,7 @@ struct Directory
             ensures(result matches Ok(_))
         }
     {
-        return trusted close_directory(&mut self);
+        return close_directory(&mut self);
     }
 
     trusted destruct()
@@ -78,7 +78,7 @@ struct Directory
             return Error(internal std.io.invalid_transfer_error());
         }
 
-        return trusted directory_next(self.handle);
+        return directory_next(self.handle);
     }
 
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
@@ -88,7 +88,7 @@ struct Directory
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try trusted close_directory(&mut self);
+        try close_directory(&mut self);
 
         return Ok(unit);
     }
@@ -191,7 +191,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
     uses(raw_memory, unchecked_init)
 {
     let mut inline_bytes: [u8; 1024] = [0; 1024];
-    let initial: (u32, usize, PlatformFileMetadata) = try trusted read_directory_entry(handle, &mut inline_bytes[..]);
+    let initial: (u32, usize, PlatformFileMetadata) = try read_directory_entry(handle, &mut inline_bytes[..]);
 
     if initial.0 == 0
     {
@@ -200,7 +200,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
 
     if initial.0 == 1
     {
-        let entry: DirectoryEntry = try trusted directory_entry_from_buffer(&inline_bytes[0..initial.1], initial.2);
+        let entry: DirectoryEntry = try directory_entry_from_buffer(&inline_bytes[0..initial.1], initial.2);
         let mut result: DirectoryEntry? = none;
 
         result = entry;
@@ -212,17 +212,13 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
 
     loop
     {
-        let mut storage: std.memory.RawBuffer<u8> = match trusted std.memory.RawBuffer<u8>(capacity = capacity)
+        let mut storage: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = capacity)
         {
             case Ok(value) { yield value; }
             case Error(_) { return Error(internal std.io.buffer_allocation_error()); }
         };
 
-        let initialized: usize = trusted internal std.memory.fill_spare_bytes(
-            &mut storage,
-            value = 0,
-            count = capacity
-        );
+        let initialized: usize = internal std.memory.fill_spare_bytes(&mut storage, value = 0, count = capacity);
 
         trusted std.memory.set_initialized_count<u8>(&mut storage, count = initialized);
 
@@ -239,7 +235,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
         if observed.0 == 1
         {
             let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
-            let entry: DirectoryEntry = try trusted directory_entry_from_buffer(&bytes[0..observed.1], observed.2);
+            let entry: DirectoryEntry = try directory_entry_from_buffer(&bytes[0..observed.1], observed.2);
             let mut result: DirectoryEntry? = none;
 
             result = entry;

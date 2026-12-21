@@ -30,7 +30,7 @@ internal struct AdmittedStatic
     {
         if self.source
         {
-            let mut outcome = trusted completed_outcome();
+            let mut outcome = completed_outcome();
             let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
             trusted self.admission(1, output);
@@ -48,7 +48,7 @@ trusted internal func completed_outcome() -> bray.runtime.bootstrap.ReportOutcom
     {
         state = bray.runtime.bootstrap.RUN_COMPLETED,
         payload = 0,
-        report = trusted bray.runtime.bootstrap.empty_panic_report()
+        report = bray.runtime.bootstrap.empty_panic_report()
     };
 }
 
@@ -81,14 +81,14 @@ trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
 
     trusted owner.prepare();
 
-    let mut finalized = trusted completed_outcome();
+    let mut finalized = completed_outcome();
     let finalized_output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut finalized);
 
     trusted owner.run_finalizer(finalized_output);
 
     let mut incidents = trusted drain_outcome(finalized_output);
 
-    let mut outcome = trusted completed_outcome();
+    let mut outcome = completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
     let abandoned: u32 = if incidents == 0

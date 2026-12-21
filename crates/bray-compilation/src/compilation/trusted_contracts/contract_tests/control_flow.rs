@@ -209,7 +209,7 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
                 {
                     if stop
                     {
-                        core.target.abort();
+                        trusted core.target.abort();
                     }
                 }
             "#,
@@ -234,8 +234,8 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
             func caller(pos owner: &Owner, pos stop: bool)
                 requires(trusted live(owner))
             {{
-                trusted boundary(stop);
-                observe(owner);
+                boundary(stop);
+                trusted observe(owner);
             }}
             "#
         ));
@@ -276,7 +276,7 @@ fn yielded_owners_preserve_only_common_witnesses() {
         ),
         (
             "if flag { yield produce(1); } else { yield produce(2); }",
-            "let forged = Owner { value = owner.value }; observe(&forged);",
+            "let forged = Owner { value = owner.value }; trusted observe(&forged);",
             false,
         ),
     ] {
@@ -307,7 +307,7 @@ fn yielded_owners_preserve_only_common_witnesses() {
             {{
                 let (mut owner, _) = {expression};
                 {intervening}
-                observe(&owner);
+                trusted observe(&owner);
             }}
         "#
         );
@@ -355,7 +355,7 @@ fn yielded_pairs_do_not_combine_unrelated_owner_authority() {
             func caller(pos flag: bool)
             {{
                 let (left, right) = if flag {{ yield produce(1); }} else {{ {alternative} }};
-                observe(&left, &right);
+                trusted observe(&left, &right);
             }}
         "#
         );
@@ -400,7 +400,7 @@ fn yielded_generic_ownership_does_not_destroy_the_returned_value() {
             requires(trusted live(owner = owner))
         {
             let value = take<T>(pending);
-            observe(owner);
+            trusted observe(owner);
             return value;
         }
     "#,
@@ -473,7 +473,7 @@ fn construction_inputs_preserve_authority_without_forgery_or_repairing_pairs() {
                         panic("missing right");
                     }}
                 }};
-                observe(&held_left, &held_right);
+                trusted observe(&held_left, &held_right);
             }}
         "#
         );

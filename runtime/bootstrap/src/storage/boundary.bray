@@ -75,14 +75,14 @@ trusted internal func admit_value(pos descriptor: Descriptor, pos destination: D
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            yield match consume trusted admit_locked(guard.get(), descriptor, &mut prepared)
+            yield match consume admit_locked(guard.get(), descriptor, &mut prepared)
             {
                 case Ok(lease) { return lease; }
                 case Error(request) { yield request; }
             };
         };
 
-        if !trusted bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
         {
             return empty_lease();
         }
@@ -100,7 +100,7 @@ trusted internal func admit_locked(
         return Ok(empty_lease());
     }
 
-    let index = match consume trusted register(pool, descriptor, prepared)
+    let index = match consume register(pool, descriptor, prepared)
     {
         case Ok(index) { yield index; }
         case Error(request) { return Error(request); }
@@ -112,7 +112,7 @@ trusted internal func admit_locked(
     }
 
     {
-        let values = trusted shapes(pool);
+        let values = shapes(pool);
         let shape = &mut values[index - 1];
         let limit: usize = std.numeric.USIZE_MAX;
 
@@ -123,7 +123,7 @@ trusted internal func admit_locked(
 
         let requested: usize = shape.credits + 1;
 
-        match consume trusted reserve(shape, requested, prepared)
+        match consume reserve(shape, requested, prepared)
         {
             case Ok(ready)
             {
@@ -138,7 +138,7 @@ trusted internal func admit_locked(
 
     pool.remaining_epochs -= 1;
 
-    return Ok(trusted reserve_lease(pool, index));
+    return Ok(reserve_lease(pool, index));
 }
 
 @abi(c)
@@ -163,7 +163,7 @@ trusted internal func activate(
     let value: Descriptor = trusted std.memory.read<Descriptor>(descriptor);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    return trusted activate_value(guard.get(), &lease, &value);
+    return activate_value(guard.get(), &lease, &value);
 }
 
 @abi(c)
@@ -204,5 +204,5 @@ trusted internal func retire_value(pos lease: &Lease, pos pointer: DataPointer<L
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    return trusted release_value(guard.get(), lease);
+    return release_value(guard.get(), lease);
 }

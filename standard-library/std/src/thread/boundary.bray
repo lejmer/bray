@@ -11,7 +11,7 @@ trusted internal func await_thread_identity<T>(
     pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
 ) -> u64
 {
-    let value: &ThreadControl = trusted internal thread_control<T>(pointer);
+    let value: &ThreadControl = internal thread_control<T>(pointer);
     let mut identity: u64 = value.identity.load(order = std.atomic.LoadOrder.Acquire);
 
     while identity == 0
@@ -60,7 +60,7 @@ trusted internal func thread_storage_control_pointer<T>(
     pos pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>>,
 ) -> DataPointer<ThreadControl>
 {
-    let control: &ThreadControl = trusted internal thread_control<T>(pointer);
+    let control: &ThreadControl = internal thread_control<T>(pointer);
 
     return std.memory.address_of<ThreadControl>(control);
 }
@@ -112,7 +112,7 @@ trusted internal func allocate_thread_value<T>(pos value: T) -> DataPointer<Tran
         )
         executes(pure, total) {};
 
-    trusted authorize(pointer);
+    authorize(pointer);
 
     trusted std.memory.write<TransferredThreadValue<T>>(pointer, owner);
 

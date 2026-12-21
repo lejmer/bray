@@ -48,7 +48,7 @@ trusted internal func synchronization_pointer() -> DataPointer<Synchronization>
     )
     executes(total)
 {
-    return std.memory.uninit_pointer<Synchronization>(trusted bray.runtime.bootstrap.domain.synchronization_storage());
+    return std.memory.uninit_pointer<Synchronization>(bray.runtime.bootstrap.domain.synchronization_storage());
 }
 
 trusted internal func initialized() -> bool

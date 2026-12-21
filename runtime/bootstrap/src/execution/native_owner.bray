@@ -78,14 +78,14 @@ trusted internal func native_owner_current(pos output: DataPointer<Owner>) -> u3
     requires(trusted native_owner_output(pointer = output))
     ensures(result != 0 || trusted native_owner_slot(owner = &output))
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }
@@ -119,9 +119,9 @@ trusted internal func native_owner_worker(pos input: DataPointer<Owner>) -> u32
     uses(intrinsic)
 {
     let owner = trusted borrow_native_owner(&input);
-    let selected = trusted current();
+    let selected = current();
 
-    if selected.status != 0 || !has_execution(&selected)
+    if selected.status != 0 || !trusted has_execution(&selected)
     {
         return 0;
     }
@@ -149,7 +149,7 @@ trusted internal func native_owner_detach(pos input: DataPointer<Owner>)
 
     if let ?service = pool
     {
-        bray.runtime.bootstrap.worker.detach(service);
+        trusted bray.runtime.bootstrap.worker.detach(service);
     }
 }
 
@@ -171,7 +171,7 @@ trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos sc
             trusted retained(owner = &result.execution),
             trusted pinned(owner = &result.execution)
         )
-        uses(raw_memory, intrinsic)
+        uses(raw_memory)
     {
         let pointer = trusted std.memory.read<DataPointer<Owner>>(std.memory.address_of<DataPointer<Owner>>(input));
 
@@ -217,15 +217,15 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
 {
     let same =
     {
-        let selected = trusted current();
+        let selected = current();
 
-        yield selected.status == 0 && has_execution(&selected) && trusted core.target.address_equal<Domain>(
+        yield selected.status == 0 && trusted has_execution(&selected) && trusted core.target.address_equal<Domain>(
             bound_execution(&selected).pointer.address,
             owner.execution.pointer.address
         );
     };
 
-    let mut scope = trusted entry_scope(!same);
+    let mut scope = entry_scope(!same);
 
     if same || scope.status != 0
     {
@@ -241,9 +241,9 @@ trusted internal func owner_entry_scope(pos owner: &Owner) -> EntryScope
         return scope;
     }
 
-    let selected = trusted current();
+    let selected = current();
 
-    if selected.status != 0 || has_execution(&selected)
+    if selected.status != 0 || trusted has_execution(&selected)
     {
         trusted core.target.abort();
     }
@@ -279,7 +279,7 @@ trusted internal func native_owner_scope_enter(
     )
     ensures(trusted native_scope_initialized(owner = &storage), trusted native_owner_slot(owner = &owner))
 {
-    trusted validate_native_scope(bytes, align);
+    validate_native_scope(bytes, align);
 
     let scope = trusted owner_entry_scope(borrow_native_owner(&owner));
 

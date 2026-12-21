@@ -15,14 +15,14 @@ trusted internal func deadlines_startup() -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = trusted current();
+    let selected = current();
 
     if selected.status != 0
     {
         return selected.status;
     }
 
-    if !has_execution(&selected)
+    if !trusted has_execution(&selected)
     {
         return 1;
     }
@@ -46,19 +46,19 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
         return 4;
     }
 
-    match consume trusted value.deadlines.claim()
+    match consume value.deadlines.claim()
     {
         case none { return 0; }
         case ?attempt
         {
-            match consume bray.runtime.bootstrap.deadline.create_execution(
+            match consume trusted bray.runtime.bootstrap.deadline.create_execution(
                 trusted pin(owner),
                 value.configuration.timers
             )
             {
                 case Ok(service)
                 {
-                    _ = trusted attempt.publish(service);
+                    _ = attempt.publish(service);
 
                     return 0;
                 }
