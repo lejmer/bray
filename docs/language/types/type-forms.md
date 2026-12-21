@@ -1129,8 +1129,8 @@ struct Node
 }
 ```
 
-A type can't contain itself again for generic arguments that contain the earlier ones, with at least one strictly
-larger. This also holds when the path crosses an owning indirection boundary.
+A type can't contain ever larger versions of itself. This also holds when the path crosses an owning indirection
+boundary.
 
 ```bray
 struct Node<T>
