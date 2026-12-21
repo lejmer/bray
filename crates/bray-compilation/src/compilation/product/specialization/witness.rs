@@ -184,7 +184,7 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        Ok(requirements)
+        Ok(requirements.into_iter().map(|requirement| requirement.required).collect())
     }
 
     pub(super) fn concrete_codegen_demand_witnesses(

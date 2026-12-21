@@ -11,14 +11,24 @@ use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// An implementation that a constraint of a declaration needs.
+#[derive(Clone, Copy)]
+pub(in crate::compilation) struct ConstraintRequirement {
+    /// What the constraint asks for, in terms of the declaration's own generic parameters.
+    pub(in crate::compilation) constraint: ImplementationRequirementKey,
+    /// The same for some generic arguments.
+    pub(in crate::compilation) required: ImplementationRequirementKey,
+}
+
 impl Compilation {
-    /// Returns the implementations that the constraints of a declaration need for some generic arguments.
+    /// Returns the implementations that the constraints of a declaration need for some generic arguments, each with what
+    /// the constraint itself asks for.
     pub(in crate::compilation) fn constraint_requirements(
         &self,
         owner: GenericOwnerId,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<ImplementationRequirementKey>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Vec<ConstraintRequirement>>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
 
@@ -49,6 +59,8 @@ impl Compilation {
         // The constraint of a built-in implementation for tuples asks one requirement of each element.
         for substitution in self.element_substitutions(owner.symbol(), substitution)? {
             for (subject, application) in asked.iter().copied() {
+                let constraint = ImplementationRequirementKey::new(subject, application);
+
                 let subject = values
                     .substitute_type(subject, substitution)
                     .map_err(FactQueryError::SemanticValueStore)?;
@@ -65,7 +77,10 @@ impl Compilation {
                     continue;
                 }
 
-                requirements.push(ImplementationRequirementKey::new(subject, application));
+                requirements.push(ConstraintRequirement {
+                    constraint,
+                    required: ImplementationRequirementKey::new(subject, application),
+                });
             }
         }
 

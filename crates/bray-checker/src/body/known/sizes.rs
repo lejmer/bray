@@ -13,7 +13,7 @@ use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::promises::PromisedEffect;
 use crate::body::recursion::{
-    CallSizes, CalledWith, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall, SizeChange,
+    CallSizes, CalledWith, InputChanges, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall, SizeChange,
 };
 use crate::body::terms::constant_term;
 use crate::execution_guarantees::Facts;
@@ -32,43 +32,105 @@ impl BodyPremises<'_> {
         let mut found = Vec::new();
 
         for call in calls {
-            let with = self.called_with(call);
+            let mut compared = CallSizes::unknown(caller, call.callee, source(self.unit, call.location));
+
+            if let CalledWith::Through { with, changes } = &call.with {
+                let passed = changes.after(&self.contents_changes(call.location, with, &inputs));
+                let happens = !self.facts_while_total(known, call.location, &inputs)?.is_empty();
+
+                compared.changes = passed.of_sizes(&sizes[caller], &sizes[call.callee]);
+                found.extend(happens.then_some(compared));
+
+                continue;
+            }
+
+            let with = self.called_with(call.location, &call.with);
             let results = self.results_at(known, call.location);
 
-            // What ends inside of a value is a part of it.
-            let inside = matches!(call.with, CalledWith::Ended { inside: true, .. });
-
-            for promise in self.clauses.promises {
-                if promise.effect != PromisedEffect::Total {
-                    continue;
-                }
-
-                let mut facts = self.at(known, call.location);
-
-                for condition in self.decoded(&promise.entry, &inputs)? {
-                    self.held(&condition).for_each(|fact| self.add(&mut facts, &fact));
-                }
-
-                if facts.contradict(&self.groups) {
-                    continue;
-                }
-
-                let mut compared = CallSizes::unknown(caller, call.callee, source(self.unit, call.location));
-
+            for mut facts in self.facts_while_total(known, call.location, &inputs)? {
                 let passed = PassedInputs {
                     start: &inputs,
                     next: &with,
-                    inside,
+                    inside: call.with.is_inside(),
                     results: &results,
                 };
 
-                compared.changes = self.changes(&mut facts, &sizes[caller], &sizes[call.callee], passed);
-
-                found.push(compared);
+                found.push(CallSizes {
+                    changes: self.changes(&mut facts, &sizes[caller], &sizes[call.callee], passed),
+                    ..compared.clone()
+                });
             }
         }
 
         Ok(found)
+    }
+
+    /// Returns what holds at a location where each promise of the body to be `total` applies, without those promises that
+    /// say that control never gets there.
+    fn facts_while_total(
+        &self,
+        known: &KnownFacts,
+        location: BodyLocation,
+        inputs: &[ExecutionCondition],
+    ) -> Result<Vec<Facts>, SemanticValueStoreError> {
+        let mut found = Vec::new();
+
+        for promise in self.clauses.promises {
+            if promise.effect != PromisedEffect::Total {
+                continue;
+            }
+
+            let mut facts = self.at(known, location);
+
+            for condition in self.decoded(&promise.entry, inputs)? {
+                self.held(&condition).for_each(|fact| self.add(&mut facts, &fact));
+            }
+
+            if !facts.contradict(&self.groups) {
+                found.push(facts);
+            }
+        }
+
+        Ok(found)
+    }
+
+    /// Returns how what the body passes on at some locations compares to what the body gets, or `None` for a location that
+    /// control never gets to while the body promises to be `total`.
+    pub(in crate::body) fn input_changes(
+        &self,
+        known: &KnownFacts,
+        calls: &[(BodyLocation, CalledWith)],
+    ) -> Result<Vec<Option<InputChanges>>, SemanticValueStoreError> {
+        let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
+
+        calls
+            .iter()
+            .map(|(location, with)| {
+                let happens = !self.facts_while_total(known, *location, &inputs)?.is_empty();
+
+                Ok(happens.then(|| self.contents_changes(*location, with, &inputs)))
+            })
+            .collect()
+    }
+
+    /// Returns how what each input of called code contains compares to what each input of the body contains.
+    fn contents_changes(
+        &self,
+        location: BodyLocation,
+        with: &CalledWith,
+        inputs: &[ExecutionCondition],
+    ) -> InputChanges {
+        InputChanges(
+            self.called_with(location, with)
+                .iter()
+                .map(|next| {
+                    inputs
+                        .iter()
+                        .map(|start| contents_change(start, next, with.is_inside()))
+                        .collect()
+                })
+                .collect(),
+        )
     }
 
     /// Returns how the sizes of the inputs where the body returns compare to those where it started, at each of some
@@ -106,21 +168,21 @@ impl BodyPremises<'_> {
             .collect()
     }
 
-    /// Returns what the inputs of a called declaration hold when the call starts, as far as it's known.
-    fn called_with(&self, call: &RecursiveCall) -> Vec<ExecutionCondition> {
-        match &call.with {
-            CalledWith::Operands => {
-                let BodyLocation::Operation(id) = call.location else {
+    /// Returns what the inputs of called code hold when the call starts, as far as it's known.
+    fn called_with(&self, location: BodyLocation, with: &CalledWith) -> Vec<ExecutionCondition> {
+        match with {
+            CalledWith::Operands { .. } => {
+                let BodyLocation::Operation(id) = location else {
                     panic!("only an operation has operands for a call");
                 };
 
                 self.terms
-                    .at(call.location, |terms| StartedCall::new(id, self.operation(id), terms).before())
+                    .at(location, |terms| StartedCall::new(id, self.operation(id), terms).before())
             }
             CalledWith::Ended { place, .. } => {
-                vec![self.terms.observed_at(call.location, &MirOperand::Copy(place.clone()))]
+                vec![self.terms.observed_at(location, &MirOperand::Copy(place.clone()))]
             }
-            CalledWith::Anything => Vec::new(),
+            CalledWith::Through { .. } | CalledWith::Anything => Vec::new(),
         }
     }
 
@@ -157,18 +219,9 @@ impl BodyPremises<'_> {
     ) -> SizeChange {
         match (before, size) {
             (InputSize::Contents(before), InputSize::Contents(size)) => {
-                let (Some(start), Some(next)) = (input(start, *before), input(next, *size)) else {
-                    return SizeChange::Unknown;
-                };
-
-                if next.contains_unknown() || start.contains_unknown() {
-                    SizeChange::Unknown
-                } else if is_part(next, start) || inside && next == start {
-                    SizeChange::Smaller
-                } else if next == start {
-                    SizeChange::NotLarger
-                } else {
-                    SizeChange::Unknown
+                match (input(start, *before), input(next, *size)) {
+                    (Some(start), Some(next)) => contents_change(start, next, inside),
+                    _ => SizeChange::Unknown,
                 }
             }
             (InputSize::Amount(before), InputSize::Amount(size))
@@ -269,6 +322,20 @@ struct PassedInputs<'a> {
     /// Whether the called declaration gets something inside of the value that it is passed.
     inside: bool,
     results: &'a CalculatedFrom,
+}
+
+/// Returns how what a value contains compares to what another one contained. `inside` says that something inside of it
+/// counts.
+fn contents_change(start: &ExecutionCondition, next: &ExecutionCondition, inside: bool) -> SizeChange {
+    if next.contains_unknown() || start.contains_unknown() {
+        SizeChange::Unknown
+    } else if is_part(next, start) || inside && next == start {
+        SizeChange::Smaller
+    } else if next == start {
+        SizeChange::NotLarger
+    } else {
+        SizeChange::Unknown
+    }
 }
 
 fn input(inputs: &[ExecutionCondition], position: u32) -> Option<&ExecutionCondition> {

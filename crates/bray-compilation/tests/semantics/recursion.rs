@@ -280,6 +280,105 @@ fn an_implementation_can_be_called_back_through_a_constraint() {
 }
 
 #[test]
+fn recursion_through_generic_code_ends_when_every_call_goes_deeper() {
+    assert_broken(
+        r#"
+            trait Same { func same(pos other: &Self) -> bool executes(total); }
+
+            struct List<T> { first: T; second: T; }
+
+            impl List<T>(Same) with(T: Same) {
+                func same(pos other: &Self) -> bool executes(total)
+                {
+                    return self.first.same(&other.first) && compare<T>(&self.second, &other.second);
+                }
+            }
+
+            func compare<T>(pos left: &T, pos right: &T) -> bool with(T: Same) executes(total) { return left.same(right); }
+
+            union Tree { Leaf(pos value: u32); Node(pos children: box List<Tree>); }
+
+            impl Tree(Same) {
+                func same(pos other: &Self) -> bool executes(total)
+                {
+                    match self {
+                        case .Leaf(_) { return true; }
+                        case .Node(box(mine)) {
+                            match other {
+                                case .Leaf(_) { return false; }
+                                case .Node(box(theirs)) { return mine.same(&theirs); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            struct Whole { id: u32; }
+            impl Whole(Same) { func same(pos other: &Self) -> bool executes(total) { return compare<Whole>(&self, other); } }
+
+            struct Rebuilt { id: u32; }
+
+            impl Rebuilt(Same) {
+                func same(pos other: &Self) -> bool executes(total)
+                {
+                    let list: List<Rebuilt> = { first = { id = 1 }, second = { id = 2 } };
+
+                    return list.same(&list);
+                }
+            }
+        "#,
+        &[
+            ("total", "compare<Whole>(&self, other)"),
+            ("total", "list.same(&list)"),
+        ],
+    );
+}
+
+#[test]
+fn a_built_in_comparison_goes_deeper_into_its_operands() {
+    assert_broken(
+        r#"
+            struct Node { value: u32; next: (box Node)?; }
+
+            impl Node(Equatable<Node>) {
+                func equals(pos rhs: &Node) -> bool executes(pure, total)
+                {
+                    return self.value == rhs.value && self.next == rhs.next;
+                }
+            }
+
+            struct Wrapped { value: u32; }
+
+            impl Wrapped(Equatable<Wrapped>) {
+                func equals(pos rhs: &Wrapped) -> bool executes(pure, total)
+                {
+                    let pair = (Wrapped { value = 1 }, 2);
+
+                    return pair == pair;
+                }
+            }
+        "#,
+        &[("total", "pair == pair")],
+    );
+}
+
+#[test]
+fn a_generic_member_can_call_back_what_it_gets() {
+    assert_broken(
+        r#"
+            trait Visit { func visit<U>(pos value: &U) with(U: Visit) executes(total); }
+
+            struct Asks { id: u32; }
+            impl Asks(Visit) { func visit<U>(pos value: &U) with(U: Visit) executes(total) { value.visit<Asks>(&self); } }
+
+            struct Ends { id: u32; }
+            impl Ends(Visit) { func visit<U>(pos value: &U) with(U: Visit) executes(total) {} }
+        "#,
+        &[("total", "value.visit<Asks>(&self)")],
+    );
+}
+
+#[test]
 fn default_bodies_of_a_trait_can_call_each_other() {
     assert_broken(
         r#"

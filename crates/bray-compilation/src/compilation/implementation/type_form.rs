@@ -59,6 +59,7 @@ impl Compilation {
 
         let parts = requirements
             .into_iter()
+            .map(|requirement| requirement.required)
             .filter(|requirement| {
                 AnySymbolId::from(values.trait_application_data(requirement.trait_application()).definition())
                     == trait_symbol
