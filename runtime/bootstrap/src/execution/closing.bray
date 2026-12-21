@@ -5,6 +5,7 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
+using internal std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 
@@ -188,7 +189,7 @@ trusted internal func disarm_driver_attachment(pos owner: bray.runtime.bootstrap
     // The actual native exit consumes this epoch, including its outstanding
     // acquisition. Transfer the retired carrier to inert storage so its
     // ordinary destructor cannot request a second attachment exit.
-    _ = core.memory.uninit_from<(bray.runtime.bootstrap.host.attachment.Owner?)>(owner);
+    _ = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(owner);
 }
 
 @abi(c)

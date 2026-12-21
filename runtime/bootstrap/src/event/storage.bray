@@ -67,7 +67,7 @@ trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Refe
         pointer,
         {
             references = core.atomic.initialize<usize>(1),
-            state = core.memory.uninit_from<State>(
+            state = internal std.memory.store_without_cleanup<State>(
                 {
                     generation = 0,
                     closed = false,

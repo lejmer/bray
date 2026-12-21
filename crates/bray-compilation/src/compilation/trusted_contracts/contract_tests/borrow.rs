@@ -1,4 +1,5 @@
 use super::fixtures::assert_lowers_without_errors;
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use crate::test_support::compilation;
 use bray_diagnostics::DiagnosticKind;
 
@@ -12,10 +13,10 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
         ("Data", "Data { value = 1 }"),
         ("OtherPayload", "OtherPayload { marker = OtherMarker {}, value = 1 }"),
         ("[u32; 2]", "[1, 2]"),
-        ("Uninit<[u32; 2]>", "core.memory.uninit_from<[u32; 2]>([1, 2])"),
+        ("Uninit<[u32; 2]>", "trusted kept<[u32; 2]>([1, 2])"),
         (
             "Uninit<Payload>",
-            "core.memory.uninit_from<Payload>(Payload { marker = Marker {}, value = 1 })",
+            "trusted kept<Payload>(Payload { marker = Marker {}, value = 1 })",
         ),
         ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
@@ -73,6 +74,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                     r#"
             trusted module app;
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
             using core.target;
             struct Marker
             {{

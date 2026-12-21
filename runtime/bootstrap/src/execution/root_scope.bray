@@ -5,6 +5,7 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
+using internal std.memory;
 using std.numeric;
 using std.memory.function;
 using internal bray.runtime.bootstrap.heap;
@@ -127,7 +128,10 @@ trusted internal func nested_context(
 
     value.lanes = active.lanes;
     value.worker_attached = active.worker_attached;
-    value.binding = core.memory.uninit_from<(Binding?)>(trusted pin_binding(trusted pin(bound_execution(parent))));
+
+    value.binding = internal std.memory.store_without_cleanup<(Binding?)>(
+        trusted pin_binding(trusted pin(bound_execution(parent)))
+    );
 
     return value;
 }

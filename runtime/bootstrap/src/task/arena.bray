@@ -128,7 +128,7 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
             allocation = allocation,
             references = core.atomic.initialize<usize>(1),
             identity = identity,
-            entries = core.memory.uninit_from<Entries>(
+            entries = internal std.memory.store_without_cleanup<Entries>(
                 {
                     slabs = none,
                     free = 0,

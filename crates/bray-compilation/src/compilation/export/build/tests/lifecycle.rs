@@ -1,3 +1,4 @@
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::ConstantEvaluationLimits;
 use bray_ir::{MirOperationKind, MirProjectionKind};
@@ -2064,7 +2065,7 @@ fn static_formation_defers_retained_cleanup_but_rejects_temporary_cleanup() {
                 {
                 };
 
-                yield core.memory.uninit_from<Wrapper>(
+                yield trusted kept<Wrapper>(
                     {
                         value = prepared
                     }
@@ -2087,9 +2088,10 @@ fn static_formation_defers_retained_cleanup_but_rejects_temporary_cleanup() {
     ] {
         let source = format!(
             r#"
-            module api;
+            trusted module api;
 
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
 
             struct Resource
             {{

@@ -1,4 +1,4 @@
-use crate::test_support::compilation;
+use crate::test_support::{CLEANUP_TAKEOVER_SOURCE, compilation};
 use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 
 /// Returns each error of a source, with the hints that it gives.
@@ -203,4 +203,27 @@ fn a_static_of_an_endless_type_reports_only_the_type() {
             vec![DiagnosticNoteKind::ContainSameOrSmallerTypes],
         )]
     );
+}
+
+#[test]
+fn a_static_without_an_initializer_reports_only_the_missing_initializer() {
+    for declaration in [
+        "static Pending: u32;",
+        "@thread_local static Pending: u32;",
+        "static Pending: u32 = ;",
+    ] {
+        let reported = errors(declaration);
+
+        assert_eq!(reported.len(), 1, "{declaration}: {reported:?}");
+        assert_eq!(reported[0].0, DiagnosticKind::SyntaxExpectedToken, "{declaration}");
+    }
+}
+
+#[test]
+fn a_static_can_start_its_initializer_with_a_trust_boundary() {
+    let source = format!(
+        "trusted module app;\nusing core.memory;\n{CLEANUP_TAKEOVER_SOURCE}\nstatic Stored: Uninit<u32> = trusted kept<u32>(3);\n"
+    );
+
+    bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
 }

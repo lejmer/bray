@@ -9,6 +9,7 @@ fn in_place_write_returns_initialized_borrowed_storage() {
     let compilation = standard_memory_compilation(
         r#"trusted module std.test;
 
+        using core.memory;
         using std.memory;
 
         func main()
@@ -16,7 +17,15 @@ fn in_place_write_returns_initialized_borrowed_storage() {
             let mut storage: Uninit<u32> = std.memory.uninit<u32>();
             {
                 let mut placement = std.memory.in_place<u32>(&mut storage);
-                let placed: &mut u32 = placement.write(42);
+                let value: u32 = 42;
+
+                let take_over = trusted lambda(pos value: &u32)
+                    ensures(trusted core.memory.cleanup_taken_over<u32>(value = value))
+                    executes(pure, total) {};
+
+                take_over(&value);
+
+                let placed: &mut u32 = placement.write(value);
 
                 assert(placed == 42);
             };
@@ -173,6 +182,7 @@ fn terminal_destructor_rejects_protected_payload_initialization() {
         r#"
         trusted module std.test;
 
+        using core.memory;
         using std.memory;
 
         struct Child
@@ -186,12 +196,15 @@ fn terminal_destructor_rejects_protected_payload_initialization() {
 
             trusted destruct()
             {
-                _ = std.memory.uninit_write<Child>(
-                    &mut self.slot,
-                    Child
-                    {
-                    }
-                );
+                let child = Child {};
+
+                let take_over = trusted lambda(pos value: &Child)
+                    ensures(trusted core.memory.cleanup_taken_over<Child>(value = value))
+                    executes(pure, total) {};
+
+                take_over(&child);
+
+                _ = std.memory.uninit_write<Child>(&mut self.slot, child);
 
                 _ = trusted std.memory.move_initialized<Child>(&mut self.slot);
             }

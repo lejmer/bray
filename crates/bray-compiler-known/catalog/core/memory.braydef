@@ -283,6 +283,7 @@ scope CoreMemory at core.memory {
 
         surface {
             const func uninit_from<T>(pos value: T) -> Uninit<T>
+                requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
                 ensures(trusted core.memory.uninit_initialized<T>(storage = &result))
                 executes(pure, total);
         }
@@ -387,6 +388,7 @@ scope CoreMemory at core.memory {
                 pos storage: &mut Uninit<T>,
                 pos value: T,
             ) -> &mut T
+                requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
                 ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
         }
     }

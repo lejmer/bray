@@ -33,7 +33,7 @@ fn protected_static_contents_preserve_relocations_without_implicit_cleanup() {
         }
 
         static VALUE: i32 = 73;
-        static PROTECTED: Uninit<Resource> = core.memory.uninit_from<Resource>(
+        static PROTECTED: Uninit<Resource> = trusted kept<Resource>(
             Resource { pointer = &VALUE }
         );
 
@@ -43,7 +43,7 @@ fn protected_static_contents_preserve_relocations_without_implicit_cleanup() {
         }
     "#;
 
-    let (backend, plan) = runtime_native_plan(source);
+    let (backend, plan) = runtime_native_plan(&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat());
 
     let statics = plan
         .mappings()
@@ -516,8 +516,9 @@ fn static_admission_counts_repeated_constant_owners() {
 #[ignore = "tier:native"]
 fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
     let (_, plan) = runtime_native_plan(
-        r#"
-            module app;
+        &[
+            r#"
+            trusted module app;
             using core.memory;
 
             struct Resource
@@ -531,11 +532,14 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
             static NUMBER: i32 = 7;
             static VALUE: StaticSlot = StaticSlot
             {
-                contents = core.memory.uninit_from<Resource>(Resource { value = &NUMBER })
+                contents = trusted kept<Resource>(Resource { value = &NUMBER })
             };
 
             func main() { let storage = &VALUE; }
         "#,
+            crate::test_support::CLEANUP_TAKEOVER_SOURCE,
+        ]
+        .concat(),
     );
 
     let mappings = plan

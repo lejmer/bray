@@ -141,8 +141,8 @@ trusted internal func place_state(pos state: State, pos descriptor: bray.runtime
         {
             descriptor = descriptor,
             requirements = state.glue.requirements,
-            storage = std.memory.uninit_from<State>(state),
-            outcomes = std.memory.uninit_from<Outcomes>(empty_outcomes())
+            storage = internal std.memory.store_without_cleanup<State>(state),
+            outcomes = internal std.memory.store_without_cleanup<Outcomes>(empty_outcomes())
         }
     );
 }

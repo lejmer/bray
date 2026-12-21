@@ -8,6 +8,7 @@ using internal std.platform;
 using std.task;
 using std.atomic;
 using std.memory;
+using internal std.memory;
 using std.memory.function;
 using std.run;
 
@@ -273,7 +274,8 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
 
     let result_pointer: DataPointer<Uninit<T>> = core.memory.guarded_address<Uninit<T>>(&storage.value.result);
     let result: &mut Uninit<T> = trusted internal transferred_value<Uninit<T>>(result_pointer);
-    _ = std.memory.uninit_write<T>(result, value);
+
+    result.* = internal std.memory.store_without_cleanup<T>(value);
 }
 
 @abi(c)

@@ -5,6 +5,7 @@ using core.memory;
 using std.channel.owner;
 using std.collection;
 using std.memory;
+using internal std.memory;
 using std.sync;
 using internal std.collection.ring;
 
@@ -99,7 +100,7 @@ internal struct ChannelState<T>
         authorize_prefix(&values.storage, length);
         trusted std.memory.set_initialized_count<Uninit<T>>(&mut values.storage, count = length);
 
-        let transferred = std.memory.uninit_from<std.memory.RawBuffer<Uninit<T>>>(values.storage);
+        let transferred = internal std.memory.store_without_cleanup<std.memory.RawBuffer<Uninit<T>>>(values.storage);
 
         let pointer = trusted std.memory.reinterpret<std.memory.RawBuffer<T>, std.memory.RawBuffer<Uninit<T>>>(
             std.memory.uninit_pointer<std.memory.RawBuffer<Uninit<T>>>(&transferred),
@@ -185,7 +186,7 @@ internal struct ChannelState<T>
 
         self.length += 1;
 
-        _ = std.memory.uninit_write<T>(slot, trusted pending.take());
+        slot.* = internal std.memory.store_without_cleanup<T>(trusted pending.take());
     }
 
     trusted mut func take_message() -> T

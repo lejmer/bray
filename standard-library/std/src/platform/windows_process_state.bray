@@ -3,6 +3,7 @@ trusted internal module std.platform;
 
 using core.memory;
 using std.memory;
+using internal std.memory;
 using std.numeric;
 using std.os.windows;
 
@@ -457,7 +458,7 @@ trusted internal func native_environment() -> EnvironmentBlock
     {
         identity = NativeTextOwner {},
         pointer = pointer,
-        current = std.memory.uninit_from<DataPointer<u16>>(pointer)
+        current = internal std.memory.store_without_cleanup<DataPointer<u16>>(pointer)
     };
 }
 

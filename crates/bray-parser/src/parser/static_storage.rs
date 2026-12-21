@@ -32,7 +32,11 @@ impl Parser {
         let mut builder = StaticDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_static_directives(self.parse_static_directives());
-        builder.push_static_declaration_modifiers(self.parse_static_declaration_modifiers());
+
+        let modifiers = self.parse_static_declaration_modifiers();
+        let is_foreign = modifiers.extern_token().is_some();
+
+        builder.push_static_declaration_modifiers(modifiers);
         builder.push_static_keyword(self.expect(SyntaxKind::StaticKeyword));
 
         if self.at(SyntaxKind::MutKeyword) {
@@ -52,10 +56,14 @@ impl Parser {
         builder.push_type_expression(self.parse_type_expression_until(&mut at_type_boundary));
         self.parse_with_clauses(&mut builder, Parser::at_static_constraint_boundary);
 
-        if self.at(SyntaxKind::EqualsToken) {
-            builder.push_equals_token(self.expect(SyntaxKind::EqualsToken));
+        // Only a foreign static has no initializer.
+        if !is_foreign || self.at(SyntaxKind::EqualsToken) {
+            let equals_token = self.expect(SyntaxKind::EqualsToken);
+            let equals_missing = equals_token.is_missing();
 
-            if !self.at_static_initializer_boundary() {
+            builder.push_equals_token(equals_token);
+
+            if !equals_missing || !self.at_static_initializer_boundary() {
                 let mut at_initializer_boundary = Parser::at_static_initializer_boundary;
 
                 builder.push_expression(self.parse_non_assignment_expression_until(&mut at_initializer_boundary));
@@ -130,7 +138,7 @@ impl Parser {
     }
 
     fn at_static_initializer_boundary(&mut self) -> bool {
-        self.at_any(&STATIC_INITIALIZER_BOUNDARY_KINDS) || self.at_static_following_item_start()
+        self.at_static_declaration_end() && !self.starts_initializer_with_modifier()
     }
 
     fn at_static_declaration_end(&mut self) -> bool {
@@ -166,6 +174,7 @@ impl Parser {
 
 #[cfg(test)]
 mod tests {
+    use bray_diagnostics::{Diagnostic, DiagnosticKind};
     use bray_syntax::{SyntaxKind, SyntaxText};
     use bray_testing::test_source_store;
 
@@ -260,9 +269,49 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(declarations.len(), 2);
-        assert!(declarations[0].expression().is_none());
         assert_eq!(declarations[1].full_text(), "static Second: u32 = 2;");
         assert!(!result.diagnostics().is_empty());
+    }
+
+    #[test]
+    fn parser_reports_a_static_without_an_initializer() {
+        let sources = test_source_store(["module app; static First: u32;"]);
+        let result = parse_compilation_unit(&sources);
+        let kinds = result.diagnostics().iter().map(Diagnostic::kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, [DiagnosticKind::SyntaxExpectedToken]);
+    }
+
+    #[test]
+    fn initializers_can_start_with_the_modifier_of_a_declaration() {
+        for declaration in ["static Value: u32 = ", "const Value: u32 = "] {
+            for initializer in [
+                "trusted read()",
+                "internal read()",
+                "trusted internal read()",
+                "1 + trusted read()",
+            ] {
+                let source = format!("module app; {declaration}{initializer}; trusted func read() -> u32 {{}}");
+                let sources = test_source_store([source.as_str()]);
+                let result = parse_compilation_unit(&sources);
+                let source_unit = &result.syntax_tree().root().source_units()[0];
+
+                assert!(result.diagnostics().is_empty(), "{source}: {:?}", result.diagnostics());
+                assert_eq!(source_unit.function_declarations().count(), 1, "{source}");
+            }
+
+            let source = format!("module app; {declaration} trusted func read() -> u32 {{}}");
+            let sources = test_source_store([source.as_str()]);
+            let result = parse_compilation_unit(&sources);
+
+            assert!(!result.diagnostics().is_empty(), "{source}");
+
+            assert_eq!(
+                result.syntax_tree().root().source_units()[0].function_declarations().count(),
+                1,
+                "{source}"
+            );
+        }
     }
 
     #[test]

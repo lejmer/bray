@@ -101,6 +101,20 @@ pub(super) const MODULE_ITEM_START_KINDS: [SyntaxKind; 19] = [
 ];
 
 impl Parser {
+    /// Whether an initializer starts here with `trusted` or `internal`, which can also start the next declaration.
+    pub(super) fn starts_initializer_with_modifier(&mut self) -> bool {
+        let mut distance = 0;
+
+        while matches!(
+            self.lookahead(distance).kind(),
+            SyntaxKind::TrustedKeyword | SyntaxKind::InternalKeyword
+        ) {
+            distance += 1;
+        }
+
+        distance > 0 && !MODULE_ITEM_START_KINDS.contains(&self.lookahead(distance).kind())
+    }
+
     pub(super) fn parse_source_unit_module_declaration(&mut self) -> SourceUnitModuleDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = SourceUnitModuleDeclarationSyntax::builder(self.syntax_source(), start);

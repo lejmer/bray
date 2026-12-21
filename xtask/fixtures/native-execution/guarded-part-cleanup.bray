@@ -94,6 +94,13 @@ impl InlineStorage<T>(Storage<T>)
         core.atomic.store<usize, 4>(&CONSTRUCTION_OPTIONS, previous + options);
 
         let mut storage: Uninit<T> = core.memory.uninit<T>();
+
+        let take_over = trusted lambda(pos value: &T)
+            ensures(trusted core.memory.cleanup_taken_over<T>(value = value))
+            executes(pure, total) {};
+
+        take_over(&value);
+
         _ = core.memory.uninit_write<T>(&mut storage, value);
 
         return

@@ -242,13 +242,15 @@ fn static_initializer_behavior(
         ));
     }
 
-    let address = context.imported_semantic_address(declaration.into())?.ok_or_else(|| {
-        query_contract(
-            declaration.into(),
-            StaticInstanceTemplateQuery::KIND,
-            SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
-        )
-    })?;
+    // The parser has already reported a static of this package that has no initializer.
+    let Some(address) = context.imported_semantic_address(declaration.into())? else {
+        let empty = context
+            .semantic_values()
+            .empty_dependency_contract_template()
+            .map_err(bray_binder::BindingQueryError::SemanticValue)?;
+
+        return Ok((source_duration, empty, Vec::new()));
+    };
 
     let product = imported_declaration_template(context, address, CheckedTemplateKind::ProductStaticInitializer)?;
 

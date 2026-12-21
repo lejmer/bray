@@ -262,6 +262,11 @@ where
                 let ty = types.expression(id).expect("checked generator retains its result type").ty();
 
                 self.requirement(ty)?;
+
+                // Each element of a general generator waits in its own temporary until the generator has room for it.
+                if let TypeData::Generator(element) = self.request.semantic_values().type_data(ty) {
+                    self.requirement(*element)?;
+                }
             }
 
             if matches!(expression.kind(), Kind::Tuple | Kind::Array | Kind::RepeatedArray | Kind::Range) {

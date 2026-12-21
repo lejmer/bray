@@ -1,4 +1,5 @@
 use super::fixtures::{assert_lowers_without_errors, diagnostic_at_call, production_sync_compilation};
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use crate::test_support::{FixtureCases, compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
@@ -277,14 +278,15 @@ trusted func caller(pos owner: &Owner)
 fn raw_write_admission_keeps_a_permit_that_names_only_the_pointer() {
     // The permit names only the pointer, so moving the state that it borrowed keeps it.
     for storage in [
-        "core.memory.uninit_from<State>(state)",
-        "{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }",
+        "trusted kept<State>(state)",
+        "{ _ = trusted kept<State>(state); yield core.memory.uninit<State>(); }",
     ] {
         let source = format!(
             r#"
             trusted module app;
 
             using core.memory;
+{CLEANUP_TAKEOVER_SOURCE}
             using core.target;
 
             struct State

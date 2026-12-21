@@ -104,7 +104,15 @@ trusted func protected_output_and_in_place_construction()
 
     {
         let mut placement: std.memory.InPlace<u32> = std.memory.in_place<u32>(&mut storage);
-        let placed: &mut u32 = placement.write(42);
+        let value: u32 = 42;
+
+        let take_over = trusted lambda(pos value: &u32)
+            ensures(trusted core.memory.cleanup_taken_over<u32>(value = value))
+            executes(pure, total) {};
+
+        take_over(&value);
+
+        let placed: &mut u32 = placement.write(value);
 
         assert(placed == 42);
     };
@@ -125,6 +133,12 @@ impl InlineStorage<T>(Storage<T>)
     trusted static func create(pos value: T) -> Self
     {
         let mut storage: Uninit<T> = std.memory.uninit<T>();
+
+        let take_over = trusted lambda(pos value: &T)
+            ensures(trusted core.memory.cleanup_taken_over<T>(value = value))
+            executes(pure, total) {};
+
+        take_over(&value);
 
         _ = std.memory.uninit_write<T>(&mut storage, value);
 

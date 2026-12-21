@@ -214,6 +214,7 @@ pub(crate) struct ConstantCallQueryKey {
     target: TargetProfile,
     limits: bray_checker::ConstantEvaluationLimits,
     observation: bool,
+    checked_caller: bool,
 }
 
 /// The exact compilation-local identity of one iteration source selection.
@@ -368,6 +369,7 @@ impl ConstantCallQueryKey {
             target,
             limits,
             observation: false,
+            checked_caller: false,
         }
     }
 
@@ -385,6 +387,16 @@ impl ConstantCallQueryKey {
         self.observation = observation;
 
         self
+    }
+
+    pub(crate) fn with_checked_caller(mut self, checked_caller: bool) -> Self {
+        self.checked_caller = checked_caller;
+
+        self
+    }
+
+    pub(crate) const fn has_checked_caller(&self) -> bool {
+        self.checked_caller
     }
 
     pub(crate) const fn is_observation(&self) -> bool {

@@ -133,7 +133,7 @@ trusted internal predicate prepared_host_storage(owner: &(HostStorage?));
 
 // Resident storage owns the key and every initialized attachment epoch. TLS contains
 // an opaque ordinal, never an address from which storage authority is reconstructed.
-internal static HOST_OWNER: Uninit<HostOwner> = core.memory.uninit_from<HostOwner>(
+internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_without_cleanup<HostOwner>(
     {
         storage = none,
         products = none,
