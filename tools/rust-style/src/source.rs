@@ -48,7 +48,7 @@ fn is_excluded_directory(root: &Path, path: &Path) -> bool {
     };
 
     match name {
-        "scratch" => parent == root,
+        "profiles" | "scratch" => parent == root,
         // Cargo writes build output, including generated Rust sources, to `target` beside each workspace manifest, such
         // as the separate `fuzz` workspace. Source modules may also be named `target`.
         "target" => parent.join("Cargo.toml").is_file(),
@@ -226,7 +226,14 @@ mod tests {
     fn source_discovery_excludes_repository_metadata_and_build_workspaces() {
         let root = Path::new("workspace");
 
-        for directory in [".cargo-targets", ".claude", ".git", ".worktrees", "scratch"] {
+        for directory in [
+            ".cargo-targets",
+            ".claude",
+            ".git",
+            ".worktrees",
+            "profiles",
+            "scratch",
+        ] {
             assert!(is_excluded_directory(root, &root.join(directory)));
         }
 
