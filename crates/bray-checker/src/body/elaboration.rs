@@ -734,6 +734,7 @@ pub(super) fn candidate_runs(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use bray_ir::{
@@ -1427,6 +1428,7 @@ mod tests {
                 Some(FinalizerPromise {
                     contract: Arc::clone(&contract),
                     success: None,
+                    requires: BTreeSet::new(),
                     waits: false,
                 })
             },

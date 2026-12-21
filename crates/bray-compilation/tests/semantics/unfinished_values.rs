@@ -84,6 +84,38 @@ fn a_finished_value_ends_on_a_successful_exit() {
 }
 
 #[test]
+fn a_finished_value_ends_where_its_finalizer_also_requires_what_the_type_does() {
+    let body = "trusted predicate open();
+
+        struct Shared
+            requires(trusted open())
+        {
+            mut pending: bool;
+
+            trusted finalize() -> Result<unit, bool>
+                requires(trusted open())
+                when(!self.pending)
+                {
+                    executes(pure, total)
+                    ensures(result matches Ok(_))
+                }
+            {
+                if !self.pending
+                {
+                    return Ok(unit);
+                }
+
+                return Error(false);
+            }
+        }
+
+        func finished(pos shared: Shared) requires(!shared.pending) {}
+        func unfinished(pos shared: Shared) {}";
+
+    assert_eq!(errors(body), [(DiagnosticKind::CheckingUnresolvedFinalization, 26)]);
+}
+
+#[test]
 fn a_return_is_a_failing_exit_only_when_its_result_is_known_to_be_an_error() {
     let failing = "func give_up(pos session: Session) -> Result<unit, bool>
         {
