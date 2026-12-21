@@ -305,7 +305,7 @@ pub struct TransferredWitness {
 /// every path to it starts says that the callee's `requires` held, and one that every path to it completes says that its
 /// `ensures` held. The same goes for the body's own `requires`, which name what its parameters held when it started.
 pub struct Obligations<'body> {
-    premises: BodyPremises<'body>,
+    pub(super) premises: BodyPremises<'body>,
     /// Found when the first obligation asks for a proof, because most bodies have none.
     known: OnceCell<KnownFacts>,
 }
@@ -531,7 +531,11 @@ impl<'body> Obligations<'body> {
     }
 
     /// Returns whether a condition holds at a location, also where it holds on every path into a merge on the way.
-    fn holds(&self, location: BodyLocation, goal: &ExecutionCondition) -> Result<bool, SemanticValueStoreError> {
+    pub(super) fn holds(
+        &self,
+        location: BodyLocation,
+        goal: &ExecutionCondition,
+    ) -> Result<bool, SemanticValueStoreError> {
         if self.premises.prove(&mut self.facts_at(location)?, goal) {
             return Ok(true);
         }

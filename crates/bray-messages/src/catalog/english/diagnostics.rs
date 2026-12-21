@@ -2101,6 +2101,9 @@ const NOTE_USE_BUILT_IN_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTempla
     "Bray already implements this trait for this type. Remove this implementation and use the built-in one as it is.",
 )];
 
+const NOTE_SHOW_ELEMENTS_DIFFER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Two elements or ranges can be borrowed together when their positions are known to differ, such as inside `if first != second`.",
+)];
 const NOTE_FINISH_BORROW_BEFORE_ACCESS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Make this access after the last use of the borrow, or work on a copy of the value.",
 )];
@@ -2334,6 +2337,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
         | DiagnosticNoteKind::UseBuiltInImplementation
         | DiagnosticNoteKind::FinishBorrowBeforeAccess
+        | DiagnosticNoteKind::ShowElementsDiffer
         | DiagnosticNoteKind::LetOneValueBorrowTheOther
         | DiagnosticNoteKind::MakeStorageMutable
         | DiagnosticNoteKind::WriteThroughBorrow
@@ -3442,6 +3446,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::KeepUniqueValueInStatic => MessageTemplate::new(NOTE_KEEP_UNIQUE_VALUE_IN_STATIC),
+        DiagnosticNoteKind::ShowElementsDiffer => MessageTemplate::new(NOTE_SHOW_ELEMENTS_DIFFER),
         DiagnosticNoteKind::FinishBorrowBeforeAccess => MessageTemplate::new(NOTE_FINISH_BORROW_BEFORE_ACCESS),
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),

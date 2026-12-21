@@ -262,6 +262,8 @@ pub enum DiagnosticNoteKind {
     /// Give a compile-time operator operands that its built-in form accepts.
     ConstantOperationNeedsAcceptedOperands,
     FinishBorrowBeforeAccess,
+    /// Two elements or ranges of a value can be borrowed together when the program shows that they differ.
+    ShowElementsDiffer,
     LetOneValueBorrowTheOther,
     MakeStorageMutable,
     /// Assign through a binding's borrow with `.*` to change the value that it borrows.
@@ -429,6 +431,7 @@ impl DiagnosticNoteKind {
             Self::BreakConstantCycle => "break_constant_cycle",
             Self::ConstantOperationNeedsAcceptedOperands => "constant_operation_needs_accepted_operands",
             Self::FinishBorrowBeforeAccess => "finish_borrow_before_access",
+            Self::ShowElementsDiffer => "show_elements_differ",
             Self::LetOneValueBorrowTheOther => "let_one_value_borrow_the_other",
             Self::MakeStorageMutable => "make_storage_mutable",
             Self::WriteThroughBorrow => "write_through_borrow",

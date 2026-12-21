@@ -10,6 +10,7 @@ macro_rules! repository_text {
 #[path = "../support/fixtures.rs"]
 mod test_support;
 
+mod separate_elements;
 mod support;
 
 mod access_authority;
