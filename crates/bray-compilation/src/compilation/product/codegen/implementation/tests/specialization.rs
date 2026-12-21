@@ -466,6 +466,71 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
     assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
+/// Nothing implements a refinement, so generated code uses the implementation of the trait that it refines.
+#[test]
+#[ignore = "tier:native"]
+fn constraints_on_trait_refinements_dispatch_to_the_refined_implementation() {
+    let source = r#"
+        module app;
+        trait Measure
+        {
+            func size() -> i32;
+        }
+        trait PureMeasure = Measure
+        {
+            func size() -> i32
+                executes(pure, total);
+        }
+        impl I32Measure = i32(Measure)
+        {
+            func size() -> i32
+                executes(pure, total)
+            {
+                return 4;
+            }
+        }
+        struct Holder<T>
+        {
+            value: T;
+        }
+        impl Holder<T>(Measure)
+            with(T: PureMeasure)
+        {
+            func size() -> i32
+                executes(pure, total)
+            {
+                return self.value.size();
+            }
+        }
+        func measured<T>(pos value: &T) -> i32
+            with(T: PureMeasure)
+        {
+            return value.size();
+        }
+        public func read() -> i32
+        {
+            let holder: Holder<i32> = { value = 1 };
+            return measured<Holder<i32>>(&holder);
+        }
+    "#;
+
+    let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+        &[source],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+    ));
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let plan = development_native_plan(&compilation)
+        .unwrap_or_else(|error| panic!("constraints on refinements must realize: {error:?}"));
+
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
+}
+
 #[test]
 #[ignore = "tier:native"]
 fn concrete_generic_specializations_are_stable_across_store_order() {
