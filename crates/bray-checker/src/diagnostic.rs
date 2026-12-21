@@ -319,15 +319,25 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
 
 pub(crate) fn diagnostic_symbol_path(key: &SymbolKey, name: &SymbolName) -> Vec<DiagnosticName> {
     let mut path = Vec::new();
+    let module = symbol_module_path(key);
 
-    if let SymbolKeyData::External(key) = key.data() {
+    // The modules of the standard library already begin with the name of their package.
+    if let SymbolKeyData::External(key) = key.data()
+        && !module.is_some_and(|module| begins_with_package(module, key.package_identity()))
+    {
         path.push(DiagnosticName::of(&key.package_identity()));
     }
 
-    path.extend(symbol_module_path(key).map(DiagnosticName::of));
+    path.extend(module.map(DiagnosticName::of));
     path.push(DiagnosticName::of(name));
 
     path
+}
+
+fn begins_with_package(module: &bray_symbols::ModulePathKey, package: &bray_symbols::PackageIdentity) -> bool {
+    let mut segments = module.segments();
+
+    package.as_str().split('.').all(|component| segments.next() == Some(component))
 }
 
 fn symbol_module_path(key: &SymbolKey) -> Option<&bray_symbols::ModulePathKey> {
@@ -499,19 +509,26 @@ mod tests {
 
     #[test]
     fn imported_diagnostic_paths_include_the_defining_package() {
-        let first = imported_type_path("first.package");
-        let second = imported_type_path("second.package");
+        let first = imported_type_path("first.package", &["shared"]);
+        let second = imported_type_path("second.package", &["shared"]);
 
         assert_eq!(first, ["first.package", "shared", "Value"]);
         assert_eq!(second, ["second.package", "shared", "Value"]);
         assert_ne!(first, second);
     }
 
-    fn imported_type_path(package: &str) -> Vec<bray_diagnostics::DiagnosticName> {
+    #[test]
+    fn imported_diagnostic_paths_name_a_package_once() {
+        assert_eq!(imported_type_path("std", &["std", "channel"]), ["std.channel", "Value"]);
+        assert_eq!(imported_type_path("std", &["standard"]), ["std", "standard", "Value"]);
+    }
+
+    fn imported_type_path(package: &str, module: &[&str]) -> Vec<bray_diagnostics::DiagnosticName> {
         let package =
             PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
-        let module = ModulePathKey::try_new(["shared"]).unwrap_or_else(|_| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(module.iter().copied()).unwrap_or_else(|_| panic!("test module path must be valid"));
 
         let module = ExternalSymbolKey::module(ExternalSymbolKey::package(package), module)
             .unwrap_or_else(|| panic!("test module key must be valid"));
