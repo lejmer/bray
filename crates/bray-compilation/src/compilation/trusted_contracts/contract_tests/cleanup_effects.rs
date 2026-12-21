@@ -1,5 +1,5 @@
-use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use super::fixtures::{assert_lowers_without_errors, production_sync_compilation};
+use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use crate::test_support::{compilation, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 

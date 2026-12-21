@@ -274,6 +274,7 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
 
     let result_pointer: DataPointer<Uninit<T>> = core.memory.guarded_address<Uninit<T>>(&storage.value.result);
     let result: &mut Uninit<T> = trusted internal transferred_value<Uninit<T>>(result_pointer);
+
     result.* = internal std.memory.store_without_cleanup<T>(value);
 }
 

@@ -516,7 +516,8 @@ fn static_admission_counts_repeated_constant_owners() {
 #[ignore = "tier:native"]
 fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
     let (_, plan) = runtime_native_plan(
-        &[r#"
+        &[
+            r#"
             trusted module app;
             using core.memory;
 
@@ -535,7 +536,10 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
             };
 
             func main() { let storage = &VALUE; }
-        "#, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat(),
+        "#,
+            crate::test_support::CLEANUP_TAKEOVER_SOURCE,
+        ]
+        .concat(),
     );
 
     let mappings = plan

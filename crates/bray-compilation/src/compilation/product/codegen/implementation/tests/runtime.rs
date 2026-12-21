@@ -439,8 +439,12 @@ trusted internal func initialize() -> u32
     let binding = bray_runtime_interface::RuntimeRoleSourceBinding::try_new(role, "app.initialize")
         .expect("runtime source binding must validate");
 
-    let (backend, plan) =
-        runtime_native_plan_with_source_roles(&[&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat()], ProductKind::Library, SelectedTarget::baseline(), [binding]);
+    let (backend, plan) = runtime_native_plan_with_source_roles(
+        &[&[source, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat()],
+        ProductKind::Library,
+        SelectedTarget::baseline(),
+        [binding],
+    );
 
     let accessor = plan
         .mappings()

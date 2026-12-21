@@ -285,7 +285,12 @@ mod tests {
     #[test]
     fn initializers_can_start_with_the_modifier_of_a_declaration() {
         for declaration in ["static Value: u32 = ", "const Value: u32 = "] {
-            for initializer in ["trusted read()", "internal read()", "trusted internal read()", "1 + trusted read()"] {
+            for initializer in [
+                "trusted read()",
+                "internal read()",
+                "trusted internal read()",
+                "1 + trusted read()",
+            ] {
                 let source = format!("module app; {declaration}{initializer}; trusted func read() -> u32 {{}}");
                 let sources = test_source_store([source.as_str()]);
                 let result = parse_compilation_unit(&sources);
@@ -302,9 +307,7 @@ mod tests {
             assert!(!result.diagnostics().is_empty(), "{source}");
 
             assert_eq!(
-                result.syntax_tree().root().source_units()[0]
-                    .function_declarations()
-                    .count(),
+                result.syntax_tree().root().source_units()[0].function_declarations().count(),
                 1,
                 "{source}"
             );

@@ -128,7 +128,10 @@ trusted internal func nested_context(
 
     value.lanes = active.lanes;
     value.worker_attached = active.worker_attached;
-    value.binding = internal std.memory.store_without_cleanup<(Binding?)>(trusted pin_binding(trusted pin(bound_execution(parent))));
+
+    value.binding = internal std.memory.store_without_cleanup<(Binding?)>(
+        trusted pin_binding(trusted pin(bound_execution(parent)))
+    );
 
     return value;
 }

@@ -15,7 +15,8 @@ use super::fixtures::{compilation, execution_consumer, export, implementation_de
 #[test]
 fn initialized_protected_storage_round_trips_through_an_interface() {
     let provider = compilation(
-        &[r#"
+        &[
+            r#"
         trusted module api;
 
         using core.memory;
@@ -26,7 +27,10 @@ fn initialized_protected_storage_round_trips_through_an_interface() {
         {
             return trusted kept<T>(value);
         }
-    "#, crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat(),
+    "#,
+            crate::test_support::CLEANUP_TAKEOVER_SOURCE,
+        ]
+        .concat(),
     );
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());

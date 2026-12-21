@@ -42,10 +42,9 @@ impl CheckedTemplateKind {
             | Self::ProductStaticInitializer
             | Self::ThreadLocalStaticInitializer
             | Self::ConstantCallableBody => true,
-            Self::ConstantDefinition
-            | Self::PredicateDefinition
-            | Self::GenericConstraint
-            | Self::CallableContract => false,
+            Self::ConstantDefinition | Self::PredicateDefinition | Self::GenericConstraint | Self::CallableContract => {
+                false
+            }
         }
     }
 

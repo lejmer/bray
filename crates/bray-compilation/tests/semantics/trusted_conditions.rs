@@ -1396,13 +1396,22 @@ fn storing_a_value_without_cleanup_needs_evidence_that_something_else_ends_it() 
     let unproven = [DiagnosticKind::CheckingTrustedObligationNotProven];
 
     for (code, expected) in [
-        ("func lose(pos value: Held) { _ = core.memory.uninit_from<Held>(value); }", &unproven[..]),
+        (
+            "func lose(pos value: Held) { _ = core.memory.uninit_from<Held>(value); }",
+            &unproven[..],
+        ),
         (
             "func lose(pos storage: &mut Uninit<Held>, pos value: Held) { _ = core.memory.uninit_write<Held>(storage, value); }",
             &unproven,
         ),
-        ("static Stored: Uninit<Held> = core.memory.uninit_from<Held>({ number = 3 });", &unproven),
-        ("trusted func keep(pos value: Held) -> Uninit<Held> { return trusted kept<Held>(value); }", &[]),
+        (
+            "static Stored: Uninit<Held> = core.memory.uninit_from<Held>({ number = 3 });",
+            &unproven,
+        ),
+        (
+            "trusted func keep(pos value: Held) -> Uninit<Held> { return trusted kept<Held>(value); }",
+            &[],
+        ),
         ("static Stored: Uninit<Held> = trusted kept<Held>({ number = 3 });", &[]),
     ] {
         let source = format!(

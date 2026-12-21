@@ -139,6 +139,7 @@ impl InlineStorage<T>(Storage<T>)
             executes(pure, total) {};
 
         take_over(&value);
+
         _ = std.memory.uninit_write<T>(&mut storage, value);
 
         return

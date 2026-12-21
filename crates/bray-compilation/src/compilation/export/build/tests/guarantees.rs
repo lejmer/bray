@@ -2384,7 +2384,8 @@ fn imported_checked_edges_preserve_the_selected_conditional_property() {
 
 #[test]
 fn checked_total_calls_support_imported_static_termination() {
-    let declarations = [r"
+    let declarations = [
+        r"
         trusted module api;
 
         using core.memory;
@@ -2408,7 +2409,10 @@ fn checked_total_calls_support_imported_static_termination() {
                 7,
             );
         }
-    ", crate::test_support::CLEANUP_TAKEOVER_SOURCE].concat();
+    ",
+        crate::test_support::CLEANUP_TAKEOVER_SOURCE,
+    ]
+    .concat();
 
     let provider = compilation(&declarations);
 

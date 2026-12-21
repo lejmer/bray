@@ -207,7 +207,11 @@ fn a_static_of_an_endless_type_reports_only_the_type() {
 
 #[test]
 fn a_static_without_an_initializer_reports_only_the_missing_initializer() {
-    for declaration in ["static Pending: u32;", "@thread_local static Pending: u32;", "static Pending: u32 = ;"] {
+    for declaration in [
+        "static Pending: u32;",
+        "@thread_local static Pending: u32;",
+        "static Pending: u32 = ;",
+    ] {
         let reported = errors(declaration);
 
         assert_eq!(reported.len(), 1, "{declaration}: {reported:?}");
